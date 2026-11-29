@@ -30,8 +30,8 @@ describe("an unused bucket", () => {
   it("says so in words, and never as a zero", () => {
     renderBuckets({ directedRequired: 500, experienceRequired: null, diffusionRequired: null });
 
-    expect(bucketRow("experience")).toHaveTextContent("Not used by this technology");
-    expect(bucketRow("diffusion")).toHaveTextContent("Not used by this technology");
+    expect(bucketRow("experience")).toHaveTextContent("N / A");
+    expect(bucketRow("diffusion")).toHaveTextContent("N / A");
     expect(bucketRow("experience")).not.toHaveTextContent("0");
   });
 
@@ -40,7 +40,7 @@ describe("an unused bucket", () => {
     renderBuckets({ experienceRequired: 0 });
 
     expect(bucketRow("experience")).toHaveTextContent("0");
-    expect(bucketRow("experience")).not.toHaveTextContent("Not used by this technology");
+    expect(bucketRow("experience")).not.toHaveTextContent("N / A");
   });
 });
 

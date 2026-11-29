@@ -146,7 +146,11 @@ internal static class TechnologySeedData
                 DisplayName = "Fire-Making",
                 Era = TechnologyEra.Stone,
                 ExperienceRequired = 2,
-                ExperienceTypeCodes = ["Exploration"]
+                ExperienceTypeCodes = ["Exploration"],
+                Prerequisites =
+                [
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" },
+                ]
             },
             new UpsertTechnologyDto
             {
@@ -214,20 +218,6 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "VegetablePlots" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "Hunting",
-                DisplayName = "Hunting",
-                Description = "Bonus: Scavenging",
-                Era = TechnologyEra.Stone,
-                ExperienceRequired = 5,
-                ExperienceTypeCodes = ["Exploration"],
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "NaturalExploration", PrerequisiteKind = TechnologyPrerequisiteKind.Optional },
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "IntensiveGathering", PrerequisiteKind = TechnologyPrerequisiteKind.Optional }
                 ]
             },
             new UpsertTechnologyDto
@@ -673,7 +663,7 @@ internal static class TechnologySeedData
                 DirectedRequired = 200,
                 Prerequisites =
                 [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Hunting" }
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" }
                 ]
             },
             new UpsertTechnologyDto
@@ -941,7 +931,7 @@ internal static class TechnologySeedData
                 DirectedRequired = 200,
                 Prerequisites =
                 [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Hunting" }
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "NaturalExploration" }
                 ]
             },
             new UpsertTechnologyDto
@@ -954,7 +944,7 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "FireMaking" },
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Hunting" }
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" }
                 ]
             },
             new UpsertTechnologyDto
@@ -1383,7 +1373,7 @@ internal static class TechnologySeedData
                 DirectedRequired = 300,
                 Prerequisites =
                 [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Hunting" },
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "WoodTools" }
                 ]
             },
@@ -1420,7 +1410,7 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BoneTools" },
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Hunting" }
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" }
                 ]
             },
             new UpsertTechnologyDto
@@ -2585,6 +2575,34 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ShadeManagement" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "WaterConservation" }
+                ]
+            },
+            new UpsertTechnologyDto
+            {
+                Code = "EarlyGlass",
+                DisplayName = "Early Glass",
+                Description = string.Empty,
+                Era = TechnologyEra.Stone,
+                DirectedRequired = 500,
+                ExperienceRequired = 250,
+                Prerequisites =
+                [
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeSkillDesert" },
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "FireMaking" }
+                ]
+            },
+            new UpsertTechnologyDto
+            {
+                Code = "ModernGlass",
+                DisplayName = "Modern Glass",
+                Description = string.Empty,
+                Era = TechnologyEra.Industrial,
+                DirectedRequired = 500,
+                ExperienceRequired = 250,
+                Prerequisites =
+                [
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyGlass" },
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Tin" }
                 ]
             },
             new UpsertTechnologyDto

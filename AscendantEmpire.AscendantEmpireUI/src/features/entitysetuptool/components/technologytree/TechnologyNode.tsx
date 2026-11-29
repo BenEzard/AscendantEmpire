@@ -1,4 +1,11 @@
 import React from "react";
+import {
+  GRANT_BADGE_CORNER_RADIUS,
+  GRANT_BADGE_KINDS,
+  GRANT_BADGE_LETTER_CLASS,
+  GRANT_BADGE_SIZE,
+  type GrantBadge,
+} from "../../tools/technologyGrantBadges";
 import type { TechnologyNodeState } from "../../tools/technologyTreeGraph";
 import type { LaidOutTechnologyNode } from "../../tools/technologyTreeLayout";
 
@@ -17,9 +24,24 @@ const BUCKET_DOT_RADIUS = 2.5;
 const BUCKET_DOT_SPACING = 9;
 const BUCKET_DOT_INSET = 11;
 
+/** Where the grant squares sit: the line the code used to occupy, left-aligned, so the box reads as what the technology gives on the left and what it costs on the right. */
+const GRANT_BADGE_GAP = 3;
+const GRANT_BADGE_TOP = 26;
+const GRANT_BADGE_LEFT = 8;
+
+/**
+ * How many squares the row draws before it stops counting them individually.
+ *
+ * A limit on how much a 176px box can say at a glance, not on what fits — the row has room for a couple more before it would reach the bucket dots. The rest
+ * are replaced by a marker that names them, so nothing is silently dropped.
+ */
+const MAX_GRANT_BADGES = 6;
+
 export interface TechnologyNodeProps {
   node: LaidOutTechnologyNode;
   state: TechnologyNodeState;
+  /** What this technology grants. Absent for a technology that grants nothing, which is most of them. */
+  badges?: readonly GrantBadge[];
   onSelect: (id: number) => void;
 }
 
@@ -31,8 +53,11 @@ export interface TechnologyNodeProps {
  * Hover is left entirely to CSS — a hovered id in React state would re-render the whole node layer on every pointer move across the canvas, and nothing
  * outside the box needs to know what the pointer is over. The tooltip is a native SVG title for the same reason.
  */
-const TechnologyNode = React.memo(function TechnologyNode({ node, state, onSelect }: TechnologyNodeProps) {
+const TechnologyNode = React.memo(function TechnologyNode({ node, state, badges = [], onSelect }: TechnologyNodeProps) {
   const styling = STATE_CLASSES[state];
+
+  const shownBadges = badges.slice(0, MAX_GRANT_BADGES);
+  const hiddenBadges = badges.slice(MAX_GRANT_BADGES);
 
   const buckets: string[] = [];
 
@@ -78,9 +103,50 @@ const TechnologyNode = React.memo(function TechnologyNode({ node, state, onSelec
       <text x={8} y={20} className="pointer-events-none fill-slate-900 text-[13px] font-medium">
         {node.label}
       </text>
-      <text x={8} y={36} className="pointer-events-none fill-slate-500 text-[10px]">
-        {node.code}
-      </text>
+      {/* One square per grant, each with the grant's own sentence as its tooltip. A nested title wins over the group's, so hovering a square says what it
+          grants rather than repeating the edge counts — and no hover state is needed to do it. */}
+      {shownBadges.map((badge, index) => {
+        const kind = GRANT_BADGE_KINDS[badge.kind];
+        const x = GRANT_BADGE_LEFT + index * (GRANT_BADGE_SIZE + GRANT_BADGE_GAP);
+
+        return (
+          <g key={badge.key} data-grant-kind={badge.kind}>
+            <title>{badge.label}</title>
+
+            <rect
+              x={x}
+              y={GRANT_BADGE_TOP}
+              width={GRANT_BADGE_SIZE}
+              height={GRANT_BADGE_SIZE}
+              rx={GRANT_BADGE_CORNER_RADIUS}
+              strokeWidth={1}
+              className={kind.rectClass}
+            />
+
+            <text
+              x={x + GRANT_BADGE_SIZE / 2}
+              y={GRANT_BADGE_TOP + GRANT_BADGE_SIZE / 2}
+              textAnchor="middle"
+              dominantBaseline="central"
+              className={`pointer-events-none ${GRANT_BADGE_LETTER_CLASS} ${kind.textClass}`}>
+              {kind.letter}
+            </text>
+          </g>
+        );
+      })}
+
+      {/* The squares stop where the bucket dots begin, so the remainder is counted rather than drawn — and named, because a bare "+3" says nothing. */}
+      {hiddenBadges.length > 0 && (
+        <text
+          x={GRANT_BADGE_LEFT + shownBadges.length * (GRANT_BADGE_SIZE + GRANT_BADGE_GAP)}
+          y={GRANT_BADGE_TOP + GRANT_BADGE_SIZE / 2}
+          dominantBaseline="central"
+          className="fill-slate-500 text-[9px] font-medium"
+          data-testid={`technology-node-grant-overflow-${node.id}`}>
+          <title>{hiddenBadges.map((badge) => badge.label).join(", ")}</title>
+          {`+${hiddenBadges.length}`}
+        </text>
+      )}
 
       {/* One dot per research bucket the technology actually uses. A bucket it does not use has no dot at all, matching the data model, where an unused
           bucket has no requirement rather than a requirement of zero. */}

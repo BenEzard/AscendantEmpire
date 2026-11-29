@@ -45,7 +45,7 @@ export default function TechnologyRequirementBuckets({
           </span>
 
           {row.required === null ? (
-            <span className="text-xs text-slate-400 italic">Not used by this technology</span>
+            <span className="text-xs text-slate-400 italic">N / A</span>
           ) : (
             <span className="font-mono text-sm text-slate-900">{row.required.toLocaleString()}</span>
           )}

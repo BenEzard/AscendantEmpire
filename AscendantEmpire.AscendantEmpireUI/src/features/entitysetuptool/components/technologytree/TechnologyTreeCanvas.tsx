@@ -1,4 +1,5 @@
 import type { UseSvgViewportResult } from "../../hooks/useSvgViewport";
+import type { GrantBadge } from "../../tools/technologyGrantBadges";
 import type { TechnologyNodeState } from "../../tools/technologyTreeGraph";
 import type { TechnologyTreeLayout } from "../../tools/technologyTreeLayout";
 import TechnologyEdgeLayer, { TechnologyEdgeMarkers } from "./TechnologyEdgeLayer";
@@ -7,6 +8,7 @@ import TechnologyNodeLayer from "./TechnologyNodeLayer";
 export interface TechnologyTreeCanvasProps {
   layout: TechnologyTreeLayout;
   nodeStates: ReadonlyMap<number, TechnologyNodeState>;
+  grantBadges: ReadonlyMap<number, GrantBadge[]>;
   emphasisedEdgeKeys: ReadonlySet<string>;
   dimUnrelated: boolean;
   onSelect: (id: number | null) => void;
@@ -26,6 +28,7 @@ export interface TechnologyTreeCanvasProps {
 export default function TechnologyTreeCanvas({
   layout,
   nodeStates,
+  grantBadges,
   emphasisedEdgeKeys,
   dimUnrelated,
   onSelect,
@@ -87,7 +90,7 @@ export default function TechnologyTreeCanvas({
         )}
 
         <TechnologyEdgeLayer edges={layout.edges} emphasisedKeys={emphasisedEdgeKeys} dimOthers={dimUnrelated} />
-        <TechnologyNodeLayer nodes={layout.nodes} nodeStates={nodeStates} onSelect={onSelect} />
+        <TechnologyNodeLayer nodes={layout.nodes} nodeStates={nodeStates} grantBadges={grantBadges} onSelect={onSelect} />
       </svg>
     </div>
   );

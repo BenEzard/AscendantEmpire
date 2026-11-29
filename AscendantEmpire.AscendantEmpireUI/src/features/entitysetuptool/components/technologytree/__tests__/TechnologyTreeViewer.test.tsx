@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import TechnologyTreeViewer from "../TechnologyTreeViewer";
-import { mixedCatalogue } from "./technologyFixtures";
+import { mixedCatalogue, needs, sustenanceGrant, tech } from "./technologyFixtures";
 
 // The shell, driven through its injected catalogue. That prop is the seam that makes this testable at all — there is no network mocking in this project, so
 // the self-loading path is not exercised here; what is, is that the pieces are wired together and that the overlay closes the way it should.
@@ -17,13 +17,13 @@ function renderViewer(overrides: Partial<React.ComponentProps<typeof TechnologyT
   // The viewer calls useTechnologyCatalogue unconditionally — switched off rather than skipped when a catalogue is injected — so it still needs a provider.
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-  render(
+  const { container } = render(
     <QueryClientProvider client={queryClient}>
       <TechnologyTreeViewer onClose={onClose} technologies={mixedCatalogue()} {...overrides} />
     </QueryClientProvider>,
   );
 
-  return { onClose };
+  return { onClose, container };
 }
 
 // ─── What it renders ────────────────────────────────────────────────────────────
@@ -34,6 +34,15 @@ describe("with a catalogue", () => {
 
     // Six technologies, eight prerequisite edges, two of them optional.
     expect(screen.getByText(/6 technologies · 8 prerequisites, 2 optional/)).toBeInTheDocument();
+  });
+
+  it("draws a grant's square on its own technology's box and nowhere else", () => {
+    const { container } = renderViewer({
+      technologies: [tech(1, { sustenanceModifierGrants: [sustenanceGrant()] }), tech(2, { prerequisites: [needs(1)] })],
+    });
+
+    expect(container.querySelector("[data-testid='technology-node-1'] [data-grant-kind='sustenance'] title")?.textContent).toBe("Hunt +20% in Arid");
+    expect(container.querySelector("[data-testid='technology-node-2'] [data-grant-kind]")).toBeNull();
   });
 
   it("renders the canvas, the outline and the legend together", () => {

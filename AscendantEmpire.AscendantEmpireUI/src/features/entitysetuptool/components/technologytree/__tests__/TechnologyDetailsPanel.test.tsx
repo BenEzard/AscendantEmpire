@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 
 import { layOutTechnologyTree } from "../../../tools/technologyTreeLayout";
 import TechnologyDetailsPanel from "../TechnologyDetailsPanel";
-import { mixedCatalogue, needs, tech } from "./technologyFixtures";
+import { extractionGrant, mixedCatalogue, needs, sustenanceGrant, tech } from "./technologyFixtures";
 
 // The panel is where the tree's two line styles are restated in words, and where catalogue damage is reported rather than tidied away. Those are the two
 // things worth pinning here.
@@ -140,7 +140,7 @@ describe("acquisition cost", () => {
   });
 });
 
-// ─── Grants, including the dangling ones ────────────────────────────────────────
+// ─── Grants, of every kind, including the dangling ones ─────────────────────────
 
 describe("grants", () => {
   it("names the target and what discovering the technology does to it", () => {
@@ -168,6 +168,46 @@ describe("grants", () => {
     expect(screen.getByText(/UnitComponent #42/)).toBeInTheDocument();
     expect(screen.getByText(/target no longer exists/)).toBeInTheDocument();
     expect(screen.queryByText(/null/)).not.toBeInTheDocument();
+  });
+
+  it("lists a sustenance modifier in the same words the node's tooltip uses", () => {
+    const catalogue = mixedCatalogue();
+
+    renderPanel({ technology: tech(4, { sustenanceModifierGrants: [sustenanceGrant()] }), node: nodeFor(catalogue, 4) });
+
+    expect(screen.getByText("Hunt +20% in Arid")).toBeInTheDocument();
+  });
+
+  it("lists an extraction efficiency modifier", () => {
+    const catalogue = mixedCatalogue();
+
+    renderPanel({ technology: tech(4, { extractionEfficiencyGrants: [extractionGrant({ assetDisplayName: "Generic Log" })] }), node: nodeFor(catalogue, 4) });
+
+    expect(screen.getByText("Generic Log extraction +95%")).toBeInTheDocument();
+  });
+
+  it("gathers every kind under the one heading, counted together and with no sub-headings of their own", () => {
+    const catalogue = mixedCatalogue();
+    const withEverything = tech(4, {
+      grants: [{ targetType: "Asset", targetId: 7, targetCode: "timber", targetDisplayName: "Timber", grantEffect: "Unlock" }],
+      sustenanceModifierGrants: [sustenanceGrant()],
+      extractionEfficiencyGrants: [extractionGrant({ assetDisplayName: "Generic Log" })],
+    });
+
+    renderPanel({ technology: withEverything, node: nodeFor(catalogue, 4) });
+
+    expect(screen.getByRole("heading", { name: /Grants/ }).textContent).toBe("Grants (3)");
+    expect(screen.getByText("Timber")).toBeInTheDocument();
+    expect(screen.getByText("Hunt +20% in Arid")).toBeInTheDocument();
+    expect(screen.getByText("Generic Log extraction +95%")).toBeInTheDocument();
+    expect(screen.queryByText("Sustenance modifiers")).not.toBeInTheDocument();
+    expect(screen.queryByText("Extraction efficiency")).not.toBeInTheDocument();
+  });
+
+  it("says so plainly when a technology grants nothing at all", () => {
+    renderPanel();
+
+    expect(screen.getByText("Nothing is granted by discovering this.")).toBeInTheDocument();
   });
 });
 

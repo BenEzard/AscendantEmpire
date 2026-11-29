@@ -39,10 +39,10 @@ describe("the box", () => {
     expect(container.querySelector("title")?.textContent).toBe(`${longName} — 0 prerequisites, 0 dependents`);
   });
 
-  it("shows the technology's code", () => {
+  it("no longer shows the technology's code, which the details panel and the outline carry instead", () => {
     renderNode();
 
-    expect(screen.getByText("T1")).toBeInTheDocument();
+    expect(screen.queryByText("T1")).not.toBeInTheDocument();
   });
 
   it("marks one dot per research bucket in use, and none for a bucket that is unused", () => {
@@ -55,6 +55,82 @@ describe("the box", () => {
     expect(container.querySelector("[data-bucket='directed']")).not.toBeNull();
     expect(container.querySelector("[data-bucket='experience']")).not.toBeNull();
     expect(container.querySelector("[data-bucket='diffusion']")).toBeNull();
+  });
+});
+
+// ─── Grant badges ───────────────────────────────────────────────────────────────
+
+/** A run of badges, each labelled by its index, for the counts either side of the row's cap. */
+function manyBadges(count: number) {
+  return Array.from({ length: count }, (_, index) => ({ key: `k${index}`, kind: "unlock" as const, label: `Grant ${index}` }));
+}
+
+describe("grant badges", () => {
+  it("draws one square per grant, each marked with its kind", () => {
+    const { container } = renderNode({
+      badges: [
+        { key: "a", kind: "unlock", label: "Unlocks Asset — Timber" },
+        { key: "b", kind: "sustenance", label: "Hunt +20% in Arid" },
+      ],
+    });
+
+    expect(container.querySelectorAll("[data-grant-kind]")).toHaveLength(2);
+    expect(container.querySelector("[data-grant-kind='sustenance']")).not.toBeNull();
+  });
+
+  it("gives each square the grant's own label as its tooltip", () => {
+    const { container } = renderNode({ badges: [{ key: "a", kind: "sustenance", label: "Hunt +20% in Arid" }] });
+
+    expect(container.querySelector("[data-grant-kind='sustenance'] title")?.textContent).toBe("Hunt +20% in Arid");
+  });
+
+  it("carries the kind's letter, so a square is never told apart by its colour alone", () => {
+    const { container } = renderNode({ badges: [{ key: "a", kind: "extraction", label: "Bone extraction +95%" }] });
+
+    // The letter's own text node, not the group's textContent — that would also sweep up the title and pass on the label's own characters.
+    expect(container.querySelector("[data-grant-kind='extraction'] text")?.textContent).toBe("E");
+  });
+
+  it("draws no squares for a technology that grants nothing", () => {
+    const { container } = renderNode();
+
+    expect(container.querySelectorAll("[data-grant-kind]")).toHaveLength(0);
+  });
+
+  it("caps the squares at six and names what it dropped", () => {
+    const { container } = renderNode({ badges: manyBadges(9) });
+
+    expect(container.querySelectorAll("[data-grant-kind]")).toHaveLength(6);
+
+    const overflow = screen.getByTestId("technology-node-grant-overflow-1");
+
+    // The marker's own text node, since the element's textContent also carries its title.
+    expect(overflow.childNodes[overflow.childNodes.length - 1].textContent).toBe("+3");
+    expect(overflow.querySelector("title")?.textContent).toBe("Grant 6, Grant 7, Grant 8");
+  });
+
+  it("shows no overflow marker at exactly six, the last count that fits", () => {
+    const { container } = renderNode({ badges: manyBadges(6) });
+
+    expect(container.querySelectorAll("[data-grant-kind]")).toHaveLength(6);
+    expect(screen.queryByTestId("technology-node-grant-overflow-1")).not.toBeInTheDocument();
+  });
+
+  it("shows the marker at exactly seven, the first count that does not", () => {
+    const { container } = renderNode({ badges: manyBadges(7) });
+
+    expect(container.querySelectorAll("[data-grant-kind]")).toHaveLength(6);
+
+    const overflow = screen.getByTestId("technology-node-grant-overflow-1");
+
+    expect(overflow.childNodes[overflow.childNodes.length - 1].textContent).toBe("+1");
+    expect(overflow.querySelector("title")?.textContent).toBe("Grant 6");
+  });
+
+  it("shows no overflow marker when every grant fits", () => {
+    renderNode({ badges: [{ key: "a", kind: "unlock", label: "Unlocks Asset — Timber" }] });
+
+    expect(screen.queryByTestId("technology-node-grant-overflow-1")).not.toBeInTheDocument();
   });
 });
 

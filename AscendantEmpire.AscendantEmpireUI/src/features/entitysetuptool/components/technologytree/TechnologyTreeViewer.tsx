@@ -4,6 +4,7 @@ import { apiErrorMessages } from "@/util/apiErrors";
 import type { CatalogueTechnology } from "../../api/technologyApi";
 import { useSvgViewport } from "../../hooks/useSvgViewport";
 import { useTechnologyCatalogue } from "../../hooks/useTechnologyCatalogue";
+import { buildTechnologyGrantBadges } from "../../tools/technologyGrantBadges";
 import { buildTechnologyTreeHighlight } from "../../tools/technologyTreeGraph";
 import { layOutTechnologyTree } from "../../tools/technologyTreeLayout";
 import TechnologyDetailsPanel, { type TechnologyDependentRef } from "./TechnologyDetailsPanel";
@@ -60,6 +61,8 @@ export default function TechnologyTreeViewer({ onClose, technologies, loading, e
   const highlight = useMemo(() => buildTechnologyTreeHighlight(layout, selectedId, showFullAncestry), [layout, selectedId, showFullAncestry]);
 
   const technologyById = useMemo(() => new Map(catalogue.map((technology) => [technology.id, technology])), [catalogue]);
+
+  const grantBadges = useMemo(() => buildTechnologyGrantBadges(catalogue), [catalogue]);
 
   const selectedTechnology = selectedId === null ? null : technologyById.get(selectedId) ?? null;
   const selectedNode = selectedId === null ? null : layout.nodesById.get(selectedId) ?? null;
@@ -178,6 +181,7 @@ export default function TechnologyTreeViewer({ onClose, technologies, loading, e
             <TechnologyTreeCanvas
               layout={layout}
               nodeStates={highlight.nodeStates}
+              grantBadges={grantBadges}
               emphasisedEdgeKeys={highlight.emphasisedEdgeKeys}
               dimUnrelated={highlight.dimUnrelated}
               onSelect={setSelectedId}

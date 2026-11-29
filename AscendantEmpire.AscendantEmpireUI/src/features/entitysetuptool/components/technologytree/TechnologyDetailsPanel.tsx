@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ToggleSwitch } from "@/components/ui";
 import type { CatalogueTechnology, TechnologyGrantEffect, TechnologyPrerequisiteKind } from "../../api/technologyApi";
+import { describeExtractionEfficiencyGrant, describeSustenanceModifierGrant } from "../../tools/technologyGrantBadges";
 import type { DroppedPrerequisiteReason, LaidOutTechnologyNode } from "../../tools/technologyTreeLayout";
 import TechnologyRequirementBuckets from "./TechnologyRequirementBuckets";
 
@@ -83,6 +84,7 @@ export default function TechnologyDetailsPanel({
   const optionalPrerequisites = technology.prerequisites.filter((prerequisite) => prerequisite.prerequisiteKind === "Optional");
   const mandatoryDependents = dependents.filter((dependent) => dependent.kind === "Mandatory");
   const optionalDependents = dependents.filter((dependent) => dependent.kind === "Optional");
+  const grantCount = technology.grants.length + technology.sustenanceModifierGrants.length + technology.extractionEfficiencyGrants.length;
 
   return (
     <div className="flex h-full flex-col gap-5 overflow-y-auto p-4" data-testid="technology-details-panel">
@@ -210,11 +212,14 @@ export default function TechnologyDetailsPanel({
         )}
       </section>
 
+      {/* Everything discovering this technology does, in one list. The kinds are not separated: a reader wants to know what they get, not which table it
+          came from, and a modifier is as much a grant as an unlock is. The modifier rows are worded by the same module the node's squares read from, so
+          repricing one cannot leave the canvas and the panel disagreeing. */}
       <section>
-        <SectionHeading count={technology.grants.length}>Grants</SectionHeading>
+        <SectionHeading count={grantCount}>Grants</SectionHeading>
 
-        {technology.grants.length === 0 ? (
-          <p className="text-sm text-slate-500">Nothing is unlocked or retired by discovering this.</p>
+        {grantCount === 0 ? (
+          <p className="text-sm text-slate-500">Nothing is granted by discovering this.</p>
         ) : (
           <ul className="flex flex-col gap-1">
             {technology.grants.map((grant) => (
@@ -223,8 +228,21 @@ export default function TechnologyDetailsPanel({
                 <span className="ml-2">{grant.targetDisplayName ?? `${grant.targetType} #${grant.targetId}`}</span>
                 <span className="ml-2 text-[11px] text-slate-400">{grant.targetType}</span>
 
-                {/* A grant carries no foreign key, so it can outlive what it points at. Keeping the row and naming the problem is the whole value here. */}
-                {grant.targetCode === null && <span className="ml-2 text-[11px] text-[var(--bs-danger)]">target no longer exists</span>}
+                {/* A grant carries no foreign key, so it can outlive what it points at. Keeping the row and naming the problem is the whole value here.
+                    Keyed off the display name, which is the field describeTargetGrant tests, so the panel and the node's tooltip cannot disagree. */}
+                {grant.targetDisplayName === null && <span className="ml-2 text-[11px] text-[var(--bs-danger)]">target no longer exists</span>}
+              </li>
+            ))}
+
+            {technology.sustenanceModifierGrants.map((grant) => (
+              <li key={`sustenance-${grant.resource}-${grant.biomeTypeId ?? "all"}`} className="text-sm text-slate-700">
+                {describeSustenanceModifierGrant(grant)}
+              </li>
+            ))}
+
+            {technology.extractionEfficiencyGrants.map((grant) => (
+              <li key={`extraction-${grant.assetId}`} className="text-sm text-slate-700">
+                {describeExtractionEfficiencyGrant(grant)}
               </li>
             ))}
           </ul>

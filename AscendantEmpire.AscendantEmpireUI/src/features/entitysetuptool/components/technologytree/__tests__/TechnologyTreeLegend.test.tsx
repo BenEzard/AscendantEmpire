@@ -29,10 +29,23 @@ describe("the line styles", () => {
   });
 });
 
+// ─── The grant squares ──────────────────────────────────────────────────────────
+
+describe("the grant squares", () => {
+  it("keys every kind in words, so a square's colour is never the only thing that says what it is", () => {
+    renderLegend();
+
+    expect(screen.getByText("Unlocks something")).toBeInTheDocument();
+    expect(screen.getByText("Retires something")).toBeInTheDocument();
+    expect(screen.getByText("Sustenance modifier")).toBeInTheDocument();
+    expect(screen.getByText("Extraction efficiency")).toBeInTheDocument();
+  });
+});
+
 // ─── Problem rows ───────────────────────────────────────────────────────────────
 
 describe("with a clean catalogue", () => {
-  it("shows nothing but the two line styles", () => {
+  it("reports no problems, leaving only the keys", () => {
     renderLegend();
 
     expect(screen.queryByText(/no prerequisites and no dependents/)).not.toBeInTheDocument();

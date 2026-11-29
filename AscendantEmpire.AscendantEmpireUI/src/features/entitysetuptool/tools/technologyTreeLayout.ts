@@ -9,7 +9,7 @@ import type { CatalogueTechnology, TechnologyPrerequisiteKind } from "../api/tec
 /** How wide a node box is. Fits roughly 22 characters of the 13px label, which is two-thirds of the catalogue's display names whole. */
 const NODE_WIDTH = 176;
 
-/** How tall a node box is. Two text lines — the display name, then the code and the bucket dots — at 13px and 10px. */
+/** How tall a node box is. The display name at 13px, then a line carrying the grant squares and the bucket dots. */
 const NODE_HEIGHT = 48;
 
 /** Horizontal space between one column's boxes and the next. Enough run for an edge to leave and enter horizontally and still read as a curve. */
