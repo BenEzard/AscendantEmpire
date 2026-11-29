@@ -21,6 +21,7 @@ export const ExtractionMethod = {
   Fell: "Fell",
   Mine: "Mine",
   Capture: "Capture",
+  Fish: "Fish",
 } as const;
 
 export type ExtractionMethod = (typeof ExtractionMethod)[keyof typeof ExtractionMethod];

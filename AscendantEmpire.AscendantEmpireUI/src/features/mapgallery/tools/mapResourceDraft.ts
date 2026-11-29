@@ -13,12 +13,15 @@ import type { MapResourceCataloguePayload, MapResourceTypePayload } from "../api
 /** The four valid combinations of the three kind flags. */
 export type MapResourceKind = "fixed" | "renewable" | "distribution" | "stratified";
 
-export const MAP_RESOURCE_KINDS: { kind: MapResourceKind; label: string; description: string }[] = [
-  { kind: "fixed", label: "Fixed", description: "A set amount that never grows, giving its yields." },
-  { kind: "renewable", label: "Renewable", description: "Grows every Round and may spread, giving its yields." },
-  { kind: "distribution", label: "Distribution", description: "Grows, never spreads, and holds several Assets from a scenario." },
-  { kind: "stratified", label: "Stratified", description: "Never grows; held in layers reached in order." },
-];
+// Sorted by label, which orders both the Kind dropdown and the hint derived from it below.
+export const MAP_RESOURCE_KINDS = (
+  [
+    { kind: "fixed", label: "Fixed", description: "A set amount that never grows, giving its yields." },
+    { kind: "renewable", label: "Renewable", description: "Grows every Round and may spread, giving its yields." },
+    { kind: "distribution", label: "Distribution", description: "Grows, never spreads, and holds several Assets from a scenario." },
+    { kind: "stratified", label: "Stratified", description: "Never grows; held in layers reached in order." },
+  ] satisfies { kind: MapResourceKind; label: string; description: string }[]
+).sort((a, b) => a.label.localeCompare(b.label));
 
 /**
  * Every kind's description as a single block of text, one kind per line, for the lone hint beside the Kind field.
@@ -28,13 +31,15 @@ export const MAP_RESOURCE_KINDS: { kind: MapResourceKind; label: string; descrip
  */
 export const MAP_RESOURCE_KIND_HINT = MAP_RESOURCE_KINDS.map((option) => `${option.label} — ${option.description}`).join("\n");
 
+// Sorted by label for the Extraction dropdown, so a new method can be listed here in any order.
 export const EXTRACTION_METHODS: { value: ExtractionMethod; label: string }[] = [
   { value: ExtractionMethod.Gather, label: "Gather" },
   { value: ExtractionMethod.Hunt, label: "Hunt" },
   { value: ExtractionMethod.Fell, label: "Fell" },
   { value: ExtractionMethod.Mine, label: "Mine" },
   { value: ExtractionMethod.Capture, label: "Capture" },
-];
+  { value: ExtractionMethod.Fish, label: "Fish" },
+].sort((a, b) => a.label.localeCompare(b.label));
 
 // Defaults filled in when a value becomes required. Plain starting points for the designer to change, not game rules.
 const DEFAULT_SURVIVAL_ROUNDS = 5;

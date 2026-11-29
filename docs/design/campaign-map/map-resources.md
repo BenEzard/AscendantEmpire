@@ -54,9 +54,7 @@ behave. Its kinds are set by flags:
   raw materials. The Type Manager's yield, scenario and layer pickers offer only those, so nothing
   can author a tile that gives up an Oak Plank or a sword. See
   [assets-data-model.md](../assets-data-model.md).
-- **Extraction method.** Each MapResourceType has one: e.g. Gather, Hunt, Fell, Mine, or **Capture**
-  (horses), which succeeds with a `CaptureLikelihood`. Extracting always reduces the quantity on the
-  tile.
+- **Extraction method.** Each MapResourceType has one: e.g. Gather, Hunt, Fell, Mine, Fish, or **Capture** (horses), which succeeds with a `CaptureLikelihood`. Extracting always reduces the quantity on the tile.
 - **Research first (some MapResourceTypes).** A MapResourceType may require research before it can
   be extracted (e.g. Berry research before anyone in the empire can take berries). Others can be
   extracted as soon as they are discovered. See [Discovery](#discovery).

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CodeField, FieldRow, RangeSlider, inputClass } from "@/components/ui";
 import { ExtractionMethod, type MapResourceType } from "@/types/map/MapResource";
 import {
@@ -35,6 +35,9 @@ export default function MapResourceGeneralSection({ type, categories, onChange }
 
   const set = <K extends keyof MapResourceType>(field: K, value: MapResourceType[K]) => onChange({ ...type, [field]: value });
 
+  // Alphabetical, not the catalogue's own sort order the header's picker uses: this is a flat list to find one name in.
+  const orderedCategories = useMemo(() => categories.slice().sort((a, b) => a.displayName.localeCompare(b.displayName)), [categories]);
+
   return (
     <div className="w-full max-w-xl">
       <FieldRow label="Name">
@@ -53,7 +56,7 @@ export default function MapResourceGeneralSection({ type, categories, onChange }
 
       <FieldRow label="Category">
         <select className={inputClass} value={type.mapResourceCategoryCode} onChange={(e) => set("mapResourceCategoryCode", e.target.value)}>
-          {categories.map((category) => (
+          {orderedCategories.map((category) => (
             <option key={category.code} value={category.code}>
               {category.displayName}
             </option>

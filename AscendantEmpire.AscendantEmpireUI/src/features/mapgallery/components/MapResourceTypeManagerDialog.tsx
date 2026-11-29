@@ -49,7 +49,14 @@ export default function MapResourceTypeManagerDialog({ show, biomes, geographies
   const queryClient = useQueryClient();
   const catalogueQuery = useMapResourceCatalogueQuery();
   const assetsQuery = useAssetsQuery();
-  const assets = useMemo(() => assetsQuery.data ?? [], [assetsQuery.data]);
+  // Sorted once here so every Resource picker reads alphabetically and a new row's default Asset is the first option it offers.
+  const assets = useMemo(
+    () =>
+      (assetsQuery.data ?? [])
+        .slice()
+        .sort((a, b) => a.displayName.localeCompare(b.displayName) || a.metaCategoryDisplayName.localeCompare(b.metaCategoryDisplayName)),
+    [assetsQuery.data],
+  );
 
   const [draft, setDraft] = useState<MapResourceDraft>({ categories: [], types: [] });
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);

@@ -32,5 +32,10 @@ public enum ExtractionMethod
     /// <summary>
     /// Taken alive, e.g. horses. Only succeeds with the type's <c>CaptureLikelihood</c>, but always reduces the quantity on the tile.
     /// </summary>
-    Capture = 5
+    Capture = 5,
+
+    /// <summary>
+    /// Caught from water, e.g. river fish.
+    /// </summary>
+    Fish = 6
 }

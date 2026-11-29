@@ -29,6 +29,9 @@ const RESEED_LIKELIHOOD_HINT = [
   "",
   "Each Round rolls separately, so the chance of recovering at all compounds over the",
   "Survival Rounds: 10% across 5 Rounds recovers about 41% of the time.",
+  "",
+  "At 0% an instance can never come back, so there is nothing to stay dormant for and",
+  "the Survival Rounds above go to 0 with it.",
 ].join("\n");
 
 /** Replaces the hint above when nothing ever goes dormant, so the row says why it is greyed rather than leaving the designer to guess. */
@@ -54,6 +57,10 @@ export default function MapResourceRenewableSection({ type, onChange }: MapResou
   // 0 Survival Rounds means an exhausted instance is deleted on the spot, so there is never a dormant Round for the reseed roll to happen in.
   const neverDormant = type.survivalRounds === 0;
 
+  // The same pairing from the other end: a 0% chance of coming back leaves nothing to stay dormant for, so the Rounds go to 0 with it.
+  const setReseedLikelihood = (value: number) =>
+    onChange({ ...type, reseedLikelihood: value, survivalRounds: value === 0 ? 0 : type.survivalRounds });
+
   return (
     <div className="w-full max-w-xl">
       <p className="mb-4 text-sm text-slate-500">An exhausted Map Resource instance has a chance of re-seeding itself.</p>
@@ -76,7 +83,7 @@ export default function MapResourceRenewableSection({ type, onChange }: MapResou
           value={type.reseedLikelihood}
           disabled={neverDormant}
           ariaLabel="Reseed likelihood"
-          onChange={(value) => set("reseedLikelihood", value)}
+          onChange={setReseedLikelihood}
         />
       </FieldRow>
 
