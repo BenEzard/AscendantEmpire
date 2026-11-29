@@ -4,7 +4,8 @@ namespace AscendantEmpire.BackendContracts.MapResources.GetPlayerMapResources;
 /// One MapResource instance on one tile, as the Player who can see it is told about it.
 /// </summary>
 /// <remarks>
-/// Carries the type's own display values rather than only its id, so a tile can be drawn without the client first fetching the catalogue.
+/// Names its type by id alone. What that type is called and what to draw for it is in <see cref="PlayerMapResources.Types"/>, once per type rather than once
+/// per tile that holds it.
 /// </remarks>
 public record PlayerMapResourceEntry
 {
@@ -17,16 +18,10 @@ public record PlayerMapResourceEntry
     /// </summary>
     public required byte Slot { get; init; }
 
-    public required int MapResourceTypeId { get; init; }
-
-    public required string Code { get; init; }
-
-    public required string DisplayName { get; init; }
-
     /// <summary>
-    /// The image to draw on the tile, or <see langword="null"/> for a type that is already said by its Biome.
+    /// Which kind of MapResource this is, resolved through <see cref="PlayerMapResources.Types"/>.
     /// </summary>
-    public required string? IconPath { get; init; }
+    public required int MapResourceTypeId { get; init; }
 
     /// <summary>
     /// Whether one of the Player's Observers can see the tile at this moment.
@@ -45,8 +40,21 @@ public record PlayerMapResourceEntry
     /// <c>ScaledAmount.Scale</c>.
     /// <para>
     /// Null where there is no number to give: the tile is not observed, a stratified instance holds its quantity in layers the Player must survey, a
-    /// Distribution holds its own in per-Asset amounts, or the type was authored with no fuzzy range. The true quantity is never sent.
+    /// Distribution holds its own in <see cref="AssetAmounts"/>, or the type was authored with no fuzzy range. The true quantity is never sent.
     /// </para>
     /// </remarks>
     public required decimal? EstimatedQuantity { get; init; }
+
+    /// <summary>
+    /// What a Distribution holds, per Asset, largest first.
+    /// </summary>
+    /// <remarks>
+    /// Empty rather than null wherever there is nothing to report: any other kind of instance, a tile outside live sight, or a type authored with no fuzzy
+    /// range.
+    /// <para>
+    /// Each amount is this Player's estimate and never the truth. Every element of one entry is scaled by the <i>same</i> multiplier, drawn from the instance
+    /// rather than the Asset, so the shares a Player reads are the true shares even though the figures are not.
+    /// </para>
+    /// </remarks>
+    public required IReadOnlyCollection<PlayerMapResourceAssetAmount> AssetAmounts { get; init; }
 }

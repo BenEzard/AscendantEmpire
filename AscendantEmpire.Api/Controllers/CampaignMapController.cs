@@ -202,6 +202,10 @@ public class CampaignMapController : ControllerBase
     /// Fetched once for the whole map so drawing a tile is a lookup. An instance the Player has not discovered is never included, nor is one on a tile they
     /// have never explored; one they have found on ground they have been to stays included wherever they are, but carries an <c>estimatedQuantity</c> only
     /// while the tile is observed, which <c>isObserved</c> reports. Quantities are this Player's own estimate, never the true amount on the tile.
+    /// <para>
+    /// An entry names its type and its Assets by id; <c>types</c> and <c>assets</c> beside it say what each is called and what to draw for it, once each
+    /// rather than once per tile.
+    /// </para>
     /// </remarks>
     /// <response code="200">The MapResources visible to the Player</response>
     /// <response code="400">Validation error</response>
@@ -232,11 +236,26 @@ public class CampaignMapController : ControllerBase
                 Y = resource.Y,
                 Slot = resource.Slot,
                 MapResourceTypeId = resource.MapResourceTypeId,
-                Code = resource.Code,
-                DisplayName = resource.DisplayName,
-                IconPath = resource.IconPath,
                 IsObserved = resource.IsObserved,
-                EstimatedQuantity = resource.EstimatedQuantity
+                EstimatedQuantity = resource.EstimatedQuantity,
+                AssetAmounts = [.. resource.AssetAmounts.Select(amount => new DTPlayerMapResourceAssetAmount
+                {
+                    AssetId = amount.AssetId,
+                    EstimatedAmount = amount.EstimatedAmount
+                })]
+            })],
+            Types = [.. contract.Types.Select(type => new DTPlayerMapResourceType
+            {
+                Id = type.Id,
+                Code = type.Code,
+                DisplayName = type.DisplayName,
+                IconPath = type.IconPath
+            })],
+            Assets = [.. contract.Assets.Select(asset => new DTPlayerMapResourceAsset
+            {
+                Id = asset.Id,
+                DisplayName = asset.DisplayName,
+                IconPath = asset.IconPath
             })]
         });
     }

@@ -2,9 +2,10 @@ import Tooltip from "@/components/ui/Tooltip";
 import { GiHighGrass } from "react-icons/gi";
 import appleIconUrl from "@/assets/icons/apple_20px.png";
 import MapResourceIcon from "@/components/map/MapResourceIcon";
+import AssetIconImage from "@/components/assets/AssetIconImage";
 import type { TileSustenance } from "@/features/map/api/tileSustenanceApi";
 import type { TileMapResourceMarker } from "@/features/map/components/TileTypes";
-import { describeMapResource } from "@/features/map/util/mapResourceMarkers";
+import { describeMapResource, drawableAssetAmounts } from "@/features/map/util/mapResourceMarkers";
 import { describeEstimatedAmount, formatCompactAmount, formatEstimatedAmount } from "@/util/number";
 import { SUPPORT_LEVEL_LABELS, tileSupportLevelClass } from "./tileSupportLevelClass";
 
@@ -69,6 +70,11 @@ export interface TileToolbarProps {
  * quantity in layers to survey — rather than shown as a 0. Unlike the sustenance above, the line is drawn whether or not the tile is watched: a discovered
  * patch stays on the player's map. A patch appears twice over, here and inside the apple's tooltip, saying two different things: how much of it is there,
  * and how long it would feed the forces standing on it.
+ *
+ * A distribution is the exception: it draws one item per asset it holds — the woods in a forest, each with its own icon and estimate — in place of an item
+ * for itself, since which woods are in it is the useful fact and a total would add oak to ebony. It falls back to its own item where it has no asset worth
+ * drawing: off live sight, where the server sends no amounts at all, and where every asset is too small to read as a figure. So the number of items on this
+ * line is not the number of resources on the tile.
  *
  * The background says whether the tile can feed the player's forces standing on it: green for two turns or more, yellow for one, red when it can't feed them
  * all, and dark red when nothing is left — dark red shows even with no forces on the tile. No level, no colour.
@@ -138,6 +144,26 @@ export default function TileToolbar({ tile }: TileToolbarProps) {
           {mapResources.length > 0 && (
             <span className="tile-toolbar__map-resources" aria-label="MapResources found here">
               {mapResources.map((marker) => {
+                // A Distribution's woods stand in for the patch itself. Absent off live sight, and for a patch whose every asset is too small to read as a
+                // figure, which both fall through to the single item below.
+                const assetAmounts = drawableAssetAmounts(marker);
+
+                if (assetAmounts.length > 0) {
+                  return assetAmounts.map((assetAmount) => {
+                    // Named with the patch it came from, which the line itself cannot say: two distributions on one tile would otherwise be one run of woods.
+                    const assetLabel = `${marker.name}: ${assetAmount.name} (${formatEstimatedAmount(assetAmount.estimatedAmount)})`;
+
+                    return (
+                      <span key={`${marker.slot}-${assetAmount.assetId}`} className="tile-toolbar__map-resource-item" aria-label={assetLabel}>
+                        <Tooltip content={assetLabel} className="tile-toolbar__sustenance-stack">
+                          <AssetIconImage iconPath={assetAmount.iconPath} size={21} />
+                          <span className="tile-toolbar__sustenance-amount">{formatEstimatedAmount(assetAmount.estimatedAmount)}</span>
+                        </Tooltip>
+                      </span>
+                    );
+                  });
+                }
+
                 // Named with its estimate for the tooltip, and for screen readers, which cannot hover one.
                 const label = describeMapResource(marker);
 

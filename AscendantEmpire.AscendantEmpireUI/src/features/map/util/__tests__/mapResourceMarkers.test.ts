@@ -1,5 +1,6 @@
-import type { PlayerMapResource } from "@/features/map/api/playerMapResourceApi";
-import { describeMapResources, groupMapResourcesByTile } from "../mapResourceMarkers";
+import type { PlayerMapResource, PlayerMapResourceAssetAmount } from "@/features/map/api/playerMapResourceApi";
+import type { TileMapResourceAssetAmount, TileMapResourceMarker } from "@/features/map/components/TileTypes";
+import { describeMapResource, describeMapResources, drawableAssetAmounts, groupMapResourcesByTile } from "../mapResourceMarkers";
 
 const resource = (overrides: Partial<PlayerMapResource> = {}): PlayerMapResource => ({
   x: 3,
@@ -11,7 +12,33 @@ const resource = (overrides: Partial<PlayerMapResource> = {}): PlayerMapResource
   iconPath: "/resources/food/berries_40px.png",
   isObserved: true,
   estimatedQuantity: 1250,
+  assetAmounts: [],
   ...overrides,
+});
+
+const wireAssetAmount = (overrides: Partial<PlayerMapResourceAssetAmount> = {}): PlayerMapResourceAssetAmount => ({
+  assetId: 1,
+  displayName: "Oak",
+  iconPath: "/assets/wood/oak_40px.png",
+  estimatedAmount: 200,
+  ...overrides,
+});
+
+const assetAmount = (overrides: Partial<TileMapResourceAssetAmount> = {}): TileMapResourceAssetAmount => ({
+  assetId: 1,
+  name: "Oak",
+  iconPath: "/assets/wood/oak_40px.png",
+  estimatedAmount: 200,
+  ...overrides,
+});
+
+/** A distribution, which carries no icon of its own and no single quantity — only its per-asset amounts. */
+const timber = (assetAmounts: readonly TileMapResourceAssetAmount[]): TileMapResourceMarker => ({
+  slot: 1,
+  name: "Timber",
+  iconPath: null,
+  estimatedQuantity: null,
+  assetAmounts,
 });
 
 describe("groupMapResourcesByTile", () => {
@@ -32,11 +59,25 @@ describe("groupMapResourcesByTile", () => {
   it("keeps a resource whose type has no icon", () => {
     const byTile = groupMapResourcesByTile([resource({ displayName: "Wood", iconPath: null })]);
 
-    expect(byTile.get("3,4")).toEqual([{ slot: 1, name: "Wood", iconPath: null, estimatedQuantity: 1250 }]);
+    expect(byTile.get("3,4")).toEqual([{ slot: 1, name: "Wood", iconPath: null, estimatedQuantity: 1250, assetAmounts: [] }]);
   });
 
   it("gives no entry for a tile with nothing on it", () => {
     expect(groupMapResourcesByTile([resource()]).get("0,0")).toBeUndefined();
+  });
+
+  /** The wire says displayName and the marker says name, matching the type's own field beside it. This is where that mapping happens. */
+  it("carries a distribution's asset amounts onto the marker", () => {
+    const byTile = groupMapResourcesByTile([resource({ assetAmounts: [wireAssetAmount({ displayName: "Cedar", estimatedAmount: 50 })] })]);
+
+    expect(byTile.get("3,4")![0].assetAmounts).toEqual([{ assetId: 1, name: "Cedar", iconPath: "/assets/wood/oak_40px.png", estimatedAmount: 50 }]);
+  });
+
+  /** Nothing is filtered here: the marker is the whole of what the tile knows, and each consumer decides what to draw. */
+  it("keeps a trace amount on the marker for its consumers to judge", () => {
+    const byTile = groupMapResourcesByTile([resource({ assetAmounts: [wireAssetAmount({ estimatedAmount: 0.4 })] })]);
+
+    expect(byTile.get("3,4")![0].assetAmounts).toHaveLength(1);
   });
 });
 
@@ -53,5 +94,47 @@ describe("describeMapResources", () => {
     const markers = groupMapResourcesByTile([resource({ estimatedQuantity: null })]).get("3,4")!;
 
     expect(describeMapResources(markers)).toBe("Berries");
+  });
+});
+
+describe("drawableAssetAmounts", () => {
+  /** A wood the player could do something with. */
+  it("keeps an asset whose estimate reads as a figure", () => {
+    expect(drawableAssetAmounts(timber([assetAmount({ estimatedAmount: 200 })])).map((amount) => amount.name)).toEqual(["Oak"]);
+  });
+
+  /** A trace cannot be extracted and its share never grows, so it is a wood the player can never use. */
+  it("drops an asset the formatter would render as zero", () => {
+    expect(drawableAssetAmounts(timber([assetAmount({ estimatedAmount: 0.4 })]))).toEqual([]);
+  });
+
+  /** The boundary is the formatter's floor, not a threshold of this helper's own. */
+  it("keeps an asset at exactly the formatter's floor", () => {
+    expect(drawableAssetAmounts(timber([assetAmount({ estimatedAmount: 1 })]))).toHaveLength(1);
+  });
+
+  it("gives nothing for a marker that carries no assets", () => {
+    expect(drawableAssetAmounts(timber([]))).toEqual([]);
+  });
+});
+
+describe("describeMapResource", () => {
+  /** The woods, not the type alone: which woods are in a forest is the useful fact about it. */
+  it("names a distribution's assets with their estimates", () => {
+    const marker = timber([assetAmount({ name: "Oak", estimatedAmount: 200 }), assetAmount({ assetId: 2, name: "Generic", estimatedAmount: 10000 })]);
+
+    expect(describeMapResource(marker)).toBe("Timber: Oak (~200), Generic (~10k)");
+  });
+
+  /** A trace is absent from the title for the same reason it is absent from the bar. */
+  it("leaves a trace out of the description", () => {
+    const marker = timber([assetAmount({ name: "Oak", estimatedAmount: 200 }), assetAmount({ assetId: 2, name: "Ebony", estimatedAmount: 0.4 })]);
+
+    expect(describeMapResource(marker)).toBe("Timber: Oak (~200)");
+  });
+
+  /** Off live sight a distribution carries no amounts, and it is still named: the player found it, and it has not stopped existing. */
+  it("names a distribution alone when it carries no drawable assets", () => {
+    expect(describeMapResource(timber([assetAmount({ estimatedAmount: 0.4 })]))).toBe("Timber");
   });
 });

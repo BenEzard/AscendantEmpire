@@ -38,6 +38,23 @@ export type ObservedForceTile = {
 };
 
 /**
+ * How much of one asset a distribution holds on a tile, as the tile draws it.
+ *
+ * Named `name` rather than the wire's `displayName`, matching the marker's own field beside it; `groupMapResourcesByTile` is where that mapping happens.
+ */
+export type TileMapResourceAssetAmount = {
+  assetId: number;
+
+  name: string;
+
+  /** The asset's catalogue image. An empty path falls back to a generic glyph, so unlike a MapResource type's it is never a reason to draw nothing. */
+  iconPath: string;
+
+  /** This player's estimate, which may be a fraction of a unit. A figure too small to read as one is not drawn — see drawableAssetAmounts. */
+  estimatedAmount: number;
+};
+
+/**
  * A MapResource the player has discovered on a tile, as the tile draws it.
  *
  * Flattened from the whole-map read into exactly what one tile needs, so the grid can hand each memoised tile a stable array — see
@@ -54,8 +71,12 @@ export type TileMapResourceMarker = {
   iconPath: string | null;
 
   // The player's own estimate, in whole units, or null where there is no number to give: the tile is out of sight, or the resource holds its quantity in
-  // layers to survey or in per-asset amounts. Never the true quantity, which the server does not send.
+  // layers to survey or in assetAmounts. Never the true quantity, which the server does not send.
   estimatedQuantity: number | null;
+
+  // What a distribution holds, per asset, largest first. Empty for any other kind of resource and for a tile out of live sight, so a forest the player has
+  // marched away from keeps its own name and loses only its figures.
+  assetAmounts: readonly TileMapResourceAssetAmount[];
 };
 
 export type TileCell = {

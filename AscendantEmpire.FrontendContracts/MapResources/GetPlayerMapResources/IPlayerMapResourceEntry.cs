@@ -14,16 +14,10 @@ public interface IPlayerMapResourceEntry
     /// </summary>
     byte Slot { get; }
 
-    int MapResourceTypeId { get; }
-
-    string Code { get; }
-
-    string DisplayName { get; }
-
     /// <summary>
-    /// The image to draw on the tile, or <see langword="null"/> for a type that is already said by its Biome.
+    /// Which kind of MapResource this is, resolved through <c>IPlayerMapResources.Types</c>, which names it and says what to draw for it.
     /// </summary>
-    string? IconPath { get; }
+    int MapResourceTypeId { get; }
 
     /// <summary>
     /// Whether one of the Player's Observers can see the tile right now.
@@ -39,8 +33,21 @@ public interface IPlayerMapResourceEntry
     /// </summary>
     /// <remarks>
     /// An estimate, not the truth: it is the quantity moved by this Player's own fixed error, within the instance's fuzzy factor. Null where there is no
-    /// number to give — the tile is not observed, a stratified instance's quantity is in layers that must be surveyed, or a Distribution's is in per-Asset
-    /// amounts.
+    /// number to give — the tile is not observed, a stratified instance's quantity is in layers that must be surveyed, or a Distribution's is in
+    /// <see cref="AssetAmounts"/>.
     /// </remarks>
     decimal? EstimatedQuantity { get; }
+
+    /// <summary>
+    /// What a Distribution holds, per Asset, largest first.
+    /// </summary>
+    /// <remarks>
+    /// Empty rather than null wherever there is nothing to report: any other kind of instance, a tile outside live sight, or a type authored with no fuzzy
+    /// range.
+    /// <para>
+    /// Each amount is this Player's estimate and never the truth. Every element of one entry is scaled by the same multiplier, so the shares a Player reads
+    /// are the true shares even though the figures are not.
+    /// </para>
+    /// </remarks>
+    IReadOnlyCollection<IPlayerMapResourceAssetAmount> AssetAmounts { get; }
 }

@@ -415,6 +415,18 @@ patch is part of it — see [support-indicator.md](support-indicator.md#what-the
 Observation is derived live from the Player's Observers and never stored; discovery is stored, in
 `game.PlayerKnownMapResource`.
 
+#### A Distribution shows its Assets
+
+A Distribution has no single quantity to estimate — its amounts are per Asset — so the tile toolbar draws **one icon and estimate per Asset it holds**, from `assets.Asset.IconPath`, in place of an item for the MapResource itself. A Timber tile holding oak, generic and cedar draws three. Which woods are in a forest is the useful fact about it, and a total would add unlike things.
+
+Every one of a Distribution's Assets is scaled by the **same** multiplier, because `EstimationFuzzyFactor` is per instance and `Error` is per seed, Player and instance. So the figures are fuzzed but the **shares are true**: a Player who sees a trace of ebony beside a mass of generic is seeing the real proportion.
+
+An Asset whose estimate is too small to read as a figure is **not drawn at all**, rather than shown as `~0`. A sub-unit Asset is not actionable in either direction: extraction takes from each Asset in proportion and floors each take to a whole number, so a trace yields nothing until one extraction is large enough for its share to reach 1, and growth is shared in proportion to current amounts, so its share never improves. The accepted cost is that a forest holding a trace of a rare wood cannot be told from one holding none.
+
+Off live sight a Distribution carries no amounts, so it falls back to a single item for itself — its own icon, or its name for a type the Biome already says, such as Timber. The same fallback covers a patch whose every Asset is a trace. The number of items on the toolbar's MapResource line is therefore not the number of MapResources on the tile.
+
+A stratified instance still shows no figure: its quantity is in layers the Player has to survey, which is separate work.
+
 ### Estimated quantity
 
 Players do not see the true `Quantity`. They are shown a **single number**:
@@ -717,7 +729,7 @@ has nothing to improve. No research item is generated for a type found on sight.
 | An owned tile's renewables regenerate against the habitat's values, not the owner's [Player modifiers](#player-modifiers). The end-of-round process reads no `PlayerMapResourceModifier` yet. | `RegenerateMapResources` |
 | The support indicator's forecast treats a patch as a stock that only falls, though the end of the round grows it back. | `TileSupportForecaster` |
 | Tech-gating a Distribution's Assets. `PlayerMapResourceSwitch` already carries an `AssetId`, so this needs a switch kind and an extraction rule rather than a schema change — but a per-Asset default has nowhere to live, since a Distribution type's Asset set exists only as the union of its scenarios' amounts. A type-level list of the Assets a Distribution can hold, each with its own default, would give the default a home and let the validator check that every scenario amount names a declared Asset. | [Switches](#switches) |
-| The tile icon for a Distribution whose majority Asset, ignoring generic, is one particular wood. It can be derived per view from the instance's amounts and drawn from `assets.Asset.IconPath`, with no new column: `EstimationFuzzyFactor` is per instance and `Error` is per seed, Player and instance, so every Asset is scaled by the same multiplier and the majority a Player sees is the true one. What share counts as a majority is undecided. | [Distribution](#distribution) |
+| The tile icon for a Distribution whose majority Asset, ignoring generic, is one particular wood. It can be derived per view from the instance's amounts and drawn from `assets.Asset.IconPath`, with no new column, and the per-Asset estimates this needs already reach the client: `EstimationFuzzyFactor` is per instance and `Error` is per seed, Player and instance, so every Asset is scaled by the same multiplier and the majority a Player sees is the true one. What share counts as a majority is the part still undecided. | [Distribution](#distribution) |
 | Whether a Distribution implied by its Biome should take a tile slot at all, or whether the ceiling of 2 should rise. | [Placement on tiles](#placement-on-tiles) |
 | Jittering the copied amounts at game creation, by a share keyed on the seed and the tile's coordinates and slot, so two tiles drawing the same scenario do not start identical. `MapResourceInstanceAmount` is already an independent copy and the scenario is never read back, so nothing downstream assumes they match. The lever to reach for if a fixed set of scenarios reads too uniform across hundreds of tiles. | [Distribution](#distribution) |
 | `SurvivalRounds` and `ReseedLikelihood` are on the MapResourceType, so a stripped jungle and a stripped woodland must recover at the same rate. They are habitat-shaped values, and moving them onto `MapResourceHabitat` alongside `GrowthPercentage` would let dormancy vary by Biome for every renewable type. | [Exhaustion and survival](#exhaustion-and-survival) |

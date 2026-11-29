@@ -106,6 +106,11 @@ internal class GetPlayerMapResourcesHandler(
 
         List<KnownInstance> known = await ReadKnownAsync(context, request, observedTileIds, cancelToken);
 
+        // Only a watched Distribution has amounts to disclose, so the read is narrowed before it is made rather than filtered after.
+        KnownInstance[] distributionsInSight = [.. known.Where(instance => instance.IsDistribution && observedTileIds.Contains(instance.CampaignMapId))];
+
+        AssetAmountRead assetAmounts = await ReadAssetAmountsAsync(context, request, gameSeed, distributionsInSight, cancelToken);
+
         PlayerMapResourceEntry[] entries = [.. known
             .Select(instance => new
             {
@@ -122,14 +127,30 @@ internal class GetPlayerMapResourcesHandler(
                 Y = row.Coord.Y,
                 Slot = row.Instance.Slot,
                 MapResourceTypeId = row.Instance.MapResourceTypeId,
-                Code = row.Instance.Code,
-                DisplayName = row.Instance.DisplayName,
-                IconPath = row.Instance.IconPath,
                 IsObserved = row.IsObserved,
-                EstimatedQuantity = row.IsObserved ? EstimateFor(gameSeed, request.PlayerId, row.Instance) : null
+                EstimatedQuantity = row.IsObserved ? EstimateFor(gameSeed, request.PlayerId, row.Instance) : null,
+                AssetAmounts = assetAmounts.ByInstance.TryGetValue(row.Instance.InstanceId, out List<PlayerMapResourceAssetAmount>? amounts) ? amounts : []
             })];
 
-        return ServiceResult<PlayerMapResources>.Succeed(new PlayerMapResources { Resources = entries });
+        // Built from the instances just read rather than from the catalogue, so the lookup holds exactly the types the entries name and cannot disclose one
+        // the Player has discovered nothing of.
+        PlayerMapResourceType[] types = [.. known
+            .DistinctBy(instance => instance.MapResourceTypeId)
+            .OrderBy(instance => instance.MapResourceTypeId)
+            .Select(instance => new PlayerMapResourceType
+            {
+                Id = instance.MapResourceTypeId,
+                Code = instance.Code,
+                DisplayName = instance.DisplayName,
+                IconPath = instance.IconPath
+            })];
+
+        return ServiceResult<PlayerMapResources>.Succeed(new PlayerMapResources
+        {
+            Resources = entries,
+            Types = types,
+            Assets = assetAmounts.Assets
+        });
     }
 
     /// <summary>
@@ -188,11 +209,117 @@ internal class GetPlayerMapResourcesHandler(
     }
 
     /// <summary>
+    /// What a Distribution holds per Asset, for the instances the Player is watching, keyed on the instance, with the Assets those amounts name.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Only amounts above zero are read, so a wood felled out of a tile never reaches the client and nothing has to be inferred from a zero. An amount that
+    /// survives may still be a fraction of a unit; whether so small a figure is worth drawing is the client's decision, not this read's.
+    /// </para>
+    /// <para>
+    /// Every amount of one instance is estimated against the <b>instance's</b> key, never the Asset's, so all of them take the same multiplier and the shares
+    /// the Player reads are the true shares even though the figures are not. Keying per Asset would let the proportions lie. See "Distribution" in
+    /// <c>docs/design/campaign-map/map-resources.md</c>.
+    /// </para>
+    /// <para>
+    /// Query syntax for the join, as in <see cref="ReadKnownAsync"/> and for the same reason: an amount carries no navigation to the Asset it names, so this
+    /// is a genuine join between tables rather than a projection through a mapped relationship.
+    /// </para>
+    /// </remarks>
+    /// <param name="distributionsInSight">The known Distribution instances on tiles the Player's Observers can see right now. Empty costs no query.</param>
+    private static async Task<AssetAmountRead> ReadAssetAmountsAsync(
+        AscendantEmpireContext context,
+        GetPlayerMapResourcesRequest request,
+        long gameSeed,
+        IReadOnlyCollection<KnownInstance> distributionsInSight,
+        CancellationToken cancelToken)
+    {
+        if (distributionsInSight.Count == 0)
+        {
+            return new AssetAmountRead([], []);
+        }
+
+        Dictionary<int, KnownInstance> instancesById = distributionsInSight.ToDictionary(instance => instance.InstanceId);
+
+        // An array rather than the dictionary's key collection: the ids go into the query, and a plain array is what the provider translates to an IN list.
+        int[] instanceIds = [.. instancesById.Keys];
+
+        var rows = await (
+            from amount in context.MapResourceInstanceAmounts.AsNoTracking()
+            join asset in context.Assets on amount.AssetId equals asset.Id
+            where amount.GameId == request.GameId
+                && instanceIds.Contains(amount.MapResourceInstanceId)
+                && amount.Amount > 0
+            select new
+            {
+                amount.MapResourceInstanceId,
+                amount.AssetId,
+                amount.Amount,
+                asset.DisplayName,
+                asset.IconPath
+            })
+            .ToListAsync(cancelToken);
+
+        var byInstance = new Dictionary<int, List<PlayerMapResourceAssetAmount>>();
+
+        // One description per Asset however many tiles it grows on, so a forested map does not repeat a wood's name and icon per tile. Only the Assets that
+        // survive estimation go in, so the lookup never describes a wood no amount names.
+        var assetsById = new Dictionary<int, PlayerMapResourceAsset>();
+
+        foreach (var row in rows)
+        {
+            KnownInstance instance = instancesById[row.MapResourceInstanceId];
+
+            long? estimate = MapResourceEstimationRules.Estimate(
+                gameSeed,
+                instance.InstanceId,
+                request.PlayerId,
+                row.Amount,
+                instance.EstimationFuzzyFactor);
+
+            if (estimate == null)
+            {
+                continue;
+            }
+
+            if (byInstance.TryGetValue(row.MapResourceInstanceId, out List<PlayerMapResourceAssetAmount>? amounts) == false)
+            {
+                amounts = [];
+                byInstance[row.MapResourceInstanceId] = amounts;
+            }
+
+            amounts.Add(new PlayerMapResourceAssetAmount
+            {
+                AssetId = row.AssetId,
+                EstimatedAmount = ScaledAmount.FromRaw(estimate.Value).ToDecimal()
+            });
+
+            assetsById[row.AssetId] = new PlayerMapResourceAsset
+            {
+                Id = row.AssetId,
+                DisplayName = row.DisplayName,
+                IconPath = row.IconPath
+            };
+        }
+
+        // Largest first, so the wood that dominates the tile is read first. Ordered after the estimate rather than in the query, which comes to the same
+        // ranking — one multiplier across the instance preserves it — but says so where the multiplier is applied.
+        foreach (List<PlayerMapResourceAssetAmount> amounts in byInstance.Values)
+        {
+            amounts.Sort((first, second) => second.EstimatedAmount.CompareTo(first.EstimatedAmount));
+        }
+
+        PlayerMapResourceAsset[] assets = [.. assetsById.Values.OrderBy(asset => asset.Id)];
+
+        return new AssetAmountRead(byInstance, assets);
+    }
+
+    /// <summary>
     /// What the Player is shown for the instance, in whole units, or <see langword="null"/> where it holds no single quantity to estimate.
     /// </summary>
     /// <remarks>
-    /// A stratified instance's quantity is in layers the Player has to survey, and a Distribution's is spread across per-Asset amounts. Both are reported
-    /// without a number until the work that presents those shapes lands.
+    /// A stratified instance's quantity is in layers the Player has to survey, so it is reported without a number until the work that presents those lands. A
+    /// Distribution has no single quantity at all: its amounts are per Asset, in <c>PlayerMapResourceEntry.AssetAmounts</c>, and no total is stored.
     /// <para>
     /// Descaled before it leaves, as sustenance amounts are, so the estimate reaches the client in the units a Player reads rather than in raw scaled ones.
     /// </para>
@@ -215,7 +342,18 @@ internal class GetPlayerMapResourcesHandler(
     }
 
     /// <summary>
-    /// One instance a Player has discovered, flattened with the type values its tile needs.
+    /// What one pass over a Player's watched Distributions yields: the amounts, keyed on the instance that holds them, and the Assets those amounts name.
+    /// </summary>
+    /// <remarks>
+    /// The two come back together because they are built from the same rows. Splitting the read would either query twice or hand the caller the raw rows to
+    /// group itself.
+    /// </remarks>
+    private sealed record AssetAmountRead(
+        Dictionary<int, List<PlayerMapResourceAssetAmount>> ByInstance,
+        IReadOnlyCollection<PlayerMapResourceAsset> Assets);
+
+    /// <summary>
+    /// One instance a Player has discovered, flattened with the type values the response's lookup needs.
     /// </summary>
     private sealed record KnownInstance(
         int InstanceId,

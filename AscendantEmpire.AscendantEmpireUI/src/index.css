@@ -542,7 +542,8 @@ body {
   gap: 8px;
 }
 
-/* The MapResources discovered here, grouped so they read as a set apart from the food — a patch holds a stock to extract rather than a rate to feed at. */
+/* The MapResources discovered here, grouped so they read as a set apart from the food — a patch holds a stock to extract rather than a rate to feed at.
+   One MapResource can contribute several items: a distribution draws one per wood it holds, so this group's count is not the tile's resource count. */
 .tile-toolbar__map-resources {
   display: flex;
   align-items: flex-end;

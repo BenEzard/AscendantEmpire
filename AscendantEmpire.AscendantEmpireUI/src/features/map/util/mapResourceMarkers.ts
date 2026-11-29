@@ -1,6 +1,6 @@
 import type { PlayerMapResource } from "@/features/map/api/playerMapResourceApi";
-import type { TileMapResourceMarker } from "@/features/map/components/TileTypes";
-import { formatEstimatedAmount } from "@/util/number";
+import type { TileMapResourceAssetAmount, TileMapResourceMarker } from "@/features/map/components/TileTypes";
+import { formatCompactAmount, formatEstimatedAmount } from "@/util/number";
 
 /**
  * Groups the player's discovered MapResources by the tile they sit on, in slot order.
@@ -24,6 +24,13 @@ export function groupMapResourcesByTile(resources: readonly PlayerMapResource[])
       name: resource.displayName,
       iconPath: resource.iconPath,
       estimatedQuantity: resource.estimatedQuantity,
+      // The wire says displayName and the marker says name, matching the type's own field above.
+      assetAmounts: resource.assetAmounts.map((amount) => ({
+        assetId: amount.assetId,
+        name: amount.displayName,
+        iconPath: amount.iconPath,
+        estimatedAmount: amount.estimatedAmount,
+      })),
     };
 
     const onTile = byTile.get(key);
@@ -54,10 +61,34 @@ export function describeMapResources(markers: readonly TileMapResourceMarker[]):
 }
 
 /**
+ * A distribution's assets, less the ones too small to be worth drawing.
+ *
+ * A sub-unit asset is not actionable in either direction: extraction takes from each asset in proportion and floors each take to a whole number, so a trace
+ * yields nothing until one extraction is large enough for its share to reach 1 — for a unit in a ten-thousand-unit forest, felling the tile. And growth is
+ * shared in proportion to current amounts, so its share never improves. Drawing it would spend a slot in a cramped bar on a wood the player can never use,
+ * and `~0` discloses "negligible" just as plainly as a true figure would.
+ *
+ * The rule is expressed against the formatter rather than a threshold of its own, so the boundary stays wherever the formatter's floor is. The cost: a forest
+ * holding a trace of ebony cannot be told from one holding none.
+ */
+export function drawableAssetAmounts(marker: TileMapResourceMarker): readonly TileMapResourceAssetAmount[] {
+  return marker.assetAmounts.filter((amount) => formatCompactAmount(amount.estimatedAmount) !== "0");
+}
+
+/**
  * One resource named with its estimate, for a tooltip of its own.
+ *
+ * A distribution names its assets instead of itself — "Timber: Oak (~200), Generic (~10k)" — since which woods are in a forest is the useful fact about it.
+ * Off live sight it carries no amounts, so it falls back to its own name, as does one whose every asset is a trace.
  *
  * Tilded, because a quantity the player is shown for a patch is always their own fuzzed estimate of it and never the true amount.
  */
 export function describeMapResource(marker: TileMapResourceMarker): string {
+  const drawable = drawableAssetAmounts(marker);
+
+  if (drawable.length > 0) {
+    return `${marker.name}: ${drawable.map((amount) => `${amount.name} (${formatEstimatedAmount(amount.estimatedAmount)})`).join(", ")}`;
+  }
+
   return marker.estimatedQuantity == null ? marker.name : `${marker.name} (${formatEstimatedAmount(marker.estimatedQuantity)})`;
 }

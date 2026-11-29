@@ -11,6 +11,7 @@ const berries = (overrides: Partial<TileMapResourceMarker> = {}): TileMapResourc
   name: "Berries",
   iconPath: "/resources/food/berries_40px.png",
   estimatedQuantity: 1250,
+  assetAmounts: [],
   ...overrides,
 });
 

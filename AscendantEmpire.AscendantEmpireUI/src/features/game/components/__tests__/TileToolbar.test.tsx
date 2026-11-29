@@ -1,15 +1,28 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import TileToolbar from "../TileToolbar";
 import type { TileFoodContribution, TileSustenance } from "@/features/map/api/tileSustenanceApi";
-import type { TileMapResourceMarker } from "@/features/map/components/TileTypes";
+import type { TileMapResourceAssetAmount, TileMapResourceMarker } from "@/features/map/components/TileTypes";
 
 const berries = (overrides: Partial<TileMapResourceMarker> = {}): TileMapResourceMarker => ({
   slot: 1,
   name: "Berries",
   iconPath: "/resources/food/berries_40px.png",
   estimatedQuantity: 1250,
+  assetAmounts: [],
   ...overrides,
 });
+
+const assetAmount = (overrides: Partial<TileMapResourceAssetAmount> = {}): TileMapResourceAssetAmount => ({
+  assetId: 1,
+  name: "Oak",
+  iconPath: "/assets/wood/oak_40px.png",
+  estimatedAmount: 200,
+  ...overrides,
+});
+
+/** A distribution, which carries no icon of its own and no single quantity — only its per-asset amounts. */
+const timber = (assetAmounts: readonly TileMapResourceAssetAmount[] = [], overrides: Partial<TileMapResourceMarker> = {}): TileMapResourceMarker =>
+  berries({ name: "Timber", iconPath: null, estimatedQuantity: null, assetAmounts, ...overrides });
 
 /** A biome resource, which the player's own values put an exact figure on. */
 const biome = (label: string, individualsFed: number): TileFoodContribution => ({ label, individualsFed, isEstimated: false });
@@ -303,5 +316,60 @@ describe("TileToolbar", () => {
     fireEvent.mouseEnter(screen.getByLabelText("Berries (~1.2k)").querySelector(".tile-toolbar__sustenance-stack")!);
 
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Berries (~1.2k)");
+  });
+
+  /** One item per wood, not one for the forest: which woods are in it is the useful fact, and a total would add oak to ebony. */
+  it("draws an item per asset for a distribution, in place of the type's own item", () => {
+    const woods = [assetAmount({ name: "Oak", estimatedAmount: 200 }), assetAmount({ assetId: 2, name: "Generic", estimatedAmount: 10000 })];
+
+    render(<TileToolbar tile={{ x: 3, y: 4, terrainLabel: "Forest, Hills", mapResources: [timber(woods)] }} />);
+
+    const line = screen.getByLabelText("MapResources found here");
+
+    expect(Array.from(line.children).map((item) => item.getAttribute("aria-label"))).toEqual(["Timber: Oak (~200)", "Timber: Generic (~10k)"]);
+  });
+
+  /** Off live sight there are no amounts, and the patch stays on the player's map regardless. */
+  it("draws the type's own item for a distribution with no amounts", () => {
+    render(<TileToolbar tile={{ x: 3, y: 4, terrainLabel: "Forest, Hills", mapResources: [timber()] }} />);
+
+    expect(screen.getByLabelText("Timber")).toBeInTheDocument();
+  });
+
+  /** A marker whose every wood is a trace has nothing worth drawing, so it falls back exactly as an unwatched one does. */
+  it("draws the type's own item when every asset is a trace", () => {
+    render(<TileToolbar tile={{ x: 3, y: 4, terrainLabel: "Forest, Hills", mapResources: [timber([assetAmount({ estimatedAmount: 0.4 })])] }} />);
+
+    expect(screen.getByLabelText("Timber")).toBeInTheDocument();
+  });
+
+  /** Two distributions on one tile keep their woods apart and in slot order, so no wood shifts position between tiles. */
+  it("keeps each distribution's assets in slot order", () => {
+    render(
+      <TileToolbar
+        tile={{
+          x: 3,
+          y: 4,
+          terrainLabel: "Forest, Hills",
+          mapResources: [
+            timber([assetAmount({ name: "Oak", estimatedAmount: 200 })]),
+            timber([assetAmount({ assetId: 2, name: "Bamboo", estimatedAmount: 90 })], { slot: 2, name: "Scrub" }),
+          ],
+        }}
+      />,
+    );
+
+    const line = screen.getByLabelText("MapResources found here");
+
+    expect(Array.from(line.children).map((item) => item.getAttribute("aria-label"))).toEqual(["Timber: Oak (~200)", "Scrub: Bamboo (~90)"]);
+  });
+
+  /** Hovering a wood names it with its estimate, as hovering a whole patch does, and says which patch it came from — the line itself cannot. */
+  it("names an asset and the patch it came from in a tooltip when it is hovered", async () => {
+    render(<TileToolbar tile={{ x: 3, y: 4, terrainLabel: "Forest, Hills", mapResources: [timber([assetAmount()])] }} />);
+
+    fireEvent.mouseEnter(screen.getByLabelText("Timber: Oak (~200)").querySelector(".tile-toolbar__sustenance-stack")!);
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Timber: Oak (~200)");
   });
 });

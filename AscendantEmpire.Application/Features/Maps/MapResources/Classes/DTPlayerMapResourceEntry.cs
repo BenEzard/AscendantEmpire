@@ -12,13 +12,9 @@ public class DTPlayerMapResourceEntry : IPlayerMapResourceEntry
 
     public int MapResourceTypeId { get; set; }
 
-    public string Code { get; set; } = string.Empty;
-
-    public string DisplayName { get; set; } = string.Empty;
-
-    public string? IconPath { get; set; }
-
     public bool IsObserved { get; set; }
 
     public decimal? EstimatedQuantity { get; set; }
+
+    public IReadOnlyCollection<IPlayerMapResourceAssetAmount> AssetAmounts { get; set; } = [];
 }
