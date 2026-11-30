@@ -2584,7 +2584,6 @@ internal static class TechnologySeedData
                 Description = string.Empty,
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 500,
-                ExperienceRequired = 250,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeSkillDesert" },
@@ -2598,7 +2597,6 @@ internal static class TechnologySeedData
                 Description = string.Empty,
                 Era = TechnologyEra.Industrial,
                 DirectedRequired = 500,
-                ExperienceRequired = 250,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyGlass" },
