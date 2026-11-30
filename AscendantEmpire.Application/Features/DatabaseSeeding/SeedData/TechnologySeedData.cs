@@ -1775,7 +1775,7 @@ internal static class TechnologySeedData
                 DirectedRequired = 400,
                 Prerequisites =
                 [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Hunting" },
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "NaturalExploration" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Trapping" }
                 ]
@@ -2283,7 +2283,7 @@ internal static class TechnologySeedData
                 DirectedRequired = 400,
                 Prerequisites =
                 [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Hunting" },
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "PrimitiveCrafting1" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Weaving" }
                 ]
@@ -2595,7 +2595,7 @@ internal static class TechnologySeedData
                 Code = "ModernGlass",
                 DisplayName = "Modern Glass",
                 Description = string.Empty,
-                Era = TechnologyEra.Industrial,
+                Era = TechnologyEra.Stone,
                 DirectedRequired = 500,
                 Prerequisites =
                 [

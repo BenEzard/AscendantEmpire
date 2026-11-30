@@ -1011,7 +1011,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         int authoredModifierGrants = catalogue.Sum(technology => technology.SustenanceModifierGrants.Count);
         int authoredEfficiencyGrants = catalogue.Sum(technology => technology.ExtractionEfficiencyGrants.Count);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(_context.Technologies.Count(), Is.EqualTo(catalogue.Count));
             Assert.That(_context.TechnologyPrerequisites.Count(), Is.EqualTo(authoredEdges));
@@ -1023,7 +1023,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
                 Is.EqualTo(authoredExperienceSources));
             Assert.That(_context.TechnologySustenanceModifierGrants.Count(), Is.EqualTo(authoredModifierGrants));
             Assert.That(_context.TechnologyExtractionEfficiencyGrants.Count(), Is.EqualTo(authoredEfficiencyGrants));
-        });
+        }
     }
 
     [Test, Description("Every seeded technology sits in the Stone era, since no era has been assigned to any of them yet.")]
@@ -1032,7 +1032,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         await SeedRealCatalogueDependenciesAsync();
         await UpsertAsync(TechnologySeedData.Build());
 
-        Assert.That(_context.Technologies.Select(technology => technology.Era).Distinct(), Is.EqualTo(new[] { TechnologyEra.Stone }));
+        Assert.That(_context.Technologies.Select(technology => technology.Era).Distinct(), Is.EqualTo([TechnologyEra.Stone]));
     }
 
     #endregion
