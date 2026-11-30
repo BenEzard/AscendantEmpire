@@ -285,8 +285,120 @@ public class AuthController : ControllerBase
         return NoContent();
     }
 
+    // --- Microsoft sign-in ---------------------------------------------------------------
+
     /// <summary>
-    /// Shared tail for register and login: on a successful authentication, open a session and return a user-scoped access token plus the raw refresh token; on failure, 
+    /// Sign in with a Microsoft access token, exchanging it for the app's own tokens.
+    /// </summary>
+    /// <remarks>
+    /// The token must be one Microsoft issued for this API's <c>access_as_user</c> scope to the Web app. A Microsoft identity with no account yet answers 202 with
+    /// no body; the caller then asks the player for a username and posts it to <c>/auth/microsoft/complete</c>.
+    /// </remarks>
+    /// <response code="200">Signed in; returns access + refresh tokens.</response>
+    /// <response code="202">The Microsoft identity has no account yet; a username is needed.</response>
+    /// <response code="400">Validation error</response>
+    /// <response code="401">The Microsoft access token is invalid.</response>
+    /// <response code="403">The linked account can't be signed in to.</response>
+    /// <response code="404">Microsoft sign-in is not configured on this server.</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [AllowAnonymous]
+    [HttpPost("microsoft")]
+    [ProducesResponseType(typeof(IAuthTokenResult), 200)]
+    [ProducesResponseType(202)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> MicrosoftSignInAsync(
+        [FromServices] IMediator mediator,
+        [FromServices] IMicrosoftAccessTokenValidator tokenValidator,
+        [FromServices] IOptions<MicrosoftSignInSettings> microsoftOptions,
+        [FromServices] ITokenService tokenService,
+        [FromServices] IRefreshSessionService sessionService,
+        [FromServices] IOptions<JwtSettings> jwtOptions,
+        [FromBody] MicrosoftSignInDto request,
+        CancellationToken cancelToken)
+    {
+        if (microsoftOptions.Value.IsEnabled == false)
+        {
+            return NotFound();
+        }
+
+        string? providerKey = await tokenValidator.ValidateAsync(request.AccessToken, cancelToken);
+        if (providerKey is null)
+        {
+            return Unauthorized();
+        }
+
+        ServiceResult<MicrosoftSignInOutcome> response = await mediator.Send(new MicrosoftSignInRequest(providerKey), cancelToken);
+
+        if (response.HasSucceeded == false || response.SuccessValue is null)
+        {
+            return response.ToActionResult();
+        }
+
+        if (response.SuccessValue.SignedInUser is not AuthenticatedUser user)
+        {
+            return Accepted();
+        }
+
+        return await IssueLoginResultAsync(ServiceResult<AuthenticatedUser>.Succeed(user), tokenService, sessionService, jwtOptions.Value, cancelToken);
+    }
+
+    /// <summary>
+    /// Finish a first Microsoft sign-in by creating an account under the chosen username, then sign it in.
+    /// </summary>
+    /// <remarks>
+    /// Safe to repeat: when the Microsoft identity is already linked, its existing account is signed in with 200 and nothing is created.
+    /// </remarks>
+    /// <response code="200">The identity was already linked; returns access + refresh tokens for that account.</response>
+    /// <response code="201">Account created; returns access + refresh tokens.</response>
+    /// <response code="400">Validation error</response>
+    /// <response code="401">The Microsoft access token is invalid.</response>
+    /// <response code="403">The linked account can't be signed in to.</response>
+    /// <response code="404">Microsoft sign-in is not configured on this server.</response>
+    /// <response code="409">Username already taken</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [AllowAnonymous]
+    [HttpPost("microsoft/complete")]
+    [ProducesResponseType(typeof(IAuthTokenResult), 200)]
+    [ProducesResponseType(typeof(IAuthTokenResult), 201)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 409)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> CompleteMicrosoftSignUpAsync(
+        [FromServices] IMediator mediator,
+        [FromServices] IMicrosoftAccessTokenValidator tokenValidator,
+        [FromServices] IOptions<MicrosoftSignInSettings> microsoftOptions,
+        [FromServices] ITokenService tokenService,
+        [FromServices] IRefreshSessionService sessionService,
+        [FromServices] IOptions<JwtSettings> jwtOptions,
+        [FromBody] CompleteMicrosoftSignUpDto request,
+        CancellationToken cancelToken)
+    {
+        if (microsoftOptions.Value.IsEnabled == false)
+        {
+            return NotFound();
+        }
+
+        // The identity comes from the proven Microsoft token, never from the request body.
+        string? providerKey = await tokenValidator.ValidateAsync(request.AccessToken, cancelToken);
+        if (providerKey is null)
+        {
+            return Unauthorized();
+        }
+
+        ServiceResult<AuthenticatedUser> response = await mediator.Send(new CompleteMicrosoftSignUpRequest(providerKey, request.Username, request.Email), cancelToken);
+
+        return await IssueLoginResultAsync(response, tokenService, sessionService, jwtOptions.Value, cancelToken);
+    }
+
+    /// <summary>
+    /// Shared tail for every way of signing in: on a successful authentication, open a session and return a user-scoped access token plus the raw refresh token; on failure, 
     /// return the handler's error result unchanged.
     /// </summary>
     private static async Task<IActionResult> IssueLoginResultAsync(
@@ -315,7 +427,7 @@ public class AuthController : ControllerBase
             Permissions = user.Permissions,
         };
 
-        // Preserve the handler's status code (201 Created for register, 200 OK for login).
+        // Preserve the handler's status code: 201 Created for a new account, 200 OK for a sign-in.
         return response.ToActionResult(_ => body);
     }
 }

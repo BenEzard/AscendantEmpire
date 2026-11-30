@@ -12,6 +12,38 @@ type AuthTokenResult = {
   permissions: PermissionType[];
 };
 
+/** The outcome of a Microsoft sign-in: signed straight in, or the identity has no account yet and the Player must choose a username. */
+export type MicrosoftSignInResult = { status: "signedIn"; auth: AuthTokenResult } | { status: "usernameRequired" };
+
+/** Stores a fresh user-scoped token pair, as every way of signing in does. */
+function storeUserAuth(data: AuthTokenResult): void {
+  setAuth({ token: data.token, refreshToken: data.refreshToken, username: data.username, permissions: data.permissions });
+}
+
+/**
+ * Exchange a Microsoft access token for the app's own tokens. 202 means the Microsoft identity has no account yet, so a username is needed; 200 means it
+ * is linked, and the tokens are stored as login stores them.
+ */
+export async function microsoftSignIn(accessToken: string): Promise<MicrosoftSignInResult> {
+  const response = await http.post<AuthTokenResult>("/auth/microsoft", { accessToken }, { skipAuthRedirect: true });
+
+  if (response.status === 202) {
+    return { status: "usernameRequired" };
+  }
+
+  storeUserAuth(response.data);
+  return { status: "signedIn", auth: response.data };
+}
+
+/** Finish a first Microsoft sign-in: create the account under the chosen username, link it to the Microsoft identity, and store its tokens.
+ * An identity that is already linked signs its existing account in instead.
+ */
+export async function completeMicrosoftSignUp(accessToken: string, username: string, email?: string): Promise<AuthTokenResult> {
+  const { data } = await http.post<AuthTokenResult>("/auth/microsoft/complete", { accessToken, username, email }, { skipAuthRedirect: true });
+  storeUserAuth(data);
+  return data;
+}
+
 /**
  * Create a new account. On success the returned access + refresh tokens are stored and the user
  * is considered logged in (but hasn't entered a game yet).

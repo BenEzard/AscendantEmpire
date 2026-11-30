@@ -41,8 +41,7 @@ internal class LoginHandler(
     IPasswordHasher<User> passwordHasher
 ) : IRequestHandler<LoginRequest, ServiceResult<AuthenticatedUser>>
 {
-    // A single message for both "no such user" and "wrong password" so we don't reveal
-    // which usernames exist.
+    // A single message for both "no such user" and "wrong password" so we don't reveal which usernames exist.
     private const string InvalidCredentialsMessage = "Invalid username or password.";
 
     public async Task<ServiceResult<AuthenticatedUser>> Handle(LoginRequest request, CancellationToken cancelToken)
@@ -55,6 +54,12 @@ internal class LoginHandler(
         if (user is null)
         {
             logger.LogInformation("Login failed: no user named {Username}.", username);
+            return ServiceResult<AuthenticatedUser>.Forbidden(InvalidCredentialsMessage);
+        }
+
+        if (user.PasswordHash is null)
+        {
+            logger.LogInformation("Login failed: user {Username} has no password.", username);
             return ServiceResult<AuthenticatedUser>.Forbidden(InvalidCredentialsMessage);
         }
 
@@ -75,8 +80,7 @@ internal class LoginHandler(
 
         logger.LogInformation("User {Username} (Id {UserId}) logged in.", user.Username, user.Id);
 
-        // Read the grants now so the token the API mints carries them; a change made after this point
-        // takes effect on the user's next refresh.
+        // Read the grants now so the token the API mints carries them; a change made after this point takes effect on the user's next refresh.
         IReadOnlyCollection<PermissionType> permissions = await context.GetUserPermissionsAsync(user.Id, cancelToken);
 
         return ServiceResult<AuthenticatedUser>.Succeed(new AuthenticatedUser(user.Id, user.Username, permissions));

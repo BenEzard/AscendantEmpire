@@ -12,6 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
+using System.ComponentModel;
+
 using DescriptionAttribute = NUnit.Framework.DescriptionAttribute;
 
 namespace AscendantEmpire.Tests.Handlers.Authentication;
@@ -52,7 +54,7 @@ internal class AuthenticationHandlerTests
     [OneTimeTearDown]
     public void OneTimeTearDown() => EfServiceProvider.Dispose();
 
-    // --- Register ----------------------------------------------------------------------------
+    #region Register
 
     [Test, Description("Registering an available username creates a user whose password is stored hashed, not in plaintext.")]
     public async Task Register_ShouldCreateUserWithHashedPasswordAsync()
@@ -195,9 +197,9 @@ internal class AuthenticationHandlerTests
             Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Conflict));
         }
     }
+    #endregion  
 
-    // --- Login -------------------------------------------------------------------------------
-
+    #region Login
     [Test, Description("Logging in with the correct password returns the user's identity.")]
     public async Task Login_ShouldSucceedWithCorrectPasswordAsync()
     {
@@ -245,8 +247,27 @@ internal class AuthenticationHandlerTests
         }
     }
 
-    // --- Enter game --------------------------------------------------------------------------
+    [Test, Description("A user with no password hash (a Microsoft-only account) gets the ordinary invalid-credentials answer, " +
+        "not an exception from a password hasher")]
+    public async Task Login_ShouldRejectUserWithNoPasswordHashAsync()
+    {
+        string user = "microsoft-only";
+        await SeedUserAsync(user, password: null);
 
+        var handler = new LoginHandler(NullLogger<LoginHandler>.Instance, _dbFactory, _passwordHasher);
+
+        var result = await handler.Handle(new LoginRequest(user, "any-password"), CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Forbidden));
+            Assert.That(result.Errors, Does.Contain("Invalid username or password."));
+        }
+    }
+    #endregion
+
+    #region Enter game 
     [Test, Description("Entering a game the user has a player in returns the game and player context.")]
     public async Task EnterGame_ShouldReturnContextWhenUserHasPlayerAsync()
     {
@@ -286,12 +307,12 @@ internal class AuthenticationHandlerTests
             Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Forbidden));
         }
     }
+    #endregion
 
-    // --- Seeding helpers ---------------------------------------------------------------------
-
+    #region Helpers
     private async Task<User> SeedUserAsync(
         string username,
-        string password,
+        string? password,
         DateTimeOffset? inactiveAt = null,
         InactiveReasonType inactiveReasonType = InactiveReasonType.Active,
         string? email = null)
@@ -302,12 +323,16 @@ internal class AuthenticationHandlerTests
         {
             Username = username,
             Email = email,
-            PasswordHash = string.Empty,
+            PasswordHash = null!,
             CreatedAt = DateTimeOffset.UtcNow,
             InactiveAt = inactiveAt,
             InactiveReasonType = inactiveReasonType,
         };
-        user.PasswordHash = _passwordHasher.HashPassword(user, password);
+
+        if (password is not null)
+        {
+            user.PasswordHash = _passwordHasher.HashPassword(user, password);
+        }
 
         context.Users.Add(user);
         await context.SaveChangesAsync();
@@ -356,4 +381,5 @@ internal class AuthenticationHandlerTests
         await context.SaveChangesAsync();
         return player;
     }
+    #endregion
 }
