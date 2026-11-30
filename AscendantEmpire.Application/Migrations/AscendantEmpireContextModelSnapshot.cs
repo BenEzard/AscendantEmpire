@@ -1984,7 +1984,6 @@ namespace AscendantEmpire.Application.Migrations
                         .HasDefaultValue(1);
 
                     b.Property<string>("PasswordHash")
-                        .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
@@ -1999,6 +1998,39 @@ namespace AscendantEmpire.Application.Migrations
                         .IsUnique();
 
                     b.ToTable("Users", "auth");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Identity.UserExternalLogin", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ProviderKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("ProviderType")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ProviderType", "ProviderKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_UserExternalLogin_ProviderType_ProviderKey");
+
+                    b.ToTable("UserExternalLogins", "auth");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Identity.UserPermission", b =>
@@ -5827,6 +5859,17 @@ namespace AscendantEmpire.Application.Migrations
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Identity.RefreshSession", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Identity.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Identity.UserExternalLogin", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Identity.User", "User")
                         .WithMany()

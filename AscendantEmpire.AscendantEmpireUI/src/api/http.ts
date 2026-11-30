@@ -2,6 +2,15 @@ import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { clearAuth, getRefreshToken, getToken, updateTokens } from "./authToken";
 import type { PermissionType } from "@/features/system/types/Permission";
 
+declare module "axios" {
+  interface AxiosRequestConfig {
+    /** Hand a 401 back to the caller instead of refreshing or bouncing to login: on a sign-in request it means the credential was refused,
+     * not that the session ended.
+     */
+    skipAuthRedirect?: boolean;
+  }
+}
+
 // Use env first, fallback to local dev.
 export const http = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? "https://localhost:7242",
@@ -102,9 +111,11 @@ http.interceptors.response.use(
   async (error: AxiosError<ApiErrorBody>) => {
     const original = error.config as RetryableConfig | undefined;
     const status = error.response?.status;
+    const skipAuthRedirect = original?.skipAuthRedirect === true;
 
     const canTryRefresh =
       status === 401 &&
+      skipAuthRedirect === false &&
       original != null &&
       original._retried !== true &&
       getRefreshToken() != null;
@@ -136,7 +147,7 @@ http.interceptors.response.use(
     //
     // The reload is one-shot per page load. Reloading unconditionally on every 401 would loop forever
     // if whatever fired that request fires again on mount.
-    if (status === 401 && hasReloadedForAuth === false) {
+    if (status === 401 && skipAuthRedirect === false && hasReloadedForAuth === false) {
       hasReloadedForAuth = true;
       clearAuth();
       window.location.reload();

@@ -3,6 +3,7 @@ using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Authentication.Classes;
+using AscendantEmpire.Application.Features.Authentication.Services;
 using AscendantEmpire.Domain.Entities.Identity;
 using AscendantEmpire.Domain.Enums.Authentication;
 
@@ -27,18 +28,14 @@ internal class RegisterUserRequestValidator : Validator<RegisterUserRequest>
 {
     public RegisterUserRequestValidator()
     {
-        RuleFor(x => x.Username)
-            .NotEmpty().WithMessage("Username is required.")
-            .MaximumLength(User.USERNAME_MAX_LENGTH).WithMessage($"Username must be {User.USERNAME_MAX_LENGTH} characters or fewer.");
+        RuleFor(x => x.Username).ValidUsername();
 
         RuleFor(x => x.Password)
             .NotEmpty().WithMessage("Password is required.")
             .MinimumLength(8).WithMessage("Password must be at least 8 characters.");
 
         RuleFor(x => x.Email)
-            .MaximumLength(User.EMAIL_MAX_LENGTH).WithMessage($"Email must be {User.EMAIL_MAX_LENGTH} characters or fewer.")
-            .EmailAddress().WithMessage("Email must be a valid email address.")
-            .When(x => string.IsNullOrWhiteSpace(x.Email) == false);
+            .ValidOptionalEmail().When(x => string.IsNullOrWhiteSpace(x.Email) == false);
     }
 }
 
@@ -48,11 +45,6 @@ internal class RegisterUserHandler(
     IPasswordHasher<User> passwordHasher
 ) : IRequestHandler<RegisterUserRequest, ServiceResult<AuthenticatedUser>>
 {
-    /// <summary>
-    /// What a brand-new account is granted: the two ordinary player capabilities, and nothing that reaches a developer tool.
-    /// </summary>
-    private static readonly IReadOnlyCollection<PermissionType> DefaultPermissions = [PermissionType.CreateGame, PermissionType.JoinGame];
-
     public async Task<ServiceResult<AuthenticatedUser>> Handle(RegisterUserRequest request, CancellationToken cancelToken)
     {
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
@@ -60,7 +52,7 @@ internal class RegisterUserHandler(
         // Usernames are the login key, so reject duplicates up front with a clear message.
         // (The unique index is the real guarantee; this just gives a friendlier error.)
         string username = request.Username.Trim();
-        bool usernameTaken = await context.Users.AnyAsync(u => u.Username == username, cancelToken);
+        bool usernameTaken = await context.IsUsernameTakenAsync(username, cancelToken);
 
         if (usernameTaken)
         {
@@ -83,11 +75,10 @@ internal class RegisterUserHandler(
         context.Users.Add(user);
         await context.SaveChangesAsync(cancelToken);
 
-        // Grant the two ordinary player capabilities so a new account can play straight away. The three
-        // developer-tool permissions are never automatic — someone with the System panel grants those.
+        // Grant the ordinary player capabilities so a new account can play straight away.
         DateTimeOffset grantedAt = DateTimeOffset.UtcNow;
 
-        foreach (PermissionType permission in DefaultPermissions)
+        foreach (PermissionType permission in AccountRules.DefaultPermissions)
         {
             context.UserPermissions.Add(new UserPermission
             {
@@ -101,6 +92,6 @@ internal class RegisterUserHandler(
 
         logger.LogInformation("Registered new user {Username} (Id {UserId}).", user.Username, user.Id);
 
-        return ServiceResult<AuthenticatedUser>.Created(new AuthenticatedUser(user.Id, user.Username, DefaultPermissions));
+        return ServiceResult<AuthenticatedUser>.Created(new AuthenticatedUser(user.Id, user.Username, AccountRules.DefaultPermissions));
     }
 }

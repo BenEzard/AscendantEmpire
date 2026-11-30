@@ -16,6 +16,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 
@@ -176,6 +178,15 @@ namespace AscendantEmpire.Api
             builder.Services.Configure<BootstrapSettings>(builder.Configuration.GetSection(BootstrapSettings.SectionName));
             builder.Services.AddHostedService<PermissionBootstrapService>();
 
+            // Microsoft sign-in. The configuration manager caches Microsoft's signing keys and refetches them when the validator reports an unknown key.
+            // With no MicrosoftSignIn section the endpoints answer 404, so dev machines and CI need nothing configured.
+            builder.Services.Configure<MicrosoftSignInSettings>(builder.Configuration.GetSection(MicrosoftSignInSettings.SECTION_NAME));
+            builder.Services.AddSingleton<IConfigurationManager<OpenIdConnectConfiguration>>(_ => new ConfigurationManager<OpenIdConnectConfiguration>(
+                "https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration",
+                new OpenIdConnectConfigurationRetriever(),
+                new HttpDocumentRetriever { RequireHttps = true }));
+            builder.Services.AddSingleton<IMicrosoftAccessTokenValidator, MicrosoftAccessTokenValidator>();
+
             JwtSettings jwtSettings = builder.Configuration.GetSection(JwtSettings.SectionName).Get<JwtSettings>()
                 ?? throw new InvalidOperationException("Missing 'Jwt' configuration section.");
 
@@ -217,8 +228,8 @@ namespace AscendantEmpire.Api
                 });
 
             // Deny by default. Without a fallback policy ASP.NET treats an action with no [Authorize] attribute as anonymous, which is how most of the API
-            // ended up publicly writable. Anything genuinely public now has to opt out in the open with [AllowAnonymous] — currently only register, login
-            // and refresh on AuthController, since you can't require a token to ask for one.
+            // ended up publicly writable. Anything genuinely public now has to opt out in the open with [AllowAnonymous] — currently only register, login,
+            // refresh and the Microsoft sign-in pair on AuthController, since you can't require a token to ask for one.
             builder.Services.AddAuthorization(options =>
             {
                 options.FallbackPolicy = new AuthorizationPolicyBuilder()

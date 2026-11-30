@@ -39,7 +39,7 @@ public class User
     /// The hashed (never plaintext) password. Produced and verified by the password hasher.
     /// </summary>
     [MaxLength(PASSWORD_HASH_MAX_LENGTH)]
-    public required string PasswordHash { get; set; }
+    public string? PasswordHash { get; set; }
 
     public required DateTimeOffset CreatedAt { get; set; }
 

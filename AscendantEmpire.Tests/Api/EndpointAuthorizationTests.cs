@@ -47,6 +47,8 @@ public sealed class EndpointAuthorizationTests
     private static readonly string[] AnonymousEndpoints =
     [
         "POST /auth/login",
+        "POST /auth/microsoft",
+        "POST /auth/microsoft/complete",
         "POST /auth/refresh",
         "POST /auth/register",
 

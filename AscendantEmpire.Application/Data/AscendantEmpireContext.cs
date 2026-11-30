@@ -265,6 +265,11 @@ public class AscendantEmpireContext : DbContext
     /// Capabilities granted to users. A user holds a permission when a row exists for the pair.
     /// </summary>
     public DbSet<UserPermission> UserPermissions { get; set; }
+
+    /// <summary>
+    /// Keeps external login information (i.e. Microsoft Azure)
+    /// </summary>
+    public DbSet<UserExternalLogin> UserExternalLogins { get; set; }
     #endregion
 
     #region Assets Schema
@@ -2228,7 +2233,7 @@ public class AscendantEmpireContext : DbContext
 
             entity.Property(x => x.Username).HasMaxLength(User.USERNAME_MAX_LENGTH).IsRequired();
             entity.Property(x => x.Email).HasMaxLength(User.EMAIL_MAX_LENGTH);
-            entity.Property(x => x.PasswordHash).HasMaxLength(User.PASSWORD_HASH_MAX_LENGTH).IsRequired();
+            entity.Property(x => x.PasswordHash).HasMaxLength(User.PASSWORD_HASH_MAX_LENGTH);
             // The sentinel sits outside the enum because 0 is a real member here, PreActivation. Left implicit, EF reads "the author set PreActivation" and
             // "the author set nothing" as the same thing and writes the store default over both, so an account awaiting activation was inserted as Active.
             // No value ever equals -1, so the CLR value is always what lands; the column default now only covers inserts that bypass EF.
@@ -2245,6 +2250,25 @@ public class AscendantEmpireContext : DbContext
                 .WithOne(p => p.User)
                 .HasForeignKey(p => p.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<UserExternalLogin>(entity =>
+        {
+            entity.ToTable("UserExternalLogins", schema);
+
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.ProviderKey).HasMaxLength(UserExternalLogin.PROVIDER_KEY_MAX_LENGTH).IsRequired();
+
+            entity.HasIndex(x => new { x.ProviderType, x.ProviderKey })
+                .IsUnique()
+                .HasDatabaseName("UX_UserExternalLogin_ProviderType_ProviderKey");
+
+            // A Microsoft identity links to at most one user.
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // A user can hold at most one Player slot per game. The filter lets the many

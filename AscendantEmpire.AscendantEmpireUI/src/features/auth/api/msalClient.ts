@@ -9,7 +9,7 @@ const redirectUri = `${window.location.origin}/auth-redirect/index.html`;
 let clientPromise: Promise<PublicClientApplication> | null = null;
 
 export function isMicrosoftSignInConfigured(): boolean {
-    return Boolean(clientId  && apiScope);
+    return Boolean(clientId && apiScope);
 }
 
 function getClient(): Promise<PublicClientApplication> {
