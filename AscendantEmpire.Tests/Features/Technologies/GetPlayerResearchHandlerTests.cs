@@ -2,8 +2,14 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Technologies.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.Technologies;
 using AscendantEmpire.BackendContracts.Technologies.GetPlayerResearch;
+using AscendantEmpire.BackendContracts.Technologies.GetTechnologies;
+using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
+using AscendantEmpire.Domain.Enums.Assets;
+using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Technologies;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -37,7 +43,7 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
         _handler = new GetPlayerResearchHandler(DbFactory, new CampaignTurnService(NullLogger<CampaignTurnService>.Instance, DbFactory));
     }
 
-    // --- Which statuses reach the list -----------------------------------------------
+    #region Which statuses reach the list
 
     [Test, Description("Available and Unlocked both come back, because both are technologies the Player can put research into.")]
     public async Task ShouldReturnAvailableAndUnlockedTechnologies()
@@ -88,7 +94,9 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
         Assert.That(overview.Researchable, Is.Empty);
     }
 
-    // --- Whose figures ----------------------------------------------------------------
+    #endregion
+
+    #region Whose figures
 
     [Test, Description("The requirement figures come off the Player's own row, not the catalogue, which is the distinction the per-Player table exists for.")]
     public async Task ShouldServeThePlayersOwnRequirementsRatherThanTheCatalogues()
@@ -153,7 +161,9 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
         Assert.That(overview.Researchable.Select(technology => technology.Code), Is.EqualTo(new[] { "Mine" }));
     }
 
-    // --- The surrounding state --------------------------------------------------------
+    #endregion
+
+    #region The surrounding state
 
     [Test, Description("The current project is named as well as identified, so a client can label it without holding the whole catalogue.")]
     public async Task ShouldNameTheCurrentProject()
@@ -240,10 +250,82 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
         {
             Assert.That(technology.AcquisitionCosts, Is.Empty);
             Assert.That(technology.ExperienceSources, Is.Empty);
+            Assert.That(technology.SustenanceModifierGrants, Is.Empty);
+            Assert.That(technology.ExtractionEfficiencyGrants, Is.Empty);
         });
     }
 
-    // --- Failure paths ----------------------------------------------------------------
+    #endregion
+
+    #region Modifier grants
+
+    [Test, Description("Sustenance modifier grants reach the game read raw and in resource-then-biome order, which they could not before because the read dropped them.")]
+    public async Task ShouldReturnSustenanceModifierGrantsForAResearchableTechnology()
+    {
+        await AddAridBiomeAsync();
+        await SeedCatalogueAsync(
+        [
+            Technology("Foraging") with
+            {
+                SustenanceModifierGrants =
+                [
+                    new UpsertTechnologySustenanceModifierGrantDto { Resource = SustenanceResource.Hunt, BiomeTypeId = BiomeType.Arid, PercentValue = 20 },
+                    new UpsertTechnologySustenanceModifierGrantDto { Resource = SustenanceResource.Hunt, FlatValue = 5 }
+                ]
+            }
+        ]);
+        await SeedPlayerRowsAsync();
+        await SetStatusAsync("Foraging", TechnologyStatus.Available);
+
+        IReadOnlyCollection<CatalogueSustenanceModifierGrant> grants = (await GetAsync()).Researchable.Single().SustenanceModifierGrants;
+
+        Assert.Multiple(() =>
+        {
+            // Two rows differing only in biome, so the order is pinned rather than inferred from a collection of one.
+            Assert.That(grants.Select(grant => grant.BiomeTypeId), Is.EqualTo(new BiomeType?[] { null, BiomeType.Arid }));
+            Assert.That(grants.Select(grant => grant.Resource), Is.All.EqualTo(SustenanceResource.Hunt), "the resource opens the sentence a player reads");
+            Assert.That(grants.First().FlatValue, Is.EqualTo(5000), "five units of a resource is stored scaled, and the read does not unscale it");
+            Assert.That(grants.Last().PercentValue, Is.EqualTo(200), "20% is stored scaled, and the read does not unscale it");
+        });
+    }
+
+    [Test, Description("Extraction efficiency grants reach the game read with their Asset named, ordered by the display name rather than the order they were authored in.")]
+    public async Task ShouldReturnExtractionEfficiencyGrantsForAResearchableTechnology()
+    {
+        // Seeded in the order that sorts backwards, so passing proves the read orders them rather than returning them as authored.
+        await AddNaturalAssetAsync("Probe.Zinc", "Zinc Ore");
+        await AddNaturalAssetAsync("Probe.Basalt", "Basalt");
+
+        await SeedCatalogueAsync(
+        [
+            Technology("Mining") with
+            {
+                ExtractionEfficiencyGrants =
+                [
+                    new UpsertTechnologyExtractionEfficiencyGrantDto { AssetCode = "Probe.Zinc", FlatValue = 95 },
+                    new UpsertTechnologyExtractionEfficiencyGrantDto { AssetCode = "Probe.Basalt", PercentValue = 10 }
+                ]
+            }
+        ]);
+        await SeedPlayerRowsAsync();
+        await SetStatusAsync("Mining", TechnologyStatus.Available);
+
+        IReadOnlyCollection<CatalogueExtractionEfficiencyGrant> grants = (await GetAsync()).Researchable.Single().ExtractionEfficiencyGrants;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(grants.Select(grant => grant.AssetDisplayName), Is.EqualTo(new[] { "Basalt", "Zinc Ore" }));
+            // The code and the id as well as the name: the id is what a client keys a badge on, so carrying the wrong Asset's would collide silently.
+            Assert.That(grants.Select(grant => grant.AssetCode), Is.EqualTo(new[] { "Probe.Basalt", "Probe.Zinc" }));
+            Assert.That(grants.Select(grant => grant.AssetId), Is.Unique);
+            Assert.That(grants.First().PercentValue, Is.EqualTo(100), "10% is stored scaled, and the read does not unscale it");
+            Assert.That(grants.Last().FlatValue, Is.EqualTo(950), "95 percentage points is stored scaled, and the read does not unscale it");
+        });
+    }
+
+    #endregion
+
+    #region Failure paths
 
     [Test, Description("A Player with no research state is reported as not found, because the row is written at setup and its absence is a broken game.")]
     public async Task ShouldReturnNotFoundWhenThePlayerHasNoResearchState()
@@ -257,7 +339,9 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
         Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.NotFound));
     }
 
-    // --- Helpers ----------------------------------------------------------------------
+    #endregion
+
+    #region Helpers
 
     private async Task<PlayerResearchOverview> GetAsync()
     {
@@ -269,4 +353,67 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
 
         return result.SuccessValue!;
     }
+
+    /// <summary>
+    /// Adds the Arid biome with the sustenance bases a biome-named modifier grant needs, since the upsert refuses one naming a biome with no base value.
+    /// </summary>
+    private async Task AddAridBiomeAsync()
+    {
+        Context.CampaignBiomes.Add(new CampaignBiome
+        {
+            BiomeTypeId = BiomeType.Arid,
+            Name = "Arid",
+            MovementCost = 1m,
+            IsTraversable = true,
+            MapEditorHtmlColor = "#fcfda4",
+            RegenerationPercent = 0.15m,
+            BaseForageValue = ScaledAmount.FromWhole(30).RawValue,
+            BaseHuntValue = ScaledAmount.FromWhole(30).RawValue
+        });
+
+        await Context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Adds a naturally occurring Asset, which is the only kind the upsert will grant extraction efficiency for.
+    /// </summary>
+    private async Task AddNaturalAssetAsync(string code, string displayName)
+    {
+        var metaCategory = new AssetMetaCategory
+        {
+            Code = $"{code}.Meta",
+            DisplayName = displayName,
+            SortOrder = 10,
+            IconPath = string.Empty
+        };
+
+        // Saved ahead of the Asset, because StorageClassId is required and so cannot wait for the navigation to be fixed up at SaveChanges.
+        var storageClass = new StorageClass { Code = $"{code}.Class", DisplayName = $"{displayName} Class" };
+        Context.StorageClasses.Add(storageClass);
+        await Context.SaveChangesAsync();
+
+        Context.Assets.Add(new Asset
+        {
+            Code = code,
+            DisplayName = displayName,
+            IconPath = string.Empty,
+            IsGradedAsset = false,
+            IsNaturallyOccurring = true,
+            SortOrder = 10,
+            MetaCategory = metaCategory,
+            Category = new AssetCategory
+            {
+                Code = $"{code}.Category",
+                DisplayName = $"{displayName} Category",
+                SortOrder = 10,
+                CategoryType = AssetCategoryType.StandaloneAssets,
+                MetaCategory = metaCategory
+            },
+            StorageClassId = storageClass.Id
+        });
+
+        await Context.SaveChangesAsync();
+    }
+
+    #endregion
 }

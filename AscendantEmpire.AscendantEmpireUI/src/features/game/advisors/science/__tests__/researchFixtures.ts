@@ -1,3 +1,4 @@
+import type { CatalogueExtractionEfficiencyGrant, CatalogueSustenanceModifierGrant } from "@/features/entitysetuptool/api/technologyApi";
 import type { PlayerResearchOverview, ResearchableTechnology, ResearchAcquisitionCost, ResearchGrant } from "../scienceApi";
 
 // Shared fixtures for the Science Advisor tests. Not a test file itself — vitest only collects *.test.*.
@@ -25,6 +26,8 @@ export function researchable(technologyId: number, overrides: Partial<Researchab
     diffusionPoints: 0,
     acquisitionCosts: [],
     grants: [],
+    sustenanceModifierGrants: [],
+    extractionEfficiencyGrants: [],
     experienceSources: [],
     isCurrentProject: false,
     ...overrides,
@@ -51,6 +54,33 @@ export function grant(targetId: number, targetDisplayName: string, overrides: Pa
     targetCode: targetDisplayName,
     targetDisplayName,
     grantEffect: "Unlock",
+    ...overrides,
+  };
+}
+
+/** One sustenance modifier grant, defaulted to a twenty percent hunting bonus in Arid — both values scaled, as the API serves them. */
+export function sustenanceGrant(overrides: Partial<CatalogueSustenanceModifierGrant> = {}): CatalogueSustenanceModifierGrant {
+  return {
+    resource: "Hunt",
+    biomeTypeId: "Arid",
+    flatValue: 0,
+    percentValue: 200,
+    ...overrides,
+  };
+}
+
+/** One extraction efficiency grant, defaulted to ninety-five percentage points on one Asset — scaled, as the API serves it. */
+export function extractionGrant(
+  assetId: number,
+  assetDisplayName: string,
+  overrides: Partial<CatalogueExtractionEfficiencyGrant> = {},
+): CatalogueExtractionEfficiencyGrant {
+  return {
+    assetId,
+    assetCode: assetDisplayName,
+    assetDisplayName,
+    flatValue: 950,
+    percentValue: 0,
     ...overrides,
   };
 }

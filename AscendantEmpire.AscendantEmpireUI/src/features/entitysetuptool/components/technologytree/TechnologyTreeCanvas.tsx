@@ -1,5 +1,5 @@
 import type { UseSvgViewportResult } from "../../hooks/useSvgViewport";
-import type { GrantBadge } from "../../tools/technologyGrantBadges";
+import type { GrantBadge } from "@/util/technologyGrantBadges";
 import type { TechnologyNodeState } from "../../tools/technologyTreeGraph";
 import type { TechnologyTreeLayout } from "../../tools/technologyTreeLayout";
 import TechnologyEdgeLayer, { TechnologyEdgeMarkers } from "./TechnologyEdgeLayer";

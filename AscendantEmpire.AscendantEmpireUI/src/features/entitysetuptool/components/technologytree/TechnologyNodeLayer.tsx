@@ -1,5 +1,5 @@
 import React from "react";
-import type { GrantBadge } from "../../tools/technologyGrantBadges";
+import type { GrantBadge } from "@/util/technologyGrantBadges";
 import type { TechnologyNodeState } from "../../tools/technologyTreeGraph";
 import type { LaidOutTechnologyNode } from "../../tools/technologyTreeLayout";
 import TechnologyNode from "./TechnologyNode";

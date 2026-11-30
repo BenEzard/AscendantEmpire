@@ -79,6 +79,21 @@ public record ResearchableTechnology
     public required IReadOnlyCollection<CatalogueGrant> Grants { get; init; }
 
     /// <summary>
+    /// The sustenance modifiers discovering it grants.
+    /// </summary>
+    /// <remarks>Raw and scaled, as the modifier tables hold them and as the catalogue read serves them - a twenty percent bonus reads back as 200.</remarks>
+    public required IReadOnlyCollection<CatalogueSustenanceModifierGrant> SustenanceModifierGrants { get; init; }
+
+    /// <summary>
+    /// The extraction efficiency modifiers discovering it grants.
+    /// </summary>
+    /// <remarks>
+    /// Raw and scaled like the sustenance modifiers, except that both values are percentages: the flat part is percentage points added outright, against the
+    /// percent part's share of the base.
+    /// </remarks>
+    public required IReadOnlyCollection<CatalogueExtractionEfficiencyGrant> ExtractionEfficiencyGrants { get; init; }
+
+    /// <summary>
     /// Which kinds of experience fill its experience bucket.
     /// </summary>
     /// <remarks>An experience requirement with no sources at all can never fill, which is worth showing rather than hiding.</remarks>

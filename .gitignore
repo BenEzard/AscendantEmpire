@@ -369,3 +369,5 @@ FodyWeavers.xsd
 
 # Superpowers skill workspaces - plans, ledgers, review packages
 .superpowers/
+docs/superpowers/plans/2026-11-26-microsoft-sign-in.md
+docs/superpowers/specs/2026-11-26-microsoft-sign-in-design.md

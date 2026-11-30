@@ -2,7 +2,17 @@ import { FaCheck } from "react-icons/fa6";
 
 import { Tooltip } from "@/components/ui";
 import AssetIconImage from "@/components/assets/AssetIconImage";
-import type { ResearchableTechnology, ResearchGrant } from "./scienceApi";
+import GrantBadgeSquare from "@/components/technology/GrantBadgeSquare";
+import { GRANT_BADGE_KINDS, GRANT_BADGE_SIZE, technologyGrantBadges, type GrantBadgeKind } from "@/util/technologyGrantBadges";
+import type { ResearchableTechnology } from "./scienceApi";
+
+/**
+ * The square a research card draws a grant at.
+ *
+ * Double the tree's, which is tuned to a 176px SVG box: a card has a row to itself, and the letter standing in for an icon has to be read
+ * rather than merely noticed.
+ */
+const GRANT_BADGE_CARD_SIZE = 24;
 
 /**
  * The three research buckets, in bar order, each with the colour it is drawn in and what it is in one line.
@@ -186,34 +196,53 @@ function AcquisitionCosts({ technology }: { technology: ResearchableTechnology }
   );
 }
 
-/** How a grant reads: the thing it names, or its raw target when the catalogue row it pointed at has gone. */
-function grantLabel(grant: ResearchGrant): string {
-  const target = grant.targetDisplayName ?? `${grant.targetType} ${grant.targetId} (no longer exists)`;
-
-  // Obsolete is called out; Unlock is the ordinary case and needs no prefix.
-  return grant.grantEffect === "Obsolete" ? `Retires ${target}` : target;
-}
-
 /**
- * What discovering the technology gives.
+ * What discovering the technology gives, as one square per grant.
  *
- * Nothing in the seeded catalogue authors a grant — what a technology gives is carried as prose in its description for now — so the empty
- * case is the one every card hits today, and it says so rather than leaving the row blank.
+ * Branches on the composed badge list rather than on the target grants alone: a technology whose only grants are sustenance or extraction
+ * modifiers grants plenty, and saying "not recorded" for it would be the opposite of what is true.
+ *
+ * No cap on the row. It wraps, where the tree node's fixed-width row could not, and hiding a grant from a player choosing between
+ * technologies is worse than a card an element taller.
  */
 function Grants({ technology }: { technology: ResearchableTechnology }) {
-  if (technology.grants.length === 0) {
+  const badges = technologyGrantBadges(technology);
+
+  if (badges.length === 0) {
     return <span className="text-xs text-slate-400 italic">Not yet recorded</span>;
   }
 
   return (
     <div className="flex flex-wrap gap-1">
-      {technology.grants.map((grant) => (
-        <span
-          key={`${grant.targetType}-${grant.targetId}`}
-          className={`rounded px-1.5 py-0.5 text-[11px] ${
-            grant.grantEffect === "Obsolete" ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800"
-          }`}>
-          {grantLabel(grant)}
+      {badges.map((badge) => (
+        // The app's Tooltip rather than a native SVG title: unlike the tree canvas this is ordinary HTML with no pan frame to keep cheap.
+        <Tooltip key={badge.key} content={badge.label}>
+          <GrantBadgeSquare kind={badge.kind} size={GRANT_BADGE_CARD_SIZE} label={badge.label} />
+        </Tooltip>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * What the letters mean.
+ *
+ * Above the grid rather than below it: the dialog pins this section's height and scrolls it, with a second row of cards deliberately cut
+ * off, so a key beneath the grid would be off-screen on open and would move further away with every technology the player unlocks.
+ *
+ * Drawn at the tree's size rather than the card's. A key teaches which letter is which; it is not a hover target, and a card-sized graphic
+ * beside this much smaller text would both read oddly and spend height the pinned region needs for the cards.
+ *
+ * Iterated over the kind vocabulary rather than listed, so a kind added to it appears here without this file being touched.
+ */
+function GrantKey() {
+  return (
+    <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500" data-testid="research-grant-key">
+      {(Object.keys(GRANT_BADGE_KINDS) as GrantBadgeKind[]).map((kind) => (
+        <span key={kind} className="flex items-center gap-1">
+          {/* Hidden from the accessibility tree, because the description beside it is the same words in visible text. */}
+          <GrantBadgeSquare kind={kind} size={GRANT_BADGE_SIZE} label={null} />
+          {GRANT_BADGE_KINDS[kind].description}
         </span>
       ))}
     </div>
@@ -224,7 +253,7 @@ function Grants({ technology }: { technology: ResearchableTechnology }) {
  * A label and its row of content, so the rows below the bar line up as a pair of columns.
  *
  * Centred rather than top-aligned, because the content is a different height in every row — a line of text for a free technology, a row of
- * 40px icon tiles for one that costs something, a wrap of chips for grants. Aligning to the top left the single-line cases sitting visibly
+ * 40px icon tiles for one that costs something, a wrap of squares for grants. Aligning to the top left the single-line cases sitting visibly
  * above their label; centring lines them up whatever the row holds.
  */
 function CardRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -264,65 +293,69 @@ export default function AvailableResearchTable({ technologies, onSelect, selecti
   }
 
   return (
-    // Four across once there is room for it, stepping down rather than letting the cards squeeze: at four columns a card is about 330px in
-    // the dialog's width, which is the narrowest the title, the bar figures and a row of cost icons all stay legible at.
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-testid="available-research-grid">
-      {technologies.map((technology) => {
-        const isSelecting = selectingTechnologyId === technology.technologyId;
+    <>
+      <GrantKey />
 
-        return (
-          <div
-            key={technology.technologyId}
-            className={`flex flex-col gap-2 rounded-lg border bg-white p-3 ${
-              technology.isCurrentProject ? "border-sky-400 ring-1 ring-sky-200" : "border-slate-200"
-            }`}
-            data-testid={`research-card-${technology.technologyId}`}>
-            {/* Title and the select tick on one line, so the action sits with the thing it acts on however tall the card grows. */}
-            <div className="flex items-start gap-2">
-              {/* The display name alone. The code is the catalogue's match key rather than something a player needs, so it stays out of the
-                  card — it is still served on the row for anything that has to identify a technology precisely. */}
-              <div className="min-w-0 flex-1 truncate text-sm font-medium text-slate-900" title={technology.displayName}>
-                {technology.displayName}
+      {/* Four across once there is room for it, stepping down rather than letting the cards squeeze: at four columns a card is about 330px in
+          the dialog's width, which is the narrowest the title, the bar figures and a row of cost icons all stay legible at. */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-testid="available-research-grid">
+        {technologies.map((technology) => {
+          const isSelecting = selectingTechnologyId === technology.technologyId;
+
+          return (
+            <div
+              key={technology.technologyId}
+              className={`flex flex-col gap-2 rounded-lg border bg-white p-3 ${
+                technology.isCurrentProject ? "border-sky-400 ring-1 ring-sky-200" : "border-slate-200"
+              }`}
+              data-testid={`research-card-${technology.technologyId}`}>
+              {/* Title and the select tick on one line, so the action sits with the thing it acts on however tall the card grows. */}
+              <div className="flex items-start gap-2">
+                {/* The display name alone. The code is the catalogue's match key rather than something a player needs, so it stays out of the
+                    card — it is still served on the row for anything that has to identify a technology precisely. */}
+                <div className="min-w-0 flex-1 truncate text-sm font-medium text-slate-900" title={technology.displayName}>
+                  {technology.displayName}
+                </div>
+
+                {/* The current project is marked rather than offered again: choosing it a second time would be a no-op the player could only
+                    read as the button not working. */}
+                {technology.isCurrentProject ? (
+                  <span className="shrink-0 text-xs font-medium text-sky-600" data-testid={`research-current-${technology.technologyId}`}>
+                    Researching
+                  </span>
+                ) : (
+                  // shrink-0 goes on the Tooltip wrapper as well as the button, because the wrapper is what the header row sees as its flex
+                  // item once the tooltip is in place.
+                  <Tooltip content={`Research ${technology.displayName}`} className="shrink-0">
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-md border border-slate-300 p-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+                      // One request at a time: a second press mid-flight would race the first, and the player would have no way to tell which
+                      // choice won.
+                      disabled={selectingTechnologyId !== null}
+                      aria-label={`Research ${technology.displayName}`}
+                      aria-busy={isSelecting}
+                      onClick={() => onSelect(technology.technologyId)}
+                      data-testid={`research-select-${technology.technologyId}`}>
+                      <FaCheck className={isSelecting ? "animate-pulse" : undefined} />
+                    </button>
+                  </Tooltip>
+                )}
               </div>
 
-              {/* The current project is marked rather than offered again: choosing it a second time would be a no-op the player could only
-                  read as the button not working. */}
-              {technology.isCurrentProject ? (
-                <span className="shrink-0 text-xs font-medium text-sky-600" data-testid={`research-current-${technology.technologyId}`}>
-                  Researching
-                </span>
-              ) : (
-                // shrink-0 goes on the Tooltip wrapper as well as the button, because the wrapper is what the header row sees as its flex
-                // item once the tooltip is in place.
-                <Tooltip content={`Research ${technology.displayName}`} className="shrink-0">
-                  <button
-                    type="button"
-                    className="shrink-0 rounded-md border border-slate-300 p-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
-                    // One request at a time: a second press mid-flight would race the first, and the player would have no way to tell which
-                    // choice won.
-                    disabled={selectingTechnologyId !== null}
-                    aria-label={`Research ${technology.displayName}`}
-                    aria-busy={isSelecting}
-                    onClick={() => onSelect(technology.technologyId)}
-                    data-testid={`research-select-${technology.technologyId}`}>
-                    <FaCheck className={isSelecting ? "animate-pulse" : undefined} />
-                  </button>
-                </Tooltip>
-              )}
+              <ResearchProgressBar technology={technology} />
+
+              <CardRow label="Cost:">
+                <AcquisitionCosts technology={technology} />
+              </CardRow>
+
+              <CardRow label="Grants:">
+                <Grants technology={technology} />
+              </CardRow>
             </div>
-
-            <ResearchProgressBar technology={technology} />
-
-            <CardRow label="Cost:">
-              <AcquisitionCosts technology={technology} />
-            </CardRow>
-
-            <CardRow label="Grants:">
-              <Grants technology={technology} />
-            </CardRow>
-          </div>
-        );
-      })}
-    </div>
+          );
+        })}
+      </div>
+    </>
   );
 }

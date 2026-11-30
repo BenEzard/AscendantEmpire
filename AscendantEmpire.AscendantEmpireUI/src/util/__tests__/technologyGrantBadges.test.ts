@@ -1,40 +1,43 @@
-import { extractionGrant, sustenanceGrant, tech } from "../../components/technologytree/__tests__/technologyFixtures";
+import { extractionGrant, sustenanceGrant, tech } from "@/features/entitysetuptool/components/technologytree/__tests__/technologyFixtures";
 import {
   GRANT_BADGE_KINDS,
+  GRANT_BADGE_SIZE,
   buildTechnologyGrantBadges,
   describeExtractionEfficiencyGrant,
   describeSustenanceModifierGrant,
   describeTargetGrant,
+  grantBadgeFontSize,
+  technologyGrantBadges,
 } from "../technologyGrantBadges";
 
-// The wording of every grant, in one place. These strings are what a reader hovers a square to see and what the details panel lists, so each case here is a
-// sentence somebody reads rather than an internal shape.
+// The wording of every grant, in one place. These strings are what a reader hovers a square to see, what the details panel lists and what a research card's
+// square carries as its accessible name, so each case here is a sentence somebody reads rather than an internal shape.
 //
 // The scaling is the trap worth pinning hardest: the API serves raw stored values, and a percent and a flat amount do not share a scale.
 
-// ─── Target grants ──────────────────────────────────────────────────────────────
+// #region Target grants
 
 describe("a target grant", () => {
-  it("names the effect, the humanised target type and the target", () => {
+  it("names the effect and the target, without the target type a player has no use for", () => {
     expect(
-      describeTargetGrant({ targetType: "UnitComponent", targetId: 42, targetCode: "Haft", targetDisplayName: "Wooden Haft", grantEffect: "Unlock" }),
-    ).toBe("Unlocks Unit component — Wooden Haft");
+      describeTargetGrant({ targetType: "UnitComponent", targetId: 42, targetDisplayName: "Wooden Haft", grantEffect: "Unlock" }),
+    ).toBe("Unlocks Wooden Haft");
   });
 
   it("says a retiring grant retires, so an unlock and an obsoletion never read alike", () => {
-    expect(describeTargetGrant({ targetType: "Asset", targetId: 7, targetCode: "timber", targetDisplayName: "Timber", grantEffect: "Obsolete" })).toBe(
-      "Retires Asset — Timber",
-    );
+    expect(describeTargetGrant({ targetType: "Asset", targetId: 7, targetDisplayName: "Timber", grantEffect: "Obsolete" })).toBe("Retires Timber");
   });
 
-  it("reports a deleted target by id rather than rendering a null name", () => {
-    expect(describeTargetGrant({ targetType: "Asset", targetId: 12, targetCode: null, targetDisplayName: null, grantEffect: "Unlock" })).toBe(
+  it("still names the target type for a deleted target, which is then the only thing identifying it", () => {
+    expect(describeTargetGrant({ targetType: "Asset", targetId: 12, targetDisplayName: null, grantEffect: "Unlock" })).toBe(
       "Unlocks Asset #12 — target no longer exists",
     );
   });
 });
 
-// ─── Sustenance modifier grants ─────────────────────────────────────────────────
+// #endregion
+
+// #region Sustenance modifier grants
 
 describe("a sustenance modifier grant", () => {
   it("unscales the percent and names the biome", () => {
@@ -72,7 +75,9 @@ describe("a sustenance modifier grant", () => {
   });
 });
 
-// ─── Extraction efficiency grants ───────────────────────────────────────────────
+// #endregion
+
+// #region Extraction efficiency grants
 
 describe("an extraction efficiency grant", () => {
   it("reads the flat part as percentage points", () => {
@@ -98,7 +103,32 @@ describe("an extraction efficiency grant", () => {
   });
 });
 
-// ─── Badges per technology ──────────────────────────────────────────────────────
+// #endregion
+
+// #region One technology's badges
+
+describe("technologyGrantBadges", () => {
+  it("composes one badge per grant across all three kinds, in target, sustenance, extraction order", () => {
+    const badges = technologyGrantBadges(
+      tech(1, {
+        grants: [{ targetType: "Asset", targetId: 7, targetCode: "timber", targetDisplayName: "Timber", grantEffect: "Unlock" }],
+        sustenanceModifierGrants: [sustenanceGrant()],
+        extractionEfficiencyGrants: [extractionGrant()],
+      }),
+    );
+
+    expect(badges.map((badge) => badge.kind)).toEqual(["unlock", "sustenance", "extraction"]);
+  });
+
+  it("returns an empty list for a technology that grants nothing, where the map builder omits it instead", () => {
+    expect(technologyGrantBadges({ grants: [], sustenanceModifierGrants: [], extractionEfficiencyGrants: [] })).toEqual([]);
+    expect(buildTechnologyGrantBadges([tech(1)]).has(1)).toBe(false);
+  });
+});
+
+// #endregion
+
+// #region Badges per technology
 
 describe("buildTechnologyGrantBadges", () => {
   it("gives one badge per grant, in target, sustenance, extraction order", () => {
@@ -158,7 +188,9 @@ describe("buildTechnologyGrantBadges", () => {
   });
 });
 
-// ─── The kind vocabulary ────────────────────────────────────────────────────────
+// #endregion
+
+// #region The kind vocabulary
 
 describe("the kind vocabulary", () => {
   it("gives every kind a letter, so a square never depends on its colour alone", () => {
@@ -173,4 +205,13 @@ describe("the kind vocabulary", () => {
     expect(GRANT_BADGE_KINDS.sustenance.description).toBe("Sustenance modifier");
     expect(GRANT_BADGE_KINDS.extraction.description).toBe("Extraction efficiency");
   });
+
+  it("keeps the tree's letter at eight pixels and scales with the square", () => {
+    // A square drawn at twice the tree's size takes twice the letter. The rule lives here rather than in a Tailwind class because Tailwind v4 emits a
+    // utility only for a class string it finds literally in the source, so a computed one would silently render at the browser default.
+    expect(grantBadgeFontSize(GRANT_BADGE_SIZE)).toBe(8);
+    expect(grantBadgeFontSize(24)).toBe(16);
+  });
 });
+
+// #endregion

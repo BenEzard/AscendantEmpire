@@ -4,8 +4,9 @@ import {
   GRANT_BADGE_KINDS,
   GRANT_BADGE_LETTER_CLASS,
   GRANT_BADGE_SIZE,
+  grantBadgeFontSize,
   type GrantBadge,
-} from "../../tools/technologyGrantBadges";
+} from "@/util/technologyGrantBadges";
 import type { TechnologyNodeState } from "../../tools/technologyTreeGraph";
 import type { LaidOutTechnologyNode } from "../../tools/technologyTreeLayout";
 
@@ -128,6 +129,7 @@ const TechnologyNode = React.memo(function TechnologyNode({ node, state, badges 
               y={GRANT_BADGE_TOP + GRANT_BADGE_SIZE / 2}
               textAnchor="middle"
               dominantBaseline="central"
+              style={{ fontSize: grantBadgeFontSize(GRANT_BADGE_SIZE) }}
               className={`pointer-events-none ${GRANT_BADGE_LETTER_CLASS} ${kind.textClass}`}>
               {kind.letter}
             </text>

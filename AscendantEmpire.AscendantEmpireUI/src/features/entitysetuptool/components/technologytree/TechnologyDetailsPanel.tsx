@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ToggleSwitch } from "@/components/ui";
 import type { CatalogueTechnology, TechnologyGrantEffect, TechnologyPrerequisiteKind } from "../../api/technologyApi";
-import { describeExtractionEfficiencyGrant, describeSustenanceModifierGrant } from "../../tools/technologyGrantBadges";
+import { describeExtractionEfficiencyGrant, describeSustenanceModifierGrant } from "@/util/technologyGrantBadges";
 import type { DroppedPrerequisiteReason, LaidOutTechnologyNode } from "../../tools/technologyTreeLayout";
 import TechnologyRequirementBuckets from "./TechnologyRequirementBuckets";
 

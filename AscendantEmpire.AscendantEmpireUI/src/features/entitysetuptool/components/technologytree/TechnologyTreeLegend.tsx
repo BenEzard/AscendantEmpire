@@ -1,10 +1,5 @@
-import {
-  GRANT_BADGE_CORNER_RADIUS,
-  GRANT_BADGE_KINDS,
-  GRANT_BADGE_LETTER_CLASS,
-  GRANT_BADGE_SIZE,
-  type GrantBadgeKind,
-} from "../../tools/technologyGrantBadges";
+import GrantBadgeSquare from "@/components/technology/GrantBadgeSquare";
+import { GRANT_BADGE_KINDS, GRANT_BADGE_SIZE, type GrantBadgeKind } from "@/util/technologyGrantBadges";
 import { TechnologyEdgeMarkers } from "./TechnologyEdgeLayer";
 
 export interface TechnologyTreeLegendProps {
@@ -13,30 +8,6 @@ export interface TechnologyTreeLegendProps {
   cycleNodeCount: number;
   droppedPrerequisiteCount: number;
   warnings: readonly string[];
-}
-
-/** One grant square, from the same size, radius, letter class and tint the node box draws from, so the key cannot drift from the real thing. */
-function GrantBadgeSample({ kind }: { kind: GrantBadgeKind }) {
-  const styling = GRANT_BADGE_KINDS[kind];
-  const extent = GRANT_BADGE_SIZE + 2;
-  const centre = extent / 2;
-
-  return (
-    <svg width={extent} height={extent} aria-hidden="true" className="mt-0.5 shrink-0">
-      <rect
-        x={1}
-        y={1}
-        width={GRANT_BADGE_SIZE}
-        height={GRANT_BADGE_SIZE}
-        rx={GRANT_BADGE_CORNER_RADIUS}
-        strokeWidth={1}
-        className={styling.rectClass}
-      />
-      <text x={centre} y={centre} textAnchor="middle" dominantBaseline="central" className={`${GRANT_BADGE_LETTER_CLASS} ${styling.textClass}`}>
-        {styling.letter}
-      </text>
-    </svg>
-  );
 }
 
 /**
@@ -111,7 +82,8 @@ export default function TechnologyTreeLegend({
       <ul className="mt-3 flex flex-col gap-1.5 border-t border-slate-200 pt-2">
         {(Object.keys(GRANT_BADGE_KINDS) as GrantBadgeKind[]).map((kind) => (
           <li key={kind} className="flex items-start gap-2">
-            <GrantBadgeSample kind={kind} />
+            {/* Hidden from the accessibility tree, because the description beside it is the same words in visible text. */}
+            <GrantBadgeSquare kind={kind} size={GRANT_BADGE_SIZE} label={null} className="mt-0.5" />
             <span className="text-xs text-slate-700">{GRANT_BADGE_KINDS[kind].description}</span>
           </li>
         ))}

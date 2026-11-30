@@ -17,9 +17,10 @@ const NO_TECHNOLOGIES: ResearchableTechnology[] = [];
  * technologies and widens with every discovery, and an unpinned page would eventually be taller than the viewport.
  *
  * Set just under two rows of cards at four across, so a second row is visibly cut off rather than either wasting space below a single row or
- * hiding that there is more to scroll to.
+ * hiding that there is more to scroll to. The figure covers the grant key above the grid and the row of grant squares each card carries, so
+ * it moves when either of those changes height.
  */
-const CONTENT_HEIGHT_PX = 300;
+const CONTENT_HEIGHT_PX = 330;
 
 export interface ScienceAdvisorDialogProps {
   show: boolean;

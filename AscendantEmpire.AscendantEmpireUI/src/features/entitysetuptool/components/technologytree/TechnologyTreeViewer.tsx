@@ -4,7 +4,7 @@ import { apiErrorMessages } from "@/util/apiErrors";
 import type { CatalogueTechnology } from "../../api/technologyApi";
 import { useSvgViewport } from "../../hooks/useSvgViewport";
 import { useTechnologyCatalogue } from "../../hooks/useTechnologyCatalogue";
-import { buildTechnologyGrantBadges } from "../../tools/technologyGrantBadges";
+import { buildTechnologyGrantBadges } from "@/util/technologyGrantBadges";
 import { buildTechnologyTreeHighlight } from "../../tools/technologyTreeGraph";
 import { layOutTechnologyTree } from "../../tools/technologyTreeLayout";
 import TechnologyDetailsPanel, { type TechnologyDependentRef } from "./TechnologyDetailsPanel";

@@ -69,7 +69,7 @@ describe("grant badges", () => {
   it("draws one square per grant, each marked with its kind", () => {
     const { container } = renderNode({
       badges: [
-        { key: "a", kind: "unlock", label: "Unlocks Asset — Timber" },
+        { key: "a", kind: "unlock", label: "Unlocks Timber" },
         { key: "b", kind: "sustenance", label: "Hunt +20% in Arid" },
       ],
     });
@@ -89,6 +89,15 @@ describe("grant badges", () => {
 
     // The letter's own text node, not the group's textContent — that would also sweep up the title and pass on the label's own characters.
     expect(container.querySelector("[data-grant-kind='extraction'] text")?.textContent).toBe("E");
+  });
+
+  it("sizes the letter for a twelve pixel square, which no Tailwind class can do here", () => {
+    // The one attribute this node sets by hand rather than taking from a shared class. Tailwind v4 emits a utility only for a literal class
+    // string, so the size travels as an inline style — and losing that line would leave every letter at the SVG default, spilling out of its
+    // square across the whole canvas with nothing else failing.
+    const { container } = renderNode({ badges: [{ key: "a", kind: "unlock", label: "Unlocks Timber" }] });
+
+    expect(container.querySelector<SVGTextElement>("[data-grant-kind] text")?.style.fontSize).toBe("8px");
   });
 
   it("draws no squares for a technology that grants nothing", () => {
@@ -128,7 +137,7 @@ describe("grant badges", () => {
   });
 
   it("shows no overflow marker when every grant fits", () => {
-    renderNode({ badges: [{ key: "a", kind: "unlock", label: "Unlocks Asset — Timber" }] });
+    renderNode({ badges: [{ key: "a", kind: "unlock", label: "Unlocks Timber" }] });
 
     expect(screen.queryByTestId("technology-node-grant-overflow-1")).not.toBeInTheDocument();
   });

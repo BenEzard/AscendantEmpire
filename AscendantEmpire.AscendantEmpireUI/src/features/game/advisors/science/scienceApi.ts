@@ -11,7 +11,13 @@
 
 import { http } from "@/api/http";
 
-import type { TechnologyEra, TechnologyGrantEffect, TechnologyGrantTargetType } from "@/features/entitysetuptool/api/technologyApi";
+import type {
+  CatalogueExtractionEfficiencyGrant,
+  CatalogueSustenanceModifierGrant,
+  TechnologyEra,
+  TechnologyGrantEffect,
+  TechnologyGrantTargetType,
+} from "@/features/entitysetuptool/api/technologyApi";
 
 /**
  * How far the player has got with one technology, for the two statuses this endpoint serves.
@@ -87,6 +93,20 @@ export interface ResearchableTechnology {
   acquisitionCosts: ResearchAcquisitionCost[];
   /** What discovering it unlocks or retires. Empty throughout the seeded catalogue, which authors no grants. */
   grants: ResearchGrant[];
+  /**
+   * The sustenance modifiers discovering it grants.
+   *
+   * **Both values arrive scaled**, raw as the modifier tables hold them: `percentValue` is scaled by 1,000 for 100%, so `200` is twenty percent, and
+   * `flatValue` is scaled by 1,000 for **one unit of the resource**, so `5000` is five. Either may be negative.
+   */
+  sustenanceModifierGrants: CatalogueSustenanceModifierGrant[];
+  /**
+   * The extraction efficiency modifiers discovering it grants.
+   *
+   * **Both values arrive scaled by 1,000 for 100%** — `950` is ninety-five percent. Unlike a sustenance grant, `flatValue` is a **percentage** too:
+   * percentage points added outright, against `percentValue`'s share of the base.
+   */
+  extractionEfficiencyGrants: CatalogueExtractionEfficiencyGrant[];
   experienceSources: ResearchExperienceSource[];
   /** Whether this is already the technology directed research is going into. */
   isCurrentProject: boolean;

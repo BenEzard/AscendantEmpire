@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import AvailableResearchTable from "../AvailableResearchTable";
-import { cost, grant, researchable } from "./researchFixtures";
+import { cost, extractionGrant, grant, researchable, sustenanceGrant } from "./researchFixtures";
 
 // Purely presentational — data in, one callback out. Every card the grid is given is researchable by definition, so nothing here is about
 // filtering; the cases are about what the card can destroy by rendering it carelessly: a bucket the technology does not use appearing in the
@@ -26,7 +26,12 @@ function figure(technologyId: number, bucket: "directed" | "experience" | "diffu
   return screen.queryByTestId(`research-bucket-${technologyId}-${bucket}`);
 }
 
-// ─── The stacked bar ────────────────────────────────────────────────────────────
+/** One card's grant squares, in render order. Queried within the card, so the key line's own samples are not counted. */
+function squares(technologyId: number): NodeListOf<Element> {
+  return screen.getByTestId(`research-card-${technologyId}`).querySelectorAll("[data-grant-kind]");
+}
+
+// #region The stacked bar
 
 describe("a bucket the technology does not use", () => {
   it("has no segment in the bar and no figure under it", () => {
@@ -88,7 +93,9 @@ describe("the bar", () => {
   });
 });
 
-// ─── Cost ───────────────────────────────────────────────────────────────────────
+// #endregion
+
+// #region Cost
 
 describe("the cost to unlock", () => {
   it("says Free outright when there are no cost rows", () => {
@@ -114,39 +121,94 @@ describe("the cost to unlock", () => {
   });
 });
 
-// ─── Grants ─────────────────────────────────────────────────────────────────────
+// #endregion
+
+// #region Grants
 
 describe("what the technology grants", () => {
-  it("says it is not recorded rather than leaving the row blank", () => {
-    // The case every card hits today: the seeded catalogue authors no grants at all, carrying what a technology gives as prose in its
-    // description instead.
-    renderGrid({ technologies: [researchable(1, { grants: [] })] });
+  it("says it is not recorded only when the technology grants nothing of any kind", () => {
+    renderGrid({ technologies: [researchable(1, { grants: [], sustenanceModifierGrants: [], extractionEfficiencyGrants: [] })] });
 
     expect(screen.getByTestId("research-card-1")).toHaveTextContent("Not yet recorded");
   });
 
-  it("names each thing it unlocks", () => {
-    renderGrid({ technologies: [researchable(1, { grants: [grant(3, "Flint Axe")] })] });
+  it("does not claim a technology grants nothing when its only grants are modifiers", () => {
+    // The row to get wrong: branching on the target grants alone would hide a sustenance or extraction grant behind "Not yet recorded",
+    // which is the opposite of what is true.
+    renderGrid({ technologies: [researchable(1, { grants: [], sustenanceModifierGrants: [sustenanceGrant()] })] });
 
-    expect(screen.getByTestId("research-card-1")).toHaveTextContent("Flint Axe");
+    expect(screen.getByTestId("research-card-1")).not.toHaveTextContent("Not yet recorded");
+    expect(squares(1)).toHaveLength(1);
+  });
+
+  it("draws one square per grant across all four kinds", () => {
+    renderGrid({
+      technologies: [
+        researchable(1, {
+          grants: [grant(3, "Flint Axe"), grant(4, "Digging Stick", { grantEffect: "Obsolete" })],
+          sustenanceModifierGrants: [sustenanceGrant()],
+          extractionEfficiencyGrants: [extractionGrant(9, "Generic Log")],
+        }),
+      ],
+    });
+
+    expect(squares(1)).toHaveLength(4);
+    expect([...squares(1)].map((square) => square.getAttribute("data-grant-kind"))).toEqual(["unlock", "obsolete", "sustenance", "extraction"]);
+  });
+
+  it("gives each square the grant's own words, since the square itself only carries a letter", () => {
+    renderGrid({
+      technologies: [
+        researchable(1, {
+          grants: [grant(3, "Flint Axe")],
+          sustenanceModifierGrants: [sustenanceGrant()],
+          extractionEfficiencyGrants: [extractionGrant(9, "Generic Log")],
+        }),
+      ],
+    });
+
+    expect(screen.getByLabelText("Unlocks Flint Axe")).toBeInTheDocument();
+    expect(screen.getByLabelText("Hunt +20% in Arid")).toBeInTheDocument();
+    expect(screen.getByLabelText("Generic Log extraction +95%")).toBeInTheDocument();
   });
 
   it("marks a grant that retires something rather than unlocking it", () => {
     renderGrid({ technologies: [researchable(1, { grants: [grant(3, "Digging Stick", { grantEffect: "Obsolete" })] })] });
 
-    expect(screen.getByTestId("research-card-1")).toHaveTextContent("Retires Digging Stick");
+    expect(screen.getByLabelText("Retires Digging Stick")).toBeInTheDocument();
   });
 
   it("reports a grant whose target no longer exists rather than hiding it", () => {
     // A grant carries no foreign key, so it can outlive what it pointed at. The server reports the dangling target as nulls, and the card
-    // shows it: a grant pointing at nothing is catalogue damage somebody should see.
+    // names the gap: a grant pointing at nothing is catalogue damage somebody should see.
     renderGrid({ technologies: [researchable(1, { grants: [grant(42, "", { targetCode: null, targetDisplayName: null })] })] });
 
-    expect(screen.getByTestId("research-card-1")).toHaveTextContent("Asset 42 (no longer exists)");
+    expect(screen.getByLabelText("Unlocks Asset #42 — target no longer exists")).toBeInTheDocument();
+  });
+
+  it("shows every grant rather than capping the row, because the row wraps where the tree's cannot", () => {
+    const many = Array.from({ length: 12 }, (_unused, index) => grant(index + 1, `Thing ${index + 1}`));
+
+    renderGrid({ technologies: [researchable(1, { grants: many })] });
+
+    expect(squares(1)).toHaveLength(12);
+  });
+
+  it("keys the four letters, since the dialog has no legend to key them", () => {
+    renderGrid();
+
+    const key = screen.getByTestId("research-grant-key");
+
+    expect(key).toHaveTextContent("Unlocks something");
+    expect(key).toHaveTextContent("Retires something");
+    expect(key).toHaveTextContent("Sustenance modifier");
+    expect(key).toHaveTextContent("Extraction efficiency");
   });
 });
 
-// ─── Selecting ──────────────────────────────────────────────────────────────────
+// #endregion
+
+// #region Selecting
 
 describe("choosing a project", () => {
   it("reports the technology the player picked", async () => {
@@ -183,7 +245,9 @@ describe("choosing a project", () => {
   });
 });
 
-// ─── Nothing researchable ───────────────────────────────────────────────────────
+// #endregion
+
+// #region Nothing researchable
 
 describe("with nothing researchable", () => {
   it("explains why rather than showing an empty grid", () => {
@@ -195,3 +259,5 @@ describe("with nothing researchable", () => {
     expect(screen.queryByTestId("available-research-grid")).not.toBeInTheDocument();
   });
 });
+
+// #endregion

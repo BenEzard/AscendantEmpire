@@ -36,6 +36,10 @@ public class DTResearchableTechnology : IResearchableTechnology
 
     public required IReadOnlyCollection<ICatalogueGrant> Grants { get; set; }
 
+    public required IReadOnlyCollection<ICatalogueSustenanceModifierGrant> SustenanceModifierGrants { get; set; }
+
+    public required IReadOnlyCollection<ICatalogueExtractionEfficiencyGrant> ExtractionEfficiencyGrants { get; set; }
+
     public required IReadOnlyCollection<ICatalogueExperienceSource> ExperienceSources { get; set; }
 
     public required bool IsCurrentProject { get; set; }
