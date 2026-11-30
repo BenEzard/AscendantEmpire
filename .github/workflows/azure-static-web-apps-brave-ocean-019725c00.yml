@@ -19,13 +19,13 @@ jobs:
         with:
           submodules: true
           lfs: false
-      - env: 
-        VITE_API_BASE_URL: https://ascendant-empire-api.azurewebsites.net
-        VITE_MSAL_CLIENT_ID: e2f38a6f-9b53-4d16-a44a-bb22de5ba058
-        VITE_MSAL_API_SCOPE: api://5256a899-d13d-4b58-93ee-e9355d8662a4/access_as_user
       - name: Build And Deploy
         id: builddeploy
         uses: Azure/static-web-apps-deploy@v1
+        env:
+          VITE_API_BASE_URL: https://ascendant-empire-api.azurewebsites.net
+          VITE_MSAL_CLIENT_ID: e2f38a6f-9b53-4d16-a44a-bb22de5ba058
+          VITE_MSAL_API_SCOPE: api://5256a899-d13d-4b58-93ee-e9355d8662a4/access_as_user
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_BRAVE_OCEAN_019725C00 }}
           repo_token: ${{ secrets.GITHUB_TOKEN }} # Used for Github integrations (i.e. PR comments)
