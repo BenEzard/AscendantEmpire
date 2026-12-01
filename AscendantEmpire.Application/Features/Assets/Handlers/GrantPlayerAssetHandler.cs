@@ -32,8 +32,9 @@ public record GrantPlayerAssetRequest(
 /// </summary>
 /// <remarks>
 /// <para>
-/// Without this the unlock path cannot be exercised at all — a new game grants its starter set and nothing ever changes it, so a meta-category icon appearing on
-/// unlock could never be seen. Reached only through <c>DevController</c>, which is dropped from the application model outside Development.
+/// Without this the unlock path cannot be exercised at all — a new game grants its starter set and nothing ever changes it. An unlock only makes a meta-category
+/// eligible, so for one whose Assets are all banked the icon follows the Player's stock rather than this call. Reached only through <c>DevController</c>, which
+/// is dropped from the application model outside Development.
 /// </para>
 /// <para>
 /// Granting something the Player already has re-dates it rather than inserting a second row, so the endpoint can be called repeatedly without tripping the

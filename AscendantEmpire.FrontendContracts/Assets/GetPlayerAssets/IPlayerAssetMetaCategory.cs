@@ -4,7 +4,7 @@ namespace AscendantEmpire.FrontendContracts.Assets.GetPlayerAssets;
 /// One meta-category the Player has unlocked, and the categories visible beneath it.
 /// </summary>
 /// <remarks>
-/// <see cref="Categories"/> may be empty: an unlocked meta-category with nothing available under it still shows its toolbar icon, over an empty panel.
+/// <see cref="Categories"/> always holds at least one category: a meta-category with nothing available under it is left out of the tree entirely.
 /// </remarks>
 public interface IPlayerAssetMetaCategory
 {

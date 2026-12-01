@@ -97,7 +97,7 @@ weapon names the Asset it fires outright and has no quality model to pick a grad
 | Table | Primary Key | Description |
 |---|---|---|
 | `PlayerUnlockedAsset` | `(PlayerId, AssetId)` | The Asset is unlocked for that Player. No row means they have never had it. `ObsoleteOnRound` is future-dated: the Asset is available while it is null *or* still ahead of the current Round. |
-| `PlayerUnlockedAssetMetaCategory` | `(PlayerId, AssetMetaCategoryId)` | Whether the meta-category's icon appears in the Player's Assets toolbar at all. Categories and groups have no unlock rows — they are shown when they hold at least one available Asset. |
+| `PlayerUnlockedAssetMetaCategory` | `(PlayerId, AssetMetaCategoryId)` | Makes the meta-category eligible for the Player's Assets toolbar: no row, no icon. It is drawn only while something available sits beneath it. Categories and groups have no unlock rows — they are shown when they hold at least one available Asset. |
 
 These say what a Player can *see*, not what they *hold*. What a Player holds is not in this schema at all: a banked
 figure lives in `AssetBankBalance`, a player-level one on the row that already owns it, and a derived one nowhere.
@@ -293,8 +293,7 @@ GET /player/assets
                  └─ AssetTickerCollection
 ```
 
-- One toolbar button and one panel per unlocked `AssetMetaCategory`, in the order the API returned; one panel is open at a time. The button's DOM
-  id comes from `assetToolbarButtonDomId(code)`, and its panel anchors to it.
+- One toolbar button and one panel per `AssetMetaCategory` the API returns — unlocked and holding something visible — in the order it returned them; one panel is open at a time. The button's DOM id comes from `assetToolbarButtonDomId(code)`, and its panel anchors to it. A meta-category that drops out while its panel is open closes it and clears the open code, so a later refetch that restores it does not re-open the panel.
 - The API sorts meta-categories, categories, groups and assets, so array order is render order. A group's grid `column` is its 1-based position in
   that order — there is no column on the wire.
 - The query refetches when the window regains focus, and the end-turn mutation invalidates it: the amounts and the obsoleting countdowns are measured
@@ -305,10 +304,7 @@ GET /player/assets
 - `amount` is measured, resolved per asset from whichever store its `StorageScope` names: summed across every bank the player owns for a
   `SettlementBank` asset, `PlayerResearchState.UnspentDirectedPoints` for Technology experience, and zero for Culture and every `Derived` figure,
   whose stores do not exist yet. Whole and rounded down, so holding nine tenths of a log reads as none of it.
-- A banked asset the player holds none of is **not in the tree at all**, so a panel lists only what they hold. The gate is on `StorageScope` rather
-  than on the figure: a `Player` asset is always sent, because Technology experience empties at the end of every turn by design and a ticker that
-  vanished each turn would read worse than one at zero, and a `Derived` figure is always sent while no ledger records it. A group left with no
-  assets drops and takes its category with it; a meta-category keeps its icon over an empty panel, which its own unlock row decides.
+- A banked asset the player holds none of is **not in the tree at all**, so a panel lists only what they hold. The gate is on `StorageScope` rather than on the figure: a `Player` asset is always sent, because Technology experience empties at the end of every turn by design and a ticker that vanished each turn would read worse than one at zero, and a `Derived` figure is always sent while no ledger records it. Emptiness prunes upwards: a group left with no assets drops and takes its category with it, and a meta-category left with no categories drops too, so the toolbar shows an icon only where there is something to open. Its unlock row decides whether it is eligible at all.
 - Six fields — `amountAddedPerTurn`, `hasStrategicReserve`, `isImported`, `isExported`, `demandNotMet`, `isLuxury` — are contract
   placeholders the API sends as zero or false until their own tickets land.
 - An asset's `distributionConfig` and `productionConfig` have no wire source, so the Resource Manager's distribution and production pages show their

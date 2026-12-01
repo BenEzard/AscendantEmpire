@@ -7,14 +7,15 @@ namespace AscendantEmpire.Domain.Entities.Assets;
 /// </summary>
 /// <remarks>
 /// <para>
-/// This is what decides whether the meta-category's icon appears in the game's Assets toolbar group at all: no row, no icon. Rows are populated by the
+/// This is the outer gate on whether the meta-category's icon appears in the game's Assets toolbar group: no row, no icon. Rows are populated by the
 /// (future) Technology system - "Construction Materials" appearing once one of its precedent technologies is discovered - and until then by a new game's starter
 /// set and the development-only unlock endpoint. Composite primary key on (PlayerId, AssetMetaCategoryId).
 /// </para>
 /// <para>
 /// The categories and groups beneath a meta-category have no unlock rows of their own. They are shown when they hold at least one available Asset and hidden
-/// when they do not, so their visibility cannot disagree with their contents. An unlocked meta-category with nothing available under it still shows its icon,
-/// over an empty panel: hiding something the Player has been granted would be stranger than showing it empty.
+/// when they do not, so their visibility cannot disagree with their contents. The meta-category follows the same rule once the tree is assembled: a row here
+/// makes it eligible, and it is shown only while something visible sits beneath it, so its button never opens an empty panel. The row stays either way, so the
+/// icon returns of its own accord once the Player holds something again.
 /// </para>
 /// <para>
 /// <b><see cref="ObsoleteOnRound"/> is future-dated</b>, on the same terms as <see cref="PlayerUnlockedAsset.ObsoleteOnRound"/> - see the remarks there.

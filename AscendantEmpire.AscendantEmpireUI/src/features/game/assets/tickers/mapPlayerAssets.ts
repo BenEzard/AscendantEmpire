@@ -82,8 +82,8 @@ function mapCategory(category: PlayerAssetCategory): AssetCategoryData {
 /**
  * Everything one meta-category's panel shows, in the order the API returned it.
  *
- * A category whose own collection is empty still maps to a category, so the panel shows its header rather than silently dropping it; a meta-category
- * with no categories maps to an empty array, which renders as an empty panel.
+ * A category whose own collection is empty still maps to a category, so the panel shows its header rather than silently dropping it. The mapper
+ * imposes no emptiness rule of its own — the API has already left out anything with nothing beneath it.
  *
  * Several groups may share an `id`: under the Enemies category the API projects one group per other player from a single catalogue template,
  * labelled with that player's people name, and each copy carries the template's id. `code` is unique across the tree and is what everything here

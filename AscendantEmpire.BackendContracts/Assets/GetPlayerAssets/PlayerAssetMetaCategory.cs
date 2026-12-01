@@ -5,9 +5,8 @@ namespace AscendantEmpire.BackendContracts.Assets.GetPlayerAssets;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A meta-category is here because the Player holds an unlock row for it that has not yet lapsed, and for no other reason. Its
-/// <see cref="Categories"/> may be empty - an unlocked meta-category with nothing available under it still shows its toolbar icon, over an empty
-/// panel, because hiding something the Player has explicitly been granted would be stranger than showing it empty.
+/// A meta-category is here because the Player holds an unlock row for it that has not yet lapsed and something visible sits beneath it. Both are
+/// required, so <see cref="Categories"/> is never empty and a toolbar icon built from one of these never opens an empty panel.
 /// </para>
 /// </remarks>
 public record PlayerAssetMetaCategory
@@ -29,7 +28,7 @@ public record PlayerAssetMetaCategory
     public required int SortOrder { get; init; }
 
     /// <summary>
-    /// The visible categories beneath this meta-category, in display order. May be empty.
+    /// The visible categories beneath this meta-category, in display order. Never empty - see the remarks on the record.
     /// </summary>
     public required IReadOnlyCollection<PlayerAssetCategory> Categories { get; init; }
 }

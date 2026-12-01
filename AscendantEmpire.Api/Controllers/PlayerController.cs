@@ -163,7 +163,7 @@ public class PlayerController : ControllerBase
     /// <remarks>
     /// One call rather than one per meta-category: the toolbar needs the unlocked meta-category list before any panel is opened, and a category's or
     /// group's visibility is a function of the Assets beneath it, so splitting it would force the client to recombine what the server already knows.
-    /// An unlocked meta-category with nothing visible under it is still returned, with no categories, so its toolbar icon stays put over an empty panel.
+    /// Only meta-categories holding something visible are returned, so every icon the toolbar draws from this opens a panel with tickers in it.
     /// </remarks>
     /// <response code="200">The Player's visible asset tree</response>
     /// <response code="403">The caller has not entered a game</response>

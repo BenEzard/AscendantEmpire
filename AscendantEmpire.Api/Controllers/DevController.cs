@@ -145,7 +145,8 @@ public class DevController : ControllerBase
     /// </summary>
     /// <remarks>
     /// Stands in for the Technology system, which will eventually own these rows. Without it the unlock path cannot be exercised by hand at all: a new game
-    /// grants its starter set and nothing ever changes it, so a meta-category icon appearing on unlock could never be seen.
+    /// grants its starter set and nothing ever changes it. An unlock only makes a meta-category eligible, so for one whose Assets are all banked the icon
+    /// follows the Player's stock rather than this call.
     /// </remarks>
     /// <response code="204">The unlocks were granted</response>
     /// <response code="400">No codes were supplied</response>

@@ -50,8 +50,8 @@ internal class GetPlayerAssetsRequestValidator : Validator<GetPlayerAssetsReques
 /// <para>
 /// Five flat reads assembled in memory, rather than one query with nested projections. Two reasons. The Asset read is driven from the unlock table
 /// so that <c>ObsoleteOnRound</c> is a column on the same row the availability predicate filtered, which is what stops the countdown and the
-/// availability check drifting apart; and the meta-category read consults nothing beneath it, so "an unlocked meta-category with nothing visible
-/// under it still appears" is structural rather than a rule a later edit could quietly break.
+/// availability check drifting apart; and the meta-category read consults nothing beneath it, so the unlock rows stay the sole gate on what is read,
+/// leaving <see cref="BuildTree"/> as the single place a meta-category nothing landed in is dropped.
 /// </para>
 /// </remarks>
 internal class GetPlayerAssetsHandler(
@@ -113,7 +113,7 @@ internal class GetPlayerAssetsHandler(
         CancellationToken cancellationToken)
     {
         // The meta-categories the Player has unlocked and has not yet lost.
-        // Nothing beneath is consulted: an unlocked meta-category with nothing available under it still shows its icon over an empty panel - see PlayerUnlockedAssetMetaCategory's remarks.
+        // Nothing beneath is consulted. Whether anything available landed under one is settled in BuildTree, on the assembled categories.
         List<UnlockedMetaCategoryRow> metaCategoryRows = await context.PlayerUnlockedAssetMetaCategories
             .AsNoTracking()
             .Where(unlock => unlock.PlayerId == playerId)
@@ -295,9 +295,8 @@ internal class GetPlayerAssetsHandler(
     /// </list>
     /// <para>
     /// Applied once, before the lookups are built, so the pruning already in <see cref="BuildGroups"/> and <see cref="BuildCategories"/> carries an
-    /// emptied group and then its category away with it. A meta-category is left showing its icon over an empty panel, which is its own unlock row's
-    /// business rather than this gate's. This is also where <c>DemandNotMet</c> and <c>IsImported</c> will need carving out, since "I need this and have
-    /// none" is a ticker the Player has to see.
+    /// emptied group, then its category, and then the meta-category above it away with it. This is also where <c>DemandNotMet</c> and <c>IsImported</c>
+    /// will need carving out, since "I need this and have none" is a ticker the Player has to see.
     /// </para>
     /// </remarks>
     /// <param name="amountsByAssetId">Whole amounts by Asset id, as the quantity reader resolved them. A missing entry is none held.</param>
@@ -312,7 +311,7 @@ internal class GetPlayerAssetsHandler(
     }
 
     /// <summary>
-    /// Assembles the five row sets into the nested tree, dropping every group and category that nothing visible landed in.
+    /// Assembles the five row sets into the nested tree, dropping every group, category and meta-category that nothing visible landed in.
     /// </summary>
     /// <remarks>
     /// <b>One <see cref="PlayerAsset"/> is built per Asset and shared by every group it lands in</b>, which is what the lookups below hold. That is correct
@@ -360,6 +359,8 @@ internal class GetPlayerAssetsHandler(
                         assetsByCategoryId,
                         subjectPlayers)
                 })
+                // Filtered on the built collection rather than on the rows, so emptiness is the one the Player would have seen in the panel.
+                .Where(metaCategory => metaCategory.Categories.Count > 0)
         ];
     }
 

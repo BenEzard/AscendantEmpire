@@ -89,6 +89,8 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
         await StockEveryBankedAssetAsync();
     }
 
+    #region The tree
+
     [Test, Description("A Player who has unlocked nothing gets an empty tree rather than the whole catalogue, since the unlock rows are the only gate on visibility.")]
     public async Task ShouldReturnNothingWhenNoMetaCategoryIsUnlocked()
     {
@@ -97,19 +99,20 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
         Assert.That(tree, Is.Empty);
     }
 
-    [Test, Description("An unlocked meta-category with nothing available beneath it still appears, with no categories: hiding something the Player has been granted would be stranger than showing it empty.")]
-    public async Task ShouldReturnTheMetaCategoryWhenItIsUnlockedButHoldsNothingVisible()
+    [Test, Description("An unlocked meta-category with nothing available beneath it is dropped, because its toolbar button would open an empty panel.")]
+    public async Task ShouldDropTheMetaCategoryWhenItHoldsNothingVisible()
     {
         await GrantAsync([], [_META_EMPTY]);
 
-        PlayerAssetMetaCategory metaCategory = Single(await SendAsync());
+        Assert.That(await SendAsync(), Is.Empty);
+    }
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(metaCategory.Code, Is.EqualTo(_META_EMPTY));
-            Assert.That(metaCategory.Categories, Is.Empty);
-            Assert.That(metaCategory.IconPath, Is.Not.Empty, "the toolbar icon is the whole point of returning an empty meta-category");
-        });
+    [Test, Description("The prune is per meta-category, so one holding a visible Asset survives alongside one that does not rather than the pair standing or falling together.")]
+    public async Task ShouldKeepTheMetaCategoryHoldingSomethingWhenAnotherHoldsNothing()
+    {
+        await GrantAsync([_RESOURCE_CODE], [_META_STANDALONE, _META_EMPTY]);
+
+        Assert.That(Single(await SendAsync()).Code, Is.EqualTo(_META_STANDALONE));
     }
 
     [Test, Description("An Asset on the grouped arm is nested meta-category to category to group to asset, placed by its AssetGroupId rather than the denormalised meta-category column.")]
@@ -163,13 +166,13 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
         Assert.That(FirstAsset(await SendAsync()).ObsoleteInRounds, Is.Null);
     }
 
-    [Test, Description("An Asset whose obsoleting Round has passed drops out entirely, so a stale unlock row cannot keep a retired Asset on the panel.")]
+    [Test, Description("An Asset whose obsoleting Round has passed drops out entirely, taking the empty category and meta-category above it with it.")]
     public async Task ShouldHideTheAssetWhenItsObsoletingRoundHasPassed()
     {
         await GrantAsync([], [_META_GROUPED]);
         await GrantAsync([_RESOURCE_OAK_LOG], [], obsoleteInRounds: -1);
 
-        Assert.That(Single(await SendAsync()).Categories, Is.Empty);
+        Assert.That(await SendAsync(), Is.Empty);
     }
 
     [Test, Description("The Round availability ends is exclusive, so an Asset is gone on the Round named rather than surviving it.")]
@@ -178,7 +181,7 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
         await GrantAsync([], [_META_GROUPED]);
         await GrantAsync([_RESOURCE_OAK_LOG], [], obsoleteInRounds: 0);
 
-        Assert.That(Single(await SendAsync()).Categories, Is.Empty);
+        Assert.That(await SendAsync(), Is.Empty);
     }
 
     [Test, Description("The same availability rule governs the meta-category unlock row, so an obsoleted meta-category takes its whole subtree off the panel.")]
@@ -193,7 +196,7 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
     [Test, Description("An Asset unlocked beneath a meta-category the Player has not unlocked stays hidden: the meta-category is the outer gate, not the Asset.")]
     public async Task ShouldHideAssetsBeneathAMetaCategoryThatIsNotUnlocked()
     {
-        await GrantAsync([_RESOURCE_OAK_LOG], [_META_STANDALONE]);
+        await GrantAsync([_RESOURCE_OAK_LOG, _RESOURCE_CODE], [_META_STANDALONE]);
 
         Assert.That(Single(await SendAsync()).Code, Is.EqualTo(_META_STANDALONE), "only the unlocked meta-category is returned");
     }
@@ -209,13 +212,13 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
         Assert.That(Single(category.Groups).Code, Is.EqualTo(_GROUP_PLANKS), "the Logs group held only the obsoleted Asset");
     }
 
-    [Test, Description("A grouped category is visible only while it holds a visible group, so emptying its last group removes the category too.")]
+    [Test, Description("A grouped category is visible only while it holds a visible group, so emptying its last group removes the category and the meta-category above it.")]
     public async Task ShouldDropTheCategoryWhenObsolescenceEmptiesItsOnlyGroup()
     {
         await GrantAsync([], [_META_GROUPED]);
         await GrantAsync([_RESOURCE_OAK_LOG, _RESOURCE_CEDAR_LOG], [], obsoleteInRounds: -1);
 
-        Assert.That(Single(await SendAsync()).Categories, Is.Empty);
+        Assert.That(await SendAsync(), Is.Empty);
     }
 
     [Test, Description("A standalone category is visible only while it holds a visible Asset, which is the same rule reached by the other arm of the catalogue's exclusive-or.")]
@@ -224,19 +227,22 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
         await GrantAsync([], [_META_STANDALONE]);
         await GrantAsync([_RESOURCE_CODE], [], obsoleteInRounds: -1);
 
-        Assert.That(Single(await SendAsync()).Categories, Is.Empty);
+        Assert.That(await SendAsync(), Is.Empty);
     }
 
-    [Test, Description("Every level comes back in SortOrder, since the client renders the collections in the order given and has no ordering of its own.")]
+    [Test, Description("Every level comes back in SortOrder, and dropping an empty meta-category from between two survivors does not disturb theirs.")]
     public async Task ShouldOrderMetaCategoriesCategoriesAndAssetsBySortOrder()
     {
-        await GrantAsync([_RESOURCE_OAK_LOG, _RESOURCE_CEDAR_LOG, _RESOURCE_CODE], [_META_GROUPED, _META_STANDALONE]);
+        // Raw Materials is granted with nothing beneath it, and sorts between the other two on the name tie-break, so the prune has to lift it out
+        // from between them.
+        await GrantAsync([_RESOURCE_OAK_LOG, _RESOURCE_CEDAR_LOG, _RESOURCE_CODE], [_META_GROUPED, _META_STANDALONE, _META_EMPTY]);
 
         IReadOnlyCollection<PlayerAssetMetaCategory> tree = await SendAsync();
         PlayerAsset[] logs = [.. Single(Single(tree.First().Categories).Groups).Assets];
 
         Assert.Multiple(() =>
         {
+            Assert.That(tree.Select(m => m.Code), Is.EqualTo(new[] { _META_GROUPED, _META_STANDALONE }));
             Assert.That(tree.Select(m => m.SortOrder), Is.Ordered);
             Assert.That(tree.SelectMany(m => m.Categories).Select(c => c.SortOrder), Is.Ordered);
             Assert.That(logs.Select(r => r.SortOrder), Is.Ordered);
@@ -307,9 +313,9 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
         Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.NotFound));
     }
 
-    // ---------------------------------------------------------------------------------------------------------------------------------------------
-    // The per-other-player projection
-    // ---------------------------------------------------------------------------------------------------------------------------------------------
+    #endregion
+
+    #region The per-other-player projection
 
     [Test, Description("The per-other-player category is shown once under its own catalogue name, so the opponents sit inside one Enemies panel rather than each getting a panel of their own.")]
     public async Task ShouldReturnTheForeignCategoryOnceUnderItsOwnName()
@@ -381,7 +387,7 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
     {
         await GrantAsync([_RESOURCE_FOREIGN_SLAVES], [_META_SOCIETY]);
 
-        Assert.That(Single(await SendAsync()).Categories, Is.Empty);
+        Assert.That(await SendAsync(), Is.Empty);
     }
 
     [Test, Description("A Player in another Game is not a subject here, so the projection cannot leak a people name across games.")]
@@ -414,7 +420,7 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
         await AddOtherPlayersAsync("The Vashti", "The Keldar");
         await GrantAsync([], [_META_SOCIETY]);
 
-        Assert.That(Single(await SendAsync()).Categories, Is.Empty);
+        Assert.That(await SendAsync(), Is.Empty);
     }
 
     [Test, Description("An ordinary group reports no subject Player, so a consumer can tell a projection from a plain group without consulting the catalogue.")]
@@ -465,12 +471,11 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
         return [.. players.Select(player => player.Id)];
     }
 
-    // ---------------------------------------------------------------------------------------------------------------------------------------------
-    // The quantity gate
-    //
+    #endregion
+
     // An unlock is necessary but no longer sufficient: a banked Asset also has to be one the Player holds some of. The two other storage scopes are
     // exempt, for reasons that differ - see GetPlayerAssetsHandler.EarnsATicker.
-    // ---------------------------------------------------------------------------------------------------------------------------------------------
+    #region The quantity gate
 
     [Test, Description("A banked Asset carries what the Player holds of it, so a ticker shows that stock.")]
     public async Task ShouldReportTheBankedAmountOnTheTicker()
@@ -483,19 +488,22 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
         Assert.That(FindAsset(tree, _RESOURCE_CODE).Amount, Is.EqualTo(12));
     }
 
-    [Test, Description("A banked Asset the Player holds none of leaves the panel rather than reading zero, which is what keeps the toolbar to what they actually hold.")]
+    [Test, Description("A banked Asset the Player holds none of takes its category and then its meta-category with it, so the toolbar offers no button over an empty panel.")]
     public async Task ShouldDropABankedAssetThePlayerHoldsNoneOf()
     {
         await GrantAsync();
         await SetBankedAmountAsync(_RESOURCE_CODE, wholeQuantity: 0);
 
-        IReadOnlyCollection<PlayerAssetMetaCategory> tree = await SendAsync();
+        Assert.That(await SendAsync(), Is.Empty);
+    }
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(Single(tree).Code, Is.EqualTo(_META_CATEGORY_CODE), "the meta-category keeps its toolbar icon, which its own unlock row decides");
-            Assert.That(Single(tree).Categories, Is.Empty, "the sword was the only Asset beneath it, so its category goes with it");
-        });
+    [Test, Description("A Player whose banks are empty keeps only the meta-categories holding Assets the quantity gate exempts, and loses the rest.")]
+    public async Task ShouldReturnOnlyTheUngatedMetaCategoriesWhenEveryBankIsEmpty()
+    {
+        await GrantAsync([_RESOURCE_CODE, _RESOURCE_TECHNOLOGY_EXPERIENCE], [_META_STANDALONE, _META_SOCIETY]);
+        await SetBankedAmountAsync(_RESOURCE_CODE, wholeQuantity: 0);
+
+        Assert.That(Single(await SendAsync()).Code, Is.EqualTo(_META_SOCIETY));
     }
 
     [Test, Description("A fraction of a unit is gated as none, matching the figure reported: a drawdown would not release it either.")]
@@ -506,7 +514,7 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
         // Nine tenths of one sword, which floors to none.
         await SetBankedRawAmountAsync(_RESOURCE_CODE, rawQuantity: ScaledAmount.FromWhole(1).RawValue - (ScaledAmount.Scale / 10));
 
-        Assert.That(Single(await SendAsync()).Categories, Is.Empty);
+        Assert.That(await SendAsync(), Is.Empty);
     }
 
     [Test, Description("A Player-scope Asset stays on the panel at zero: the research points empty at the end of every Turn by design, so a ticker that went with them would come and go.")]
@@ -526,14 +534,22 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
         Assert.That(FindAsset(await SendAsync(), _RESOURCE_CIVILIANS).Amount, Is.Zero);
     }
 
-    [Test, Description("The gate prunes upwards the same way obsolescence does, so a group whose Assets are all held at none takes its category away with it.")]
+    [Test, Description("The gate prunes upwards the same way obsolescence does, so a group whose Assets are all held at none takes its category and meta-category away with it.")]
     public async Task ShouldDropTheGroupAndItsCategoryWhenTheGateEmptiesThem()
     {
         await GrantAsync([_RESOURCE_OAK_LOG, _RESOURCE_CEDAR_LOG], [_META_GROUPED]);
         await SetBankedAmountAsync(_RESOURCE_OAK_LOG, wholeQuantity: 0);
         await SetBankedAmountAsync(_RESOURCE_CEDAR_LOG, wholeQuantity: 0);
 
-        Assert.That(Single(await SendAsync()).Categories, Is.Empty, "the Logs group held both, and the Wood category held only that group");
+        Assert.That(await SendAsync(), Is.Empty, "the Logs group held both, the Wood category held only that group, and nothing else sat under Construction Materials");
+    }
+
+    [Test, Description("A meta-category whose only Assets read zero by design survives, because the ticker gate already exempts those scopes and the prune must not re-apply it.")]
+    public async Task ShouldKeepTheMetaCategoryWhoseOnlyAssetsAreNeverGated()
+    {
+        await GrantAsync([_RESOURCE_TECHNOLOGY_EXPERIENCE, _RESOURCE_CIVILIANS], [_META_SOCIETY]);
+
+        Assert.That(Single(await SendAsync()).Code, Is.EqualTo(_META_SOCIETY));
     }
 
     [Test, Description("The gate is per Asset rather than per group, so a group keeps the Assets held and loses only the ones held at none.")]
@@ -546,6 +562,10 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
 
         Assert.That(Single(group.Assets).Code, Is.EqualTo(_RESOURCE_OAK_LOG));
     }
+
+    #endregion
+
+    #region Helpers
 
     /// <summary>
     /// Runs the handler and asserts it succeeded, returning the tree.
@@ -711,4 +731,6 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
 
         return assets.First();
     }
+
+    #endregion
 }

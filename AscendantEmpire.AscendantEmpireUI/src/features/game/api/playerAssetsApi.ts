@@ -77,7 +77,8 @@ export type PlayerAssetCategory = {
 /**
  * One unlocked meta-category: a button in the Assets toolbar group, and the panel behind it.
  *
- * `categories` may be empty — an unlocked meta-category with nothing available under it still shows its toolbar icon, over an empty panel.
+ * `categories` always holds at least one category: the API leaves out a meta-category with nothing available under it, so no toolbar button it
+ * produces can open an empty panel.
  */
 export type PlayerAssetMetaCategory = {
   id: number;

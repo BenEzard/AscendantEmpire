@@ -29,7 +29,7 @@ internal class StarterAssetUnlockTests : GameSqlServerTestBase
             GenerationSeed: null);
     }
 
-    [Test, Description("Every Player is granted exactly the starter Assets and meta-categories, on round 0, so all three toolbar icons are present from the start.")]
+    [Test, Description("Every Player is granted exactly the starter Assets and meta-categories, on round 0, so nothing a stone-age start needs has to be unlocked later.")]
     public async Task SetupUnlocksTheStarterAssetsForEveryPlayerAsync()
     {
         await SeedGameAsync(mapWidth: 2, mapHeight: 2, numberOfPlayers: 2);

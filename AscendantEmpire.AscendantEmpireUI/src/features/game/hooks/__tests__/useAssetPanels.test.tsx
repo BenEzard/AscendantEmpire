@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getPlayerAssets, type PlayerAssetMetaCategory } from "@/features/game/api/playerAssetsApi";
 import { assetToolbarButtonDomId, useAssetPanels } from "../useAssetPanels";
+import { playerAssetsKey } from "../usePlayerAssets";
 
 vi.mock("@/features/game/api/playerAssetsApi", () => ({
   getPlayerAssets: vi.fn(),
@@ -90,6 +91,53 @@ describe("useAssetPanels", () => {
     expect(result.current.openMetaCategoryCode).toBe("Beta");
     expect(result.current.openCategories.map((category) => category.code)).toEqual(["BetaCategory"]);
     expect(result.current.allOpenPanelTickers.map((ticker) => ticker.code)).toEqual(["BetaCategory.One"]);
+  });
+
+  it("closes the open panel when its meta-category drops out of the tree", async () => {
+    // The server withholds a meta-category once nothing visible sits beneath it, which can happen to the one whose panel is open. GameUI renders the
+    // panel only while openMetaCategory is set, so that is what has to fall away with it.
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useAssetPanels({ gameId: GAME_ID, playerId: PLAYER_ID, enabled: true }), {
+      wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    });
+
+    await waitFor(() => expect(result.current.metaCategories).toHaveLength(2));
+    act(() => result.current.toggleAssetPanel("Alpha"));
+    expect(result.current.openMetaCategory?.code).toBe("Alpha");
+
+    act(() => {
+      queryClient.setQueryData(playerAssetsKey(GAME_ID, PLAYER_ID), [TREE[1]]);
+    });
+
+    // Awaited rather than asserted outright: react-query notifies its observers on a microtask, which a synchronous act does not flush.
+    await waitFor(() => expect(result.current.openMetaCategory).toBeNull());
+    expect(result.current.openCategories).toHaveLength(0);
+
+    // The code has to go with it. Left behind, it re-opens the panel unasked on a later refetch that restores the meta-category, at the coordinates
+    // the overlay captured before the button moved.
+    expect(result.current.openMetaCategoryCode).toBeNull();
+  });
+
+  it("does not re-open the panel when a dropped meta-category comes back", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useAssetPanels({ gameId: GAME_ID, playerId: PLAYER_ID, enabled: true }), {
+      wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    });
+
+    await waitFor(() => expect(result.current.metaCategories).toHaveLength(2));
+    act(() => result.current.toggleAssetPanel("Alpha"));
+
+    act(() => {
+      queryClient.setQueryData(playerAssetsKey(GAME_ID, PLAYER_ID), [TREE[1]]);
+    });
+    await waitFor(() => expect(result.current.openMetaCategory).toBeNull());
+
+    act(() => {
+      queryClient.setQueryData(playerAssetsKey(GAME_ID, PLAYER_ID), TREE);
+    });
+
+    await waitFor(() => expect(result.current.metaCategories).toHaveLength(2));
+    expect(result.current.openMetaCategory).toBeNull();
   });
 
   it("reports the Society panel as unclickable, and an ordinary one as clickable", async () => {

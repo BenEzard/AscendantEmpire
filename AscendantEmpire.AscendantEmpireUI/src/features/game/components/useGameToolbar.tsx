@@ -74,8 +74,12 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
   // The signed-in username and the Log out item, shared with every other page's hamburger menu.
   const { headerLabel: accountHeader, group: accountGroup } = useAccountMenu();
 
-  return useMemo<ToolBarGroup[]>(
-    () => [
+  return useMemo<ToolBarGroup[]>(() => {
+    // Assets — the raw materials a player draws on. One button per meta-category the player has unlocked, each opening its own panel. The API
+    // withholds a meta-category whose panel would hold nothing, so this is already only what the player can usefully open.
+    const assetButtons = buildAssetToolbarButtons(assetMetaCategories, openAssetMetaCategoryCode, onToggleAssetPanel);
+
+    return [
       {
         caption: "Game",
         buttons: [
@@ -151,12 +155,8 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
             : []),
         ],
       },
-      {
-        // Assets — the raw materials a player draws on. One button per meta-category the player has unlocked, each
-        // opening its own panel; the group is empty while the tree loads, and for a player with none unlocked.
-        caption: "Resources",
-        buttons: buildAssetToolbarButtons(assetMetaCategories, openAssetMetaCategoryCode, onToggleAssetPanel),
-      },
+      // A ToolBar group renders its caption whether or not it holds buttons, so the group is left out rather than shown bare.
+      ...(assetButtons.length > 0 ? [{ caption: "Resources", buttons: assetButtons }] : []),
       {
         caption: "Structures",
         buttons: [
@@ -200,7 +200,8 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
           },
         ],
       },
-    ],
+    ];
+  },
     // onEndTurnAndSwitchPlayer, onEndRoundAndReturnToPlayer and devSwitchInProgress: remove in F-18.
     [
       gameOpen,
