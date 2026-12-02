@@ -219,6 +219,24 @@ internal class MilitaryHandlersTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("The ranged tag defaults to its own shape rather than the infantry fallback, so a blowgun formation starts at 5 soldiers.")]
+    public async Task GetOrganisationStructure_ReturnsTheTagsOwnShape_WhenOneIsAuthored()
+    {
+        await SeedGameAndPlayerAsync();
+        int tagId = await SeedOrgTagWithDomainAsync("ranged", "Ranged", DomainType.Land);
+
+        var handler = new GetOrganisationStructureHandler(DbFactory);
+        ServiceResult<OrganisationStructureView> result = await handler.Handle(new GetOrganisationStructureRequest(_playerId, tagId), CancellationToken.None);
+
+        int[] multipliers = [.. result.SuccessValue!.Tiers.OrderBy(tier => tier.TierIndex).Select(tier => tier.Multiplier)];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.IsDefault, Is.True);
+            Assert.That(multipliers, Is.EqualTo(new[] { 5, 2, 3 }), "The ranged shape is 5 soldiers, then fan-outs of 2 and 3.");
+        }
+    }
+
     [Test, Description("Requesting a structure for a non-organisation tag is a not-found.")]
     public async Task GetOrganisationStructure_NotFound_ForNonOrgTag()
     {

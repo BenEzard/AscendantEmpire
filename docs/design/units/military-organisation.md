@@ -54,6 +54,8 @@ number of the formations beneath it (Infantry 50 = 5 × 10, 100 = 2 × 50, …).
 ratios are **not permitted**, so officer counts are always whole and formations always divide
 cleanly.
 
+The shape a player starts with comes from `MilitaryOrganisationDefaults`: the infantry shape (10 / 50 / 100 / 500 / 2000) for most tags, and a per-tag shape where one is authored against the tag's code. `ranged` has one — Squad 5, Platoon 10, Company 30 — and it is also shallower, at three tiers rather than five. A structure the player saves replaces the default entirely.
+
 ### MilitaryOrganisation tag
 
 A **pointer** to one OrganisationStructure — *not* an embedded copy. Editing the structure

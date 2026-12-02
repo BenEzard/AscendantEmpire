@@ -69,9 +69,17 @@ Advisor's Organisation page. (Unled tags appear there read-only; there are no ti
 
 ### The rest of the seeded tags
 
-`cavalry`, `light-armour`, `heavy-armour`, `artillery` and `ranged` are Military Organisational Group tags on
-the Land domain with **no Leadership Model set** — placeholders for organisations that have not been designed
-yet. A null model is legal on an organisation tag; it simply means nothing resolves to it yet.
+`ranged` is a **Commissioned** Military Organisational Group tag on the Land domain, carried by the blow pipe. Like `infantry` it has no unled sizes; unlike `infantry` it has an organisation shape of its own in `MilitaryOrganisationDefaults`, keyed by the tag code:
+
+| Tier | Name | Multiplier | Size |
+| --- | --- | --- | --- |
+| 1 | Squad | 5 | 5 |
+| 2 | Platoon | 2 | 10 |
+| 3 | Company | 3 | 30 |
+
+A tag with no shape of its own falls back to the common `DefaultStructureTiers`, which is the infantry shape. Either way the structure is per-player data the Military Advisor's Organisation page can overwrite; the code default is what a player sees until they save one.
+
+`cavalry`, `light-armour`, `heavy-armour` and `artillery` are Military Organisational Group tags on the Land domain with **no Leadership Model set** — legal on an organisation tag, and placeholders for organisations that have not been designed yet. They are catalogue rows rather than seed data, so a fresh database has them only once someone adds them.
 
 Four `Ability` tags come with them: `self-managed`, `fully-packed`, `create-settlement` and
 `create-early-camp`.
@@ -143,8 +151,9 @@ and **fail compilation** — so don't put both `settler` and `scout` on one desi
 
 ### The weapons
 
-`primitive-spear` (Weapon, weight 1000, 1000 Pierce) and `club` (Weapon, weight 0, 1000 Crush) are seeded for
-the body's weapon slots. Neither starter unit fits one.
+`primitive-spear` (weight 1000, 1000 Pierce), `club` (weight 0, 1000 Crush, tagged `infantry`), `sling` (weight 0, 1000 Crush, range 1–3, firing `sling-shot`) and `blow-pipe` (weight 1000, 1000 Poison, tagged `ranged`) are seeded for the body's weapon slots. No starter unit fits one.
+
+`club` and `blow-pipe` carry organisation tags, so an armed design takes its organisation from its weapon: `infantry` is the same commissioned group the body already wears, while `ranged` is commissioned on a much smaller shape. Neither is unled, which is why a template built on one cannot be a starter.
 
 ---
 
@@ -162,6 +171,17 @@ is the body plus one fitted component:
 | `training-1` (Training 1) | *(empty)* | `basic-recon` |
 | Map Image | `settlers_40px.png` | `tracker_40px.png` |
 | Resolves to | Settler tag → Unled, 100 | Scout tag → Unled, 1 |
+
+The seed also writes two armed templates the catalogue starts with, both on the `human` base with the weapon in `slot-1` (Primary Weapon):
+
+| | Warrior | Blowgunner |
+| --- | --- | --- |
+| Code | `warrior` | `blowgunner` |
+| `slot-1` (Primary Weapon) | `club` | `blow-pipe` |
+| Map Image | `primitive-man-with-club_40px.png` | `blowdart_40px.png` |
+| Resolves to | Infantry tag → Commissioned | Ranged tag → Commissioned |
+
+Neither is a starter: game setup spawns only the codes it demands, and neither resolves to an unled organisation it could size a spawn from.
 
 Game setup looks for the codes `SETTLER` and `SCOUT`. **Matching is case-insensitive**, which is what lets the
 lower-case seeded codes satisfy it — and it matters for hand-authoring too, because the Unit Designer derives

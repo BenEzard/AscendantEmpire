@@ -67,7 +67,7 @@ internal class GetOrganisationStructureHandler(
         IReadOnlyCollection<OrganisationTierView> tiers = isDefault
             // The code default is trimmed to the domain's tier cap, so a defaulted hierarchy never starts
             // out over the limit.
-            ? [.. MilitaryOrganisationDefaults.DefaultStructureTiers
+            ? [.. MilitaryOrganisationDefaults.StructureTiersForTag(tag.Code)
                 .Where(d => d.TierIndex <= maxTiers)
                 .Select(d => new OrganisationTierView
                 {

@@ -54,7 +54,18 @@ internal static class TagSeedData
                 LeadershipModel = LeadershipModel.Commissioned,
             },
 
-            // --- The two starter organisations ------------------------------------------------
+            // Carried by the blow pipe, so a design built around one is organised by its weapon rather than by the body. Commissioned like infantry, but its
+            // formations are far smaller: the shape is in MilitaryOrganisationDefaults, keyed by this code.
+            new TagDto
+            {
+                Code = "ranged",
+                DisplayName = "Ranged",
+                TagType = TagType.MilitaryOrganisationalGroup,
+                MovementDomain = DomainType.Land,
+                LeadershipModel = LeadershipModel.Commissioned,
+            },
+
+            // --- The starter organisations ----------------------------------------------------
             // UnledDefaultSize is the spawn size a new game hands each player: 200 settlers and 1 scout.
             new TagDto
             {

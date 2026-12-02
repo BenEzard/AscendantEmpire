@@ -180,10 +180,14 @@ internal class UnitDesignSeedDataTests
         }
     }
 
-    [Test, Description("Each starter template resolves to exactly one organisation tag, which is Unled with a default size — the three things game setup refuses to spawn without.")]
+    [Test, Description("Each starter template resolves to exactly one organisation tag, which is Unled with a default size — everything game setup refuses to spawn without.")]
     public void ShouldResolveEveryStarterTemplateToOneUnledOrganisationTag()
     {
-        foreach (CatalogueTemplateDto template in _templates.Templates)
+        // Only the templates game setup spawns: the rest of the seeded catalogue is designed against, never spawned, so an unled organisation is nothing to ask of it.
+        IEnumerable<CatalogueTemplateDto> starterTemplates = _templates.Templates
+            .Where(template => GameSetupService.StarterTemplateCodes.Contains(template.Code, StringComparer.OrdinalIgnoreCase));
+
+        foreach (CatalogueTemplateDto template in starterTemplates)
         {
             // A fitted component's organisation tag overrides the body's, so the fitted ones alone decide the
             // organisation — and two different ones would make it ambiguous and fail compilation.
@@ -203,6 +207,24 @@ internal class UnitDesignSeedDataTests
 
             Assert.That(organisationTag.LeadershipModel, Is.EqualTo(LeadershipModel.Unled), $"Starter template '{template.Code}' resolves to a commissioned tag.");
             Assert.That(organisationTag.UnledDefaultSize, Is.Not.Null.And.GreaterThan(0), $"Starter template '{template.Code}' has no spawn size to use.");
+        }
+    }
+
+    [Test, Description("No seeded template's fitted components carry two different organisation tags, which would make its organisation ambiguous and fail compilation.")]
+    public void ShouldNotResolveAnyTemplateToCompetingOrganisationTags()
+    {
+        foreach (CatalogueTemplateDto template in _templates.Templates)
+        {
+            string[] organisationTagCodes =
+            [
+                .. template.SlotComponentCodes.Values
+                    .SelectMany(componentCode => FindComponent(componentCode)!.TagCodes)
+                    .Distinct()
+                    .Where(tagCode => FindTag(tagCode)!.TagType == TagType.MilitaryOrganisationalGroup)
+            ];
+
+            Assert.That(organisationTagCodes, Has.Length.LessThanOrEqualTo(1),
+                $"Template '{template.Code}' resolves to competing organisation tags: {string.Join(", ", organisationTagCodes)}");
         }
     }
 

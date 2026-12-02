@@ -76,7 +76,7 @@ public static class MilitaryOrganisationDefaults
 
     /// <summary>
     /// The fallback organisation structure (the doc's "Infantry" shape: 10 / 50 / 100 / 500 / 2000) returned
-    /// for a tag the player has not yet customised. Land-flavoured tier labels.
+    /// for a tag with no shape of its own that the player has not yet customised. Land-flavoured tier labels.
     /// </summary>
     public static readonly IReadOnlyList<TierDefault> DefaultStructureTiers =
     [
@@ -86,6 +86,39 @@ public static class MilitaryOrganisationDefaults
         new TierDefault(4, "Regiment", 5),
         new TierDefault(5, "Division", 4),
     ];
+
+    /// <summary>
+    /// The organisation shapes authored per tag, which override <see cref="DefaultStructureTiers"/> for the tags named here.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>ranged</c> fields far smaller formations than infantry: 5 soldiers at tier 1, then fan-outs of 2 and 3, giving sizes of 5, 10 and 30. It stops at three
+    /// tiers because a skirmishing group has no larger formation to field, not because the rank ladder runs out.
+    /// </para>
+    /// <para>
+    /// Every fan-out above tier 1 is at least 2, which is the design's floor: a tier containing one of the tier below would duplicate it. See
+    /// <c>docs/design/units/military-organisation.md</c>.
+    /// </para>
+    /// </remarks>
+    private static readonly Dictionary<string, IReadOnlyList<TierDefault>> _structureTiersByTagCode = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ranged"] =
+        [
+            new TierDefault(1, "Squad", 5),
+            new TierDefault(2, "Platoon", 2),
+            new TierDefault(3, "Company", 3),
+        ],
+    };
+
+    /// <summary>
+    /// The default organisation structure for one tag: its own authored shape where it has one, and the common fallback otherwise.
+    /// </summary>
+    public static IReadOnlyList<TierDefault> StructureTiersForTag(string tagCode)
+    {
+        return _structureTiersByTagCode.TryGetValue(tagCode, out IReadOnlyList<TierDefault>? tiers)
+            ? tiers
+            : DefaultStructureTiers;
+    }
 
     /// <summary>
     /// The maximum number of tiers a hierarchy may have, given how many officer ranks are in use in its

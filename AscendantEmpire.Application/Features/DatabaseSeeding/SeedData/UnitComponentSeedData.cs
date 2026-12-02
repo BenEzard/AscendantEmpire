@@ -57,6 +57,7 @@ internal static class UnitComponentSeedData
                 BuildPrimitiveSpear(),
                 BuildClub(),
                 BuildSling(),
+                BuildBlowPipe(),
             ],
         };
     }
@@ -286,6 +287,9 @@ internal static class UnitComponentSeedData
     /// <summary>
     /// A primitive crushing weapon for the body's primary weapon slot.
     /// </summary>
+    /// <remarks>
+    /// Its <c>infantry</c> tag is the same commissioned organisation the body already wears, so fitting it settles what an armed design is without changing it.
+    /// </remarks>
     private static UnitComponentDto BuildClub()
     {
         return new UnitComponentDto
@@ -295,9 +299,35 @@ internal static class UnitComponentSeedData
             ComponentType = ComponentType.Weapon,
             DesignerImagePath = @"\unit-design\weapons\melee\wood-club_120px.png",
             Weight = 0,
+            TagCodes = ["infantry"],
             Weapon = new UnitComponentWeaponDto
             {
                 Attack = new DamageProfileDto { Crush = 1_000 },
+                MinimumRange = 0,
+                MaximumRange = 0,
+            },
+        };
+    }
+
+    /// <summary>
+    /// A primitive poison weapon, and the one whose own organisation tag decides what the design fitting it becomes.
+    /// </summary>
+    /// <remarks>
+    /// <c>ranged</c> overrides the body's <c>infantry</c>: also Commissioned, so a template built on this one is sized by the player's own structure rather than by
+    /// the tag, but on far smaller formations than infantry. Being commissioned is also what keeps it catalogue content — game setup spawns only unled starters.
+    /// </remarks>
+    private static UnitComponentDto BuildBlowPipe()
+    {
+        return new UnitComponentDto
+        {
+            Code = "blow-pipe",
+            DisplayName = "Blow Pipe",
+            ComponentType = ComponentType.Weapon,
+            Weight = 1_000,
+            TagCodes = ["ranged"],
+            Weapon = new UnitComponentWeaponDto
+            {
+                Attack = new DamageProfileDto { Poison = 1_000 },
                 MinimumRange = 0,
                 MaximumRange = 0,
             },

@@ -6,7 +6,7 @@ using AscendantEmpire.Domain.Enums.System;
 namespace AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 
 /// <summary>
-/// Seeds the global <c>unitdesigns.UnitTemplate</c> rows every new game spawns for every player — the settler and the scout.
+/// Seeds the global <c>unitdesigns.UnitTemplate</c> rows, among them the settler and the scout every new game spawns for every player.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -14,7 +14,7 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 /// committed to the database rather than anything in its own payload.
 /// </para>
 /// <para>
-/// Without these two, game creation aborts rather than starting a game with no units — the codes are the ones <c>GameSetupService.StarterTemplateCodes</c> demands. 
+/// Without the settler and the scout, game creation aborts rather than starting a game with no units — their codes are the ones <c>GameSetupService.StarterTemplateCodes</c> demands.
 /// Templates compile as they are saved, so a seeded template arrives with a live snapshot and needs no separate recompile pass.
 /// </para>
 /// </remarks>
@@ -26,7 +26,7 @@ internal sealed class StarterTemplateSeedStep : ISeedStep
 
     public string DisplayName => "Starter Unit Templates";
 
-    public string Description => "The settler and scout templates a new game spawns for every player. Game creation refuses to start without them.";
+    public string Description => "The global unit templates, including the settler and scout a new game spawns for every player. Game creation refuses to start without the settler and the scout.";
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [SeedTarget.UnitComponents];
 
