@@ -118,7 +118,8 @@ export default function AssetManagerDialog({
           const raw = e.target.value;
           onSelectAsset(raw === "" ? null : raw);
         }}>
-        <option value="">— Select —</option>
+        {/* Only ever on screen when a refetch has taken the selected asset out of the tree: a select whose value matches no option renders blank. */}
+        {selectedTicker == null && <option value="">— Select —</option>}
         {orderedTickers.map((t) => (
           <option key={t.code} value={t.code}>
             {t.name}

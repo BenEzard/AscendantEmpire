@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAnchoredOverlay } from "@/hooks/useAnchoredOverlay";
 import type { PlayerAsset, PlayerAssetMetaCategory } from "@/features/game/api/playerAssetsApi";
 import { mapMetaCategoryToTickerCategories } from "../assets/tickers/mapPlayerAssets";
-import type { AssetTickerData } from "../assets/tickers/AssetTickerCollection";
+import type { AssetCategoryData, AssetTickerData } from "../assets/tickers/AssetTickerCollection";
 import { playerAssetsKey, usePlayerAssetsQuery } from "./usePlayerAssets";
 
 /**
@@ -27,6 +27,23 @@ const UNCLICKABLE_META_CATEGORY_CODES: ReadonlySet<string> = new Set(["Society"]
 
 /** Stable empty list for the render before the query lands, so the toolbar's memo is not rebuilt every render while it is loading. */
 const EMPTY_META_CATEGORIES: PlayerAssetMetaCategory[] = [];
+
+/** Every ticker a mapped panel holds, in panel order, across both arms of a category. */
+function flattenCategoryTickers(categories: AssetCategoryData[]): AssetTickerData[] {
+  const tickers: AssetTickerData[] = [];
+
+  for (const category of categories) {
+    if (category.type === "grouped-assets") {
+      for (const group of category.tickerGroups) {
+        tickers.push(...group.tickers);
+      }
+    } else if (category.type === "standalone-assets") {
+      tickers.push(...category.assets);
+    }
+  }
+
+  return tickers;
+}
 
 interface UseAssetPanelsArgs {
   gameId: number | undefined;
@@ -91,9 +108,15 @@ export function useAssetPanels({ gameId, playerId, enabled }: UseAssetPanelsArgs
     ASSET_OVERLAY_OFFSET_Y,
   );
 
-  // Close the open panel when clicking outside of it (and outside its own button).
+  /**
+   * Closes the open panel when pressing outside of it (and outside its own button).
+   *
+   * Suspended while the asset-manager dialog is up. The dialog is a modal rendered elsewhere in the DOM, so every press inside it — switching page,
+   * working a slider, opening the asset dropdown — reads as a press outside the panel, and the first one would close the panel the dialog was opened
+   * from. The modal's own backdrop covers whatever the panel sits over, so there is nothing left for an outside press to mean until it goes away.
+   */
   useEffect(() => {
-    if (openMetaCategoryCode == null) {
+    if (openMetaCategoryCode == null || showAssetManager) {
       return;
     }
 
@@ -121,7 +144,7 @@ export function useAssetPanels({ gameId, playerId, enabled }: UseAssetPanelsArgs
     // Capture phase so we close even if inner elements stop propagation.
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [openMetaCategoryCode]);
+  }, [openMetaCategoryCode, showAssetManager]);
 
   /**
    * Opens a meta-category's panel, or closes it if it is already the open one.
@@ -132,6 +155,23 @@ export function useAssetPanels({ gameId, playerId, enabled }: UseAssetPanelsArgs
    */
   const toggleAssetPanel = useCallback((metaCategoryCode: string) => {
     setOpenMetaCategoryCode((previous) => (previous === metaCategoryCode ? null : metaCategoryCode));
+  }, []);
+
+  /**
+   * Opens the asset-manager dialog on one asset, closing the panel the ticker was clicked in.
+   *
+   * All three pieces of state move together, so this lives here rather than being assembled at the call site. Closing the panel is safe because the
+   * dialog picks from `manageableTickers` rather than from the panel: a panel scoped list would lose its contents and the dialog its selection.
+   *
+   * The panel does not come back when the dialog closes — its toolbar button re-opens it. A panel restored under a player who has moved on is the
+   * more surprising of the two behaviours, and the modal covers it while it is up either way.
+   *
+   * Takes null for a ticker the catalogue gave no code, which the dialog shows as its placeholder rather than refusing to open.
+   */
+  const openAssetManager = useCallback((assetCode: string | null) => {
+    setAssetManagerSelectedId(assetCode);
+    setOpenMetaCategoryCode(null);
+    setShowAssetManager(true);
   }, []);
 
   /**
@@ -184,20 +224,26 @@ export function useAssetPanels({ gameId, playerId, enabled }: UseAssetPanelsArgs
     [queryClient, gameId, playerId],
   );
 
-  // Every ticker in the open panel, which is what the asset-manager dialog picks from — it is opened by clicking one of them.
-  const allOpenPanelTickers = useMemo<AssetTickerData[]>(() => {
-    const result: AssetTickerData[] = [];
-    for (const category of openCategories) {
-      if (category.type === "grouped-assets") {
-        for (const group of category.tickerGroups) {
-          result.push(...group.tickers);
-        }
-      } else if (category.type === "standalone-assets") {
-        result.push(...category.assets);
+  /**
+   * Every ticker the asset-manager dialog can be pointed at: the whole tree bar the meta-categories nothing can be managed under.
+   *
+   * The dialog is opened by clicking a ticker in one panel, but its dropdown then switches freely between assets, so it picks from the tree rather
+   * than from the panel it came from — a panel-scoped list offered the player one meta-category's assets, and nothing at all once that panel closed.
+   * An unclickable meta-category is left out because its tickers have no way into the dialog of their own.
+   */
+  const manageableTickers = useMemo<AssetTickerData[]>(() => {
+    const tickers: AssetTickerData[] = [];
+
+    for (const metaCategory of metaCategories) {
+      if (UNCLICKABLE_META_CATEGORY_CODES.has(metaCategory.code)) {
+        continue;
       }
+
+      tickers.push(...flattenCategoryTickers(mapMetaCategoryToTickerCategories(metaCategory)));
     }
-    return result;
-  }, [openCategories]);
+
+    return tickers;
+  }, [metaCategories]);
 
   return {
     metaCategories,
@@ -206,11 +252,12 @@ export function useAssetPanels({ gameId, playerId, enabled }: UseAssetPanelsArgs
     openCategories,
     openPanelIsClickable,
     toggleAssetPanel,
+    openAssetManager,
     reorderGroupTickers,
     overlayRef,
     overlayTop,
     overlayLeft,
-    allOpenPanelTickers,
+    manageableTickers,
     showAssetManager,
     setShowAssetManager,
     assetManagerSelectedId,

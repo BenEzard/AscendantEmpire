@@ -9,8 +9,8 @@ interface AssetManagerGeneralPageProps {
   selectedTicker: AssetTickerData | null;
 }
 
-/** Rendered width and height of the header icon, in px. The catalogue ships one size of art, so the 40px asset is scaled up to fill the header. */
-const HEADER_ICON_SIZE = 96;
+/** Rendered width and height of the header icon, in px. Matches the catalogue's `_120px` art so it draws 1:1 instead of upscaled. */
+const HEADER_ICON_SIZE = 120;
 
 export default function AssetManagerGeneralPage({ selectedTicker }: AssetManagerGeneralPageProps) {
   if (!selectedTicker) {
@@ -85,7 +85,7 @@ export default function AssetManagerGeneralPage({ selectedTicker }: AssetManager
         <p className="text-sm text-slate-600 leading-relaxed">{description}</p>
       </div>
       <div className="shrink-0 [&_svg]:text-slate-700">
-        <AssetIconImage iconPath={selectedTicker.iconPath} size={HEADER_ICON_SIZE} />
+        <AssetIconImage iconPath={selectedTicker.iconPath} size={HEADER_ICON_SIZE} preferLargeVariant />
       </div>
     </div>
   );

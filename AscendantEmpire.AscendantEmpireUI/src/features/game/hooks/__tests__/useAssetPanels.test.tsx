@@ -60,6 +60,33 @@ function aMetaCategory(code: string, categoryCode: string): PlayerAssetMetaCateg
   };
 }
 
+/** The same shape with its one category turned grouped, so the asset-manager list is pinned over both arms of a category. */
+function aGroupedMetaCategory(code: string, categoryCode: string): PlayerAssetMetaCategory {
+  const metaCategory = aMetaCategory(code, categoryCode);
+  const category = metaCategory.categories[0];
+
+  return {
+    ...metaCategory,
+    categories: [
+      {
+        ...category,
+        categoryType: "GroupedAssets",
+        assets: [],
+        groups: [
+          {
+            id: 1,
+            code: `${categoryCode}.Group`,
+            displayName: `${categoryCode} Group`,
+            subjectPlayerId: null,
+            sortOrder: 1,
+            assets: category.assets,
+          },
+        ],
+      },
+    ],
+  };
+}
+
 const TREE = [aMetaCategory("Alpha", "AlphaCategory"), aMetaCategory("Beta", "BetaCategory")];
 
 function renderPanels(gameId: number | undefined = GAME_ID, playerId: number | undefined = PLAYER_ID, enabled = true) {
@@ -90,7 +117,36 @@ describe("useAssetPanels", () => {
 
     expect(result.current.openMetaCategoryCode).toBe("Beta");
     expect(result.current.openCategories.map((category) => category.code)).toEqual(["BetaCategory"]);
-    expect(result.current.allOpenPanelTickers.map((ticker) => ticker.code)).toEqual(["BetaCategory.One"]);
+  });
+
+  it("offers every meta-category's tickers to the asset manager, not just the open panel's", async () => {
+    // The manager's dropdown picks from this list. Scoping it to the panel it was opened from is what left the dropdown holding one
+    // meta-category's assets, and emptied it outright once that panel closed.
+    const { result } = renderPanels();
+    await waitFor(() => expect(result.current.metaCategories).toHaveLength(2));
+
+    act(() => result.current.toggleAssetPanel("Beta"));
+
+    expect(result.current.manageableTickers.map((ticker) => ticker.code)).toEqual(["AlphaCategory.One", "BetaCategory.One"]);
+  });
+
+  it("offers a grouped category's tickers to the asset manager as well as a standalone one's", async () => {
+    getPlayerAssetsMock.mockResolvedValue([aGroupedMetaCategory("Gamma", "GammaCategory")]);
+
+    const { result } = renderPanels();
+    await waitFor(() => expect(result.current.metaCategories).toHaveLength(1));
+
+    expect(result.current.manageableTickers.map((ticker) => ticker.code)).toEqual(["GammaCategory.One"]);
+  });
+
+  it("leaves an unclickable meta-category's tickers out of the asset manager's list", async () => {
+    // A Society ticker carries no click handler, so it cannot open the manager; offering it in the dropdown would be a way in by the back door.
+    getPlayerAssetsMock.mockResolvedValue([...TREE, aMetaCategory("Society", "SocietyCategory")]);
+
+    const { result } = renderPanels();
+    await waitFor(() => expect(result.current.metaCategories).toHaveLength(3));
+
+    expect(result.current.manageableTickers.map((ticker) => ticker.code)).toEqual(["AlphaCategory.One", "BetaCategory.One"]);
   });
 
   it("closes the open panel when its meta-category drops out of the tree", async () => {
@@ -154,6 +210,44 @@ describe("useAssetPanels", () => {
     expect(result.current.openPanelIsClickable).toBe(true);
   });
 
+  it("closes the panel it was opened from as it opens the asset manager", async () => {
+    const { result } = renderPanels();
+    await waitFor(() => expect(result.current.metaCategories).toHaveLength(2));
+    act(() => result.current.toggleAssetPanel("Alpha"));
+
+    act(() => result.current.openAssetManager("AlphaCategory.One"));
+
+    expect(result.current.showAssetManager).toBe(true);
+    expect(result.current.assetManagerSelectedId).toBe("AlphaCategory.One");
+    expect(result.current.openMetaCategoryCode).toBeNull();
+
+    // The dialog picks from the whole tree, so the panel closing under it costs it nothing — which is what makes closing the panel safe at all.
+    expect(result.current.manageableTickers.map((ticker) => ticker.code)).toEqual(["AlphaCategory.One", "BetaCategory.One"]);
+  });
+
+  it("opens the asset manager on nothing when a ticker carries no code", async () => {
+    // AssetPanel passes null for a ticker the catalogue gave no code, which the dialog shows as its placeholder entry rather than refusing to open.
+    const { result } = renderPanels();
+    await waitFor(() => expect(result.current.metaCategories).toHaveLength(2));
+    act(() => result.current.toggleAssetPanel("Alpha"));
+
+    act(() => result.current.openAssetManager(null));
+
+    expect(result.current.showAssetManager).toBe(true);
+    expect(result.current.assetManagerSelectedId).toBeNull();
+  });
+
+  it("re-opens a panel the asset manager closed when its button is clicked again", async () => {
+    const { result } = renderPanels();
+    await waitFor(() => expect(result.current.metaCategories).toHaveLength(2));
+    act(() => result.current.toggleAssetPanel("Alpha"));
+    act(() => result.current.openAssetManager("AlphaCategory.One"));
+
+    act(() => result.current.toggleAssetPanel("Alpha"));
+
+    expect(result.current.openMetaCategoryCode).toBe("Alpha");
+  });
+
   it("closes the panel when its own button is toggled again", async () => {
     const { result } = renderPanels();
     await waitFor(() => expect(result.current.metaCategories).toHaveLength(2));
@@ -198,6 +292,32 @@ describe("useAssetPanels", () => {
     expect(result.current.openMetaCategoryCode).toBeNull();
 
     alphaButton.remove();
+    elsewhere.remove();
+  });
+
+  it("holds the open panel while the asset manager is open, and closes it again once the manager is gone", async () => {
+    // Every press inside the manager's modal lands outside the panel, so without this the first one — switching page, say — closed it. Opening the
+    // manager now closes the panel itself, which leaves this as the guard for any other path that ends with both of them up at once.
+    const elsewhere = document.createElement("div");
+    document.body.append(elsewhere);
+
+    const { result } = renderPanels();
+    await waitFor(() => expect(result.current.metaCategories).toHaveLength(2));
+    act(() => result.current.toggleAssetPanel("Alpha"));
+    act(() => result.current.setShowAssetManager(true));
+
+    act(() => {
+      elsewhere.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    });
+    expect(result.current.openMetaCategoryCode).toBe("Alpha");
+
+    act(() => result.current.setShowAssetManager(false));
+
+    act(() => {
+      elsewhere.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    });
+    expect(result.current.openMetaCategoryCode).toBeNull();
+
     elsewhere.remove();
   });
 });

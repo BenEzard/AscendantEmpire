@@ -645,10 +645,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
             categories={assets.openCategories}
             isClickable={assets.openPanelIsClickable}
             onReorderGroupTickers={assets.reorderGroupTickers}
-            onClickAsset={(code) => {
-              assets.setAssetManagerSelectedId(code);
-              assets.setShowAssetManager(true);
-            }}
+            onClickAsset={assets.openAssetManager}
           />
         )}
 
@@ -706,7 +703,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
         <AssetManagerDialog
           show={assets.showAssetManager}
           onClose={() => assets.setShowAssetManager(false)}
-          tickers={assets.allOpenPanelTickers}
+          tickers={assets.manageableTickers}
           selectedAssetId={assets.assetManagerSelectedId}
           onSelectAsset={assets.setAssetManagerSelectedId}
           onCommit={(changes, tradePartners) => {
