@@ -2,8 +2,8 @@ import { useState } from "react";
 import { GiCrown } from "react-icons/gi";
 import Tooltip from "@/components/ui/Tooltip";
 
-/** Rendered height of the portrait, in px. Chosen to fit the toolbar's existing height without growing it. */
-const PORTRAIT_HEIGHT = 40;
+/** Rendered height of the portrait, in px. Fills the toolbar's content row (button cluster plus caption) without growing it. */
+const PORTRAIT_HEIGHT = 56;
 
 interface CurrentTurnRulerIndicatorProps {
   /**
@@ -33,7 +33,11 @@ export default function CurrentTurnRulerIndicator({ portraitPath, rulerLabel }: 
   if (rulerLabel === null) {
     return (
       <span className="flex items-center gap-2 text-sm text-slate-500">
-        <span aria-hidden="true" className="rounded border border-dashed border-slate-300" style={{ height: PORTRAIT_HEIGHT, width: PORTRAIT_HEIGHT }} />
+        <span
+          aria-hidden="true"
+          className="rounded border border-dashed border-slate-300"
+          style={{ height: PORTRAIT_HEIGHT, width: PORTRAIT_HEIGHT }}
+        />
         No open turn
       </span>
     );
@@ -63,8 +67,6 @@ export default function CurrentTurnRulerIndicator({ portraitPath, rulerLabel }: 
             <GiCrown size={Math.round(PORTRAIT_HEIGHT * 0.6)} />
           </span>
         )}
-
-        <span className="truncate text-sm font-medium text-slate-700">{rulerLabel}</span>
       </span>
     </Tooltip>
   );
