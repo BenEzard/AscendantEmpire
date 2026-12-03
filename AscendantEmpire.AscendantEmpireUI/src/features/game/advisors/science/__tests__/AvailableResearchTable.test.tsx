@@ -127,7 +127,7 @@ describe("the cost to unlock", () => {
 
 describe("what the technology grants", () => {
   it("says it is not recorded only when the technology grants nothing of any kind", () => {
-    renderGrid({ technologies: [researchable(1, { grants: [], sustenanceModifierGrants: [], extractionEfficiencyGrants: [] })] });
+    renderGrid({ technologies: [researchable(1, { grants: [], sustenanceModifierGrants: [], extractionEfficiencyGrants: [], officerRankGrants: [] })] });
 
     expect(screen.getByTestId("research-card-1")).toHaveTextContent("Not yet recorded");
   });

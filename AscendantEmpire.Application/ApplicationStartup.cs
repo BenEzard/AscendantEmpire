@@ -229,6 +229,7 @@ public static class ApplicationStartup
         services.AddScoped<IPlayerTechnologyAvailabilityService, PlayerTechnologyAvailabilityService>();
         services.AddScoped<IPlayerTechnologySustenanceModifierService, PlayerTechnologySustenanceModifierService>();
         services.AddScoped<IPlayerTechnologyExtractionEfficiencyService, PlayerTechnologyExtractionEfficiencyService>();
+        services.AddScoped<IPlayerOfficerRankUnlockService, PlayerOfficerRankUnlockService>();
         services.AddScoped<IExperienceAllocator, ExperienceAllocator>();
         services.AddScoped<IExperienceAccrualReader, ExperienceAccrualReader>();
 

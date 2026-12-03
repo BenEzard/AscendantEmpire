@@ -1,9 +1,10 @@
 import { http } from "@/api/http";
+import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
 import type { BiomeType } from "@/types/map/Biome";
 
 // The technology catalogue, read-only. These types mirror the AscendantEmpire.FrontendContracts.Technologies.GetTechnologies interface family member for
 // member — ITechnologyCatalogue, ICatalogueTechnology, ICataloguePrerequisite, ICatalogueAcquisitionCost, ICatalogueGrant,
-// ICatalogueSustenanceModifierGrant, ICatalogueExtractionEfficiencyGrant and ICatalogueExperienceSource.
+// ICatalogueSustenanceModifierGrant, ICatalogueExtractionEfficiencyGrant, ICatalogueOfficerRankGrant and ICatalogueExperienceSource.
 //
 // There is no upsert here on purpose. PUT /technology exists and the Entity Setup Tool permission would allow it, but the tree viewer only ever reads, and a
 // save path nothing calls is a save path nobody maintains. Authoring still happens through the database seed.
@@ -107,6 +108,16 @@ export interface CatalogueExtractionEfficiencyGrant {
   percentValue: number;
 }
 
+/**
+ * One officer rank level a technology unlocks when it is discovered.
+ *
+ * Names the domain and the level, never a rank title: titles are per-Player and renameable, while the catalogue is the same for everyone.
+ */
+export interface CatalogueOfficerRankGrant {
+  movementDomain: DomainType;
+  level: number;
+}
+
 /** One kind of experience that fills a technology's experience bucket. A mapping only — it carries no quantity. */
 export interface CatalogueExperienceSource {
   experienceTypeId: number;
@@ -146,6 +157,7 @@ export interface CatalogueTechnology {
   grants: CatalogueGrant[];
   sustenanceModifierGrants: CatalogueSustenanceModifierGrant[];
   extractionEfficiencyGrants: CatalogueExtractionEfficiencyGrant[];
+  officerRankGrants: CatalogueOfficerRankGrant[];
   experienceSources: CatalogueExperienceSource[];
 }
 

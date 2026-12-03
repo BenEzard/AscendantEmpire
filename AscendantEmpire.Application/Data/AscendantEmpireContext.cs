@@ -349,6 +349,11 @@ public class AscendantEmpireContext : DbContext
     public DbSet<TechnologyExtractionEfficiencyGrant> TechnologyExtractionEfficiencyGrants { get; set; }
 
     /// <summary>
+    /// Which officer rank levels each Technology unlocks when discovered - the catalogue <c>PlayerOfficerRank.IsUnlocked</c> is derived from.
+    /// </summary>
+    public DbSet<TechnologyOfficerRankGrant> TechnologyOfficerRankGrants { get; set; }
+
+    /// <summary>
     /// Which kinds of experience feed which Technologies. A mapping only: the points per action are decided by the action.
     /// </summary>
     public DbSet<TechnologyExperienceType> TechnologyExperienceTypes { get; set; }
@@ -414,7 +419,7 @@ public class AscendantEmpireContext : DbContext
     public DbSet<CompiledDesignStats> UnitDesignStats { get; set; }
     public DbSet<PlayerUnitDesignState> PlayerUnitDesignStates { get; set; }
 
-    // --- Component-based unit design system (global catalogue, unlocks, templates) ---
+    #region Component-based unit design system (global catalogue, unlocks, templates)
 
     /// <summary>
     /// Global reference catalogue of buildable unit components (body, weapon, engine, etc.).
@@ -520,6 +525,7 @@ public class AscendantEmpireContext : DbContext
     /// Capability tag rows belonging to a compiled template snapshot.
     /// </summary>
     public DbSet<CompiledUnitTemplateCapability> CompiledUnitTemplateCapabilities { get; set; }
+    #endregion
     #endregion
 
 
@@ -712,7 +718,7 @@ public class AscendantEmpireContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction);
         });
 
-        // --- Per-player unlock state -------------------------------------------------
+        #region Per-player unlock state
         // These live here with the catalogue they gate rather than in the game schema, following PlayerUnlockedComponent, which sits with the unit-design
         // catalogue. AssetCategory and AssetGroup deliberately have no equivalent: their visibility is derived from the Assets beneath them.
         modelBuilder.Entity<PlayerUnlockedAssetMetaCategory>(entity =>
@@ -759,7 +765,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_PlayerUnlockedAsset_Asset");
         });
 
-        // --- Asset banks -------------------------------------------------------------
+        #endregion
+
+        #region Asset banks
         // One store per settlement and one per unit carrying cargo, networked by a shared NetworkKey. These sit in the assets schema with the catalogue they
         // hold quantities of, rather than in the settlements schema, because what they hold is a quantity of an Asset and ownership is per Player.
         modelBuilder.Entity<AssetBank>(entity =>
@@ -869,6 +877,8 @@ public class AscendantEmpireContext : DbContext
             entity.HasIndex(x => x.AssetId)
                 .HasDatabaseName("IX_PlayerStrategicReservePolicy_Asset");
         });
+
+        #endregion
 
         ConfigureSupplySets(modelBuilder, schema);
     }
@@ -996,7 +1006,7 @@ public class AscendantEmpireContext : DbContext
             entity.HasIndex(x => new { x.PlayerId, x.IsStillInBattle });
         });
 
-        // --- BattleHistory ---------------------------------------------------------------
+        #region BattleHistory
         // The raw combat feed of docs/design/intelligence-and-sightings.md, the third sibling of units.MovementHistory and structure.StructureHistory. Append-only, so it carries no RowVersion.
         modelBuilder.Entity<BattleHistory>(entity =>
         {
@@ -1086,7 +1096,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_BattleHistory_Battle_Turn_Sequence");
         });
 
-        // --- BattleMapIndex ---------------------------------------------------------------
+        #endregion
+
+        #region BattleMapIndex
         modelBuilder.Entity<BattleMapIndex>(entity =>
         {
             entity.ToTable("BattleMapIndex", schema);
@@ -1107,7 +1119,9 @@ public class AscendantEmpireContext : DbContext
                   .IsUnique();
         });
 
-        // --- BattleMap -------------------------------------------------------------------
+        #endregion
+
+        #region BattleMap
         modelBuilder.Entity<BattleMap>(entity =>
         {
             entity.ToTable("BattleMap", schema);
@@ -1136,13 +1150,15 @@ public class AscendantEmpireContext : DbContext
 
             entity.HasIndex(x => x.BiomeTypeId);
         });
+
+        #endregion
     }
 
     private static void ConfigureGameSchema(ModelBuilder modelBuilder)
     {
         const string schema = "game";
 
-        // --- CampaignMap ---------------------------------------------------------------
+        #region CampaignMap
         modelBuilder.Entity<CampaignMap>(entity =>
         {
             // A rebelling tile's percentage falls until it runs out and is then set back to NULL, so 0 and anything outside the percentage range could only come from a defect.
@@ -1232,7 +1248,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_CampaignMap_Game_X_Y");
         });
 
-        // --- GameIndex -----------------------------------------------------------------
+        #endregion
+
+        #region GameIndex
         modelBuilder.Entity<GameIndex>(entity =>
         {
             entity.ToTable("GameIndex", schema);
@@ -1243,7 +1261,9 @@ public class AscendantEmpireContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction);
         });
 
-        // --- GameConfiguration ---------------------------------------------------------
+        #endregion
+
+        #region GameConfiguration
         // Shares GameIndex's key, and the row is created with it rather than on first read - see the
         // entity for why a lazily created settings row is a problem rather than an optimisation.
         modelBuilder.Entity<GameConfiguration>(entity =>
@@ -1263,7 +1283,9 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_GameConfiguration_GameIndex_GameId");
         });
 
-        // --- Player --------------------------------------------------------------------
+        #endregion
+
+        #region Player
         modelBuilder.Entity<Player>(entity =>
         {
             entity.ToTable("Player", schema);
@@ -1321,7 +1343,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_Player_Game_RulerPortraitPath");
         });
 
-        // --- PlayerCampaignMap ---------------------------------------------------------
+        #endregion
+
+        #region PlayerCampaignMap
         modelBuilder.Entity<PlayerCampaignMap>(entity =>
         {
             entity.ToTable("PlayerCampaignMap", schema);
@@ -1358,7 +1382,9 @@ public class AscendantEmpireContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction);
         });
 
-        // --- PlayerBattleMap ----------------------------------------------------------
+        #endregion
+
+        #region PlayerBattleMap
         // The battle map sibling of PlayerCampaignMap: one Player's fog-of-war view of one battle map tile. Written only for battle participants, when a Battle commences.
         modelBuilder.Entity<PlayerBattleMap>(entity =>
         {
@@ -1414,7 +1440,9 @@ public class AscendantEmpireContext : DbContext
             entity.HasIndex(e => new { e.PlayerId, e.BattleMapIndexId });
         });
 
-        // --- PlayerSustenanceModifier --------------------------------------------------
+        #endregion
+
+        #region PlayerSustenanceModifier
         // One modifier to a Player's Forage, Hunt, Fish or Fodder value. The effective value is derived from these and the biome's base, never stored - see the entity's remarks.
         modelBuilder.Entity<PlayerSustenanceModifier>(entity =>
         {
@@ -1462,7 +1490,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_PlayerSustenanceModifier_GameId");
         });
 
-        // --- PlayerExtractionEfficiencyModifier ----------------------------------------
+        #endregion
+
+        #region PlayerExtractionEfficiencyModifier
         // One modifier to a Player's extraction efficiency for one Asset. The efficiency is derived from these and the extraction path's starting figure, never stored.
         modelBuilder.Entity<PlayerExtractionEfficiencyModifier>(entity =>
         {
@@ -1501,7 +1531,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_PlayerExtractionEfficiencyModifier_GameId");
         });
 
-        // --- CampaignMapDepletion ------------------------------------------------------
+        #endregion
+
+        #region CampaignMapDepletion
         // What has been taken from a campaign map tile, by anyone, and the last Round it was fed on. Player-neutral: a Player's available amount is derived from this and their
         // effective value, never stored - see the entity's remarks.
         modelBuilder.Entity<CampaignMapDepletion>(entity =>
@@ -1540,7 +1572,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_CampaignMapDepletion_GameId");
         });
 
-        // --- CampaignMapClaim ----------------------------------------------------------
+        #endregion
+
+        #region CampaignMapClaim
         // One Player's political claim on one tile. A table rather than a column because claims are non-exclusive: several Players may claim the same tile, so there is no
         // winner to put on the tile - see the entity's remarks.
         modelBuilder.Entity<CampaignMapClaim>(entity =>
@@ -1579,7 +1613,9 @@ public class AscendantEmpireContext : DbContext
 
         ConfigureMapResourceGameState(modelBuilder, schema);
 
-        // --- PlayerKnownStructure ------------------------------------------------------
+        #endregion
+
+        #region PlayerKnownStructure
         // The sibling of PlayerKnownForce: a Player's last-known owner, progress and state for a Structure. Upserted by the sightings step, never deleted by play.
         //
         // Recreated in F-25 rather than altered. The table it replaces, PlayerKnownStructures, came from InitialCreate and had never been written, and adding its new non-null columns to it
@@ -1641,7 +1677,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_PlayerKnownStructure_Game_Player_Structure");
         });
 
-        // --- PlayerReport --------------------------------------------------------------
+        #endregion
+
+        #region PlayerReport
         // The intelligence feed of docs/design/intelligence-and-sightings.md. Written only by the end-of-turn sightings step, which replaces a Turn's reports wholesale when it re-runs.
         modelBuilder.Entity<PlayerReport>(entity =>
         {
@@ -1764,7 +1802,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_PlayerReport_Recipient_Turn");
         });
 
-        // --- PlayerReportPathTile ------------------------------------------------------
+        #endregion
+
+        #region PlayerReportPathTile
         modelBuilder.Entity<PlayerReportPathTile>(entity =>
         {
             entity.ToTable("PlayerReportPathTile", schema);
@@ -1786,7 +1826,9 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_PlayerReportPathTile_CampaignMap_CampaignMapTileId");
         });
 
-        // --- PlayerKnownForce ----------------------------------------------------------
+        #endregion
+
+        #region PlayerKnownForce
         // The sibling of PlayerKnownStructure: a Player's last-known position and state for a Force. Upserted by the sightings step, never deleted by play.
         modelBuilder.Entity<PlayerKnownForce>(entity =>
         {
@@ -1838,7 +1880,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_PlayerKnownForce_Game_Player_Unit");
         });
 
-        // --- StructureInstance ---------------------------------------------------------
+        #endregion
+
+        #region StructureInstance
         modelBuilder.Entity<StructureInstance>(entity =>
         {
             entity.ToTable("StructureInstances", schema);
@@ -1889,6 +1933,8 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_CampaignStructureInstances_Active_BattleTile")
                 .HasFilter("[RemovedOnTurnId] IS NULL AND [BattleMapTileId] IS NOT NULL");
         });
+
+        #endregion
     }
 
     /// <summary>
@@ -1900,7 +1946,7 @@ public class AscendantEmpireContext : DbContext
     /// </remarks>
     private static void ConfigureMapResourceGameState(ModelBuilder modelBuilder, string schema)
     {
-        // --- MapResourceInstance -------------------------------------------------------
+        #region MapResourceInstance
         // A MapResource on a tile. Player-neutral, like CampaignMapDepletion.
         modelBuilder.Entity<MapResourceInstance>(entity =>
         {
@@ -1963,7 +2009,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_MapResourceInstance_GameId");
         });
 
-        // --- MapResourceInstanceAmount -------------------------------------------------
+        #endregion
+
+        #region MapResourceInstanceAmount
         // A Distribution instance's own amount of one Asset.
         modelBuilder.Entity<MapResourceInstanceAmount>(entity =>
         {
@@ -1996,7 +2044,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_MapResourceInstanceAmount_GameId");
         });
 
-        // --- MapResourceInstanceLayer --------------------------------------------------
+        #endregion
+
+        #region MapResourceInstanceLayer
         // One layer of a stratified instance.
         modelBuilder.Entity<MapResourceInstanceLayer>(entity =>
         {
@@ -2039,7 +2089,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_MapResourceInstanceLayer_GameId");
         });
 
-        // --- PlayerMapResourceTypeKnowledge --------------------------------------------
+        #endregion
+
+        #region PlayerMapResourceTypeKnowledge
         // When a Player first saw, and researched, a MapResourceType. Stands in for research state until Technology is modelled.
         modelBuilder.Entity<PlayerMapResourceTypeKnowledge>(entity =>
         {
@@ -2071,7 +2123,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_PlayerMapResourceTypeKnowledge_GameId");
         });
 
-        // --- PlayerKnownMapResource ----------------------------------------------------
+        #endregion
+
+        #region PlayerKnownMapResource
         // A MapResource instance a Player has discovered. Whether they can see it now is derived live from vision, never stored.
         modelBuilder.Entity<PlayerKnownMapResource>(entity =>
         {
@@ -2113,7 +2167,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_PlayerKnownMapResource_GameId");
         });
 
-        // --- PlayerMapResourceModifier -------------------------------------------------
+        #endregion
+
+        #region PlayerMapResourceModifier
         // One modifier to a Player's value for a MapResourceType. The same shape as PlayerSustenanceModifier, plus a Geography.
         modelBuilder.Entity<PlayerMapResourceModifier>(entity =>
         {
@@ -2170,7 +2226,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_PlayerMapResourceModifier_GameId");
         });
 
-        // --- PlayerMapResourceSwitch ---------------------------------------------------
+        #endregion
+
+        #region PlayerMapResourceSwitch
         // One source switching discovery, a yielded Asset or a layer survey on or off for a Player. An off always wins over an on; see the entity's remarks.
         modelBuilder.Entity<PlayerMapResourceSwitch>(entity =>
         {
@@ -2218,13 +2276,15 @@ public class AscendantEmpireContext : DbContext
             entity.HasIndex(e => e.GameId)
                 .HasDatabaseName("IX_PlayerMapResourceSwitch_GameId");
         });
+
+        #endregion
     }
 
     private static void ConfigureAuthSchema(ModelBuilder modelBuilder)
     {
         const string schema = "auth";
 
-        // --- User ----------------------------------------------------------------------
+        #region User
         modelBuilder.Entity<User>(entity =>
         {
             entity.ToTable("Users", schema);
@@ -2282,7 +2342,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_Player_Game_User");
         });
 
-        // --- RefreshSession ------------------------------------------------------------
+        #endregion
+
+        #region RefreshSession
         modelBuilder.Entity<RefreshSession>(entity =>
         {
             entity.ToTable("RefreshSessions", schema);
@@ -2332,7 +2394,9 @@ public class AscendantEmpireContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // --- UserPermission --------------------------------------------------------------
+        #endregion
+
+        #region UserPermission
         modelBuilder.Entity<UserPermission>(entity =>
         {
             entity.ToTable("UserPermission", schema);
@@ -2354,23 +2418,29 @@ public class AscendantEmpireContext : DbContext
                 .HasForeignKey(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        #endregion
     }
 
     private static void ConfigureMapSchema(ModelBuilder modelBuilder)
     {
         const string schema = "map";
 
-        // --- CampaignBiomes ------------------------------------------------------------
+        #region CampaignBiomes
         modelBuilder.Entity<CampaignBiome>(entity =>
         {
             entity.ToTable("CampaignBiomes", schema);
         });
 
-        // --- CampaignGeographies ------------------------------------------------------
+        #endregion
+
+        #region CampaignGeographies
         modelBuilder.Entity<CampaignGeography>(entity =>
         {
             entity.ToTable("CampaignGeography", schema);
         });
+
+        #endregion
 
         ConfigureMapResourceCatalogue(modelBuilder, schema);
     }
@@ -2385,7 +2455,7 @@ public class AscendantEmpireContext : DbContext
     /// </remarks>
     private static void ConfigureMapResourceCatalogue(ModelBuilder modelBuilder, string schema)
     {
-        // --- MapResourceCategory -------------------------------------------------------
+        #region MapResourceCategory
         modelBuilder.Entity<MapResourceCategory>(entity =>
         {
             entity.ToTable("MapResourceCategory", schema);
@@ -2398,7 +2468,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_MapResourceCategory_Code");
         });
 
-        // --- MapResourceType -----------------------------------------------------------
+        #endregion
+
+        #region MapResourceType
         modelBuilder.Entity<MapResourceType>(entity =>
         {
             // The two flag rules the kind depends on. MapResourceTypeValidator checks these and everything that follows from them (which values and children each kind
@@ -2432,7 +2504,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_MapResourceType_Category_SortOrder");
         });
 
-        // --- MapResourceTypeYield ------------------------------------------------------
+        #endregion
+
+        #region MapResourceTypeYield
         modelBuilder.Entity<MapResourceTypeYield>(entity =>
         {
             // One unit extracted always gives something of each Asset listed, or the Asset would not be listed.
@@ -2455,7 +2529,9 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_MapResourceTypeYield_Asset_AssetId");
         });
 
-        // --- MapResourceHabitat --------------------------------------------------------
+        #endregion
+
+        #region MapResourceHabitat
         modelBuilder.Entity<MapResourceHabitat>(entity =>
         {
             entity.ToTable("MapResourceHabitat", schema, table =>
@@ -2499,7 +2575,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_MapResourceHabitat_Type_Biome_Geography");
         });
 
-        // --- MapResourceDistributionScenario -------------------------------------------
+        #endregion
+
+        #region MapResourceDistributionScenario
         modelBuilder.Entity<MapResourceDistributionScenario>(entity =>
         {
             entity.ToTable("MapResourceDistributionScenario", schema);
@@ -2517,7 +2595,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_MapResourceDistributionScenario_Type_ScenarioNumber");
         });
 
-        // --- MapResourceDistributionScenarioAmount -------------------------------------
+        #endregion
+
+        #region MapResourceDistributionScenarioAmount
         modelBuilder.Entity<MapResourceDistributionScenarioAmount>(entity =>
         {
             entity.ToTable("MapResourceDistributionScenarioAmount", schema, table => table.HasCheckConstraint(
@@ -2539,7 +2619,9 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_MapResourceDistributionScenarioAmount_Asset_AssetId");
         });
 
-        // --- MapResourceDistributionScenarioBiomeWeight --------------------------------
+        #endregion
+
+        #region MapResourceDistributionScenarioBiomeWeight
         modelBuilder.Entity<MapResourceDistributionScenarioBiomeWeight>(entity =>
         {
             // A Biome where the scenario should never be picked simply has no row.
@@ -2562,7 +2644,9 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_MapResourceDistributionScenarioBiomeWeight_CampaignBiome_BiomeTypeId");
         });
 
-        // --- MapResourceTypeLayer ------------------------------------------------------
+        #endregion
+
+        #region MapResourceTypeLayer
         modelBuilder.Entity<MapResourceTypeLayer>(entity =>
         {
             entity.ToTable("MapResourceTypeLayer", schema, table =>
@@ -2594,13 +2678,15 @@ public class AscendantEmpireContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction)
                 .HasConstraintName("FK_MapResourceTypeLayer_Asset_AssetId");
         });
+
+        #endregion
     }
 
     private static void ConfigureMapGallerySchema(ModelBuilder modelBuilder)
     {
         const string schema = "mapgallery";
 
-        // --- CampaignMapGallery ------------------------------------------------------
+        #region CampaignMapGallery
         modelBuilder.Entity<CampaignMapGallery>(entity =>
         {
             entity.ToTable("CampaignMapGallery", schema);
@@ -2626,13 +2712,17 @@ public class AscendantEmpireContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction);
         });
 
-        // --- CampaignMapGalleryIndex ---------------------------------------------------
+        #endregion
+
+        #region CampaignMapGalleryIndex
         modelBuilder.Entity<CampaignMapGalleryIndex>(entity =>
         {
             entity.ToTable("CampaignMapGalleryIndex", schema);
         });
 
-        // --- CampaignMapStartPosition -----------------------------------------------
+        #endregion
+
+        #region CampaignMapStartPosition
         modelBuilder.Entity<CampaignMapStartPosition>(entity =>
         {
             entity.ToTable("CampaignMapStartPosition", schema);
@@ -2653,7 +2743,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_CampaignMapStartPosition_Map_X_Y");
         });
 
-        // --- CampaignMapGalleryResource ----------------------------------------------
+        #endregion
+
+        #region CampaignMapGalleryResource
         // A MapResource placed on a gallery tile by the map editor. Copied into game.MapResourceInstance at game setup.
         modelBuilder.Entity<CampaignMapGalleryResource>(entity =>
         {
@@ -2701,13 +2793,15 @@ public class AscendantEmpireContext : DbContext
                 .IsUnique()
                 .HasDatabaseName("UX_CampaignMapGalleryResource_Tile_Type");
         });
+
+        #endregion
     }
 
     private static void ConfigureSettlementSchema(ModelBuilder modelBuilder)
     {
         const string schema = "settlement";
 
-        // --- Settlement ----------------------------------------------------------------
+        #region Settlement
         modelBuilder.Entity<Settlement>(entity =>
         {
             entity.ToTable("Settlements", schema);
@@ -2767,13 +2861,15 @@ public class AscendantEmpireContext : DbContext
                 .IsUnique()
                 .HasDatabaseName("UX_Settlement_StructureInstance");
         });
+
+        #endregion
     }
 
     private static void ConfigureStructureSchema(ModelBuilder modelBuilder)
     {
         const string schema = "structure";
 
-        // --- Structure -----------------------------------------------------------------
+        #region Structure
         modelBuilder.Entity<Structure>(entity =>
         {
             // Two legal values and no others. A catalogue row always asserts something, and nothing a Player builds can assert Occupied - see "Structures" in
@@ -2788,7 +2884,9 @@ public class AscendantEmpireContext : DbContext
                 .IsRequired();
         });
 
-        // --- StructureHistory ----------------------------------------------------------
+        #endregion
+
+        #region StructureHistory
         // The raw structure feed of docs/design/intelligence-and-sightings.md, the sibling of units.MovementHistory. Append-only, so it carries no RowVersion.
         modelBuilder.Entity<StructureHistory>(entity =>
         {
@@ -2856,6 +2954,8 @@ public class AscendantEmpireContext : DbContext
             entity.HasIndex(e => new { e.StructureInstanceId, e.PlayerTurnId, e.TurnSequence })
                 .HasDatabaseName("IX_StructureHistory_Structure_Turn_Sequence");
         });
+
+        #endregion
     }
 
     private static void ConfigureSystemSchema(ModelBuilder modelBuilder)
@@ -3015,7 +3115,7 @@ public class AscendantEmpireContext : DbContext
     {
         const string schema = "units";
 
-        // --- UnitInstances --------------------------------------------------------
+        #region UnitInstances
         modelBuilder.Entity<UnitInstance>(entity =>
         {
             entity.ToTable("UnitInstances", schema);
@@ -3061,7 +3161,9 @@ public class AscendantEmpireContext : DbContext
                 .HasFilter("[CommandId] IS NOT NULL");
         });
 
-        // --- MovementHistory -------------------------------------------------------
+        #endregion
+
+        #region MovementHistory
         // The raw movement feed of docs/design/intelligence-and-sightings.md, and the highest-volume table in that design. Append-only, so it carries no RowVersion.
         modelBuilder.Entity<MovementHistory>(entity =>
         {
@@ -3127,7 +3229,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_MovementHistory_Unit_Turn_Sequence");
         });
 
-        // --- Commands --------------------------------------------------------------
+        #endregion
+
+        #region Commands
         modelBuilder.Entity<Command>(entity =>
         {
             entity.ToTable("Commands", schema);
@@ -3281,6 +3385,8 @@ public class AscendantEmpireContext : DbContext
                 .HasForeignKey(x => x.UnitInstanceId)
                 .OnDelete(DeleteBehavior.NoAction);
         });
+
+        #endregion
     }
 
     private static void ConfigureUnitDesignSchema(ModelBuilder modelBuilder)
@@ -3431,7 +3537,7 @@ public class AscendantEmpireContext : DbContext
     /// </summary>
     private static void ConfigureUnitComponentCatalogue(ModelBuilder modelBuilder, string schema)
     {
-        // --- UnitComponent ---------------------------------------------------------
+        #region UnitComponent
         modelBuilder.Entity<UnitComponent>(entity =>
         {
             entity.ToTable("UnitComponent", schema);
@@ -3461,7 +3567,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_UnitComponent_ComponentType");
         });
 
-        // --- UnitComponentBody (1:1 with UnitComponent) ----------------------------
+        #endregion
+
+        #region UnitComponentBody (1:1 with UnitComponent)
         modelBuilder.Entity<UnitComponentBody>(entity =>
         {
             entity.ToTable("UnitComponentBody", schema);
@@ -3487,7 +3595,9 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_UnitComponentSlot_UnitComponentBody_UnitComponentBodyId");
         });
 
-        // --- UnitComponentWeapon (1:1 with UnitComponent) --------------------------
+        #endregion
+
+        #region UnitComponentWeapon (1:1 with UnitComponent)
         modelBuilder.Entity<UnitComponentWeapon>(entity =>
         {
             entity.ToTable("UnitComponentWeapon", schema);
@@ -3513,7 +3623,9 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_UnitComponentWeapon_UnitComponent_UnitComponentId");
         });
 
-        // --- UnitComponentWeaponDomainModifier -------------------------------------
+        #endregion
+
+        #region UnitComponentWeaponDomainModifier
         modelBuilder.Entity<UnitComponentWeaponDomainModifier>(entity =>
         {
             entity.ToTable("UnitComponentWeaponDomainModifier", schema);
@@ -3536,7 +3648,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_UnitComponentWeaponDomainModifier_Weapon_Domain");
         });
 
-        // --- UnitComponentWeaponAmmunition -----------------------------------------
+        #endregion
+
+        #region UnitComponentWeaponAmmunition
         modelBuilder.Entity<UnitComponentWeaponAmmunition>(entity =>
         {
             entity.ToTable("UnitComponentWeaponAmmunition", schema);
@@ -3562,7 +3676,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_UnitComponentWeaponAmmunition_Weapon_Asset");
         });
 
-        // --- UnitComponentArmour (1:1 with UnitComponent) --------------------------
+        #endregion
+
+        #region UnitComponentArmour (1:1 with UnitComponent)
         modelBuilder.Entity<UnitComponentArmour>(entity =>
         {
             entity.ToTable("UnitComponentArmour", schema);
@@ -3588,7 +3704,9 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_UnitComponentArmour_UnitComponent_UnitComponentId");
         });
 
-        // --- UnitComponentSlot -----------------------------------------------------
+        #endregion
+
+        #region UnitComponentSlot
         modelBuilder.Entity<UnitComponentSlot>(entity =>
         {
             entity.ToTable("UnitComponentSlot", schema);
@@ -3624,7 +3742,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_UnitComponentSlot_Body");
         });
 
-        // --- UnitComponentSlotRule -------------------------------------------------
+        #endregion
+
+        #region UnitComponentSlotRule
         modelBuilder.Entity<UnitComponentSlotRule>(entity =>
         {
             entity.ToTable("UnitComponentSlotRule", schema);
@@ -3653,7 +3773,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_UnitComponentSlotRule_Slot");
         });
 
-        // --- Tag -------------------------------------------------------------------
+        #endregion
+
+        #region Tag
         modelBuilder.Entity<Tag>(entity =>
         {
             entity.ToTable("Tag", schema);
@@ -3694,7 +3816,9 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_Tag_TagType_TagType");
         });
 
-        // --- TagTypeInfo -----------------------------------------------------------
+        #endregion
+
+        #region TagTypeInfo
         modelBuilder.Entity<TagTypeInfo>(entity =>
         {
             // Table is literally "TagType"; the entity is TagTypeInfo to avoid the enum name collision.
@@ -3736,7 +3860,9 @@ public class AscendantEmpireContext : DbContext
             // single source of truth.
         });
 
-        // --- UnitComponentTag (join) -----------------------------------------------
+        #endregion
+
+        #region UnitComponentTag (join)
         modelBuilder.Entity<UnitComponentTag>(entity =>
         {
             entity.ToTable("UnitComponentTag", schema);
@@ -3759,7 +3885,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_UnitComponentTag_Tag");
         });
 
-        // --- PlayerUnlockedComponent -----------------------------------------------
+        #endregion
+
+        #region PlayerUnlockedComponent
         modelBuilder.Entity<PlayerUnlockedComponent>(entity =>
         {
             entity.ToTable("PlayerUnlockedComponent", schema);
@@ -3782,7 +3910,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_PlayerUnlockedComponent_UnitComponent");
         });
 
-        // --- UnitComponentSupplyRequirement ----------------------------------------
+        #endregion
+
+        #region UnitComponentSupplyRequirement
         // Keyed to the component rather than to its Body extension, though only a Body may carry one today: the reconciler enforces that, so moving a
         // need onto another component type stays a validation change. The set it points at lives in the assets schema.
         modelBuilder.Entity<UnitComponentSupplyRequirement>(entity =>
@@ -3814,6 +3944,8 @@ public class AscendantEmpireContext : DbContext
             entity.HasIndex(e => e.SupplySetId)
                 .HasDatabaseName("IX_UnitComponentSupplyRequirement_SupplySet");
         });
+
+        #endregion
     }
 
     /// <summary>
@@ -3821,7 +3953,7 @@ public class AscendantEmpireContext : DbContext
     /// </summary>
     private static void ConfigureUnitTemplates(ModelBuilder modelBuilder, string schema)
     {
-        // --- UnitTemplate ----------------------------------------------------------
+        #region UnitTemplate
         modelBuilder.Entity<UnitTemplate>(entity =>
         {
             entity.ToTable("UnitTemplate", schema);
@@ -3867,7 +3999,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_UnitTemplate_BodyComponent");
         });
 
-        // --- UnitTemplateComponent -------------------------------------------------
+        #endregion
+
+        #region UnitTemplateComponent
         modelBuilder.Entity<UnitTemplateComponent>(entity =>
         {
             entity.ToTable("UnitTemplateComponent", schema);
@@ -3904,7 +4038,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_UnitTemplateComponent_Component");
         });
 
-        // --- PlayerUnlockedTemplate ------------------------------------------------
+        #endregion
+
+        #region PlayerUnlockedTemplate
         modelBuilder.Entity<PlayerUnlockedTemplate>(entity =>
         {
             entity.ToTable("PlayerUnlockedTemplate", schema);
@@ -3927,7 +4063,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_PlayerUnlockedTemplate_UnitTemplate");
         });
 
-        // --- CompiledUnitTemplate (1:1 snapshot of a saved UnitTemplate) -----------
+        #endregion
+
+        #region CompiledUnitTemplate (1:1 snapshot of a saved UnitTemplate)
         modelBuilder.Entity<CompiledUnitTemplate>(entity =>
         {
             entity.ToTable("CompiledUnitTemplate", schema);
@@ -3981,7 +4119,9 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_CompiledUnitTemplate_Tag_OrganisationTagId");
         });
 
-        // --- CompiledUnitTemplateComponent -----------------------------------------
+        #endregion
+
+        #region CompiledUnitTemplateComponent
         modelBuilder.Entity<CompiledUnitTemplateComponent>(entity =>
         {
             entity.ToTable("CompiledUnitTemplateComponent", schema);
@@ -4010,7 +4150,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_CompiledUnitTemplateComponent_Template");
         });
 
-        // --- CompiledUnitTemplateCapability ----------------------------------------
+        #endregion
+
+        #region CompiledUnitTemplateCapability
         modelBuilder.Entity<CompiledUnitTemplateCapability>(entity =>
         {
             entity.ToTable("CompiledUnitTemplateCapability", schema);
@@ -4036,6 +4178,8 @@ public class AscendantEmpireContext : DbContext
                 .IsUnique()
                 .HasDatabaseName("UX_CompiledUnitTemplateCapability_Template_Tag");
         });
+
+        #endregion
     }
 
 
@@ -4047,7 +4191,7 @@ public class AscendantEmpireContext : DbContext
     {
         const string schema = "military";
 
-        // --- PlayerOfficerRank -----------------------------------------------------
+        #region PlayerOfficerRank
         modelBuilder.Entity<PlayerOfficerRank>(entity =>
         {
             entity.ToTable("PlayerOfficerRank", schema);
@@ -4061,6 +4205,9 @@ public class AscendantEmpireContext : DbContext
             entity.Property(e => e.Title)
                 .HasMaxLength(PlayerOfficerRank.TITLE_MAX_LENGTH)
                 .IsRequired();
+
+            entity.Property(e => e.IsUnlocked)
+                .HasDefaultValue(false);
 
             // One row per player / domain / level — the natural key the save handler upserts against.
             entity.HasIndex(e => new { e.PlayerId, e.MovementDomain, e.Level })
@@ -4076,7 +4223,9 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_PlayerOfficerRank_Player_PlayerId");
         });
 
-        // --- PlayerOrganisationStructure -------------------------------------------
+        #endregion
+
+        #region PlayerOrganisationStructure
         modelBuilder.Entity<PlayerOrganisationStructure>(entity =>
         {
             entity.ToTable("PlayerOrganisationStructure", schema);
@@ -4108,7 +4257,9 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_PlayerOrganisationStructureTier_Structure_StructureId");
         });
 
-        // --- PlayerOrganisationStructureTier ---------------------------------------
+        #endregion
+
+        #region PlayerOrganisationStructureTier
         modelBuilder.Entity<PlayerOrganisationStructureTier>(entity =>
         {
             entity.ToTable("PlayerOrganisationStructureTier", schema);
@@ -4124,6 +4275,8 @@ public class AscendantEmpireContext : DbContext
                 .IsUnique()
                 .HasDatabaseName("UX_PlayerOrganisationStructureTier_Structure_TierIndex");
         });
+
+        #endregion
     }
 
     /// <summary>
@@ -4147,7 +4300,7 @@ public class AscendantEmpireContext : DbContext
     {
         const string schema = "technology";
 
-        // --- Technology catalogue ------------------------------------------------------
+        #region Technology catalogue
         // Code is the match key every technology upsert works from, so it is length-capped and uniquely
         // indexed. Without the unique index nothing stops two rows sharing a code, and the upsert would
         // silently update whichever the dictionary happened to keep.
@@ -4177,7 +4330,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_Technology_Era_SortOrder");
         });
 
-        // --- ExperienceType catalogue --------------------------------------------------
+        #endregion
+
+        #region ExperienceType catalogue
         modelBuilder.Entity<ExperienceType>(entity =>
         {
             entity.ToTable("ExperienceType", schema);
@@ -4194,7 +4349,9 @@ public class AscendantEmpireContext : DbContext
             entity.HasIndex(e => e.SortOrder).IsUnique().HasDatabaseName("UX_ExperienceType_SortOrder");
         });
 
-        // --- TechnologyAcquisitionCost -------------------------------------------------
+        #endregion
+
+        #region TechnologyAcquisitionCost
         modelBuilder.Entity<TechnologyAcquisitionCost>(entity =>
         {
             // A free technology has no row, so a row of nothing is always a mistake.
@@ -4221,7 +4378,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_TechnologyAcquisitionCost_Asset");
         });
 
-        // --- TechnologyPrerequisite ----------------------------------------------------
+        #endregion
+
+        #region TechnologyPrerequisite
         modelBuilder.Entity<TechnologyPrerequisite>(entity =>
         {
             // A self-prerequisite would make the technology permanently unreachable. Longer cycles do the
@@ -4254,7 +4413,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_TechnologyPrerequisite_Prerequisite");
         });
 
-        // --- TechnologyGrant -----------------------------------------------------------
+        #endregion
+
+        #region TechnologyGrant
         modelBuilder.Entity<TechnologyGrant>(entity =>
         {
             entity.ToTable("TechnologyGrant", schema);
@@ -4277,7 +4438,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_TechnologyGrant_Target");
         });
 
-        // --- TechnologySustenanceModifierGrant -----------------------------------------
+        #endregion
+
+        #region TechnologySustenanceModifierGrant
         // One sustenance modifier a Technology grants. A Player's own rows are derived from this and their discovered set, never copied onto a running total.
         modelBuilder.Entity<TechnologySustenanceModifierGrant>(entity =>
         {
@@ -4316,7 +4479,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("UX_TechnologySustenanceModifierGrant_Technology_Resource_Biome");
         });
 
-        // --- TechnologyExtractionEfficiencyGrant ---------------------------------------
+        #endregion
+
+        #region TechnologyExtractionEfficiencyGrant
         // One extraction efficiency modifier a Technology grants. A Player's own rows are derived from this and their discovered set, never copied onto a running total.
         modelBuilder.Entity<TechnologyExtractionEfficiencyGrant>(entity =>
         {
@@ -4340,7 +4505,29 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_TechnologyExtractionEfficiencyGrant_Asset_AssetId");
         });
 
-        // --- TechnologyExperienceType --------------------------------------------------
+        #endregion
+
+        #region TechnologyOfficerRankGrant
+        // One officer rank level a Technology unlocks. A Player's IsUnlocked is derived from this and their discovered set.
+        modelBuilder.Entity<TechnologyOfficerRankGrant>(entity =>
+        {
+            entity.ToTable("TechnologyOfficerRankGrant", schema);
+
+            entity.HasKey(e => new { e.TechnologyId, e.MovementDomain, e.Level });
+
+            entity.Property(e => e.MovementDomain)
+                .HasConversion<int>();
+
+            entity.HasOne(e => e.Technology)
+                .WithMany(e => e.OfficerRankGrants)
+                .HasForeignKey(e => e.TechnologyId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TechnologyOfficerRankGrant_Technology_TechnologyId");
+        });
+
+        #endregion
+
+        #region TechnologyExperienceType
         modelBuilder.Entity<TechnologyExperienceType>(entity =>
         {
             entity.ToTable("TechnologyExperienceType", schema);
@@ -4364,7 +4551,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_TechnologyExperienceType_ExperienceType");
         });
 
-        // --- Per-player research state -------------------------------------------------
+        #endregion
+
+        #region Per-player research state
         modelBuilder.Entity<PlayerTechnology>(entity =>
         {
             // Keeps the status enum and the round stamps from drifting apart. Locked and Available share a
@@ -4461,7 +4650,9 @@ public class AscendantEmpireContext : DbContext
             // there is only one row per player to scan anyway.
         });
 
-        // --- Experience accrual --------------------------------------------------------
+        #endregion
+
+        #region Experience accrual
         modelBuilder.Entity<PendingExperienceAccrual>(entity =>
         {
             entity.ToTable("PendingExperienceAccrual", schema, t => t.HasCheckConstraint(
@@ -4512,7 +4703,9 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_PlayerUnusedExperience_Game_ExperienceType");
         });
 
-        // --- Research generation and history -------------------------------------------
+        #endregion
+
+        #region Research generation and history
         modelBuilder.Entity<PlayerResearchModifier>(entity =>
         {
             entity.ToTable("PlayerResearchModifier", schema);
@@ -4561,6 +4754,8 @@ public class AscendantEmpireContext : DbContext
 
             // Append-only, so no RowVersion - matching MovementHistory, StructureHistory and BattleHistory.
         });
+
+        #endregion
     }
 
     /// <summary>

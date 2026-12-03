@@ -1,3 +1,5 @@
+import { FaLock } from "react-icons/fa6";
+
 import { rankIcon, rankIconColourClass } from "@/components/game/rankIcons";
 import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
 
@@ -6,9 +8,8 @@ import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
  *
  * <remarks>
  * <para>
- * Number inputs are allowed to go blank (empty string) rather than snapping back to 0 on every keystroke.
- * For the soldier ceiling a blank also carries meaning — it is the "no ceiling" state of the top rank — so
- * it round-trips to null on save.
+ * A blank (empty string) is a real value rather than a missing one. For the soldier ceiling it is the "no
+ * ceiling" state of the top rank, which the server reports as null.
  * </para>
  * </remarks>
  */
@@ -23,33 +24,34 @@ export type CountValue = number | "";
  * limits it imposes (soldier ceiling, specialist cap). The tier sizes live on the Organisation page. `Level`
  * is derived from the row position (row index + 1), so it isn't stored here.
  * </para>
+ * <para>
+ * The server owns which levels are unlocked and what each one's caps are; the player only chooses which of
+ * their unlocked levels to use.
+ * </para>
  * </remarks>
  */
 export interface OfficerRow {
   /** Column 1 — whether this level is in use. */
   inUse: boolean;
+  /** Column 6 — whether the player has unlocked this level; a locked level cannot be in use or edited. */
+  isUnlocked: boolean;
   /** Column 3 — the rank title (e.g. "General"). Always a string (never null). */
   title: string;
-  /** Column 4 — the hard soldier ceiling. Blank means "no ceiling" (the top rank); saved as null. */
+  /** Column 4 — the hard soldier ceiling. Blank means "no ceiling" (the top rank). */
   maxSoldiers: CountValue;
   /** Column 5 — the maximum number of attached specialists. */
   maxSpecialists: CountValue;
 }
 
-/** The default rank titles for the Land ladder, low to high. Doubles as the row count. */
-const DEFAULT_OFFICER_TITLES = ["Lieutenant", "Captain", "Major", "Colonel", "Major General", "General"] as const;
+/** The fixed number of rows every officer-class table has; matches PlayerOfficerRank.MAX_LEVEL on the backend. */
+export const OFFICER_ROW_COUNT = 6;
 
-/** The fixed number of rows every officer-class table has (one per rank level). */
-export const OFFICER_ROW_COUNT = DEFAULT_OFFICER_TITLES.length;
+/** The bottom level can never be turned off, because an in-use set with nothing in it is refused. */
+const BOTTOM_LEVEL = 1;
 
-/** A cleared, not-in-use row — used when a row is unticked and for the rows the untick cascades into. */
+/** A locked, not-in-use placeholder row — what the table shows before the server's ranks have loaded. */
 export function makeClearedOfficerRow(): OfficerRow {
-  return { inUse: false, title: "", maxSoldiers: "", maxSpecialists: "" };
-}
-
-/** The default title for a given row/level, used to restore it when a row is re-ticked. */
-export function defaultOfficerTitle(rowIndex: number): string {
-  return DEFAULT_OFFICER_TITLES[rowIndex] ?? "";
+  return { inUse: false, isUnlocked: false, title: "", maxSoldiers: "", maxSpecialists: "" };
 }
 
 interface OfficerClassTableProps {
@@ -59,12 +61,9 @@ interface OfficerClassTableProps {
   movementDomain: DomainType;
   /** Called with a row index and a partial patch when an editable cell in that row changes. */
   onChangeRow: (rowIndex: number, patch: Partial<OfficerRow>) => void;
-  /** Called when a row's In Use checkbox is toggled; the page owns the clear/cascade behaviour. */
+  /** Called when a row's In Use checkbox is toggled; the page owns the cascade behaviour. */
   onToggleInUse: (rowIndex: number, inUse: boolean) => void;
 }
-
-/** Shared class for the editable text/number inputs, matching the app's light form fields. */
-const inputClass = "w-full rounded border border-slate-300 px-2 py-0.5 text-sm";
 
 /** Fixed-width class for the Rank title field so it fills its column without stretching the whole row. */
 const rankInputClass = "w-52 rounded border border-slate-300 px-2 py-0.5 text-sm";
@@ -72,37 +71,24 @@ const rankInputClass = "w-52 rounded border border-slate-300 px-2 py-0.5 text-sm
 /** Shared class for read-only cell values, rendered as muted plain text. */
 const readonlyClass = "text-sm text-slate-500";
 
-/** Formats a count with thousands separators for display (a blank stays blank). */
+/** Formats a count with thousands separators for display. */
 function formatGrouped(value: CountValue): string {
-  return value === "" ? "" : value.toLocaleString("en-US");
+  return value === "" ? "—" : value.toLocaleString("en-US");
 }
 
 /**
- * Parses a possibly comma-grouped number field. Any non-digit characters (the separators the user sees, plus
- * stray input) are stripped first, so "10,000" reads back as 10000 and a cleared field stays blank.
- */
-function parseGrouped(value: string): CountValue {
-  const digits = value.replace(/[^0-9]/g, "");
-  return digits === "" ? "" : parseInt(digits, 10);
-}
-
-/**
- * The editable officer-class (rank) table shown under each domain.
+ * The officer-class (rank) table shown under each domain.
  *
  * <remarks>
  * <para>
- * Columns: In Use (checkbox), Level (read-only 1..6), Rank (the level's static insignia beside its editable
- * title), Max Soldiers (the hard soldier ceiling; blank = no ceiling, for the top rank), and Max Specialists
- * (the specialist attachment cap).
+ * Every level is always shown, so the player can see what is still locked. A locked level shows a padlock in
+ * the trailing lock column and its title as text, with a disabled In Use checkbox; an unlocked level keeps an
+ * editable title and leaves that column empty. The caps are read-only for every level. Level 1 is never
+ * offered for unticking, since the in-use levels must stay a non-empty run starting at it.
  * </para>
  * </remarks>
  */
 export default function OfficerClassTable({ rows, movementDomain, onChangeRow, onToggleInUse }: OfficerClassTableProps) {
-  // The first not-in-use row. In-use rows form a contiguous prefix (unticking cascades down), so this is the
-  // single "next" row we still show — as a checkbox only — to let the user turn that level on. -1 means every
-  // row is in use, so nothing is hidden.
-  const firstOffIndex = rows.findIndex((row) => !row.inUse);
-
   return (
     <div className="rounded-md border border-slate-200">
       <table className="w-full text-sm">
@@ -114,6 +100,8 @@ export default function OfficerClassTable({ rows, movementDomain, onChangeRow, o
             <th className="w-64 whitespace-nowrap px-2 py-0.5 font-medium">Rank</th>
             <th className="w-48 whitespace-nowrap px-2 py-0.5 text-center font-medium">Max Soldiers</th>
             <th className="w-48 whitespace-nowrap px-2 py-0.5 text-center font-medium">Max Specialists</th>
+            {/* Lock column: left unlabelled, since the padlock in it carries its own non-visual label. */}
+            <th className="w-20 px-2 py-0.5" />
             {/* Spacer column: soaks up all the leftover width so the real columns stay packed together on the
                 left with no gaps between them, and the empty space falls on the right. */}
             <th className="w-full px-1 py-0.5" />
@@ -121,87 +109,65 @@ export default function OfficerClassTable({ rows, movementDomain, onChangeRow, o
         </thead>
         <tbody>
           {rows.map((row, rowIndex) => {
-            // Rows below the first not-in-use row are hidden entirely — only that next row's checkbox is
-            // offered (to turn the level back on).
-            if (firstOffIndex !== -1 && rowIndex > firstOffIndex) {
-              return null;
-            }
-            // Level 1 is always available (see the design doc), so its row is always in use and its checkbox
-            // is fixed on. Everything below cascades as before.
-            const isFirstRow = rowIndex === 0;
-            const isInUse = isFirstRow || row.inUse;
+            const level = rowIndex + 1;
             // The static insignia for this level in this domain. Undefined (no icon drawn) if the level sits
             // outside the domain's ladder.
-            const RankIcon = rankIcon(movementDomain, rowIndex + 1);
-            // Fixed row height so the row doesn't jump when it collapses to just the In Use checkbox.
+            const RankIcon = rankIcon(movementDomain, level);
             return (
               <tr key={rowIndex} className="h-8 border-b border-slate-100 last:border-b-0">
-                {/* Column 1 — In Use checkbox. Always shown; level 1 is fixed on and disabled. */}
+                {/* Column 1 — In Use checkbox. Disabled on a locked level, on an unlocked level with a locked one below it (the run could not reach it), and on level 1, the base of the run. */}
                 <td className="px-1 py-0.5 text-center align-middle">
                   <input
                     type="checkbox"
-                    checked={isInUse}
-                    disabled={isFirstRow}
-                    aria-label={`In use, level ${rowIndex + 1}`}
+                    checked={row.inUse}
+                    disabled={!(row.isUnlocked && rows.slice(0, rowIndex).every((lower) => lower.isUnlocked)) || level === BOTTOM_LEVEL}
+                    aria-label={`In use, level ${level}`}
                     onChange={(event) => onToggleInUse(rowIndex, event.target.checked)}
                   />
                 </td>
 
-                {!isInUse ? (
-                  // Not in use — collapse to just the checkbox by rendering empty cells.
-                  <>
-                    <td className="px-1 py-0.5" />
-                    <td className="px-1 py-0.5" />
-                    <td className="px-1 py-0.5" />
-                    <td className="px-1 py-0.5" />
-                  </>
-                ) : (
-                  <>
-                    {/* Column 2 — Level, read-only, derived from the row position. */}
-                    <td className="px-1 py-0.5 text-center align-middle">
-                      <span className={readonlyClass}>{rowIndex + 1}</span>
-                    </td>
+                {/* Column 2 — Level, read-only. */}
+                <td className="px-1 py-0.5 text-center align-middle">
+                  <span className={readonlyClass}>{level}</span>
+                </td>
 
-                    {/* Column 3 — the level's static insignia, then its editable rank title. The icon is
-                        decorative (it never changes with what the player types), so it's hidden from
-                        assistive tech — the field's own label carries the meaning. */}
-                    <td className="px-1 py-0.5 align-middle">
-                      <span className="inline-flex items-center gap-2">
-                        {RankIcon && <RankIcon size={18} aria-hidden className={rankIconColourClass(movementDomain)} />}
-                        <input
-                          type="text"
-                          className={rankInputClass}
-                          value={row.title}
-                          placeholder="Rank title"
-                          aria-label={`Rank title, level ${rowIndex + 1}`}
-                          onChange={(event) => onChangeRow(rowIndex, { title: event.target.value })}
-                        />
-                      </span>
-                    </td>
-
-                    {/* Column 4 — Max Soldiers (hard ceiling), centred. Blank means "no ceiling" — the expected
-                        state for the top rank, whose reach is governed by its max number of Units. */}
-                    <td className="px-1 py-0.5 align-middle text-center">
-                      {/* A text field (not number) so the value can render with thousands separators —
-                          e.g. "10,000". The commas are stripped on the way back in (see parseGrouped). */}
+                {/* Column 3 — the level's static insignia, then its rank title. The icon is decorative, so it's
+                    hidden from assistive tech — the title's own label carries the meaning. */}
+                <td className="px-1 py-0.5 align-middle">
+                  <span className="inline-flex items-center gap-2">
+                    {RankIcon && <RankIcon size={18} aria-hidden className={rankIconColourClass(movementDomain)} />}
+                    {row.isUnlocked ? (
                       <input
                         type="text"
-                        inputMode="numeric"
-                        className={`${inputClass} text-center`}
-                        value={formatGrouped(row.maxSoldiers)}
-                        placeholder="—"
-                        aria-label={`Max soldiers, level ${rowIndex + 1}`}
-                        onChange={(event) => onChangeRow(rowIndex, { maxSoldiers: parseGrouped(event.target.value) })}
+                        className={rankInputClass}
+                        value={row.title}
+                        placeholder="Rank title"
+                        aria-label={`Rank title, level ${level}`}
+                        onChange={(event) => onChangeRow(rowIndex, { title: event.target.value })}
                       />
-                    </td>
+                    ) : (
+                      <span className={readonlyClass}>{row.title}</span>
+                    )}
+                  </span>
+                </td>
 
-                    {/* Column 5 — Max attached Specialists, centred. Read-only: this cap is set by the game,
-                        not the player, so it's shown as plain text rather than an editable field. */}
-                    <td className="px-1 py-0.5 align-middle text-center">
-                      <span className={readonlyClass}>{row.maxSpecialists === "" ? "—" : row.maxSpecialists}</span>
-                    </td>
-                  </>
-                )}
+                {/* Column 4 — Max Soldiers (hard ceiling), centred. Blank means "no ceiling" — the expected
+                    state for the top rank, whose reach is governed by its max number of Units. */}
+                <td className="px-1 py-0.5 align-middle text-center">
+                  <span className={readonlyClass}>{formatGrouped(row.maxSoldiers)}</span>
+                </td>
+
+                {/* Column 5 — Max attached Specialists, centred. */}
+                <td className="px-1 py-0.5 align-middle text-center">
+                  <span className={readonlyClass}>{row.maxSpecialists === "" ? "—" : row.maxSpecialists}</span>
+                </td>
+
+                {/* Column 6 — a padlock while the level is locked, and empty once it is unlocked. */}
+                <td className="px-1 py-0.5 align-middle text-center">
+                  {!row.isUnlocked && (
+                    <FaLock size={14} role="img" aria-label={`Locked, level ${level}`} className="inline-block text-slate-500" />
+                  )}
+                </td>
 
                 {/* Trailing spacer cell (pairs with the spacer header) so every row's dividers span the full
                     width while the real columns stay left-packed. */}

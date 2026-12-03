@@ -74,6 +74,11 @@ public interface IResearchableTechnology
     IReadOnlyCollection<ICatalogueExtractionEfficiencyGrant> ExtractionEfficiencyGrants { get; }
 
     /// <summary>
+    /// The officer rank levels discovering it unlocks.
+    /// </summary>
+    IReadOnlyCollection<ICatalogueOfficerRankGrant> OfficerRankGrants { get; }
+
+    /// <summary>
     /// Which kinds of experience fill its experience bucket.
     /// </summary>
     IReadOnlyCollection<ICatalogueExperienceSource> ExperienceSources { get; }

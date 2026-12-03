@@ -23,7 +23,7 @@ public record OrganisationStructureView
 
     /// <summary>
     /// The maximum number of tiers this hierarchy may have — derived from the calling player's in-use officer
-    /// ranks in the tag's domain (one fewer than the rank count, floored at 1). When the tag has no domain it
+    /// ranks in the tag's domain (the rank count, capped at the structural maximum). When the tag has no domain it
     /// is the absolute tier maximum.
     /// </summary>
     public required int MaxTiers { get; init; }
@@ -33,6 +33,12 @@ public record OrganisationStructureView
     /// show each tier's commanding rank. Empty when the tag has no domain.
     /// </summary>
     public required IReadOnlyList<string> RankTitles { get; init; }
+
+    /// <summary>
+    /// The soldier ceiling of each in-use rank, index-aligned with <see cref="RankTitles"/> (index 0 = level 1). A null entry means that rank has
+    /// no ceiling of its own. Empty when the tag has no domain.
+    /// </summary>
+    public required IReadOnlyList<int?> RankMaxSoldiers { get; init; }
 
     /// <summary>True when these tiers are the code default rather than a saved hierarchy.</summary>
     public required bool IsDefault { get; init; }

@@ -51,7 +51,8 @@ public record UpsertTechnologyDto
     /// </summary>
     /// <remarks>
     /// Derived from the position among the supplied technologies <i>of the same era</i> when omitted, because the uniqueness constraint is on (Era, SortOrder)
-    /// rather than on SortOrder alone.
+    /// rather than on SortOrder alone. A supplied value must be 1 or greater - the upsert parks a row it is re-ordering at a negative value, so the two ranges
+    /// have to stay apart.
     /// </remarks>
     public int? SortOrder { get; init; }
 
@@ -112,6 +113,12 @@ public record UpsertTechnologyDto
     /// The extraction efficiency modifiers discovering it grants.
     /// </summary>
     public IReadOnlyCollection<UpsertTechnologyExtractionEfficiencyGrantDto> ExtractionEfficiencyGrants { get; init; } = [];
+
+    /// <summary>
+    /// The officer rank levels discovering it unlocks.
+    /// </summary>
+    /// <remarks>Replaced wholesale like the other grant collections, so an empty collection clears them.</remarks>
+    public IReadOnlyCollection<UpsertTechnologyOfficerRankGrantDto> OfficerRankGrants { get; init; } = [];
 
     /// <summary>
     /// The codes of the experience types that feed its experience bucket.

@@ -131,6 +131,15 @@ internal class GetPlayerResearchHandler(
                         PercentValue = (int)grant.PercentValue
                     })
                     .ToList(),
+                OfficerRankGrants = row.Technology.OfficerRankGrants
+                    .OrderBy(grant => grant.MovementDomain)
+                    .ThenBy(grant => grant.Level)
+                    .Select(grant => new CatalogueOfficerRankGrant
+                    {
+                        MovementDomain = grant.MovementDomain,
+                        Level = grant.Level
+                    })
+                    .ToList(),
                 ExperienceSources = row.Technology.ExperienceTypes
                     .OrderBy(mapping => mapping.ExperienceType.SortOrder)
                     .Select(mapping => new CatalogueExperienceSource
@@ -177,6 +186,7 @@ internal class GetPlayerResearchHandler(
             AcquisitionCosts = row.AcquisitionCosts,
             SustenanceModifierGrants = row.SustenanceModifierGrants,
             ExtractionEfficiencyGrants = row.ExtractionEfficiencyGrants,
+            OfficerRankGrants = row.OfficerRankGrants,
             ExperienceSources = row.ExperienceSources,
             Grants = [.. row.RawGrants
                 .Select(grant =>

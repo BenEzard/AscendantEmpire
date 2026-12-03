@@ -110,6 +110,11 @@ public class TechnologyController : ControllerBase
                     FlatValue = grant.FlatValue,
                     PercentValue = grant.PercentValue
                 })],
+                OfficerRankGrants = [.. technology.OfficerRankGrants.Select(grant => new DTCatalogueOfficerRankGrant
+                {
+                    MovementDomain = grant.MovementDomain,
+                    Level = grant.Level
+                })],
                 ExperienceSources = [.. technology.ExperienceSources.Select(source => new DTCatalogueExperienceSource
                 {
                     ExperienceTypeId = source.ExperienceTypeId,
@@ -288,6 +293,11 @@ public class TechnologyController : ControllerBase
                     AssetDisplayName = grant.AssetDisplayName,
                     FlatValue = grant.FlatValue,
                     PercentValue = grant.PercentValue
+                })],
+                OfficerRankGrants = [.. technology.OfficerRankGrants.Select(grant => new DTCatalogueOfficerRankGrant
+                {
+                    MovementDomain = grant.MovementDomain,
+                    Level = grant.Level
                 })],
                 ExperienceSources = [.. technology.ExperienceSources.Select(source => new DTCatalogueExperienceSource
                 {

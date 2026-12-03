@@ -12,29 +12,63 @@ namespace AscendantEmpire.Application.Features.Military;
 public static class OfficerRankLadder
 {
     /// <summary>
-    /// The in-use rank titles for a player, in a domain, ordered by level (index 0 = level 1). When the player
-    /// has no persisted rows for the domain (e.g. an un-seeded game), the code defaults (all levels in use) are
-    /// returned, matching the read handler's fallback.
+    /// The unlocked, in-use rank titles for a player, in a domain, ordered by level (index 0 = level 1). When the
+    /// player has no persisted rows for the domain (e.g. an un-seeded game), only the bottom level's default title is returned.
     /// </summary>
+    /// <remarks>
+    /// The fallback is the bottom level alone because returning the whole default ladder would hand an unseeded domain full tier depth for free.
+    /// </remarks>
     public static async Task<IReadOnlyList<string>> GetInUseRankTitlesAsync(
         AscendantEmpireContext context,
         int playerId,
         DomainType domain,
         CancellationToken cancelToken)
     {
-        List<(int Level, string Title, bool InUse)> rows = await context.PlayerOfficerRanks
+        List<(int Level, string Title, bool InUse, bool IsUnlocked)> rows = await context.PlayerOfficerRanks
             .AsNoTracking()
             .Where(r => r.PlayerId == playerId && r.MovementDomain == domain)
             .OrderBy(r => r.Level)
-            .Select(r => new ValueTuple<int, string, bool>(r.Level, r.Title, r.InUse))
+            .Select(r => new ValueTuple<int, string, bool, bool>(r.Level, r.Title, r.InUse, r.IsUnlocked))
             .ToListAsync(cancelToken);
 
-        if (rows.Count == 0)
+        List<string> inUseTitles = [.. rows.Where(r => r.InUse && r.IsUnlocked).OrderBy(r => r.Level).Select(r => r.Title)];
+
+        if (inUseTitles.Count == 0)
         {
-            // No persisted ladder for this domain — fall back to the code defaults (every level in use).
-            return [.. MilitaryOrganisationDefaults.RanksForDomain(domain).Select(d => d.Title)];
+            return [.. MilitaryOrganisationDefaults.RanksForDomain(domain).Take(1).Select(d => d.Title)];
         }
 
-        return [.. rows.Where(r => r.InUse).OrderBy(r => r.Level).Select(r => r.Title)];
+        return inUseTitles;
+    }
+
+    /// <summary>
+    /// The soldier ceilings of the unlocked, in-use ranks, in the same order and under the same filter as
+    /// <see cref="GetInUseRankTitlesAsync"/> (index 0 = level 1). A null entry means that rank has no ceiling.
+    /// </summary>
+    /// <remarks>
+    /// This query deliberately mirrors <see cref="GetInUseRankTitlesAsync"/> (same filter, order and fallback) so the lists stay index-aligned;
+    /// the tests pin that mirroring from either side.
+    /// </remarks>
+    public static async Task<IReadOnlyList<int?>> GetInUseRankCeilingsAsync(
+        AscendantEmpireContext context,
+        int playerId,
+        DomainType domain,
+        CancellationToken cancelToken)
+    {
+        List<(int Level, int? MaxSoldiers, bool InUse, bool IsUnlocked)> rows = await context.PlayerOfficerRanks
+            .AsNoTracking()
+            .Where(r => r.PlayerId == playerId && r.MovementDomain == domain)
+            .OrderBy(r => r.Level)
+            .Select(r => new ValueTuple<int, int?, bool, bool>(r.Level, r.MaxSoldiers, r.InUse, r.IsUnlocked))
+            .ToListAsync(cancelToken);
+
+        List<int?> inUseCeilings = [.. rows.Where(r => r.InUse && r.IsUnlocked).OrderBy(r => r.Level).Select(r => r.MaxSoldiers)];
+
+        if (inUseCeilings.Count == 0)
+        {
+            return [.. MilitaryOrganisationDefaults.RanksForDomain(domain).Take(1).Select(d => d.MaxSoldiers)];
+        }
+
+        return inUseCeilings;
     }
 }

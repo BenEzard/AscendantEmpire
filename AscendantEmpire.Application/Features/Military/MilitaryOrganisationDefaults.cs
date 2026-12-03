@@ -41,8 +41,8 @@ public static class MilitaryOrganisationDefaults
         DomainType.Air,
     ];
 
-    // Shared, domain-independent numeric defaults, indexed by level - 1. Ceilings: 44/200/1000/3200/10000
-    // then null (the top rank is governed by its max number of Units, not a soldier ceiling).
+    // Shared, domain-independent numeric defaults, indexed by level - 1. The top rank's ceiling is null
+    // because it is governed by its max number of Units, not a soldier count.
     private static readonly int?[] _maxSoldiersByLevel = [44, 200, 1_000, 3_200, 10_000, null];
     private static readonly int[] _maxSpecialistsByLevel = [1, 3, 5, 10, 12, 15];
 
@@ -92,8 +92,8 @@ public static class MilitaryOrganisationDefaults
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <c>ranged</c> fields far smaller formations than infantry: 5 soldiers at tier 1, then fan-outs of 2 and 3, giving sizes of 5, 10 and 30. It stops at three
-    /// tiers because a skirmishing group has no larger formation to field, not because the rank ladder runs out.
+    /// <c>ranged</c> fields far smaller formations than infantry, and stops short of the full depth because a skirmishing group has no larger formation to
+    /// field, not because the rank ladder runs out.
     /// </para>
     /// <para>
     /// Every fan-out above tier 1 is at least 2, which is the design's floor: a tier containing one of the tier below would duplicate it. See
@@ -110,6 +110,9 @@ public static class MilitaryOrganisationDefaults
         ],
     };
 
+    /// <summary>The codes of the tags that carry an authored shape of their own.</summary>
+    public static IReadOnlyCollection<string> AuthoredStructureTagCodes => _structureTiersByTagCode.Keys;
+
     /// <summary>
     /// The default organisation structure for one tag: its own authored shape where it has one, and the common fallback otherwise.
     /// </summary>
@@ -121,13 +124,23 @@ public static class MilitaryOrganisationDefaults
     }
 
     /// <summary>
-    /// The maximum number of tiers a hierarchy may have, given how many officer ranks are in use in its
-    /// domain. One fewer than the rank count (the top rank is reserved for the Command-of-units commander),
-    /// floored at 1 so a domain can always field a bottom tier, and never above <see cref="PlayerOrganisationStructureTier.MAX_TIERS"/>.
+    /// The maximum number of tiers a hierarchy may have, given how many unlocked officer ranks are in use in its
+    /// domain, floored at 1 and never above <see cref="PlayerOrganisationStructureTier.MAX_TIERS"/>.
     /// </summary>
-    public static int MaxTiersForRankCount(int inUseRankCount)
+    /// <remarks>
+    /// <para>
+    /// Tier N is commanded by a Rank-N officer, and the extra top rank belongs to the <c>Command</c> layer. Holding one rank back part-way up the ladder
+    /// therefore made an earned level buy nothing, so each level adds exactly one tier.
+    /// </para>
+    /// <para>
+    /// The floor is a separate guarantee that a domain can always field a bottom tier, since a cap of zero would refuse every structure a player could author.
+    /// The ladder reads fall back to the bottom level rather than to nothing, so a zero no longer arrives from them; the clamp stands as a guard against a
+    /// caller that computes the count some other way.
+    /// </para>
+    /// </remarks>
+    public static int MaxTiersForRankCount(int unlockedInUseRankCount)
     {
-        return Math.Clamp(inUseRankCount - 1, 1, PlayerOrganisationStructureTier.MAX_TIERS);
+        return Math.Clamp(unlockedInUseRankCount, 1, PlayerOrganisationStructureTier.MAX_TIERS);
     }
 
     private static string[] TitlesForDomain(DomainType domain) => domain switch

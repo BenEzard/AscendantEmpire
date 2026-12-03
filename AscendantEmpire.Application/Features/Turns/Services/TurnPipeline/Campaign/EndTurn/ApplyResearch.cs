@@ -38,6 +38,7 @@ internal class ApplyResearch(
     IPlayerTechnologyAvailabilityService technologyAvailabilityService,
     IPlayerTechnologySustenanceModifierService sustenanceModifierService,
     IPlayerTechnologyExtractionEfficiencyService extractionEfficiencyService,
+    IPlayerOfficerRankUnlockService officerRankUnlockService,
     IExperienceAllocator experienceAllocator,
     IExperienceAccrualReader experienceAccrualReader,
     ILogger<ApplyResearch> logger) : IEndCampaignTurnProcess
@@ -368,17 +369,20 @@ internal class ApplyResearch(
         int reconciledCount = await technologyAvailabilityService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
         int modifierCount = await sustenanceModifierService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
         int efficiencyCount = await extractionEfficiencyService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
+        int rankUnlockCount = await officerRankUnlockService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
 
         logger.LogInformation(
             "Player Id {PlayerId} in Game Id {GameId} discovered Technology Id(s) {TechnologyIds} by experience in Round {RoundNumber}; "
-            + "{ReconciledCount} row(s) changed status, {ModifierCount} sustenance modifier(s) and {EfficiencyCount} extraction efficiency modifier(s) were reconciled.",
+            + "{ReconciledCount} row(s) changed status, {ModifierCount} sustenance modifier(s), {EfficiencyCount} extraction efficiency modifier(s) and "
+            + "{RankUnlockCount} officer rank row(s) were reconciled.",
             playerId,
             context.GameId,
             string.Join(", ", discoveredTechnologyIds),
             context.CurrentRoundNumber,
             reconciledCount,
             modifierCount,
-            efficiencyCount);
+            efficiencyCount,
+            rankUnlockCount);
 
         return spentPoints;
     }
@@ -505,17 +509,20 @@ internal class ApplyResearch(
         // same whether this is the Player's first discovery or their fiftieth.
         int modifierCount = await sustenanceModifierService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
         int efficiencyCount = await extractionEfficiencyService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
+        int rankUnlockCount = await officerRankUnlockService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
 
         logger.LogInformation(
             "Player Id {PlayerId} in Game Id {GameId} discovered Technology Id {TechnologyId} by directed research in Round {RoundNumber}; "
-            + "{ReconciledCount} row(s) changed status, {ModifierCount} sustenance modifier(s) and {EfficiencyCount} extraction efficiency modifier(s) were reconciled.",
+            + "{ReconciledCount} row(s) changed status, {ModifierCount} sustenance modifier(s), {EfficiencyCount} extraction efficiency modifier(s) and "
+            + "{RankUnlockCount} officer rank row(s) were reconciled.",
             playerId,
             context.GameId,
             currentTechnologyId,
             context.CurrentRoundNumber,
             reconciledCount,
             modifierCount,
-            efficiencyCount);
+            efficiencyCount,
+            rankUnlockCount);
 
         return spentPoints;
     }

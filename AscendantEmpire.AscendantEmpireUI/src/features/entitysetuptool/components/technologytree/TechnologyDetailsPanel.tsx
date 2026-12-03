@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ToggleSwitch } from "@/components/ui";
 import type { CatalogueTechnology, TechnologyGrantEffect, TechnologyPrerequisiteKind } from "../../api/technologyApi";
-import { describeExtractionEfficiencyGrant, describeSustenanceModifierGrant } from "@/util/technologyGrantBadges";
+import { describeExtractionEfficiencyGrant, describeOfficerRankGrant, describeSustenanceModifierGrant } from "@/util/technologyGrantBadges";
 import type { DroppedPrerequisiteReason, LaidOutTechnologyNode } from "../../tools/technologyTreeLayout";
 import TechnologyRequirementBuckets from "./TechnologyRequirementBuckets";
 
@@ -84,7 +84,11 @@ export default function TechnologyDetailsPanel({
   const optionalPrerequisites = technology.prerequisites.filter((prerequisite) => prerequisite.prerequisiteKind === "Optional");
   const mandatoryDependents = dependents.filter((dependent) => dependent.kind === "Mandatory");
   const optionalDependents = dependents.filter((dependent) => dependent.kind === "Optional");
-  const grantCount = technology.grants.length + technology.sustenanceModifierGrants.length + technology.extractionEfficiencyGrants.length;
+  const grantCount =
+    technology.grants.length +
+    technology.sustenanceModifierGrants.length +
+    technology.extractionEfficiencyGrants.length +
+    technology.officerRankGrants.length;
 
   return (
     <div className="flex h-full flex-col gap-5 overflow-y-auto p-4" data-testid="technology-details-panel">
@@ -243,6 +247,12 @@ export default function TechnologyDetailsPanel({
             {technology.extractionEfficiencyGrants.map((grant) => (
               <li key={`extraction-${grant.assetId}`} className="text-sm text-slate-700">
                 {describeExtractionEfficiencyGrant(grant)}
+              </li>
+            ))}
+
+            {technology.officerRankGrants.map((grant) => (
+              <li key={`rank-${grant.movementDomain}-${grant.level}`} className="text-sm text-slate-700">
+                {describeOfficerRankGrant(grant)}
               </li>
             ))}
           </ul>

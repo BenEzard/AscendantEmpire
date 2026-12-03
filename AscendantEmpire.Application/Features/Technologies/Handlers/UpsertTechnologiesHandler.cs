@@ -1,13 +1,16 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Military;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.Technologies;
+using AscendantEmpire.Domain.Entities.Military;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Technologies;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
@@ -33,6 +36,13 @@ public record UpsertTechnologiesRequest(IReadOnlyCollection<UpsertTechnologyDto>
 /// <c>SaveChanges</c> is not reliably ordered, and the keyed form also leaves untouched rows alone. Costs, grants and experience mappings are compared in
 /// id-space because their targets must already exist; prerequisites are compared in code-space, because a prerequisite may point at a Technology being
 /// created by this same request and so have no id yet.
+/// </para>
+/// <para>
+/// <b>Sort order is written in two passes, because <c>UX_Technology_Era_SortOrder</c> is enforced per statement.</b> SortOrder is positional, so an entry added
+/// or removed re-numbers every entry after it, and each of those is its own <c>UPDATE</c>: a row moving into a slot its neighbour has not vacated yet is
+/// refused. EF's own ordering happens to walk a shift like that safely, but it cannot help where two rows trade slots - there no order exists. So every moving
+/// row is first parked at the negative of its own id - unique by construction, and disjoint from every value the catalogue uses - and only then given its final
+/// value. The two saves share a transaction, so a failure in the second cannot leave the catalogue holding parked values.
 /// </para>
 /// </remarks>
 internal class UpsertTechnologiesHandler(
@@ -116,7 +126,28 @@ internal class UpsertTechnologiesHandler(
             return Fail($"Prerequisites would form a cycle: {string.Join(" -> ", cycle)}");
         }
 
-        // --- Step 5: Upsert the technologies themselves. ---
+        // --- Step 5: Free the sort order slots the request is about to claim. ---
+        Technology[] movedTechnologies = [.. plan
+            .Select(item => (Entity: existingTechnologies.GetValueOrDefault(item.Dto.Code), item.SortOrder))
+            .Where(move => move.Entity is not null && move.Entity.SortOrder != move.SortOrder)
+            .Select(move => move.Entity!)];
+
+        // Only a re-order needs the extra round trip and the transaction that makes it safe, and most requests are not one.
+        await using IDbContextTransaction? reorderTransaction = movedTechnologies.Length == 0
+            ? null
+            : await context.Database.BeginTransactionAsync(cancellationToken);
+
+        if (movedTechnologies.Length > 0)
+        {
+            foreach (Technology technology in movedTechnologies)
+            {
+                technology.SortOrder = -technology.Id;
+            }
+
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        // --- Step 6: Upsert the technologies themselves. ---
         foreach (TechnologyPlan item in plan)
         {
             if (!existingTechnologies.TryGetValue(item.Dto.Code, out Technology? entity))
@@ -159,7 +190,7 @@ internal class UpsertTechnologiesHandler(
             entity.DiffusionRequired = item.Dto.DiffusionRequired;
         }
 
-        // --- Step 6: Replace the child collections by keyed upsert. ---
+        // --- Step 7: Replace the child collections by keyed upsert. ---
         int[] touchedTechnologyIds = [.. plan
             .Select(item => existingTechnologies[item.Dto.Code].Id)
             .Where(id => id != 0)];
@@ -168,20 +199,28 @@ internal class UpsertTechnologiesHandler(
         await SyncGrantsAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
         await SyncSustenanceModifierGrantsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
         await SyncExtractionEfficiencyGrantsAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
+        await SyncOfficerRankGrantsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
         await SyncExperienceTypesAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
         await SyncPrerequisitesAsync(plan, existingTechnologies, referencedTechnologies, touchedTechnologyIds, cancellationToken);
 
         await context.SaveChangesAsync(cancellationToken);
 
+        if (reorderTransaction is not null)
+        {
+            await reorderTransaction.CommitAsync(cancellationToken);
+        }
+
         logger.LogInformation(
             "Upserted {TechnologyCount} technologies, {CostCount} acquisition costs, {PrerequisiteCount} prerequisites, {GrantCount} grants, "
-            + "{ModifierGrantCount} modifier grants, {EfficiencyGrantCount} efficiency grants, {ExperienceCount} experience mappings.",
+            + "{ModifierGrantCount} modifier grants, {EfficiencyGrantCount} efficiency grants, {RankGrantCount} officer rank grants, "
+            + "{ExperienceCount} experience mappings.",
             plan.Length,
             plan.Sum(item => item.Dto.AcquisitionCosts.Count),
             plan.Sum(item => item.Dto.Prerequisites.Count),
             plan.Sum(item => item.Dto.Grants.Count),
             plan.Sum(item => item.Dto.SustenanceModifierGrants.Count),
             plan.Sum(item => item.Dto.ExtractionEfficiencyGrants.Count),
+            plan.Sum(item => item.Dto.OfficerRankGrants.Count),
             plan.Sum(item => item.Dto.ExperienceTypeCodes.Count));
 
         return SuccessNoContent();
@@ -229,6 +268,16 @@ internal class UpsertTechnologiesHandler(
         if (duplicateEraOrders.Length > 0)
         {
             errors.Add($"Duplicate era and sort order combination(s): {string.Join(", ", duplicateEraOrders)}");
+        }
+
+        // A re-order parks a moving row at the negative of its id, so an authored value in that range could be claimed by two rows at once.
+        string[] nonPositiveSortOrders = [.. plan
+            .Where(item => item.SortOrder < 1)
+            .Select(item => item.Dto.Code)];
+
+        if (nonPositiveSortOrders.Length > 0)
+        {
+            errors.Add($"Technology sort order must be 1 or greater: {string.Join(", ", nonPositiveSortOrders)}");
         }
 
         // Mirrors CK_Technology_AtLeastOneBucket. Caught here so the message names the technology rather than surfacing as a constraint violation.
@@ -356,6 +405,38 @@ internal class UpsertTechnologiesHandler(
         if (valuelessEfficiencyGrants.Length > 0)
         {
             errors.Add($"Technology grants an extraction efficiency with neither a flat nor a percentage part: {string.Join(", ", valuelessEfficiencyGrants)}");
+        }
+
+        // A grant outside these bounds would be accepted and then unlock nothing, because the Player has no rank row for it to write to.
+        string[] unseededRankDomains = [.. plan
+            .SelectMany(item => item.Dto.OfficerRankGrants
+                .Where(grant => !MilitaryOrganisationDefaults.SeededDomains.Contains(grant.MovementDomain))
+                .Select(grant => $"{item.Dto.Code} ({grant.MovementDomain})"))
+            .Distinct()];
+
+        if (unseededRankDomains.Length > 0)
+        {
+            errors.Add($"Technology grants an officer rank in a domain the game does not seed ranks for: {string.Join(", ", unseededRankDomains)}");
+        }
+
+        string[] outOfRangeRankLevels = [.. plan
+            .Where(item => item.Dto.OfficerRankGrants.Any(grant => grant.Level < 1 || grant.Level > PlayerOfficerRank.MAX_LEVEL))
+            .Select(item => item.Dto.Code)];
+
+        if (outOfRangeRankLevels.Length > 0)
+        {
+            errors.Add($"Technology grants an officer rank level outside 1 to {PlayerOfficerRank.MAX_LEVEL}: {string.Join(", ", outOfRangeRankLevels)}");
+        }
+
+        string[] duplicateRankGrants = [.. plan
+            .Where(item => item.Dto.OfficerRankGrants
+                .GroupBy(grant => new { grant.MovementDomain, grant.Level })
+                .Any(group => group.Count() > 1))
+            .Select(item => item.Dto.Code)];
+
+        if (duplicateRankGrants.Length > 0)
+        {
+            errors.Add($"Technology grants the same officer rank level more than once: {string.Join(", ", duplicateRankGrants)}");
         }
 
         string[] duplicateExperienceTypes = [.. plan
@@ -881,6 +962,46 @@ internal class UpsertTechnologiesHandler(
                     existing.FlatValue = flatValue;
                     existing.PercentValue = percentValue;
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Replaces each requested Technology's officer rank grants.
+    /// </summary>
+    /// <remarks>
+    /// Keyed on (domain, level), which is the primary key minus the Technology. The grant carries no payload beyond its key, so there is nothing to update - only
+    /// to add or remove.
+    /// </remarks>
+    private async Task SyncOfficerRankGrantsAsync(
+        TechnologyPlan[] plan,
+        Dictionary<string, Technology> technologiesByCode,
+        int[] touchedTechnologyIds,
+        CancellationToken cancellationToken)
+    {
+        List<TechnologyOfficerRankGrant> stored = touchedTechnologyIds.Length == 0
+            ? []
+            : await context.TechnologyOfficerRankGrants
+                .Where(grant => touchedTechnologyIds.Contains(grant.TechnologyId))
+                .ToListAsync(cancellationToken);
+
+        foreach (TechnologyPlan item in plan)
+        {
+            Technology technology = technologiesByCode[item.Dto.Code];
+
+            HashSet<(DomainType MovementDomain, int Level)> desired = [.. item.Dto.OfficerRankGrants.Select(grant => (grant.MovementDomain, grant.Level))];
+
+            List<TechnologyOfficerRankGrant> current = [.. stored.Where(grant => grant.TechnologyId == technology.Id && technology.Id != 0)];
+
+            context.TechnologyOfficerRankGrants.RemoveRange(current.Where(grant => !desired.Contains((grant.MovementDomain, grant.Level))));
+
+            foreach ((DomainType movementDomain, int level) in desired.Where(key => !current.Any(grant => (grant.MovementDomain, grant.Level) == key)))
+            {
+                technology.OfficerRankGrants.Add(new TechnologyOfficerRankGrant
+                {
+                    MovementDomain = movementDomain,
+                    Level = level
+                });
             }
         }
     }

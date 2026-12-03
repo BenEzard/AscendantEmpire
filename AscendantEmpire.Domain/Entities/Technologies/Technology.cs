@@ -65,7 +65,11 @@ public sealed class Technology
     /// <summary>
     /// Display order within the era.
     /// </summary>
-    /// <remarks>Spaced by 10 by the seed, so a Technology can be slotted between two others without renumbering the rest.</remarks>
+    /// <remarks>
+    /// Spaced by 10, and positional: the seed derives it from each Technology's place in the catalogue, so slotting one in re-numbers every Technology after it
+    /// in that era. Always 1 or greater - <c>UpsertTechnologiesHandler</c> parks a row it is moving at a negative value, and relies on no authored value
+    /// sharing that range.
+    /// </remarks>
     public required int SortOrder { get; set; }
 
     /// <summary>
@@ -133,6 +137,11 @@ public sealed class Technology
     /// Which extraction efficiency modifiers discovering this Technology grants.
     /// </summary>
     public ICollection<TechnologyExtractionEfficiencyGrant> ExtractionEfficiencyGrants { get; set; } = [];
+
+    /// <summary>
+    /// Which officer rank levels discovering this Technology unlocks.
+    /// </summary>
+    public ICollection<TechnologyOfficerRankGrant> OfficerRankGrants { get; set; } = [];
 
     /// <summary>
     /// Which kinds of experience feed this Technology's experience bucket.

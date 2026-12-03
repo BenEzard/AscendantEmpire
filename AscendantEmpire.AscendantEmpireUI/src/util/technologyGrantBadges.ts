@@ -1,4 +1,6 @@
+import { DOMAIN_TYPE_LABELS } from "@/components/game/domainLabels";
 import type { TechnologyGrantEffect, TechnologyGrantTargetType } from "@/features/entitysetuptool/api/technologyApi";
+import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
 
 // What a technology grants, said in words, and the square that stands for it.
 //
@@ -7,13 +9,13 @@ import type { TechnologyGrantEffect, TechnologyGrantTargetType } from "@/feature
 //
 // Lives in util rather than under a feature because more than one feature consumes it. The input shapes below are structural minimums rather than either
 // feature's concrete grant types, so neither feature owns the contract; the enums are imported because an exhaustive target-type table and a checked grant
-// effect are worth one import.
+// effect are worth one import, and the domain label table because a rank grant's wording is the one place a domain is named.
 //
 // The badge list covers the authored grant kinds. Asset and unit-component unlocks will arrive as TechnologyGrant rows, which the target-grant path already
 // covers, so a new kind only needs a GRANT_BADGE_KINDS entry.
 
 /** Which sort of grant a square stands for. Unlocking and retiring are separate kinds because they are opposites, not two shades of one thing. */
-export type GrantBadgeKind = "unlock" | "obsolete" | "sustenance" | "extraction";
+export type GrantBadgeKind = "unlock" | "obsolete" | "sustenance" | "extraction" | "rank";
 
 /** One square's worth of grant: what it is, what it says, and a key unique within its technology. */
 export interface GrantBadge {
@@ -46,11 +48,18 @@ export interface ExtractionEfficiencyGrantLike {
   percentValue: number;
 }
 
+/** What an officer rank grant has to carry. The domain and level only, since a rank title is per-Player and a badge is the same for everyone. */
+export interface OfficerRankGrantLike {
+  movementDomain: DomainType;
+  level: number;
+}
+
 /** A technology's grant collections — everything the badge list is composed from, and nothing else. */
 export interface GrantedTechnologyLike {
   grants: readonly TargetGrantLike[];
   sustenanceModifierGrants: readonly SustenanceModifierGrantLike[];
   extractionEfficiencyGrants: readonly ExtractionEfficiencyGrantLike[];
+  officerRankGrants: readonly OfficerRankGrantLike[];
 }
 
 /**
@@ -66,6 +75,7 @@ export const GRANT_BADGE_KINDS: Record<GrantBadgeKind, { letter: string; rectCla
   obsolete: { letter: "O", rectClass: "fill-amber-100 stroke-amber-500", textClass: "fill-amber-900", description: "Retires something" },
   sustenance: { letter: "S", rectClass: "fill-violet-100 stroke-violet-500", textClass: "fill-violet-800", description: "Sustenance modifier" },
   extraction: { letter: "E", rectClass: "fill-cyan-100 stroke-cyan-500", textClass: "fill-cyan-800", description: "Extraction efficiency" },
+  rank: { letter: "R", rectClass: "fill-rose-100 stroke-rose-500", textClass: "fill-rose-800", description: "Unlocks an officer rank" },
 };
 
 /** The size the tree's node boxes and its legend draw at, tuned to a 176px box and the research-bucket dots beside it. A research card draws larger. */
@@ -178,6 +188,11 @@ export function describeExtractionEfficiencyGrant(grant: ExtractionEfficiencyGra
   return `${grant.assetDisplayName} extraction ${parts.join(" and ")}`;
 }
 
+/** Which rank level on which domain's ladder a technology unlocks. Never a rank title, which a Player can rename. */
+export function describeOfficerRankGrant(grant: OfficerRankGrantLike): string {
+  return `Unlocks ${DOMAIN_TYPE_LABELS[grant.movementDomain]} rank level ${grant.level}`;
+}
+
 /**
  * One technology's grants as badges.
  *
@@ -200,6 +215,11 @@ export function technologyGrantBadges(technology: GrantedTechnologyLike): GrantB
       key: `extraction-${grant.assetId}`,
       kind: "extraction" as GrantBadgeKind,
       label: describeExtractionEfficiencyGrant(grant),
+    })),
+    ...technology.officerRankGrants.map((grant) => ({
+      key: `rank-${grant.movementDomain}-${grant.level}`,
+      kind: "rank" as GrantBadgeKind,
+      label: describeOfficerRankGrant(grant),
     })),
   ];
 }

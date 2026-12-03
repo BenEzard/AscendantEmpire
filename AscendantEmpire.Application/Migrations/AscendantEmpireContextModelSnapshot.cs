@@ -2742,6 +2742,11 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<bool>("InUse")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsUnlocked")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<int>("Level")
                         .HasColumnType("int");
 
@@ -3448,6 +3453,22 @@ namespace AscendantEmpire.Application.Migrations
                         .HasDatabaseName("IX_TechnologyGrant_Target");
 
                     b.ToTable("TechnologyGrant", "technology");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyOfficerRankGrant", b =>
+                {
+                    b.Property<int>("TechnologyId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MovementDomain")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("int");
+
+                    b.HasKey("TechnologyId", "MovementDomain", "Level");
+
+                    b.ToTable("TechnologyOfficerRankGrant", "technology");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyPrerequisite", b =>
@@ -6445,6 +6466,18 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Technology");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyOfficerRankGrant", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Technologies.Technology", "Technology")
+                        .WithMany("OfficerRankGrants")
+                        .HasForeignKey("TechnologyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TechnologyOfficerRankGrant_Technology_TechnologyId");
+
+                    b.Navigation("Technology");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyPrerequisite", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Technologies.Technology", "PrerequisiteTechnology")
@@ -7200,6 +7233,8 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("ExtractionEfficiencyGrants");
 
                     b.Navigation("Grants");
+
+                    b.Navigation("OfficerRankGrants");
 
                     b.Navigation("Prerequisites");
 

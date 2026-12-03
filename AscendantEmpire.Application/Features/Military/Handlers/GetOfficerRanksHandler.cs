@@ -41,6 +41,7 @@ internal class GetOfficerRanksHandler(
                 Title = r.Title,
                 MaxSoldiers = r.MaxSoldiers,
                 MaxAttachedSpecialists = r.MaxAttachedSpecialists,
+                IsUnlocked = r.IsUnlocked,
                 InUse = r.InUse,
             })
             .ToListAsync(cancelToken);
@@ -64,7 +65,8 @@ internal class GetOfficerRanksHandler(
                 Title = d.Title,
                 MaxSoldiers = d.MaxSoldiers,
                 MaxAttachedSpecialists = d.MaxAttachedSpecialists,
-                InUse = true,
+                IsUnlocked = d.Level == 1,
+                InUse = d.Level == 1,
             }));
         }
 

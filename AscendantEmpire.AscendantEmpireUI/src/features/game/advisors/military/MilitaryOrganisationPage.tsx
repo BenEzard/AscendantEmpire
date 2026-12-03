@@ -67,6 +67,7 @@ const MilitaryOrganisationPage = forwardRef<MilitaryPageHandle>(function Militar
   // Tier cap and per-tier rank titles, derived server-side from the tag's domain rank ladder.
   const [maxTiers, setMaxTiers] = useState<number>(MILITARY_ORGANISATION_ROW_COUNT);
   const [rankTitles, setRankTitles] = useState<string[]>([]);
+  const [rankMaxSoldiers, setRankMaxSoldiers] = useState<(number | null)[]>([]);
 
   const [isLoadingTags, setIsLoadingTags] = useState(true);
   const [isLoadingStructure, setIsLoadingStructure] = useState(false);
@@ -122,6 +123,7 @@ const MilitaryOrganisationPage = forwardRef<MilitaryPageHandle>(function Militar
       setIsDefault(structure.isDefault);
       setMaxTiers(structure.maxTiers);
       setRankTitles(structure.rankTitles);
+      setRankMaxSoldiers(structure.rankMaxSoldiers);
     } catch {
       setError("Could not load the organisation structure.");
     } finally {
@@ -241,6 +243,7 @@ const MilitaryOrganisationPage = forwardRef<MilitaryPageHandle>(function Militar
             rows={rows}
             maxTiers={maxTiers}
             rankTitles={rankTitles}
+            rankMaxSoldiers={rankMaxSoldiers}
             movementDomain={selectedTag.movementDomain}
             onChangeRow={handleChangeRow}
             onToggleInUse={handleToggleInUse}

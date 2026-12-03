@@ -39,5 +39,7 @@ public class DTCatalogueTechnology : ICatalogueTechnology
 
     public required IReadOnlyCollection<ICatalogueExtractionEfficiencyGrant> ExtractionEfficiencyGrants { get; set; }
 
+    public required IReadOnlyCollection<ICatalogueOfficerRankGrant> OfficerRankGrants { get; set; }
+
     public required IReadOnlyCollection<ICatalogueExperienceSource> ExperienceSources { get; set; }
 }

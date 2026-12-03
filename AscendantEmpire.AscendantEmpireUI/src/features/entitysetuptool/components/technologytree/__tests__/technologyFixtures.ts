@@ -48,6 +48,7 @@ export function tech(id: number, overrides: Partial<CatalogueTechnology> = {}): 
     grants: [],
     sustenanceModifierGrants: [],
     extractionEfficiencyGrants: [],
+    officerRankGrants: [],
     experienceSources: [],
     ...overrides,
   };

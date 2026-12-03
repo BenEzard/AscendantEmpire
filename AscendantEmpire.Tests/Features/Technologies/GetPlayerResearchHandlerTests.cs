@@ -252,6 +252,7 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
             Assert.That(technology.ExperienceSources, Is.Empty);
             Assert.That(technology.SustenanceModifierGrants, Is.Empty);
             Assert.That(technology.ExtractionEfficiencyGrants, Is.Empty);
+            Assert.That(technology.OfficerRankGrants, Is.Empty);
         });
     }
 
@@ -320,6 +321,33 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
             Assert.That(grants.Select(grant => grant.AssetId), Is.Unique);
             Assert.That(grants.First().PercentValue, Is.EqualTo(100), "10% is stored scaled, and the read does not unscale it");
             Assert.That(grants.Last().FlatValue, Is.EqualTo(950), "95 percentage points is stored scaled, and the read does not unscale it");
+        });
+    }
+
+    [Test, Description("An authored rank grant reaches the research read, because a badge the server never sends is a badge the player never sees.")]
+    public async Task ShouldReturnOfficerRankGrantsForAResearchableTechnology()
+    {
+        // Authored highest level first, so passing proves the read orders them rather than returning them as authored.
+        await SeedCatalogueAsync(
+        [
+            Technology("TribalWarfare") with
+            {
+                OfficerRankGrants =
+                [
+                    new UpsertTechnologyOfficerRankGrantDto { MovementDomain = DomainType.Land, Level = 3 },
+                    new UpsertTechnologyOfficerRankGrantDto { MovementDomain = DomainType.Land, Level = 2 }
+                ]
+            }
+        ]);
+        await SeedPlayerRowsAsync();
+        await SetStatusAsync("TribalWarfare", TechnologyStatus.Available);
+
+        IReadOnlyCollection<CatalogueOfficerRankGrant> grants = (await GetAsync()).Researchable.Single().OfficerRankGrants;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(grants.Select(grant => grant.MovementDomain), Is.All.EqualTo(DomainType.Land));
+            Assert.That(grants.Select(grant => grant.Level), Is.EqualTo(new[] { 2, 3 }));
         });
     }
 

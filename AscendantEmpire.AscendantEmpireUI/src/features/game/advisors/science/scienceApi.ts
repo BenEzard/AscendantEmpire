@@ -13,6 +13,7 @@ import { http } from "@/api/http";
 
 import type {
   CatalogueExtractionEfficiencyGrant,
+  CatalogueOfficerRankGrant,
   CatalogueSustenanceModifierGrant,
   TechnologyEra,
   TechnologyGrantEffect,
@@ -107,6 +108,7 @@ export interface ResearchableTechnology {
    * percentage points added outright, against `percentValue`'s share of the base.
    */
   extractionEfficiencyGrants: CatalogueExtractionEfficiencyGrant[];
+  officerRankGrants: CatalogueOfficerRankGrant[];
   experienceSources: ResearchExperienceSource[];
   /** Whether this is already the technology directed research is going into. */
   isCurrentProject: boolean;

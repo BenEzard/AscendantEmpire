@@ -109,6 +109,15 @@ internal class GetTechnologiesHandler(
                         PercentValue = (int)grant.PercentValue
                     })
                     .ToList(),
+                OfficerRankGrants = technology.OfficerRankGrants
+                    .OrderBy(grant => grant.MovementDomain)
+                    .ThenBy(grant => grant.Level)
+                    .Select(grant => new CatalogueOfficerRankGrant
+                    {
+                        MovementDomain = grant.MovementDomain,
+                        Level = grant.Level
+                    })
+                    .ToList(),
                 RawGrants = technology.Grants
                     .Select(grant => new
                     {
@@ -144,6 +153,7 @@ internal class GetTechnologiesHandler(
             ExperienceSources = technology.ExperienceSources,
             SustenanceModifierGrants = technology.SustenanceModifierGrants,
             ExtractionEfficiencyGrants = technology.ExtractionEfficiencyGrants,
+            OfficerRankGrants = technology.OfficerRankGrants,
             Grants = [.. technology.RawGrants
                 .Select(grant =>
                 {

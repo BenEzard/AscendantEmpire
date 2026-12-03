@@ -16,9 +16,9 @@ namespace AscendantEmpire.Application.Features.Military.Handlers;
 /// set is replaced with the supplied tiers.
 /// </summary>
 /// <remarks>
-/// Validation here is deliberately structural (tier count, contiguity, positive multipliers). The richer
-/// design rules — fan-out ≥ 2 and "tier size ≤ the rank ceiling of its level" — are not yet enforced; see the
-/// outstanding-work list.
+/// Validation is structural (tier count, contiguity, positive multipliers) plus, for a tag with a movement domain, the rank ceiling: each tier's
+/// compounded size may not exceed the soldier ceiling of the rank at its level. A tag with no domain has no ladder and saves unchecked. The
+/// fan-out ≥ 2 design rule is not yet enforced; see the outstanding-work list.
 /// </remarks>
 public record SaveOrganisationStructureRequest(int PlayerId, int TagId, IReadOnlyCollection<SaveOrganisationTierDto> Tiers)
     : IRequest<ServiceResultBase>;
@@ -47,8 +47,8 @@ internal class SaveOrganisationStructureHandler(
         }
 
         // Domain-derived tier cap: a tier maps positionally to an officer rank, so the tier count may not
-        // exceed what the tag's domain's rank ladder allows (max(1, in-use ranks - 1)). A tag with no domain
-        // is only bound by the structural maximum already checked above.
+        // exceed what the tag's domain's rank ladder allows (the in-use rank count, capped at the structural
+        // maximum). A tag with no domain is only bound by the structural maximum already checked above.
         if (tag.MovementDomain is not null)
         {
             IReadOnlyList<string> rankTitles = await OfficerRankLadder.GetInUseRankTitlesAsync(context, request.PlayerId, tag.MovementDomain.Value, cancelToken);
@@ -60,6 +60,14 @@ internal class SaveOrganisationStructureHandler(
                     request.Tiers.Count, maxTiers, tag.MovementDomain.Value);
                 return ServiceResultBase.Fail(
                     $"This organisation group's domain allows at most {maxTiers} tier(s); {request.Tiers.Count} were supplied.");
+            }
+
+            IReadOnlyList<int?> ceilings = await OfficerRankLadder.GetInUseRankCeilingsAsync(context, request.PlayerId, tag.MovementDomain.Value, cancelToken);
+            List<string> sizeErrors = ValidateTierSizes(request.Tiers, ceilings);
+            if (sizeErrors.Count > 0)
+            {
+                logger.LogWarning("Rejected organisation save for domain {Domain}. Errors: {Errors}", tag.MovementDomain.Value, string.Join("; ", sizeErrors));
+                return ServiceResultBase.Fail(sizeErrors);
             }
         }
 
@@ -120,6 +128,35 @@ internal class SaveOrganisationStructureHandler(
             request.Tiers.Count, request.PlayerId, request.TagId);
 
         return ServiceResultBase.SuccessNoContent();
+    }
+
+    /// <summary>
+    /// Checks each tier's compounded size (the running product of multipliers from tier 1 up to it) against the soldier ceiling of the rank at the same level.
+    /// </summary>
+    /// <remarks>
+    /// Tier index matches rank level directly, which holds because the in-use ranks are always contiguous from level 1. A null ceiling imposes nothing.
+    /// The comparison is inclusive. The running size is a long clamped to <see cref="int.MaxValue"/> between tiers, which no int ceiling can reach, so a chain
+    /// of large multipliers cannot overflow into a false pass.
+    /// </remarks>
+    private static List<string> ValidateTierSizes(IReadOnlyCollection<SaveOrganisationTierDto> tiers, IReadOnlyList<int?> ceilings)
+    {
+        List<string> errors = [];
+        long compoundedSize = 1;
+
+        foreach (SaveOrganisationTierDto tier in tiers.OrderBy(t => t.TierIndex))
+        {
+            compoundedSize *= tier.Multiplier;
+
+            int? ceiling = tier.TierIndex <= ceilings.Count ? ceilings[tier.TierIndex - 1] : null;
+            if (ceiling is not null && compoundedSize > ceiling.Value)
+            {
+                errors.Add($"Tier {tier.TierIndex} would hold {compoundedSize} individuals, over the {ceiling.Value} its rank may command.");
+            }
+
+            compoundedSize = Math.Min(compoundedSize, int.MaxValue);
+        }
+
+        return errors;
     }
 
     /// <summary>

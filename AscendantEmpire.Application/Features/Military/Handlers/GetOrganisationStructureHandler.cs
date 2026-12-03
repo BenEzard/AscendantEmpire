@@ -54,11 +54,13 @@ internal class GetOrganisationStructureHandler(
         // Derive the tier cap and the per-tier rank titles from the tag's domain. A tag with no domain is
         // unconstrained (the absolute tier maximum, and no rank titles to show).
         IReadOnlyList<string> rankTitles = [];
+        IReadOnlyList<int?> rankMaxSoldiers = [];
         int maxTiers = PlayerOrganisationStructureTier.MAX_TIERS;
 
         if (tag.MovementDomain is not null)
         {
             rankTitles = await OfficerRankLadder.GetInUseRankTitlesAsync(context, request.PlayerId, tag.MovementDomain.Value, cancelToken);
+            rankMaxSoldiers = await OfficerRankLadder.GetInUseRankCeilingsAsync(context, request.PlayerId, tag.MovementDomain.Value, cancelToken);
             maxTiers = MilitaryOrganisationDefaults.MaxTiersForRankCount(rankTitles.Count);
         }
 
@@ -85,6 +87,7 @@ internal class GetOrganisationStructureHandler(
             MovementDomain = tag.MovementDomain,
             MaxTiers = maxTiers,
             RankTitles = rankTitles,
+            RankMaxSoldiers = rankMaxSoldiers,
             IsDefault = isDefault,
             Tiers = tiers,
         };

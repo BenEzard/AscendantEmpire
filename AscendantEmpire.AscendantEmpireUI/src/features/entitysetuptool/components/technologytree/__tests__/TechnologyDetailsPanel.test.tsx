@@ -186,17 +186,36 @@ describe("grants", () => {
     expect(screen.getByText("Generic Log extraction +95%")).toBeInTheDocument();
   });
 
+  it("lists an officer rank unlock by its domain and level", () => {
+    const catalogue = mixedCatalogue();
+
+    renderPanel({ technology: tech(4, { officerRankGrants: [{ movementDomain: "BelowWater", level: 3 }] }), node: nodeFor(catalogue, 4) });
+
+    expect(screen.getByText("Unlocks Below Water rank level 3")).toBeInTheDocument();
+  });
+
+  it("counts an officer rank unlock under the Grants heading, so a technology granting only a rank is not reported as granting nothing", () => {
+    const catalogue = mixedCatalogue();
+
+    renderPanel({ technology: tech(4, { officerRankGrants: [{ movementDomain: "Land", level: 2 }] }), node: nodeFor(catalogue, 4) });
+
+    expect(screen.getByRole("heading", { name: /Grants/ }).textContent).toBe("Grants (1)");
+    expect(screen.queryByText("Nothing is granted by discovering this.")).not.toBeInTheDocument();
+  });
+
   it("gathers every kind under the one heading, counted together and with no sub-headings of their own", () => {
     const catalogue = mixedCatalogue();
     const withEverything = tech(4, {
       grants: [{ targetType: "Asset", targetId: 7, targetCode: "timber", targetDisplayName: "Timber", grantEffect: "Unlock" }],
       sustenanceModifierGrants: [sustenanceGrant()],
       extractionEfficiencyGrants: [extractionGrant({ assetDisplayName: "Generic Log" })],
+      officerRankGrants: [{ movementDomain: "Land", level: 2 }],
     });
 
     renderPanel({ technology: withEverything, node: nodeFor(catalogue, 4) });
 
-    expect(screen.getByRole("heading", { name: /Grants/ }).textContent).toBe("Grants (3)");
+    expect(screen.getByRole("heading", { name: /Grants/ }).textContent).toBe("Grants (4)");
+    expect(screen.getByText("Unlocks Land rank level 2")).toBeInTheDocument();
     expect(screen.getByText("Timber")).toBeInTheDocument();
     expect(screen.getByText("Hunt +20% in Arid")).toBeInTheDocument();
     expect(screen.getByText("Generic Log extraction +95%")).toBeInTheDocument();

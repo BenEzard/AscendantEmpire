@@ -311,6 +311,31 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
         });
     }
 
+    [Test, Description("An authored rank grant reaches the read, because a badge the server never sends is a badge the player never sees.")]
+    public async Task ShouldReturnOfficerRankGrantsWhenTechnologyHasThem()
+    {
+        // Authored highest level first, so passing proves the read orders them rather than returning them as authored.
+        await UpsertTechnologiesAsync(
+        [
+            Technology("Stone.TribalWarfare", "Tribal Warfare") with
+            {
+                OfficerRankGrants =
+                [
+                    new UpsertTechnologyOfficerRankGrantDto { MovementDomain = DomainType.Land, Level = 3 },
+                    new UpsertTechnologyOfficerRankGrantDto { MovementDomain = DomainType.Land, Level = 2 }
+                ]
+            }
+        ]);
+
+        IReadOnlyCollection<CatalogueOfficerRankGrant> grants = (await GetAsync()).Single().OfficerRankGrants;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(grants.Select(grant => grant.MovementDomain), Is.All.EqualTo(DomainType.Land));
+            Assert.That(grants.Select(grant => grant.Level), Is.EqualTo(new[] { 2, 3 }));
+        });
+    }
+
     [Test, Description("Empty child collections come back empty rather than null, so a client can iterate without a null check.")]
     public async Task ShouldReturnEmptyChildCollectionsRatherThanNull()
     {
@@ -325,6 +350,7 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
             Assert.That(technology.Grants, Is.Empty);
             Assert.That(technology.SustenanceModifierGrants, Is.Empty);
             Assert.That(technology.ExtractionEfficiencyGrants, Is.Empty);
+            Assert.That(technology.OfficerRankGrants, Is.Empty);
             Assert.That(technology.ExperienceSources, Is.Empty);
         });
     }

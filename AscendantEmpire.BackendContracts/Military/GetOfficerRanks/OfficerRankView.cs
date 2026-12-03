@@ -23,6 +23,9 @@ public record OfficerRankView
     /// <summary>The most specialists a formation led at this rank may have attached.</summary>
     public required int MaxAttachedSpecialists { get; init; }
 
+    /// <summary>Whether the player has earned this level; only an unlocked level may be put in use.</summary>
+    public required bool IsUnlocked { get; init; }
+
     /// <summary>Whether this level is currently in use for the player/domain.</summary>
     public required bool InUse { get; init; }
 }

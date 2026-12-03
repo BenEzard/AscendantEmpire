@@ -73,5 +73,13 @@ public class PlayerOfficerRank
     /// </summary>
     public bool InUse { get; set; }
 
+    /// <summary>
+    /// Whether the player has earned this level.
+    /// </summary>
+    /// <remarks>
+    /// Written only by game setup and the unlock reconciler, and never retracted in play. <see cref="InUse"/> may only be true on an unlocked level.
+    /// </remarks>
+    public bool IsUnlocked { get; set; }
+
     public Player Player { get; set; } = null!;
 }

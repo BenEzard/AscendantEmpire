@@ -2,9 +2,9 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } fro
 
 import { Button } from "@/components/ui";
 import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
-import { getOfficerRanks, saveOfficerRanks, type OfficerRank } from "./militaryApi";
+import { getOfficerRanks, saveOfficerRanks, type OfficerRank, type SaveOfficerRank } from "./militaryApi";
 import type { MilitaryPageHandle } from "./militaryPage";
-import OfficerClassTable, { type OfficerRow, defaultOfficerTitle, makeClearedOfficerRow, OFFICER_ROW_COUNT } from "./OfficerClassTable";
+import OfficerClassTable, { type OfficerRow, makeClearedOfficerRow, OFFICER_ROW_COUNT } from "./OfficerClassTable";
 
 /**
  * The movement domains the officer-class ladders are configured for, in display order. These mirror the
@@ -18,7 +18,7 @@ const OFFICER_DOMAINS: readonly { key: DomainType; label: string }[] = [
   { key: "BelowWater", label: "Below Water" },
 ];
 
-/** A blank per-domain table (all rows cleared) — the starting point before the API load resolves. */
+/** A blank per-domain table (all rows locked) — the starting point before the API load resolves. */
 function makeEmptyRows(): OfficerRow[] {
   return Array.from({ length: OFFICER_ROW_COUNT }, makeClearedOfficerRow);
 }
@@ -29,43 +29,47 @@ function toTablesByDomain(ranks: OfficerRank[]): Record<DomainType, OfficerRow[]
 
   for (const { key } of OFFICER_DOMAINS) {
     const rows = makeEmptyRows();
-    // Place each rank at its (level - 1) slot; anything the API doesn't send stays a cleared row.
+    // Place each rank at its (level - 1) slot; anything the API doesn't send stays a locked placeholder row.
     for (const rank of ranks.filter((r) => r.movementDomain === key)) {
       const index = rank.level - 1;
       if (index >= 0 && index < rows.length) {
         rows[index] = {
           inUse: rank.inUse,
+          isUnlocked: rank.isUnlocked,
           title: rank.title,
-          // A null ceiling (the top rank) shows as a blank field.
+          // A null ceiling (the top rank) becomes the blank value, which the table renders as a dash.
           maxSoldiers: rank.maxSoldiers ?? "",
           maxSpecialists: rank.maxAttachedSpecialists,
         };
       }
     }
-    // Level 1 is always available, so it's always in use regardless of what came back (keeps the state in
-    // step with the table's fixed-on level-1 checkbox).
-    rows[0].inUse = true;
     tables[key] = rows;
   }
 
   return tables;
 }
 
-/** Flattens the per-domain tables back into the flat rank list the save endpoint expects. */
-function toRankList(tables: Record<DomainType, OfficerRow[]>): OfficerRank[] {
-  const ranks: OfficerRank[] = [];
+function rankKey(movementDomain: string, level: number): string {
+  return `${movementDomain}:${level}`;
+}
+
+/**
+ * Flattens the per-domain tables back into the flat rank list the save endpoint expects.
+ *
+ * <remarks>
+ * <para>
+ * Only rows the server actually returned are emitted, because the save endpoint refuses a (domain, level) with no stored row.
+ * </para>
+ * </remarks>
+ */
+function toRankList(tables: Record<DomainType, OfficerRow[]>, loadedKeys: ReadonlySet<string>): SaveOfficerRank[] {
+  const ranks: SaveOfficerRank[] = [];
 
   for (const { key } of OFFICER_DOMAINS) {
     tables[key].forEach((row, index) => {
-      ranks.push({
-        movementDomain: key,
-        level: index + 1,
-        title: row.title,
-        // Blank ceiling → null (no cap); blank specialist cap → 0.
-        maxSoldiers: row.maxSoldiers === "" ? null : row.maxSoldiers,
-        maxAttachedSpecialists: row.maxSpecialists === "" ? 0 : row.maxSpecialists,
-        inUse: row.inUse,
-      });
+      if (loadedKeys.has(rankKey(key, index + 1))) {
+        ranks.push({ movementDomain: key, level: index + 1, title: row.title, inUse: row.inUse });
+      }
     });
   }
 
@@ -89,6 +93,8 @@ const OfficerClassPage = forwardRef<MilitaryPageHandle>(function OfficerClassPag
 
   const [tablesByDomain, setTablesByDomain] = useState<Record<DomainType, OfficerRow[]>>(() => toTablesByDomain([]));
 
+  const [loadedKeys, setLoadedKeys] = useState<ReadonlySet<string>>(() => new Set());
+
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savedNote, setSavedNote] = useState(false);
@@ -103,6 +109,7 @@ const OfficerClassPage = forwardRef<MilitaryPageHandle>(function OfficerClassPag
         const ranks = await getOfficerRanks();
         if (!cancelled) {
           setTablesByDomain(toTablesByDomain(ranks));
+          setLoadedKeys(new Set(ranks.map((rank) => rankKey(rank.movementDomain, rank.level))));
           setError(null);
         }
       } catch {
@@ -132,21 +139,30 @@ const OfficerClassPage = forwardRef<MilitaryPageHandle>(function OfficerClassPag
     });
   }
 
-  // Handles an In Use toggle for the selected domain, including the clear/cascade rules:
-  //  - Ticking a row marks it in use, restoring its default title if it had been cleared.
-  //  - Unticking a row clears it and, because a hidden row hides everything below it, clears every row after
-  //    it too. Rows above are left untouched.
+  /**
+   * Handles an In Use toggle for the selected domain.
+   *
+   * <remarks>
+   * <para>
+   * Only the flag changes, never the title. The server refuses in-use levels that are not a gapless run, so unticking
+   * unticks every level above and ticking ticks every unlocked level below. A locked level is never ticked.
+   * </para>
+   * </remarks>
+   */
   function handleToggleInUse(rowIndex: number, inUse: boolean) {
     setSavedNote(false);
     setTablesByDomain((previous) => {
       const nextRows = previous[selectedDomain].map((row, index) => {
-        if (index < rowIndex) {
-          return row;
-        }
         if (index === rowIndex) {
-          return inUse ? { ...row, inUse: true, title: row.title || defaultOfficerTitle(index) } : makeClearedOfficerRow();
+          return { ...row, inUse };
         }
-        return inUse ? row : makeClearedOfficerRow();
+        if (index > rowIndex && !inUse) {
+          return { ...row, inUse: false };
+        }
+        if (index < rowIndex && inUse && row.isUnlocked) {
+          return { ...row, inUse: true };
+        }
+        return row;
       });
       return { ...previous, [selectedDomain]: nextRows };
     });
@@ -156,15 +172,20 @@ const OfficerClassPage = forwardRef<MilitaryPageHandle>(function OfficerClassPag
   // footer Save calls this (alongside the other pages' saves) so all edits go up together. Errors are
   // surfaced here and re-thrown so the dialog can reflect the overall failure.
   const save = useCallback(async () => {
+    if (loadedKeys.size === 0) {
+      setError("Could not load officer ranks.");
+      throw new Error("Officer ranks were not loaded, so there is nothing to save.");
+    }
+
     try {
       setError(null);
-      await saveOfficerRanks(toRankList(tablesByDomain));
+      await saveOfficerRanks(toRankList(tablesByDomain, loadedKeys));
       setSavedNote(true);
     } catch (err) {
       setError("Could not save officer ranks.");
       throw err;
     }
-  }, [tablesByDomain]);
+  }, [tablesByDomain, loadedKeys]);
 
   useImperativeHandle(ref, () => ({ save }), [save]);
 

@@ -44,6 +44,7 @@ public partial class GameSetupServiceTests
             Substitute.For<IPlayerTechnologyAvailabilityService>(),
             Substitute.For<IPlayerTechnologySustenanceModifierService>(),
             Substitute.For<IPlayerTechnologyExtractionEfficiencyService>(),
+            Substitute.For<IPlayerOfficerRankUnlockService>(),
             TestGameSettings.Create(),
             Substitute.For<IMapResourceInstantiationService>(),
             Substitute.For<IPlayerMapResourceDiscoveryService>()

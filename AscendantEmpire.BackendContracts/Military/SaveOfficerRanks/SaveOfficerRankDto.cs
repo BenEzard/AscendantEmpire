@@ -3,8 +3,8 @@ using AscendantEmpire.Domain.Enums.Maps;
 namespace AscendantEmpire.BackendContracts.Military.SaveOfficerRanks;
 
 /// <summary>
-/// One officer rank level in a bulk save (PUT) of the calling player's rank ladders. The whole set is sent
-/// and upserted by (domain, level).
+/// One officer rank level in a bulk save (PUT) of the calling player's rank ladders. Each row must match a
+/// stored (domain, level); its title and in-use flag are updated, a blank title keeps the stored one, and the in-use levels must stay contiguous from level 1.
 /// </summary>
 public record SaveOfficerRankDto
 {
@@ -13,13 +13,8 @@ public record SaveOfficerRankDto
     /// <summary>1-based seniority level (1..<see cref="Domain.Entities.Military.PlayerOfficerRank.MAX_LEVEL"/>).</summary>
     public required int Level { get; init; }
 
-    /// <summary>The domain-specific title. Required when <see cref="InUse"/>; may be blank for an unused level.</summary>
+    /// <summary>The domain-specific title. Required when <see cref="InUse"/>; a blank title on an unused level leaves the stored one alone.</summary>
     public required string Title { get; init; }
-
-    /// <summary>Hard soldier ceiling, or null for the top rank (no ceiling of its own).</summary>
-    public int? MaxSoldiers { get; init; }
-
-    public required int MaxAttachedSpecialists { get; init; }
 
     public required bool InUse { get; init; }
 }

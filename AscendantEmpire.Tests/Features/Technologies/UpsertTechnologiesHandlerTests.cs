@@ -6,6 +6,7 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.Technologies;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
+using AscendantEmpire.Domain.Entities.Military;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Maps;
@@ -956,6 +957,152 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
 
     #endregion
 
+    #region Officer rank grants
+
+    [Test, Description("An authored rank grant is stored against its technology, which is how a technology comes to mean more army rather than only more text.")]
+    public async Task ShouldStoreTheRankGrantWhenTheTechnologyIsUpsertedAsync()
+    {
+        await UpsertAsync(
+        [
+            Technology("Stone.Alpha", "Alpha") with
+            {
+                OfficerRankGrants = [RankGrant(DomainType.Land, 2)]
+            }
+        ]);
+
+        TechnologyOfficerRankGrant grant = _context.TechnologyOfficerRankGrants.Single();
+        int alphaId = _context.Technologies.Single(technology => technology.Code == "Stone.Alpha").Id;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(grant.TechnologyId, Is.EqualTo(alphaId));
+            Assert.That(grant.MovementDomain, Is.EqualTo(DomainType.Land));
+            Assert.That(grant.Level, Is.EqualTo(2));
+        });
+    }
+
+    [Test, Description("Grants at the first and last level of the ladder, and on a non-Land seeded domain, are accepted: level 1 is permitted though it is a no-op, and the bounds are inclusive.")]
+    public async Task ShouldStoreTheRankGrantsWhenTheLevelsSitOnTheLadderBoundariesAsync()
+    {
+        await UpsertAsync(
+        [
+            Technology("Stone.Alpha", "Alpha") with
+            {
+                OfficerRankGrants =
+                [
+                    RankGrant(DomainType.Land, 1),
+                    RankGrant(DomainType.Land, PlayerOfficerRank.MAX_LEVEL),
+                    RankGrant(DomainType.Water, 2)
+                ]
+            }
+        ]);
+
+        Assert.That(
+            _context.TechnologyOfficerRankGrants.Select(grant => new { grant.MovementDomain, grant.Level }).ToList(),
+            Is.EquivalentTo(new[]
+            {
+                new { MovementDomain = DomainType.Land, Level = 1 },
+                new { MovementDomain = DomainType.Land, Level = PlayerOfficerRank.MAX_LEVEL },
+                new { MovementDomain = DomainType.Water, Level = 2 }
+            }));
+    }
+
+    [Test, Description("The grant collection is replaced wholesale like the others, so removing a grant is possible through the path that added it.")]
+    public async Task ShouldReplaceTheRankGrantsWhenTheTechnologyIsUpsertedAgainAsync()
+    {
+        await UpsertAsync(
+        [
+            Technology("Stone.Alpha", "Alpha") with
+            {
+                OfficerRankGrants = [RankGrant(DomainType.Land, 2), RankGrant(DomainType.Land, 3)]
+            }
+        ]);
+
+        await UpsertAsync(
+        [
+            Technology("Stone.Alpha", "Alpha") with
+            {
+                OfficerRankGrants = [RankGrant(DomainType.Land, 3)]
+            }
+        ]);
+
+        TechnologyOfficerRankGrant grant = _context.TechnologyOfficerRankGrants.Single();
+
+        Assert.That(grant.Level, Is.EqualTo(3));
+
+        await UpsertAsync([Technology("Stone.Alpha", "Alpha")]);
+
+        Assert.That(_context.TechnologyOfficerRankGrants, Is.Empty);
+    }
+
+    [Test, Description("A grant naming a domain the game never seeds is refused, because it would be accepted and then silently unlock nothing.")]
+    public async Task ShouldFailWhenTheRankGrantNamesAnUnseededDomainAsync()
+    {
+        ServiceResultBase result = await _handler.Handle(
+            new UpsertTechnologiesRequest(
+            [
+                Technology("Stone.Alpha", "Alpha") with
+                {
+                    OfficerRankGrants = [RankGrant(DomainType.NearEarthOrbit, 2)]
+                }
+            ]),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Has.Some.Contains("Stone.Alpha").And.Contains("NearEarthOrbit"));
+            Assert.That(_context.TechnologyOfficerRankGrants, Is.Empty);
+        });
+    }
+
+    [Test, Description("A grant naming a level above the ladder's height is refused, for the same reason: there is no row for it to ever write to.")]
+    public async Task ShouldFailWhenTheRankGrantLevelIsOutOfRangeAsync()
+    {
+        ServiceResultBase result = await _handler.Handle(
+            new UpsertTechnologiesRequest(
+            [
+                Technology("Stone.Alpha", "Alpha") with
+                {
+                    OfficerRankGrants = [RankGrant(DomainType.Land, PlayerOfficerRank.MAX_LEVEL + 1)]
+                },
+                Technology("Stone.Beta", "Beta") with
+                {
+                    OfficerRankGrants = [RankGrant(DomainType.Land, 0)]
+                }
+            ]),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Has.Some.Contains("Stone.Alpha").And.Contains("Stone.Beta"));
+            Assert.That(_context.TechnologyOfficerRankGrants, Is.Empty);
+        });
+    }
+
+    [Test, Description("The same domain and level granted twice by one technology is refused by name, rather than surfacing as a dictionary or key collision.")]
+    public async Task ShouldFailWhenTheRankGrantRepeatsADomainAndLevelAsync()
+    {
+        ServiceResultBase result = await _handler.Handle(
+            new UpsertTechnologiesRequest(
+            [
+                Technology("Stone.Alpha", "Alpha") with
+                {
+                    OfficerRankGrants = [RankGrant(DomainType.Land, 2), RankGrant(DomainType.Land, 2)]
+                }
+            ]),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Has.Some.Contains("Stone.Alpha").And.Contains("more than once"));
+        });
+    }
+
+    #endregion
+
     #region The real seed data
 
     [Test, Description("The real seed data upserts cleanly - which also proves its prerequisite graph is acyclic, since the upsert rejects a cycle outright.")]
@@ -1010,6 +1157,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         int authoredExperienceSources = catalogue.Count(technology => technology.ExperienceTypeCodes.Count > 0);
         int authoredModifierGrants = catalogue.Sum(technology => technology.SustenanceModifierGrants.Count);
         int authoredEfficiencyGrants = catalogue.Sum(technology => technology.ExtractionEfficiencyGrants.Count);
+        int authoredRankGrants = catalogue.Sum(technology => technology.OfficerRankGrants.Count);
 
         using (Assert.EnterMultipleScope())
         {
@@ -1023,6 +1171,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
                 Is.EqualTo(authoredExperienceSources));
             Assert.That(_context.TechnologySustenanceModifierGrants.Count(), Is.EqualTo(authoredModifierGrants));
             Assert.That(_context.TechnologyExtractionEfficiencyGrants.Count(), Is.EqualTo(authoredEfficiencyGrants));
+            Assert.That(_context.TechnologyOfficerRankGrants.Count(), Is.EqualTo(authoredRankGrants));
         }
     }
 
@@ -1194,6 +1343,15 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
             AssetCode = assetCode,
             FlatValue = flatValue,
             PercentValue = percentValue
+        };
+    }
+
+    private static UpsertTechnologyOfficerRankGrantDto RankGrant(DomainType movementDomain, int level)
+    {
+        return new UpsertTechnologyOfficerRankGrantDto
+        {
+            MovementDomain = movementDomain,
+            Level = level
         };
     }
 

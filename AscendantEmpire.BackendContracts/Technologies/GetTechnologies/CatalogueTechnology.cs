@@ -90,6 +90,11 @@ public record CatalogueTechnology
     public required IReadOnlyCollection<CatalogueExtractionEfficiencyGrant> ExtractionEfficiencyGrants { get; init; }
 
     /// <summary>
+    /// The officer rank levels discovering it unlocks, in domain and then level order.
+    /// </summary>
+    public required IReadOnlyCollection<CatalogueOfficerRankGrant> OfficerRankGrants { get; init; }
+
+    /// <summary>
     /// Which kinds of experience fill its experience bucket.
     /// </summary>
     public required IReadOnlyCollection<CatalogueExperienceSource> ExperienceSources { get; init; }

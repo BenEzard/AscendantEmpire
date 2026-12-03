@@ -4,6 +4,7 @@ import {
   GRANT_BADGE_SIZE,
   buildTechnologyGrantBadges,
   describeExtractionEfficiencyGrant,
+  describeOfficerRankGrant,
   describeSustenanceModifierGrant,
   describeTargetGrant,
   grantBadgeFontSize,
@@ -105,24 +106,65 @@ describe("an extraction efficiency grant", () => {
 
 // #endregion
 
+// #region Officer rank grants
+
+describe("an officer rank grant", () => {
+  it("describes a rank grant by its domain and level", () => {
+    expect(describeOfficerRankGrant({ movementDomain: "Land", level: 2 })).toBe("Unlocks Land rank level 2");
+  });
+
+  it("spaces a two-word domain in the description", () => {
+    expect(describeOfficerRankGrant({ movementDomain: "BelowWater", level: 3 })).toBe("Unlocks Below Water rank level 3");
+  });
+});
+
+// #endregion
+
 // #region One technology's badges
 
 describe("technologyGrantBadges", () => {
-  it("composes one badge per grant across all three kinds, in target, sustenance, extraction order", () => {
+  it("composes one badge per grant, in target, sustenance, extraction, rank order", () => {
     const badges = technologyGrantBadges(
       tech(1, {
         grants: [{ targetType: "Asset", targetId: 7, targetCode: "timber", targetDisplayName: "Timber", grantEffect: "Unlock" }],
         sustenanceModifierGrants: [sustenanceGrant()],
         extractionEfficiencyGrants: [extractionGrant()],
+        officerRankGrants: [{ movementDomain: "Land", level: 2 }],
       }),
     );
 
-    expect(badges.map((badge) => badge.kind)).toEqual(["unlock", "sustenance", "extraction"]);
+    expect(badges.map((badge) => badge.kind)).toEqual(["unlock", "sustenance", "extraction", "rank"]);
   });
 
   it("returns an empty list for a technology that grants nothing, where the map builder omits it instead", () => {
-    expect(technologyGrantBadges({ grants: [], sustenanceModifierGrants: [], extractionEfficiencyGrants: [] })).toEqual([]);
+    expect(technologyGrantBadges({ grants: [], sustenanceModifierGrants: [], extractionEfficiencyGrants: [], officerRankGrants: [] })).toEqual([]);
     expect(buildTechnologyGrantBadges([tech(1)]).has(1)).toBe(false);
+  });
+
+  it("gives a technology with a rank grant one badge of the rank kind", () => {
+    const badges = technologyGrantBadges({
+      grants: [],
+      sustenanceModifierGrants: [],
+      extractionEfficiencyGrants: [],
+      officerRankGrants: [{ movementDomain: "Land", level: 2 }],
+    });
+
+    expect(badges).toHaveLength(1);
+    expect(badges[0].kind).toBe("rank");
+  });
+
+  it("keys rank badges apart so a technology granting two levels renders both", () => {
+    const badges = technologyGrantBadges({
+      grants: [],
+      sustenanceModifierGrants: [],
+      extractionEfficiencyGrants: [],
+      officerRankGrants: [
+        { movementDomain: "Land", level: 2 },
+        { movementDomain: "Land", level: 3 },
+      ],
+    });
+
+    expect(new Set(badges.map((badge) => badge.key)).size).toBe(2);
   });
 });
 
@@ -131,16 +173,17 @@ describe("technologyGrantBadges", () => {
 // #region Badges per technology
 
 describe("buildTechnologyGrantBadges", () => {
-  it("gives one badge per grant, in target, sustenance, extraction order", () => {
+  it("gives one badge per grant, in target, sustenance, extraction, rank order", () => {
     const badges = buildTechnologyGrantBadges([
       tech(1, {
         grants: [{ targetType: "Asset", targetId: 7, targetCode: "timber", targetDisplayName: "Timber", grantEffect: "Unlock" }],
         sustenanceModifierGrants: [sustenanceGrant(), sustenanceGrant({ resource: "Forage" })],
         extractionEfficiencyGrants: [extractionGrant()],
+        officerRankGrants: [{ movementDomain: "Land", level: 2 }],
       }),
     ]);
 
-    expect(badges.get(1)?.map((badge) => badge.kind)).toEqual(["unlock", "sustenance", "sustenance", "extraction"]);
+    expect(badges.get(1)?.map((badge) => badge.kind)).toEqual(["unlock", "sustenance", "sustenance", "extraction", "rank"]);
   });
 
   it("gives an obsoleting grant its own kind, so the two read differently", () => {
@@ -194,7 +237,7 @@ describe("buildTechnologyGrantBadges", () => {
 
 describe("the kind vocabulary", () => {
   it("gives every kind a letter, so a square never depends on its colour alone", () => {
-    for (const kind of ["unlock", "obsolete", "sustenance", "extraction"] as const) {
+    for (const kind of ["unlock", "obsolete", "sustenance", "extraction", "rank"] as const) {
       expect(GRANT_BADGE_KINDS[kind].letter).toMatch(/^[A-Z]$/);
     }
   });
@@ -204,6 +247,7 @@ describe("the kind vocabulary", () => {
     expect(GRANT_BADGE_KINDS.obsolete.description).toBe("Retires something");
     expect(GRANT_BADGE_KINDS.sustenance.description).toBe("Sustenance modifier");
     expect(GRANT_BADGE_KINDS.extraction.description).toBe("Extraction efficiency");
+    expect(GRANT_BADGE_KINDS.rank.description).toBe("Unlocks an officer rank");
   });
 
   it("keeps the tree's letter at eight pixels and scales with the square", () => {

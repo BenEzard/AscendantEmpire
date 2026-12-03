@@ -53,5 +53,7 @@ public interface ICatalogueTechnology
 
     IReadOnlyCollection<ICatalogueExtractionEfficiencyGrant> ExtractionEfficiencyGrants { get; }
 
+    IReadOnlyCollection<ICatalogueOfficerRankGrant> OfficerRankGrants { get; }
+
     IReadOnlyCollection<ICatalogueExperienceSource> ExperienceSources { get; }
 }

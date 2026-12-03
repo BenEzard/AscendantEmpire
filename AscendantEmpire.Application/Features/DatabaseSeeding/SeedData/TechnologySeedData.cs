@@ -1728,7 +1728,8 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BandLeadership" }
-                ]
+                ],
+                OfficerRankGrants = [new UpsertTechnologyOfficerRankGrantDto { MovementDomain = DomainType.Land, Level = 2 }]
             },
             new UpsertTechnologyDto
             {
@@ -2217,7 +2218,8 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TribalWarfare" }
-                ]
+                ],
+                OfficerRankGrants = [new UpsertTechnologyOfficerRankGrantDto { MovementDomain = DomainType.Land, Level = 3 }]
             },
             new UpsertTechnologyDto
             {

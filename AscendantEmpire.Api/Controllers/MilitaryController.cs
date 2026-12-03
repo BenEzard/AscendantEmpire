@@ -51,8 +51,8 @@ public class MilitaryController : ControllerBase
     }
 
     /// <summary>
-    /// Bulk-save the calling player's officer rank ladders. Every domain present in the body is replaced with
-    /// the rows supplied for it.
+    /// Bulk-save the calling player's officer rank ladders. The rows must already exist; each one's title and in-use flag are updated, and a blank
+    /// title leaves the stored title alone. The in-use levels must stay contiguous from level 1.
     /// </summary>
     /// <response code="204">The ranks were saved</response>
     /// <response code="400">Validation error</response>

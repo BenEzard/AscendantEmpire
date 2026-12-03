@@ -43,6 +43,7 @@ internal class GameSetupService(
     IPlayerTechnologyAvailabilityService technologyAvailabilityService,
     IPlayerTechnologySustenanceModifierService sustenanceModifierService,
     IPlayerTechnologyExtractionEfficiencyService extractionEfficiencyService,
+    IPlayerOfficerRankUnlockService officerRankUnlockService,
     IOptions<GameSettings> gameSettings,
     IMapResourceInstantiationService mapResourceInstantiationService,
     IPlayerMapResourceDiscoveryService playerMapResourceDiscoveryService
@@ -510,7 +511,8 @@ internal class GameSetupService(
                         Title = rank.Title,
                         MaxSoldiers = rank.MaxSoldiers,
                         MaxAttachedSpecialists = rank.MaxAttachedSpecialists,
-                        InUse = true,
+                        IsUnlocked = rank.Level == 1,
+                        InUse = rank.Level == 1,
                     });
                 }
             }
@@ -610,13 +612,14 @@ internal class GameSetupService(
         // waiting for a discovery that already happened.
         int modifiers = await sustenanceModifierService.ReconcileGameAsync(context, game.Id, cancellationToken);
         int efficiencies = await extractionEfficiencyService.ReconcileGameAsync(context, game.Id, cancellationToken);
+        int rankUnlocks = await officerRankUnlockService.ReconcileGameAsync(context, game.Id, cancellationToken);
 
         await context.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation(
             "Seeded {RowCount} player technology row(s) for {PlayerCount} player(s) in game {GameId} using {Customisation} customisation, "
             + "granting {StarterCount} starting technolog(ies) each; {ReconciledCount} row(s) became available, {ModifierCount} sustenance "
-            + "modifier(s) and {EfficiencyCount} extraction efficiency modifier(s) were granted.",
+            + "modifier(s) and {EfficiencyCount} extraction efficiency modifier(s) were granted and {RankUnlockCount} officer rank row(s) changed.",
             rows.Count,
             addedPlayers.Count,
             game.Id,
@@ -624,7 +627,8 @@ internal class GameSetupService(
             starterIds.Count,
             reconciled,
             modifiers,
-            efficiencies);
+            efficiencies,
+            rankUnlocks);
 
         return ServiceResultBase.Succeed();
     }

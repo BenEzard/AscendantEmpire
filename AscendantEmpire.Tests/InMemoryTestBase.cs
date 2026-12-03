@@ -23,7 +23,7 @@ namespace AscendantEmpire.Tests;
 ///   <item><description>Database-enforced constraints — unique indexes, foreign keys, check constraints.</description></item>
 ///   <item><description><c>ExecuteUpdateAsync</c> / <c>ExecuteDeleteAsync</c>.</description></item>
 ///   <item><description>Raw SQL — <c>FromSqlRaw</c>, <c>ExecuteSqlRaw</c>, <c>ExecuteSqlInterpolated</c>.</description></item>
-///   <item><description>Explicit transactions — <c>BeginTransactionAsync</c>.</description></item>
+///   <item><description>Atomicity — <c>BeginTransactionAsync</c> is accepted here but does nothing, so nothing rolls back.</description></item>
 /// </list>
 /// </para>
 /// <para>
@@ -55,6 +55,10 @@ public abstract class InMemoryTestBase
 
         DbContextOptions<AscendantEmpireContext> options = new DbContextOptionsBuilder<AscendantEmpireContext>()
             .UseInMemoryDatabase(storeName, DatabaseRoot)
+            // The provider throws on BeginTransaction by default, which would bar this tier from code that opens one for a step it takes for the database's
+            // sake - UpsertTechnologiesHandler's sort order re-order, say. Demoted to a log entry so such a handler can still be exercised for everything
+            // else it decides; what the transaction is there to guarantee is pinned on SqlServerTestBase instead.
+            .ConfigureWarnings(warnings => warnings.Log(InMemoryEventId.TransactionIgnoredWarning))
             .AddInterceptors(new RowVersionInterceptor())
             .Options;
 

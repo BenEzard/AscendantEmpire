@@ -9,7 +9,7 @@ import { http } from "@/api/http";
 
 import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
 
-/** One officer rank level, within a movement domain (mirrors OfficerRankView / SaveOfficerRankDto). */
+/** One officer rank level, within a movement domain, as the server reports it (mirrors OfficerRankView). */
 export interface OfficerRank {
   movementDomain: DomainType;
   /** 1-based seniority level. */
@@ -19,6 +19,16 @@ export interface OfficerRank {
   maxSoldiers: number | null;
   maxAttachedSpecialists: number;
   inUse: boolean;
+  /** Whether the player has earned this level; the server owns this and only an unlocked level can be in use. */
+  isUnlocked: boolean;
+}
+
+/** The part of an officer rank the player may change and the server accepts (mirrors SaveOfficerRankDto). */
+export interface SaveOfficerRank {
+  movementDomain: DomainType;
+  level: number;
+  title: string;
+  inUse: boolean;
 }
 
 /** Get the calling player's officer rank ladders across all domains (under a `ranks` envelope). */
@@ -27,8 +37,8 @@ export async function getOfficerRanks(): Promise<OfficerRank[]> {
   return data.ranks;
 }
 
-/** Bulk-save the officer rank ladders. Every domain present is replaced with the rows supplied for it. */
-export async function saveOfficerRanks(ranks: OfficerRank[]): Promise<void> {
+/** Bulk-save the officer rank ladders. Rows must already exist; titles and in-use flags are updated (a blank title keeps the stored one), and the in-use levels must stay contiguous from level 1. */
+export async function saveOfficerRanks(ranks: SaveOfficerRank[]): Promise<void> {
   await http.put("/military/officer-ranks", ranks);
 }
 
@@ -74,10 +84,12 @@ export interface OrganisationStructure {
   tagDisplayName: string;
   /** The tag's movement domain, or null if it has none. */
   movementDomain: DomainType | null;
-  /** Maximum tiers allowed — derived from the domain's in-use rank count (max(1, ranks − 1)). */
+  /** Maximum tiers allowed — the domain's unlocked in-use rank count, floored at 1 and capped at the maximum tier count. */
   maxTiers: number;
   /** In-use officer rank titles for the domain, in level order (index 0 = level 1); empty if no domain. */
   rankTitles: string[];
+  /** Soldier ceilings aligned entry for entry with rankTitles; null means no ceiling (the top rank). */
+  rankMaxSoldiers: (number | null)[];
   /** True when these tiers are the code default rather than a saved hierarchy. */
   isDefault: boolean;
   tiers: OrganisationTier[];

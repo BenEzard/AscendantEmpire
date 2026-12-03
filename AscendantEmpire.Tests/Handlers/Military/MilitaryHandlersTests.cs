@@ -31,6 +31,8 @@ internal class MilitaryHandlersTests : InMemoryTestBase
 {
     private int _playerId;
 
+    #region Helpers
+
     /// <summary>Seeds a game and a single player, capturing the player id in <see cref="_playerId"/>.</summary>
     private async Task SeedGameAndPlayerAsync()
     {
@@ -94,7 +96,7 @@ internal class MilitaryHandlersTests : InMemoryTestBase
         return tag.Id;
     }
 
-    /// <summary>Persists a reduced rank ladder for the player in a domain: <paramref name="inUseCount"/> levels, all in use.</summary>
+    /// <summary>Persists a reduced rank ladder for the player in a domain: <paramref name="inUseCount"/> levels, all unlocked and in use.</summary>
     private async Task SeedPlayerRanksAsync(DomainType domain, int inUseCount)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -108,11 +110,83 @@ internal class MilitaryHandlersTests : InMemoryTestBase
                 Title = $"Rank {level}",
                 MaxSoldiers = 100 * level,
                 MaxAttachedSpecialists = level,
+                IsUnlocked = true,
                 InUse = true,
             });
         }
         await context.SaveChangesAsync();
     }
+
+    /// <summary>Persists one rank level for the player in a domain with the given unlocked and in-use flags.</summary>
+    private async Task SeedPlayerRankAsync(DomainType domain, int level, bool isUnlocked, bool inUse)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        context.PlayerOfficerRanks.Add(new PlayerOfficerRank
+        {
+            PlayerId = _playerId,
+            MovementDomain = domain,
+            Level = level,
+            Title = $"Rank {level}",
+            MaxSoldiers = 100 * level,
+            MaxAttachedSpecialists = level,
+            IsUnlocked = isUnlocked,
+            InUse = inUse,
+        });
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>Persists a ladder of unlocked, in-use levels for the player in a domain with the given soldier ceilings, level 1 first.</summary>
+    private async Task SeedPlayerRankCeilingsAsync(DomainType domain, params int?[] ceilings)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        for (int index = 0; index < ceilings.Length; index++)
+        {
+            context.PlayerOfficerRanks.Add(new PlayerOfficerRank
+            {
+                PlayerId = _playerId,
+                MovementDomain = domain,
+                Level = index + 1,
+                Title = $"Rank {index + 1}",
+                MaxSoldiers = ceilings[index],
+                MaxAttachedSpecialists = index + 1,
+                IsUnlocked = true,
+                InUse = true,
+            });
+        }
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>Runs an organisation structure save for the player on its own context, one tier per multiplier.</summary>
+    private async Task<ServiceResultBase> SaveStructureAsync(int tagId, params int[] multipliers)
+    {
+        List<SaveOrganisationTierDto> tiers =
+        [
+            .. multipliers.Select((multiplier, index) => new SaveOrganisationTierDto { TierIndex = index + 1, Name = $"Tier {index + 1}", Multiplier = multiplier }),
+        ];
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        var handler = new SaveOrganisationStructureHandler(new NullLogger<SaveOrganisationStructureHandler>(), context);
+        return await handler.Handle(new SaveOrganisationStructureRequest(_playerId, tagId, tiers), CancellationToken.None);
+    }
+
+    /// <summary>Runs a rank save for the player on its own context.</summary>
+    private async Task<ServiceResultBase> SaveRanksAsync(List<SaveOfficerRankDto> ranks)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        var handler = new SaveOfficerRanksHandler(new NullLogger<SaveOfficerRanksHandler>(), context);
+        return await handler.Handle(new SaveOfficerRanksRequest(_playerId, ranks), CancellationToken.None);
+    }
+
+    /// <summary>Reads one persisted rank row back on a fresh context.</summary>
+    private async Task<PlayerOfficerRank> LoadRankAsync(DomainType domain, int level)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        return context.PlayerOfficerRanks.Single(r => r.PlayerId == _playerId && r.MovementDomain == domain && r.Level == level);
+    }
+
+    #endregion
+
+    #region Officer ranks
 
     [Test, Description("With no persisted ranks, the code defaults are returned for every seeded domain.")]
     public async Task GetOfficerRanks_ReturnsDefaults_WhenNoneSaved()
@@ -137,11 +211,12 @@ internal class MilitaryHandlersTests : InMemoryTestBase
     public async Task SaveThenGetOfficerRanks_Roundtrips()
     {
         await SeedGameAndPlayerAsync();
+        await SeedPlayerRanksAsync(DomainType.Land, 2);
 
         List<SaveOfficerRankDto> ranks =
         [
-            new() { MovementDomain = DomainType.Land, Level = 1, Title = "Sergeant", MaxSoldiers = 30, MaxAttachedSpecialists = 1, InUse = true },
-            new() { MovementDomain = DomainType.Land, Level = 2, Title = "Commander", MaxSoldiers = null, MaxAttachedSpecialists = 4, InUse = true },
+            new() { MovementDomain = DomainType.Land, Level = 1, Title = "Sergeant", InUse = true },
+            new() { MovementDomain = DomainType.Land, Level = 2, Title = "Commander", InUse = true },
         ];
 
         await using (AscendantEmpireContext saveContext = await DbFactory.CreateDbContextAsync())
@@ -160,7 +235,7 @@ internal class MilitaryHandlersTests : InMemoryTestBase
         {
             Assert.That(landLevel1, Is.Not.Null);
             Assert.That(landLevel1!.Title, Is.EqualTo("Sergeant"));
-            Assert.That(landLevel1.MaxSoldiers, Is.EqualTo(30));
+            Assert.That(landLevel1.MaxSoldiers, Is.EqualTo(100));
             // Land now has only the two saved levels; the other seeded domains fall back to defaults.
             Assert.That(getResult.SuccessValue!.Ranks.Count(r => r.MovementDomain == DomainType.Land), Is.EqualTo(2));
         }
@@ -170,19 +245,213 @@ internal class MilitaryHandlersTests : InMemoryTestBase
     public async Task SaveOfficerRanks_RejectsDuplicateLevel()
     {
         await SeedGameAndPlayerAsync();
+        await SeedPlayerRanksAsync(DomainType.Land, 1);
 
         List<SaveOfficerRankDto> ranks =
         [
-            new() { MovementDomain = DomainType.Land, Level = 1, Title = "A", MaxSoldiers = 10, MaxAttachedSpecialists = 1, InUse = true },
-            new() { MovementDomain = DomainType.Land, Level = 1, Title = "B", MaxSoldiers = 10, MaxAttachedSpecialists = 1, InUse = true },
+            new() { MovementDomain = DomainType.Land, Level = 1, Title = "A", InUse = true },
+            new() { MovementDomain = DomainType.Land, Level = 1, Title = "B", InUse = true },
         ];
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         var handler = new SaveOfficerRanksHandler(new NullLogger<SaveOfficerRanksHandler>(), context);
         ServiceResultBase result = await handler.Handle(new SaveOfficerRanksRequest(_playerId, ranks), CancellationToken.None);
 
-        Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
+            Assert.That(string.Join(" ", result.Errors), Does.Contain("multiple times"));
+        }
     }
+
+    [Test, Description("Unticking every level is refused, because level 1 must stay in use or the ladder would have a tier no rank commands.")]
+    public async Task ShouldFailWhenNoLevelWouldBeLeftInUseAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        await SeedPlayerRanksAsync(DomainType.Land, 2);
+
+        ServiceResultBase result = await SaveRanksAsync(
+        [
+            new() { MovementDomain = DomainType.Land, Level = 1, Title = "Rank 1", InUse = false },
+            new() { MovementDomain = DomainType.Land, Level = 2, Title = "Rank 2", InUse = false },
+        ]);
+
+        PlayerOfficerRank levelOne = await LoadRankAsync(DomainType.Land, 1);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
+            Assert.That(string.Join(" ", result.Errors), Does.Contain("contiguous"));
+            Assert.That(levelOne.InUse, Is.True);
+        }
+    }
+
+    [Test, Description("A domain with no stored rows falls back with only level 1 unlocked and in use, because the read side of the gate must not offer levels the player has not earned.")]
+    public async Task ShouldReturnOnlyLevelOneUnlockedAndInUseWhenTheDomainHasNoRowsAsync()
+    {
+        await SeedGameAndPlayerAsync();
+
+        var handler = new GetOfficerRanksHandler(DbFactory);
+        ServiceResult<GetOfficerRanksResult> result = await handler.Handle(new GetOfficerRanksRequest(_playerId), CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.Ranks.Where(r => r.Level == 1), Has.All.Matches<OfficerRankView>(r => r.IsUnlocked && r.InUse));
+            Assert.That(result.SuccessValue!.Ranks.Where(r => r.Level > 1), Has.All.Matches<OfficerRankView>(r => !r.IsUnlocked && !r.InUse));
+        }
+    }
+
+    [Test, Description("A stored row's IsUnlocked is projected as stored, because defaulting it would hide an earned level or expose a locked one.")]
+    public async Task ShouldProjectTheStoredUnlockedFlagWhenReadingPersistedRowsAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        await SeedPlayerRankAsync(DomainType.Land, 1, isUnlocked: true, inUse: true);
+        await SeedPlayerRankAsync(DomainType.Land, 2, isUnlocked: true, inUse: false);
+        await SeedPlayerRankAsync(DomainType.Land, 3, isUnlocked: false, inUse: false);
+
+        var handler = new GetOfficerRanksHandler(DbFactory);
+        ServiceResult<GetOfficerRanksResult> result = await handler.Handle(new GetOfficerRanksRequest(_playerId), CancellationToken.None);
+
+        List<OfficerRankView> land = [.. result.SuccessValue!.Ranks.Where(r => r.MovementDomain == DomainType.Land)];
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(land.Select(r => r.IsUnlocked), Is.EqualTo(new[] { true, true, false }));
+            Assert.That(land.Select(r => r.InUse), Is.EqualTo(new[] { true, false, false }));
+        }
+    }
+
+    [Test, Description("Ticking a locked level is refused, because the whole gate would be decoration if a player could widen their own entitlement from the page that displays it.")]
+    public async Task ShouldFailWhenTheLevelIsInUseButNotUnlockedAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        await SeedPlayerRankAsync(DomainType.Land, 1, isUnlocked: true, inUse: true);
+        await SeedPlayerRankAsync(DomainType.Land, 2, isUnlocked: false, inUse: false);
+
+        ServiceResultBase result = await SaveRanksAsync(
+        [
+            new() { MovementDomain = DomainType.Land, Level = 1, Title = "Rank 1", InUse = true },
+            new() { MovementDomain = DomainType.Land, Level = 2, Title = "Rank 2", InUse = true },
+        ]);
+
+        PlayerOfficerRank levelTwo = await LoadRankAsync(DomainType.Land, 2);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
+            Assert.That(string.Join(" ", result.Errors), Does.Contain("not unlocked"));
+            Assert.That(levelTwo.InUse, Is.False);
+            Assert.That(levelTwo.IsUnlocked, Is.False);
+        }
+    }
+
+    [Test, Description("An unlocked level is left unlocked by a save, since the entitlement is the server's to write and the payload no longer carries it.")]
+    public async Task ShouldPreserveTheUnlockedFlagWhenSavingAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        await SeedPlayerRankAsync(DomainType.Land, 1, isUnlocked: true, inUse: true);
+        await SeedPlayerRankAsync(DomainType.Land, 2, isUnlocked: true, inUse: true);
+
+        ServiceResultBase result = await SaveRanksAsync(
+        [
+            new() { MovementDomain = DomainType.Land, Level = 1, Title = "Rank 1", InUse = true },
+            new() { MovementDomain = DomainType.Land, Level = 2, Title = "Rank 2", InUse = false },
+        ]);
+
+        PlayerOfficerRank levelTwo = await LoadRankAsync(DomainType.Land, 2);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.SuccessNoContent));
+            Assert.That(levelTwo.InUse, Is.False);
+            Assert.That(levelTwo.IsUnlocked, Is.True);
+        }
+    }
+
+    [Test, Description("A gap in the in-use levels is refused, because titles are compacted and then indexed positionally, so levels 1 and 3 would leave no answer for which rank commands tier 2.")]
+    public async Task ShouldFailWhenTheInUseLevelsAreNotContiguousAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        await SeedPlayerRanksAsync(DomainType.Land, 3);
+
+        ServiceResultBase result = await SaveRanksAsync(
+        [
+            new() { MovementDomain = DomainType.Land, Level = 1, Title = "Rank 1", InUse = true },
+            new() { MovementDomain = DomainType.Land, Level = 2, Title = "Rank 2", InUse = false },
+            new() { MovementDomain = DomainType.Land, Level = 3, Title = "Rank 3", InUse = true },
+        ]);
+
+        PlayerOfficerRank levelTwo = await LoadRankAsync(DomainType.Land, 2);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
+            Assert.That(string.Join(" ", result.Errors), Does.Contain("contiguous"));
+            Assert.That(levelTwo.InUse, Is.True);
+        }
+    }
+
+    [Test, Description("A level the game never seeded is refused rather than inserted, because an inserted row would carry no entitlement and the reconciler never inserts.")]
+    public async Task ShouldFailWhenTheDomainAndLevelWereNeverSeededAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        await SeedPlayerRanksAsync(DomainType.Land, 1);
+
+        ServiceResultBase result = await SaveRanksAsync(
+        [
+            new() { MovementDomain = DomainType.Land, Level = 1, Title = "Rank 1", InUse = true },
+            new() { MovementDomain = DomainType.Land, Level = 2, Title = "Rank 2", InUse = true },
+        ]);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
+            Assert.That(string.Join(" ", result.Errors), Does.Contain("does not exist"));
+            Assert.That(context.PlayerOfficerRanks.Count(r => r.PlayerId == _playerId), Is.EqualTo(1));
+        }
+    }
+
+    [Test, Description("A row the payload leaves out survives the save, because deleting it would discard an earned entitlement nothing could restore.")]
+    public async Task ShouldKeepTheRowWhenThePayloadOmitsItAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        await SeedPlayerRanksAsync(DomainType.Land, 2);
+
+        ServiceResultBase result = await SaveRanksAsync(
+        [
+            new() { MovementDomain = DomainType.Land, Level = 1, Title = "Renamed", InUse = true },
+        ]);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        PlayerOfficerRank? levelTwo = context.PlayerOfficerRanks.SingleOrDefault(r => r.PlayerId == _playerId && r.Level == 2);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.SuccessNoContent));
+            Assert.That(levelTwo, Is.Not.Null);
+            Assert.That(levelTwo!.IsUnlocked, Is.True);
+        }
+    }
+
+    [Test, Description("A blank title leaves the stored one alone, so unticking a level cannot erase the name the server is now the only source of.")]
+    public async Task ShouldKeepTheStoredTitleWhenThePayloadSendsItBlankAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        await SeedPlayerRanksAsync(DomainType.Land, 2);
+
+        ServiceResultBase result = await SaveRanksAsync(
+        [
+            new() { MovementDomain = DomainType.Land, Level = 1, Title = "Rank 1", InUse = true },
+            new() { MovementDomain = DomainType.Land, Level = 2, Title = "   ", InUse = false },
+        ]);
+
+        PlayerOfficerRank levelTwo = await LoadRankAsync(DomainType.Land, 2);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.SuccessNoContent));
+            Assert.That(levelTwo.Title, Is.EqualTo("Rank 2"));
+            Assert.That(levelTwo.InUse, Is.False);
+        }
+    }
+
+    #endregion
+
+    #region Organisation structures
 
     [Test, Description("Only MilitaryOrganisationalGroup tags are returned for the combo box feed.")]
     public async Task GetOrganisationTags_ReturnsOnlyOrganisationGroupTags()
@@ -215,6 +484,7 @@ internal class MilitaryHandlersTests : InMemoryTestBase
         {
             Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Success));
             Assert.That(result.SuccessValue!.IsDefault, Is.True);
+            Assert.That(result.SuccessValue!.RankMaxSoldiers, Is.Empty);
             Assert.That(result.SuccessValue!.Tiers, Has.Count.EqualTo(MilitaryOrganisationDefaults.DefaultStructureTiers.Count));
         }
     }
@@ -224,6 +494,7 @@ internal class MilitaryHandlersTests : InMemoryTestBase
     {
         await SeedGameAndPlayerAsync();
         int tagId = await SeedOrgTagWithDomainAsync("ranged", "Ranged", DomainType.Land);
+        await SeedPlayerRanksAsync(DomainType.Land, 3);
 
         var handler = new GetOrganisationStructureHandler(DbFactory);
         ServiceResult<OrganisationStructureView> result = await handler.Handle(new GetOrganisationStructureRequest(_playerId, tagId), CancellationToken.None);
@@ -313,12 +584,16 @@ internal class MilitaryHandlersTests : InMemoryTestBase
         Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
     }
 
-    [Test, Description("A domain-tagged hierarchy's tier cap is max(1, in-use ranks - 1), and the default tiers are trimmed to it.")]
+    #endregion
+
+    #region Tier cap and ladder
+
+    [Test, Description("A domain-tagged hierarchy's tier cap equals its unlocked in-use ranks, and the default tiers are trimmed to it.")]
     public async Task GetOrganisationStructure_DerivesTierCapFromDomainRanks()
     {
         await SeedGameAndPlayerAsync();
         int tagId = await SeedOrgTagWithDomainAsync("fighter_wing", "Fighter Wing", DomainType.Air);
-        await SeedPlayerRanksAsync(DomainType.Air, 3); // 3 in-use ranks → cap 2.
+        await SeedPlayerRanksAsync(DomainType.Air, 3);
 
         var handler = new GetOrganisationStructureHandler(DbFactory);
         ServiceResult<OrganisationStructureView> result = await handler.Handle(new GetOrganisationStructureRequest(_playerId, tagId), CancellationToken.None);
@@ -326,10 +601,10 @@ internal class MilitaryHandlersTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.SuccessValue!.MovementDomain, Is.EqualTo(DomainType.Air));
-            Assert.That(result.SuccessValue!.MaxTiers, Is.EqualTo(2));
+            Assert.That(result.SuccessValue!.MaxTiers, Is.EqualTo(3));
             Assert.That(result.SuccessValue!.RankTitles, Has.Count.EqualTo(3));
-            // The code default (5 tiers) is trimmed to the domain cap.
-            Assert.That(result.SuccessValue!.Tiers, Has.Count.EqualTo(2));
+            Assert.That(result.SuccessValue!.RankMaxSoldiers, Is.EqualTo(new int?[] { 100, 200, 300 }));
+            Assert.That(result.SuccessValue!.Tiers, Has.Count.EqualTo(3));
         }
     }
 
@@ -338,7 +613,7 @@ internal class MilitaryHandlersTests : InMemoryTestBase
     {
         await SeedGameAndPlayerAsync();
         int tagId = await SeedOrgTagWithDomainAsync("fighter_wing", "Fighter Wing", DomainType.Air);
-        await SeedPlayerRanksAsync(DomainType.Air, 3); // cap 2.
+        await SeedPlayerRanksAsync(DomainType.Air, 2);
 
         List<SaveOrganisationTierDto> tiers =
         [
@@ -353,4 +628,171 @@ internal class MilitaryHandlersTests : InMemoryTestBase
 
         Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
     }
+
+    [Test, Description("A level the player has ticked but not yet unlocked is left out of the ladder, so a stale or hand-edited row cannot widen the tier cap.")]
+    public async Task ShouldExcludeTheLevelFromTheLadderWhenItIsInUseButLockedAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        await SeedPlayerRankAsync(DomainType.Land, level: 1, isUnlocked: true, inUse: true);
+        await SeedPlayerRankAsync(DomainType.Land, level: 2, isUnlocked: false, inUse: true);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        IReadOnlyList<string> titles = await OfficerRankLadder.GetInUseRankTitlesAsync(context, _playerId, DomainType.Land, CancellationToken.None);
+
+        Assert.That(titles, Is.EqualTo(new[] { "Rank 1" }));
+    }
+
+    [Test, Description("A domain the game never seeded falls back to its bottom level alone, because handing it the whole default ladder would give that domain maximum depth for free.")]
+    public async Task ShouldReturnOnlyTheBottomLevelWhenTheDomainHasNoRowsAsync()
+    {
+        await SeedGameAndPlayerAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        IReadOnlyList<string> titles = await OfficerRankLadder.GetInUseRankTitlesAsync(context, _playerId, DomainType.NearEarthOrbit, CancellationToken.None);
+
+        Assert.That(titles, Has.Count.EqualTo(1));
+    }
+
+    [Test, Description("Rows that exist but are none both unlocked and in use still give titles and ceilings of the same length, because the organisation handler indexes them together.")]
+    public async Task ShouldKeepTitlesAndCeilingsTheSameLengthWhenNoRowIsUnlockedAndInUseAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        await SeedPlayerRankAsync(DomainType.Land, level: 1, isUnlocked: false, inUse: false);
+        await SeedPlayerRankAsync(DomainType.Land, level: 2, isUnlocked: false, inUse: true);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        IReadOnlyList<string> titles = await OfficerRankLadder.GetInUseRankTitlesAsync(context, _playerId, DomainType.Land, CancellationToken.None);
+        IReadOnlyList<int?> ceilings = await OfficerRankLadder.GetInUseRankCeilingsAsync(context, _playerId, DomainType.Land, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(titles, Has.Count.EqualTo(1));
+            Assert.That(ceilings, Has.Count.EqualTo(titles.Count));
+        }
+    }
+
+    [Test, Description("A bottom tier larger than its rank's ceiling is refused, which is what makes an unlocked level mean a size limit on individuals rather than only a depth.")]
+    public async Task ShouldFailWhenTheBottomTierExceedsItsRankCeilingAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        int tagId = await SeedOrgTagWithDomainAsync("infantry", "Infantry", DomainType.Land);
+        await SeedPlayerRankCeilingsAsync(DomainType.Land, 44);
+
+        ServiceResultBase result = await SaveStructureAsync(tagId, 45);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
+            Assert.That(string.Join(" ", result.Errors), Does.Contain("Tier 1").And.Contain("45").And.Contain("44"));
+        }
+    }
+
+    [Test, Description("A compounded tier size above its own rank's ceiling is refused, because the limit is what that officer can lead rather than what the tier below multiplied to.")]
+    public async Task ShouldFailWhenACompoundedTierSizeExceedsItsRankCeilingAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        int tagId = await SeedOrgTagWithDomainAsync("infantry", "Infantry", DomainType.Land);
+        await SeedPlayerRankCeilingsAsync(DomainType.Land, 100, 200);
+
+        ServiceResultBase result = await SaveStructureAsync(tagId, 10, 21);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
+            Assert.That(string.Join(" ", result.Errors), Does.Contain("Tier 2").And.Contain("210").And.Contain("200"));
+        }
+    }
+
+    [Test, Description("A tier sized exactly to its ceiling is accepted, since the ceiling is the most a formation may hold rather than one more than it.")]
+    public async Task ShouldSucceedWhenATierSitsExactlyOnItsRankCeilingAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        int tagId = await SeedOrgTagWithDomainAsync("infantry", "Infantry", DomainType.Land);
+        await SeedPlayerRankCeilingsAsync(DomainType.Land, 100, 200);
+
+        ServiceResultBase result = await SaveStructureAsync(tagId, 100, 2);
+
+        Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.SuccessNoContent));
+    }
+
+    [Test, Description("A rank with no ceiling of its own imposes none, which is the top rank's documented state.")]
+    public async Task ShouldSucceedWhenTheRankHasNoCeilingAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        int tagId = await SeedOrgTagWithDomainAsync("infantry", "Infantry", DomainType.Land);
+        await SeedPlayerRankCeilingsAsync(DomainType.Land, 10, null);
+
+        ServiceResultBase result = await SaveStructureAsync(tagId, 10, 1_000);
+
+        Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.SuccessNoContent));
+    }
+
+    [Test, Description("Tiers are compounded in tier order whatever order the request lists them, because the size of a tier is what sits beneath it rather than what arrived before it.")]
+    public async Task ShouldSucceedWhenTheTiersArriveOutOfOrderAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        int tagId = await SeedOrgTagWithDomainAsync("infantry", "Infantry", DomainType.Land);
+        await SeedPlayerRankCeilingsAsync(DomainType.Land, 100, 1_000);
+
+        List<SaveOrganisationTierDto> tiers =
+        [
+            new() { TierIndex = 2, Name = "Tier 2", Multiplier = 50 },
+            new() { TierIndex = 1, Name = "Tier 1", Multiplier = 10 },
+        ];
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        var handler = new SaveOrganisationStructureHandler(new NullLogger<SaveOrganisationStructureHandler>(), context);
+        ServiceResultBase result = await handler.Handle(new SaveOrganisationStructureRequest(_playerId, tagId, tiers), CancellationToken.None);
+
+        Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.SuccessNoContent));
+    }
+
+    [Test, Description("A chain of very large multipliers is refused rather than wrapping into a small or negative size that slips under the ceiling.")]
+    public async Task ShouldFailWhenCompoundedMultipliersWouldOverflowAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        int tagId = await SeedOrgTagWithDomainAsync("infantry", "Infantry", DomainType.Land);
+        await SeedPlayerRankCeilingsAsync(DomainType.Land, null, null, 1_000);
+
+        ServiceResultBase result = await SaveStructureAsync(tagId, 2_000_000_000, 2_000_000_000, 2_000_000_000);
+
+        Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
+    }
+
+    [Test, Description("A level that is in use but locked contributes no ceiling, so the ceilings stay index-aligned with the titles and no tier is checked against another rank's limit.")]
+    public async Task ShouldExcludeTheCeilingWhenTheLevelIsInUseButLockedAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        await SeedPlayerRankAsync(DomainType.Land, level: 1, isUnlocked: true, inUse: true);
+        await SeedPlayerRankAsync(DomainType.Land, level: 2, isUnlocked: false, inUse: true);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        IReadOnlyList<int?> ceilings = await OfficerRankLadder.GetInUseRankCeilingsAsync(context, _playerId, DomainType.Land, CancellationToken.None);
+
+        Assert.That(ceilings, Is.EqualTo(new int?[] { 100 }));
+    }
+
+    [Test, Description("A domain the game never seeded falls back to its bottom level's default ceiling alone, matching the titles so the lists stay the same length.")]
+    public async Task ShouldReturnOnlyTheBottomLevelCeilingWhenTheDomainHasNoRowsAsync()
+    {
+        await SeedGameAndPlayerAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        IReadOnlyList<int?> ceilings = await OfficerRankLadder.GetInUseRankCeilingsAsync(context, _playerId, DomainType.NearEarthOrbit, CancellationToken.None);
+
+        Assert.That(ceilings, Is.EqualTo(new int?[] { MilitaryOrganisationDefaults.RanksForDomain(DomainType.NearEarthOrbit)[0].MaxSoldiers }));
+    }
+
+    [Test, Description("A tag with no movement domain has no ladder to check against, so its structure saves unchecked rather than being refused for a ceiling that does not exist.")]
+    public async Task ShouldSucceedWhenTheTagHasNoMovementDomainAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        int tagId = await SeedTagAsync("infantry", "Infantry", TagType.MilitaryOrganisationalGroup);
+
+        ServiceResultBase result = await SaveStructureAsync(tagId, 50_000);
+
+        Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.SuccessNoContent));
+    }
+
+    #endregion
 }

@@ -94,6 +94,11 @@ public record ResearchableTechnology
     public required IReadOnlyCollection<CatalogueExtractionEfficiencyGrant> ExtractionEfficiencyGrants { get; init; }
 
     /// <summary>
+    /// The officer rank levels discovering it unlocks.
+    /// </summary>
+    public required IReadOnlyCollection<CatalogueOfficerRankGrant> OfficerRankGrants { get; init; }
+
+    /// <summary>
     /// Which kinds of experience fill its experience bucket.
     /// </summary>
     /// <remarks>An experience requirement with no sources at all can never fill, which is worth showing rather than hiding.</remarks>
