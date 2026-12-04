@@ -1,0 +1,16 @@
+namespace AscendantEmpire.Domain.Enums.Notifications;
+
+/// <summary>
+/// Which catalogue a <c>PlayerNotification.SubjectId</c> points at.
+/// </summary>
+/// <remarks>
+/// A subject is stored as a type and an id rather than as a name, so the name a notification reads with is whatever its catalogue says at the moment it is read.
+/// Numbered from 1, and persisted, so a member may be renamed but never renumbered.
+/// </remarks>
+public enum PlayerNotificationSubjectType
+{
+    /// <summary>
+    /// A row of the technology catalogue.
+    /// </summary>
+    Technology = 1
+}

@@ -12,7 +12,7 @@ internal sealed class PlayerTechnologyAvailabilityService(
     ILogger<PlayerTechnologyAvailabilityService> logger
     ) : IPlayerTechnologyAvailabilityService
 {
-    public async Task<int> ReconcileAsync(
+    public async Task<AvailabilityReconcileResult> ReconcileAsync(
         AscendantEmpireContext context,
         int gameId,
         int playerId,
@@ -27,7 +27,7 @@ internal sealed class PlayerTechnologyAvailabilityService(
         return Reconcile(context, graph, gameId, playerId, rows);
     }
 
-    public async Task<int> ReconcileGameAsync(
+    public async Task<AvailabilityReconcileResult> ReconcileGameAsync(
         AscendantEmpireContext context,
         int gameId,
         CancellationToken cancellationToken)
@@ -44,19 +44,23 @@ internal sealed class PlayerTechnologyAvailabilityService(
             .ToListAsync(cancellationToken);
 
         int changed = 0;
+        HashSet<int> newlyAvailable = [];
 
         foreach (int playerId in playerIds)
         {
-            changed += Reconcile(context, graph, gameId, playerId, [.. rows.Where(row => row.PlayerId == playerId)]);
+            AvailabilityReconcileResult result = Reconcile(context, graph, gameId, playerId, [.. rows.Where(row => row.PlayerId == playerId)]);
+
+            changed += result.ChangedCount;
+            newlyAvailable.UnionWith(result.NewlyAvailableTechnologyIds);
         }
 
-        return changed;
+        return new AvailabilityReconcileResult(changed, newlyAvailable);
     }
 
     /// <summary>
     /// Backfills and recomputes one Player's rows against an already-loaded graph.
     /// </summary>
-    private int Reconcile(
+    private AvailabilityReconcileResult Reconcile(
         AscendantEmpireContext context,
         TechnologyGraph graph,
         int gameId,
@@ -66,6 +70,10 @@ internal sealed class PlayerTechnologyAvailabilityService(
         Dictionary<int, PlayerTechnology> byTechnologyId = rows.ToDictionary(row => row.TechnologyId);
 
         int changed = 0;
+
+        // Rows this call created, so the recompute below can tell a technology the Player has just reached from one that only appeared in the catalogue. Both end
+        // the pass Available; only the first is news.
+        HashSet<int> backfilledTechnologyIds = [];
 
         // --- Backfill ---
         // A technology seeded after this game was set up has no row for this Player at all. Its requirements come from the catalogue with no multiplier
@@ -94,6 +102,7 @@ internal sealed class PlayerTechnologyAvailabilityService(
 
             context.PlayerTechnologies.Add(backfilled);
             byTechnologyId[node.Id] = backfilled;
+            backfilledTechnologyIds.Add(node.Id);
             changed++;
 
             logger.LogInformation(
@@ -106,6 +115,8 @@ internal sealed class PlayerTechnologyAvailabilityService(
         HashSet<int> discovered = [.. byTechnologyId.Values
             .Where(row => row.Status == TechnologyStatus.Discovered)
             .Select(row => row.TechnologyId)];
+
+        List<int> newlyAvailableTechnologyIds = [];
 
         foreach (PlayerTechnology row in byTechnologyId.Values)
         {
@@ -120,14 +131,23 @@ internal sealed class PlayerTechnologyAvailabilityService(
                 ? TechnologyStatus.Available
                 : TechnologyStatus.Locked;
 
-            if (row.Status != wanted)
+            if (row.Status == wanted)
             {
-                row.Status = wanted;
-                changed++;
+                continue;
             }
+
+            // Reported before the assignment, because what makes this news is that the Player did not have it a moment ago. A backfilled row was Locked only
+            // because this same call created it that way, so it is left out.
+            if (wanted == TechnologyStatus.Available && backfilledTechnologyIds.Contains(row.TechnologyId) == false)
+            {
+                newlyAvailableTechnologyIds.Add(row.TechnologyId);
+            }
+
+            row.Status = wanted;
+            changed++;
         }
 
-        return changed;
+        return new AvailabilityReconcileResult(changed, newlyAvailableTechnologyIds);
     }
 
     /// <summary>

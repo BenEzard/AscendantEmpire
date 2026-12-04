@@ -7,6 +7,7 @@ import CityUnderSiegeItem from "./items/CityUnderSiegeItem";
 import TradeOpportunityItem from "./items/TradeOpportunityItem";
 import ResearchSelectionItem from "./items/ResearchSelectionItem";
 import SightingReportItem from "./items/SightingReportItem";
+import InformationalItem from "./items/InformationalItem";
 
 interface NotificationItemProps {
   item: NotificationItem;
@@ -19,6 +20,11 @@ const itemComponentMap: Record<NotificationGroupType, ComponentType<Notification
   "city-under-siege": CityUnderSiegeItem,
   "trade-opportunity": TradeOpportunityItem,
   "research-selection": ResearchSelectionItem,
+  // Every informational group renders the same way: the category decides where a line sits, not how it looks.
+  "military-news": InformationalItem,
+  "technology-news": InformationalItem,
+  "diplomacy-news": InformationalItem,
+  "domestic-news": InformationalItem,
 };
 
 export interface NotificationGroupProps {
@@ -39,19 +45,19 @@ export default function NotificationGroup({ group, expanded, onToggle, onClickIt
     <div className="border border-slate-200 rounded-md overflow-hidden bg-white">
       <button
         type="button"
-        className="w-full flex items-center gap-3 px-3 py-2 bg-stone-50 hover:bg-stone-100 text-left"
+        className="w-full flex items-center gap-2 px-2 py-1 bg-stone-50 hover:bg-stone-100 text-left"
         onClick={onToggle}
         aria-expanded={expanded}>
         <div className="w-6 h-6 flex items-center justify-center flex-none">
           {group.iconSrc && <img src={group.iconSrc} alt={group.iconAlt ?? ""} className="block w-6 h-6 object-contain" draggable={false} />}
         </div>
         <span className="flex-1 font-medium text-slate-800">{headerText}</span>
-        <span className="text-slate-600 flex-none">{expanded ? <FaChevronDown /> : <FaChevronRight />}</span>
+        <span className="text-slate-600 flex-none">{expanded ? <FaChevronDown className="text-xs" /> : <FaChevronRight className="text-xs" />}</span>
       </button>
 
       {expanded && (
-        <div className="px-3 py-2">
-          <div className="flex flex-col gap-1">
+        <div className="px-2 py-1">
+          <div className="flex flex-col gap-0.5">
             {group.items.map((item) => (
               <ItemComponent key={item.id} item={item} onClickItem={onClickItem} />
             ))}

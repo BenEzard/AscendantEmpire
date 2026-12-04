@@ -32,8 +32,8 @@ internal interface IPlayerTechnologyAvailabilityService
     /// <param name="gameId">The Game the Player belongs to.</param>
     /// <param name="playerId">The Player to reconcile.</param>
     /// <param name="cancellationToken">Cancels the work in flight.</param>
-    /// <returns>How many rows had their status changed or were added.</returns>
-    Task<int> ReconcileAsync(
+    /// <returns>What the reconcile did, including which technologies became available — see <see cref="AvailabilityReconcileResult"/>.</returns>
+    Task<AvailabilityReconcileResult> ReconcileAsync(
         Data.AscendantEmpireContext context,
         int gameId,
         int playerId,
@@ -45,8 +45,11 @@ internal interface IPlayerTechnologyAvailabilityService
     /// <param name="context">The context to work in. The caller saves.</param>
     /// <param name="gameId">The Game whose Players to reconcile.</param>
     /// <param name="cancellationToken">Cancels the work in flight.</param>
-    /// <returns>How many rows had their status changed or were added.</returns>
-    Task<int> ReconcileGameAsync(
+    /// <returns>
+    /// What the reconcile did across every Player, with the newly-available ids unioned over them. Game setup is the only caller and ignores the ids, which is
+    /// what keeps a Game's first Round from opening with its root technologies announced as news.
+    /// </returns>
+    Task<AvailabilityReconcileResult> ReconcileGameAsync(
         Data.AscendantEmpireContext context,
         int gameId,
         CancellationToken cancellationToken);

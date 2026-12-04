@@ -30,6 +30,8 @@ import ForceSelectionToolbar from "./ForceSelectionToolbar";
 import TileToolbar, { type TileToolbarTile } from "./TileToolbar";
 import NotificationsHost from "@/features/notifications/NotificationsHost";
 import { NotificationsProvider } from "@/features/notifications/useNotifications";
+import type { PlayerNotification } from "@/features/notifications/api/notificationsApi";
+import { usePlayerNotificationsQuery } from "@/features/notifications/hooks/useNotificationsQuery";
 import { useToast } from "@/hooks/useToast";
 import { useElementBottomPx } from "@/hooks/useElementBottomPx";
 import { useGameSession } from "../hooks/useGameSession";
@@ -68,6 +70,7 @@ type ActivePanel = "unit-design" | null;
 
 // One shared empty feed, so the notifications provider is not handed a fresh array — and made to rebuild its groups — on every render before the feed loads.
 const NO_SIGHTING_REPORTS: SightingReport[] = [];
+const NO_PLAYER_NOTIFICATIONS: PlayerNotification[] = [];
 
 // The same trick for the outstanding actions, which are absent out of turn and while the first read is in flight. A fresh `[]` each render would also reset
 // the provider's end-turn dismissals, which watch that array's identity.
@@ -261,6 +264,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
 
   // --- Intelligence: what the player learned while they were not looking ---
   const { data: sightingReports } = useSightingReportsQuery(gameId, playerId, tilesEnabled);
+  const { data: playerNotifications } = usePlayerNotificationsQuery(gameId, playerId, tilesEnabled);
   const { data: knownForces } = useKnownForcesQuery(gameId, playerId, tilesEnabled);
   const { data: knownStructures } = useKnownStructuresQuery(gameId, playerId, tilesEnabled);
   const { data: playerMapResources } = usePlayerMapResourcesQuery(gameId, playerId, tilesEnabled);
@@ -609,6 +613,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
       endTurnActions={endTurnActions}
       sightingReports={sightingReports ?? NO_SIGHTING_REPORTS}
       sightingDescriptionContext={sightingDescriptionContext}
+      playerNotifications={playerNotifications ?? NO_PLAYER_NOTIFICATIONS}
       unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}>
       <div className="flex flex-col" style={{ minHeight: "100vh", paddingRight: notificationPanelOpen ? "20vw" : undefined }}>
         <div ref={toolbarRef} className="fixed left-0 right-0 z-[1070]" style={{ top: topOffset }}>

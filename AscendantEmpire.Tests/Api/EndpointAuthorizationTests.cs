@@ -200,6 +200,8 @@ public sealed class EndpointAuthorizationTests
         "GET /intelligence/known-forces",
         "GET /intelligence/known-structures",
 
+        "GET /notifications",
+
         "GET /structures/display",
 
         "GET /units/display",

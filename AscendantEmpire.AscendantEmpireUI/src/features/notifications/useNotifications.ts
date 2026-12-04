@@ -2,10 +2,12 @@ import { createContext, createElement, useCallback, useContext, useEffect, useMe
 import type { PossibleAction } from "@/features/game/api/turnApi";
 import type { SightingReport } from "@/features/intelligence/api/intelligenceApi";
 import type { SightingDescriptionContext } from "@/features/intelligence/describeSightingReport";
+import type { PlayerNotification } from "./api/notificationsApi";
 import type { NotificationGroup, NotificationGroupType } from "./types";
 import { notificationGroupTypeMeta } from "./types";
 import { buildEndTurnActionGroups } from "./endTurnActionNotifications";
 import { buildSightingReportGroups } from "./sightingReportNotifications";
+import { buildInformationalNotificationGroups } from "./informationalNotifications";
 
 export interface UseNotificationsResult {
   groups: NotificationGroup[];
@@ -34,6 +36,8 @@ export interface NotificationsProviderProps {
   sightingReports: SightingReport[];
   /** Names for the ids a report carries. Should be memoised by the caller, since a fresh object re-derives every group. */
   sightingDescriptionContext: SightingDescriptionContext;
+  /** The player's digest of what changed in the round that just closed, as the API last reported it. Derived from in the same way as the other two. */
+  playerNotifications: PlayerNotification[];
   /** Map images by template, for drawing each Force that still needs orders. */
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   children: ReactNode;
@@ -43,6 +47,7 @@ function useNotificationsState(
   endTurnActions: PossibleAction[],
   sightingReports: SightingReport[],
   sightingDescriptionContext: SightingDescriptionContext,
+  playerNotifications: PlayerNotification[],
   unitImageSrcByUnitTemplateId: ReadonlyMap<number, string> | undefined,
 ): UseNotificationsResult {
   // Items the player has dealt with or waved away. Held apart from the groups because the groups are derived, so there is nowhere in them to record it.
@@ -68,6 +73,7 @@ function useNotificationsState(
     const filtered = [
       ...buildEndTurnActionGroups(endTurnActions, unitImageSrcByUnitTemplateId),
       ...buildSightingReportGroups(sightingReports, sightingDescriptionContext),
+      ...buildInformationalNotificationGroups(playerNotifications),
     ]
       .map((group) => ({ ...group, items: group.items.filter((item) => !item.isHandled && !dismissedIds.has(item.id)) }))
       .filter((group) => group.items.length > 0);
@@ -81,7 +87,7 @@ function useNotificationsState(
     });
 
     return filtered;
-  }, [endTurnActions, unitImageSrcByUnitTemplateId, sightingReports, sightingDescriptionContext, dismissedIds]);
+  }, [endTurnActions, unitImageSrcByUnitTemplateId, sightingReports, sightingDescriptionContext, playerNotifications, dismissedIds]);
 
   const clearAll = useCallback(() => {
     setDismissedIds(new Set(normalizedGroups.flatMap((group) => group.items.map((item) => item.id))));
@@ -111,10 +117,17 @@ export function NotificationsProvider({
   endTurnActions,
   sightingReports,
   sightingDescriptionContext,
+  playerNotifications,
   unitImageSrcByUnitTemplateId,
   children,
 }: NotificationsProviderProps) {
-  const value = useNotificationsState(endTurnActions, sightingReports, sightingDescriptionContext, unitImageSrcByUnitTemplateId);
+  const value = useNotificationsState(
+    endTurnActions,
+    sightingReports,
+    sightingDescriptionContext,
+    playerNotifications,
+    unitImageSrcByUnitTemplateId,
+  );
   return createElement(NotificationsContext.Provider, { value }, children);
 }
 

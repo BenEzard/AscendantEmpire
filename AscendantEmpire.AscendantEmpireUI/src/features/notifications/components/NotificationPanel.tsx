@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { FaArrowRight } from "react-icons/fa6";
 import type { NotificationGroup, NotificationItem, NotificationGroupType } from "../types";
 import NotificationGroupView from "./NotificationGroup";
 
@@ -35,15 +36,15 @@ export default function NotificationPanel({ open, topPx, groups, expandedGroups,
         open ? "translate-x-0" : "translate-x-full pointer-events-none",
       ].join(" ")}
       aria-hidden={!open}>
-      <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-3 py-0.5">
         <div className="text-base font-semibold">Notifications</div>
         <button type="button" className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-100" aria-label="Close" onClick={onClose}>
-          ×
+          <FaArrowRight />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-3">
-        <div className="flex flex-col gap-2">
+      <div className="flex-1 overflow-y-auto px-2 py-1">
+        <div className="flex flex-col gap-1">
           {groups.map((g) => (
             <NotificationGroupView
               key={g.type}

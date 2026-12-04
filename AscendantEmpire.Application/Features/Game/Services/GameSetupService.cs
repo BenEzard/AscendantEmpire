@@ -604,9 +604,11 @@ internal class GameSetupService(
 
         await context.SaveChangesAsync(cancellationToken);
 
-        // Flips the starters' dependents from Locked to Available. Left to the one owner of that question rather than worked out here, so there is a single
-        // place it can be got wrong.
-        int reconciled = await technologyAvailabilityService.ReconcileGameAsync(context, game.Id, cancellationToken);
+        // Flips the starters' dependents from Locked to Available. Left to the one owner of that question rather than worked out here, so there is a single place it can be got wrong.
+        //
+        // The newly-available ids it reports are deliberately dropped: a Game's roots become available at setup, and raising notifications for them would open
+        // the first Round with the whole entry level of the tree announced as this Round's news. Only the end-of-Turn step raises them.
+        int reconciled = (await technologyAvailabilityService.ReconcileGameAsync(context, game.Id, cancellationToken)).ChangedCount;
 
         // A starting Technology is Discovered from setup onwards, so its sustenance modifiers have to exist before the first Turn is taken rather than
         // waiting for a discovery that already happened.

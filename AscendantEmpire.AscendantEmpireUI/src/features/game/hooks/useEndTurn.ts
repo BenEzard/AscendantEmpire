@@ -3,6 +3,7 @@ import { postEndCampaignTurn, type EndCampaignTurnOutcome } from "@/features/gam
 import { playerCampaignTilesKey } from "@/features/map/hooks/useCampaignMapTiles";
 import { unitDisplayInfoKey } from "@/features/map/hooks/useUnitDisplayInfo";
 import { knownForcesKey, knownStructuresKey, sightingReportsKey } from "@/features/intelligence/hooks/useIntelligenceQueries";
+import { playerNotificationsKey } from "@/features/notifications/hooks/useNotificationsQuery";
 import { TILE_SUSTENANCE_KEY_PREFIX } from "@/features/map/hooks/useTileSustenance";
 import { TILE_SUPPORT_KEY_PREFIX } from "@/features/map/hooks/useTileSupportLevels";
 import { playerMapResourcesKey } from "@/features/map/hooks/usePlayerMapResources";
@@ -56,6 +57,10 @@ export function useEndTurnMutation(
         queryClient.invalidateQueries({ queryKey: knownForcesKey(gameId, playerId) });
         queryClient.invalidateQueries({ queryKey: knownStructuresKey(gameId, playerId) });
         queryClient.invalidateQueries({ queryKey: currentCampaignTurnKey(gameId) });
+
+        // The digest is the Round that just closed, so ending the last turn of a Round is the moment it changes — and the moment the player who ended it
+        // should see their own news, rather than waiting for the tab to lose and regain focus.
+        queryClient.invalidateQueries({ queryKey: playerNotificationsKey(gameId, playerId) });
 
         // Amounts, per-turn changes and the obsoleting countdowns are all measured against the Round, which the end of a turn can move — and what the
         // player has unlocked may have moved with it.

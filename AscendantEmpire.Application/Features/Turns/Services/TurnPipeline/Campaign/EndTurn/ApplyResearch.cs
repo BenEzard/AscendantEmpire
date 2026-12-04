@@ -1,7 +1,9 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Technologies.Services;
+using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Technologies;
+using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Technologies;
 
 using Microsoft.EntityFrameworkCore;
@@ -10,14 +12,12 @@ using Microsoft.Extensions.Logging;
 namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndTurn;
 
 /// <summary>
-/// Settles the Turn's experience, spends whatever directed research points the Player is still holding on the project they selected, and closes the Turn's
-/// research books.
+/// Settles the Turn's experience, spends whatever directed research points the Player is still holding on the project they selected, and closes the Turn's research books.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Experience is drained first.</b> It arrives already attached to the kind of activity that earned it and can only fill the one bucket, where directed
-/// points spill into whichever bucket has headroom. Spending first would let that spill fill the experience bucket and leave the points the Player actually
-/// earned with nowhere to go.
+/// <b>Experience is drained first.</b> It arrives already attached to the kind of activity that earned it and can only fill the one bucket, where directed points spill into whichever bucket has headroom. 
+/// Spending first would let that spill fill the experience bucket and leave the points the Player actually earned with nowhere to go.
 /// </para>
 /// <para>
 /// The arithmetic lives in <see cref="ResearchBucketFill"/>, so the bucket rule can be pinned without a database. This class is the orchestration around it:
@@ -55,8 +55,8 @@ internal class ApplyResearch(
         // TODO: Overflow - carrying what is left onto a second unlocked Technology - is not done, so ResearchHistory.Overflowed is always zero. It is gated
         //       on GameConfiguration.ResearchOverflowEnabled and on the Research Coordinator specialist, neither of which anything reads yet.
         //
-        // TODO: PlayerResearchState.NextTechnologyId is not promoted when the current project completes. That belongs with the start-of-turn "your project
-        //       finished" notification, which does not exist; until then the Player is prompted by ResearchSelectionCheck instead.
+        // TODO: PlayerResearchState.NextTechnologyId is not promoted when the current project completes. That belongs with the selection prompt rather than with
+        //       the TechnologyDiscovered notification this step raises; until it lands the Player is prompted to choose again by ResearchSelectionCheck.
         //
         // TODO: TechnologyGrant rows are not applied on discovery, so discovering a Technology unlocks nothing it grants. Most grant targets do not exist in
         //       their catalogues yet. Sustenance modifier and extraction efficiency grants are applied, by their own reconcilers.
@@ -106,17 +106,22 @@ internal class ApplyResearch(
             return string.Empty;
         }
 
+        // Gathered across both paths below, so a technology both of them have news about is written once rather than twice.
+        var news = new TechnologyNews();
+
         // Before the directed spend, so experience the Player earned fills the bucket it was earned for. The other way round, directed spill would fill that
         // bucket first and the earned points would arrive to find no headroom left.
-        ExperienceDrainTotals experience = await DrainExperienceAsync(db, context, playerId, playerTurnId, researchState);
+        ExperienceDrainTotals experience = await DrainExperienceAsync(db, context, playerId, playerTurnId, researchState, news);
 
         int generatedPoints = researchState.UnspentDirectedPoints;
         int spentPoints = 0;
 
         if (researchState.CurrentTechnologyId is int currentTechnologyId)
         {
-            spentPoints = await SpendOnProjectAsync(db, context, playerId, currentTechnologyId, researchState, generatedPoints);
+            spentPoints = await SpendOnProjectAsync(db, context, playerId, currentTechnologyId, researchState, generatedPoints, news);
         }
+
+        WriteNotifications(db, context, playerId, news);
 
         researchState.UnspentDirectedPoints = 0;
         researchState.LastResearchAppliedOnRound = context.CurrentRoundNumber;
@@ -174,6 +179,61 @@ internal class ApplyResearch(
     private readonly record struct ExperienceDrainTotals(int Generated, int Spent, int Lost);
 
     /// <summary>
+    /// The technologies one end-of-Turn pass has news about, gathered across both research paths.
+    /// </summary>
+    /// <remarks>
+    /// Sets rather than lists, because the unique index on <c>PlayerNotification</c> permits one row per type per subject per Round and a folded line must never
+    /// repeat a name. The directed and experience paths both discover and both reconcile, so the de-duplication belongs here rather than at either call site.
+    /// </remarks>
+    private sealed class TechnologyNews
+    {
+        public HashSet<int> DiscoveredTechnologyIds { get; } = [];
+
+        public HashSet<int> NewlyAvailableTechnologyIds { get; } = [];
+    }
+
+    /// <summary>
+    /// Adds a notification row per technology the pass has news about.
+    /// </summary>
+    /// <remarks>
+    /// Nothing is saved here: these join the caller's single unit of work, so a failure anywhere leaves no half-written digest. Written whatever the Player's
+    /// notification preferences may later say, because a write that consulted them would leave permanent gaps once a type was turned back on.
+    /// </remarks>
+    private static void WriteNotifications(AscendantEmpireContext db, TurnPipelineContextData context, int playerId, TechnologyNews news)
+    {
+        foreach (int technologyId in news.DiscoveredTechnologyIds)
+        {
+            db.PlayerNotifications.Add(TechnologyNotification(context, playerId, PlayerNotificationType.TechnologyDiscovered, technologyId));
+        }
+
+        foreach (int technologyId in news.NewlyAvailableTechnologyIds)
+        {
+            db.PlayerNotifications.Add(TechnologyNotification(context, playerId, PlayerNotificationType.TechnologiesAvailable, technologyId));
+        }
+    }
+
+    /// <summary>
+    /// One notification row about one technology, stamped with the Round the news belongs to.
+    /// </summary>
+    /// <remarks>No tile: a technology notification takes the Player nowhere, which is also what makes its type a folding one.</remarks>
+    private static PlayerNotification TechnologyNotification(
+        TurnPipelineContextData context,
+        int playerId,
+        PlayerNotificationType notificationType,
+        int technologyId)
+    {
+        return new PlayerNotification
+        {
+            GameId = context.GameId,
+            PlayerId = playerId,
+            RoundNumber = context.CurrentRoundNumber,
+            NotificationType = notificationType,
+            SubjectType = PlayerNotificationSubjectType.Technology,
+            SubjectId = technologyId
+        };
+    }
+
+    /// <summary>
     /// Settles the Turn's experience: adds what this Turn's actions earned, splits every accrued type across the Technologies that consume it, and banks
     /// what nothing could take.
     /// </summary>
@@ -193,7 +253,8 @@ internal class ApplyResearch(
         TurnPipelineContextData context,
         int playerId,
         int playerTurnId,
-        PlayerResearchState researchState)
+        PlayerResearchState researchState,
+        TechnologyNews news)
     {
         // Loaded before the accrual runs. Rows it inserts are Added rather than stored, so a query made afterwards would not return them.
         List<PendingExperienceAccrual> accruals = await db.PendingExperienceAccruals
@@ -233,7 +294,7 @@ internal class ApplyResearch(
             pointsByExperienceTypeId,
             await ReadRecipientsAsync(db, candidates));
 
-        int spentPoints = await ApplySplitAsync(db, context, playerId, researchState, candidates, split);
+        int spentPoints = await ApplySplitAsync(db, context, playerId, researchState, candidates, split, news);
 
         BankUnusedPoints(db, context, playerId, await ReadBankedUnusedAsync(db, playerId, split), split);
 
@@ -325,7 +386,8 @@ internal class ApplyResearch(
         int playerId,
         PlayerResearchState researchState,
         List<PlayerTechnology> candidates,
-        ExperienceSplit split)
+        ExperienceSplit split,
+        TechnologyNews news)
     {
         Dictionary<int, PlayerTechnology> candidatesById = candidates.ToDictionary(row => row.TechnologyId);
 
@@ -364,9 +426,15 @@ internal class ApplyResearch(
             return spentPoints;
         }
 
+        news.DiscoveredTechnologyIds.UnionWith(discoveredTechnologyIds);
+
         // Once for the whole drain rather than once per discovery: all three are convergent, so a single pass over the settled state is both cheaper and
         // exactly as correct.
-        int reconciledCount = await technologyAvailabilityService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
+        AvailabilityReconcileResult availability = await technologyAvailabilityService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
+        int reconciledCount = availability.ChangedCount;
+
+        news.NewlyAvailableTechnologyIds.UnionWith(availability.NewlyAvailableTechnologyIds);
+
         int modifierCount = await sustenanceModifierService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
         int efficiencyCount = await extractionEfficiencyService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
         int rankUnlockCount = await officerRankUnlockService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
@@ -450,7 +518,8 @@ internal class ApplyResearch(
         int playerId,
         int currentTechnologyId,
         PlayerResearchState researchState,
-        int generatedPoints)
+        int generatedPoints,
+        TechnologyNews news)
     {
         PlayerTechnology? playerTechnology = await db.PlayerTechnologies.FirstOrDefaultAsync(row => row.PlayerId == playerId && row.TechnologyId == currentTechnologyId);
 
@@ -501,9 +570,14 @@ internal class ApplyResearch(
         // never be prompted by ResearchSelectionCheck, which fires only on a null selection.
         researchState.CurrentTechnologyId = null;
 
+        news.DiscoveredTechnologyIds.Add(currentTechnologyId);
+
         // The one owner of the Locked/Available question, so the dependents of what was just discovered become available here rather than being worked out
         // a second time in this file. It joins this unit of work and leaves the save to the caller.
-        int reconciledCount = await technologyAvailabilityService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
+        AvailabilityReconcileResult availability = await technologyAvailabilityService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
+        int reconciledCount = availability.ChangedCount;
+
+        news.NewlyAvailableTechnologyIds.UnionWith(availability.NewlyAvailableTechnologyIds);
 
         // Likewise the one owner of which sustenance modifiers the Player holds for what they have discovered. Convergent, so what it writes here is the
         // same whether this is the Player's first discovery or their fiftieth.

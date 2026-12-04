@@ -10,6 +10,7 @@ using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Modifiers;
+using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Technologies;
 using AscendantEmpire.Domain.Enums.Turns;
 
@@ -664,6 +665,90 @@ internal class ApplyResearchTests : InMemoryTestBase
 
     #endregion
 
+    #region Notification rows
+
+    [Test, Description("Completing a project writes one TechnologyDiscovered row, so the Player is told what their research landed.")]
+    public async Task ShouldWriteDiscoveredRowWhenProjectCompletesAsync()
+    {
+        await AddProjectAsync(directedRequired: 100);
+        await AddResearchStateAsync(unspentDirectedPoints: 100, currentTechnologyId: _PROJECT_ID);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        PlayerNotification discovered = (await ReloadNotificationsAsync())
+            .Single(row => row.NotificationType == PlayerNotificationType.TechnologyDiscovered);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(discovered.SubjectType, Is.EqualTo(PlayerNotificationSubjectType.Technology));
+            Assert.That(discovered.SubjectId, Is.EqualTo(_PROJECT_ID));
+            Assert.That(discovered.RoundNumber, Is.EqualTo(_CURRENT_ROUND_NUMBER), "The Round the news belongs to is what the read window compares against.");
+            Assert.That(discovered.PlayerId, Is.EqualTo(_PLAYER_ID));
+            Assert.That(discovered.CampaignMapTileId, Is.Null, "Nothing writes a tile yet, so a technology notification has nowhere to pan to.");
+        }
+    }
+
+    [Test, Description("The dependents a discovery opened up are written as TechnologiesAvailable rows, one per technology, which is what the read folds into a single line.")]
+    public async Task ShouldWriteAvailableRowsWhenDiscoveryOpensDependentsAsync()
+    {
+        await AddProjectAsync(directedRequired: 100);
+        await AddResearchStateAsync(unspentDirectedPoints: 100, currentTechnologyId: _PROJECT_ID);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        int[] availableSubjectIds = [.. SubjectIdsOf(await ReloadNotificationsAsync(), PlayerNotificationType.TechnologiesAvailable)];
+
+        Assert.That(availableSubjectIds, Is.EquivalentTo(new[] { _DEPENDENT_ID }));
+    }
+
+    /// <remarks>
+    /// The sharper case — one technology in both lists, so the player reads its name twice — cannot arise: a directed project must be
+    /// <see cref="TechnologyStatus.Unlocked"/> to be spent on, the experience path stamps Discovered before reconciling, and the reconciler skips Discovered
+    /// rows, so nothing made Available this pass can also be discovered by it. The filtered unique index on the table is the backstop if a future writer
+    /// breaks that.
+    /// </remarks>
+    [Test, Description("A technology discovered this Round is never also announced as newly available, so a cascade reads as one line per technology.")]
+    public async Task ShouldKeepDiscoveredAndAvailableSubjectsDisjointWhenDiscoveryCascadesAsync()
+    {
+        await AddProjectAsync(directedRequired: 100);
+        await AddResearchStateAsync(unspentDirectedPoints: 100, currentTechnologyId: _PROJECT_ID);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        List<PlayerNotification> written = await ReloadNotificationsAsync();
+
+        int[] discovered = [.. SubjectIdsOf(written, PlayerNotificationType.TechnologyDiscovered)];
+        int[] available = [.. SubjectIdsOf(written, PlayerNotificationType.TechnologiesAvailable)];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(discovered, Is.Not.Empty);
+            Assert.That(available, Is.Not.Empty);
+            Assert.That(discovered.Intersect(available), Is.Empty);
+        }
+    }
+
+    [Test, Description("A second run in the same Round adds nothing, because LastResearchAppliedOnRound stops the step before it writes.")]
+    public async Task ShouldWriteNoFurtherRowsWhenRunTwiceInOneRoundAsync()
+    {
+        await AddProjectAsync(directedRequired: 100);
+        await AddResearchStateAsync(unspentDirectedPoints: 100, currentTechnologyId: _PROJECT_ID);
+
+        await _process.ProcessAsync(EndTurnContext());
+        int afterFirstRun = (await ReloadNotificationsAsync()).Count;
+
+        await SetUnspentDirectedPointsAsync(100);
+        await _process.ProcessAsync(EndTurnContext());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(afterFirstRun, Is.GreaterThan(0));
+            Assert.That((await ReloadNotificationsAsync()).Count, Is.EqualTo(afterFirstRun));
+        }
+    }
+
+    #endregion
+
     #region Arrangement
 
     private static TurnPipelineContextData EndTurnContext() =>
@@ -804,6 +889,21 @@ internal class ApplyResearchTests : InMemoryTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         return await context.ResearchHistories.SingleAsync(row => row.PlayerId == _PLAYER_ID && row.Bucket == bucket);
+    }
+
+    private async Task<List<PlayerNotification>> ReloadNotificationsAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.PlayerNotifications
+            .AsNoTracking()
+            .Where(row => row.PlayerId == _PLAYER_ID)
+            .ToListAsync();
+    }
+
+    private static IEnumerable<int> SubjectIdsOf(IEnumerable<PlayerNotification> rows, PlayerNotificationType notificationType)
+    {
+        return rows.Where(row => row.NotificationType == notificationType).Select(row => row.SubjectId!.Value);
     }
 
     #endregion

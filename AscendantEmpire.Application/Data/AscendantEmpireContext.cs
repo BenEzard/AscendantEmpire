@@ -245,6 +245,11 @@ public class AscendantEmpireContext : DbContext
     public DbSet<PlayerReportPathTile> PlayerReportPathTiles { get; set; }
 
     /// <summary>
+    /// What changed for each Player, a row per subject per Round. Read as the digest their Notifications panel shows.
+    /// </summary>
+    public DbSet<PlayerNotification> PlayerNotifications { get; set; }
+
+    /// <summary>
     /// Each Player's last observed position and state for every Force they have watched.
     /// </summary>
     public DbSet<PlayerKnownForce> PlayerKnownForces { get; set; }
@@ -1800,6 +1805,51 @@ public class AscendantEmpireContext : DbContext
             // "My reports since my last Turn ended" - the shape the feed is read in.
             entity.HasIndex(e => new { e.GameId, e.RecipientPlayerId, e.RaisedDuringPlayerTurnId })
                 .HasDatabaseName("IX_PlayerReport_Recipient_Turn");
+        });
+
+        #endregion
+
+        #region PlayerNotification
+        // What changed for a Player in a Round, a row per subject. Unlike PlayerReport this is not an intelligence record: it carries no fidelity and no witness, and
+        // its subject is a catalogue row rather than something seen on the map.
+        modelBuilder.Entity<PlayerNotification>(entity =>
+        {
+            entity.ToTable("PlayerNotification", schema);
+
+            entity.HasKey(e => e.Id);
+
+            // No navigations to the referenced rows, the same as PlayerReport: nothing reads the digest through an entity graph.
+            entity.HasOne<GameIndex>()
+                .WithMany()
+                .HasForeignKey(e => e.GameId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerNotification_GameIndex_GameId");
+
+            entity.HasOne<Player>()
+                .WithMany()
+                .HasForeignKey(e => e.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerNotification_Player_PlayerId");
+
+            entity.HasOne<CampaignMap>()
+                .WithMany()
+                .HasForeignKey(e => e.CampaignMapTileId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerNotification_CampaignMap_CampaignMapTileId");
+
+            // Deliberately no relationship for SubjectId: it points at a different table for each SubjectType, so no single constraint could cover it. See the property's remarks.
+
+            // "What changed for me last Round" - the shape the digest is read in.
+            entity.HasIndex(e => new { e.GameId, e.PlayerId, e.RoundNumber })
+                .HasDatabaseName("IX_PlayerNotification_Game_Player_Round");
+
+            // A backstop against a raising process running twice: one subject can be announced once per type per Round and no more, so a folded line cannot repeat a
+            // name. SubjectType is part of the key because an id is only unique within its own catalogue, so without it a type carrying subjects of two kinds would
+            // have one reject the other. Filtered because a notification with no subject has nothing to be unique on.
+            entity.HasIndex(e => new { e.GameId, e.PlayerId, e.RoundNumber, e.NotificationType, e.SubjectType, e.SubjectId })
+                .IsUnique()
+                .HasFilter("[SubjectId] IS NOT NULL")
+                .HasDatabaseName("UX_PlayerNotification_Game_Player_Round_Type_Subject");
         });
 
         #endregion

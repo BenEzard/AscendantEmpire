@@ -242,13 +242,13 @@ internal class PlayerTechnologyAvailabilityServiceTests : InMemoryTestBase
         await SeedPlayerRowsAsync();
         await MarkDiscoveredAsync("Root");
 
-        int firstPass = await ReconcileAsync();
-        int secondPass = await ReconcileAsync();
+        AvailabilityReconcileResult firstPass = await ReconcileAsync();
+        AvailabilityReconcileResult secondPass = await ReconcileAsync();
 
         Assert.Multiple(() =>
         {
-            Assert.That(firstPass, Is.GreaterThan(0));
-            Assert.That(secondPass, Is.Zero, "nothing was left to put right");
+            Assert.That(firstPass.ChangedCount, Is.GreaterThan(0));
+            Assert.That(secondPass.ChangedCount, Is.Zero, "nothing was left to put right");
         });
     }
 
@@ -262,13 +262,13 @@ internal class PlayerTechnologyAvailabilityServiceTests : InMemoryTestBase
         // A new technology arrives in a catalogue the Player's game was set up before.
         await SeedCatalogueAsync([Technology("LaterArrival") with { DirectedRequired = 250 }]);
 
-        int changed = await ReconcileAsync();
+        AvailabilityReconcileResult result = await ReconcileAsync();
 
         PlayerTechnology backfilled = await RowAsync("LaterArrival");
 
         Assert.Multiple(() =>
         {
-            Assert.That(changed, Is.GreaterThan(0));
+            Assert.That(result.ChangedCount, Is.GreaterThan(0));
             Assert.That(backfilled.GameId, Is.EqualTo(_GAME_ID));
             Assert.That(backfilled.DirectedRequired, Is.EqualTo(250));
             Assert.That(backfilled.DirectedPoints, Is.Zero);
@@ -316,7 +316,67 @@ internal class PlayerTechnologyAvailabilityServiceTests : InMemoryTestBase
         });
     }
 
-    // --- Helpers ---------------------------------------------------------------------
+    #region Newly available reporting
+
+    [Test, Description("Discovering a prerequisite reports the dependents it opened up, since nothing else can tell the notification step which technologies to name.")]
+    public async Task ShouldReportDependentsWhenPrerequisiteDiscovered()
+    {
+        await SeedCatalogueAsync(
+        [
+            Technology("Root"),
+            Technology("FirstChild") with { Prerequisites = [Mandatory("Root")] },
+            Technology("SecondChild") with { Prerequisites = [Mandatory("Root")] }
+        ]);
+        await SeedPlayerRowsAsync();
+        await ReconcileAsync();
+        await MarkDiscoveredAsync("Root");
+
+        AvailabilityReconcileResult result = await ReconcileAsync();
+
+        int[] expected = [await TechnologyIdAsync("FirstChild"), await TechnologyIdAsync("SecondChild")];
+
+        Assert.That(result.NewlyAvailableTechnologyIds, Is.EquivalentTo(expected));
+    }
+
+    [Test, Description("A row the same call backfilled is left out, so a catalogue re-seed does not announce every newly-seeded technology as this Round's news.")]
+    public async Task ShouldExcludeBackfilledRowsWhenCatalogueGainedTechnologies()
+    {
+        await SeedCatalogueAsync([Technology("Root")]);
+        await SeedPlayerRowsAsync();
+        await ReconcileAsync();
+
+        // A technology with no prerequisites arrives in a catalogue the Player's game was set up before, so the same pass creates its row and finds it available.
+        await SeedCatalogueAsync([Technology("LaterArrival")]);
+
+        AvailabilityReconcileResult result = await ReconcileAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.ChangedCount, Is.GreaterThan(0), "the backfill is still work the reconcile did");
+            Assert.That(result.NewlyAvailableTechnologyIds, Is.Empty, "a backfill is an authoring artefact rather than news the Player earned");
+        });
+    }
+
+    [Test, Description("A second reconcile reports nothing, which is what makes the notification write safe against the step running twice.")]
+    public async Task ShouldReportNothingWhenAlreadyReconciled()
+    {
+        await SeedCatalogueAsync(
+        [
+            Technology("Root"),
+            Technology("Child") with { Prerequisites = [Mandatory("Root")] }
+        ]);
+        await SeedPlayerRowsAsync();
+        await MarkDiscoveredAsync("Root");
+
+        await ReconcileAsync();
+        AvailabilityReconcileResult secondPass = await ReconcileAsync();
+
+        Assert.That(secondPass.NewlyAvailableTechnologyIds, Is.Empty);
+    }
+
+    #endregion
+
+    #region Helpers
 
     private static UpsertTechnologyDto Technology(string code)
     {
@@ -382,12 +442,17 @@ internal class PlayerTechnologyAvailabilityServiceTests : InMemoryTestBase
         await _context.SaveChangesAsync();
     }
 
-    private async Task<int> ReconcileAsync()
+    private async Task<AvailabilityReconcileResult> ReconcileAsync()
     {
-        int changed = await _service.ReconcileAsync(_context, _GAME_ID, _playerId, CancellationToken.None);
+        AvailabilityReconcileResult result = await _service.ReconcileAsync(_context, _GAME_ID, _playerId, CancellationToken.None);
         await _context.SaveChangesAsync();
 
-        return changed;
+        return result;
+    }
+
+    private async Task<int> TechnologyIdAsync(string code)
+    {
+        return await _context.Technologies.Where(technology => technology.Code == code).Select(technology => technology.Id).SingleAsync();
     }
 
     private async Task MarkDiscoveredAsync(string code)
@@ -421,4 +486,6 @@ internal class PlayerTechnologyAvailabilityServiceTests : InMemoryTestBase
     {
         return (await RowAsync(code, playerId)).Status;
     }
+
+    #endregion
 }

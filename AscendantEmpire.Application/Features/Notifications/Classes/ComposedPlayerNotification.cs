@@ -1,0 +1,16 @@
+using AscendantEmpire.Domain.Enums.Notifications;
+using AscendantEmpire.Domain.Enums.Turns;
+
+namespace AscendantEmpire.Application.Features.Notifications.Classes;
+
+/// <summary>
+/// One line of a Player's digest, with its names already resolved and interpolated.
+/// </summary>
+/// <remarks>
+/// A folding type contributes one of these however many rows it had; any other contributes one per row. The category travels with it so the client can place it
+/// in a group without knowing which types belong to which.
+/// </remarks>
+/// <param name="NotificationType">What the line is about, and the key a later per-Player opt-out filters on.</param>
+/// <param name="Category">The group the line appears under.</param>
+/// <param name="Message">The sentence as the Player reads it.</param>
+internal sealed record ComposedPlayerNotification(PlayerNotificationType NotificationType, InformationCategory Category, string Message);
