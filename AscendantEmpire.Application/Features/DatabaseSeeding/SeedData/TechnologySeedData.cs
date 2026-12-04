@@ -66,7 +66,7 @@ internal static class TechnologySeedData
                 Code = "Banking",
                 DisplayName = "Banking",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyCurrency" }
@@ -77,7 +77,7 @@ internal static class TechnologySeedData
                 Code = "CeramicArt",
                 DisplayName = "Ceramic Art",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BasicCeramics" }
@@ -88,7 +88,7 @@ internal static class TechnologySeedData
                 Code = "CookingPots",
                 DisplayName = "Cooking Pots",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Metallurgy" }
@@ -99,7 +99,7 @@ internal static class TechnologySeedData
                 Code = "CourtingBehaviour",
                 DisplayName = "Courting Behaviour",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "OralTradition" }
@@ -110,7 +110,7 @@ internal static class TechnologySeedData
                 Code = "CropRotation",
                 DisplayName = "Crop Rotation",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Horticulture" }
@@ -121,7 +121,7 @@ internal static class TechnologySeedData
                 Code = "EarlyConscription",
                 DisplayName = "Early Conscription",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "FundamentalsOfMilitaryService" }
@@ -133,7 +133,7 @@ internal static class TechnologySeedData
                 DisplayName = "Expert Mobile Scavengers",
                 Description = "(Extract 10% of tile on the move)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "MobileScavenging" },
@@ -158,7 +158,7 @@ internal static class TechnologySeedData
                 DisplayName = "Fish Ponds",
                 Description = "Building: Fish Pond on shore/river",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "MediumScaleConstructionProjects" },
@@ -170,7 +170,7 @@ internal static class TechnologySeedData
                 Code = "FundamentalsOfMilitaryService",
                 DisplayName = "Fundamentals of Military Service",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TribalWarfare" }
@@ -181,7 +181,7 @@ internal static class TechnologySeedData
                 Code = "HorseRiding",
                 DisplayName = "Horse Riding",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HorseDomestication" }
@@ -192,7 +192,7 @@ internal static class TechnologySeedData
                 Code = "HorseShoe",
                 DisplayName = "Horse Shoe",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HorseRiding" }
@@ -203,7 +203,7 @@ internal static class TechnologySeedData
                 Code = "CalvaryTactics",
                 DisplayName = "Calvary Tactics",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HorseRiding" }
@@ -214,7 +214,7 @@ internal static class TechnologySeedData
                 Code = "Horticulture",
                 DisplayName = "Horticulture",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "VegetablePlots" }
@@ -234,7 +234,7 @@ internal static class TechnologySeedData
                 Code = "IntroducedSpecies",
                 DisplayName = "Introduced Species",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "CageTraps", PrerequisiteKind = TechnologyPrerequisiteKind.Optional },
@@ -256,7 +256,7 @@ internal static class TechnologySeedData
                 Code = "MediumScaleConstructionProjects",
                 DisplayName = "Medium Scale Construction Projects",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TribalProjects" }
@@ -267,7 +267,7 @@ internal static class TechnologySeedData
                 Code = "LargeScaleConstructionProjects",
                 DisplayName = "Large Scale Construction Projects",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "MediumScaleConstructionProjects" }
@@ -279,7 +279,7 @@ internal static class TechnologySeedData
                 DisplayName = "Terraces",
                 Description = "Increased farming on hills",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "LargeScaleConstructionProjects" },
@@ -291,7 +291,7 @@ internal static class TechnologySeedData
                 Code = "Causeways",
                 DisplayName = "Causeways",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "LargeScaleConstructionProjects" },
@@ -304,7 +304,7 @@ internal static class TechnologySeedData
                 DisplayName = "Metallurgy",
                 Description = "Building: Blacksmith",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "CharcoalKiln" },
@@ -317,7 +317,7 @@ internal static class TechnologySeedData
                 DisplayName = "Blacksmith",
                 Description = "Specialist: Apprentice, Journeyman, Blacksmith",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Metallurgy" },
@@ -329,7 +329,7 @@ internal static class TechnologySeedData
                 DisplayName = "Swordsmith",
                 Description = "",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Blacksmith" },
@@ -340,7 +340,7 @@ internal static class TechnologySeedData
                 Code = "Fuller",
                 DisplayName = "Fuller",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Swordsmith" },
@@ -351,7 +351,7 @@ internal static class TechnologySeedData
                 Code = "Indexing",
                 DisplayName = "Indexing",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Swordsmith" },
@@ -362,7 +362,7 @@ internal static class TechnologySeedData
                 Code = "Pommel",
                 DisplayName = "Pommel",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Swordsmith" },
@@ -373,7 +373,7 @@ internal static class TechnologySeedData
                 Code = "Guard",
                 DisplayName = "Guard",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Swordsmith" },
@@ -384,7 +384,7 @@ internal static class TechnologySeedData
                 Code = "CeratedEdges",
                 DisplayName = "Cerated Edges",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Swordsmith" },
@@ -396,7 +396,7 @@ internal static class TechnologySeedData
                 DisplayName = "Smith's Wagon",
                 Description = "Mobile smith shop",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Blacksmith" },
@@ -408,7 +408,7 @@ internal static class TechnologySeedData
                 DisplayName = "Locksmith",
                 Description = "Specialist: Locksmith",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Blacksmith" },
@@ -420,7 +420,7 @@ internal static class TechnologySeedData
                 DisplayName = "Armourer",
                 Description = "Specialist: Armourer",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Blacksmith" },
@@ -432,7 +432,7 @@ internal static class TechnologySeedData
                 DisplayName = "Mobile Scavenging",
                 Description = "(Extract 5% of tile on the move)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HorseRiding" },
@@ -453,7 +453,7 @@ internal static class TechnologySeedData
                 Code = "Pastoralist",
                 DisplayName = "Pastoralist",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "AnimalTaming" }
@@ -464,7 +464,7 @@ internal static class TechnologySeedData
                 Code = "PoliticalOrganisation",
                 DisplayName = "Political Organisation",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TribalLeadership" }
@@ -488,7 +488,7 @@ internal static class TechnologySeedData
                 Code = "PrimitiveSymbolism",
                 DisplayName = "Primitive Symbolism",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyBeliefSystems" }
@@ -499,7 +499,7 @@ internal static class TechnologySeedData
                 Code = "PropertyOwnership",
                 DisplayName = "Property Ownership",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "CityLeadership" }
@@ -510,7 +510,7 @@ internal static class TechnologySeedData
                 Code = "Numbers",
                 DisplayName = "Numbers",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Language" }
@@ -522,7 +522,7 @@ internal static class TechnologySeedData
                 Code = "EarlyCurrency",
                 DisplayName = "Early Currency",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Numbers" }
@@ -533,7 +533,7 @@ internal static class TechnologySeedData
                 Code = "SailAndMastExpensive",
                 DisplayName = "Sail and mast (expensive)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "OutriggerCanoe" }
@@ -544,7 +544,7 @@ internal static class TechnologySeedData
                 Code = "ShrunkenHeads",
                 DisplayName = "Shrunken Heads",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "DeathRites" }
@@ -555,7 +555,7 @@ internal static class TechnologySeedData
                 Code = "SkullRacks",
                 DisplayName = "Skull Racs",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "DeathRites" }
@@ -567,7 +567,7 @@ internal static class TechnologySeedData
                 DisplayName = "Smith's Guild",
                 Description = "(on 5th Blacksmith's shop) Building: Blacksmith's Guild, Specialists: Master Blacksmith",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Metallurgy" },
@@ -581,7 +581,7 @@ internal static class TechnologySeedData
                 DisplayName = "Guild",
                 Description = "",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "CityLeadership" },
@@ -592,7 +592,7 @@ internal static class TechnologySeedData
                 Code = "Tattoos",
                 DisplayName = "Tattoos",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Ceremonies" }
@@ -604,7 +604,7 @@ internal static class TechnologySeedData
                 DisplayName = "Temples",
                 Description = "Gives Priests",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Shrines" }
@@ -615,7 +615,7 @@ internal static class TechnologySeedData
                 Code = "Altars",
                 DisplayName = "Altars",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Shrines" }
@@ -626,7 +626,7 @@ internal static class TechnologySeedData
                 Code = "Shrines",
                 DisplayName = "Shrines",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyBeliefSystems" },
@@ -638,7 +638,7 @@ internal static class TechnologySeedData
                 DisplayName = "Writing",
                 Description = "Gives: Scribes",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "OralTradition" }
@@ -649,7 +649,7 @@ internal static class TechnologySeedData
                 Code = "Acclimitisation",
                 DisplayName = "Acclimitisation",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "NaturalExploration" }
@@ -660,7 +660,7 @@ internal static class TechnologySeedData
                 Code = "AdvancedHuntingSkills",
                 DisplayName = "Advanced Hunting Skills",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" }
@@ -672,7 +672,7 @@ internal static class TechnologySeedData
                 DisplayName = "Band Leadership",
                 Description = "Action: Can split Roving Band unit down to the minimum band size",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Language" }
@@ -684,7 +684,7 @@ internal static class TechnologySeedData
                 DisplayName = "Bone Tools",
                 Description = "Gives: Bone Knife Bone resource from Tiles",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "PrimitiveCrafting1" }
@@ -696,7 +696,7 @@ internal static class TechnologySeedData
                 DisplayName = "Basic Ceramics",
                 Description = "Build: Kiln",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "FireMaking" }
@@ -708,7 +708,7 @@ internal static class TechnologySeedData
                 DisplayName = "Common Charcoal",
                 Description = "Building: Charcoal Pile",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "FireMaking" }
@@ -720,7 +720,7 @@ internal static class TechnologySeedData
                 DisplayName = "Briquettes",
                 Description = "",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "CommonCharcoal" }
@@ -732,7 +732,7 @@ internal static class TechnologySeedData
                 DisplayName = "Activated Charcoal",
                 Description = "for medical purposes",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "CommonCharcoal" }
@@ -743,7 +743,7 @@ internal static class TechnologySeedData
                 Code = "CompoundInterest",
                 DisplayName = "Compound Interest",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Banking" }
@@ -755,7 +755,7 @@ internal static class TechnologySeedData
                 DisplayName = "Early Diplomacy",
                 Description = "Can: Give gifts",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Language" }
@@ -766,7 +766,7 @@ internal static class TechnologySeedData
                 Code = "EarlyIndustrialFiring",
                 DisplayName = "Early Industrial Firing",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "FireMaking" }
@@ -777,7 +777,7 @@ internal static class TechnologySeedData
                 Code = "EarlyPlantDomestication",
                 DisplayName = "Early Plant Domestication",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "IntensiveGathering" }
@@ -788,7 +788,7 @@ internal static class TechnologySeedData
                 Code = "ForestGardening",
                 DisplayName = "Forest Gardening",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "IntensiveGathering" }
@@ -800,7 +800,7 @@ internal static class TechnologySeedData
                 DisplayName = "Grass Tools",
                 Description = "Uncovers: Bamboo",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "PrimitiveCrafting1" }
@@ -811,7 +811,7 @@ internal static class TechnologySeedData
                 Code = "HabitatFamiliarisation",
                 DisplayName = "Habitat Familiarisation",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "NaturalExploration" }
@@ -822,7 +822,7 @@ internal static class TechnologySeedData
                 Code = "HerbLore",
                 DisplayName = "Herb Lore",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "NaturalExploration" }
@@ -834,7 +834,7 @@ internal static class TechnologySeedData
                 DisplayName = "Ingenuity",
                 Description = "Smart allocation - Experience Research",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "NaturalExploration" },
@@ -847,7 +847,7 @@ internal static class TechnologySeedData
                 DisplayName = "Jewellery",
                 Description = "Gives: Jewellery",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "PrimitiveCrafting1" }
@@ -858,7 +858,7 @@ internal static class TechnologySeedData
                 Code = "MineralsI",
                 DisplayName = "Minerals I",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "NaturalExploration" }
@@ -869,7 +869,7 @@ internal static class TechnologySeedData
                 Code = "Mining1",
                 DisplayName = "Mining 1",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "IntensiveGathering" }
@@ -881,7 +881,7 @@ internal static class TechnologySeedData
                 DisplayName = "Ochre",
                 Description = "Gives: Hematite",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "NaturalExploration" }
@@ -893,7 +893,7 @@ internal static class TechnologySeedData
                 DisplayName = "Oral Tradition",
                 Description = "Specialist: Story Teller Define: Empire Bonus",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Language" }
@@ -904,7 +904,7 @@ internal static class TechnologySeedData
                 Code = "PitFiring",
                 DisplayName = "Pit Firing",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "FireMaking" }
@@ -916,7 +916,7 @@ internal static class TechnologySeedData
                 DisplayName = "Shellfish",
                 Description = "(with coastal settlement)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "IntensiveGathering" }
@@ -928,7 +928,7 @@ internal static class TechnologySeedData
                 DisplayName = "Small Game Hunting",
                 Description = "Gets: Hunt",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "NaturalExploration" }
@@ -940,7 +940,7 @@ internal static class TechnologySeedData
                 DisplayName = "Smoke House",
                 Description = "Trade Item: Meat & Fish",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "FireMaking" },
@@ -953,7 +953,7 @@ internal static class TechnologySeedData
                 DisplayName = "Stone Tools",
                 Description = "Gives: Flint",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "PrimitiveCrafting1" }
@@ -965,7 +965,7 @@ internal static class TechnologySeedData
                 DisplayName = "Swimming",
                 Description = "(with river/ocean) Bonus: Cross River action",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "NaturalExploration" }
@@ -976,7 +976,7 @@ internal static class TechnologySeedData
                 Code = "OceanMastery",
                 DisplayName = "Ocean Mastery",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "OceanNative" }
@@ -988,7 +988,7 @@ internal static class TechnologySeedData
                 DisplayName = "Wood Tools",
                 Description = "Gives: Throwing Spear Resource: Wood from Tiles",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 200,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "PrimitiveCrafting1" }
@@ -999,7 +999,7 @@ internal static class TechnologySeedData
                 Code = "Awls",
                 DisplayName = "Awls",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BoneTools" }
@@ -1010,7 +1010,7 @@ internal static class TechnologySeedData
                 Code = "BasicShelterConstruction",
                 DisplayName = "Basic Shelter Construction",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto
@@ -1032,7 +1032,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Skill - Arid",
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 ExperienceRequired = 150,
                 ExperienceTypeCodes = ["Biome.Arid"],
                 Prerequisites =
@@ -1062,7 +1062,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Skill - Forest",
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 ExperienceRequired = 150,
                 ExperienceTypeCodes = ["Biome.Forest"],
                 Prerequisites =
@@ -1076,7 +1076,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Skill - Grassland",
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 ExperienceRequired = 150,
                 ExperienceTypeCodes = ["Biome.Grassland"],
                 Prerequisites =
@@ -1090,7 +1090,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Skill - Jungle",
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 ExperienceRequired = 150,
                 ExperienceTypeCodes = ["Biome.Jungle"],
                 Prerequisites =
@@ -1104,7 +1104,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Skill - Lake",
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
@@ -1116,7 +1116,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Skill - Mangrove",
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
@@ -1128,7 +1128,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Skill - Woodland",
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 ExperienceRequired = 150,
                 ExperienceTypeCodes = ["Biome.Woodland"],
                 Prerequisites =
@@ -1142,7 +1142,7 @@ internal static class TechnologySeedData
                 DisplayName = "Blow Pipe",
                 Description = "Gives: Blow Pipe",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BoneTools" },
@@ -1155,7 +1155,7 @@ internal static class TechnologySeedData
                 DisplayName = "Bog Ore",
                 Description = "Gives: Bog Ore",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "MineralsI" }
@@ -1166,7 +1166,7 @@ internal static class TechnologySeedData
                 Code = "Brickworks",
                 DisplayName = "Brickworks",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyIndustrialFiring" }
@@ -1178,7 +1178,7 @@ internal static class TechnologySeedData
                 DisplayName = "Ceremonies",
                 Description = "Gives feathered headdress (although should also need birds???)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Shrines" },
@@ -1190,7 +1190,7 @@ internal static class TechnologySeedData
                 DisplayName = "Animinism",
                 Description = "",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyBeliefSystems" },
@@ -1202,7 +1202,7 @@ internal static class TechnologySeedData
                 DisplayName = "Totenism",
                 Description = "",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "AnimalWorship" },
@@ -1214,7 +1214,7 @@ internal static class TechnologySeedData
                 DisplayName = "Charcoal Kiln",
                 Description = "Specialist: Collier Building: Charcoal Kiln (60% charcoal by volume up to 90%)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "CommonCharcoal" }
@@ -1226,7 +1226,7 @@ internal static class TechnologySeedData
                 DisplayName = "Chopper",
                 Description = "Bonus: Wood-cutting",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 ExperienceRequired = 150,
                 ExperienceTypeCodes = ["Extraction.Woodcutting"],
                 Prerequisites =
@@ -1240,7 +1240,7 @@ internal static class TechnologySeedData
                 DisplayName = "Clay",
                 Description = "Gives: Clay",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "MineralsI" }
@@ -1252,7 +1252,7 @@ internal static class TechnologySeedData
                 DisplayName = "Climate Skill - Moderate",
                 Description = "(on 1st settlement)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
@@ -1264,7 +1264,7 @@ internal static class TechnologySeedData
                 DisplayName = "Climate Skill - Subtropical",
                 Description = "(on 1st settlement)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
@@ -1276,7 +1276,7 @@ internal static class TechnologySeedData
                 DisplayName = "Climate Skill - Tropical",
                 Description = "(on 1st settlement)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
@@ -1288,7 +1288,7 @@ internal static class TechnologySeedData
                 DisplayName = "Copper",
                 Description = "Gives: Copper",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "MineralsI" }
@@ -1299,7 +1299,7 @@ internal static class TechnologySeedData
                 Code = "Corn",
                 DisplayName = "Corn",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyPlantDomestication" }
@@ -1311,7 +1311,7 @@ internal static class TechnologySeedData
                 DisplayName = "Digging Stick",
                 Description = "Bonus: Foraging",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 ExperienceRequired = 150,
                 ExperienceTypeCodes = ["Extraction.Foraging"],
                 Prerequisites =
@@ -1325,7 +1325,7 @@ internal static class TechnologySeedData
                 DisplayName = "Diving",
                 Description = "Asset: Pearl (on coastal)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Swimming" }
@@ -1337,7 +1337,7 @@ internal static class TechnologySeedData
                 DisplayName = "Early Belief Systems",
                 Description = "Gives witchdoctor",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "OralTradition" }
@@ -1348,7 +1348,7 @@ internal static class TechnologySeedData
                 Code = "EarlyConstruction",
                 DisplayName = "Early Construction",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "WoodTools" }
@@ -1359,7 +1359,7 @@ internal static class TechnologySeedData
                 Code = "EarlyTrade",
                 DisplayName = "Early Trade",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyDiplomacy" }
@@ -1370,7 +1370,7 @@ internal static class TechnologySeedData
                 Code = "Fishing",
                 DisplayName = "Fishing",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" },
@@ -1383,7 +1383,7 @@ internal static class TechnologySeedData
                 DisplayName = "Gold",
                 Description = "Gives: Gold",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "MineralsI" }
@@ -1394,7 +1394,7 @@ internal static class TechnologySeedData
                 Code = "HabitatModification",
                 DisplayName = "Habitat Modification",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HabitatFamiliarisation" }
@@ -1406,7 +1406,7 @@ internal static class TechnologySeedData
                 DisplayName = "Hide Scrapers",
                 Description = "Gives: Raw Hides",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BoneTools" },
@@ -1419,7 +1419,7 @@ internal static class TechnologySeedData
                 DisplayName = "Hooks",
                 Description = "Bonus: Fishing",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 ExperienceRequired = 150,
                 ExperienceTypeCodes = ["Extraction.Fishing"],
                 Prerequisites =
@@ -1433,7 +1433,7 @@ internal static class TechnologySeedData
                 DisplayName = "Lead",
                 Description = "Asset: Lead Distribution: Lead (from Stone and Wood) Trade Item: Lead",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "FireMaking" },
@@ -1446,7 +1446,7 @@ internal static class TechnologySeedData
                 DisplayName = "Malachite",
                 Description = "Asset: Malachite",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "MineralsI" }
@@ -1457,7 +1457,7 @@ internal static class TechnologySeedData
                 Code = "MediumGameHunting",
                 DisplayName = "Medium Game Hunting",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" }
@@ -1468,7 +1468,7 @@ internal static class TechnologySeedData
                 Code = "MultiPieceTools",
                 DisplayName = "Multi-Piece Tools",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "StoneTools" },
@@ -1481,7 +1481,7 @@ internal static class TechnologySeedData
                 DisplayName = "Poisons",
                 Description = "Bonus: Hunting Asset, Trade Good: Poison Battle Action: Poison Weapons",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 ExperienceRequired = 150,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -1494,7 +1494,7 @@ internal static class TechnologySeedData
                 Code = "PreparedCoreTechniques",
                 DisplayName = "Prepared Core Techniques",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "StoneTools" }
@@ -1506,7 +1506,7 @@ internal static class TechnologySeedData
                 DisplayName = "Primitive Musical Instruments",
                 Description = "Asset: Musical Instrument (Level 1)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BoneTools" },
@@ -1519,7 +1519,7 @@ internal static class TechnologySeedData
                 DisplayName = "Scent Management",
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 ExperienceRequired = 150,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -1533,7 +1533,7 @@ internal static class TechnologySeedData
                 DisplayName = "Silver",
                 Description = "Gives: Silver",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "MineralsI" }
@@ -1545,7 +1545,7 @@ internal static class TechnologySeedData
                 DisplayName = "Spear",
                 Description = "Gives: Spear",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "WoodTools" }
@@ -1556,7 +1556,7 @@ internal static class TechnologySeedData
                 Code = "Squash",
                 DisplayName = "Squash",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyPlantDomestication" }
@@ -1568,7 +1568,7 @@ internal static class TechnologySeedData
                 DisplayName = "Terrain Skill - Hilly",
                 Description = "(on 1st settlement)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HabitatFamiliarisation" }
@@ -1580,7 +1580,7 @@ internal static class TechnologySeedData
                 DisplayName = "Ocean Familiarity",
                 Description = "",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HabitatFamiliarisation" }
@@ -1592,7 +1592,7 @@ internal static class TechnologySeedData
                 DisplayName = "Ocean Native",
                 Description = "",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "OceanFamiliarity" },
@@ -1605,7 +1605,7 @@ internal static class TechnologySeedData
                 DisplayName = "Terrain Skill - Plain",
                 Description = "(on 1st settlement)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HabitatFamiliarisation" }
@@ -1617,7 +1617,7 @@ internal static class TechnologySeedData
                 DisplayName = "Tin",
                 Description = "Asset: Tin Distribution: Tin (from Stone and Wood) Trade Item: Tin",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "FireMaking" },
@@ -1630,7 +1630,7 @@ internal static class TechnologySeedData
                 DisplayName = "Tracking (Level 1)",
                 Description = "Ability: Tracking",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "AdvancedHuntingSkills" }
@@ -1642,7 +1642,7 @@ internal static class TechnologySeedData
                 DisplayName = "Trapping",
                 Description = "Bonus: Hunting Specialist: Trapper",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 ExperienceRequired = 150,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -1655,7 +1655,7 @@ internal static class TechnologySeedData
                 Code = "TribalLeadership",
                 DisplayName = "Tribal Leadership",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BandLeadership" }
@@ -1666,7 +1666,7 @@ internal static class TechnologySeedData
                 Code = "Roads",
                 DisplayName = "Roads",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TribalLeadership" }
@@ -1677,7 +1677,7 @@ internal static class TechnologySeedData
                 Code = "CityLeadership",
                 DisplayName = "City Leadership",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TribalLeadership" }
@@ -1689,7 +1689,7 @@ internal static class TechnologySeedData
                 DisplayName = "Regional Leadership",
                 Description = "On 5th city",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "CityLeadership" }
@@ -1701,7 +1701,7 @@ internal static class TechnologySeedData
                 DisplayName = "Empire Leadership",
                 Description = "On 10th city",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "RegionalLeadership" }
@@ -1713,7 +1713,7 @@ internal static class TechnologySeedData
                 DisplayName = "Tribal Medicine",
                 Description = "Asset, Trade Good: Medicine (passive creation)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HerbLore" }
@@ -1724,7 +1724,7 @@ internal static class TechnologySeedData
                 Code = "TribalWarfare",
                 DisplayName = "Tribal Warfare",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BandLeadership" }
@@ -1736,7 +1736,7 @@ internal static class TechnologySeedData
                 Code = "VegetablePlots",
                 DisplayName = "Vegetable Plots",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ForestGardening" }
@@ -1748,7 +1748,7 @@ internal static class TechnologySeedData
                 DisplayName = "Weaving",
                 Description = "Gives: Baskets Bonus: Foraging rate",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 ExperienceRequired = 150,
                 ExperienceTypeCodes = ["Extraction.Foraging"],
                 Prerequisites =
@@ -1761,7 +1761,7 @@ internal static class TechnologySeedData
                 Code = "Wheat",
                 DisplayName = "Wheat",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 300,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyPlantDomestication" }
@@ -1773,7 +1773,7 @@ internal static class TechnologySeedData
                 DisplayName = "Animal Taming",
                 Description = "Bonus: Settlement Defence Food: Dog Building: Animal Enclosure",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" },
@@ -1786,7 +1786,7 @@ internal static class TechnologySeedData
                 Code = "AnimalWorship",
                 DisplayName = "Animal worship",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyBeliefSystems" }
@@ -1798,7 +1798,7 @@ internal static class TechnologySeedData
                 DisplayName = "Antidotes",
                 Description = "Specialist: Healer (bonus passive Tribal Medicine production)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Poisons" },
@@ -1811,7 +1811,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Expertise - Arid",
                 Description = "(on 3rd settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Biome.Arid"],
                 Prerequisites =
@@ -1825,7 +1825,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Expertise - Forest",
                 Description = "(on 3rd settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Biome.Forest"],
                 Prerequisites =
@@ -1839,7 +1839,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Expertise - Grassland",
                 Description = "(on 3rd settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Biome.Grassland"],
                 Prerequisites =
@@ -1853,7 +1853,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Expertise - Jungle",
                 Description = "(on 3rd settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Biome.Jungle"],
                 Prerequisites =
@@ -1867,7 +1867,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Expertise - Lake",
                 Description = "(on 3rd settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeSkillLake" }
@@ -1879,7 +1879,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Expertise - Mangrove",
                 Description = "(on 3rd settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeSkillMangrove" }
@@ -1891,7 +1891,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Expertise - Woodland",
                 Description = "(on 3rd settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Biome.Woodland"],
                 Prerequisites =
@@ -1905,7 +1905,7 @@ internal static class TechnologySeedData
                 DisplayName = "Cage Traps",
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -1918,7 +1918,7 @@ internal static class TechnologySeedData
                 Code = "CavePaintings",
                 DisplayName = "Cave Paintings",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyBeliefSystems" },
@@ -1930,7 +1930,7 @@ internal static class TechnologySeedData
                 Code = "ClayPit",
                 DisplayName = "Clay Pit",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Clay" },
@@ -1943,7 +1943,7 @@ internal static class TechnologySeedData
                 DisplayName = "Climate Expertise - Moderate",
                 Description = "(on 3rd settlement)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ClimateSkillModerate" }
@@ -1955,7 +1955,7 @@ internal static class TechnologySeedData
                 DisplayName = "Climate Expertise - Subtropical",
                 Description = "(on 3rd settlement)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ClimateSkillSubtropical" }
@@ -1967,7 +1967,7 @@ internal static class TechnologySeedData
                 DisplayName = "Climate Expertise - Tropical",
                 Description = "(on 3rd settlement)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ClimateSkillTropical" }
@@ -1979,7 +1979,7 @@ internal static class TechnologySeedData
                 DisplayName = "Conibear Trap",
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -1993,7 +1993,7 @@ internal static class TechnologySeedData
                 DisplayName = "Dead-Fall",
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -2007,7 +2007,7 @@ internal static class TechnologySeedData
                 Code = "DeathRites",
                 DisplayName = "Death Rites",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyBeliefSystems" }
@@ -2018,7 +2018,7 @@ internal static class TechnologySeedData
                 Code = "Rituals",
                 DisplayName = "Rituals",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Ceremonies" }
@@ -2029,7 +2029,7 @@ internal static class TechnologySeedData
                 Code = "RitualSacrifice",
                 DisplayName = "Ritual Sacrifice",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Rituals" }
@@ -2040,7 +2040,7 @@ internal static class TechnologySeedData
                 Code = "RitualVessels",
                 DisplayName = "Ritual Vessels",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Rituals" }
@@ -2051,7 +2051,7 @@ internal static class TechnologySeedData
                 Code = "EarlyFarming",
                 DisplayName = "Early Farming",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto
@@ -2076,7 +2076,7 @@ internal static class TechnologySeedData
                 Code = "Engraving",
                 DisplayName = "Engraving",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Awls" }
@@ -2088,7 +2088,7 @@ internal static class TechnologySeedData
                 DisplayName = "Fire-Hardening",
                 Description = "Bonus: Club & Spear",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "FireMaking" },
@@ -2101,7 +2101,7 @@ internal static class TechnologySeedData
                 DisplayName = "Fish Traps",
                 Description = "Bonus: Fishing",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Extraction.Fishing"],
                 Prerequisites =
@@ -2116,7 +2116,7 @@ internal static class TechnologySeedData
                 DisplayName = "Foothold Trap",
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -2129,7 +2129,7 @@ internal static class TechnologySeedData
                 Code = "ForestFamiliarity",
                 DisplayName = "Forest Familiarity",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto
@@ -2149,7 +2149,7 @@ internal static class TechnologySeedData
                 Code = "Furs",
                 DisplayName = "Furs",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Awls" },
@@ -2162,7 +2162,7 @@ internal static class TechnologySeedData
                 DisplayName = "Grass Clothing",
                 Description = "Culture Points",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Weaving" }
@@ -2174,7 +2174,7 @@ internal static class TechnologySeedData
                 DisplayName = "Hand Axe",
                 Description = "Gives: Hand Axe Bonus: Foraging",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Extraction.Foraging"],
                 Prerequisites =
@@ -2189,7 +2189,7 @@ internal static class TechnologySeedData
                 DisplayName = "Harpoons",
                 Description = "Bonus: Fishing",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Extraction.Fishing"],
                 Prerequisites =
@@ -2203,7 +2203,7 @@ internal static class TechnologySeedData
                 Code = "Knapping",
                 DisplayName = "Knapping",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "PreparedCoreTechniques" }
@@ -2214,7 +2214,7 @@ internal static class TechnologySeedData
                 Code = "StandingMilitary",
                 DisplayName = "Standing Military",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TribalWarfare" }
@@ -2226,7 +2226,7 @@ internal static class TechnologySeedData
                 Code = "MilitarySocieties",
                 DisplayName = "Military Societies",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TribalWarfare" }
@@ -2237,7 +2237,7 @@ internal static class TechnologySeedData
                 Code = "Mulching",
                 DisplayName = "Mulching",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "VegetablePlots" }
@@ -2248,7 +2248,7 @@ internal static class TechnologySeedData
                 Code = "PunjiSticks",
                 DisplayName = "Punji Sticks",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Trapping" }
@@ -2260,7 +2260,7 @@ internal static class TechnologySeedData
                 DisplayName = "Rafts",
                 Description = "Action: Cross River",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyConstruction" }
@@ -2271,7 +2271,7 @@ internal static class TechnologySeedData
                 Code = "RaidingParties",
                 DisplayName = "Raiding Parties",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TribalWarfare" }
@@ -2282,7 +2282,7 @@ internal static class TechnologySeedData
                 Code = "RawSinews",
                 DisplayName = "Raw Sinews",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" },
@@ -2295,7 +2295,7 @@ internal static class TechnologySeedData
                 Code = "SeasonalTrade",
                 DisplayName = "Seasonal Trade",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyTrade" }
@@ -2306,7 +2306,7 @@ internal static class TechnologySeedData
                 Code = "ShadeManagement",
                 DisplayName = "Shade Management",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeSkillArid" }
@@ -2318,7 +2318,7 @@ internal static class TechnologySeedData
                 DisplayName = "Slashing & Burning",
                 Description = "Bonus: Foraging",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Extraction.Foraging"],
                 Prerequisites =
@@ -2333,7 +2333,7 @@ internal static class TechnologySeedData
                 Code = "SnakePits",
                 DisplayName = "Snake Pits",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Trapping" }
@@ -2344,7 +2344,7 @@ internal static class TechnologySeedData
                 Code = "SpearThrowers",
                 DisplayName = "Spear Throwers",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "MultiPieceTools" },
@@ -2357,7 +2357,7 @@ internal static class TechnologySeedData
                 DisplayName = "Terrain Expertise - Hilly",
                 Description = "(on 3rd settlement)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TerrainSkillHilly" }
@@ -2369,7 +2369,7 @@ internal static class TechnologySeedData
                 DisplayName = "Terrain Expertise - Plain",
                 Description = "(on 3rd settlement)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TerrainSkillPlain" }
@@ -2380,7 +2380,7 @@ internal static class TechnologySeedData
                 Code = "TheMace",
                 DisplayName = "The Mace",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Trapping" }
@@ -2391,7 +2391,7 @@ internal static class TechnologySeedData
                 Code = "TigerTraps",
                 DisplayName = "Tiger Traps",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Trapping" }
@@ -2403,7 +2403,7 @@ internal static class TechnologySeedData
                 DisplayName = "Trapping Pit",
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 ExperienceRequired = 200,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -2416,7 +2416,7 @@ internal static class TechnologySeedData
                 Code = "TribalProjects",
                 DisplayName = "Tribal Projects",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TribalLeadership" }
@@ -2427,7 +2427,7 @@ internal static class TechnologySeedData
                 Code = "WaterConservation",
                 DisplayName = "Water Conservation",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 400,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeSkillArid" }
@@ -2439,7 +2439,7 @@ internal static class TechnologySeedData
                 DisplayName = "Adzes",
                 Description = "Bonus: Farming & Woodcutting",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 ExperienceRequired = 250,
                 ExperienceTypeCodes = ["Extraction.Woodcutting"],
                 Prerequisites =
@@ -2452,7 +2452,7 @@ internal static class TechnologySeedData
                 Code = "AnimalDomestication",
                 DisplayName = "Animal Domestication",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "AnimalTaming" }
@@ -2463,7 +2463,7 @@ internal static class TechnologySeedData
                 Code = "BambooStakes",
                 DisplayName = "Bamboo Stakes",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "GrassTools" },
@@ -2476,7 +2476,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Mastery - Arid",
                 Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 ExperienceRequired = 250,
                 ExperienceTypeCodes = ["Biome.Arid"],
                 Prerequisites =
@@ -2490,7 +2490,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Mastery - Forest",
                 Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 ExperienceRequired = 250,
                 ExperienceTypeCodes = ["Biome.Forest"],
                 Prerequisites =
@@ -2504,7 +2504,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Mastery - Grassland",
                 Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 ExperienceRequired = 250,
                 ExperienceTypeCodes = ["Biome.Grassland"],
                 Prerequisites =
@@ -2518,7 +2518,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Mastery - Jungle",
                 Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 ExperienceRequired = 250,
                 ExperienceTypeCodes = ["Biome.Jungle"],
                 Prerequisites =
@@ -2532,7 +2532,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Mastery - Lake",
                 Description = "(bonus production)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeExpertiseLake" }
@@ -2544,7 +2544,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Mastery - Mangrove",
                 Description = "(on 2nd settlement in the biome; attack bonus on the tile)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeExpertiseMangrove" }
@@ -2556,7 +2556,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Mastery - Woodland",
                 Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 ExperienceRequired = 250,
                 ExperienceTypeCodes = ["Biome.Woodland"],
                 Prerequisites =
@@ -2570,7 +2570,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Skill - Desert",
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 ExperienceRequired = 250,
                 ExperienceTypeCodes = ["Biome.Desert"],
                 Prerequisites =
@@ -2585,7 +2585,7 @@ internal static class TechnologySeedData
                 DisplayName = "Early Glass",
                 Description = string.Empty,
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeSkillDesert" },
@@ -2598,7 +2598,7 @@ internal static class TechnologySeedData
                 DisplayName = "Modern Glass",
                 Description = string.Empty,
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyGlass" },
@@ -2610,7 +2610,7 @@ internal static class TechnologySeedData
                 Code = "BurialMounds",
                 DisplayName = "Burial Mounds",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "DeathRites" }
@@ -2621,7 +2621,7 @@ internal static class TechnologySeedData
                 Code = "Cannabilism",
                 DisplayName = "Cannabilism",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "DeathRites" }
@@ -2633,7 +2633,7 @@ internal static class TechnologySeedData
                 DisplayName = "Climate Mastery - Moderate",
                 Description = "(on 5th settlement; attack bonus)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ClimateExpertiseModerate" }
@@ -2645,7 +2645,7 @@ internal static class TechnologySeedData
                 DisplayName = "Climate Mastery - Subtropical",
                 Description = "(on 5th settlement; attack bonus)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ClimateExpertiseSubtropical" }
@@ -2657,7 +2657,7 @@ internal static class TechnologySeedData
                 DisplayName = "Climate Mastery - Tropical",
                 Description = "(on 5th settlement; attack bonus)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ClimateExpertiseTropical" }
@@ -2668,7 +2668,7 @@ internal static class TechnologySeedData
                 Code = "Domestication2",
                 DisplayName = "Domestication 2",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "AnimalTaming" },
@@ -2681,7 +2681,7 @@ internal static class TechnologySeedData
                 DisplayName = "Forest Native",
                 Description = "Gives: Asset Amber",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ForestFamiliarity" }
@@ -2693,7 +2693,7 @@ internal static class TechnologySeedData
                 DisplayName = "Hunting Birds",
                 Description = "Asset: Hunting Birds Specialist: Bird Catcher",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 ExperienceRequired = 250,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -2707,7 +2707,7 @@ internal static class TechnologySeedData
                 DisplayName = "Hunting Bow",
                 Description = "Weapon: Hunting Bow Asset: Arrows",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto
@@ -2728,7 +2728,7 @@ internal static class TechnologySeedData
                 DisplayName = "Irrigation",
                 Description = "Build: Irrigation Project",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyFarming" },
@@ -2741,7 +2741,7 @@ internal static class TechnologySeedData
                 DisplayName = "Observational Methods",
                 Description = "Smart allocation - Diffusion Research",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SeasonalTrade" }
@@ -2753,7 +2753,7 @@ internal static class TechnologySeedData
                 DisplayName = "Poultry Farming 1",
                 Description = "Asset: Birds Action: Domesticate Birds Building: Bird Cages",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "AnimalTaming" },
@@ -2765,7 +2765,7 @@ internal static class TechnologySeedData
                 Code = "PrimitiveKnife",
                 DisplayName = "Primitive Knife",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HideScrapers" },
@@ -2778,7 +2778,7 @@ internal static class TechnologySeedData
                 DisplayName = "Protective Clothing",
                 Description = "Action: Can settle Cold region No damage in cold terrain",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Furs" },
@@ -2790,7 +2790,7 @@ internal static class TechnologySeedData
                 Code = "RegularTrade",
                 DisplayName = "Regular Trade",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SeasonalTrade" }
@@ -2801,7 +2801,7 @@ internal static class TechnologySeedData
                 Code = "RitualDefleshing",
                 DisplayName = "Ritual Defleshing",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "DeathRites" }
@@ -2812,7 +2812,7 @@ internal static class TechnologySeedData
                 Code = "Rope",
                 DisplayName = "Rope",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "RawSinews" }
@@ -2823,7 +2823,7 @@ internal static class TechnologySeedData
                 Code = "SkinCanoe",
                 DisplayName = "Skin Canoe",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Rafts" }
@@ -2835,7 +2835,7 @@ internal static class TechnologySeedData
                 DisplayName = "Sling",
                 Description = "Weapon: Sling, Specialist: Slinger",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "RawSinews" },
@@ -2848,7 +2848,7 @@ internal static class TechnologySeedData
                 DisplayName = "Stone-Tipping",
                 Description = "Bonus: Spear, Axe, Bow",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Knapping" },
@@ -2861,7 +2861,7 @@ internal static class TechnologySeedData
                 DisplayName = "Terrain Mastery - Hilly",
                 Description = "(on 5th settlement; attack bonus)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TerrainExpertiseHilly" }
@@ -2873,7 +2873,7 @@ internal static class TechnologySeedData
                 DisplayName = "Terrain Mastery - Plain",
                 Description = "(on 5th settlement; attack bonus)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TerrainExpertisePlain" }
@@ -2884,7 +2884,7 @@ internal static class TechnologySeedData
                 Code = "Tombs",
                 DisplayName = "Tombs",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 500,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "DeathRites" }
@@ -2896,7 +2896,7 @@ internal static class TechnologySeedData
                 DisplayName = "Arrow Nock",
                 Description = "Bonus: bow damage",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HuntingBow" }
@@ -2908,7 +2908,7 @@ internal static class TechnologySeedData
                 DisplayName = "Arrow Wrench",
                 Description = "bonus: arrow production",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HuntingBow" }
@@ -2919,7 +2919,7 @@ internal static class TechnologySeedData
                 Code = "BambooWhip",
                 DisplayName = "Bamboo Whip",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BambooStakes" },
@@ -2932,7 +2932,7 @@ internal static class TechnologySeedData
                 DisplayName = "Biome Mastery - Desert",
                 Description = "(attack bonus on the tile)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 ExperienceRequired = 300,
                 ExperienceTypeCodes = ["Biome.Desert"],
                 Prerequisites =
@@ -2946,7 +2946,7 @@ internal static class TechnologySeedData
                 DisplayName = "Bow Silencer",
                 Description = "bonus: hunting",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 ExperienceRequired = 300,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -2961,7 +2961,7 @@ internal static class TechnologySeedData
                 DisplayName = "Canoe",
                 Description = "Fishing bonus in coastal tiles",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Adzes" },
@@ -2974,7 +2974,7 @@ internal static class TechnologySeedData
                 DisplayName = "Warm Clothing",
                 Description = "(on 1st settlement in Tundra)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Furs" }
@@ -2986,7 +2986,7 @@ internal static class TechnologySeedData
                 DisplayName = "Polar Skill",
                 Description = "(Tundra level 1; on 1st settlement in Tundra)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" },
@@ -2999,7 +2999,7 @@ internal static class TechnologySeedData
                 DisplayName = "Polar Experience",
                 Description = "(Tundra level 2; on 3rd settlement in Tundra)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "PolarSkill" },
@@ -3011,7 +3011,7 @@ internal static class TechnologySeedData
                 DisplayName = "Javelin",
                 Description = "",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Spear" },
@@ -3023,7 +3023,7 @@ internal static class TechnologySeedData
                 DisplayName = "Dog Domestication",
                 Description = "Asset: Dogs Dog breeding option",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "AnimalDomestication" },
@@ -3036,7 +3036,7 @@ internal static class TechnologySeedData
                 DisplayName = "Fletching",
                 Description = "Bonus: bow damage",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HuntingBow" },
@@ -3048,7 +3048,7 @@ internal static class TechnologySeedData
                 Code = "ForestMastery",
                 DisplayName = "Forest Mastery",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ForestNative" }
@@ -3060,7 +3060,7 @@ internal static class TechnologySeedData
                 DisplayName = "Goat Domestication",
                 Description = "Action: Domesticate Goats",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Domestication2" }
@@ -3072,7 +3072,7 @@ internal static class TechnologySeedData
                 DisplayName = "Hoe",
                 Description = "Bonus: Gathering",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 ExperienceRequired = 300,
                 ExperienceTypeCodes = ["Extraction.Foraging"],
                 Prerequisites =
@@ -3086,7 +3086,7 @@ internal static class TechnologySeedData
                 DisplayName = "Horse Domestication",
                 Description = "Action: Domesticate Horses",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "AnimalDomestication" }
@@ -3098,7 +3098,7 @@ internal static class TechnologySeedData
                 DisplayName = "Large Game Hunting",
                 Description = "Unit: Hunting Party",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 ExperienceRequired = 300,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -3122,7 +3122,7 @@ internal static class TechnologySeedData
                 DisplayName = "Lead Sling Shot",
                 Description = "Ammo: Lead Balls (from Lead) Bonus: Sling damage and range",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Lead" },
@@ -3135,7 +3135,7 @@ internal static class TechnologySeedData
                 DisplayName = "Long Bow",
                 Description = "Weapon: Long Bow",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HuntingBow" }
@@ -3147,7 +3147,7 @@ internal static class TechnologySeedData
                 DisplayName = "Lures",
                 Description = "Bonus: Fishing",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 ExperienceRequired = 300,
                 ExperienceTypeCodes = ["Extraction.Fishing"],
                 Prerequisites =
@@ -3162,7 +3162,7 @@ internal static class TechnologySeedData
                 DisplayName = "Pig Domestication",
                 Description = "Action: Domesticate Pigs",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Domestication2" }
@@ -3174,7 +3174,7 @@ internal static class TechnologySeedData
                 DisplayName = "Quilted Armour",
                 Description = "Gives: Quilted Armour",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Awls" },
@@ -3187,7 +3187,7 @@ internal static class TechnologySeedData
                 DisplayName = "Sheep Domestication",
                 Description = "Action: Domesticate Sheep",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Domestication2" }
@@ -3199,7 +3199,7 @@ internal static class TechnologySeedData
                 DisplayName = "Snares",
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 600,
+                DirectedRequired = 2,
                 ExperienceRequired = 300,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -3214,7 +3214,7 @@ internal static class TechnologySeedData
                 DisplayName = "Polar Expertise",
                 Description = "(Tundra level3, Ice level 1; on 1st settlement on Ice)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 700,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "PolarExperience" },
@@ -3228,7 +3228,7 @@ internal static class TechnologySeedData
                 DisplayName = "Polar Veteran",
                 Description = "(Ice level 2, on 3rd settlement on Ice)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 700,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "PolarExpertise" },
@@ -3239,7 +3239,7 @@ internal static class TechnologySeedData
                 Code = "CoastalFamiliarity",
                 DisplayName = "Coastal Familiarity",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 700,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Canoe" },
@@ -3251,7 +3251,7 @@ internal static class TechnologySeedData
                 Code = "Domestication3",
                 DisplayName = "Domestication 3",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 700,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Domestication2" },
@@ -3264,7 +3264,7 @@ internal static class TechnologySeedData
                 DisplayName = "Horse Bow",
                 Description = "Weapon: Horse Bow",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 700,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ArrowNock" },
@@ -3277,7 +3277,7 @@ internal static class TechnologySeedData
                 DisplayName = "Hunting Dogs",
                 Description = "Bonus: Hunting +25% Detection Chassis: Man with Hunting Dog",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 700,
+                DirectedRequired = 2,
                 ExperienceRequired = 350,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -3291,7 +3291,7 @@ internal static class TechnologySeedData
                 DisplayName = "Leather Tanning",
                 Description = "Building: Drying Racks",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 700,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "LargeGameHunting" }
@@ -3303,7 +3303,7 @@ internal static class TechnologySeedData
                 DisplayName = "Nets",
                 Description = "Bonus Fishing",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 700,
+                DirectedRequired = 2,
                 ExperienceRequired = 350,
                 ExperienceTypeCodes = ["Extraction.Fishing"],
                 Prerequisites =
@@ -3318,7 +3318,7 @@ internal static class TechnologySeedData
                 DisplayName = "Outrigger Canoe",
                 Description = "Bonus: Fishing on coastal tiles",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 700,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Canoe" }
@@ -3330,7 +3330,7 @@ internal static class TechnologySeedData
                 DisplayName = "Persistence Hunting",
                 Description = "Bonus: Hunting Training: Endurance (movement bonus)",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 700,
+                DirectedRequired = 2,
                 ExperienceRequired = 350,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
@@ -3344,7 +3344,7 @@ internal static class TechnologySeedData
                 DisplayName = "War Canoe",
                 Description = "Unit Design Base: War Canoe",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 700,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Canoe" }
@@ -3356,7 +3356,7 @@ internal static class TechnologySeedData
                 DisplayName = "Warm Shelter Construction",
                 Description = "Action: Can create a settlement in a cold region",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 700,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BasicShelterConstruction" },
@@ -3369,7 +3369,7 @@ internal static class TechnologySeedData
                 DisplayName = "Camel Domestication",
                 Description = "Action: Domesticate Camels",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 800,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Domestication3" }
@@ -3381,7 +3381,7 @@ internal static class TechnologySeedData
                 DisplayName = "Cattle Domestication",
                 Description = "Action: Domesticate Cattle",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 800,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Domestication3" }
@@ -3393,7 +3393,7 @@ internal static class TechnologySeedData
                 DisplayName = "Polar Mastery",
                 Description = "(Ice level 3, on 5th settlement), ice fishing",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 800,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "PolarVeteran" }
@@ -3404,7 +3404,7 @@ internal static class TechnologySeedData
                 Code = "CoastalNative",
                 DisplayName = "Coastal Native",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 800,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "CoastalFamiliarity" }
@@ -3415,7 +3415,7 @@ internal static class TechnologySeedData
                 Code = "LeatherArmour",
                 DisplayName = "Leather Armour",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 800,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "LeatherTanning" }
@@ -3426,7 +3426,7 @@ internal static class TechnologySeedData
                 Code = "LeatherCrafting",
                 DisplayName = "Leather Crafting",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 800,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "LeatherTanning" }
@@ -3437,7 +3437,7 @@ internal static class TechnologySeedData
                 Code = "CoastalMastery",
                 DisplayName = "Coastal Mastery",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 900,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "CoastalNative" }
@@ -3449,7 +3449,7 @@ internal static class TechnologySeedData
                 DisplayName = "Herding",
                 Description = "+50% domestication birth rate",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 900,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto
@@ -3489,7 +3489,7 @@ internal static class TechnologySeedData
                 Code = "PlowAnimals",
                 DisplayName = "Plow Animals",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 900,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto
@@ -3511,7 +3511,7 @@ internal static class TechnologySeedData
                 DisplayName = "Stirrup",
                 Description = "Gives: Stirrup",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 900,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HorseDomestication" },
@@ -3524,7 +3524,7 @@ internal static class TechnologySeedData
                 DisplayName = "Tracking (Level 2)",
                 Description = "Bonus: Tracking +100%",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 900,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto
