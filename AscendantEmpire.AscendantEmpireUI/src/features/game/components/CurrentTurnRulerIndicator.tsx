@@ -18,7 +18,8 @@ interface CurrentTurnRulerIndicatorProps {
 }
 
 /**
- * Who the campaign is currently waiting on: their ruler's portrait and label, for the game toolbar's trailing region.
+ * Who the campaign is currently waiting on: their ruler's portrait, for the game toolbar's trailing region. The name is
+ * not drawn — the region carries it as its own accessible name, and the tooltip says it on hover.
  *
  * Presentational on purpose — the join between the open turn and the player it names is the caller's job, so this can
  * be rendered and tested without a game, a query client or a token.
@@ -50,7 +51,7 @@ export default function CurrentTurnRulerIndicator({ portraitPath, rulerLabel }: 
     <Tooltip content={description}>
       <span className="flex min-w-0 items-center gap-2" aria-label={description}>
         {showPortrait ? (
-          // Decorative: the label beside it already names the player, so a second reading would be noise.
+          // Decorative: the region around it is already named for the player, so a second reading would be noise.
           <img
             src={portraitPath}
             alt=""

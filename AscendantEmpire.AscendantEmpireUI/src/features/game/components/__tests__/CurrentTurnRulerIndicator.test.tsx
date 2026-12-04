@@ -6,18 +6,21 @@ import CurrentTurnRulerIndicator from "../CurrentTurnRulerIndicator";
 
 const RULER_LABEL = "Empress Aelara (The Ember Pact)";
 
+/** How the indicator names the ruler: the whole region is one sentence, since no part of it draws the name as text. */
+const RULER_DESCRIPTION = `It is ${RULER_LABEL}'s turn`;
+
 describe("a turn that is open", () => {
-  it("shows the ruler's portrait and label", () => {
+  it("shows the ruler's portrait, and leaves their name to the indicator rather than drawing it", () => {
     render(<CurrentTurnRulerIndicator portraitPath="/portraits/07_northern_queen.png" rulerLabel={RULER_LABEL} />);
 
-    expect(screen.getByText(RULER_LABEL)).toBeInTheDocument();
     expect(document.querySelector("img")).toHaveAttribute("src", "/portraits/07_northern_queen.png");
+    expect(screen.queryByText(RULER_LABEL)).toBeNull();
   });
 
   it("names the whole indicator as a sentence, so the portrait needs no alt text of its own", () => {
     render(<CurrentTurnRulerIndicator portraitPath="/portraits/07_northern_queen.png" rulerLabel={RULER_LABEL} />);
 
-    expect(screen.getByLabelText(`It is ${RULER_LABEL}'s turn`)).toBeInTheDocument();
+    expect(screen.getByLabelText(RULER_DESCRIPTION)).toBeInTheDocument();
     expect(document.querySelector("img")).toHaveAttribute("alt", "");
   });
 });
@@ -35,14 +38,14 @@ describe("no open turn", () => {
 
 describe("a portrait that cannot be shown", () => {
   // The only way an empty path reaches here is a Player row predating the column, which backfilled to "".
-  it("falls back to a glyph when the path is empty, keeping the label", () => {
+  it("falls back to a glyph when the path is empty, still naming the ruler", () => {
     render(<CurrentTurnRulerIndicator portraitPath="" rulerLabel={RULER_LABEL} />);
 
     expect(document.querySelector("img")).toBeNull();
-    expect(screen.getByText(RULER_LABEL)).toBeInTheDocument();
+    expect(screen.getByLabelText(RULER_DESCRIPTION)).toBeInTheDocument();
   });
 
-  it("falls back to a glyph when the file will not load", () => {
+  it("falls back to a glyph when the file will not load, still naming the ruler", () => {
     render(<CurrentTurnRulerIndicator portraitPath="/portraits/99_not_shipped.png" rulerLabel={RULER_LABEL} />);
 
     const image = document.querySelector("img");
@@ -52,6 +55,6 @@ describe("a portrait that cannot be shown", () => {
     fireEvent.error(image!);
 
     expect(document.querySelector("img")).toBeNull();
-    expect(screen.getByText(RULER_LABEL)).toBeInTheDocument();
+    expect(screen.getByLabelText(RULER_DESCRIPTION)).toBeInTheDocument();
   });
 });
