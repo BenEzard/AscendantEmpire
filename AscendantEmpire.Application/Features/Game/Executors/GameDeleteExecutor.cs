@@ -74,6 +74,7 @@ internal sealed class GameDeleteExecutor(
         "[units].[Commands]",
         "[assets].[AssetBank]",
         "[game].[PlayerReport]",
+        "[game].[PlayerNotification]",
         "[game].[PlayerKnownForce]",
         "[game].[PlayerKnownStructure]",
         "[settlement].[Settlements]",
@@ -242,6 +243,11 @@ internal sealed class GameDeleteExecutor(
 
             ("player reports", () => purge.PlayerReports
                 .Where(r => r.GameId == gameId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
+            // The digest names players and campaign map tiles, so it goes up here with the feeds rather than down beside the research it reports on.
+            ("player notifications", () => purge.PlayerNotifications
+                .Where(n => n.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),
 
             ("player known forces", () => purge.PlayerKnownForces

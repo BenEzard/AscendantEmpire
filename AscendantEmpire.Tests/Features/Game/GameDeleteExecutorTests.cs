@@ -21,6 +21,7 @@ using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Intelligence;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Modifiers;
+using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Processing;
 using AscendantEmpire.Domain.Enums.System;
 using AscendantEmpire.Domain.Enums.Technologies;
@@ -119,6 +120,24 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             Assert.That(await context.PlayerReports.AnyAsync(r => r.GameId == gameId), Is.False);
             Assert.That(await context.PlayerReportPathTiles.AnyAsync(), Is.False, "The only reports in the database belonged to the deleted game.");
             Assert.That(await context.PlayerKnownForces.AnyAsync(k => k.GameId == gameId), Is.False);
+        }
+    }
+
+    [Test, Description("Notification rows go with their game, and before the players and campaign map tiles they name - the ordering whose absence failed real deletes on the PlayerNotification foreign key.")]
+    public async Task ShouldRemoveTheGamesNotificationsWhenItIsDeletedAsync()
+    {
+        int gameId = await SetupGameAsync("Doomed");
+
+        await SeedNotificationsAsync(gameId);
+
+        Processing job = await ExecuteDeleteAsync(gameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
+            Assert.That(await context.PlayerNotifications.AnyAsync(n => n.GameId == gameId), Is.False);
         }
     }
 
@@ -714,6 +733,44 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             LastSeenTurnSequence = 1,
             StillVisible = true
         });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Gives the game's first player a notification of each type, one of them naming a campaign map tile.
+    /// </summary>
+    /// <remarks>
+    /// Both rows are needed: only the tiled one holds the campaign map foreign key open, so between them they reach every foreign key the table has and a purge
+    /// step in the wrong order fails here.
+    /// </remarks>
+    private async Task SeedNotificationsAsync(int gameId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int playerId = await context.Players.Where(p => p.GameId == gameId).OrderBy(p => p.Id).Select(p => p.Id).FirstAsync();
+        int tileId = await context.CampaignMaps.Where(t => t.GameId == gameId).OrderBy(t => t.CampaignMapId).Select(t => t.CampaignMapId).FirstAsync();
+
+        context.PlayerNotifications.AddRange(
+            new PlayerNotification
+            {
+                GameId = gameId,
+                PlayerId = playerId,
+                RoundNumber = 1,
+                NotificationType = PlayerNotificationType.TechnologyDiscovered,
+                SubjectType = PlayerNotificationSubjectType.Technology,
+                SubjectId = 1
+            },
+            new PlayerNotification
+            {
+                GameId = gameId,
+                PlayerId = playerId,
+                RoundNumber = 1,
+                NotificationType = PlayerNotificationType.TechnologiesAvailable,
+                SubjectType = PlayerNotificationSubjectType.Technology,
+                SubjectId = 2,
+                CampaignMapTileId = tileId
+            });
 
         await context.SaveChangesAsync();
     }
