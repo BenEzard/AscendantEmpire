@@ -19,6 +19,11 @@ export interface DropButtonItem {
 interface DropButtonProps {
   label: string;
   icon?: ReactNode;
+
+  /**
+   * Hover bubble, defaulting to `label`. It can run to a sentence describing what the tool does, which is why the
+   * accessible name comes from `label` instead — a name has to stay short.
+   */
   title?: string;
 
   /** Optional classes applied to the outermost wrapper. */

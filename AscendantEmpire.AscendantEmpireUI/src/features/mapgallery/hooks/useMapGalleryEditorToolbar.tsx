@@ -398,10 +398,10 @@ export function useMapGalleryEditorToolbar(args: Args): ToolBarGroup[] {
           key: "biomes",
           tooltip: biomesLoading ? "Loading Biomes..." : "Biomes",
           disabled: biomesLoading,
-          render: ({ disabled }) => (
+          render: ({ disabled, tooltip }) => (
             <DropButton
               label="Biomes"
-              title={biomesLoading ? "Loading Biomes..." : "Biomes"}
+              title={tooltip}
               icon={<FaTree />}
               disabled={disabled}
               onClick={openBiomes}
@@ -414,10 +414,10 @@ export function useMapGalleryEditorToolbar(args: Args): ToolBarGroup[] {
           key: "geographies",
           tooltip: geographiesLoading ? "Loading Geographies..." : "Geographies",
           disabled: geographiesLoading,
-          render: ({ disabled }) => (
+          render: ({ disabled, tooltip }) => (
             <DropButton
               label="Geographies"
-              title={geographiesLoading ? "Loading Geographies..." : "Geographies"}
+              title={tooltip}
               icon={<FaMountain />}
               disabled={disabled}
               onClick={openGeographies}
@@ -430,12 +430,12 @@ export function useMapGalleryEditorToolbar(args: Args): ToolBarGroup[] {
           // The main click opens the MapResource Type Manager; the dropdown lists every MapResource grouped by category,
           // and choosing one arms the MapResource tool to place it.
           key: "mapResources",
-          tooltip: mapResourcesLoading ? "Loading MapResources..." : "Map Resources",
+          tooltip: mapResourcesLoading ? "Loading Map Resources..." : "Map Resources",
           disabled: mapResourcesLoading,
-          render: ({ disabled }) => (
+          render: ({ disabled, tooltip }) => (
             <DropButton
-              label="MapResources"
-              title={mapResourcesLoading ? "Loading MapResources..." : "MapResources"}
+              label="Map Resources"
+              title={tooltip}
               icon={<FaFish />}
               disabled={disabled}
               onClick={openMapResources}

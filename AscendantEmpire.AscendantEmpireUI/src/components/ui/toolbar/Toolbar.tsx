@@ -5,6 +5,13 @@ import Tooltip from "@/components/ui/Tooltip";
 export interface ToolBarButton {
   key: string;
   icon?: React.ReactNode;
+
+  /**
+   * Renders the whole control, for one the toolbar can't build itself — a menu, a split button, a nested group.
+   *
+   * The renderer owns both the accessible name and the hover bubble, which is what `tooltip` is handed to it for; the
+   * toolbar wraps nothing of its own around the result, so a renderer that ignores it leaves the control unnamed.
+   */
   render?: (ctx: { disabled: boolean; active: boolean; tooltip?: string }) => React.ReactNode;
   tooltip?: string;
   disabled?: boolean;
@@ -71,7 +78,8 @@ function ToolBar({
     <div className={containerClassName}>
       {groups.map((group) => (
         <div key={group.caption} className="toolbar-group">
-          <div className="toolbar-button-group" aria-label={group.caption}>
+          {/* Without the role this is a generic element, and assistive tech drops the label entirely. */}
+          <div className="toolbar-button-group" role="group" aria-label={group.caption}>
             {group.buttons.map((btn) => {
               const middleHint = btn.middleClickHint ?? "add new";
               const tooltip = btn.onMiddleClick && btn.tooltip ? `${btn.tooltip} (middle-click: ${middleHint})` : btn.tooltip;
@@ -80,11 +88,9 @@ function ToolBar({
 
               if (btn.render) {
                 return (
-                  <Tooltip key={btn.key} content={tooltip}>
-                    <span className={"toolbar-btn-wrapper"} onContextMenu={handleRightClick(btn)}>
-                      {btn.render({ disabled, active, tooltip })}
-                    </span>
-                  </Tooltip>
+                  <span key={btn.key} className="toolbar-btn-wrapper" onContextMenu={handleRightClick(btn)}>
+                    {btn.render({ disabled, active, tooltip })}
+                  </span>
                 );
               }
 
@@ -107,6 +113,8 @@ function ToolBar({
                       type="button"
                       className={buttonClassName}
                       disabled={disabled}
+                      // The same string the bubble shows, so the name is there whether or not it is open.
+                      aria-label={tooltip}
                       aria-pressed={active}
                       onClick={disabled ? undefined : btn.onClick}
                       // Most reliable for wheel-click (fires before browser autoscroll kicks in)

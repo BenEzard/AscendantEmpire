@@ -14,7 +14,7 @@ export type ToolbarExclusiveItem =
       key: ExclusiveToolKey;
       icon: ReactNode;
       tooltip?: string;
-      /** Names an icon-only button for assistive tech, which cannot read the tooltip. */
+      /** Names an icon-only button for assistive tech, which cannot read the tooltip. Defaults to `tooltip`. */
       ariaLabel?: string;
       onSelect?: () => void;
     }
@@ -102,25 +102,26 @@ export default function ToolbarExclusiveButtons({
 
         if (item.type === "dropbutton") {
           return (
-            <Tooltip key={item.key} content={item.tooltip}>
-              <span className={"toolbar-btn-wrapper"}>
-                <DropButton
-                  label={item.label}
-                  icon={item.icon}
-                  disabled={effectiveDisabled}
-                  onClick={() => {
-                    if (effectiveDisabled) return;
-                    onChange(item.key);
-                    item.onClick();
-                  }}
-                  items={item.items}
-                  menuDisabled={item.menuDisabled}
-                  menuLayout={item.menuLayout}
-                  menuGridColumns={item.menuGridColumns}
-                  frameClassName={active ? "toolbar-button--active" : undefined}
-                />
-              </span>
-            </Tooltip>
+            // DropButton names itself from `label` and draws its own bubble from `title`, so wrapping it in a second
+            // Tooltip here would stack two bubbles on the one control.
+            <span key={item.key} className="toolbar-btn-wrapper">
+              <DropButton
+                label={item.label}
+                title={item.tooltip}
+                icon={item.icon}
+                disabled={effectiveDisabled}
+                onClick={() => {
+                  if (effectiveDisabled) return;
+                  onChange(item.key);
+                  item.onClick();
+                }}
+                items={item.items}
+                menuDisabled={item.menuDisabled}
+                menuLayout={item.menuLayout}
+                menuGridColumns={item.menuGridColumns}
+                frameClassName={active ? "toolbar-button--active" : undefined}
+              />
+            </span>
           );
         }
 
@@ -140,9 +141,9 @@ export default function ToolbarExclusiveButtons({
                 type="button"
                 className={className}
                 disabled={effectiveDisabled}
-                aria-label={item.ariaLabel}
-                aria-pressed={active}
+                aria-label={item.ariaLabel ?? item.tooltip}
                 role="radio"
+                // A radio's state is aria-checked alone; aria-pressed belongs to a toggle button and isn't allowed here.
                 aria-checked={active}
                 // Roving tabindex: only the tab-stop owner is reachable by Tab; the rest are reached
                 // by arrowing within the group (see handleKeyDown).
