@@ -1,6 +1,4 @@
-﻿using FluentAssertions;
-
-using Microsoft.AspNetCore.Http;
+﻿using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Routing;
@@ -108,10 +106,9 @@ public sealed class EndpointIdentityBindingTests
 
         // Listed in the message rather than left to the assertion's own formatting, which truncates to the first item — when this breaks you want every
         // impersonatable endpoint in one go, not one per re-run.
-        callerSuppliedIdentities.Should().BeEmpty(
-            "the game and player must come from the caller's token via TryGetGameContext, not from the request, but these took them from the request:{0}{1}{0}",
-            Environment.NewLine,
-            string.Join(Environment.NewLine, callerSuppliedIdentities));
+        Assert.That(callerSuppliedIdentities, Is.Empty,
+            "the game and player must come from the caller's token via TryGetGameContext, not from the request, but these took them from the request:"
+                + $"{Environment.NewLine}{string.Join(Environment.NewLine, callerSuppliedIdentities)}{Environment.NewLine}");
     }
 
     /// <summary>
@@ -143,10 +140,9 @@ public sealed class EndpointIdentityBindingTests
             }
         }
 
-        staleEntries.Should().BeEmpty(
-            "an allowlist entry that covers nothing is an exemption waiting to be inherited by whatever lands on that route next:{0}{1}{0}",
-            Environment.NewLine,
-            string.Join(Environment.NewLine, staleEntries));
+        Assert.That(staleEntries, Is.Empty,
+            "an allowlist entry that covers nothing is an exemption waiting to be inherited by whatever lands on that route next:"
+                + $"{Environment.NewLine}{string.Join(Environment.NewLine, staleEntries)}{Environment.NewLine}");
     }
 
     /// <summary>

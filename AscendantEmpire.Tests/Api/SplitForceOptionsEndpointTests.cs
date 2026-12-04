@@ -7,8 +7,6 @@ using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.DependencyInjection;
 
 using NSubstitute;
@@ -72,20 +70,20 @@ public sealed class SplitForceOptionsEndpointTests
 
         HttpResponseMessage response = await client.GetAsync("/force-orders/actions/split-force/options?id=55");
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         JsonNode body = (await response.Content.ReadFromJsonAsync<JsonNode>())!;
 
-        using (new FluentAssertions.Execution.AssertionScope())
+        using (Assert.EnterMultipleScope())
         {
-            body["unitInstanceId"]!.GetValue<int>().Should().Be(55);
-            body["displayName"]!.GetValue<string>().Should().Be("Settler");
+            Assert.That(body["unitInstanceId"]!.GetValue<int>(), Is.EqualTo(55));
+            Assert.That(body["displayName"]!.GetValue<string>(), Is.EqualTo("Settler"));
             // Commissioned is the enum's first member, so a field the projection forgot reads as "Commissioned" rather than as anything obviously unset.
-            body["leadershipModel"]!.GetValue<string>().Should().Be("Unled");
-            body["healthyCount"]!.GetValue<int>().Should().Be(150);
-            body["injuredCount"]!.GetValue<int>().Should().Be(50);
-            body["totalStrength"]!.GetValue<int>().Should().Be(200);
-            body["baseSize"]!.GetValue<int>().Should().Be(25);
+            Assert.That(body["leadershipModel"]!.GetValue<string>(), Is.EqualTo("Unled"));
+            Assert.That(body["healthyCount"]!.GetValue<int>(), Is.EqualTo(150));
+            Assert.That(body["injuredCount"]!.GetValue<int>(), Is.EqualTo(50));
+            Assert.That(body["totalStrength"]!.GetValue<int>(), Is.EqualTo(200));
+            Assert.That(body["baseSize"]!.GetValue<int>(), Is.EqualTo(25));
         }
     }
 }

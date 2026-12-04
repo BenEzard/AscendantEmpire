@@ -3,8 +3,6 @@ using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Options;
 using AscendantEmpire.Domain.Enums.Games;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -68,10 +66,10 @@ public sealed class SetupGameHandlerTests
     {
         ServiceResult<int> result = await _handler.Handle(ValidRequest(battleMapSize), CancellationToken.None);
 
-        using (new FluentAssertions.Execution.AssertionScope())
+        using (Assert.EnterMultipleScope())
         {
-            result.HasSucceeded.Should().BeFalse();
-            result.Errors.Should().Contain($"BattleMapSize must be divisible by {TestGameSettings.BATTLE_MAP_SIZE_INCREMENT}.");
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Has.Member($"BattleMapSize must be divisible by {TestGameSettings.BATTLE_MAP_SIZE_INCREMENT}."));
             await _gameSetupService.DidNotReceive().SetupGameAsync(Arg.Any<SetupGameRequest>(), Arg.Any<CancellationToken>());
         }
     }
@@ -84,10 +82,10 @@ public sealed class SetupGameHandlerTests
     {
         ServiceResult<int> result = await _handler.Handle(ValidRequest(battleMapSize), CancellationToken.None);
 
-        using (new FluentAssertions.Execution.AssertionScope())
+        using (Assert.EnterMultipleScope())
         {
-            result.HasSucceeded.Should().BeTrue();
-            result.SuccessValue.Should().Be(_CREATED_GAME_ID);
+            Assert.That(result.HasSucceeded, Is.True);
+            Assert.That(result.SuccessValue, Is.EqualTo(_CREATED_GAME_ID));
             await _gameSetupService.Received(1).SetupGameAsync(Arg.Is<SetupGameRequest>(r => r.BattleMapSize == battleMapSize), Arg.Any<CancellationToken>());
         }
     }
@@ -103,7 +101,7 @@ public sealed class SetupGameHandlerTests
         // A size that the increment would otherwise refuse, so the test fails if the check runs at all rather than merely not throwing.
         ServiceResult<int> result = await handler.Handle(ValidRequest(TestGameSettings.MINIMUM_BATTLE_MAP_SIZE + 1), CancellationToken.None);
 
-        result.HasSucceeded.Should().BeTrue();
+        Assert.That(result.HasSucceeded, Is.True);
     }
 
     [TestCase((StartingResources)7, Description = "A level above the defined members is refused rather than coerced, so a malformed body cannot quietly start a game with no head start.")]
@@ -112,10 +110,10 @@ public sealed class SetupGameHandlerTests
     {
         ServiceResult<int> result = await _handler.Handle(ValidRequest(startingResources: startingResources), CancellationToken.None);
 
-        using (new FluentAssertions.Execution.AssertionScope())
+        using (Assert.EnterMultipleScope())
         {
-            result.HasSucceeded.Should().BeFalse();
-            result.Errors.Should().Contain(error => error.Contains(nameof(SetupGameRequest.StartingResources)));
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Has.Some.Contains(nameof(SetupGameRequest.StartingResources)));
             await _gameSetupService.DidNotReceive().SetupGameAsync(Arg.Any<SetupGameRequest>(), Arg.Any<CancellationToken>());
         }
     }
@@ -127,7 +125,7 @@ public sealed class SetupGameHandlerTests
         {
             ServiceResult<int> result = await _handler.Handle(ValidRequest(startingResources: level), CancellationToken.None);
 
-            result.HasSucceeded.Should().BeTrue($"{level} is a defined level");
+            Assert.That(result.HasSucceeded, Is.True, $"{level} is a defined level");
             await _gameSetupService.Received(1).SetupGameAsync(Arg.Is<SetupGameRequest>(r => r.StartingResources == level), Arg.Any<CancellationToken>());
         }
     }

@@ -1,8 +1,6 @@
 using AscendantEmpire.Api.HealthChecks;
 using AscendantEmpire.Application.Data;
 
-using FluentAssertions;
-
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -34,7 +32,7 @@ public sealed class DatabaseHealthCheckTests : InMemoryTestBase
 
         HealthCheckResult result = await check.CheckHealthAsync(BuildContextFor(check));
 
-        result.Status.Should().Be(HealthStatus.Healthy);
+        Assert.That(result.Status, Is.EqualTo(HealthStatus.Healthy));
     }
 
     [Test, Description("A factory that cannot open a context yields an unhealthy result carrying the reason, rather than an exception escaping the check.")]
@@ -44,9 +42,14 @@ public sealed class DatabaseHealthCheckTests : InMemoryTestBase
 
         HealthCheckResult result = await check.CheckHealthAsync(BuildContextFor(check));
 
-        result.Status.Should().Be(HealthStatus.Unhealthy);
-        result.Description.Should().NotBeNullOrWhiteSpace("a probe that cannot name the reason it is failing is most of the way to useless");
-        result.Exception.Should().BeOfType<InvalidOperationException>("the original failure must survive into the log, not be flattened into a message");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Status, Is.EqualTo(HealthStatus.Unhealthy));
+            Assert.That(string.IsNullOrWhiteSpace(result.Description), Is.False,
+                "a probe that cannot name the reason it is failing is most of the way to useless");
+            Assert.That(result.Exception, Is.TypeOf<InvalidOperationException>(),
+                "the original failure must survive into the log, not be flattened into a message");
+        }
     }
 
     /// <summary>

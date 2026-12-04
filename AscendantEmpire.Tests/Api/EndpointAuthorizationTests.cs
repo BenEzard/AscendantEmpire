@@ -1,7 +1,5 @@
 ﻿using AscendantEmpire.Domain.Enums.Authentication;
 
-using FluentAssertions;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Routing;
@@ -253,8 +251,8 @@ public sealed class EndpointAuthorizationTests
 
         AuthorizationPolicy? fallbackPolicy = await policyProvider.GetFallbackPolicyAsync();
 
-        fallbackPolicy.Should().NotBeNull("without a fallback policy, an action with no [Authorize] attribute is reachable anonymously");
-        fallbackPolicy!.Requirements.Should().ContainSingle(requirement => requirement is DenyAnonymousAuthorizationRequirement,
+        Assert.That(fallbackPolicy, Is.Not.Null, "without a fallback policy, an action with no [Authorize] attribute is reachable anonymously");
+        Assert.That(fallbackPolicy!.Requirements, Has.Exactly(1).InstanceOf<DenyAnonymousAuthorizationRequirement>(),
             "the fallback policy must require an authenticated user");
     }
 
@@ -274,7 +272,8 @@ public sealed class EndpointAuthorizationTests
         {
             AuthorizationPolicy? policy = await policyProvider.GetPolicyAsync(permission.ToString());
 
-            policy.Should().NotBeNull("{0} must have an authorization policy named after it for [Authorize(Policy = ...)] to resolve", permission);
+            Assert.That(policy, Is.Not.Null,
+                $"{permission} must have an authorization policy named after it for [Authorize(Policy = ...)] to resolve");
         }
     }
 
@@ -298,10 +297,13 @@ public sealed class EndpointAuthorizationTests
                 .OrderBy(description => description, StringComparer.Ordinal)
         ];
 
-        classifiedEndpoints.Should().OnlyHaveUniqueItems("an endpoint that appears in two classifications has an ambiguous specification");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(classifiedEndpoints, Is.Unique, "an endpoint that appears in two classifications has an ambiguous specification");
 
-        actualEndpoints.Should().BeEquivalentTo(classifiedEndpoints,
-            "every endpoint must be classified: anonymous, authenticated-only, or behind a named permission");
+            Assert.That(actualEndpoints, Is.EquivalentTo(classifiedEndpoints),
+                "every endpoint must be classified: anonymous, authenticated-only, or behind a named permission");
+        }
     }
 
     /// <summary>
@@ -336,10 +338,9 @@ public sealed class EndpointAuthorizationTests
 
         // Listed in the message rather than left to the assertion's own formatting, which truncates to the first item — when this breaks you want the
         // whole set of newly-public endpoints in one go, not one per re-run.
-        reachableWithoutAToken.Should().BeEmpty(
-            "every endpoint outside the anonymous allowlist must reject a request that carries no bearer token, but these did not:{0}{1}{0}",
-            Environment.NewLine,
-            string.Join(Environment.NewLine, reachableWithoutAToken));
+        Assert.That(reachableWithoutAToken, Is.Empty,
+            "every endpoint outside the anonymous allowlist must reject a request that carries no bearer token, but these did not:"
+                + $"{Environment.NewLine}{string.Join(Environment.NewLine, reachableWithoutAToken)}{Environment.NewLine}");
     }
 
     /// <summary>
@@ -362,8 +363,8 @@ public sealed class EndpointAuthorizationTests
             using HttpRequestMessage request = new(new HttpMethod(parts[0]), parts[1]);
             using HttpResponseMessage response = await anonymousClient.SendAsync(request);
 
-            response.StatusCode.Should().NotBe(HttpStatusCode.Unauthorized,
-                "{0} is how a caller obtains a token in the first place, so it cannot itself require one", endpointDescription);
+            Assert.That(response.StatusCode, Is.Not.EqualTo(HttpStatusCode.Unauthorized),
+                $"{endpointDescription} is how a caller obtains a token in the first place, so it cannot itself require one");
         }
     }
 
@@ -404,10 +405,9 @@ public sealed class EndpointAuthorizationTests
             }
         }
 
-        notGatedAsSpecified.Should().BeEmpty(
-            "each endpoint must be gated behind exactly the permission the specification names, but these were not:{0}{1}{0}",
-            Environment.NewLine,
-            string.Join(Environment.NewLine, notGatedAsSpecified));
+        Assert.That(notGatedAsSpecified, Is.Empty,
+            "each endpoint must be gated behind exactly the permission the specification names, but these were not:"
+                + $"{Environment.NewLine}{string.Join(Environment.NewLine, notGatedAsSpecified)}{Environment.NewLine}");
     }
 
     /// <summary>
@@ -440,10 +440,9 @@ public sealed class EndpointAuthorizationTests
             }
         }
 
-        unexpectedlyGated.Should().BeEmpty(
-            "these endpoints are specified as available to any logged-in user, but rejected one:{0}{1}{0}",
-            Environment.NewLine,
-            string.Join(Environment.NewLine, unexpectedlyGated));
+        Assert.That(unexpectedlyGated, Is.Empty,
+            "these endpoints are specified as available to any logged-in user, but rejected one:"
+                + $"{Environment.NewLine}{string.Join(Environment.NewLine, unexpectedlyGated)}{Environment.NewLine}");
     }
 
     /// <summary>

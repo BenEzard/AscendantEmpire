@@ -1,8 +1,6 @@
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Enums.Games;
 
-using FluentAssertions;
-
 namespace AscendantEmpire.Tests.Features.Game;
 
 /// <summary>
@@ -17,12 +15,12 @@ internal sealed class GameSetupOptionsTests
     [Test, Description("A GameConfiguration built without setup options records no starting resources, so nothing has to coalesce a null to a default fixed in code.")]
     public void SetupOptionsDefaultToNoStartingResources()
     {
-        new GameConfiguration().SetupOptions.StartingResources.Should().Be(StartingResources.None);
+        Assert.That(new GameConfiguration().SetupOptions.StartingResources, Is.EqualTo(StartingResources.None));
     }
 
     [Test, Description("An options record built without a level means None, which is what an absent startingResources field in a request body deserializes to.")]
     public void AnOptionsRecordWithNoLevelMeansNone()
     {
-        new GameSetupOptions().StartingResources.Should().Be(StartingResources.None);
+        Assert.That(new GameSetupOptions().StartingResources, Is.EqualTo(StartingResources.None));
     }
 }

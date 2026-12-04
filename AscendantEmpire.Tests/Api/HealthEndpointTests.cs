@@ -1,7 +1,5 @@
 using AscendantEmpire.Application.Data;
 
-using FluentAssertions;
-
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -49,13 +47,13 @@ public sealed class HealthEndpointTests
 
         using HttpResponseMessage response = await client.GetAsync("/health");
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK,
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK),
             "liveness must not depend on anything a container restart cannot repair");
 
         // Pins the minimal plaintext writer as well as the status: the endpoint is anonymous, so it must not hand an unauthenticated caller a per-check
         // breakdown of the deployment's dependencies.
         string body = await response.Content.ReadAsStringAsync();
-        body.Should().Be("Healthy");
+        Assert.That(body, Is.EqualTo("Healthy"));
     }
 
     [Test, Description("Readiness answers 503 while the database is unreachable, so a load balancer stops sending traffic the process cannot serve.")]
@@ -65,7 +63,7 @@ public sealed class HealthEndpointTests
 
         using HttpResponseMessage response = await client.GetAsync("/health/ready");
 
-        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable,
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable),
             "readiness runs the database check, and the test host's connection string points at a database that does not exist");
     }
 
@@ -92,10 +90,10 @@ public sealed class HealthEndpointTests
 
         using HttpResponseMessage response = await client.GetAsync("/health/ready");
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         string body = await response.Content.ReadAsStringAsync();
-        body.Should().Be("Healthy");
+        Assert.That(body, Is.EqualTo("Healthy"));
     }
 
     [Test, Description("Both probes are reachable with no bearer token, which the deny-by-default fallback policy would otherwise prevent.")]
@@ -110,8 +108,8 @@ public sealed class HealthEndpointTests
             using HttpResponseMessage response = await client.GetAsync(path);
 
             // A probe that has to authenticate is no probe at all: nothing polling it holds an account, and nothing could obtain one.
-            response.StatusCode.Should().NotBe(HttpStatusCode.Unauthorized, "{0} must stay anonymous", path);
-            response.StatusCode.Should().NotBe(HttpStatusCode.Forbidden, "{0} must stay anonymous", path);
+            Assert.That(response.StatusCode, Is.Not.EqualTo(HttpStatusCode.Unauthorized), $"{path} must stay anonymous");
+            Assert.That(response.StatusCode, Is.Not.EqualTo(HttpStatusCode.Forbidden), $"{path} must stay anonymous");
         }
     }
 }

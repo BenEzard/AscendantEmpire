@@ -8,8 +8,6 @@ using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.Domain.Enums.Maps;
 
-using FluentAssertions;
-
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -73,10 +71,10 @@ public partial class GameSetupServiceTests
 
         ServiceResultBase.ServiceResult<int> result = await _service.SetupGameAsync(request, CancellationToken.None);
 
-        using (new FluentAssertions.Execution.AssertionScope())
+        using (Assert.EnterMultipleScope())
         {
-            result.HasSucceeded.Should().BeFalse();
-            result.Errors.Should().BeEquivalentTo(expectedErrors);
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Is.EquivalentTo(expectedErrors));
         }
     }
 
@@ -101,11 +99,10 @@ public partial class GameSetupServiceTests
         ServiceResultBase.ServiceResult<int> result = await _service.SetupGameAsync(request, CancellationToken.None);
 
         // Assert
-        using (new FluentAssertions.Execution.AssertionScope())
+        using (Assert.EnterMultipleScope())
         {
-            result.HasSucceeded.Should().BeFalse();
-            result.Errors.Should().ContainSingle()
-                .Which.Should().Be("An error occurred while setting up a new game.");
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Is.EqualTo(new[] { "An error occurred while setting up a new game." }));
         }
     }
 
@@ -137,7 +134,7 @@ public partial class GameSetupServiceTests
 
         ServiceResultBase.ServiceResult<int> result = await _service.SetupGameAsync(request, CancellationToken.None);
 
-        result.HasSucceeded.Should().BeFalse();
+        Assert.That(result.HasSucceeded, Is.False);
         await _campaignMapGalleryService.Received(1).GetCampaignMapGalleryProperties(request.GalleryMapId, Arg.Any<CancellationToken>());
     }
 
@@ -170,7 +167,7 @@ public partial class GameSetupServiceTests
 
         ServiceResultBase.ServiceResult<int> result = await _service.SetupGameAsync(request, CancellationToken.None);
 
-        result.HasSucceeded.Should().BeFalse();
+        Assert.That(result.HasSucceeded, Is.False);
         await _campaignMapGalleryService.Received(1).GetCampaignMapGalleryProperties(request.GalleryMapId, Arg.Any<CancellationToken>());
     }
 
@@ -191,7 +188,7 @@ public partial class GameSetupServiceTests
 
         ServiceResultBase.ServiceResult<int> result = await _service.SetupGameAsync(request, CancellationToken.None);
 
-        result.HasSucceeded.Should().BeFalse();
+        Assert.That(result.HasSucceeded, Is.False);
         await _campaignMapGalleryService.Received(1).GetCampaignMapGalleryProperties(0, Arg.Any<CancellationToken>());
     }
 
@@ -212,7 +209,7 @@ public partial class GameSetupServiceTests
 
         ServiceResultBase.ServiceResult<int> result = await _service.SetupGameAsync(request, CancellationToken.None);
 
-        result.HasSucceeded.Should().BeFalse();
+        Assert.That(result.HasSucceeded, Is.False);
         await _campaignMapGalleryService.Received(1).GetCampaignMapGalleryProperties(-1, Arg.Any<CancellationToken>());
     }
 
@@ -245,7 +242,7 @@ public partial class GameSetupServiceTests
 
         ServiceResultBase.ServiceResult<int> result = await _service.SetupGameAsync(request, CancellationToken.None);
 
-        result.HasSucceeded.Should().BeFalse();
+        Assert.That(result.HasSucceeded, Is.False);
         await _campaignMapGalleryService.Received(1).GetCampaignMapGalleryProperties(request.GalleryMapId, Arg.Any<CancellationToken>());
     }
 }

@@ -2,8 +2,6 @@ using AscendantEmpire.Application.Features.SystemMonitoring.Classes;
 using AscendantEmpire.Domain.Enums.Processing;
 using AscendantEmpire.Domain.Enums.System;
 
-using FluentAssertions;
-
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -70,8 +68,8 @@ public sealed class ProcessingStatusSerializationTests
 
         using (Assert.EnterMultipleScope())
         {
-            json["status"]!.GetValueKind().Should().Be(JsonValueKind.String);
-            json["status"]!.GetValue<string>().Should().Be(status.ToString());
+            Assert.That(json["status"]!.GetValueKind(), Is.EqualTo(JsonValueKind.String));
+            Assert.That(json["status"]!.GetValue<string>(), Is.EqualTo(status.ToString()));
         }
     }
 
@@ -93,7 +91,7 @@ public sealed class ProcessingStatusSerializationTests
 
         JsonNode json = Serialize(dto);
 
-        json["errorMessage"]!.GetValue<string>().Should().Be(message);
+        Assert.That(json["errorMessage"]!.GetValue<string>(), Is.EqualTo(message));
     }
 
     [Test, Description("Every enum on the status DTO serializes as a string, so a property added later cannot quietly ship as a number that the frontend's comparisons read as a mismatch.")]
@@ -104,7 +102,8 @@ public sealed class ProcessingStatusSerializationTests
             .Where(property => UnderlyingEnumType(property.PropertyType) is not null)
             .ToArray();
 
-        enumProperties.Should().NotBeEmpty("the DTO carries at least Status and ProcessType, so finding none would mean this test is looking in the wrong place.");
+        Assert.That(enumProperties, Is.Not.Empty,
+            "the DTO carries at least Status and ProcessType, so finding none would mean this test is looking in the wrong place.");
 
         // Populated by reflection rather than by hand so the test covers a property added after it was written. Each one gets its enum's first declared
         // value, because an enum whose numbering starts at 1 - ProcessType does - has no name for the default 0 and would serialize as a bare number
