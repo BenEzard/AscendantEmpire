@@ -226,7 +226,7 @@ internal static class TechnologySeedData
                 DisplayName = "Intensive Gathering",
                 Description = "Bonus: Foraging",
                 Era = TechnologyEra.Stone,
-                ExperienceRequired = 3,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Foraging"]
             },
             new UpsertTechnologyDto
@@ -249,7 +249,7 @@ internal static class TechnologySeedData
                 Code = "Language",
                 DisplayName = "Language",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 10
+                DirectedRequired = 2
             },
             new UpsertTechnologyDto
             {
@@ -445,7 +445,7 @@ internal static class TechnologySeedData
                 DisplayName = "Natural Exploration",
                 Description = "Gives: Scout (from Roving Band unit)",
                 Era = TechnologyEra.Stone,
-                ExperienceRequired = 5,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Exploration"]
             },
             new UpsertTechnologyDto
@@ -475,7 +475,7 @@ internal static class TechnologySeedData
                 Code = "PrimitiveCrafting1",
                 DisplayName = "Primitive Crafting 1",
                 Era = TechnologyEra.Stone,
-                ExperienceRequired = 3,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Exploration"],
                 // Lifts every biome material from the Settlement harvest's 5% start to full.
                 ExtractionEfficiencyGrants =
@@ -1033,7 +1033,7 @@ internal static class TechnologySeedData
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 150,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Arid"],
                 Prerequisites =
                 [
@@ -1063,7 +1063,7 @@ internal static class TechnologySeedData
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 150,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Forest"],
                 Prerequisites =
                 [
@@ -1077,7 +1077,7 @@ internal static class TechnologySeedData
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 150,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Grassland"],
                 Prerequisites =
                 [
@@ -1091,7 +1091,7 @@ internal static class TechnologySeedData
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 150,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Jungle"],
                 Prerequisites =
                 [
@@ -1129,7 +1129,7 @@ internal static class TechnologySeedData
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 150,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Woodland"],
                 Prerequisites =
                 [
@@ -1227,7 +1227,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Wood-cutting",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 150,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Woodcutting"],
                 Prerequisites =
                 [
@@ -1312,7 +1312,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Foraging",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 150,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Foraging"],
                 Prerequisites =
                 [
@@ -1420,7 +1420,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Fishing",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 150,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Fishing"],
                 Prerequisites =
                 [
@@ -1482,7 +1482,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Hunting Asset, Trade Good: Poison Battle Action: Poison Weapons",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 150,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -1520,7 +1520,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 150,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -1643,7 +1643,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Hunting Specialist: Trapper",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 150,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -1749,7 +1749,7 @@ internal static class TechnologySeedData
                 Description = "Gives: Baskets Bonus: Foraging rate",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 150,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Foraging"],
                 Prerequisites =
                 [
@@ -1812,7 +1812,7 @@ internal static class TechnologySeedData
                 Description = "(on 3rd settlement in the biome)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Arid"],
                 Prerequisites =
                 [
@@ -1826,7 +1826,7 @@ internal static class TechnologySeedData
                 Description = "(on 3rd settlement in the biome)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Forest"],
                 Prerequisites =
                 [
@@ -1840,7 +1840,7 @@ internal static class TechnologySeedData
                 Description = "(on 3rd settlement in the biome)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Grassland"],
                 Prerequisites =
                 [
@@ -1854,7 +1854,7 @@ internal static class TechnologySeedData
                 Description = "(on 3rd settlement in the biome)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Jungle"],
                 Prerequisites =
                 [
@@ -1892,7 +1892,7 @@ internal static class TechnologySeedData
                 Description = "(on 3rd settlement in the biome)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Woodland"],
                 Prerequisites =
                 [
@@ -1906,7 +1906,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -1980,7 +1980,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -1994,7 +1994,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -2102,7 +2102,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Fishing",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Fishing"],
                 Prerequisites =
                 [
@@ -2117,7 +2117,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -2175,7 +2175,7 @@ internal static class TechnologySeedData
                 Description = "Gives: Hand Axe Bonus: Foraging",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Foraging"],
                 Prerequisites =
                 [
@@ -2190,7 +2190,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Fishing",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Fishing"],
                 Prerequisites =
                 [
@@ -2319,7 +2319,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Foraging",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Foraging"],
                 Prerequisites =
                 [
@@ -2404,7 +2404,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 200,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -2440,7 +2440,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Farming & Woodcutting",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 250,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Woodcutting"],
                 Prerequisites =
                 [
@@ -2477,7 +2477,7 @@ internal static class TechnologySeedData
                 Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 250,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Arid"],
                 Prerequisites =
                 [
@@ -2491,7 +2491,7 @@ internal static class TechnologySeedData
                 Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 250,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Forest"],
                 Prerequisites =
                 [
@@ -2505,7 +2505,7 @@ internal static class TechnologySeedData
                 Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 250,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Grassland"],
                 Prerequisites =
                 [
@@ -2519,7 +2519,7 @@ internal static class TechnologySeedData
                 Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 250,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Jungle"],
                 Prerequisites =
                 [
@@ -2557,7 +2557,7 @@ internal static class TechnologySeedData
                 Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 250,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Woodland"],
                 Prerequisites =
                 [
@@ -2571,7 +2571,7 @@ internal static class TechnologySeedData
                 Description = "(on 1st settlement in the biome)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 250,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Desert"],
                 Prerequisites =
                 [
@@ -2694,7 +2694,7 @@ internal static class TechnologySeedData
                 Description = "Asset: Hunting Birds Specialist: Bird Catcher",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 250,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -2933,7 +2933,7 @@ internal static class TechnologySeedData
                 Description = "(attack bonus on the tile)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 300,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Biome.Desert"],
                 Prerequisites =
                 [
@@ -2947,7 +2947,7 @@ internal static class TechnologySeedData
                 Description = "bonus: hunting",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 300,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -3073,7 +3073,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Gathering",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 300,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Foraging"],
                 Prerequisites =
                 [
@@ -3099,7 +3099,7 @@ internal static class TechnologySeedData
                 Description = "Unit: Hunting Party",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 300,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -3148,7 +3148,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Fishing",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 300,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Fishing"],
                 Prerequisites =
                 [
@@ -3200,7 +3200,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Hunting",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 300,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -3278,7 +3278,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Hunting +25% Detection Chassis: Man with Hunting Dog",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 350,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -3304,7 +3304,7 @@ internal static class TechnologySeedData
                 Description = "Bonus Fishing",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 350,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Fishing"],
                 Prerequisites =
                 [
@@ -3331,7 +3331,7 @@ internal static class TechnologySeedData
                 Description = "Bonus: Hunting Training: Endurance (movement bonus)",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
-                ExperienceRequired = 350,
+                ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
@@ -3550,7 +3550,7 @@ internal static class TechnologySeedData
                 Code = "AnimalHusbandry",
                 DisplayName = "Animal Husbandry",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 1_000,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Herding" }
@@ -3561,7 +3561,7 @@ internal static class TechnologySeedData
                 Code = "SelectiveBreeding1",
                 DisplayName = "Selective Breeding 1",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 1_000,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Herding" }
@@ -3573,7 +3573,7 @@ internal static class TechnologySeedData
                 DisplayName = "Saddle",
                 Description = "Gives: Saddle",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 1_100,
+                DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "AnimalHusbandry" },
