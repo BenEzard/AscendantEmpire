@@ -3110,10 +3110,9 @@ internal static class TechnologySeedData
                     },
                     new UpsertTechnologyPrerequisiteDto
                     {
-                        PrerequisiteTechnologyCode = "Spear",
+                        PrerequisiteTechnologyCode = "SpearThrowers",
                         PrerequisiteKind = TechnologyPrerequisiteKind.Optional
                     },
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "WoodTools" }
                 ]
             },
             new UpsertTechnologyDto

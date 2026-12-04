@@ -1,4 +1,6 @@
-﻿namespace AscendantEmpire.FrontendContracts.Games;
+﻿using AscendantEmpire.Domain.Enums.Games;
+
+namespace AscendantEmpire.FrontendContracts.Games;
 
 public interface ISetupGame
 {
@@ -9,4 +11,7 @@ public interface ISetupGame
     int BattleMapSize { get; }
     /// <summary>Seed for biome diversity in battle maps. Null means generate randomly.</summary>
     long? GenerationSeed { get; }
+
+    /// <summary>How much Forage each Player's starting Settler carries. Omit for <see cref="StartingResources.None"/>.</summary>
+    StartingResources StartingResources { get; }
 }

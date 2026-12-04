@@ -3,6 +3,7 @@ using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Options;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Enums.Games;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -11,7 +12,13 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 
 namespace AscendantEmpire.Application.Features.Game.Handlers;
 
-public record SetupGameRequest(int GalleryMapId, string GameName, int NumberOfPlayers, int BattleMapSize, long? GenerationSeed) : IRequest<ServiceResult<int>>;
+public record SetupGameRequest(
+    int GalleryMapId,
+    string GameName,
+    int NumberOfPlayers,
+    int BattleMapSize,
+    long? GenerationSeed,
+    StartingResources StartingResources = StartingResources.None) : IRequest<ServiceResult<int>>;
 
 /// <summary>
 /// Validates the parts of a new-game request that are fixed rules, whatever the server is configured to allow.
@@ -31,6 +38,10 @@ internal class SetupGameRequestValidator : Validator<SetupGameRequest>
         RuleFor(g => g.GameName)
             .NotEmpty().WithMessage(g => $"{nameof(g.GameName)} is required.")
             .MaximumLength(GameIndex.GAME_NAME_MAX_LENGTH).WithMessage(g => $"{nameof(g.GameName)} cannot exceed {GameIndex.GAME_NAME_MAX_LENGTH} characters.");
+
+        RuleFor(g => g.StartingResources)
+            .Must(level => Enum.IsDefined(level))
+            .WithMessage(g => $"{nameof(g.StartingResources)} must be one of {string.Join(", ", Enum.GetNames<StartingResources>())}.");
     }
 }
 

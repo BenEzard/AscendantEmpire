@@ -7,17 +7,14 @@ namespace AscendantEmpire.Domain.Entities.Games;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Shares its primary key with <see cref="GameIndex"/>, and the row is created <b>unconditionally</b> during game setup, in the same save as the GameIndex row
-/// itself. A lazily created settings row would mean every read is a null-coalesce to hard-coded defaults, and two games created a week apart behaving
-/// differently with nothing in the data to explain why.
+/// Shares its primary key with <see cref="GameIndex"/>, and the row is created <b>unconditionally</b> during game setup, in the same save as the GameIndex row itself. 
 /// </para>
 /// <para>
 /// <b><see cref="GameIndex"/> keeps the settings it already has</b> - BattleMapSize, HorizontalWrap and VerticalWrap stay there. Game settings therefore live
 /// in two places, so where a new one belongs is a decision to be asked about rather than assumed.
 /// </para>
 /// <para>
-/// So far every column is a technology setting, because Technology is the first subsystem to need any. The table is named for what it is rather than for its
-/// current contents.
+/// So far every column is a technology setting, because Technology is the first subsystem to need any. The table is named for what it is rather than for its current contents.
 /// </para>
 /// </remarks>
 public class GameConfiguration
@@ -74,6 +71,17 @@ public class GameConfiguration
     /// Whether research points a Player could not spend are discarded or carried over.
     /// </summary>
     public UnspentResearchPointsBehaviour UnspentResearchPointsBehaviour { get; set; }
+
+    /// <summary>
+    /// The options this game was created with that nothing reads afterwards, stored as JSON.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// One column for the whole bag rather than a column per setting, because none of what goes in here is ever filtered or sorted on: it is read at setup,
+    /// barely afterwards, and never in a Set operation. <b>Written unconditionally at setup</b>.
+    /// </para>
+    /// </remarks>
+    public GameSetupOptions SetupOptions { get; set; } = new();
 
     public GameIndex Game { get; set; } = null!;
 }

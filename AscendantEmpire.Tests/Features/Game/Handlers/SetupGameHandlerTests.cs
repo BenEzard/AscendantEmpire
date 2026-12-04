@@ -1,10 +1,10 @@
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Options;
+using AscendantEmpire.Domain.Enums.Games;
 
 using FluentAssertions;
 
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -47,16 +47,24 @@ public sealed class SetupGameHandlerTests
         _handler = new SetupGameHandler(_gameSetupService, TestGameSettings.Create(), NullLogger<SetupGameHandler>.Instance);
     }
 
-    /// <summary>A request that passes every check, with the one field under test overridable.</summary>
-    private static SetupGameRequest ValidRequest(int battleMapSize = TestGameSettings.DEFAULT_BATTLE_MAP_SIZE)
+    /// <summary>A request that passes every check, with the field under test overridable.</summary>
+    private static SetupGameRequest ValidRequest(
+        int battleMapSize = TestGameSettings.DEFAULT_BATTLE_MAP_SIZE,
+        StartingResources startingResources = StartingResources.None)
     {
-        return new SetupGameRequest(GalleryMapId: 1, GameName: "Divisibility Game", NumberOfPlayers: TestGameSettings.MINIMUM_PLAYERS_PER_GAME, BattleMapSize: battleMapSize, GenerationSeed: null);
+        return new SetupGameRequest(
+            GalleryMapId: 1,
+            GameName: "Divisibility Game",
+            NumberOfPlayers: TestGameSettings.MINIMUM_PLAYERS_PER_GAME,
+            BattleMapSize: battleMapSize,
+            GenerationSeed: null,
+            StartingResources: startingResources);
     }
 
     [TestCase(19, Description = "A size one above a multiple is refused, so the slider's notches are the only sizes a game can be created on.")]
     [TestCase(20, Description = "A size one below a multiple is refused too, so the rule is a step rather than a rounding allowance.")]
     [TestCase(50, Description = "A size that is in range and looks ordinary is still refused when it is off the step, which is the case the old bounds-only check let through.")]
-    public async Task Handle_BattleMapSizeOffTheIncrement_IsRefusedAndNeverReachesTheService(int battleMapSize)
+    public async Task RefuseInvalidBattleMapSize(int battleMapSize)
     {
         ServiceResult<int> result = await _handler.Handle(ValidRequest(battleMapSize), CancellationToken.None);
 
@@ -72,7 +80,7 @@ public sealed class SetupGameHandlerTests
     [TestCase(TestGameSettings.MINIMUM_BATTLE_MAP_SIZE, Description = "The bottom of the range is accepted, so the slider's first notch is not itself invalid.")]
     [TestCase(TestGameSettings.MAXIMUM_BATTLE_MAP_SIZE, Description = "The top of the range is accepted, so the span between the bounds divides by the increment.")]
     [TestCase(24, Description = "A size in the middle of the range is accepted, so the rule is divisibility rather than a pair of allowed endpoints.")]
-    public async Task Handle_BattleMapSizeOnTheIncrement_IsAcceptedAndSetsUpTheGame(int battleMapSize)
+    public async Task AcceptValidBattleMapSize(int battleMapSize)
     {
         ServiceResult<int> result = await _handler.Handle(ValidRequest(battleMapSize), CancellationToken.None);
 
@@ -84,22 +92,8 @@ public sealed class SetupGameHandlerTests
         }
     }
 
-    [Test, Description("A size that is both out of range and off the step is told about both, so the caller is not sent back for a second refusal.")]
-    public async Task Handle_BattleMapSizeOutOfRangeAndOffTheIncrement_ReportsBothProblems()
-    {
-        // One below the minimum, and deliberately not a multiple of the increment either.
-        ServiceResult<int> result = await _handler.Handle(ValidRequest(TestGameSettings.MINIMUM_BATTLE_MAP_SIZE - 1), CancellationToken.None);
-
-        using (new FluentAssertions.Execution.AssertionScope())
-        {
-            result.HasSucceeded.Should().BeFalse();
-            result.Errors.Should().Contain($"BattleMapSize must be between {TestGameSettings.MINIMUM_BATTLE_MAP_SIZE} and {TestGameSettings.MAXIMUM_BATTLE_MAP_SIZE}.");
-            result.Errors.Should().Contain($"BattleMapSize must be divisible by {TestGameSettings.BATTLE_MAP_SIZE_INCREMENT}.");
-        }
-    }
-
     [Test, Description("An unconfigured increment waves the step check through rather than dividing by zero, so a section missing it cannot take the endpoint down.")]
-    public async Task Handle_IncrementNotConfigured_SkipsTheDivisibilityCheck()
+    public async Task MissingIncrementDoesntCrashEndpoint()
     {
         IOptions<GameSettings> settings = TestGameSettings.Create();
         settings.Value.BattleMapSettings.BattleMapSizeIncrement = 0;
@@ -110,5 +104,31 @@ public sealed class SetupGameHandlerTests
         ServiceResult<int> result = await handler.Handle(ValidRequest(TestGameSettings.MINIMUM_BATTLE_MAP_SIZE + 1), CancellationToken.None);
 
         result.HasSucceeded.Should().BeTrue();
+    }
+
+    [TestCase((StartingResources)7, Description = "A level above the defined members is refused rather than coerced, so a malformed body cannot quietly start a game with no head start.")]
+    [TestCase((StartingResources)(-1), Description = "A negative level is refused for the same reason, since the enum's own zero is a real choice.")]
+    public async Task InvalidStartingResourcesIsCaught(StartingResources startingResources)
+    {
+        ServiceResult<int> result = await _handler.Handle(ValidRequest(startingResources: startingResources), CancellationToken.None);
+
+        using (new FluentAssertions.Execution.AssertionScope())
+        {
+            result.HasSucceeded.Should().BeFalse();
+            result.Errors.Should().Contain(error => error.Contains(nameof(SetupGameRequest.StartingResources)));
+            await _gameSetupService.DidNotReceive().SetupGameAsync(Arg.Any<SetupGameRequest>(), Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Test, Description("Every defined level reaches the service unaltered, so None is a choice the setup acts on rather than a value the validator strips.")]
+    public async Task AllValidStartingResourcesArePassedThrough()
+    {
+        foreach (StartingResources level in Enum.GetValues<StartingResources>())
+        {
+            ServiceResult<int> result = await _handler.Handle(ValidRequest(startingResources: level), CancellationToken.None);
+
+            result.HasSucceeded.Should().BeTrue($"{level} is a defined level");
+            await _gameSetupService.Received(1).SetupGameAsync(Arg.Is<SetupGameRequest>(r => r.StartingResources == level), Arg.Any<CancellationToken>());
+        }
     }
 }

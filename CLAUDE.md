@@ -39,7 +39,10 @@ prefixes, and `SCREAMING_SNAKE_CASE` reserved for module-level constants.
   Never add a second controller hanging off a prefix an existing controller already owns — no
   `MapGalleryRiversController` beside `MapGalleryController` — and never move endpoints out to a new
   controller because the file is getting long. Length is not a reason to split: put new endpoints on the
-  controller that owns the prefix and separate them with a banner comment.
+  controller that owns the prefix, keeping related actions next to each other.
+- **Never use `#region` or banner comments** — not in controllers, not anywhere, production code or tests.
+  Descriptive names and ordering carry the structure. Don't raise a pass to strip the ones that already
+  exist, but don't add one back to a file you're changing.
 - Controllers declare `[Route("[controller]")]`. `KebabCaseParameterTransformer` (registered in
   `Program.cs`) kebab-cases the token, so `MapGalleryController` serves `/map-gallery`. Nested resources are
   action-level templates on that same controller — `[HttpPut("{id:int}/rivers")]` — never a hard-coded

@@ -87,6 +87,7 @@ const createButton = () => screen.getByRole("button", { name: "Create" });
 const gameNameInput = () => screen.getByRole("textbox", { name: "Game Name" });
 const seedInput = () => screen.getByRole("textbox", { name: "Seed" });
 const battleMapSizeSlider = () => screen.getByRole("slider", { name: "Battle Map Size" }) as HTMLInputElement;
+const startingResourcesSelect = () => screen.getByRole("combobox", { name: "Starting Resources" }) as HTMLSelectElement;
 
 // The nav buttons, whose accessible name is the page number followed by the label.
 const generalTab = () => screen.getByRole("button", { name: /^\d+\s*General\b/ });
@@ -177,6 +178,7 @@ describe("the commit gate", () => {
       numberOfPlayers: 2,
       battleMapSize: 51,
       generationSeed: undefined,
+      startingResources: "None",
     });
   });
 
@@ -197,8 +199,42 @@ describe("the commit gate", () => {
       numberOfPlayers: 2,
       battleMapSize: 51,
       generationSeed: 1234,
+      startingResources: "None",
     });
     expect(onCreateSuccess).toHaveBeenCalledWith('Game "Ascendant" created successfully.');
+  });
+});
+
+describe("the starting resources control", () => {
+  it("opens on none, so a game is bare unless the player asks for a head start", async () => {
+    renderDialog();
+    await settingsLoaded();
+
+    // Found without changing pages, which is what pins it to the General page.
+    expect(startingResourcesSelect().value).toBe("None");
+  });
+
+  it("offers every level the API defines, in the order they escalate", async () => {
+    renderDialog();
+    await settingsLoaded();
+
+    const offered = Array.from(startingResourcesSelect().options).map((option) => option.value);
+
+    expect(offered).toEqual(["None", "Low", "Medium", "High"]);
+  });
+
+  it("sends the level the player picked", async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderDialog();
+    await settingsLoaded();
+
+    await completeTheForm(user);
+    await user.selectOptions(startingResourcesSelect(), "High");
+    await user.click(createButton());
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+
+    expect(http.post).toHaveBeenCalledWith("/games/setup", expect.objectContaining({ startingResources: "High" }));
   });
 });
 

@@ -831,6 +831,10 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<bool>("ResearchOverflowEnabled")
                         .HasColumnType("bit");
 
+                    b.Property<string>("SetupOptions")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int>("TechnologyCustomisation")
                         .HasColumnType("int");
 

@@ -21,14 +21,15 @@ namespace AscendantEmpire.Tests.Features.Game.Services;
 /// </remarks>
 internal class StarterTechnologyTests : GameSqlServerTestBase
 {
-    private SetupGameRequest BuildRequest(int numberOfPlayers)
+    private SetupGameRequest BuildRequest(int numberOfPlayers, StartingResources startingResources = StartingResources.None)
     {
         return new SetupGameRequest(
             GalleryMapId: _galleryIndexId,
             GameName: "Starter Technology Game",
             NumberOfPlayers: numberOfPlayers,
             BattleMapSize: 50,
-            GenerationSeed: null);
+            GenerationSeed: null,
+            StartingResources: startingResources);
     }
 
     [Test, Description("Every Player gets a row for every technology, which is what materialised per-player requirements force and why presence means nothing.")]
@@ -154,12 +155,14 @@ internal class StarterTechnologyTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("A game is created with a configuration row holding the technology settings, so no reader ever coalesces to a hard-coded default.")]
+    [Test, Description("A game is created with a configuration row holding the technology settings and the setup options, so no reader ever coalesces to a hard-coded default.")]
     public async Task SetupCreatesTheGameConfigurationRowAsync()
     {
         await SeedGameAsync(mapWidth: 2, mapHeight: 2, numberOfPlayers: 2);
 
-        ServiceResultBase.ServiceResult<int> result = await _service.SetupGameAsync(BuildRequest(numberOfPlayers: 2), CancellationToken.None);
+        ServiceResultBase.ServiceResult<int> result = await _service.SetupGameAsync(
+            BuildRequest(numberOfPlayers: 2, startingResources: StartingResources.Medium),
+            CancellationToken.None);
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
 
         await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
@@ -173,6 +176,9 @@ internal class StarterTechnologyTests : GameSqlServerTestBase
 
             Assert.That(configuration.TechnologySpeedMultiplierPercent, Is.EqualTo(1_000), "100%, so the catalogue's figures come through unchanged");
             Assert.That(configuration.EmpireBaseResearchPoints, Is.GreaterThan(0));
+
+            Assert.That(configuration.SetupOptions.StartingResources, Is.EqualTo(StartingResources.Medium),
+                "the level the request carried, read back through the JSON column against a real SQL Server");
         }
     }
 

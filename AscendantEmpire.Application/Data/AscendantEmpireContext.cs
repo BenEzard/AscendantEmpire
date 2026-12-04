@@ -22,7 +22,11 @@ using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Structures;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
+
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AscendantEmpire.Application.Data;
 
@@ -1159,6 +1163,18 @@ public class AscendantEmpireContext : DbContext
         #endregion
     }
 
+    /// <summary>
+    /// How <see cref="GameConfiguration.SetupOptions"/> is written to and read from its column.
+    /// </summary>
+    /// <remarks>
+    /// Enums go in as their member names, so the column reads as <c>{"StartingResources":"Low"}</c> rather than a number nobody can interpret without the
+    /// enum beside them. Property names stay PascalCase: this column is read by <c>JsonSerializer</c> and by people, never by the frontend.
+    /// </remarks>
+    private static readonly JsonSerializerOptions _setupOptionsJson = new()
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
     private static void ConfigureGameSchema(ModelBuilder modelBuilder)
     {
         const string schema = "game";
@@ -1280,6 +1296,19 @@ public class AscendantEmpireContext : DbContext
 
             entity.Property(e => e.TechnologyCustomisation).HasConversion<int>().IsRequired();
             entity.Property(e => e.UnspentResearchPointsBehaviour).HasConversion<int>().IsRequired();
+
+            // A value converter rather than an owned entity mapped with ToJson(): the store type stays a plain string, so every provider carries the column -
+            // including the in-memory one, which is what keeps a GameConfiguration test off the containerised tier. Nothing queries into this column, so the
+            // LINQ reach ToJson() would buy is worth nothing here. The comparer snapshots by identity, which is correct because GameSetupOptions is immutable.
+            entity.Property(e => e.SetupOptions)
+                .HasConversion(
+                    options => JsonSerializer.Serialize(options, _setupOptionsJson),
+                    json => JsonSerializer.Deserialize<GameSetupOptions>(json, _setupOptionsJson)!,
+                    new ValueComparer<GameSetupOptions>(
+                        (left, right) => left == right,
+                        options => options.GetHashCode(),
+                        options => options))
+                .IsRequired();
 
             entity.HasOne(e => e.Game)
                 .WithOne()

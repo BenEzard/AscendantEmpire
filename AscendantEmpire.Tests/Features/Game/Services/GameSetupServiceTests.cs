@@ -1,5 +1,6 @@
 ﻿using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Services;
@@ -47,7 +48,9 @@ public partial class GameSetupServiceTests
             Substitute.For<IPlayerOfficerRankUnlockService>(),
             TestGameSettings.Create(),
             Substitute.For<IMapResourceInstantiationService>(),
-            Substitute.For<IPlayerMapResourceDiscoveryService>()
+            Substitute.For<IPlayerMapResourceDiscoveryService>(),
+            Substitute.For<IAssetBankProvisioningService>(),
+            Substitute.For<IAssetBankCargoService>()
         );
     }
 

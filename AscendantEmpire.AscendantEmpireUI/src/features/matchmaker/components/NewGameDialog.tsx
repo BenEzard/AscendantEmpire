@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Alert, Button, FieldRow, PagedDialog, WholeNumberSlider, errorClass } from "@/components/ui";
+import { Alert, Button, FieldRow, PagedDialog, WholeNumberSlider, errorClass, inputClass } from "@/components/ui";
 import { http } from "@/api/http";
 import { useFocusOnOpen } from "@/hooks/useFocusOnOpen";
 import { useValidatedCommit } from "@/hooks/useValidatedCommit";
@@ -15,12 +15,19 @@ export interface NewGameDialogProps {
 
 type SectionKey = "general" | "map";
 
+/** The StartingResources member names, which is how the API serialises the enum. */
+type StartingResources = "None" | "Low" | "Medium" | "High";
+
+/** In the order they escalate, which is the order the dropdown offers them. */
+const STARTING_RESOURCES_LEVELS: readonly StartingResources[] = ["None", "Low", "Medium", "High"];
+
 interface SetupGameRequest {
   mapId: number;
   gameName: string;
   numberOfPlayers: number;
   battleMapSize: number;
   generationSeed?: number;
+  startingResources: StartingResources;
 }
 
 /** The choices the player makes, in the shape the validation reads them. */
@@ -72,6 +79,7 @@ export default function NewGameDialog({ show, onClose, onCreateSuccess }: NewGam
   const [numberOfPlayers, setNumberOfPlayers] = useState<number | null>(null);
   const [battleMapSize, setBattleMapSize] = useState<number | null>(null);
   const [generationSeed, setGenerationSeed] = useState("");
+  const [startingResources, setStartingResources] = useState<StartingResources>("None");
   const [mapFilter, setMapFilter] = useState("");
   const [selectedMapId, setSelectedMapId] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -87,6 +95,7 @@ export default function NewGameDialog({ show, onClose, onCreateSuccess }: NewGam
     setNumberOfPlayers(null);
     setBattleMapSize(null);
     setGenerationSeed("");
+    setStartingResources("None");
     setMapFilter("");
     setSelectedMapId(null);
     setErrorMessage(null);
@@ -121,7 +130,7 @@ export default function NewGameDialog({ show, onClose, onCreateSuccess }: NewGam
     setErrorMessage(null);
     const parsedSeed = generationSeed.trim() !== "" ? Number(generationSeed.trim()) : undefined;
     createMutation.mutate(
-      { mapId: selectedMapId, gameName: gameName.trim(), numberOfPlayers, battleMapSize, generationSeed: parsedSeed },
+      { mapId: selectedMapId, gameName: gameName.trim(), numberOfPlayers, battleMapSize, generationSeed: parsedSeed, startingResources },
       {
         onSuccess: () => {
           onCreateSuccess(`Game "${gameName.trim()}" created successfully.`);
@@ -155,8 +164,7 @@ export default function NewGameDialog({ show, onClose, onCreateSuccess }: NewGam
       open={show}
       title="New Game"
       size="xl"
-      // Pinned so the dialog never resizes as the player moves between the two pages, and tall enough for the Map page's table and preview — still
-      // the taller of the two, the General page being four label/control rows.
+      // Pinned so the dialog never resizes as the player moves between the two pages.
       height={460}
       onCancel={onClose}
       onCommit={attemptCommit}
@@ -174,8 +182,7 @@ export default function NewGameDialog({ show, onClose, onCreateSuccess }: NewGam
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          {/* Never disabled on invalid input: a greyed-out Create leaves the player guessing why. Pressing it is what reveals the problems and
-              moves them to the page holding one. */}
+          {/* Never disabled on invalid input: a greyed-out Create leaves the player guessing why. Pressing it is what reveals the problems and moves them to the page holding one. */}
           <Button variant="primary" onClick={attemptCommit} disabled={createMutation.isPending}>
             {createMutation.isPending ? "Creating..." : "Create"}
           </Button>
@@ -249,6 +256,20 @@ export default function NewGameDialog({ show, onClose, onCreateSuccess }: NewGam
                   placeholder="(random)"
                   onChange={(e) => setGenerationSeed(e.target.value)}
                 />
+              </FieldRow>
+
+              <FieldRow label="Starting Resources" hint="(Forage your settler starts carrying)">
+                <select
+                  className={inputClass}
+                  value={startingResources}
+                  aria-label="Starting Resources"
+                  onChange={(e) => setStartingResources(e.target.value as StartingResources)}>
+                  {STARTING_RESOURCES_LEVELS.map((level) => (
+                    <option key={level} value={level}>
+                      {level}
+                    </option>
+                  ))}
+                </select>
               </FieldRow>
             </div>
           ),

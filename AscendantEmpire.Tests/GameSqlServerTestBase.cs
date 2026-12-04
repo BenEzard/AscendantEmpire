@@ -98,12 +98,15 @@ public class GameSqlServerTestBase : SqlServerTestBase
     {
         // The real writer over the real turn service. Setup places its starting Forces with no Turn, so the turn service is never actually asked for a sequence here; it is real rather than
         // substituted so that fixtures building on this base, which do open Turns, get the genuine allocator.
+        // Shared with the setup service below, which provisions the starting resources into the same kind of bank the writer would.
+        var assetBankProvisioning = new AssetBankProvisioningService(
+            NullLogger<AssetBankProvisioningService>.Instance,
+            new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance));
+
         var forceLifecycleWriter = new ForceLifecycleWriter(
             NullLogger<ForceLifecycleWriter>.Instance,
             new PlayerTurnService(NullLogger<PlayerTurnService>.Instance, DbFactory),
-            new AssetBankProvisioningService(
-                NullLogger<AssetBankProvisioningService>.Instance,
-                new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance)));
+            assetBankProvisioning);
 
         // The real generators and reconcile, for the same reason the force writer is real: fixtures building on this base assert on the technology rows setup writes.
         ITechnologyRequirementGenerator[] requirementGenerators =
@@ -125,7 +128,9 @@ public class GameSqlServerTestBase : SqlServerTestBase
             new PlayerOfficerRankUnlockService(NullLogger<PlayerOfficerRankUnlockService>.Instance),
             TestGameSettings.Create(),
             mapResourceInstantiation ?? new MapResourceInstantiationService(NullLogger<MapResourceInstantiationService>.Instance, DbFactory),
-            playerMapResourceDiscovery ?? new PlayerMapResourceDiscoveryService());
+            playerMapResourceDiscovery ?? new PlayerMapResourceDiscoveryService(),
+            assetBankProvisioning,
+            new AssetBankCargoService(NullLogger<AssetBankCargoService>.Instance));
     }
 
     /// <summary>

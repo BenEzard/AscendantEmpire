@@ -39,7 +39,13 @@ public class GamesController : ControllerBase
         [FromServices] IMediator mediator,
         [FromBody] SetupGameDto request)
     {
-        ServiceResultBase response = await mediator.Send(new SetupGameRequest(request.MapId, request.GameName, request.NumberOfPlayers, request.BattleMapSize, request.GenerationSeed));
+        ServiceResultBase response = await mediator.Send(new SetupGameRequest(
+            GalleryMapId: request.MapId,
+            GameName: request.GameName,
+            NumberOfPlayers: request.NumberOfPlayers,
+            BattleMapSize: request.BattleMapSize,
+            GenerationSeed: request.GenerationSeed,
+            StartingResources: request.StartingResources));
 
         return response.ToActionResult();
     }

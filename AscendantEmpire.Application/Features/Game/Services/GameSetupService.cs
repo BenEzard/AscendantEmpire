@@ -1,11 +1,14 @@
 ﻿using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Classes;
+using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Military;
 using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Application.Features.Units.Services;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.Turns.CreateCampaignTurnQueue;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
@@ -46,7 +49,9 @@ internal class GameSetupService(
     IPlayerOfficerRankUnlockService officerRankUnlockService,
     IOptions<GameSettings> gameSettings,
     IMapResourceInstantiationService mapResourceInstantiationService,
-    IPlayerMapResourceDiscoveryService playerMapResourceDiscoveryService
+    IPlayerMapResourceDiscoveryService playerMapResourceDiscoveryService,
+    IAssetBankProvisioningService assetBankProvisioningService,
+    IAssetBankCargoService assetBankCargoService
 ) : IGameSetupService
 {
     /// <summary>
@@ -63,13 +68,24 @@ internal class GameSetupService(
     private const int _DEFAULT_TECH_POINTS_PER_POPULATION_SIZE = 100;
 
     /// <summary>
-    /// The global unit template codes every player starts the game with — unlocked, and spawned once each at the player's start position. 
+    /// The code of the starter template whose unit is given the game's starting resources.
+    /// </summary>
+    public const string SETTLER_TEMPLATE_CODE = "SETTLER";
+
+    /// <summary>
+    /// The code of the Asset a game's starting resources are granted as.
+    /// </summary>
+    /// <remarks>Also in <see cref="StarterAssetCodes"/>, so it is already unlocked for every Player and already resolved when the grant is staged.</remarks>
+    public const string FORAGE_ASSET_CODE = "Foodstuffs.PlantFoods.Forage";
+
+    /// <summary>
+    /// The global unit template codes every player starts the game with — unlocked, and spawned once each at the player's start position.
     /// </summary>
     /// <remarks>
     /// Each must resolve to an unled organisation tag (see <see cref="SeedStarterUnitsAsync"/>).
     /// These are <b>hand-authored catalogue content</b>, not seeded: game setup reads them and fails if they are absent. See <c>docs/design/units/military-organisation-implementation-notes.md</c>.
     /// </remarks>
-    public static readonly string[] StarterTemplateCodes = ["SETTLER", "SCOUT"];
+    public static readonly string[] StarterTemplateCodes = [SETTLER_TEMPLATE_CODE, "SCOUT"];
 
     /// <summary>
     /// The <c>assets.AssetMetaCategory</c> codes every Player starts the game with unlocked, and so which icons their Assets toolbar group shows.
@@ -116,7 +132,7 @@ internal class GameSetupService(
         "Foodstuffs.PlantFoods.Berries",
         "Foodstuffs.Meat.Hunt",
         "Foodstuffs.Meat.Fish",
-        "Foodstuffs.PlantFoods.Forage",
+        FORAGE_ASSET_CODE,
 
         // Population stats; excluding Airforce and Navy which need to be unlocked.
         // The foreign Assets are unlocked from the first Round even though nobody has met anybody yet.
@@ -443,7 +459,8 @@ internal class GameSetupService(
             TechnologyFuzzinessPercent = technologySettings.TechnologyFuzzinessPercent,
             TechnologyCustomisation = TechnologyCustomisation.Identical,
             ResearchOverflowEnabled = false,
-            UnspentResearchPointsBehaviour = UnspentResearchPointsBehaviour.Lost
+            UnspentResearchPointsBehaviour = UnspentResearchPointsBehaviour.Lost,
+            SetupOptions = new GameSetupOptions { StartingResources = request.StartingResources }
         });
 
         await context.SaveChangesAsync(cancellationToken);
@@ -680,7 +697,7 @@ internal class GameSetupService(
             .ToListAsync(cancellationToken);
 
         // Resolve each starter's spawn size and movement allowance up front so a misconfigured catalogue fails before anything is written.
-        List<(UnitTemplate Template, int SpawnSize, long CampaignMovementPoints, long BattlefieldMovementPoints)> startersToSpawn = [];
+        List<StarterToSpawn> startersToSpawn = [];
 
         foreach (UnitTemplate template in starterTemplates)
         {
@@ -703,7 +720,13 @@ internal class GameSetupService(
 
             // The spawn size is the authored one, never a figure fixed here: it is the catalogue's job to say how large a settler party or a scout starts,
             // and the check above has already established that the tag carries one.
-            startersToSpawn.Add((template, organisationTag.UnledDefaultSize.Value, compiled.CampaignMovementPoints, compiled.BattlefieldMovementPoints));
+            startersToSpawn.Add(new StarterToSpawn
+            {
+                Template = template,
+                SpawnSize = organisationTag.UnledDefaultSize.Value,
+                CampaignMovementPoints = compiled.CampaignMovementPoints,
+                BattlefieldMovementPoints = compiled.BattlefieldMovementPoints
+            });
         }
 
         // One start position per player, best-scored first (unscored positions come last).
@@ -744,11 +767,11 @@ internal class GameSetupService(
         // the likely cause of a miss — say so, because a Player with no assets would otherwise be a silent empty panel.
         Dictionary<string, int> starterMetaCategoryIdsByCode = await context.AssetMetaCategories
             .Where(m => StarterAssetMetaCategoryCodes.Contains(m.Code))
-            .ToDictionaryAsync(m => m.Code, m => m.Id, cancellationToken);
+            .ToDictionaryAsync(m => m.Code, m => m.Id, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
         Dictionary<string, int> starterAssetIdsByCode = await context.Assets
             .Where(r => StarterAssetCodes.Contains(r.Code))
-            .ToDictionaryAsync(r => r.Code, r => r.Id, cancellationToken);
+            .ToDictionaryAsync(r => r.Code, r => r.Id, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
         string[] missingAssetCodes =
         [
@@ -833,7 +856,97 @@ internal class GameSetupService(
         logger.LogInformation("Spawned {UnitCount} starting unit(s) for each of {PlayerCount} player(s) in game {GameId}.",
             startersToSpawn.Count, playersInOrder.Count, gameId);
 
+        // After the writer's save, not before: a cargo bank cannot be provisioned for a Unit that has no id yet.
+        StarterToSpawn settler = startersToSpawn.Single(starter => string.Equals(starter.Template.Code, SETTLER_TEMPLATE_CODE, StringComparison.OrdinalIgnoreCase));
+
+        return await SeedStartingResourcesAsync(
+            context,
+            gameId,
+            settler.Template.Id,
+            settler.SpawnSize,
+            starterAssetIdsByCode[FORAGE_ASSET_CODE],
+            startingForces,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Gives each Player's Settler the Forage the game's Starting Resources level allows, as cargo.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The amount is a multiple of the Settler's authored spawn size rather than a figure fixed here, so a Settler party re-sized in the catalogue carries a
+    /// proportionate load without this method changing. <see cref="GetForageMultiplier"/> holds the multiples.
+    /// </para>
+    /// <para>
+    /// Through the cargo service rather than <see cref="IAssetBankCreditService"/>, which spreads a credit across a Settlement's network and refuses cargo
+    /// outright. Staged on the caller's context, and self-saving like the method that calls it.
+    /// </para>
+    /// </remarks>
+    private async Task<ServiceResultBase> SeedStartingResourcesAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        int settlerTemplateId,
+        int settlerSpawnSize,
+        int forageAssetId,
+        IReadOnlyCollection<UnitInstance> startingForces,
+        CancellationToken cancellationToken)
+    {
+        StartingResources startingResources = await context.GameConfigurations
+            .AsNoTracking()
+            .Where(configuration => configuration.GameId == gameId)
+            .Select(configuration => configuration.SetupOptions.StartingResources)
+            .SingleAsync(cancellationToken);
+
+        if (startingResources == StartingResources.None)
+        {
+            return ServiceResultBase.Succeed();
+        }
+
+        int multiplier = GetForageMultiplier(startingResources);
+        long rawQuantity = ScaledAmount.FromWhole((long)settlerSpawnSize * multiplier).RawValue;
+        CargoCredit[] credits = [new CargoCredit(forageAssetId, rawQuantity)];
+
+        UnitInstance[] settlers = [.. startingForces.Where(force => force.UnitTemplateId == settlerTemplateId)];
+
+        foreach (UnitInstance settler in settlers)
+        {
+            ServiceResult<AssetBank> bankResult = await assetBankProvisioningService.ProvisionForUnitAsync(context, settler, cancellationToken);
+
+            if (bankResult.HasSucceeded == false || bankResult.SuccessValue is null)
+            {
+                return ServiceResultBase.Fail(bankResult.Errors);
+            }
+
+            ServiceResultBase creditResult = await assetBankCargoService.CreditAsync(context, bankResult.SuccessValue, credits, cancellationToken);
+
+            if (creditResult.HasSucceeded == false)
+            {
+                return ServiceResultBase.Fail(creditResult.Errors);
+            }
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation(
+            "Granted {Level} starting resources in game {GameId}: {RawQuantity} raw Forage to each of {SettlerCount} Settler(s), at {Multiplier}x a spawn size of {SpawnSize}.",
+            startingResources, gameId, rawQuantity, settlers.Length, multiplier, settlerSpawnSize);
+
         return ServiceResultBase.Succeed();
+    }
+
+    /// <summary>
+    /// How many times its own size a Settler carries in Forage at the given level.
+    /// </summary>
+    private static int GetForageMultiplier(StartingResources startingResources)
+    {
+        return startingResources switch
+        {
+            StartingResources.None => 0,
+            StartingResources.Low => 1,
+            StartingResources.Medium => 3,
+            StartingResources.High => 6,
+            _ => throw new ArgumentOutOfRangeException(nameof(startingResources), startingResources, "No Forage multiplier is defined for this starting resources level.")
+        };
     }
 
     /// <summary>
@@ -1050,4 +1163,19 @@ internal class GameSetupService(
         "Imperatrix",
         "System Lady"
     ];
+
+    /// <summary>
+    /// A starter unit template with the catalogue values its instances are spawned from.
+    /// </summary>
+    private sealed class StarterToSpawn
+    {
+        public required UnitTemplate Template { get; init; }
+
+        /// <summary>The authored <c>UnledDefaultSize</c> of the template's organisation tag.</summary>
+        public required int SpawnSize { get; init; }
+
+        public required long CampaignMovementPoints { get; init; }
+
+        public required long BattlefieldMovementPoints { get; init; }
+    }
 }
