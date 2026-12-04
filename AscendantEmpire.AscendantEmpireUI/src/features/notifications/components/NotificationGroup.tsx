@@ -51,7 +51,7 @@ export default function NotificationGroup({ group, expanded, onToggle, onClickIt
         <div className="w-6 h-6 flex items-center justify-center flex-none">
           {group.iconSrc && <img src={group.iconSrc} alt={group.iconAlt ?? ""} className="block w-6 h-6 object-contain" draggable={false} />}
         </div>
-        <span className="flex-1 font-medium text-slate-800">{headerText}</span>
+        <span className="flex-1 text-sm font-semibold text-slate-900">{headerText}</span>
         <span className="text-slate-600 flex-none">{expanded ? <FaChevronDown className="text-xs" /> : <FaChevronRight className="text-xs" />}</span>
       </button>
 

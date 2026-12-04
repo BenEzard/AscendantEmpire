@@ -15,11 +15,11 @@ export default function CityUnderSiegeItem({ item, onClickItem }: Props) {
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-slate-900">{item.label}</span>
-            <span className="text-xs font-semibold uppercase tracking-wide text-red-600">Siege</span>
+            <span className="text-xs text-slate-900">{item.label}</span>
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-red-600">Siege</span>
           </div>
           {item.location && (
-            <div className="text-xs text-slate-500">
+            <div className="text-[10px] text-slate-600">
               ({item.location.x}, {item.location.y})
             </div>
           )}

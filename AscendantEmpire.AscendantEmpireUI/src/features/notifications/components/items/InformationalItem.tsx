@@ -15,8 +15,8 @@ interface Props {
 export default function InformationalItem({ item, onClickItem }: Props) {
   return (
     <NotificationItemShell item={item} onClickItem={onClickItem}>
-      <div className="text-sm text-slate-900">{item.label}</div>
-      {item.detail && <div className="text-xs text-slate-500">{item.detail}</div>}
+      <div className="text-xs text-slate-900">{item.label}</div>
+      {item.detail && <div className="text-[10px] text-slate-600">{item.detail}</div>}
     </NotificationItemShell>
   );
 }

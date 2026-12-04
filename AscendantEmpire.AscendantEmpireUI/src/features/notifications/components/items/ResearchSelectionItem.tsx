@@ -14,8 +14,8 @@ export default function ResearchSelectionItem({ item, onClickItem }: Props) {
           {item.iconSrc && <img src={item.iconSrc} alt={item.iconAlt ?? ""} className="block w-7 h-7 object-contain" draggable={false} />}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-sm text-slate-900">{item.label}</div>
-          <div className="text-xs text-sky-600 font-medium">Select Project</div>
+          <div className="text-xs text-slate-900">{item.label}</div>
+          <div className="text-[10px] font-semibold text-sky-600">Select Project</div>
         </div>
       </div>
     </NotificationItemShell>

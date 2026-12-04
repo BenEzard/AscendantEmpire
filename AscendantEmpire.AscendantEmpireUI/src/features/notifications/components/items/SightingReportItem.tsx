@@ -15,8 +15,8 @@ export default function SightingReportItem({ item, onClickItem }: Props) {
           {item.iconSrc && <img src={item.iconSrc} alt={item.iconAlt ?? ""} className="block w-7 h-7 object-contain" draggable={false} />}
         </div>
         <div className="min-w-0">
-          <div className="text-sm text-slate-900">{item.label}</div>
-          {item.detail && <div className="text-xs text-slate-500">{item.detail}</div>}
+          <div className="text-xs text-slate-900">{item.label}</div>
+          {item.detail && <div className="text-[10px] text-slate-600">{item.detail}</div>}
         </div>
       </div>
     </NotificationItemShell>
