@@ -35,7 +35,12 @@ internal static class UnitComponentSeedData
     /// A unit of the set rather than of an Asset, so what actually feeds the man depends on which of the set's Assets the tile holds; Berries cost more of
     /// themselves per unit than meat does. See <c>docs/design/units/unit-support-and-supply.md</c>.
     /// </remarks>
-    private const long _HUMAN_FOOD_PER_TROOP = 1_000;
+    private const long _HUMAN_FOOD_PER_INDIVIDUAL = 1_000;
+
+    /// <summary>
+    /// What one individual can carry, before any technology or additional component adds to it - three Turns' food, since a foodstuff weighs one.
+    /// </summary>
+    private const long _BASE_CARRYING_CAPACITY_PER_INDIVIDUAL = 3_000;
 
     /// <summary>
     /// Builds the component catalogue payload to seed.
@@ -81,6 +86,7 @@ internal static class UnitComponentSeedData
             Weight = 1_000,
             Sight = 1_000,
             Detection = 1_000,
+            CarryingCapacity = _BASE_CARRYING_CAPACITY_PER_INDIVIDUAL,
             TagCodes = ["infantry"],
 
             // Stated here rather than left to the designer because the bulk upsert reconciles requirements to exactly the payload: a seed that named none
@@ -90,7 +96,7 @@ internal static class UnitComponentSeedData
                 new UnitComponentSupplyRequirementDto
                 {
                     SupplySetCode = SupplySetSeedData.HUMAN_FOOD,
-                    Quantity = _HUMAN_FOOD_PER_TROOP,
+                    Quantity = _HUMAN_FOOD_PER_INDIVIDUAL,
                 }
             ],
             Body = new UnitComponentBodyDto
@@ -299,7 +305,6 @@ internal static class UnitComponentSeedData
             ComponentType = ComponentType.Weapon,
             DesignerImagePath = @"\unit-design\weapons\melee\wood-club_120px.png",
             Weight = 0,
-            TagCodes = ["infantry"],
             Weapon = new UnitComponentWeaponDto
             {
                 Attack = new DamageProfileDto { Crush = 1_000 },

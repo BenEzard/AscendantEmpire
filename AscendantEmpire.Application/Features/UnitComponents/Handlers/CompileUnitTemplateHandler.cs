@@ -82,6 +82,7 @@ internal class CompileUnitTemplateHandler(
         long totalSight = bodyComponent.Sight ?? 0;
         long totalDetection = bodyComponent.Detection ?? 0;
         long totalVisibility = bodyComponent.Visibility ?? 0;
+        long carryingCapacity = bodyComponent.CarryingCapacity ?? 0;
 
         // Carried weight is the fitted components only, so it deliberately starts at zero rather than at the body's own weight. It feeds the
         // battle-map movement derivation, where the body's weight must not count against it — see BattleMovementCalculator.
@@ -107,6 +108,7 @@ internal class CompileUnitTemplateHandler(
             totalSight += component.Sight ?? 0;
             totalDetection += component.Detection ?? 0;
             totalVisibility += component.Visibility ?? 0;
+            carryingCapacity += component.CarryingCapacity ?? 0;
 
             if (component.Weapon is { } weapon)
             {
@@ -173,7 +175,7 @@ internal class CompileUnitTemplateHandler(
         long battlefieldMovementPoints = BattleMovementCalculator.CalculateBattlefieldMovementPoints(body.Power, carriedWeight);
 
         await UpsertSnapshotAsync(template, body, totalWeight: totalWeight, totalSight: totalSight, totalDetection: totalDetection,
-            totalVisibility: totalVisibility, battlefieldMovementPoints: battlefieldMovementPoints, attack, resistance, snapshotComponents,
+            totalVisibility: totalVisibility, carryingCapacity: carryingCapacity, battlefieldMovementPoints: battlefieldMovementPoints, attack, resistance, snapshotComponents,
             snapshotCapabilities, organisationTagResult.SuccessValue, request.CompiledOnTurn, cancelToken);
 
         return ServiceResult<int>.Succeed(template.Id);
@@ -226,6 +228,7 @@ internal class CompileUnitTemplateHandler(
         long totalSight,
         long totalDetection,
         long totalVisibility,
+        long carryingCapacity,
         long battlefieldMovementPoints,
         DamageProfile attack,
         DamageProfile resistance,
@@ -260,6 +263,7 @@ internal class CompileUnitTemplateHandler(
                 TotalSight = totalSight,
                 TotalDetection = totalDetection,
                 TotalVisibility = totalVisibility,
+                CarryingCapacity = carryingCapacity,
                 // Campaign movement/power/hitpoints are raw fixed-point longs (Scale 1,000) copied straight from the body. Battle-map movement is
                 // the exception: it is derived from power and carried weight by the caller, so the body's authored value is ignored.
                 CampaignMovementPoints = body.CampaignMovementPoints,
@@ -290,6 +294,7 @@ internal class CompileUnitTemplateHandler(
             existing.TotalSight = totalSight;
             existing.TotalDetection = totalDetection;
             existing.TotalVisibility = totalVisibility;
+            existing.CarryingCapacity = carryingCapacity;
             // Campaign movement/power/hitpoints are raw fixed-point longs (Scale 1,000) copied straight from the body. Battle-map movement is
             // the exception: it is derived from power and carried weight by the caller, so the body's authored value is ignored.
             existing.CampaignMovementPoints = body.CampaignMovementPoints;

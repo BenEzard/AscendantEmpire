@@ -42,6 +42,7 @@ internal class GetComponentHandler(
                     Sight = c.Sight,
                     Detection = c.Detection,
                     Visibility = c.Visibility,
+                    CarryingCapacity = c.CarryingCapacity,
                     Body = c.Body == null
                         ? null
                         : new UnitComponentBodyDto

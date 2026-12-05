@@ -37,6 +37,7 @@ internal class GetCompiledUnitTemplateHandler(
                 BodyComponentId = c.BodyComponentId,
                 MovementDomain = c.MovementDomain,
                 TotalWeight = c.TotalWeight,
+                CarryingCapacity = c.CarryingCapacity,
                 TotalSight = c.TotalSight,
                 TotalDetection = c.TotalDetection,
                 TotalVisibility = c.TotalVisibility,

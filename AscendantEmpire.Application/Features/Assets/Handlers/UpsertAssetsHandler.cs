@@ -325,6 +325,7 @@ internal class UpsertAssetsHandler(
                     AssetGrade = res.Dto.AssetGrade,
                     NeverLuxury = res.Dto.NeverLuxury,
                     IsNaturallyOccurring = res.Dto.IsNaturallyOccurring,
+                    CarryingWeight = res.Dto.CarryingWeight,
                     StorageScope = res.Dto.StorageScope,
                     MetaCategory = metaEntity,
 
@@ -344,6 +345,7 @@ internal class UpsertAssetsHandler(
                 assetEntity.AssetGrade = res.Dto.AssetGrade;
                 assetEntity.NeverLuxury = res.Dto.NeverLuxury;
                 assetEntity.IsNaturallyOccurring = res.Dto.IsNaturallyOccurring;
+                assetEntity.CarryingWeight = res.Dto.CarryingWeight;
                 assetEntity.StorageScope = res.Dto.StorageScope;
                 assetEntity.MetaCategory = metaEntity;
                 assetEntity.StorageClassId = storageClasses[res.Dto.StorageClassCode].Id;
@@ -383,6 +385,7 @@ internal class UpsertAssetsHandler(
                     AssetGrade = res.Dto.AssetGrade,
                     NeverLuxury = res.Dto.NeverLuxury,
                     IsNaturallyOccurring = res.Dto.IsNaturallyOccurring,
+                    CarryingWeight = res.Dto.CarryingWeight,
                     StorageScope = res.Dto.StorageScope,
                     MetaCategory = metaEntity,
                     StorageClassId = storageClasses[res.Dto.StorageClassCode].Id,
@@ -399,6 +402,7 @@ internal class UpsertAssetsHandler(
                 assetEntity.AssetGrade = res.Dto.AssetGrade;
                 assetEntity.NeverLuxury = res.Dto.NeverLuxury;
                 assetEntity.IsNaturallyOccurring = res.Dto.IsNaturallyOccurring;
+                assetEntity.CarryingWeight = res.Dto.CarryingWeight;
                 assetEntity.StorageScope = res.Dto.StorageScope;
                 assetEntity.MetaCategory = metaEntity;
                 assetEntity.StorageClassId = storageClasses[res.Dto.StorageClassCode].Id;

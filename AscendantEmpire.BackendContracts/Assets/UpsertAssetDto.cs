@@ -85,4 +85,13 @@ public record UpsertAssetDto
     /// need state one.
     /// </remarks>
     public AssetStorageScope StorageScope { get; init; } = AssetStorageScope.SettlementBank;
+
+    /// <summary>
+    /// How much of a Unit's Carrying Capacity one unit of this Asset consumes, scaled by <c>ScaledAmount.Scale</c>.
+    /// </summary>
+    /// <remarks>
+    /// Null, the default, means the Asset can never be carried - right for the Experience and population Assets, which no bank holds. Everything a settlement
+    /// bank can hold states one, and a zero is never used for "uncarryable" because it reads as weightless instead.
+    /// </remarks>
+    public long? CarryingWeight { get; init; }
 }

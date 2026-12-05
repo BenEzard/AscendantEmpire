@@ -132,6 +132,7 @@ function mapComponent(component: UnitComponent) {
     sight: component.sight,
     detection: component.detection,
     visibility: component.visibility,
+    carryingCapacity: component.carryingCapacity,
     body: component.body != null ? mapBody(component.body) : null,
     weapon: component.weapon != null ? mapWeapon(component.weapon) : null,
     armour: component.armour != null ? mapArmour(component.armour) : null,
@@ -254,6 +255,7 @@ interface ComponentWire {
   sight: number | null;
   detection: number | null;
   visibility: number | null;
+  carryingCapacity: number | null;
   body: BodyWire | null;
   weapon: WeaponWire | null;
   armour: ArmourWire | null;
@@ -350,6 +352,7 @@ export function mapEditableComponentToModel(wire: EditableComponentWire): UnitCo
     sight: component.sight,
     detection: component.detection,
     visibility: component.visibility,
+    carryingCapacity: component.carryingCapacity,
     body: component.body != null ? mapBodyFromWire(component.body) : null,
     weapon: component.weapon != null ? mapWeaponFromWire(component.weapon) : null,
     armour: component.armour != null ? mapArmourFromWire(component.armour) : null,

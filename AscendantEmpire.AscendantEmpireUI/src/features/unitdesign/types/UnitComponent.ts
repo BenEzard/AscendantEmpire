@@ -214,6 +214,9 @@ export interface UnitComponent {
   detection: number | null;
   /** Raw Scale-1,000; null means the component contributes no visibility. */
   visibility: number | null;
+
+  /** Raw Scale-1,000, per individual; null means the component adds no carrying capacity. */
+  carryingCapacity: number | null;
   body: UnitComponentBody | null;
   weapon: UnitComponentWeapon | null;
   armour: UnitComponentArmour | null;
@@ -408,6 +411,7 @@ export function createEmptyComponent(): UnitComponent {
     sight: null,
     detection: null,
     visibility: null,
+    carryingCapacity: null,
     body: createEmptyBody(),
     weapon: null,
     armour: null,

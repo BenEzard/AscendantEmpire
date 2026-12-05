@@ -158,6 +158,12 @@ internal static class UnitComponentReconciler
             errors.Add($"Component '{component.Code}' is a Body but has no Body data.");
         }
 
+        // An unstated capacity on a Body would author a zero no validation could tell from a deliberate one, so a Body states it even to say "nothing".
+        if (isBody && component.CarryingCapacity is null)
+        {
+            errors.Add($"Component '{component.Code}' is a Body and must state a CarryingCapacity.");
+        }
+
         if (!isBody && component.Body is not null)
         {
             errors.Add($"Component '{component.Code}' is {component.ComponentType} but carries Body data.");
@@ -451,6 +457,7 @@ internal static class UnitComponentReconciler
             Sight = dto.Sight,
             Detection = dto.Detection,
             Visibility = dto.Visibility,
+            CarryingCapacity = dto.CarryingCapacity,
             Body = dto.Body is { } bodyDto ? BuildBody(bodyDto) : null,
             Weapon = dto.Weapon is { } weaponDto ? BuildWeapon(weaponDto, assetsByCode) : null,
             Armour = dto.Armour is { } armourDto ? BuildArmour(armourDto) : null,
@@ -594,6 +601,7 @@ internal static class UnitComponentReconciler
         existing.Sight = dto.Sight;
         existing.Detection = dto.Detection;
         existing.Visibility = dto.Visibility;
+        existing.CarryingCapacity = dto.CarryingCapacity;
 
         switch (dto.ComponentType)
         {

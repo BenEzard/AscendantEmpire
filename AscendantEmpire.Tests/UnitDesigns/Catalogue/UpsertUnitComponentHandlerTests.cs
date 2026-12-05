@@ -454,6 +454,21 @@ internal class UpsertUnitComponentHandlerTests : SqlServerTestBase
         }
     }
 
+    [Test, Description("The editable read returns a non-Body's Carrying Capacity, which is the projection that would otherwise hand the tool a blank field and wipe the value on the next save.")]
+    public async Task GetComponentReturnsCarryingCapacityForANonBodyAsync()
+    {
+        await CreateAsync(BuildWeapon(WEAPON_CODE));
+
+        var handler = new GetComponentHandler(DbFactory);
+        ServiceResult<EditableComponentResult> result = await handler.Handle(new GetComponentRequest(WEAPON_CODE), CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+            Assert.That(result.SuccessValue!.Component.CarryingCapacity, Is.EqualTo(4_000));
+        }
+    }
+
     #endregion
 
     #region Weapon ammunition

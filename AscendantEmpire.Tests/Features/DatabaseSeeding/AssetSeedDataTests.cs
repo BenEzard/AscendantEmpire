@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.Game.Services;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.Assets;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Enums.Assets;
@@ -314,6 +315,86 @@ internal class AssetSeedDataTests
         Assert.That(bankedAssets, Is.Empty, $"'{storageClassCode}' asset(s) scoped to a settlement bank: {string.Join(", ", bankedAssets)}");
     }
 
+    [Test, Description("Every Asset held in a settlement bank states a Carrying Weight, since a null one can never be carried and a new foodstuff without one would silently become dead weight.")]
+    public void ShouldGiveEveryBankedAssetACarryingWeight()
+    {
+        string[] unpricedAssets = [.. AllAssets()
+            .Where(asset => asset.StorageScope == AssetStorageScope.SettlementBank)
+            .Where(asset => asset.CarryingWeight is null)
+            .Select(asset => asset.DisplayName)];
+
+        Assert.That(unpricedAssets, Is.Empty, $"Banked asset(s) with no Carrying Weight: {string.Join(", ", unpricedAssets)}");
+    }
+
+    [Test, Description("Every member of the human-food supply set weighs exactly one, which is what makes one quantity one individual's nutrition for one Turn and fixes the whole weight scale.")]
+    public void ShouldWeighEveryHumanFoodMemberAtOne()
+    {
+        // Keyed on set membership rather than on the Foodstuffs meta-category: Poisons and Wild Herbs sit in that category and are not human food, so a
+        // category-keyed check would pin rows the nutrition rule says nothing about.
+        string[] humanFoodCodes = [.. SupplySetSeedData.BuildSets()
+            .Where(set => set.Code == SupplySetSeedData.HUMAN_FOOD)
+            .SelectMany(set => set.Assets.Select(member => member.AssetCode))];
+
+        Dictionary<string, UpsertAssetDto> assetsByCode = AllAssetsWithCodes().ToDictionary(pair => pair.Code, pair => pair.Asset);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(humanFoodCodes, Is.Not.Empty, "The human-food set seeds no members, so this test would pass for the wrong reason.");
+
+            foreach (string humanFoodCode in humanFoodCodes)
+            {
+                Assert.That(assetsByCode.ContainsKey(humanFoodCode), Is.True, $"'{humanFoodCode}' is in the human-food set but is not a seeded Asset");
+
+                if (assetsByCode.TryGetValue(humanFoodCode, out UpsertAssetDto? asset))
+                {
+                    Assert.That(asset.CarryingWeight, Is.EqualTo(ScaledAmount.FromWhole(1).RawValue), $"'{asset.DisplayName}' is human food and must weigh one");
+                }
+            }
+        }
+    }
+
+    [Test, Description("No Asset weighs more than twenty individuals could lift, which is the ceiling the calibration sets so nothing becomes uncarryable by any Force.")]
+    public void ShouldKeepEveryCarryingWeightWithinTheCeiling()
+    {
+        long ceiling = ScaledAmount.FromWhole(60).RawValue;
+
+        string[] overweightAssets = [.. AllAssets()
+            .Where(asset => asset.CarryingWeight > ceiling)
+            .Select(asset => $"{asset.DisplayName} ({asset.CarryingWeight})")];
+
+        Assert.That(overweightAssets, Is.Empty, $"Asset(s) above the Carrying Weight ceiling of {ceiling}: {string.Join(", ", overweightAssets)}");
+    }
+
+    [Test, Description("The two Experience Assets and every population figure carry no Carrying Weight, so nothing can load points or people as cargo before RS-43 prices captives.")]
+    public void ShouldLeaveNonBankedAssetsWithoutACarryingWeight()
+    {
+        string[] pricedAssets = [.. AllAssets()
+            .Where(asset => asset.StorageScope != AssetStorageScope.SettlementBank)
+            .Where(asset => asset.CarryingWeight is not null)
+            .Select(asset => asset.DisplayName)];
+
+        Assert.That(pricedAssets, Is.Empty, $"Asset(s) priced for carrying that no bank holds: {string.Join(", ", pricedAssets)}");
+    }
+
+    [Test, Description("Every grade of a graded Asset weighs the same, since a grade is a quality of the same thing rather than a different thing.")]
+    public void ShouldWeighEveryGradeOfAGradedAssetAlike()
+    {
+        IEnumerable<IGrouping<string, UpsertAssetDto>> gradedByName = AllAssets()
+            .Where(asset => asset.IsGradedAsset)
+            .GroupBy(asset => asset.DisplayName);
+
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (IGrouping<string, UpsertAssetDto> grades in gradedByName)
+            {
+                Assert.That(
+                    grades.Select(grade => grade.CarryingWeight).Distinct().Count(),
+                    Is.EqualTo(1),
+                    $"'{grades.Key}' prices its grades differently");
+            }
+        }
+    }
+
     private IEnumerable<UpsertAssetCategoryDto> AllCategories()
     {
         return _metaCategories.SelectMany(metaCategory => metaCategory.Categories);
@@ -339,13 +420,21 @@ internal class AssetSeedDataTests
     /// </summary>
     private IEnumerable<string> AllAssetCodes()
     {
-        IEnumerable<string> groupedCodes = AllGroups()
-            .SelectMany(group => group.Assets.Select(asset => asset.Code ?? $"{group.Code}.{ProperCode(asset.DisplayName)}"));
+        return AllAssetsWithCodes().Select(pair => pair.Code);
+    }
 
-        IEnumerable<string> standaloneCodes = AllCategories()
-            .SelectMany(category => category.Assets.Select(asset => asset.Code ?? $"{category.Code}.{ProperCode(asset.DisplayName)}"));
+    /// <summary>
+    /// Every Asset paired with the code it will be stored under, for a check that has to resolve an Asset from a code another seed names.
+    /// </summary>
+    private IEnumerable<(string Code, UpsertAssetDto Asset)> AllAssetsWithCodes()
+    {
+        IEnumerable<(string, UpsertAssetDto)> grouped = AllGroups()
+            .SelectMany(group => group.Assets.Select(asset => (asset.Code ?? $"{group.Code}.{ProperCode(asset.DisplayName)}", asset)));
 
-        return groupedCodes.Concat(standaloneCodes);
+        IEnumerable<(string, UpsertAssetDto)> standalone = AllCategories()
+            .SelectMany(category => category.Assets.Select(asset => (asset.Code ?? $"{category.Code}.{ProperCode(asset.DisplayName)}", asset)));
+
+        return grouped.Concat(standalone);
     }
 
     /// <summary>

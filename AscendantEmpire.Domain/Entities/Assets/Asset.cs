@@ -110,6 +110,24 @@ public sealed class Asset
     public bool IsNaturallyOccurring { get; set; }
 
     /// <summary>
+    /// How much of a Unit's Carrying Capacity one unit of this Asset consumes, stored scaled by <c>ScaledAmount.Scale</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Null means the Asset can never be carried. A zero is weightless.
+    /// </para>
+    /// <para>
+    /// Every foodstuff weighs 1, because one quantity of a foodstuff is one individual's nutrition for one Turn - see <c>docs/Terminology.md</c>. That is what
+    /// fixes the scale the rest of the catalogue is priced against.
+    /// </para>
+    /// <para>
+    /// Not to be confused with <c>UnitComponent.Weight</c>, which is a component's own mass and feeds battle-map movement. Carrying Weight is only ever
+    /// measured against a Force's Carrying Capacity.
+    /// </para>
+    /// </remarks>
+    public long? CarryingWeight { get; set; }
+
+    /// <summary>
     /// Where the quantity behind this Asset is held - a settlement's bank, the Player, or nowhere at all.
     /// </summary>
     /// <remarks>

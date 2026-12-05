@@ -51,6 +51,12 @@ public record UnitComponentDto
     public long? Visibility { get; init; }
 
     /// <summary>
+    /// How much Carrying Weight this component lets one individual carry (fixed-point, Scale 1,000). Null = no contribution.
+    /// </summary>
+    /// <remarks>Required on a Body, optional on anything else. A Force's budget is this times its healthy individual count.</remarks>
+    public long? CarryingCapacity { get; init; }
+
+    /// <summary>
     /// Body-only extension; populated only when <see cref="ComponentType"/> is <c>Body</c>.
     /// </summary>
     public UnitComponentBodyDto? Body { get; init; }

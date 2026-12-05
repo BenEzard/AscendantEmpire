@@ -93,6 +93,7 @@ internal class BulkUpsertComponentGraphTests : SqlServerTestBase
             Assert.That(weapon.Sight, Is.EqualTo(500), "Sight should round-trip on insert.");
             Assert.That(weapon.Detection, Is.EqualTo(2000), "Detection should round-trip on insert.");
             Assert.That(weapon.Visibility, Is.EqualTo(3000), "Visibility should round-trip on insert.");
+            Assert.That(weapon.CarryingCapacity, Is.EqualTo(4000), "Carrying Capacity should round-trip on insert.");
 
             // --- Weapon + complex Attack profile + domain modifier ---
             Assert.That(weapon.Weapon, Is.Not.Null);
@@ -135,6 +136,7 @@ internal class BulkUpsertComponentGraphTests : SqlServerTestBase
             Sight = 4000,
             Detection = 5000,
             Visibility = 6000,
+            CarryingCapacity = 8000,
             Weapon = new UnitComponentWeaponDto
             {
                 Attack = new DamageProfileDto { Slash = 7777 },
@@ -180,6 +182,7 @@ internal class BulkUpsertComponentGraphTests : SqlServerTestBase
             Assert.That(weapon.Sight, Is.EqualTo(4000), "Sight should be overwritten on update.");
             Assert.That(weapon.Detection, Is.EqualTo(5000), "Detection should be overwritten on update.");
             Assert.That(weapon.Visibility, Is.EqualTo(6000), "Visibility should be overwritten on update.");
+            Assert.That(weapon.CarryingCapacity, Is.EqualTo(8000), "Carrying Capacity should be overwritten on update.");
             Assert.That(weapon.Weapon!.Attack.Slash, Is.EqualTo(7777), "Complex attack profile should be overwritten.");
             Assert.That(weapon.Weapon.MaximumRange, Is.EqualTo(9));
             Assert.That(weapon.Weapon.DomainModifiers, Has.Count.EqualTo(1), "Old modifier replaced, not appended.");
@@ -298,6 +301,7 @@ internal class BulkUpsertComponentGraphTests : SqlServerTestBase
             Code = "armed_body",
             DisplayName = "Armed Body",
             ComponentType = ComponentType.Body,
+            CarryingCapacity = 3_000,
             Body = new UnitComponentBodyDto
             {
                 MovementDomain = DomainType.Land,
@@ -728,6 +732,7 @@ internal class BulkUpsertComponentGraphTests : SqlServerTestBase
                     DisplayName = "Test Body",
                     ComponentType = ComponentType.Body,
                     Weight = 100,
+                    CarryingCapacity = 3_000,
                     TagCodes = [TAG_CODE],
                     Body = new UnitComponentBodyDto
                     {

@@ -31,6 +31,7 @@ internal static class CatalogueExportProjections
             Sight = component.Sight,
             Detection = component.Detection,
             Visibility = component.Visibility,
+            CarryingCapacity = component.CarryingCapacity,
             Body = component.Body is { } body ? ToBodyDto(body) : null,
             Weapon = component.Weapon is { } weapon ? ToWeaponDto(weapon) : null,
             Armour = component.Armour is { } armour ? ToArmourDto(armour) : null,

@@ -68,6 +68,7 @@ internal class BulkUpsertSlotReconciliationTests : SqlServerTestBase
             DisplayName = "Test Body",
             ComponentType = ComponentType.Body,
             Weight = 100,
+            CarryingCapacity = 3_000,
             Body = new UnitComponentBodyDto
             {
                 MovementDomain = DomainType.Land,

@@ -996,6 +996,34 @@ internal static class TechnologySeedData
             },
             new UpsertTechnologyDto
             {
+                Code = "WoodResin",
+                DisplayName = "Wood Resin",
+                Description = "Gives: Resin from Wood",
+                Era = TechnologyEra.Stone,
+                DirectedRequired = 2,
+                Prerequisites =
+                [
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "WoodTools" },
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "FireMaking" }
+                ]
+            },
+            new UpsertTechnologyDto
+            {
+                Code = "TippedSpear",
+                DisplayName = "Tipped Spear",
+                Description = "Gives component: Tipped Spear",
+                Era = TechnologyEra.Stone,
+                DirectedRequired = 2,
+                Prerequisites =
+                [
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "WoodResin" },
+                    // TODO: Lashings?
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "StoneTools", PrerequisiteKind = TechnologyPrerequisiteKind.Optional },
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BoneTools", PrerequisiteKind = TechnologyPrerequisiteKind.Optional },
+                ]
+            },
+            new UpsertTechnologyDto
+            {
                 Code = "Awls",
                 DisplayName = "Awls",
                 Era = TechnologyEra.Stone,

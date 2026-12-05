@@ -34,6 +34,13 @@ public class CompiledUnitTemplate
     /// <summary>Sum of every fitted component's weight (body included).</summary>
     public long TotalWeight { get; set; }
 
+    /// <summary>What one individual of this design can carry: the body's figure plus every fitted component's (fixed-point, Scale 1,000).</summary>
+    /// <remarks>
+    /// Unrelated to <see cref="TotalWeight"/>, which is the design's own mass, and it does not affect <see cref="BattlefieldMovementPoints"/>. A Force's
+    /// budget is this times its healthy individual count, before any Player modifier.
+    /// </remarks>
+    public long CarryingCapacity { get; set; }
+
     /// <summary>Aggregated sight across the unit's components (fixed-point, Scale 1,000).</summary>
     /// <remarks>
     /// Divided by the scale to give the Unit's campaign-map reveal radius in whole tiles, so a unit whose

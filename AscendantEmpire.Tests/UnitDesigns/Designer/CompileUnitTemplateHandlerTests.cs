@@ -45,6 +45,7 @@ internal class CompileUnitTemplateHandlerTests : SqlServerTestBase
             Sight = 2000,
             Detection = 1000,
             Visibility = 2000,
+            CarryingCapacity = 3000,
             Tags = [new UnitComponentTag { Tag = amphibious }],
             Body = new UnitComponentBody
             {
@@ -82,6 +83,7 @@ internal class CompileUnitTemplateHandlerTests : SqlServerTestBase
             Sight = 250,
             Detection = 500,
             Visibility = 700,
+            CarryingCapacity = 1000,
             Weapon = new UnitComponentWeapon
             {
                 Attack = new DamageProfile { Slash = 1000, Pierce = 500, Crush = 50 },
@@ -96,6 +98,7 @@ internal class CompileUnitTemplateHandlerTests : SqlServerTestBase
             DisplayName = "Test Armour",
             ComponentType = ComponentType.Armour,
             Weight = 30,
+            CarryingCapacity = 500,
             Armour = new UnitComponentArmour { Resistance = new DamageProfile { Slash = 100, Pierce = 250 } },
         };
 
@@ -186,6 +189,68 @@ internal class CompileUnitTemplateHandlerTests : SqlServerTestBase
             // Capabilities: the union of the body's and equipment's tags.
             Assert.That(snapshot.Capabilities.Select(c => c.TagCode), Is.EquivalentTo(new[] { "amphibious", "settler" }));
         }
+    }
+
+    [Test, Description("A design's Carrying Capacity is its body's figure plus every fitted component's, so a pack-carrying component raises what the whole design can haul.")]
+    public async Task ShouldSumCarryingCapacityAcrossBodyAndFittedComponentsAsync()
+    {
+        await SeedAsync();
+
+        await CompileAsync(compiledOnTurn: 1);
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+        CompiledUnitTemplate snapshot = await verify.CompiledUnitTemplates.SingleAsync(c => c.UnitTemplateId == _templateId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(snapshot.CarryingCapacity, Is.EqualTo(4500), "Body 3,000 + weapon 1,000 + armour 500; the equipment's null contributes nothing.");
+            Assert.That(snapshot.CarryingCapacity, Is.Not.EqualTo(snapshot.TotalWeight), "Carrying Capacity is its own stat, not the design's mass.");
+        }
+    }
+
+    [Test, Description("A fitted component with no Carrying Capacity contributes nothing and does not stop the others counting, which is the mixed design the catalogue will mostly hold.")]
+    public async Task ShouldIgnoreNullCarryingCapacityWhenSummingContributorsAsync()
+    {
+        await SeedAsync();
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            UnitComponent armour = await context.UnitComponents.SingleAsync(component => component.Code == "arm");
+            armour.CarryingCapacity = null;
+
+            await context.SaveChangesAsync();
+        }
+
+        await CompileAsync(compiledOnTurn: 1);
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+        CompiledUnitTemplate snapshot = await verify.CompiledUnitTemplates.SingleAsync(c => c.UnitTemplateId == _templateId);
+
+        Assert.That(snapshot.CarryingCapacity, Is.EqualTo(4000), "Body 3,000 + weapon 1,000; the armour's and equipment's nulls contribute nothing.");
+    }
+
+    [Test, Description("A design whose body carries nothing and whose components add nothing compiles to zero rather than to null, since every snapshot has a figure.")]
+    public async Task ShouldCompileZeroWhenNothingContributesCarryingCapacityAsync()
+    {
+        await SeedAsync();
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            List<UnitComponent> components = await context.UnitComponents.ToListAsync();
+            foreach (UnitComponent component in components)
+            {
+                component.CarryingCapacity = null;
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        await CompileAsync(compiledOnTurn: 1);
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+        CompiledUnitTemplate snapshot = await verify.CompiledUnitTemplates.SingleAsync(c => c.UnitTemplateId == _templateId);
+
+        Assert.That(snapshot.CarryingCapacity, Is.Zero);
     }
 
     [Test, Description("A template whose components all carry a null Sight compiles to a TotalSight of zero, which the campaign map reads as blind.")]

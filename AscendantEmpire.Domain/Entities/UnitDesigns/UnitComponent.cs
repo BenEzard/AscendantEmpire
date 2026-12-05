@@ -75,6 +75,21 @@ public class UnitComponent
     public long? Visibility { get; set; }
 
     /// <summary>
+    /// How much Carrying Weight this component lets one individual carry (fixed-point, Scale 1,000). Null means the component contributes none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Per individual, the basis a food <see cref="UnitComponentSupplyRequirement.Quantity"/> already uses, so a Force's budget is this times
+    /// <c>UnitInstance.HealthyCount</c>.
+    /// </para>
+    /// <para>
+    /// A Body must state one; anything else may leave it null. Not to be confused with <see cref="Weight"/>, which is the component's own mass and feeds
+    /// battle-map movement.
+    /// </para>
+    /// </remarks>
+    public long? CarryingCapacity { get; set; }
+
+    /// <summary>
     /// Body-only extension; populated only when <see cref="ComponentType"/> is <c>Body</c>.
     /// </summary>
     public UnitComponentBody? Body { get; set; }

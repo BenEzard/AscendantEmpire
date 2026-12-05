@@ -89,6 +89,8 @@ internal static class UnitDesignPayloads
             DisplayName = "Test Body",
             ComponentType = ComponentType.Body,
             Weight = 100,
+            // A Body must state one, and three is the seeded base: three Turns' food per individual.
+            CarryingCapacity = 3_000,
             Body = new UnitComponentBodyDto
             {
                 MovementDomain = DomainType.Land,
@@ -123,6 +125,8 @@ internal static class UnitDesignPayloads
             Sight = 500,
             Detection = 2000,
             Visibility = 3000,
+            // A non-Body may contribute capacity, so the round-trip tests have something to lose if a projection drops the column.
+            CarryingCapacity = 4000,
             Weapon = new UnitComponentWeaponDto
             {
                 Attack = new DamageProfileDto { Slash = 1000, Pierce = 500 },

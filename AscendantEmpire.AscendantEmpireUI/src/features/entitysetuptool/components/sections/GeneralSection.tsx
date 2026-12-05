@@ -1,5 +1,4 @@
-// GeneralSection — the dialog's "General" page: the fields common to every component (Code,
-// DisplayName, Description, ComponentType, Weight, Sight, Detection, Visibility).
+// GeneralSection — the dialog's "General" page: the fields common to every component, whatever its type.
 //
 // Controlled component: it edits the passed-in component and emits the whole updated component via
 // onChange. Component-type changes are delegated to the orchestrator (onComponentTypeChange), because
@@ -78,6 +77,10 @@ export default function GeneralSection({ component, onChange, onComponentTypeCha
 
       <FieldRow label="Visibility">
         <ScaledNumberField rawValue={component.visibility} nullable onChange={(next) => patch("visibility", next)} />
+      </FieldRow>
+
+      <FieldRow label="Carrying Capacity">
+        <ScaledNumberField rawValue={component.carryingCapacity} nullable onChange={(next) => patch("carryingCapacity", next)} />
       </FieldRow>
     </div>
   );

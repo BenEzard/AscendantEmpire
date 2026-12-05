@@ -24,6 +24,7 @@ function carriedComponent(code: string, weight: number): UnitComponent {
     sight: null,
     detection: null,
     visibility: null,
+    carryingCapacity: null,
     body: null,
     weapon: null,
     armour: null,

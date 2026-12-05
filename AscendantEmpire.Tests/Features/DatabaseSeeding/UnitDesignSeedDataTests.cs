@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.UnitComponents.Classes;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.UnitDesigns.BulkUpsertUnitComponents;
 using AscendantEmpire.BackendContracts.UnitDesigns.CatalogueTransfer;
 using AscendantEmpire.Domain.Enums.System;
@@ -108,6 +109,14 @@ internal class UnitDesignSeedDataTests
     }
 
     #endregion
+
+    [Test, Description("The seeded body states a Carrying Capacity of three, which is the calibration's base of three Turns' food per individual.")]
+    public void ShouldSeedBodyCarryingCapacityAtThree()
+    {
+        UnitComponentDto body = _components.Components.Single(component => component.ComponentType == ComponentType.Body);
+
+        Assert.That(body.CarryingCapacity, Is.EqualTo(ScaledAmount.FromWhole(3).RawValue));
+    }
 
     [Test, Description("Every code GameSetupService demands of a new game has a seeded template, matched the same case-insensitive way game setup matches it.")]
     public void ShouldSeedATemplateForEveryStarterCode()

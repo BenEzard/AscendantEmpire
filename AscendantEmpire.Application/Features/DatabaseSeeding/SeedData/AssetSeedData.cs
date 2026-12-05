@@ -65,6 +65,28 @@ internal static class AssetSeedData
     private const string _NAVY_ICON = "/resources/other/navy.svg";
 
     /// <summary>
+    /// The Carrying Weight bands every Asset is priced into, raw <c>ScaledAmount</c> units.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Two anchors fix the scale. A provision weighs 1, because one quantity of a foodstuff is one individual's nutrition for one Turn, and a body's base
+    /// Carrying Capacity is 3 per individual - so an unequipped individual carries three Turns' food. A log at 30 is the ten individuals to a log the design
+    /// calls for.
+    /// </para>
+    /// <para>
+    /// Bands rather than a figure invented per row, so the catalogue stays comparable as it grows. Nothing may weigh more than
+    /// <see cref="_MASSIVE_CARRYING_WEIGHT"/>: twenty bearers to one item is the heaviest thing the game should contain, and anything above it could never be
+    /// lifted by a Force small enough to be interesting.
+    /// </para>
+    /// </remarks>
+    private const long _PROVISION_CARRYING_WEIGHT = 1_000;
+    private const long _LIGHT_CARRYING_WEIGHT = 2_000;
+    private const long _TOOL_CARRYING_WEIGHT = 8_000;
+    private const long _HEAVY_CARRYING_WEIGHT = 15_000;
+    private const long _BULK_CARRYING_WEIGHT = 30_000;
+    private const long _MASSIVE_CARRYING_WEIGHT = 60_000;
+
+    /// <summary>
     /// Builds the whole catalogue: meta-categories, their categories and groups, and every Asset within them.
     /// </summary>
     public static IReadOnlyCollection<UpsertAssetMetaCategoryDto> Build()
@@ -104,6 +126,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Oak Log",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     IconPath = "/resources/wood/oak-log_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "A dense, slow-grown hardwood felled from ancient oak forests. Renowned for its strength and resistance to rot.",
@@ -112,6 +135,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Generic Log",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     IconPath = "/resources/wood/pine-log_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "Logs of mixed or unspecified timber.",
@@ -120,6 +144,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Cedar Log",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     IconPath = "/resources/wood/cedar-log_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "A fragrant, lightweight softwood prized for its natural resistance to insects and moisture.",
@@ -128,6 +153,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Ash Log",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     IconPath = "/resources/wood/ash-log_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "A flexible, tough hardwood cut from ash groves.",
@@ -136,6 +162,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Ebony Log",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     IconPath = "/resources/wood/ebony-log_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "An exceptionally rare and heavy tropical hardwood.",
@@ -144,6 +171,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Bamboo",
+                                    CarryingWeight = _TOOL_CARRYING_WEIGHT,
                                     IconPath = "/resources/wood/bamboo_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "A fast-regenerating grass used as a versatile construction material.",
@@ -160,6 +188,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Oak Plank",
+                                    CarryingWeight = _HEAVY_CARRYING_WEIGHT,
                                     IconPath = "/resources/wood/oak-plank_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "Milled from prime oak logs, these planks provide reliable structural integrity for buildings, warships, and siege equipment."
@@ -167,6 +196,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Generic Plank",
+                                    CarryingWeight = _HEAVY_CARRYING_WEIGHT,
                                     IconPath = "/resources/wood/pine-plank_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "Planks cut from common-grade timber. Adequate for everyday construction needs."
@@ -174,6 +204,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Cedar Plank",
+                                    CarryingWeight = _HEAVY_CARRYING_WEIGHT,
                                     IconPath = "/resources/wood/cedar-plank_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "Planks milled from cedar logs. Lightweight and aromatic, they are popular for lining storage facilities and crafting furniture."
@@ -181,6 +212,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Ash Plank",
+                                    CarryingWeight = _HEAVY_CARRYING_WEIGHT,
                                     IconPath = "/resources/wood/ash-plank_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "Planks produced from ash logs. Used in the production of tool handles, weapon shafts, and lightweight vehicle components."
@@ -188,6 +220,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Ebony Plank",
+                                    CarryingWeight = _HEAVY_CARRYING_WEIGHT,
                                     IconPath = "/resources/wood/ebony-plank_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "Finely milled planks of ebony. Sought after by master craftsmen for decorative inlays, fine furniture, and prestigious buildings."
@@ -212,6 +245,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Limestone",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "A sedimentary rock abundant throughout the empire. Limestone is the foundation of basic construction and is crushed to produce mortar and quicklime.",
                                     IsNaturallyOccurring = true
@@ -219,6 +253,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Sandstone",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     IconPath = "/resources/stone/sandstone-rocks_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "A soft, workable stone gathered from arid regions. Easier to cut than granite, sandstone is commonly used in desert architecture.",
@@ -227,6 +262,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Granite",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "An exceptionally hard igneous rock quarried from mountain deposits. Granite resists weathering and is ideal for fortifications and public monuments.",
                                     IsNaturallyOccurring = true
@@ -234,6 +270,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Flint",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "A fine-grained sedimentary rock that fractures with a sharp edge. Flint is used in early toolmaking, fire-starting, and as a cheap cutting material.",
                                     IsNaturallyOccurring = true
@@ -241,6 +278,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Obsidian",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     IconPath = "/resources/stone/obsidian-pile_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "Volcanic glass formed from rapidly cooled lava. Obsidian is razor-sharp when fractured and is prized for specialist blades and ritual objects.",
@@ -249,6 +287,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Slate",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     IconPath = "/resources/stone/slate-pile_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "A fine-grained metamorphic rock that cleaves into thin sheets. Slate is the material of choice for roofing tiles and writing tablets.",
@@ -257,6 +296,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Marble",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     IconPath = "/resources/stone/marble-pile_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "Raw marble extracted from prized quarries. Highly sought after for prestige architecture, sculptures, and civic monuments.",
@@ -265,6 +305,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Basalt",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "A dense volcanic rock with superior hardness. Basalt is prized for road paving, millstones, and heavy defensive structures.",
                                     IsNaturallyOccurring = true
@@ -272,6 +313,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Generic Rock",
+                                    CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     IconPath = "/resources/stone/generic-rock-pile_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "Rough, unprocessed stone quarried from surface deposits. Used as bulk fill, rubble, and a basic ingredient in early-stage construction.",
@@ -288,6 +330,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Sandstone Block",
+                                    CarryingWeight = _MASSIVE_CARRYING_WEIGHT,
                                     IconPath = "/resources/stone/sandstone-block_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "Dressed sandstone blocks shaped for construction. Widely used in the southern provinces for walls, temples, and public buildings."
@@ -295,6 +338,7 @@ internal static class AssetSeedData
                                 new UpsertAssetDto
                                 {
                                     DisplayName = "Marble Block",
+                                    CarryingWeight = _MASSIVE_CARRYING_WEIGHT,
                                     IconPath = "/resources/stone/marble-block_40px.png",
                                     StorageClassCode = StorageClassSeedData.STORAGE_YARD,
                                     Description = "Cut and dressed marble blocks, ready for use in grand construction projects. A symbol of wealth and refined taste."
@@ -365,19 +409,23 @@ internal static class AssetSeedData
                         Ammunition(
                             code: SLING_SHOT,
                             displayName: "Sling Shot",
-                            description: "Smooth stones or cast lead shaped to fly true from a sling. Cheap enough to gather from a riverbed, and lethal in a trained hand."),
+                            description: "Smooth stones or cast lead shaped to fly true from a sling. Cheap enough to gather from a riverbed, and lethal in a trained hand.",
+                            carryingWeight: _LIGHT_CARRYING_WEIGHT),
                         Ammunition(
                             code: ARROWS,
                             displayName: "Arrows",
-                            description: "Fletched shafts tipped with stone, bone or iron. Made in quantity by hand, and the staple of every archer until firearms displaced the bow."),
+                            description: "Fletched shafts tipped with stone, bone or iron. Made in quantity by hand, and the staple of every archer until firearms displaced the bow.",
+                            carryingWeight: _LIGHT_CARRYING_WEIGHT),
                         Ammunition(
                             code: BULLETS,
                             displayName: "Bullets",
-                            description: "Cased rounds for a rifled barrel, propellant and projectile in one. Needs metalworking and chemistry a primitive economy cannot manage."),
+                            description: "Cased rounds for a rifled barrel, propellant and projectile in one. Needs metalworking and chemistry a primitive economy cannot manage.",
+                            carryingWeight: _LIGHT_CARRYING_WEIGHT),
                         Ammunition(
                             code: ARTILLERY_ROUNDS,
                             displayName: "Artillery Rounds",
-                            description: "Heavy shells fired well beyond the gunner's sight. Bulky to move and expensive to make, which is what makes an artillery train worth raiding.")
+                            description: "Heavy shells fired well beyond the gunner's sight. Bulky to move and expensive to make, which is what makes an artillery train worth raiding.",
+                            carryingWeight: _BULK_CARRYING_WEIGHT)
                     ]
                 }
             ]
@@ -387,7 +435,7 @@ internal static class AssetSeedData
     /// <summary>
     /// One ungraded ammunition Asset. No icon: there is no ammunition artwork yet, and the UI draws its own glyph for an Asset without one.
     /// </summary>
-    private static UpsertAssetDto Ammunition(string code, string displayName, string description)
+    private static UpsertAssetDto Ammunition(string code, string displayName, string description, long carryingWeight)
     {
         return new UpsertAssetDto
         {
@@ -395,7 +443,8 @@ internal static class AssetSeedData
             DisplayName = displayName,
             StorageClassCode = StorageClassSeedData.ARMOURY,
             Description = description,
-            IsGradedAsset = false
+            IsGradedAsset = false,
+            CarryingWeight = carryingWeight
         };
     }
 
@@ -422,6 +471,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Bone",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             IconPath = "/resources/other/fishbone.svg",
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "Bones collected from slaughterhouses and hunting camps. Processed into tools, needles, fertiliser, and animal glue.",
@@ -430,6 +480,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Fodder",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             IconPath = "/resources/other/high-grass.svg",
                             StorageClassCode = StorageClassSeedData.GRANARY,
                             Description = "Dried grasses, hay, and grain husks used to sustain livestock and working animals. A steady supply is essential for any mounted force or agricultural operation.",
@@ -438,6 +489,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Ochre",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "A naturally occurring iron oxide pigment. Ochre is used in dyes, paints, and pottery glazes throughout the empire.",
                             IsNaturallyOccurring = true
@@ -445,6 +497,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Chalk",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "A soft white limestone used as a writing material, in agriculture to neutralise acidic soils, and as a base for certain pigments.",
                             IsNaturallyOccurring = true
@@ -452,6 +505,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Clay",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "Raw earthen material gathered from riverbeds and mineral deposits. Clay is the primary ingredient in pottery, bricks, and ceramic tiles.",
                             IsNaturallyOccurring = true
@@ -459,6 +513,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Salt",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "A vital mineral harvested from salt flats and coastal evaporation pools. Salt is essential for food preservation, leather tanning, and chemical processes.",
                             IsNaturallyOccurring = true
@@ -466,6 +521,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Sulfur",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "A yellow mineral collected from volcanic vents and mineral springs. Sulfur is a key ingredient in gunpowder, medicinal compounds, and fumigation.",
                             IsNaturallyOccurring = true
@@ -473,12 +529,14 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Pitch",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.FUEL_DUMP,
                             Description = "A thick, dark tar extracted from pine trees or coal deposits. Pitch waterproofs ships and barrels, seals building joints, and fuels incendiary weapons."
                         },
                         new UpsertAssetDto
                         {
                             DisplayName = "Flax",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "A fibrous plant cultivated for its stems and seeds. Flax is processed into linen cloth, rope, and linseed oil.",
                             IsNaturallyOccurring = true
@@ -486,6 +544,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Resin",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.FUEL_DUMP,
                             Description = "Sticky sap harvested from conifer trees. Resin is used in varnishes, adhesives, medicines, and as a flux in metalworking.",
                             IsNaturallyOccurring = true
@@ -493,18 +552,21 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Tar",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.FUEL_DUMP,
                             Description = "A dense, viscous liquid derived from the destructive distillation of wood or coal. Tar preserves timber, waterproofs hulls, and serves as a base for road surfaces."
                         },
                         new UpsertAssetDto
                         {
                             DisplayName = "Leather",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "Cured animal hides processed into a durable and flexible material. Leather is indispensable for armour, harnesses, footwear, and bookbinding."
                         },
                         new UpsertAssetDto
                         {
                             DisplayName = "Hides",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "Raw, uncured animal skins awaiting processing. Hides are the primary input for the leather-working industry.",
                             IsNaturallyOccurring = true
@@ -512,12 +574,14 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Tallow",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.FUEL_DUMP,
                             Description = "Animal fat rendered from slaughtered livestock. Tallow is used in candle-making, soap production, and as a lubricant for machinery and weapons."
                         },
                         new UpsertAssetDto
                         {
                             DisplayName = "Incense",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             IconPath = "/resources/luxuries/incense_40px.png",
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "Aromatic resin obtained from trees and plants. Incense is used in religious ceremonies and as a fragrant additive to various goods.",
@@ -551,6 +615,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Hunt",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             IconPath = "/resources/food/meat-02_40px.png",
                             StorageClassCode = StorageClassSeedData.LARDER,
                             Description = "The flesh of hunted land animals.",
@@ -559,6 +624,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Fish",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             IconPath = "/resources/food/fish_40px.png",
                             StorageClassCode = StorageClassSeedData.LARDER,
                             Description = "Freshwater and sea fish.",
@@ -567,6 +633,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Shellfish",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             IconPath = "/resources/food/crab_40px.png",
                             StorageClassCode = StorageClassSeedData.LARDER,
                             Description = "Mussels, clams, oysters and crabs prised off the tideline.",
@@ -584,6 +651,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Forage",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.LARDER,
                             Description = "Whatever a Biome itself puts within reach of a forager - generic forage.",
                             IsNaturallyOccurring = true
@@ -591,6 +659,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Berries",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             IconPath = "/resources/food/berries_40px.png",
                             StorageClassCode = StorageClassSeedData.LARDER,
                             Description = "Hedgerow and scrubland berries stripped from the bush.",
@@ -599,6 +668,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Mushrooms",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.LARDER,
                             Description = "Fungi gathered from damp woodland and pasture.",
                             IsNaturallyOccurring = true
@@ -615,6 +685,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Wild Grains",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.GRANARY,
                             Description = "Seed heads beaten from wild stands of emmer, barley and rice.",
                             IsNaturallyOccurring = true
@@ -622,6 +693,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Nuts",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.GRANARY,
                             Description = "Acorns, hazelnuts, walnuts and pine nuts gathered at the autumn fall.",
                             IsNaturallyOccurring = true
@@ -638,6 +710,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Honey",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "Comb raided from wild hives in hollow trees and cliff faces.",
                             IsNaturallyOccurring = true
@@ -645,6 +718,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Chilli Peppers",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "Chilli peppers gathered from the wild. Spicy and pungent, they add heat to any dish.",
                             IsNaturallyOccurring = true
@@ -652,6 +726,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Wild Herbs",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "Aromatic and medicinal plants cut where they grow.",
                             IsNaturallyOccurring = true
@@ -659,6 +734,7 @@ internal static class AssetSeedData
                         new UpsertAssetDto
                         {
                             DisplayName = "Poisons",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.SUNDRIES,
                             Description = "Toxic substances derived from plants, animals, or minerals.",
                             IsNaturallyOccurring = true
@@ -883,7 +959,10 @@ internal static class AssetSeedData
             StorageClassCode = StorageClassSeedData.ARMOURY,
             Description = description,
             IsGradedAsset = true,
-            AssetGrade = grade
+            AssetGrade = grade,
+
+            // Every grade weighs the same: a grade is a quality of the same thing, not a different thing.
+            CarryingWeight = _TOOL_CARRYING_WEIGHT
         });
     }
 }

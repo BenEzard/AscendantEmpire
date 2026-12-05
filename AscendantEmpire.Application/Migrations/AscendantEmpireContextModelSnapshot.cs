@@ -43,6 +43,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("AssetMetaCategoryId")
                         .HasColumnType("int");
 
+                    b.Property<long?>("CarryingWeight")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -3776,6 +3779,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<long>("CampaignMovementPoints")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("CarryingCapacity")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("CompiledOnTurn")
                         .HasColumnType("int");
 
@@ -4162,6 +4168,9 @@ namespace AscendantEmpire.Application.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<long?>("CarryingCapacity")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Code")
                         .IsRequired()
