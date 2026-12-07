@@ -1,4 +1,6 @@
+using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
@@ -72,6 +74,24 @@ internal sealed record ForceActionForce
     public required long CampaignMovementPoints { get; init; }
 
     /// <summary>
+    /// The weight the Force can carry in all, its Player's technologies already applied. Raw fixed-point.
+    /// </summary>
+    /// <remarks>
+    /// Filled by the builder from <c>IForceCarryingCapacityReader</c> rather than projected, since the budget is the design's per-individual figure put
+    /// through the modifier formula and that is not arithmetic a query can do. Zero for a Force the reader could not price.
+    /// </remarks>
+    public long CarryingCapacityRaw { get; init; }
+
+    /// <summary>
+    /// The weight the Force is already carrying, raw fixed-point.
+    /// </summary>
+    /// <remarks>
+    /// On the Force rather than in a take-specific read, so a later strategy that cares what a Force is hauling finds it where every other Force fact
+    /// already is.
+    /// </remarks>
+    public long CarriedWeightRaw { get; init; }
+
+    /// <summary>
     /// The military organisation tag resolved onto the Force's compiled template, or null when its template carries none.
     /// </summary>
     public required ForceActionOrganisation? Organisation { get; init; }
@@ -109,6 +129,11 @@ internal sealed record ForceActionForce
 
     /// <summary>The Force's current size — every soldier still standing, hurt or not.</summary>
     public int TotalStrength => HealthyCount + InjuredCount;
+
+    /// <summary>The weight the Force could still take on, raw fixed-point.</summary>
+    public long FreeCarryingCapacityRaw => ForceCarryingCapacityCalculator
+        .CalculateFreeCapacity(ScaledAmount.FromRaw(CarryingCapacityRaw), ScaledAmount.FromRaw(CarriedWeightRaw))
+        .RawValue;
 
     /// <summary>Whether the Force's compiled template grants the named capability.</summary>
     /// <remarks>Ordinal comparison: these are stable authored codes, not display text, so culture must play no part in matching them.</remarks>

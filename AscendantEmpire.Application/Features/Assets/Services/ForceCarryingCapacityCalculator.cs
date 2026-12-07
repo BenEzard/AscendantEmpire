@@ -64,4 +64,35 @@ internal static class ForceCarryingCapacityCalculator
 
         return forceCapacity > long.MaxValue ? ScaledAmount.FromRaw(long.MaxValue) : ScaledAmount.FromRaw((long)forceCapacity);
     }
+
+    /// <summary>
+    /// How much weight a Force could still take on, given what it is already carrying.
+    /// </summary>
+    /// <remarks>
+    /// Floored at zero because a load above the budget is a state the game can reach - a design recompiled smaller, or casualties taken while laden - and
+    /// the rule for one is that it keeps what it has and simply cannot add.
+    /// </remarks>
+    public static ScaledAmount CalculateFreeCapacity(ScaledAmount capacity, ScaledAmount carriedWeight)
+    {
+        ScaledAmount free = capacity - carriedWeight;
+
+        return free < ScaledAmount.Zero ? ScaledAmount.Zero : free;
+    }
+
+    /// <summary>
+    /// What a quantity of an Asset weighs, as a raw fixed-point weight.
+    /// </summary>
+    /// <remarks>
+    /// Both figures are raw, so the scale has to come back out of their product, widened to <see cref="Int128"/> first - the same arithmetic
+    /// <c>TakeResourcesRules.CalculateAssetAmountRaw</c> does when it prices a take.
+    /// </remarks>
+    public static long CalculateWeightRaw(long quantityRaw, long carryingWeightRaw)
+    {
+        if (quantityRaw <= 0 || carryingWeightRaw <= 0)
+        {
+            return 0;
+        }
+
+        return (long)((Int128)quantityRaw * carryingWeightRaw / ScaledAmount.Scale);
+    }
 }

@@ -70,7 +70,8 @@ internal sealed class TakeableMapResourceReader(ILogger<TakeableMapResourceReade
                     row.Yield.AmountPerUnit,
                     row.Yield.IsEnabledByDefault,
                     AssetDisplayName = asset.DisplayName,
-                    asset.StorageScope
+                    asset.StorageScope,
+                    asset.CarryingWeight
                 })
             .ToListAsync(cancelToken);
 
@@ -130,10 +131,22 @@ internal sealed class TakeableMapResourceReader(ILogger<TakeableMapResourceReade
                     continue;
                 }
 
-                yields.Add(new TakeableMapResourceYield(row.AssetId, row.AssetDisplayName, row.AmountPerUnit));
+                // Null means the Asset can never be carried, so there is no weight to charge a hold for it and no way to bring it home. Authoring one onto
+                // a yield of a takeable resource is a catalogue fault, the same as a yield no bank could hold.
+                if (row.CarryingWeight is null)
+                {
+                    logger.LogWarning(
+                        "MapResource Type Id {MapResourceTypeId} yields Asset Id {AssetId}, which has no Carrying Weight, so it cannot be carried as cargo and was left on the tile.",
+                        row.MapResourceTypeId, row.AssetId);
+
+                    continue;
+                }
+
+                yields.Add(new TakeableMapResourceYield(row.AssetId, row.AssetDisplayName, row.AmountPerUnit, row.CarryingWeight.Value));
             }
 
-            // Nothing survived the switches, so taking this instance would strip the tile and hand the Force nothing. Not takeable.
+            // Nothing survived the switches or the weights, so taking this instance would strip the tile and hand the Force nothing it could carry. Not
+            // takeable.
             if (yields.Count == 0)
             {
                 continue;

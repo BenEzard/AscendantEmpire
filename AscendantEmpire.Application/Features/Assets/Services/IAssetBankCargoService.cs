@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Assets;
 
 namespace AscendantEmpire.Application.Features.Assets.Services;
@@ -17,9 +18,9 @@ namespace AscendantEmpire.Application.Features.Assets.Services;
 /// put the exclusion rule and the thing it excludes in one class.
 /// </para>
 /// <para>
-/// <b>Carrying is unlimited today</b>, so nothing here clamps and nothing is reported unplaced. A Force's capacity is meant to be its healthy individuals
-/// times the per-individual carry weight of the template it was built from, and neither <c>Asset.Weight</c> nor a compiled carry weight exists yet (RS-41).
-/// When they do, the clamp belongs here, which is why this answers with a result rather than returning void.
+/// <b>Bounded by the Force's Carrying Capacity</b>, which the caller supplies: a credit that would put the hold over budget is refused whole rather than
+/// clamped, because the one path that takes off a tile has already bounded its share and a short credit would leave the tile charged for what did not fit.
+/// Enforcement on the credit path only, matching the settlement rule - a hold already over budget keeps what it has and simply cannot add.
 /// </para>
 /// <para>
 /// <b>Works on the caller's context and does not save</b>, so a capture provisions the bank and credits it in one unit of work - the same contract
@@ -40,13 +41,19 @@ internal interface IAssetBankCargoService
     /// What is arriving. Several credits of one Asset are added together, so a caller taking the same Asset from two sources need not pool them first. A
     /// credit of nothing or less is ignored rather than refused: a yield whose share rounded away to nothing is an ordinary outcome, not a caller error.
     /// </param>
+    /// <param name="capacity">
+    /// The Force's whole Carrying Capacity, its Player's technologies already applied, from <see cref="IForceCarryingCapacityReader"/>. What the hold is
+    /// already carrying is weighed here rather than passed in, so no caller can hand over a stale load figure.
+    /// </param>
     /// <returns>
-    /// <c>InternalServerError</c> when the bank is not a cargo bank. Crediting a Settlement's stockpile through here would bypass its capacity entirely, so
-    /// it is refused rather than quietly allowed.
+    /// <c>InternalServerError</c> when the bank is not a cargo bank, or when an arriving Asset has no Carrying Weight and so cannot be carried at all.
+    /// Crediting a Settlement's stockpile through here would bypass its capacity entirely, so it is refused rather than quietly allowed. A plain failure
+    /// when the credit would not fit.
     /// </returns>
     Task<ServiceResultBase> CreditAsync(
         AscendantEmpireContext context,
         AssetBank bank,
         IReadOnlyCollection<CargoCredit> credits,
+        ScaledAmount capacity,
         CancellationToken cancelToken = default);
 }

@@ -1,4 +1,6 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Classes;
+using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 
@@ -9,7 +11,8 @@ namespace AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 /// <inheritdoc cref="IForceActionContextBuilder"/>
 internal sealed class ForceActionContextBuilder(
     IDbContextFactory<AscendantEmpireContext> dbFactory,
-    ITakeableMapResourceReader takeableMapResourceReader) : IForceActionContextBuilder
+    ITakeableMapResourceReader takeableMapResourceReader,
+    IForceCarryingCapacityReader forceCarryingCapacityReader) : IForceActionContextBuilder
 {
     public async Task<IReadOnlyCollection<ForceActionContext>?> BuildAsync(
         int gameId,
@@ -59,9 +62,17 @@ internal sealed class ForceActionContextBuilder(
         IReadOnlyDictionary<int, IReadOnlyCollection<TakeableMapResource>> takeableByTileId =
             await takeableMapResourceReader.GetForTilesAsync(context, gameId, playerId, occupiedTileIds, cancelToken);
 
-        // Three queries, whatever the size of the selection. That fixed cost is the promise the pure-strategy design rests on: the toolbar's price is
+        // What each of them can still carry. A per-Force aggregate over its hold priced through the Asset catalogue cannot be derived from anything the
+        // queries above return, so it is read on its own - scalars only, which is what keeps this builder off the heavier test tier.
+        IReadOnlyDictionary<int, ForceCarryingCapacity> capacityByForceId = await forceCarryingCapacityReader.GetForForcesAsync(
+            context,
+            [.. forcesOnOccupiedTiles.Select(force => force.UnitInstanceId)],
+            cancelToken);
+
+        // Four queries, whatever the size of the selection. That fixed cost is the promise the pure-strategy design rests on: the toolbar's price is
         // set by the pipeline, not by how many Forces the player selected or how many action types exist.
         Dictionary<int, List<ForceActionForce>> forcesByTileId = forcesOnOccupiedTiles
+            .Select(force => WithCarrying(force, capacityByForceId))
             .GroupBy(force => force.CampaignMapTileId)
             .ToDictionary(tile => tile.Key, tile => tile.ToList());
 
@@ -71,6 +82,7 @@ internal sealed class ForceActionContextBuilder(
         [
             .. selectedForces
                 .OrderBy(force => force.UnitInstanceId)
+                .Select(force => WithCarrying(force, capacityByForceId))
                 .Select(force => new ForceActionContext
                 {
                     SelectedForce = force,
@@ -82,6 +94,17 @@ internal sealed class ForceActionContextBuilder(
                         : []
                 })
         ];
+
+        // A Force the capacity read could not price carries nothing and can take nothing on, which is the honest answer for a Force whose template has no
+        // compiled snapshot - the state that leaves it out of that read in the first place.
+        static ForceActionForce WithCarrying(ForceActionForce force, IReadOnlyDictionary<int, ForceCarryingCapacity> capacityByForceId)
+        {
+            ForceCarryingCapacity carrying = capacityByForceId.TryGetValue(force.UnitInstanceId, out ForceCarryingCapacity? priced)
+                ? priced
+                : ForceCarryingCapacity.None;
+
+            return force with { CarryingCapacityRaw = carrying.CapacityRaw, CarriedWeightRaw = carrying.CarriedWeightRaw };
+        }
 
         // Shared projection so the selected Forces and their neighbours are always shaped identically.
         // Everything the strategies read is flattened off the compiled snapshot here, so no EF entity escapes into the pure rule layer.

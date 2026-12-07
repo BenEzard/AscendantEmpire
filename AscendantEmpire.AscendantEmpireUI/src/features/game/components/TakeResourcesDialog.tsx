@@ -244,7 +244,11 @@ function ForcePanel({ force, current, onDragStart, onDragEnd, onDragOver, onDrop
   const hasNoTurn = force.turnRemaining <= 0;
   const willSpendTurn = spendsTurn(force, current);
 
-  const segments = current.carrying.map((stack) => ({ unitWidth: stack.quantity, tooltip: `${stack.displayName}: ${stack.quantity}` }));
+  // Sized by weight, since that is what the capacity is measured in: ten logs fill a bar a hundred berries would barely mark.
+  const segments = current.carrying.map((stack) => ({
+    unitWidth: stack.quantity * stack.carryingWeight,
+    tooltip: `${stack.displayName}: ${stack.quantity}`,
+  }));
 
   return (
     <div

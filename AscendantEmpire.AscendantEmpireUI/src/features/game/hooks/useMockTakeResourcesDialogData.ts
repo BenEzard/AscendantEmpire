@@ -4,12 +4,14 @@ import type { AssetStack, TakeResourcesForce, TileAssetStack } from "../componen
 
 // Stand-in for the real options read until the backend is rewired (F-40). Everything below is placeholder data.
 
-const MOCK_CAPACITY_PER_HEALTHY_INDIVIDUAL = 5;
+// The seeded base: three Turns' food per individual, since a foodstuff weighs one.
+const MOCK_CAPACITY_PER_HEALTHY_INDIVIDUAL = 3;
 
-const BERRIES: AssetStack = { assetId: 9001, displayName: "Berries", iconPath: "/resources/food/berries_40px.png", quantity: 0 };
-const FISH: AssetStack = { assetId: 9002, displayName: "Fish", iconPath: "/resources/food/fish_40px.png", quantity: 0 };
-const MEAT: AssetStack = { assetId: 9003, displayName: "Meat", iconPath: "/resources/food/meat-02_40px.png", quantity: 0 };
-const ROCKS: AssetStack = { assetId: 9004, displayName: "Rocks", iconPath: "/resources/stone/generic-rock-pile_40px.png", quantity: 0 };
+// A foodstuff weighs one, since one quantity of it is one individual's nutrition for one Turn. Bulk materials are priced in the tens.
+const BERRIES: AssetStack = { assetId: 9001, displayName: "Berries", iconPath: "/resources/food/berries_40px.png", quantity: 0, carryingWeight: 1 };
+const FISH: AssetStack = { assetId: 9002, displayName: "Fish", iconPath: "/resources/food/fish_40px.png", quantity: 0, carryingWeight: 1 };
+const MEAT: AssetStack = { assetId: 9003, displayName: "Meat", iconPath: "/resources/food/meat-02_40px.png", quantity: 0, carryingWeight: 1 };
+const ROCKS: AssetStack = { assetId: 9004, displayName: "Rocks", iconPath: "/resources/stone/generic-rock-pile_40px.png", quantity: 0, carryingWeight: 30 };
 
 const MOCK_TILE_ASSETS: readonly TileAssetStack[] = [
   { ...BERRIES, quantity: 7000, isEstimate: true },

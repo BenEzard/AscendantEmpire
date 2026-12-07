@@ -66,7 +66,8 @@ internal class TakeResourcesHandler(
     IForceContextActionService contextActionService,
     ITakeableMapResourceReader takeableMapResourceReader,
     IAssetBankProvisioningService assetBankProvisioningService,
-    IAssetBankCargoService assetBankCargoService
+    IAssetBankCargoService assetBankCargoService,
+    IForceCarryingCapacityReader forceCarryingCapacityReader
 ) : IRequestHandler<TakeResourcesRequest, ServiceResult<TakeResourcesResult>>
 {
     public async Task<ServiceResult<TakeResourcesResult>> Handle(TakeResourcesRequest request, CancellationToken cancelToken)
@@ -206,15 +207,23 @@ internal class TakeResourcesHandler(
             .Select(force => new { force.Id, DisplayName = force.Name ?? force.UnitTemplate.Compiled!.DisplayName })
             .ToDictionaryAsync(force => force.Id, force => force.DisplayName, cancelToken);
 
+        // What each of them can still carry, through the one reader the button and the dialog's promise also go through.
+        IReadOnlyDictionary<int, ForceCarryingCapacity> capacityByForceId =
+            await forceCarryingCapacityReader.GetForForcesAsync(context, takingForceIds, cancelToken);
+
         TakeResourcesTaker[] takers =
         [
             .. forces.Select(force => new TakeResourcesTaker(
                 force.Id,
                 displayNameByForceId.TryGetValue(force.Id, out string? name) ? name : $"Force {force.Id}",
-                force.HealthyCount))
+                CarryingOf(capacityByForceId, force.Id).CapacityRaw,
+                CarryingOf(capacityByForceId, force.Id).FreeRaw))
         ];
 
-        IReadOnlyList<TakeResourcesShare> shares = TakeResourcesRules.PlanShares(takers, resource.QuantityRaw);
+        // Each share is bounded by the taking Force's own hold before the instance is charged a thing, so a tile is never debited for a quantity that did
+        // not fit anywhere.
+        long weightPerUnitRaw = TakeResourcesRules.CalculateWeightPerResourceUnitRaw(resource.Yields);
+        IReadOnlyList<TakeResourcesShare> shares = TakeResourcesRules.PlanShares(takers, resource.QuantityRaw, weightPerUnitRaw);
 
         // Tracked, since this row is about to be written. Read by id and game, so a stale instance id from the dialog cannot charge another game's tile.
         MapResourceInstance? instance = await context.MapResourceInstances
@@ -272,7 +281,12 @@ internal class TakeResourcesHandler(
                 return ServiceResult<TakeResourcesResult>.Fail(bankResult.Errors.Prepend(error));
             }
 
-            ServiceResultBase creditResult = await assetBankCargoService.CreditAsync(context, bankResult.SuccessValue, credits, cancelToken);
+            ServiceResultBase creditResult = await assetBankCargoService.CreditAsync(
+                context,
+                bankResult.SuccessValue,
+                credits,
+                ScaledAmount.FromRaw(CarryingOf(capacityByForceId, force.Id).CapacityRaw),
+                cancelToken);
 
             if (creditResult.HasSucceeded == false)
             {
@@ -329,6 +343,18 @@ internal class TakeResourcesHandler(
             ],
             Forces = outcomes
         });
+    }
+
+    /// <summary>
+    /// What one Force can carry, or nothing at all when the capacity read could not price it.
+    /// </summary>
+    /// <remarks>
+    /// A Force with no compiled snapshot is the only way to miss that read, and it cannot be fielded, so this is a guard rather than a game state. Treating
+    /// it as carrying nothing refuses the take instead of letting an unbounded one through.
+    /// </remarks>
+    private static ForceCarryingCapacity CarryingOf(IReadOnlyDictionary<int, ForceCarryingCapacity> capacityByForceId, int forceId)
+    {
+        return capacityByForceId.TryGetValue(forceId, out ForceCarryingCapacity? carrying) ? carrying : ForceCarryingCapacity.None;
     }
 
     /// <summary>

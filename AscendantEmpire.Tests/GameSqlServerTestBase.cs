@@ -29,6 +29,13 @@ namespace AscendantEmpire.Tests;
 
 public class GameSqlServerTestBase : SqlServerTestBase
 {
+    /// <summary>What one individual of the hand-built designs can carry, taken from the shipped catalogue rather than restated.</summary>
+    /// <remarks>
+    /// The Starting Resources levels are priced against this figure, so a copy here would let it be lowered in the seed without a single test going red while
+    /// every attempt to create a game at Medium or High failed on a credit the Settler could no longer carry.
+    /// </remarks>
+    internal const long CARRYING_CAPACITY_PER_INDIVIDUAL = UnitComponentSeedData.BASE_CARRYING_CAPACITY_PER_INDIVIDUAL;
+
     internal int _mapWidth = 2;
     internal int _mapHeight = 2;
     internal int _numberOfPlayers = 2;
@@ -130,7 +137,8 @@ public class GameSqlServerTestBase : SqlServerTestBase
             mapResourceInstantiation ?? new MapResourceInstantiationService(NullLogger<MapResourceInstantiationService>.Instance, DbFactory),
             playerMapResourceDiscovery ?? new PlayerMapResourceDiscoveryService(),
             assetBankProvisioning,
-            new AssetBankCargoService(NullLogger<AssetBankCargoService>.Instance));
+            new AssetBankCargoService(NullLogger<AssetBankCargoService>.Instance),
+            new PlayerCarryingCapacityReader());
     }
 
     /// <summary>
@@ -436,6 +444,9 @@ public class GameSqlServerTestBase : SqlServerTestBase
             // compile of these components would produce.
             Sight = 1000,
             Detection = 1000,
+            // Three Turns' food per individual, as the seeded catalogue's own body grants. A body must state one, and a Force whose design states none could
+            // carry nothing at all.
+            CarryingCapacity = CARRYING_CAPACITY_PER_INDIVIDUAL,
             Body = new UnitComponentBody
             {
                 MovementDomain = DomainType.Land,
@@ -505,6 +516,7 @@ public class GameSqlServerTestBase : SqlServerTestBase
                 Power = 1000,
                 Hitpoints = 1000,
                 TotalWeight = 2000,
+                CarryingCapacity = CARRYING_CAPACITY_PER_INDIVIDUAL,
                 // The campaign map turns TotalSight into whole tiles of sight range, so 1,000 gives the Settler a
                 // radius of 1. TotalDetection no longer affects visibility and is kept only as its own stat.
                 TotalSight = 1000,
@@ -523,6 +535,7 @@ public class GameSqlServerTestBase : SqlServerTestBase
                 Power = 1000,
                 Hitpoints = 1000,
                 TotalWeight = 0,
+                CarryingCapacity = CARRYING_CAPACITY_PER_INDIVIDUAL,
                 // 3,000 gives the Scout a radius of 3 — the wider view the visibility tests rely on.
                 TotalSight = 3000,
                 TotalDetection = 3000,

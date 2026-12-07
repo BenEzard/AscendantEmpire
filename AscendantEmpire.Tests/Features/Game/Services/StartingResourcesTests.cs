@@ -39,6 +39,8 @@ internal sealed class StartingResourcesTests : GameSqlServerTestBase
     }
 
     [TestCase(StartingResources.Low, 1, Description = "Low gives each Settler its own number in Forage, taken from the organisation tag rather than a figure fixed in code.")]
+    [TestCase(StartingResources.Medium, 2, Description = "Medium is two thirds of what a Settler can carry, so the level reads as a fraction of its hold.")]
+    [TestCase(StartingResources.High, 3, Description = "High fills a Settler's hold exactly, which is what the levels were re-priced against once the credit became bounded.")]
     public async Task EverySettlerIsCreditedTheForageItsLevelAllowsAsync(StartingResources startingResources, int expectedMultiplier)
     {
         await SeedGameAsync(mapWidth: 2, mapHeight: 2, numberOfPlayers: 2);

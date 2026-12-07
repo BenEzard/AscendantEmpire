@@ -23,10 +23,16 @@ internal sealed record TakeableMapResource(
     IReadOnlyCollection<TakeableMapResourceYield> Yields);
 
 /// <summary>
-/// One Asset a takeable MapResource gives, at the rate its type declares.
+/// One Asset a takeable MapResource gives, at the rate its type declares, and what carrying a unit of it costs.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Only the Assets this Player actually receives: a yield their switches leave off never reaches here, and an instance left with no yield at all is not
 /// takeable, since taking it would empty the tile for nothing.
+/// </para>
+/// <para>
+/// <see cref="CarryingWeight"/> is never null here. An Asset whose catalogue row leaves it null cannot be carried at all, so its yield is dropped on the
+/// way in - and a resource left with nothing carriable is not takeable, the same judgement as one left with no enabled yield.
+/// </para>
 /// </remarks>
-internal sealed record TakeableMapResourceYield(int AssetId, string AssetDisplayName, long AmountPerUnit);
+internal sealed record TakeableMapResourceYield(int AssetId, string AssetDisplayName, long AmountPerUnit, long CarryingWeight);

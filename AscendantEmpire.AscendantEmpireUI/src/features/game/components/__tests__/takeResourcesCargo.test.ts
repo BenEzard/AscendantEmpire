@@ -4,13 +4,16 @@ import {
   hasChanges,
   moveCargo,
   reduceCargo,
+  usedCapacity,
   type AssetStack,
   type TakeResourcesForce,
   type TileAssetStack,
 } from "../takeResourcesCargo";
 
-const BERRIES: AssetStack = { assetId: 1, displayName: "Berries", iconPath: "", quantity: 0 };
-const FISH: AssetStack = { assetId: 2, displayName: "Fish", iconPath: "", quantity: 0 };
+// A foodstuff weighs one, so a capacity reads as a count of units wherever these two are the cargo.
+const BERRIES: AssetStack = { assetId: 1, displayName: "Berries", iconPath: "", quantity: 0, carryingWeight: 1 };
+const FISH: AssetStack = { assetId: 2, displayName: "Fish", iconPath: "", quantity: 0, carryingWeight: 1 };
+const LOGS: AssetStack = { assetId: 3, displayName: "Oak Logs", iconPath: "", quantity: 0, carryingWeight: 30 };
 
 function tile(quantity: number, isEstimate = true): TileAssetStack[] {
   return [{ ...BERRIES, quantity, isEstimate }];
@@ -36,7 +39,28 @@ function force(overrides: Partial<TakeResourcesForce> = {}): TakeResourcesForce 
 const AVAILABLE = { kind: "available" } as const;
 const atForce = (forceId: number) => ({ kind: "force", forceId }) as const;
 
+describe("usedCapacity", () => {
+  it("measures a load by weight, so a few heavy items cost more than many light ones", () => {
+    expect(usedCapacity([{ ...BERRIES, quantity: 10 }, { ...LOGS, quantity: 2 }])).toBe(70);
+  });
+});
+
 describe("moveCargo", () => {
+  it("takes only as many heavy units as the weight budget allows, flooring rather than carrying a part unit", () => {
+    const forces = [force()];
+    const state = moveCargo(createCargoState([{ ...LOGS, quantity: 50, isEstimate: false }], forces), forces, AVAILABLE, atForce(1), LOGS.assetId);
+
+    expect(state.forces[0].carrying).toEqual([{ ...LOGS, quantity: 6 }]);
+    expect(state.available[0].quantity).toBe(44);
+  });
+
+  it("refuses a log to a Force whose remaining room weighs less than one", () => {
+    const forces = [force({ carrying: [{ ...BERRIES, quantity: 190 }] })];
+    const initial = createCargoState([{ ...LOGS, quantity: 10, isEstimate: false }], forces);
+
+    expect(moveCargo(initial, forces, AVAILABLE, atForce(1), LOGS.assetId)).toBe(initial);
+  });
+
   it("takes only what the Force has room for and leaves the rest on the tile", () => {
     const forces = [force()];
     const state = moveCargo(createCargoState(tile(7000), forces), forces, AVAILABLE, atForce(1), BERRIES.assetId);

@@ -50,7 +50,8 @@ public partial class GameSetupServiceTests
             Substitute.For<IMapResourceInstantiationService>(),
             Substitute.For<IPlayerMapResourceDiscoveryService>(),
             Substitute.For<IAssetBankProvisioningService>(),
-            Substitute.For<IAssetBankCargoService>()
+            Substitute.For<IAssetBankCargoService>(),
+            new PlayerCarryingCapacityReader()
         );
     }
 

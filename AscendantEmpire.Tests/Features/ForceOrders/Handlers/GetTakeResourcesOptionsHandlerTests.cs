@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions.Strategies;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
@@ -12,6 +13,7 @@ using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
@@ -32,9 +34,8 @@ namespace AscendantEmpire.Tests.Features.ForceOrders.Handlers;
 /// transaction — so per <c>docs/testing.md</c> this is the lightest tier that suffices.
 /// </para>
 /// <para>
-/// Every Force here is built from one template on one tile, and every patch yields 1.0 of its Asset per unit, so a promised gain reads as the units
-/// themselves. The units come off <see cref="TakeResourcesRules.UNITS_PER_HEALTHY_INDIVIDUAL"/>, which is tuning, so the figures are derived from it
-/// rather than written out.
+/// Every Force here is built from one template on one tile, every patch yields 1.0 of its Asset per unit, and every Asset weighs one - so a unit of a patch
+/// weighs one and a promised gain reads as the units themselves. The figures are derived from the template's own Carrying Capacity rather than written out.
 /// </para>
 /// </remarks>
 [TestFixture]
@@ -52,6 +53,12 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
     /// <summary>1.0 of the Asset per unit of the MapResource, so the promised gain reads as the units taken.</summary>
     private const long _ONE_PER_UNIT = 1_000;
 
+    /// <summary>A foodstuff's weight, which is one by the calibration every other weight is priced against.</summary>
+    private const long _FOODSTUFF_WEIGHT = 1_000;
+
+    /// <summary>The template's per-individual Carrying Capacity: three Turns' food, as the seeded body grants.</summary>
+    private const long _CARRYING_CAPACITY_PER_INDIVIDUAL = 3_000;
+
 
     private GetTakeResourcesOptionsHandler _handler = null!;
 
@@ -63,7 +70,10 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
     {
         _handler = new GetTakeResourcesOptionsHandler(
             NullLogger<GetTakeResourcesOptionsHandler>.Instance,
-            new ForceActionContextBuilder(DbFactory, new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance)));
+            new ForceActionContextBuilder(
+                DbFactory,
+                new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance),
+                new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader())));
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -117,7 +127,7 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("A yield's rate is what turns units into cargo, so the promised gain has to be priced at it rather than reported as the units.")]
+    [Test, Description("A yield's rate turns units into cargo and so also into weight, so a resource giving half an Asset per unit costs half as much to carry and twice as many units fit.")]
     public async Task ShouldPriceTheGainAtTheYieldsRateAsync()
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
@@ -133,9 +143,47 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(option.UnitsWouldTake, Is.EqualTo(WholeUnitsFor(10)));
-            Assert.That(option.WouldGain.Single().Amount, Is.EqualTo(WholeUnitsFor(10) / 2));
+            Assert.That(option.UnitsWouldTake, Is.EqualTo(WholeUnitsFor(10) * 2));
+            Assert.That(option.WouldGain.Single().Amount, Is.EqualTo(WholeUnitsFor(10)), "The gain is still the budget, since the budget is a weight.");
         }
+    }
+
+    [Test, Description("A Force already carrying is promised only the room it has left, or the dialog would promise a load the write then refuses.")]
+    public async Task ShouldPromiseALadenForceOnlyItsRemainingRoomAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: PlentifulQuantity, [(_berriesAssetId, _ONE_PER_UNIT)]);
+            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
+            await AddHoldAsync(context, forceId: 5, assetId: _berriesAssetId, quantityWhole: WholeUnitsFor(10) - 4);
+        }
+
+        ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
+
+        TakeResourcesOption option = result.SuccessValue!.Resources.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(option.UnitsWouldTake, Is.EqualTo(4));
+            Assert.That(option.WouldGain.Single().Amount, Is.EqualTo(4));
+        }
+    }
+
+    [Test, Description("A resource nothing could carry away is not offered at all, the same judgement the reader makes about one whose every yield is switched off.")]
+    public async Task ShouldNotOfferAResourceWithNothingCarriableAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            int veterancyAssetId = await AddAssetAsync(context, "Experience.Experience.Veterancy", "Veterancy", carryingWeight: null);
+
+            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: PlentifulQuantity, [(_berriesAssetId, _ONE_PER_UNIT)]);
+            await AddPatchAsync(context, "stones", "Standing Stones", quantityWhole: PlentifulQuantity, [(veterancyAssetId, _ONE_PER_UNIT)], slot: 2);
+            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
+        }
+
+        ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
+
+        Assert.That(result.SuccessValue!.Resources.Select(resource => resource.DisplayName), Is.EqualTo(new[] { "Berry Patch" }).AsCollection);
     }
 
     [Test, Description("The promise is bounded by what is actually there, since a Force cannot be told it will gain more than the patch holds.")]
@@ -289,14 +337,14 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
 
     #region Fixtures
 
-    /// <summary>Whole units a selection of this many healthy individuals is promised, where the patch holds enough.</summary>
+    /// <summary>Whole units a selection of this many healthy individuals is promised, with empty holds and a patch holding enough.</summary>
     /// <remarks>
-    /// Read off <see cref="TakeResourcesRules"/> rather than written out, since the per-individual rate is tuning standing in for a carry weight that does
-    /// not exist yet, and retuning it must not falsify every promise here.
+    /// Every Asset here weighs one and every patch yields 1.0 of it per unit, so a unit of a patch weighs one and a Force's budget reads as a count of
+    /// units. Derived from the design figure rather than written out, so re-pricing the fixture's template cannot falsify every promise here.
     /// </remarks>
     private static int WholeUnitsFor(int healthyCount)
     {
-        return (int)ScaledAmount.FromRaw(TakeResourcesRules.CalculateUnitsSoughtRaw(healthyCount)).ToWholeRoundedDown();
+        return (int)ScaledAmount.FromRaw(_CARRYING_CAPACITY_PER_INDIVIDUAL * healthyCount).ToWholeRoundedDown();
     }
 
     /// <summary>A quantity no selection here can empty, so a test about the promise is never also a test about the clamp.</summary>
@@ -325,6 +373,7 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
             MapImagePath = "settler.png",
             BodyComponentId = 1,
             CampaignMovementPoints = _CAMPAIGN_MOVEMENT_POINTS,
+            CarryingCapacity = _CARRYING_CAPACITY_PER_INDIVIDUAL,
             OrganisationTagId = _TAG_ID,
             Capabilities = []
         });
@@ -410,8 +459,31 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
         await context.SaveChangesAsync();
     }
 
-    /// <summary>An Asset in the catalogue, bankable, so a yield pointed at it survives the reader.</summary>
-    private static async Task<int> AddAssetAsync(AscendantEmpireContext context, string code, string displayName)
+    /// <summary>Gives a Force a hold already carrying an Asset, so a promise has to reckon with what it is hauling.</summary>
+    private static async Task AddHoldAsync(AscendantEmpireContext context, int forceId, int assetId, int quantityWhole)
+    {
+        var bank = new AssetBank
+        {
+            PlayerId = _PLAYER_ID,
+            Kind = AssetBankKind.Unit,
+            UnitInstanceId = forceId
+        };
+
+        context.AssetBanks.Add(bank);
+        await context.SaveChangesAsync();
+
+        context.AssetBankBalances.Add(new AssetBankBalance
+        {
+            AssetBankId = bank.Id,
+            AssetId = assetId,
+            Quantity = ScaledAmount.FromWhole(quantityWhole).RawValue
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>An Asset in the catalogue, bankable and carriable, so a yield pointed at it survives the reader.</summary>
+    private static async Task<int> AddAssetAsync(AscendantEmpireContext context, string code, string displayName, long? carryingWeight = _FOODSTUFF_WEIGHT)
     {
         var storageClass = new StorageClass { Code = $"{code}-store", DisplayName = "Store" };
         context.StorageClasses.Add(storageClass);
@@ -429,7 +501,8 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
             IsGradedAsset = false,
             SortOrder = 1,
             AssetMetaCategoryId = metaCategory.Id,
-            StorageClassId = storageClass.Id
+            StorageClassId = storageClass.Id,
+            CarryingWeight = carryingWeight
         };
 
         context.Assets.Add(asset);

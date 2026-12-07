@@ -335,6 +335,34 @@ internal class TakeableMapResourceReaderTests : InMemoryTestBase
         Assert.That(await ReadTileAsync(context), Is.Empty, "The patch's only yield cannot be carried, so there is nothing to take.");
     }
 
+    [Test, Description("An Asset with no Carrying Weight cannot go into a hold at all, so its yield is dropped and the patch is offered on what is left.")]
+    public async Task ShouldDropAYieldOfAnAssetThatCannotBeCarriedAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int boulderAssetId = await AddAssetAsync(context, "Material.Stone.Boulder", "Boulder", carryingWeight: null);
+
+        int typeId = await AddTypeAsync(context, "rubble", "Rock Fall", [(_berriesAssetId, _ONE_PER_UNIT, true), (boulderAssetId, _ONE_PER_UNIT, true)]);
+        await AddDiscoveredInstanceAsync(context, typeId, quantityWhole: 100);
+
+        TakeableMapResource resource = (await ReadTileAsync(context)).Single();
+
+        Assert.That(resource.Yields.Single().AssetId, Is.EqualTo(_berriesAssetId));
+    }
+
+    [Test, Description("A patch whose every yield is unweighed is withheld, the same judgement the reader already makes about one with no live yield at all.")]
+    public async Task ShouldSkipATypeWhoseOnlyYieldCannotBeCarriedAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int boulderAssetId = await AddAssetAsync(context, "Material.Stone.Boulder", "Boulder", carryingWeight: null);
+
+        int typeId = await AddTypeAsync(context, "rubble", "Rock Fall", [(boulderAssetId, _ONE_PER_UNIT, true)]);
+        await AddDiscoveredInstanceAsync(context, typeId, quantityWhole: 100);
+
+        Assert.That(await ReadTileAsync(context), Is.Empty);
+    }
+
     [Test, Description("A type with no yields at all is withheld, since there is no Asset a take could credit.")]
     public async Task ShouldSkipATypeThatYieldsNothingAsync()
     {
@@ -358,12 +386,13 @@ internal class TakeableMapResourceReaderTests : InMemoryTestBase
         return byTile.TryGetValue(_TILE_ID, out IReadOnlyCollection<TakeableMapResource>? onTile) ? onTile : [];
     }
 
-    /// <summary>An Asset in the catalogue, bankable unless told otherwise.</summary>
+    /// <summary>An Asset in the catalogue, bankable and carriable unless told otherwise. A foodstuff's weight of one stands in for a real figure.</summary>
     private static async Task<int> AddAssetAsync(
         AscendantEmpireContext context,
         string code,
         string displayName,
-        AssetStorageScope storageScope = AssetStorageScope.SettlementBank)
+        AssetStorageScope storageScope = AssetStorageScope.SettlementBank,
+        long? carryingWeight = 1_000)
     {
         var storageClass = new StorageClass { Code = $"{code}-store", DisplayName = "Store" };
         context.StorageClasses.Add(storageClass);
@@ -382,7 +411,8 @@ internal class TakeableMapResourceReaderTests : InMemoryTestBase
             SortOrder = 1,
             AssetMetaCategoryId = metaCategory.Id,
             StorageClassId = storageClass.Id,
-            StorageScope = storageScope
+            StorageScope = storageScope,
+            CarryingWeight = carryingWeight
         };
 
         context.Assets.Add(asset);

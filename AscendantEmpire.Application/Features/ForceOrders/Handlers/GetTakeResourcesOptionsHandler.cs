@@ -20,8 +20,8 @@ namespace AscendantEmpire.Application.Features.ForceOrders.Handlers;
 /// The game and player come from the caller's token, so a player cannot read what someone else's Forces are standing on.
 /// </para>
 /// <para>
-/// A selection, not one Force - unlike the split options. One take is one order over everything selected, and what each resource is worth depends on how
-/// many healthy individuals the whole selection can put to carrying, so a per-Force read would promise the wrong figures.
+/// A selection, not one Force - unlike the split options. One take is one order over everything selected, and what each resource is worth depends on what
+/// the whole selection can still carry between them, so a per-Force read would promise the wrong figures.
 /// </para>
 /// </remarks>
 public record GetTakeResourcesOptionsRequest(
@@ -98,7 +98,8 @@ internal class GetTakeResourcesOptionsHandler(
             .. contexts.Select(context => new TakeResourcesTaker(
                 context.SelectedForce.UnitInstanceId,
                 context.SelectedForce.DisplayName,
-                context.SelectedForce.HealthyCount))
+                context.SelectedForce.CarryingCapacityRaw,
+                context.SelectedForce.FreeCarryingCapacityRaw))
         ];
 
         // Every selected Force stands on the one tile, so any context's view of it is the same view.
@@ -119,7 +120,8 @@ internal class GetTakeResourcesOptionsHandler(
     /// </remarks>
     private static TakeResourcesOption Describe(TakeableMapResource resource, IReadOnlyCollection<TakeResourcesTaker> takers)
     {
-        long totalRaw = TakeResourcesRules.PlanShares(takers, resource.QuantityRaw).Sum(share => share.UnitsTakenRaw);
+        long weightPerUnitRaw = TakeResourcesRules.CalculateWeightPerResourceUnitRaw(resource.Yields);
+        long totalRaw = TakeResourcesRules.PlanShares(takers, resource.QuantityRaw, weightPerUnitRaw).Sum(share => share.UnitsTakenRaw);
 
         return new TakeResourcesOption
         {

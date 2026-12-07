@@ -40,7 +40,11 @@ internal static class UnitComponentSeedData
     /// <summary>
     /// What one individual can carry, before any technology or additional component adds to it - three Turns' food, since a foodstuff weighs one.
     /// </summary>
-    private const long _BASE_CARRYING_CAPACITY_PER_INDIVIDUAL = 3_000;
+    /// <remarks>
+    /// Reachable outside the seed so the test catalogue can build its body from the shipped figure rather than restate it. The Starting Resources levels are
+    /// priced against this number, and a fixture carrying its own copy would let a change here break game creation while the suite stayed green.
+    /// </remarks>
+    internal const long BASE_CARRYING_CAPACITY_PER_INDIVIDUAL = 3_000;
 
     /// <summary>
     /// Builds the component catalogue payload to seed.
@@ -86,7 +90,7 @@ internal static class UnitComponentSeedData
             Weight = 1_000,
             Sight = 1_000,
             Detection = 1_000,
-            CarryingCapacity = _BASE_CARRYING_CAPACITY_PER_INDIVIDUAL,
+            CarryingCapacity = BASE_CARRYING_CAPACITY_PER_INDIVIDUAL,
             TagCodes = ["infantry"],
 
             // Stated here rather than left to the designer because the bulk upsert reconciles requirements to exactly the payload: a seed that named none

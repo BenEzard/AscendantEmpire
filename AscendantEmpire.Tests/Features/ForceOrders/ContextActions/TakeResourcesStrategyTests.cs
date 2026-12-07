@@ -63,7 +63,7 @@ internal class TakeResourcesStrategyTests
             DisplayName: "Berries",
             IconPath: "/map-resources/berries.png",
             QuantityRaw: 10_000_000,
-            Yields: [new TakeableMapResourceYield(AssetId: 7, AssetDisplayName: "Berries", AmountPerUnit: 1_000)]);
+            Yields: [new TakeableMapResourceYield(AssetId: 7, AssetDisplayName: "Berries", AmountPerUnit: 1_000, CarryingWeight: 1_000)]);
     }
 
     private static ForceActionContext Context(ForceActionForce force, params TakeableMapResource[] takeable)

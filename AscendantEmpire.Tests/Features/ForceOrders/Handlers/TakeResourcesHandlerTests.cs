@@ -42,8 +42,8 @@ namespace AscendantEmpire.Tests.Features.ForceOrders.Handlers;
 /// rows they write are what a take means.
 /// </para>
 /// <para>
-/// The patch every test takes from yields 1.0 Berries per unit, so a credited balance reads as the units taken. The units come off
-/// <see cref="TakeResourcesRules.UNITS_PER_HEALTHY_INDIVIDUAL"/>, which is tuning, so the figures are derived from it rather than written out.
+/// The patch every test takes from yields 1.0 Berries per unit, and a Berry weighs one, so a unit of the patch weighs one and a credited balance reads as
+/// the units taken. The figures are derived from the Settler design's own Carrying Capacity rather than written out.
 /// </para>
 /// </remarks>
 [TestFixture]
@@ -68,6 +68,9 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
     private int _settlerTemplateId;
     private int _berriesAssetId;
     private int _mapResourceTypeId;
+
+    /// <summary>The Settler design's per-individual Carrying Capacity, read off its compiled snapshot.</summary>
+    private long _settlerCarryingCapacityRaw;
 
     private IForceContextActionService _contextActionService = null!;
     private ICampaignTurnService _campaignTurnService = null!;
@@ -104,6 +107,12 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
 
             _settlerTemplateId = await context.UnitTemplates.Where(template => template.Code == "SETTLER").Select(template => template.Id).SingleAsync();
             _berriesAssetId = await context.Assets.Where(asset => asset.Code == _BERRIES_ASSET_CODE).Select(asset => asset.Id).SingleAsync();
+
+            // The seeded design figure rather than a literal: every figure below is derived from it, so recalibrating the catalogue cannot falsify them.
+            _settlerCarryingCapacityRaw = await context.CompiledUnitTemplates
+                .Where(compiled => compiled.UnitTemplateId == _settlerTemplateId)
+                .Select(compiled => compiled.CarryingCapacity)
+                .SingleAsync();
         }
 
         _mapResourceTypeId = await SeedBerryTypeAsync();
@@ -190,13 +199,17 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
         int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
         ItIsThisPlayersTurn(playerTurnId);
 
-        int instanceId = await SeedPatchAsync(quantityWhole: PlentifulQuantity);
+        // A third of what the Force can carry, so the first take leaves it room for a second rather than filling the hold outright.
+        int quantityWhole = WholeUnitsFor(10) / 3;
+
+        int instanceId = await SeedPatchAsync(quantityWhole);
         int forceId = await SeedForceAsync(healthyCount: 10);
 
         Assert.That((await HandleAsync([forceId], instanceId)).HasSucceeded, Is.True);
 
-        // The first take spent the Force's turn; the strategy is substituted, so only the handler's own writes are under test here.
+        // The first take spent the Force's turn and emptied the patch; the strategy is substituted, so only the handler's own writes are under test here.
         await RestoreMovementAsync(forceId);
+        await RefillPatchAsync(instanceId, quantityWhole);
 
         ServiceResult<TakeResourcesResult> second = await HandleAsync([forceId], instanceId);
 
@@ -207,19 +220,79 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(await context.AssetBanks.CountAsync(bank => bank.UnitInstanceId == forceId), Is.EqualTo(1), "One hold per Force, whatever it has carried before.");
-            Assert.That((await context.AssetBankBalances.SingleAsync()).Quantity, Is.EqualTo(ScaledAmount.FromWhole(WholeUnitsFor(10) * 2).RawValue));
-            Assert.That((await context.MapResourceInstances.SingleAsync(instance => instance.Id == instanceId)).Quantity,
-                Is.EqualTo(ScaledAmount.FromWhole(PlentifulQuantity - (WholeUnitsFor(10) * 2)).RawValue));
+            Assert.That((await context.AssetBankBalances.SingleAsync()).Quantity, Is.EqualTo(ScaledAmount.FromWhole(quantityWhole * 2).RawValue));
+            Assert.That((await context.MapResourceInstances.SingleAsync(instance => instance.Id == instanceId)).Quantity, Is.Zero);
         }
     }
 
-    [Test, Description("Both of a type's Assets are credited, because a take gives everything the yield rows name rather than making the player pick one.")]
+    [Test, Description("A Force already carrying takes only what it has room for, and the patch is charged for that and no more - never for a load that did not fit.")]
+    public async Task ShouldTakeOnlyWhatALadenForceHasRoomForAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId);
+
+        int instanceId = await SeedPatchAsync(quantityWhole: PlentifulQuantity);
+        int forceId = await SeedForceAsync(healthyCount: 10);
+
+        // Already carrying all but a quarter of its budget, in berries at a weight of one apiece.
+        int carriedWhole = WholeUnitsFor(10) - (WholeUnitsFor(10) / 4);
+        await SeedHoldAsync(forceId, carriedWhole);
+
+        ServiceResult<TakeResourcesResult> result = await HandleAsync([forceId], instanceId);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        int expectedTake = WholeUnitsFor(10) - carriedWhole;
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.UnitsTaken, Is.EqualTo(expectedTake), "Only the room it had left.");
+            Assert.That((await context.AssetBankBalances.SingleAsync()).Quantity, Is.EqualTo(ScaledAmount.FromWhole(WholeUnitsFor(10)).RawValue),
+                "The hold ends full, which is its budget exactly.");
+            Assert.That((await context.MapResourceInstances.SingleAsync(instance => instance.Id == instanceId)).Quantity,
+                Is.EqualTo(ScaledAmount.FromWhole(PlentifulQuantity - expectedTake).RawValue), "The patch is charged for what fitted and nothing more.");
+        }
+    }
+
+    [Test, Description("A full Force takes nothing and pays nothing, and the patch keeps every unit - the state a player meets when they open the dialog to unload.")]
+    public async Task ShouldTakeNothingForAFullForceAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId);
+
+        int instanceId = await SeedPatchAsync(quantityWhole: PlentifulQuantity);
+        int forceId = await SeedForceAsync(healthyCount: 10);
+
+        await SeedHoldAsync(forceId, WholeUnitsFor(10));
+
+        ServiceResult<TakeResourcesResult> result = await HandleAsync([forceId], instanceId);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance force = await context.UnitInstances.SingleAsync(unit => unit.Id == forceId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.UnitsTaken, Is.Zero);
+            Assert.That(force.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT), "It took nothing, so it has nothing to pay for.");
+            Assert.That((await context.MapResourceInstances.SingleAsync(instance => instance.Id == instanceId)).Quantity,
+                Is.EqualTo(ScaledAmount.FromWhole(PlentifulQuantity).RawValue));
+        }
+    }
+
+    [Test, Description("Both of a type's Assets are credited, and both count against the hold - so a second yield makes a unit of the patch heavier and fewer of them fit.")]
     public async Task ShouldCreditEveryYieldOfThePatchAsync()
     {
         int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
         ItIsThisPlayersTurn(playerTurnId);
 
-        int hidesAssetId = await AddYieldAsync("RawMaterials.RawMaterials.Hides", amountPerUnit: _ONE_PER_UNIT / 2);
+        const string hidesAssetCode = "RawMaterials.RawMaterials.Hides";
+
+        int hidesAssetId = await AddYieldAsync(hidesAssetCode, amountPerUnit: _ONE_PER_UNIT / 2);
 
         int instanceId = await SeedPatchAsync(quantityWhole: PlentifulQuantity);
         int forceId = await SeedForceAsync(healthyCount: 10);
@@ -228,15 +301,20 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
 
+        // A unit of the patch now weighs a whole Berry plus half a Hide, read off the catalogue rather than written out.
+        long unitWeightRaw = await ReadCarryingWeightAsync(_BERRIES_ASSET_CODE) + (await ReadCarryingWeightAsync(hidesAssetCode) / 2);
+        long takenRaw = ScaledAmount.FromWhole((_settlerCarryingCapacityRaw * 10) / unitWeightRaw).RawValue;
+
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         Dictionary<int, long> quantityByAssetId = await context.AssetBankBalances.ToDictionaryAsync(row => row.AssetId, row => row.Quantity);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(quantityByAssetId[_berriesAssetId], Is.EqualTo(ScaledAmount.FromWhole(WholeUnitsFor(10)).RawValue));
-            Assert.That(quantityByAssetId[hidesAssetId], Is.EqualTo(ScaledAmount.FromWhole(WholeUnitsFor(10) / 2).RawValue), "Half an Asset per unit.");
+            Assert.That(quantityByAssetId[_berriesAssetId], Is.EqualTo(takenRaw));
+            Assert.That(quantityByAssetId[hidesAssetId], Is.EqualTo(takenRaw / 2), "Half an Asset per unit.");
             Assert.That(result.SuccessValue!.Gained, Has.Exactly(2).Items);
+            Assert.That(result.SuccessValue.UnitsTaken, Is.LessThan(WholeUnitsFor(10)), "The heavier unit means fewer of them fit than berries alone would.");
         }
     }
 
@@ -526,18 +604,18 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
 
     #region Fixtures
 
-    /// <summary>Whole units a Force of this many healthy individuals carries off, where the patch holds enough.</summary>
+    /// <summary>Whole units a Force of this many healthy individuals carries off, with an empty hold and a patch holding enough.</summary>
     /// <remarks>
-    /// Read off <see cref="TakeResourcesRules"/> rather than written out, since the per-individual rate is tuning standing in for a carry weight that does
-    /// not exist yet, and retuning it must not falsify every figure here.
+    /// Berries weigh one and the patch yields 1.0 of them per unit, so one unit of the patch weighs one and the Force's whole budget reads as a count of
+    /// units. Derived from the design figure rather than written out, since recalibrating the catalogue must not falsify every figure here.
     /// </remarks>
-    private static int WholeUnitsFor(int healthyCount)
+    private int WholeUnitsFor(int healthyCount)
     {
-        return (int)ScaledAmount.FromRaw(TakeResourcesRules.CalculateUnitsSoughtRaw(healthyCount)).ToWholeRoundedDown();
+        return (int)ScaledAmount.FromRaw(_settlerCarryingCapacityRaw * healthyCount).ToWholeRoundedDown();
     }
 
     /// <summary>A patch no selection here can empty, so a test about the write is never also a test about the clamp.</summary>
-    private static int PlentifulQuantity => WholeUnitsFor(1_000);
+    private int PlentifulQuantity => WholeUnitsFor(1_000);
 
     private void ItIsThisPlayersTurn(int playerTurnId)
     {
@@ -576,7 +654,8 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
             new AssetBankProvisioningService(
                 NullLogger<AssetBankProvisioningService>.Instance,
                 new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance)),
-            new AssetBankCargoService(NullLogger<AssetBankCargoService>.Instance));
+            new AssetBankCargoService(NullLogger<AssetBankCargoService>.Instance),
+            new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()));
 
         return await handler.Handle(new TakeResourcesRequest(_gameId, _playerId, forceIds, mapResourceInstanceId), CancellationToken.None);
     }
@@ -723,6 +802,50 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
 
         UnitInstance force = await context.UnitInstances.SingleAsync(unit => unit.Id == forceId);
         force.CampaignMovementRemaining = _STARTING_MOVEMENT;
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>One Asset's Carrying Weight, off the seeded catalogue, so a figure here is never a second source for it.</summary>
+    private async Task<long> ReadCarryingWeightAsync(string assetCode)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.Assets.Where(asset => asset.Code == assetCode).Select(asset => asset.CarryingWeight!.Value).SingleAsync();
+    }
+
+    /// <summary>Puts a patch's quantity back, standing in for the regrowth a renewable patch gets between Turns.</summary>
+    private async Task RefillPatchAsync(int mapResourceInstanceId, int quantityWhole)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        MapResourceInstance patch = await context.MapResourceInstances.SingleAsync(instance => instance.Id == mapResourceInstanceId);
+        patch.Quantity = ScaledAmount.FromWhole(quantityWhole).RawValue;
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>Gives a Force a hold already carrying Berries, so a take has to reckon with what it is hauling.</summary>
+    private async Task SeedHoldAsync(int forceId, int quantityWhole)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var bank = new AssetBank
+        {
+            PlayerId = _playerId,
+            Kind = AssetBankKind.Unit,
+            UnitInstanceId = forceId
+        };
+
+        context.AssetBanks.Add(bank);
+        await context.SaveChangesAsync();
+
+        context.AssetBankBalances.Add(new AssetBankBalance
+        {
+            AssetBankId = bank.Id,
+            AssetId = _berriesAssetId,
+            Quantity = ScaledAmount.FromWhole(quantityWhole).RawValue
+        });
 
         await context.SaveChangesAsync();
     }

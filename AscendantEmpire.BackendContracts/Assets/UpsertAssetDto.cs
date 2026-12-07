@@ -90,8 +90,7 @@ public record UpsertAssetDto
     /// How much of a Unit's Carrying Capacity one unit of this Asset consumes, scaled by <c>ScaledAmount.Scale</c>.
     /// </summary>
     /// <remarks>
-    /// Null, the default, means the Asset can never be carried - right for the Experience and population Assets, which no bank holds. Everything a settlement
-    /// bank can hold states one, and a zero is never used for "uncarryable" because it reads as weightless instead.
+    /// Null, the default, means the Asset can never be carried. Zero is weightless.
     /// </remarks>
     public long? CarryingWeight { get; init; }
 }

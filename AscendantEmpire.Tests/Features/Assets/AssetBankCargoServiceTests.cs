@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Assets;
@@ -20,8 +21,8 @@ namespace AscendantEmpire.Tests.Features.Assets;
 /// for the same pair would violate is what the tracker sweep exists to avoid, and that avoidance is observable in memory.
 /// </para>
 /// <para>
-/// <b>No Game, Player or Asset rows are written.</b> Foreign keys are not enforced in memory and the service reads none of those tables, so the ids below
-/// are bare numbers.
+/// <b>No Game or Player rows are written</b>, since foreign keys are not enforced in memory and the service reads neither table. The two Assets are real
+/// rows, because their Carrying Weight is what the bound is measured in.
 /// </para>
 /// </remarks>
 [TestFixture]
@@ -30,16 +31,32 @@ internal class AssetBankCargoServiceTests : InMemoryTestBase
     private const int _GAME_ID = 1;
     private const int _PLAYER_ID = 7;
 
-    /// <summary>The catalogue is not seeded here, and nothing these cases assert reads the Asset, so bare ids stand in on the balance rows.</summary>
     private const int _BERRIES_ASSET_ID = 1;
     private const int _FODDER_ASSET_ID = 2;
+
+    /// <summary>An Asset nothing can carry, which is what a null Carrying Weight means.</summary>
+    private const int _UNCARRIABLE_ASSET_ID = 3;
+
+    /// <summary>A foodstuff's weight, which is one by the calibration every other weight is priced against.</summary>
+    private const long _FOODSTUFF_WEIGHT = 1_000;
+
+    /// <summary>More capacity than any case here loads, so a test about what is staged is never also a test about the bound.</summary>
+    private static readonly ScaledAmount _AMPLE_CAPACITY = ScaledAmount.FromWhole(1_000_000);
 
     private AssetBankCargoService _service = null!;
 
     [SetUp]
-    public void BuildService()
+    public async Task BuildServiceAsync()
     {
         _service = new AssetBankCargoService(NullLogger<AssetBankCargoService>.Instance);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        AddAsset(context, _BERRIES_ASSET_ID, "Berries", _FOODSTUFF_WEIGHT);
+        AddAsset(context, _FODDER_ASSET_ID, "Fodder", _FOODSTUFF_WEIGHT);
+        AddAsset(context, _UNCARRIABLE_ASSET_ID, "Experience", carryingWeight: null);
+
+        await context.SaveChangesAsync();
     }
 
     #region Crediting a saved bank
@@ -51,7 +68,7 @@ internal class AssetBankCargoServiceTests : InMemoryTestBase
 
         AssetBank bank = await AddCargoBankAsync(context);
 
-        ServiceResultBase result = await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, 5_000)], CancellationToken.None);
+        ServiceResultBase result = await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, 5_000)], _AMPLE_CAPACITY, CancellationToken.None);
         await context.SaveChangesAsync();
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
@@ -78,7 +95,7 @@ internal class AssetBankCargoServiceTests : InMemoryTestBase
         context.AssetBankBalances.Add(new AssetBankBalance { AssetBankId = bank.Id, AssetId = _BERRIES_ASSET_ID, Quantity = 2_000 });
         await context.SaveChangesAsync();
 
-        ServiceResultBase result = await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, 3_000)], CancellationToken.None);
+        ServiceResultBase result = await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, 3_000)], _AMPLE_CAPACITY, CancellationToken.None);
         await context.SaveChangesAsync();
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
@@ -101,7 +118,7 @@ internal class AssetBankCargoServiceTests : InMemoryTestBase
             context,
             bank,
             [new CargoCredit(_BERRIES_ASSET_ID, 1_000), new CargoCredit(_BERRIES_ASSET_ID, 2_500)],
-            CancellationToken.None);
+            _AMPLE_CAPACITY, CancellationToken.None);
 
         await context.SaveChangesAsync();
 
@@ -125,7 +142,7 @@ internal class AssetBankCargoServiceTests : InMemoryTestBase
             context,
             bank,
             [new CargoCredit(_FODDER_ASSET_ID, 400), new CargoCredit(_BERRIES_ASSET_ID, 900)],
-            CancellationToken.None);
+            _AMPLE_CAPACITY, CancellationToken.None);
 
         await context.SaveChangesAsync();
 
@@ -164,7 +181,7 @@ internal class AssetBankCargoServiceTests : InMemoryTestBase
 
         context.AssetBanks.Add(bank);
 
-        ServiceResultBase result = await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, 7_000)], CancellationToken.None);
+        ServiceResultBase result = await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, 7_000)], _AMPLE_CAPACITY, CancellationToken.None);
         await context.SaveChangesAsync();
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
@@ -197,8 +214,8 @@ internal class AssetBankCargoServiceTests : InMemoryTestBase
 
         context.AssetBanks.Add(bank);
 
-        await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, 1_000)], CancellationToken.None);
-        await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, 4_000)], CancellationToken.None);
+        await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, 1_000)], _AMPLE_CAPACITY, CancellationToken.None);
+        await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, 4_000)], _AMPLE_CAPACITY, CancellationToken.None);
 
         Assert.That(context.ChangeTracker.Entries<AssetBankBalance>().Count(), Is.EqualTo(1), "One row, topped up, rather than two for the same pair.");
 
@@ -229,12 +246,100 @@ internal class AssetBankCargoServiceTests : InMemoryTestBase
         context.AssetBanks.Add(settlementBank);
         await context.SaveChangesAsync();
 
-        ServiceResultBase result = await _service.CreditAsync(context, settlementBank, [new CargoCredit(_BERRIES_ASSET_ID, 1_000)], CancellationToken.None);
+        ServiceResultBase result = await _service.CreditAsync(context, settlementBank, [new CargoCredit(_BERRIES_ASSET_ID, 1_000)], _AMPLE_CAPACITY, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.HasSucceeded, Is.False);
             Assert.That(context.ChangeTracker.Entries<AssetBankBalance>(), Is.Empty, "And nothing is staged.");
+        }
+    }
+
+    [Test, Description("A credit heavier than the hold's remaining room is refused whole rather than clamped, since the caller has already charged a tile for what it asked to load.")]
+    public async Task ShouldRefuseACreditThatWouldExceedTheCapacityAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        AssetBank bank = await AddCargoBankAsync(context);
+
+        // Room for ten of a foodstuff, against eleven arriving.
+        ServiceResultBase result = await _service.CreditAsync(
+            context,
+            bank,
+            [new CargoCredit(_BERRIES_ASSET_ID, ScaledAmount.FromWhole(11).RawValue)],
+            ScaledAmount.FromWhole(10),
+            CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Has.One.Contains("cannot carry any more"));
+            Assert.That(context.ChangeTracker.Entries<AssetBankBalance>(), Is.Empty, "And nothing is staged, so a refused credit leaves no part of itself behind.");
+        }
+    }
+
+    [Test, Description("A credit that fills the hold exactly is allowed, which is what lets the highest Starting Resources level fill a Settler to its brim.")]
+    public async Task ShouldAllowACreditThatFillsTheCapacityExactlyAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        AssetBank bank = await AddCargoBankAsync(context);
+
+        ServiceResultBase result = await _service.CreditAsync(
+            context,
+            bank,
+            [new CargoCredit(_BERRIES_ASSET_ID, ScaledAmount.FromWhole(10).RawValue)],
+            ScaledAmount.FromWhole(10),
+            CancellationToken.None);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+    }
+
+    [Test, Description("The bound counts what the hold is already carrying, or a Force could be filled again on every credit however laden it already was.")]
+    public async Task ShouldCountTheExistingLoadAgainstTheCapacityAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        AssetBank bank = await AddCargoBankAsync(context);
+
+        context.AssetBankBalances.Add(new AssetBankBalance
+        {
+            AssetBankId = bank.Id,
+            AssetId = _FODDER_ASSET_ID,
+            Quantity = ScaledAmount.FromWhole(8).RawValue
+        });
+
+        await context.SaveChangesAsync();
+
+        ServiceResultBase result = await _service.CreditAsync(
+            context,
+            bank,
+            [new CargoCredit(_BERRIES_ASSET_ID, ScaledAmount.FromWhole(3).RawValue)],
+            ScaledAmount.FromWhole(10),
+            CancellationToken.None);
+
+        Assert.That(result.HasSucceeded, Is.False, "Eight carried plus three arriving is over a budget of ten.");
+    }
+
+    [Test, Description("An Asset with no Carrying Weight can never be carried, so crediting one is refused as the catalogue fault it is rather than treated as weightless.")]
+    public async Task ShouldRefuseAnAssetWithNoCarryingWeightAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        AssetBank bank = await AddCargoBankAsync(context);
+
+        ServiceResultBase result = await _service.CreditAsync(
+            context,
+            bank,
+            [new CargoCredit(_UNCARRIABLE_ASSET_ID, 1_000)],
+            _AMPLE_CAPACITY,
+            CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.InternalServerError));
+            Assert.That(context.ChangeTracker.Entries<AssetBankBalance>(), Is.Empty);
         }
     }
 
@@ -247,7 +352,7 @@ internal class AssetBankCargoServiceTests : InMemoryTestBase
 
         AssetBank bank = await AddCargoBankAsync(context);
 
-        ServiceResultBase result = await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, rawQuantity)], CancellationToken.None);
+        ServiceResultBase result = await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, rawQuantity)], _AMPLE_CAPACITY, CancellationToken.None);
 
         using (Assert.EnterMultipleScope())
         {
@@ -263,7 +368,7 @@ internal class AssetBankCargoServiceTests : InMemoryTestBase
 
         AssetBank bank = await AddCargoBankAsync(context);
 
-        await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, 6_000)], CancellationToken.None);
+        await _service.CreditAsync(context, bank, [new CargoCredit(_BERRIES_ASSET_ID, 6_000)], _AMPLE_CAPACITY, CancellationToken.None);
 
         Assert.That(context.ChangeTracker.Entries<AssetBankBalance>().Count(entry => entry.State == EntityState.Added), Is.EqualTo(1),
             "The row is staged and left staged.");
@@ -294,6 +399,29 @@ internal class AssetBankCargoServiceTests : InMemoryTestBase
         await context.SaveChangesAsync();
 
         return bank;
+    }
+
+    /// <summary>
+    /// A catalogue row for one Asset, at the given Carrying Weight.
+    /// </summary>
+    /// <remarks>
+    /// The storage class and meta category are bare ids: in-memory enforces no foreign key and the service reads neither, so a row for each would only be
+    /// noise. The weight is what it does read.
+    /// </remarks>
+    private static void AddAsset(AscendantEmpireContext context, int assetId, string displayName, long? carryingWeight)
+    {
+        context.Assets.Add(new Asset
+        {
+            Id = assetId,
+            Code = $"Test.{displayName}",
+            DisplayName = displayName,
+            IconPath = "/icon.png",
+            IsGradedAsset = false,
+            SortOrder = assetId,
+            AssetMetaCategoryId = 1,
+            StorageClassId = 1,
+            CarryingWeight = carryingWeight
+        });
     }
 
     /// <summary>A fielded Force, saved, so it has the id a cargo bank is keyed on.</summary>

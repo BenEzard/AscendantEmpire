@@ -51,7 +51,8 @@ internal class GameSetupService(
     IMapResourceInstantiationService mapResourceInstantiationService,
     IPlayerMapResourceDiscoveryService playerMapResourceDiscoveryService,
     IAssetBankProvisioningService assetBankProvisioningService,
-    IAssetBankCargoService assetBankCargoService
+    IAssetBankCargoService assetBankCargoService,
+    IPlayerCarryingCapacityReader playerCarryingCapacityReader
 ) : IGameSetupService
 {
     /// <summary>
@@ -725,7 +726,8 @@ internal class GameSetupService(
                 Template = template,
                 SpawnSize = organisationTag.UnledDefaultSize.Value,
                 CampaignMovementPoints = compiled.CampaignMovementPoints,
-                BattlefieldMovementPoints = compiled.BattlefieldMovementPoints
+                BattlefieldMovementPoints = compiled.BattlefieldMovementPoints,
+                CarryingCapacity = compiled.CarryingCapacity
             });
         }
 
@@ -864,6 +866,7 @@ internal class GameSetupService(
             gameId,
             settler.Template.Id,
             settler.SpawnSize,
+            settler.CarryingCapacity,
             starterAssetIdsByCode[FORAGE_ASSET_CODE],
             startingForces,
             cancellationToken);
@@ -881,12 +884,17 @@ internal class GameSetupService(
     /// Through the cargo service rather than <see cref="IAssetBankCreditService"/>, which spreads a credit across a Settlement's network and refuses cargo
     /// outright. Staged on the caller's context, and self-saving like the method that calls it.
     /// </para>
+    /// <para>
+    /// The credit is bounded like every other, so the multipliers are priced against what a Settler can carry: Forage weighs one and the highest level fills
+    /// a Settler exactly. A level that did not fit would refuse game creation outright rather than quietly hand out less.
+    /// </para>
     /// </remarks>
     private async Task<ServiceResultBase> SeedStartingResourcesAsync(
         AscendantEmpireContext context,
         int gameId,
         int settlerTemplateId,
         int settlerSpawnSize,
+        long settlerCarryingCapacity,
         int forageAssetId,
         IReadOnlyCollection<UnitInstance> startingForces,
         CancellationToken cancellationToken)
@@ -917,7 +925,11 @@ internal class GameSetupService(
                 return ServiceResultBase.Fail(bankResult.Errors);
             }
 
-            ServiceResultBase creditResult = await assetBankCargoService.CreditAsync(context, bankResult.SuccessValue, credits, cancellationToken);
+            // Per Settler rather than once for the template: each belongs to a different Player, and a Player's technologies are what raise the budget.
+            PlayerCarryingCapacityModifiers modifiers = await playerCarryingCapacityReader.GetModifiersAsync(context, settler.PlayerId, cancellationToken);
+            ScaledAmount capacity = modifiers.CalculateCapacity(ScaledAmount.FromRaw(settlerCarryingCapacity), settler.HealthyCount);
+
+            ServiceResultBase creditResult = await assetBankCargoService.CreditAsync(context, bankResult.SuccessValue, credits, capacity, cancellationToken);
 
             if (creditResult.HasSucceeded == false)
             {
@@ -937,14 +949,18 @@ internal class GameSetupService(
     /// <summary>
     /// How many times its own size a Settler carries in Forage at the given level.
     /// </summary>
+    /// <remarks>
+    /// Read as a fraction of what a Settler can carry: a foodstuff weighs one and a body's base Carrying Capacity is three per individual, so the highest
+    /// level fills a Settler's hold exactly and leaves it nothing spare.
+    /// </remarks>
     private static int GetForageMultiplier(StartingResources startingResources)
     {
         return startingResources switch
         {
             StartingResources.None => 0,
             StartingResources.Low => 1,
-            StartingResources.Medium => 3,
-            StartingResources.High => 6,
+            StartingResources.Medium => 2,
+            StartingResources.High => 3,
             _ => throw new ArgumentOutOfRangeException(nameof(startingResources), startingResources, "No Forage multiplier is defined for this starting resources level.")
         };
     }
@@ -1177,5 +1193,8 @@ internal class GameSetupService(
         public required long CampaignMovementPoints { get; init; }
 
         public required long BattlefieldMovementPoints { get; init; }
+
+        /// <summary>The compiled per-individual Carrying Capacity, which is what bounds the Forage a Settler may be handed.</summary>
+        public required long CarryingCapacity { get; init; }
     }
 }

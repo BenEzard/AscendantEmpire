@@ -4,8 +4,9 @@ import userEvent from "@testing-library/user-event";
 import TakeResourcesDialog from "../TakeResourcesDialog";
 import type { AssetStack, TakeResourcesForce, TileAssetStack } from "../takeResourcesCargo";
 
-const BERRIES: AssetStack = { assetId: 1, displayName: "Berries", iconPath: "", quantity: 0 };
-const FISH: AssetStack = { assetId: 2, displayName: "Fish", iconPath: "", quantity: 0 };
+// Both weigh one, so every capacity figure below reads as a count of units and the cases stay about the dialog rather than the arithmetic.
+const BERRIES: AssetStack = { assetId: 1, displayName: "Berries", iconPath: "", quantity: 0, carryingWeight: 1 };
+const FISH: AssetStack = { assetId: 2, displayName: "Fish", iconPath: "", quantity: 0, carryingWeight: 1 };
 
 const TILE_ASSETS: TileAssetStack[] = [
   { ...BERRIES, quantity: 7000, isEstimate: true },

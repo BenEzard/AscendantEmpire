@@ -808,6 +808,18 @@ internal static class TechnologySeedData
             },
             new UpsertTechnologyDto
             {
+                Code = "Papyrus",
+                DisplayName = "Papyrus",
+                Description = "Uncovers: Papyrus",
+                Era = TechnologyEra.Stone,
+                DirectedRequired = 2,
+                Prerequisites =
+                [
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "GrassTools" }
+                ]
+            },
+            new UpsertTechnologyDto
+            {
                 Code = "HabitatFamiliarisation",
                 DisplayName = "Habitat Familiarisation",
                 Era = TechnologyEra.Stone,
@@ -992,6 +1004,20 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "PrimitiveCrafting1" }
+                ]
+            },
+            new UpsertTechnologyDto
+            {
+                Code = "Gourds",
+                DisplayName = "Gourds",
+                Description = "Gives: Gourds asset",
+                Era = TechnologyEra.Stone,
+                DirectedRequired = 2,
+                Prerequisites =
+                [
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "WoodTools" },
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "StoneTools", PrerequisiteKind = TechnologyPrerequisiteKind.Optional },
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "FireMaking", PrerequisiteKind = TechnologyPrerequisiteKind.Optional },
                 ]
             },
             new UpsertTechnologyDto

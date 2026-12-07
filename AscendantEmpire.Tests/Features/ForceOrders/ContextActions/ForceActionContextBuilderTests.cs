@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
@@ -8,10 +9,12 @@ using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AscendantEmpire.Tests.Features.ForceOrders.ContextActions;
@@ -43,6 +46,9 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
     private const int _ORGANISATION_TAG_ID = 9;
     private const long _CAMPAIGN_MOVEMENT_POINTS = 1_000;
 
+    /// <summary>Three Turns' food per individual, as the seeded body grants.</summary>
+    private const long _CARRYING_CAPACITY_PER_INDIVIDUAL = 3_000;
+
     private ForceActionContextBuilder _builder = null!;
 
     [SetUp]
@@ -50,7 +56,10 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
     {
         // The real reader rather than a substitute: it is ordinary EF, so the in-memory provider serves it, and the alternative would leave nothing
         // asserting that the builder actually puts a tile's takeable resources on the context.
-        _builder = new ForceActionContextBuilder(DbFactory, new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance));
+        _builder = new ForceActionContextBuilder(
+            DbFactory,
+            new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance),
+            new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()));
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -178,6 +187,7 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             MapImagePath = $"{displayName.ToLowerInvariant()}.png",
             BodyComponentId = 1,
             CampaignMovementPoints = _CAMPAIGN_MOVEMENT_POINTS,
+            CarryingCapacity = _CARRYING_CAPACITY_PER_INDIVIDUAL,
             OrganisationTagId = organisationTagId,
             Capabilities = [.. capabilityTagCodes.Select(code => new CompiledUnitTemplateCapability
             {
@@ -566,6 +576,74 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
         Assert.That(result, Is.Null);
     }
 
+    #region Carrying capacity
+
+    [Test, Description("A Force's budget reaches the context as its design figure times its healthy individuals, which is the figure the cap on taking is computed from.")]
+    public async Task ShouldPutTheForcesCarryingCapacityOnTheContextAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10, injuredCount: 4);
+        }
+
+        ForceActionContext? result = await BuildSingleAsync(5);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result!.SelectedForce.CarryingCapacityRaw, Is.EqualTo(_CARRYING_CAPACITY_PER_INDIVIDUAL * 10), "The wounded carry nothing.");
+            Assert.That(result.SelectedForce.CarriedWeightRaw, Is.Zero, "An unladen Force has no hold at all, which weighs the same as an empty one.");
+            Assert.That(result.SelectedForce.FreeCarryingCapacityRaw, Is.EqualTo(_CARRYING_CAPACITY_PER_INDIVIDUAL * 10));
+        }
+    }
+
+    [Test, Description("What a Force is already hauling is weighed through the Asset catalogue and left on the Force, so the cap counts its load rather than only its size.")]
+    public async Task ShouldWeighTheForcesLoadThroughTheAssetCatalogueAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddBerryPatchAsync(context, _TILE_ID);
+            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
+
+            // Two of the Asset, at a weight of one apiece.
+            await AddHoldAsync(context, forceId: 5, quantityWhole: 2);
+        }
+
+        ForceActionContext? result = await BuildSingleAsync(5);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result!.SelectedForce.CarriedWeightRaw, Is.EqualTo(ScaledAmount.FromWhole(2).RawValue));
+            Assert.That(result.SelectedForce.FreeCarryingCapacityRaw, Is.EqualTo((_CARRYING_CAPACITY_PER_INDIVIDUAL * 10) - ScaledAmount.FromWhole(2).RawValue));
+        }
+    }
+
+    /// <summary>Gives a Force a hold carrying Berries, which only exists once the berry patch's catalogue rows do.</summary>
+    private static async Task AddHoldAsync(AscendantEmpireContext context, int forceId, int quantityWhole)
+    {
+        int assetId = await context.Assets.Select(asset => asset.Id).SingleAsync();
+
+        var bank = new AssetBank
+        {
+            PlayerId = _PLAYER_ID,
+            Kind = AssetBankKind.Unit,
+            UnitInstanceId = forceId
+        };
+
+        context.AssetBanks.Add(bank);
+        await context.SaveChangesAsync();
+
+        context.AssetBankBalances.Add(new AssetBankBalance
+        {
+            AssetBankId = bank.Id,
+            AssetId = assetId,
+            Quantity = ScaledAmount.FromWhole(quantityWhole).RawValue
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    #endregion
+
     #region Takeable map resources
 
     [Test, Description("The tile's takeable MapResources reach the context, which is the only way a strategy — forbidden its own queries — can know there is anything to take.")]
@@ -649,7 +727,9 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             IsGradedAsset = false,
             SortOrder = 1,
             AssetMetaCategoryId = metaCategory.Id,
-            StorageClassId = storageClass.Id
+            StorageClassId = storageClass.Id,
+            // A foodstuff weighs one. Without a weight the Asset could not be carried at all, which would leave the patch not takeable.
+            CarryingWeight = ScaledAmount.FromWhole(1).RawValue
         };
 
         context.Assets.Add(asset);

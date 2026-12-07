@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Enums.Assets;
 
@@ -18,6 +19,7 @@ internal sealed class AssetBankCargoService(ILogger<AssetBankCargoService> logge
         AscendantEmpireContext context,
         AssetBank bank,
         IReadOnlyCollection<CargoCredit> credits,
+        ScaledAmount capacity,
         CancellationToken cancelToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -44,7 +46,48 @@ internal sealed class AssetBankCargoService(ILogger<AssetBankCargoService> logge
             return Succeed();
         }
 
-        Dictionary<int, AssetBankBalance> balanceByAssetId = await ReadBalancesAsync(context, bank, arrivingByAssetId.Keys, cancelToken);
+        List<AssetBankBalance> balances = await ReadBalancesAsync(context, bank, cancelToken);
+
+        Dictionary<int, long?> weightByAssetId = await ReadCarryingWeightsAsync(
+            context,
+            [.. arrivingByAssetId.Keys.Concat(balances.Select(balance => balance.AssetId))],
+            cancelToken);
+
+        // Null means the Asset can never be carried, so there is no weight at which it would fit. A catalogue fault rather than a game state: the reader
+        // that decides what a Force may take from drops such a yield before any of this.
+        int[] uncarriableAssetIds = [.. arrivingByAssetId.Keys.Where(assetId => weightByAssetId.GetValueOrDefault(assetId) is null).Order()];
+
+        if (uncarriableAssetIds.Length > 0)
+        {
+            // This code SHOULD be unreachable, because the reader that decides what a Force may take from drops such a yield before any of this.
+            string error = $"Asset Id(s) {string.Join(", ", uncarriableAssetIds)} have no Carrying Weight, so they cannot be loaded as cargo.";
+            logger.LogError(
+                "Asked to credit Asset Id(s) {AssetIds} into Asset Bank Id {AssetBankId}, which have no Carrying Weight and so cannot be carried.",
+                string.Join(", ", uncarriableAssetIds), bank.Id);
+
+            return InternalServerError(error);
+        }
+
+        long arrivingWeightRaw = arrivingByAssetId.Sum(arriving => WeightOf(weightByAssetId, arriving.Key, arriving.Value));
+        long carriedWeightRaw = balances.Sum(balance => WeightOf(weightByAssetId, balance.AssetId, balance.Quantity));
+
+        if (carriedWeightRaw + arrivingWeightRaw > capacity.RawValue)
+        {
+            const string error = "That force cannot carry any more than it already is.";
+            logger.LogInformation(
+                "Refused a cargo credit of {ArrivingWeight} into Asset Bank Id {AssetBankId}, carried by Unit Instance Id {UnitInstanceId}: it carries {CarriedWeight} of a capacity of {Capacity}.",
+                ScaledAmount.FromRaw(arrivingWeightRaw).ToDecimal(),
+                bank.Id,
+                bank.UnitInstanceId,
+                ScaledAmount.FromRaw(carriedWeightRaw).ToDecimal(),
+                capacity.ToDecimal());
+
+            return Fail(error);
+        }
+
+        Dictionary<int, AssetBankBalance> balanceByAssetId = balances
+            .Where(balance => arrivingByAssetId.ContainsKey(balance.AssetId))
+            .ToDictionary(balance => balance.AssetId);
 
         // Ascending Asset id, so the same credits against the same bank always stage the same rows in the same order.
         foreach ((int assetId, long raw) in arrivingByAssetId.OrderBy(entry => entry.Key))
@@ -77,49 +120,77 @@ internal sealed class AssetBankCargoService(ILogger<AssetBankCargoService> logge
         }
 
         logger.LogInformation(
-            "Staged {CreditCount} cargo credit(s) into Asset Bank Id {AssetBankId}, carried by Unit Instance Id {UnitInstanceId}.",
-            arrivingByAssetId.Count, bank.Id, bank.UnitInstanceId);
+            "Staged {CreditCount} cargo credit(s) weighing {ArrivingWeight} into Asset Bank Id {AssetBankId}, carried by Unit Instance Id {UnitInstanceId}.",
+            arrivingByAssetId.Count, ScaledAmount.FromRaw(arrivingWeightRaw).ToDecimal(), bank.Id, bank.UnitInstanceId);
 
         return Succeed();
     }
 
     /// <summary>
-    /// The bank's existing balances for the arriving Assets, tracked and ready to be added to.
+    /// What a quantity of one Asset weighs, counting an Asset of unknown weight as weightless.
     /// </summary>
     /// <remarks>
-    /// Rows already staged in the change tracker are folded in alongside the saved ones, since a query cannot see them and adding a second row for a pair
-    /// the bank is already carrying would fail the composite key. An unsaved bank has no saved rows at all, so only the tracker is worth consulting.
+    /// Only ever reached for an Asset already in the hold.
     /// </remarks>
-    private static async Task<Dictionary<int, AssetBankBalance>> ReadBalancesAsync(
+    private static long WeightOf(IReadOnlyDictionary<int, long?> weightByAssetId, int assetId, long quantityRaw)
+    {
+        return ForceCarryingCapacityCalculator.CalculateWeightRaw(quantityRaw, weightByAssetId.GetValueOrDefault(assetId) ?? 0);
+    }
+
+    /// <summary>
+    /// The Carrying Weight of each Asset named, from the catalogue.
+    /// </summary>
+    private static async Task<Dictionary<int, long?>> ReadCarryingWeightsAsync(
         AscendantEmpireContext context,
-        AssetBank bank,
         IEnumerable<int> assetIds,
         CancellationToken cancelToken)
     {
-        int[] arrivingAssetIds = [.. assetIds];
+        int[] distinctAssetIds = [.. assetIds.Distinct()];
 
-        Dictionary<int, AssetBankBalance> balanceByAssetId = bank.Id == 0
+        return await context.Assets
+            .AsNoTracking()
+            .Where(asset => distinctAssetIds.Contains(asset.Id))
+            .Select(asset => new { asset.Id, asset.CarryingWeight })
+            .ToDictionaryAsync(asset => asset.Id, asset => asset.CarryingWeight, cancelToken);
+    }
+
+    /// <summary>
+    /// Everything the bank holds, tracked and ready to be added to.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The whole hold rather than the arriving Assets alone, because the bound is a weight over everything carried and a load cannot be weighed from the
+    /// rows that happen to be arriving.
+    /// </para>
+    /// <para>
+    /// Rows already staged in the change tracker are folded in alongside the saved ones, since a query cannot see them and adding a second row for a pair
+    /// the bank is already carrying would fail the composite key. An unsaved bank has no saved rows at all, so only the tracker is worth consulting.
+    /// </para>
+    /// </remarks>
+    private static async Task<List<AssetBankBalance>> ReadBalancesAsync(
+        AscendantEmpireContext context,
+        AssetBank bank,
+        CancellationToken cancelToken)
+    {
+        List<AssetBankBalance> balances = bank.Id == 0
             ? []
-            : (await context.AssetBankBalances
-                .Where(balance => balance.AssetBankId == bank.Id && arrivingAssetIds.Contains(balance.AssetId))
-                .ToListAsync(cancelToken))
-                .ToDictionary(balance => balance.AssetId);
+            : await context.AssetBankBalances
+                .Where(balance => balance.AssetBankId == bank.Id)
+                .ToListAsync(cancelToken);
 
         foreach (AssetBankBalance added in context.ChangeTracker
             .Entries<AssetBankBalance>()
             .Where(entry => entry.State == EntityState.Added)
             .Select(entry => entry.Entity))
         {
-            bool belongsToThisBank = bank.Id != 0
-                ? added.AssetBankId == bank.Id
-                : ReferenceEquals(added.Bank, bank);
+            bool belongsToThisBank = (bank.Id != 0 && added.AssetBankId == bank.Id) || ReferenceEquals(added.Bank, bank);
 
-            if (belongsToThisBank && arrivingAssetIds.Contains(added.AssetId))
+            if (belongsToThisBank && !balances.Contains(added))
             {
-                balanceByAssetId[added.AssetId] = added;
+                balances.Add(added);
             }
         }
 
-        return balanceByAssetId;
+        return balances;
     }
 }

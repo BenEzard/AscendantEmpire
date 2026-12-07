@@ -104,4 +104,46 @@ internal class ForceCarryingCapacityCalculatorTests
 
         Assert.That(forceCapacity, Is.EqualTo(ScaledAmount.FromRaw(long.MaxValue)));
     }
+
+    [Test, Description("What a Force can still take on is its budget less the load it is hauling, which is the figure the cap on taking is converted from.")]
+    public void ShouldReturnWhatIsLeftOfTheBudgetForFreeCapacity()
+    {
+        ScaledAmount free = ForceCarryingCapacityCalculator.CalculateFreeCapacity(ScaledAmount.FromWhole(300), ScaledAmount.FromWhole(120));
+
+        Assert.That(free, Is.EqualTo(ScaledAmount.FromWhole(180)));
+    }
+
+    [Test, Description("A Force carrying more than its budget keeps what it has and simply cannot add, which a design recompiled smaller or casualties taken while laden can both produce.")]
+    public void ShouldFloorFreeCapacityAtZeroWhenOverBudget()
+    {
+        ScaledAmount free = ForceCarryingCapacityCalculator.CalculateFreeCapacity(ScaledAmount.FromWhole(100), ScaledAmount.FromWhole(140));
+
+        Assert.That(free, Is.EqualTo(ScaledAmount.Zero));
+    }
+
+    [Test, Description("A quantity's weight is the Asset's own weight scaled by how much is held, so the scale has to come back out of the product.")]
+    public void ShouldPriceAQuantityAtTheAssetsWeight()
+    {
+        // Ten of an Asset weighing 2.5 apiece.
+        long weight = ForceCarryingCapacityCalculator.CalculateWeightRaw(ScaledAmount.FromWhole(10).RawValue, ScaledAmount.FromDecimal(2.5m).RawValue);
+
+        Assert.That(weight, Is.EqualTo(ScaledAmount.FromWhole(25).RawValue));
+    }
+
+    [Test, Description("A weightless Asset, or none of one, weighs nothing - and bad data must not invert into room the Force does not have.")]
+    [TestCase(0L, 1_000L, Description = "None held.")]
+    [TestCase(1_000L, 0L, Description = "A weightless Asset.")]
+    [TestCase(-1_000L, 1_000L, Description = "Bad data, which must not read as spare room.")]
+    public void ShouldPriceNothingWhenEitherFigureIsNotPositive(long quantityRaw, long carryingWeightRaw)
+    {
+        Assert.That(ForceCarryingCapacityCalculator.CalculateWeightRaw(quantityRaw, carryingWeightRaw), Is.Zero);
+    }
+
+    [Test, Description("The multiply is widened precisely so a large hold of a heavy Asset cannot wrap into a negative load.")]
+    public void ShouldPriceALargeQuantityWithoutOverflowing()
+    {
+        long weight = ForceCarryingCapacityCalculator.CalculateWeightRaw(ScaledAmount.FromWhole(1_000_000_000).RawValue, ScaledAmount.FromWhole(30).RawValue);
+
+        Assert.That(weight, Is.EqualTo(ScaledAmount.FromWhole(30_000_000_000).RawValue));
+    }
 }

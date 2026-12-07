@@ -7,6 +7,9 @@ export interface AssetStack {
   displayName: string;
   iconPath: string;
   quantity: number;
+
+  /** What one unit of this Asset costs a Force's carrying capacity. Zero is weightless; every stack of one Asset carries the same figure. */
+  carryingWeight: number;
 }
 
 /** An Asset on the tile. An estimate is the player's own fuzzed figure, never the true quantity. */
@@ -30,7 +33,7 @@ export interface TakeResourcesForce {
   /** The share of this round's campaign turn still unspent: 1 is a whole turn, 0 is none. */
   turnRemaining: number;
 
-  /** How many units it can carry in all. Every Asset weighs one unit until Assets carry weights. */
+  /** The weight it can carry in all, its healthy individuals and its Player's technologies already counted. */
   capacity: number;
 
   carrying: AssetStack[];
@@ -61,8 +64,9 @@ export function createCargoState(tileAssets: readonly TileAssetStack[], forces: 
   };
 }
 
+/** The weight a load occupies, which is what a capacity is measured in. */
 export function usedCapacity(carrying: readonly AssetStack[]): number {
-  return carrying.reduce((total, stack) => total + stack.quantity, 0);
+  return carrying.reduce((total, stack) => total + stack.quantity * stack.carryingWeight, 0);
 }
 
 /** Picking up needs the whole turn for now. A part turn will later let a Force pick up a share of its capacity. */
@@ -74,9 +78,15 @@ function quantityOf(stacks: readonly AssetStack[], assetId: number): number {
   return stacks.find((stack) => stack.assetId === assetId)?.quantity ?? 0;
 }
 
-/** How much more of an Asset a Force could take on. Without its whole turn it can still take back what it started with, since that costs nothing. */
-export function maxReceivable(force: TakeResourcesForce, current: CargoForceState, assetId: number): number {
-  const free = Math.max(0, force.capacity - usedCapacity(current.carrying));
+/**
+ * How many more units of an Asset a Force could take on. Without its whole turn it can still take back what it started with, since that costs nothing.
+ *
+ * The free capacity is a weight and the answer is a count of units, so it is divided by the Asset's own weight and floored: a part unit is not a thing a
+ * Force can carry. A weightless Asset costs the hold nothing, so only the turn rule bounds it.
+ */
+export function maxReceivable(force: TakeResourcesForce, current: CargoForceState, assetId: number, carryingWeight: number): number {
+  const freeWeight = Math.max(0, force.capacity - usedCapacity(current.carrying));
+  const free = carryingWeight > 0 ? Math.floor(freeWeight / carryingWeight) : Number.POSITIVE_INFINITY;
 
   if (canPickUp(force)) {
     return free;
@@ -116,8 +126,8 @@ function adjust<T extends AssetStack>(stacks: readonly T[], template: AssetStack
 }
 
 /** Drops the tile's estimate flag, which means nothing once the Asset is in cargo. */
-function toCargoStack({ assetId, displayName, iconPath, quantity }: AssetStack): AssetStack {
-  return { assetId, displayName, iconPath, quantity };
+function toCargoStack({ assetId, displayName, iconPath, quantity, carryingWeight }: AssetStack): AssetStack {
+  return { assetId, displayName, iconPath, quantity, carryingWeight };
 }
 
 function adjustAt(state: CargoState, location: CargoLocation, template: AssetStack, delta: number): CargoState {
@@ -134,6 +144,13 @@ function adjustAt(state: CargoState, location: CargoLocation, template: AssetSta
   };
 }
 
+/** What one unit of an Asset weighs, read off whichever stack of it the dialog is holding. */
+function carryingWeightOf(state: CargoState, assetId: number): number | undefined {
+  const stacks = [...state.available, ...state.forces.flatMap((force) => force.carrying)];
+
+  return stacks.find((stack) => stack.assetId === assetId)?.carryingWeight;
+}
+
 /** The most the destination can accept of this Asset, or zero when it cannot accept any. */
 export function receivableAt(state: CargoState, forces: readonly TakeResourcesForce[], to: CargoLocation, assetId: number): number {
   if (to.kind === "available") {
@@ -142,12 +159,14 @@ export function receivableAt(state: CargoState, forces: readonly TakeResourcesFo
 
   const force = forces.find((candidate) => candidate.forceId === to.forceId);
   const current = state.forces.find((candidate) => candidate.forceId === to.forceId);
+  const carryingWeight = carryingWeightOf(state, assetId);
 
-  if (force == null || current == null) {
+  // An Asset nowhere in the dialog cannot be priced, and an unpriced Asset is refused rather than carried for nothing.
+  if (force == null || current == null || carryingWeight == null) {
     return 0;
   }
 
-  return maxReceivable(force, current, assetId);
+  return maxReceivable(force, current, assetId, carryingWeight);
 }
 
 function sameLocation(left: CargoLocation, right: CargoLocation): boolean {
