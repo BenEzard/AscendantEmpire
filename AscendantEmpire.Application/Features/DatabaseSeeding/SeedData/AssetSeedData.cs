@@ -652,6 +652,7 @@ internal static class AssetSeedData
                         {
                             DisplayName = "Forage",
                             CarryingWeight = _PROVISION_CARRYING_WEIGHT,
+                            IconPath = "/resources/food/apple_40px.png",
                             StorageClassCode = StorageClassSeedData.LARDER,
                             Description = "Whatever a Biome itself puts within reach of a forager - generic forage.",
                             IsNaturallyOccurring = true

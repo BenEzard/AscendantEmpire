@@ -12,8 +12,7 @@ public record class TileRivers : ITileRivers
 {
     /// <summary>A tile with no river on any of its edges.</summary>
     /// <remarks>
-    /// Still worth sending: it says the player knows the ground here and there is nothing on it, which is a different answer from the
-    /// <see langword="null"/> an unexplored tile carries.
+    /// Still worth sending: it says the player knows the ground here and there is nothing on it, which is a different answer from the <see langword="null"/> an unexplored tile carries.
     /// </remarks>
     public static TileRivers None { get; } = new();
 

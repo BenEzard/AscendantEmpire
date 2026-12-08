@@ -157,7 +157,8 @@ export default function NewGameDialog({ show, onClose, onCreateSuccess }: NewGam
 
   // A failed save is what the player most needs to see, so it wins the banner; the missing settings only surface once Create has been pressed and
   // there is nothing else to say.
-  const bannerMessage = errorMessage ?? (submitted && !isSettingsReady ? "The new game settings have not loaded yet, so a game cannot be created." : null);
+  const bannerMessage =
+    errorMessage ?? (submitted && !isSettingsReady ? "The new game settings have not loaded yet, so a game cannot be created." : null);
 
   return (
     <PagedDialog<SectionKey>
@@ -258,7 +259,7 @@ export default function NewGameDialog({ show, onClose, onCreateSuccess }: NewGam
                 />
               </FieldRow>
 
-              <FieldRow label="Starting Resources" hint="(Forage your settler starts carrying)">
+              <FieldRow label="Starting Resources">
                 <select
                   className={inputClass}
                   value={startingResources}
