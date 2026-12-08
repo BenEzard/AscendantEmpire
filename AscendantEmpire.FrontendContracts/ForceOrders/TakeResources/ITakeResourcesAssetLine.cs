@@ -1,11 +1,11 @@
 namespace AscendantEmpire.FrontendContracts.ForceOrders.TakeResources;
 
 /// <summary>
-/// One Asset a take would put into a Force's cargo, or did.
+/// One Asset an order moved, and how much of it.
 /// </summary>
 /// <remarks>
-/// A MapResourceType can give several Assets at once - a Deer gives game and a pelt - so one take produces a line per Asset the Player's switches leave on.
-/// A yield they have switched off is absent rather than listed at zero: they do not receive it, and the tile is charged for it all the same.
+/// Used throughout the result for what arrived, what was handed over, what was discarded and what the tile could not supply, so the player is told about
+/// each of those in the same shape.
 /// </remarks>
 public interface ITakeResourcesAssetLine
 {

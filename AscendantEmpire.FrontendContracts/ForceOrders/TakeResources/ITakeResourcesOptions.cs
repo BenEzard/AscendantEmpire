@@ -1,7 +1,7 @@
 namespace AscendantEmpire.FrontendContracts.ForceOrders.TakeResources;
 
 /// <summary>
-/// What the take-resources dialog needs to offer a choice: every MapResource the selection could take from, and what each would give.
+/// What the take-resources dialog opens with: everything the selection could pick up where it stands, and every Force it could be loaded into.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -10,24 +10,22 @@ namespace AscendantEmpire.FrontendContracts.ForceOrders.TakeResources;
 /// <c>docs/design/units/force-context-action-toolbar.md</c>, "Splitting needs parameters".
 /// </para>
 /// <para>
-/// Judged for the <b>whole selection</b>, so the figures are what these Forces together would come away with, not what one of them would.
+/// The tile is not named. The dialog opens over a selection that is already standing somewhere, so coordinates would only be a second place for the client
+/// and the server to disagree about where that is.
 /// </para>
 /// </remarks>
 public interface ITakeResourcesOptions
 {
     /// <summary>
-    /// What is takeable on the tile the selection stands on, in tile slot order.
+    /// What is lying on the tile, pooled per Asset and in Asset id order.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// The tile is not named. The dialog opens over a selection that is already standing somewhere, so coordinates would only be a second place for the
-    /// client and the server to disagree about where that is.
-    /// </para>
-    /// <para>
-    /// Empty where nothing is - which the toolbar would already have hidden the button for, so a dialog seeing it has been opened against a tile that
-    /// changed under it. A MapResource holding its amount in child rows is never here: a Distribution and a stratified instance have no quantity to take
-    /// against, and neither is takeable yet.
-    /// </para>
+    /// Empty where nothing is takeable - which the toolbar would already have hidden the button for, so a dialog seeing it has been opened against a tile
+    /// that changed under it. A MapResource holding its amount in child rows contributes nothing: a Distribution and a stratified instance have no quantity
+    /// to take against, and neither is takeable yet.
     /// </remarks>
-    IReadOnlyCollection<ITakeResourcesOption> Resources { get; }
+    IReadOnlyCollection<ITakeResourcesTileAsset> TileAssets { get; }
+
+    /// <summary>The selected Forces, in ascending Force id - which is also the order a short patch is divided in.</summary>
+    IReadOnlyCollection<ITakeResourcesForceState> Forces { get; }
 }

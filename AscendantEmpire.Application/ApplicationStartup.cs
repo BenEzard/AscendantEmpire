@@ -130,6 +130,7 @@ public static class ApplicationStartup
         services.AddScoped<IAssetBankDeliveryService, AssetBankDeliveryService>();
         services.AddScoped<IAssetBankCargoService, AssetBankCargoService>();
         services.AddScoped<IForceCarryingCapacityReader, ForceCarryingCapacityReader>();
+        services.AddScoped<IForceCargoReader, ForceCargoReader>();
 
         // No technology grants Carrying Capacity until T-19 authors one, so this answers with no modifiers - but the take paths hold the interface already.
         services.AddScoped<IPlayerCarryingCapacityReader, PlayerCarryingCapacityReader>();

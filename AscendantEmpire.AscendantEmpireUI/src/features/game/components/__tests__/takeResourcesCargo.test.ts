@@ -31,6 +31,7 @@ function force(overrides: Partial<TakeResourcesForce> = {}): TakeResourcesForce 
     movementPoints: 3,
     turnRemaining: 1,
     capacity: 200,
+    capacityPerIndividual: 5,
     carrying: [],
     ...overrides,
   };

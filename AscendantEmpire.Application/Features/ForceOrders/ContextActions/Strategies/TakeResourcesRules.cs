@@ -1,164 +1,169 @@
-using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 
 namespace AscendantEmpire.Application.Features.ForceOrders.ContextActions.Strategies;
 
 /// <summary>
-/// How much of a MapResource a Force takes when it loads up, and what it costs them.
+/// How much of an Asset a MapResource holds, what taking some of it costs the instance, and who goes short when a tile cannot meet a plan.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Pure static, read by <see cref="TakeResourcesStrategy"/> for the button, by the options endpoint for what the dialog promises, and by the handler for
-/// what it actually writes. One place, so the three cannot disagree about what a Force would get.
+/// Pure static, read by the options endpoint for what the dialog is offered and by the handler for what it actually writes. One place, so the promise and
+/// the outcome cannot disagree.
 /// </para>
 /// <para>
-/// <b>A take is bounded by what the Force can still carry.</b> A MapResource is charged in units of the resource while a Carrying Capacity is a weight of
-/// Assets, so the bound is computed in weight and converted back through the yields' own rates - see <c>docs/design/asset-banks.md</c>, "Force cargo".
+/// <b>An Asset is taken on its own.</b> A MapResource yields several Assets at once at its type's rates, but the dialog moves Assets rather than patches, so
+/// each Asset is charged against the instance by itself - taking the berries lowers what is left of everything else that patch would have given, and the
+/// yields the player did not ask for are simply not extracted. That is the same waste their own yield switches already allow.
 /// </para>
 /// </remarks>
 internal static class TakeResourcesRules
 {
     /// <summary>
-    /// What one whole unit of a MapResource weighs once it is cargo, as a raw fixed-point weight.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Summed across the yields the Player actually receives, since a yield their switches leave off is never credited and so costs them nothing to carry.
-    /// Zero means weightless rather than uncarryable: a yield of an Asset that cannot be carried at all never reaches a takeable resource.
-    /// </para>
-    /// <para>
-    /// Summed at full precision and rounded up, rather than through <c>ForceCarryingCapacityCalculator.CalculateWeightRaw</c>, which truncates. A rate and a
-    /// weight that multiply out below 0.001 would otherwise floor to nothing, read as weightless, and win a Force the whole patch - which
-    /// <c>AssetBankCargoService</c> then weighs for itself and refuses whole, failing the order. Rounding up holds this bound at or above what the credit
-    /// will actually weigh, so a share granted here always fits.
-    /// </para>
-    /// </remarks>
-    public static long CalculateWeightPerResourceUnitRaw(IEnumerable<TakeableMapResourceYield> yields)
-    {
-        ArgumentNullException.ThrowIfNull(yields);
-
-        Int128 productSum = yields.Aggregate(
-            Int128.Zero,
-            (total, yield) => total + (Int128)Math.Max(0, yield.AmountPerUnit) * Math.Max(0, yield.CarryingWeight));
-
-        Int128 weightRaw = (productSum + ScaledAmount.Scale - 1) / ScaledAmount.Scale;
-
-        return weightRaw > long.MaxValue ? long.MaxValue : (long)weightRaw;
-    }
-
-    /// <summary>
-    /// How much of a MapResource a Force could carry away, as a raw fixed-point quantity.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Floored to whole units.</b> The handler charges the instance in raw and reports <c>ToWholeRoundedDown()</c>, so an unfloored share would have a
-    /// Force take 3.7 units, be told it took 3, and bank 3.7 units' worth of Assets.
-    /// </para>
-    /// <para>
-    /// A resource that costs nothing to carry is bounded only by the patch, which the caller clamps against - so a full hold is no bar to taking it, and the
-    /// free figure is never consulted. Widened for the multiply, since a budget times the scale passes a <see cref="long"/> well inside legitimate figures.
-    /// </para>
-    /// <para>
-    /// The whole budget is read first because two different states both show nothing free: a hold filled to its budget, and a Force the capacity read could
-    /// not price at all. Only the first may take a weightless resource; the second can carry nothing of anything, and handing it an unbounded share would let
-    /// a Force with no compiled snapshot strip a patch.
-    /// </para>
-    /// </remarks>
-    /// <param name="capacityRaw">The Force's whole budget, raw. Nothing or less means it was never priced and can carry nothing.</param>
-    /// <param name="freeCapacityRaw">What the Force can still carry, raw. Nothing or less carries nothing that has a weight.</param>
-    /// <param name="weightPerResourceUnitRaw">From <see cref="CalculateWeightPerResourceUnitRaw"/>.</param>
-    public static long CalculateUnitsAffordableRaw(long capacityRaw, long freeCapacityRaw, long weightPerResourceUnitRaw)
-    {
-        if (capacityRaw <= 0)
-        {
-            return 0;
-        }
-
-        if (weightPerResourceUnitRaw <= 0)
-        {
-            return long.MaxValue;
-        }
-
-        if (freeCapacityRaw <= 0)
-        {
-            return 0;
-        }
-
-        Int128 affordableRaw = (Int128)freeCapacityRaw * ScaledAmount.Scale / weightPerResourceUnitRaw;
-        Int128 wholeUnitsRaw = affordableRaw - (affordableRaw % ScaledAmount.Scale);
-
-        return wholeUnitsRaw > long.MaxValue ? long.MaxValue : (long)wholeUnitsRaw;
-    }
-
-    /// <summary>
-    /// How much of an Asset a quantity of a MapResource gives, at a yield's rate.
+    /// How much of an Asset a quantity of a MapResource holds, at a yield's rate.
     /// </summary>
     /// <remarks>
     /// Both figures are raw fixed-point, so the scale has to come back out of their product - the same arithmetic <c>TileFoodStockReader</c> does when it
     /// prices a patch as food. Widened to <see cref="Int128"/> for the multiply, which overflows a <see cref="long"/> well inside legitimate quantities.
     /// </remarks>
-    public static long CalculateAssetAmountRaw(long unitsTakenRaw, long amountPerUnit)
+    public static long CalculateAssetAmountRaw(long unitsRaw, long amountPerUnit)
     {
-        if (unitsTakenRaw <= 0 || amountPerUnit <= 0)
+        if (unitsRaw <= 0 || amountPerUnit <= 0)
         {
             return 0;
         }
 
-        return (long)((Int128)unitsTakenRaw * amountPerUnit / ScaledAmount.Scale);
+        return (long)((Int128)unitsRaw * amountPerUnit / ScaledAmount.Scale);
     }
 
     /// <summary>
-    /// How a selection of Forces divides one MapResource between them.
+    /// What a quantity of an Asset costs the instance it came off, in units of the MapResource.
+    /// </summary>
+    /// <remarks>
+    /// <b>Rounded up.</b> A rate that does not divide the amount leaves a fraction of a unit, and charging the instance for the whole of it is the only
+    /// direction that cannot credit a Force with more than the patch paid for. The loss is at most a thousandth of a unit per draw.
+    /// </remarks>
+    public static long CalculateUnitsForAssetRaw(long assetAmountRaw, long amountPerUnit)
+    {
+        if (assetAmountRaw <= 0 || amountPerUnit <= 0)
+        {
+            return 0;
+        }
+
+        Int128 unitsRaw = (((Int128)assetAmountRaw * ScaledAmount.Scale) + amountPerUnit - 1) / amountPerUnit;
+
+        return unitsRaw > long.MaxValue ? long.MaxValue : (long)unitsRaw;
+    }
+
+    /// <summary>
+    /// Divides what the tile actually holds between the Forces that asked for it, and says what that cost each instance.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>First come, first served, in ascending Force id.</b> Each Force takes everything it can carry before the next is offered what is left, so a large
-    /// selection on a small patch leaves the later Forces with nothing. Not levelled, unlike a bank credit: levelling is for spreading one quantity fairly
-    /// across stores the same Player owns, and this is several Forces racing for a patch. Ascending id rather than the order the client listed them, so the
-    /// same order against the same patch always produces the same shares.
+    /// <b>First come, first served, in ascending Force id.</b> Each Force's request is met in full before the next is offered what is left, so a plan built
+    /// against a flattering estimate leaves the later Forces short. Not levelled, unlike a bank credit: levelling is for spreading one quantity fairly across
+    /// stores the same Player owns, and this is several Forces drawing on one patch. Ascending id rather than the order the client listed them, so the same
+    /// plan against the same patch always produces the same shares.
     /// </para>
     /// <para>
-    /// A Force allotted nothing is still in the result, carrying a zero, because the player has to be told who came away empty-handed - whether the patch
-    /// ran out before its turn or its own hold was already full.
+    /// Each Asset is drawn from the instances holding it in tile slot order, so a tile with two patches of the same thing empties the first one first rather
+    /// than halving both.
+    /// </para>
+    /// <para>
+    /// A demand met with nothing is still in the result, carrying its whole shortfall, because the player has to be told who came away empty-handed.
     /// </para>
     /// </remarks>
-    /// <param name="takers">The Forces in the order, in any order.</param>
-    /// <param name="availableRaw">What the MapResource holds, raw fixed-point.</param>
-    /// <param name="weightPerResourceUnitRaw">From <see cref="CalculateWeightPerResourceUnitRaw"/>.</param>
-    public static IReadOnlyList<TakeResourcesShare> PlanShares(
-        IReadOnlyCollection<TakeResourcesTaker> takers,
-        long availableRaw,
-        long weightPerResourceUnitRaw)
+    /// <param name="supplies">What is on the tile, in any order.</param>
+    /// <param name="demands">What each Force wants off the tile, in any order. One per Force and Asset.</param>
+    public static TakeResourcesAllocation Allocate(
+        IReadOnlyCollection<TakeResourcesSupply> supplies,
+        IReadOnlyCollection<TakeResourcesDemand> demands)
     {
-        ArgumentNullException.ThrowIfNull(takers);
+        ArgumentNullException.ThrowIfNull(supplies);
+        ArgumentNullException.ThrowIfNull(demands);
 
-        long remaining = Math.Max(0, availableRaw);
-        List<TakeResourcesShare> shares = [];
+        Dictionary<int, long> remainingByInstanceId = supplies.ToDictionary(
+            supply => supply.MapResourceInstanceId,
+            supply => Math.Max(0, supply.QuantityRaw));
 
-        foreach (TakeResourcesTaker taker in takers.OrderBy(taker => taker.UnitInstanceId))
+        TakeResourcesSupply[] inDrawOrder = [.. supplies.OrderBy(supply => supply.Slot).ThenBy(supply => supply.MapResourceInstanceId)];
+        List<TakeResourcesGrant> grants = [];
+
+        foreach (TakeResourcesDemand demand in demands.OrderBy(demand => demand.AssetId).ThenBy(demand => demand.UnitInstanceId))
         {
-            // The clamp against the patch stays raw, since that fraction is the tile's own remainder rather than one this calculation invented.
-            long share = Math.Min(remaining, CalculateUnitsAffordableRaw(taker.CapacityRaw, taker.FreeCapacityRaw, weightPerResourceUnitRaw));
+            long wanted = Math.Max(0, demand.AmountRaw);
+            long granted = 0;
 
-            shares.Add(new TakeResourcesShare(taker, share));
-            remaining -= share;
+            foreach (TakeResourcesSupply supply in inDrawOrder)
+            {
+                if (wanted <= 0)
+                {
+                    break;
+                }
+
+                if (!supply.AmountPerUnitByAssetId.TryGetValue(demand.AssetId, out long amountPerUnit) || amountPerUnit <= 0)
+                {
+                    continue;
+                }
+
+                long remainingUnitsRaw = remainingByInstanceId[supply.MapResourceInstanceId];
+
+                // Whole units only: a part unit is not something a Force can carry, and the handler reports what it granted as whole units anyway.
+                long drawRaw = ScaledAmount
+                    .FromRaw(Math.Min(wanted, CalculateAssetAmountRaw(remainingUnitsRaw, amountPerUnit)))
+                    .FloorToWhole()
+                    .RawValue;
+
+                if (drawRaw <= 0)
+                {
+                    continue;
+                }
+
+                // Clamped against the remainder as well as derived from it, since rounding the cost up could otherwise charge a hair more than is there.
+                remainingByInstanceId[supply.MapResourceInstanceId] =
+                    remainingUnitsRaw - Math.Min(remainingUnitsRaw, CalculateUnitsForAssetRaw(drawRaw, amountPerUnit));
+
+                granted += drawRaw;
+                wanted -= drawRaw;
+            }
+
+            grants.Add(new TakeResourcesGrant(demand.UnitInstanceId, demand.AssetId, granted, Math.Max(0, demand.AmountRaw) - granted));
         }
 
-        return shares;
+        TakeResourcesCharge[] charges =
+        [
+            .. inDrawOrder
+                .Select(supply => new TakeResourcesCharge(
+                    supply.MapResourceInstanceId,
+                    Math.Max(0, supply.QuantityRaw) - remainingByInstanceId[supply.MapResourceInstanceId]))
+                .Where(charge => charge.UnitsRaw > 0)
+        ];
+
+        return new TakeResourcesAllocation(grants, charges);
     }
 }
 
 /// <summary>
-/// One Force offered a share of a MapResource: who it is, how much weight it can carry in all, and how much of that is still free.
+/// One MapResource a plan can draw on: what it holds, and what a unit of it gives of each Asset.
 /// </summary>
-/// <remarks>
-/// Flat and free of EF, so the same arithmetic serves the strategy's context, the options endpoint's promise and the handler's write without any of the
-/// three needing the others' view of a Force. Both figures already count what the Player's technologies grant, and the free one what the Force is carrying.
-/// The budget is carried alongside the remainder because a Force that was never priced and one whose hold is full both show nothing free.
-/// </remarks>
-internal sealed record TakeResourcesTaker(int UnitInstanceId, string DisplayName, long CapacityRaw, long FreeCapacityRaw);
+/// <remarks>Flat and free of EF, so the allocation is pure and testable without a database behind it.</remarks>
+/// <param name="QuantityRaw">What the instance holds, raw fixed-point.</param>
+/// <param name="AmountPerUnitByAssetId">The type's rate per Asset, already filtered to the yields this Player receives.</param>
+internal sealed record TakeResourcesSupply(
+    int MapResourceInstanceId,
+    byte Slot,
+    long QuantityRaw,
+    IReadOnlyDictionary<int, long> AmountPerUnitByAssetId);
 
-/// <summary>
-/// What one Force in a take comes away with, raw fixed-point.
-/// </summary>
-internal sealed record TakeResourcesShare(TakeResourcesTaker Taker, long UnitsTakenRaw);
+/// <summary>What one Force wants off the tile, raw fixed-point.</summary>
+internal sealed record TakeResourcesDemand(int UnitInstanceId, int AssetId, long AmountRaw);
+
+/// <summary>What one Force actually gets off the tile, and what it asked for and did not, both raw fixed-point.</summary>
+internal sealed record TakeResourcesGrant(int UnitInstanceId, int AssetId, long GrantedRaw, long ShortfallRaw);
+
+/// <summary>What one MapResource instance is charged, in units of itself, raw fixed-point.</summary>
+internal sealed record TakeResourcesCharge(int MapResourceInstanceId, long UnitsRaw);
+
+/// <summary>The whole division: what every Force gets, and what every instance pays for it.</summary>
+internal sealed record TakeResourcesAllocation(
+    IReadOnlyList<TakeResourcesGrant> Grants,
+    IReadOnlyList<TakeResourcesCharge> Charges);

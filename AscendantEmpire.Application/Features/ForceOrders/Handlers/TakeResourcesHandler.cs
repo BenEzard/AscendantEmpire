@@ -26,20 +26,29 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.ForceOrders.Handlers;
 
 /// <summary>
-/// A request to take one of the MapResources on a tile into the cargo of the Forces standing there.
+/// A request to redistribute what the Forces on a tile are carrying: off the MapResources under their feet, between each other, or out of their holds.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Deliberately not a <c>ForceOrder</c>. A context action resolves now; a <c>ForceOrder</c> is a standing order the turn processor advances. Taking costs
 /// the Force its whole turn without ever becoming one, exactly as a split does.
 /// </para>
+/// <para>
+/// <b>The plan is a destination, not a list of movements.</b> Each Force says what it should finish holding, and the handler works out the rest: a Force
+/// holding less than it did funds the Forces holding more, whatever is still wanted comes off the tile, and whatever is left over is discarded.
+/// </para>
 /// </remarks>
 public record TakeResourcesRequest(
     int GameId,
     int PlayerId,
-    IReadOnlyCollection<int> ForceIds,
-    int MapResourceInstanceId
+    IReadOnlyCollection<TakeResourcesPlannedForce> Forces
 ) : IRequest<ServiceResult<TakeResourcesResult>>;
+
+/// <summary>What one Force should be carrying once the order is done.</summary>
+public record TakeResourcesPlannedForce(int UnitInstanceId, IReadOnlyCollection<TakeResourcesPlannedAsset> Carrying);
+
+/// <summary>One Asset in a Force's plan, in whole units.</summary>
+public record TakeResourcesPlannedAsset(int AssetId, int Quantity);
 
 internal class TakeResourcesRequestValidator : Validator<TakeResourcesRequest>
 {
@@ -51,11 +60,13 @@ internal class TakeResourcesRequestValidator : Validator<TakeResourcesRequest>
         RuleFor(x => x.PlayerId)
             .GreaterThan(0).WithMessage("Player Id is required.");
 
-        RuleFor(x => x.ForceIds)
-            .NotEmpty().WithMessage("At least one Force Id is required.");
+        RuleFor(x => x.Forces)
+            .NotEmpty().WithMessage("At least one Force is required.");
 
-        RuleFor(x => x.MapResourceInstanceId)
-            .GreaterThan(0).WithMessage("Map Resource Instance Id is required.");
+        RuleForEach(x => x.Forces)
+            .Must(plan => plan.UnitInstanceId > 0).WithMessage("Every force in the plan needs a Unit Instance Id.")
+            .Must(plan => plan.Carrying.All(line => line.AssetId > 0)).WithMessage("Every line in a force's plan needs an Asset Id.")
+            .Must(plan => plan.Carrying.All(line => line.Quantity >= 0)).WithMessage("A planned quantity cannot be negative.");
     }
 }
 
@@ -84,8 +95,16 @@ internal class TakeResourcesHandler(
             return ServiceResult<TakeResourcesResult>.Fail(errors.Prepend(error));
         }
 
-        // The same Force listed twice is one Force, and letting a duplicate through would have it load up twice off one patch.
-        int[] forceIds = [.. request.ForceIds.Distinct()];
+        // One plan per Force and one line per Asset. A repeat is a caller that built its body wrong rather than a second instruction, and guessing which of
+        // the two it meant would be the handler inventing a plan.
+        ServiceResult<TakeResourcesResult>? shapeRefusal = RefuseRepeats(request);
+
+        if (shapeRefusal is not null)
+        {
+            return shapeRefusal;
+        }
+
+        int[] forceIds = [.. request.Forces.Select(plan => plan.UnitInstanceId)];
 
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
@@ -129,11 +148,382 @@ internal class TakeResourcesHandler(
             return turnRefusal;
         }
 
-        // The rules themselves, re-run against freshly built context, so a refusal's wording is the wording the disabled button would have shown.
+        int tileId = forces[0].CampaignMapTileId;
+
+        // Read again through the one reader that decides takeability, rather than trusting what the dialog was shown: a patch may have been emptied, or a
+        // yield switched off, since it opened.
+        IReadOnlyDictionary<int, IReadOnlyCollection<TakeableMapResource>> takeableByTileId =
+            await takeableMapResourceReader.GetForTilesAsync(context, request.GameId, request.PlayerId, [tileId], cancelToken);
+
+        IReadOnlyCollection<TakeableMapResource> takeable = takeableByTileId.TryGetValue(tileId, out IReadOnlyCollection<TakeableMapResource>? onTile)
+            ? onTile
+            : [];
+
+        return await ApplyPlanAsync(context, request, forces, takeable, cancelToken);
+    }
+
+    /// <summary>
+    /// Works out what the plan actually means, refuses it if it cannot stand, and writes it.
+    /// </summary>
+    /// <remarks>
+    /// One transaction over four kinds of change, because a half-done order is worse than none: the quantities off the MapResources, the Assets out of the
+    /// holds that are giving, the Assets into the holds that are receiving, and the movement off every Force that ended up with more than it started with.
+    /// </remarks>
+    private async Task<ServiceResult<TakeResourcesResult>> ApplyPlanAsync(
+        AscendantEmpireContext context,
+        TakeResourcesRequest request,
+        List<UnitInstance> forces,
+        IReadOnlyCollection<TakeableMapResource> takeable,
+        CancellationToken cancelToken)
+    {
+        int[] forceIds = [.. forces.Select(force => force.Id)];
+
+        List<AssetBank> cargoBanks = await context.AssetBanks
+            .Where(bank => bank.UnitInstanceId != null && forceIds.Contains(bank.UnitInstanceId!.Value))
+            .ToListAsync(cancelToken);
+
+        int[] cargoBankIds = [.. cargoBanks.Select(bank => bank.Id)];
+
+        // Tracked, because the debits below lower these very rows and the cargo service reads them back through the change tracker.
+        List<AssetBankBalance> heldBalances = cargoBankIds.Length == 0
+            ? []
+            : await context.AssetBankBalances
+                .Where(balance => cargoBankIds.Contains(balance.AssetBankId))
+                .ToListAsync(cancelToken);
+
+        Dictionary<int, int> forceIdByBankId = cargoBanks.ToDictionary(bank => bank.Id, bank => bank.UnitInstanceId!.Value);
+
+        Dictionary<(int ForceId, int AssetId), long> heldRawByForceAsset = heldBalances
+            .Where(balance => balance.Quantity > 0)
+            .ToDictionary(balance => (forceIdByBankId[balance.AssetBankId], balance.AssetId), balance => balance.Quantity);
+
+        Dictionary<(int ForceId, int AssetId), long> plannedRawByForceAsset = request.Forces
+            .SelectMany(plan => plan.Carrying.Select(line => (Key: (plan.UnitInstanceId, line.AssetId), line.Quantity)))
+            .ToDictionary(line => line.Key, line => ScaledAmount.FromWhole(line.Quantity).RawValue);
+
+        int[] involvedAssetIds =
+        [
+            .. plannedRawByForceAsset.Keys
+                .Concat(heldRawByForceAsset.Keys)
+                .Select(key => key.AssetId)
+                .Distinct()
+                .Order()
+        ];
+
+        Dictionary<int, AssetDescription> assetsById = await context.Assets
+            .AsNoTracking()
+            .Where(asset => involvedAssetIds.Contains(asset.Id))
+            .Select(asset => new { asset.Id, asset.DisplayName, asset.CarryingWeight })
+            .ToDictionaryAsync(
+                asset => asset.Id,
+                asset => new AssetDescription(asset.DisplayName, asset.CarryingWeight),
+                cancelToken);
+
+        // Scalars only off the compiled template, which is what keeps this handler's own query off the EF complex types it owns - see docs/testing.md.
+        Dictionary<int, string> displayNameByForceId = await context.UnitInstances
+            .AsNoTracking()
+            .Where(force => force.GameId == request.GameId && forceIds.Contains(force.Id))
+            .Select(force => new { force.Id, DisplayName = force.Name ?? force.UnitTemplate.Compiled!.DisplayName })
+            .ToDictionaryAsync(force => force.Id, force => force.DisplayName, cancelToken);
+
+        IReadOnlyDictionary<int, ForceCarryingCapacity> capacityByForceId =
+            await forceCarryingCapacityReader.GetForForcesAsync(context, forceIds, cancelToken);
+
+        ServiceResult<TakeResourcesResult>? planRefusal = RefusePlanThatCannotStand(
+            request,
+            plannedRawByForceAsset,
+            heldRawByForceAsset,
+            assetsById,
+            capacityByForceId);
+
+        if (planRefusal is not null)
+        {
+            return planRefusal;
+        }
+
+        TakeResourcesMovements movements = PlanMovements(
+            forceIds,
+            involvedAssetIds,
+            heldRawByForceAsset,
+            plannedRawByForceAsset,
+            takeable);
+
+        // The take rules, re-run against freshly built context, for exactly the Forces that are about to end up with more than they started with - which is
+        // what the button's own rules are about. Giving goods away and discarding them cost nothing, so a Force doing only that is not judged by them.
+        ServiceResult<TakeResourcesResult>? availabilityRefusal = await RefuseUnavailableAsync(request, movements, cancelToken);
+
+        if (availabilityRefusal is not null)
+        {
+            return availabilityRefusal;
+        }
+
+        await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancelToken);
+
+        Dictionary<int, AssetBank> bankByForceId = cargoBanks.ToDictionary(bank => bank.UnitInstanceId!.Value);
+
+        // Out before in, so a hold that is handing one Asset over and taking another on is weighed against what it is actually left carrying.
+        ServiceResultBase unloadResult = await UnloadGiversAsync(context, movements, bankByForceId, cancelToken);
+
+        if (unloadResult.HasSucceeded == false)
+        {
+            const string error = "The order could not be carried out, so nothing was moved.";
+            logger.LogWarning("Could not unload the giving forces of a take-resources order by Player Id {PlayerId}: {Errors}",
+                request.PlayerId, string.Join("; ", unloadResult.Errors));
+
+            return ServiceResult<TakeResourcesResult>.Fail(unloadResult.Errors.Prepend(error));
+        }
+
+        ServiceResultBase loadResult = await LoadReceiversAsync(context, forces, movements, capacityByForceId, cancelToken);
+
+        if (loadResult.HasSucceeded == false)
+        {
+            const string error = "The order could not be carried out, so nothing was moved.";
+            logger.LogWarning("Could not load the receiving forces of a take-resources order by Player Id {PlayerId}: {Errors}",
+                request.PlayerId, string.Join("; ", loadResult.Errors));
+
+            return ServiceResult<TakeResourcesResult>.Fail(loadResult.Errors.Prepend(error));
+        }
+
+        IReadOnlyCollection<TakeResourcesResourceOutcome> charged = await ChargeInstancesAsync(
+            context,
+            request.GameId,
+            movements,
+            takeable,
+            cancelToken);
+
+        // Loading up is the Force's whole turn, the way a split is. A Force the patch had nothing left for pays nothing: it did nothing.
+        foreach (UnitInstance force in forces.Where(force => movements.HasArrivals(force.Id)))
+        {
+            force.CampaignMovementRemaining = 0;
+        }
+
+        await context.SaveChangesAsync(cancelToken);
+        await transaction.CommitAsync(cancelToken);
+
+        logger.LogInformation(
+            "Player Id {PlayerId} redistributed cargo on Campaign Map Tile Id {TileId} with Force Ids {ForceIds}, charging {ChargedCount} map resource(s).",
+            request.PlayerId, forces[0].CampaignMapTileId, string.Join(", ", forceIds), charged.Count);
+
+        return ServiceResult<TakeResourcesResult>.Succeed(new TakeResourcesResult
+        {
+            XCoord = forces[0].CampaignMap.XCoord,
+            YCoord = forces[0].CampaignMap.YCoord,
+            Forces = DescribeForces(forces, movements, displayNameByForceId, assetsById),
+            Resources = charged,
+            Discarded = ToAssetLines(movements.DiscardedRawByAssetId, assetsById)
+        });
+    }
+
+    /// <summary>
+    /// Refuses a body that names the same Force or the same Asset twice.
+    /// </summary>
+    private ServiceResult<TakeResourcesResult>? RefuseRepeats(TakeResourcesRequest request)
+    {
+        int[] repeatedForceIds =
+        [
+            .. request.Forces
+                .GroupBy(plan => plan.UnitInstanceId)
+                .Where(group => group.Count() > 1)
+                .Select(group => group.Key)
+                .Order()
+        ];
+
+        if (repeatedForceIds.Length > 0)
+        {
+            string error = $"Unit Instance Id(s) {string.Join(", ", repeatedForceIds)} appear more than once in the order.";
+            logger.LogWarning("Player Id {PlayerId} sent a take-resources order naming Unit Instance Id(s) {UnitInstanceIds} more than once.",
+                request.PlayerId, string.Join(", ", repeatedForceIds));
+
+            return ServiceResult<TakeResourcesResult>.Fail(error);
+        }
+
+        TakeResourcesPlannedForce? repeatedAssets = request.Forces
+            .FirstOrDefault(plan => plan.Carrying.Select(line => line.AssetId).Distinct().Count() != plan.Carrying.Count);
+
+        if (repeatedAssets is not null)
+        {
+            string error = $"Unit Instance Id {repeatedAssets.UnitInstanceId} names the same asset more than once in its plan.";
+            logger.LogWarning("Player Id {PlayerId} sent a take-resources plan for Unit Instance Id {UnitInstanceId} naming an asset more than once.",
+                request.PlayerId, repeatedAssets.UnitInstanceId);
+
+            return ServiceResult<TakeResourcesResult>.Fail(error);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Refuses a plan the game could not honour whatever is on the tile: an Asset no hold can take on, or a hold loaded past its budget.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Both are a stale or hand-written body rather than an ordinary outcome - the dialog priced every drag against these same figures - so the order is
+    /// refused whole rather than clamped to what would fit. A short patch is the opposite case, and is reported as a shortfall instead.
+    /// </para>
+    /// <para>
+    /// An Asset with no Carrying Weight is barred from <i>arriving</i>, not from staying where it is, which is the line <c>IAssetBankCargoService</c> draws
+    /// too: a row carrying one predates its Asset's weight, and a Force holding it has to be able to plan around it rather than be locked out of the dialog.
+    /// Weighed as nothing for the same reason.
+    /// </para>
+    /// </remarks>
+    private ServiceResult<TakeResourcesResult>? RefusePlanThatCannotStand(
+        TakeResourcesRequest request,
+        IReadOnlyDictionary<(int ForceId, int AssetId), long> plannedRawByForceAsset,
+        IReadOnlyDictionary<(int ForceId, int AssetId), long> heldRawByForceAsset,
+        IReadOnlyDictionary<int, AssetDescription> assetsById,
+        IReadOnlyDictionary<int, ForceCarryingCapacity> capacityByForceId)
+    {
+        int[] uncarriableAssetIds =
+        [
+            .. plannedRawByForceAsset
+                .Where(planned => planned.Value > heldRawByForceAsset.GetValueOrDefault(planned.Key))
+                .Select(planned => planned.Key.AssetId)
+                .Distinct()
+                .Where(assetId => assetsById.GetValueOrDefault(assetId)?.CarryingWeightRaw is null)
+                .Order()
+        ];
+
+        if (uncarriableAssetIds.Length > 0)
+        {
+            string error = $"Asset Id(s) {string.Join(", ", uncarriableAssetIds)} cannot be carried, so they cannot be planned into a hold.";
+            logger.LogWarning("Player Id {PlayerId} planned Asset Id(s) {AssetIds}, which have no Carrying Weight or no catalogue row.",
+                request.PlayerId, string.Join(", ", uncarriableAssetIds));
+
+            return ServiceResult<TakeResourcesResult>.Fail(error);
+        }
+
+        foreach (TakeResourcesPlannedForce plan in request.Forces)
+        {
+            long capacityRaw = CarryingOf(capacityByForceId, plan.UnitInstanceId).CapacityRaw;
+
+            long plannedWeightRaw = plan.Carrying
+                .Where(line => line.Quantity > 0)
+                .Sum(line => ForceCarryingCapacityCalculator.CalculateWeightRaw(
+                    ScaledAmount.FromWhole(line.Quantity).RawValue,
+                    assetsById.GetValueOrDefault(line.AssetId)?.CarryingWeightRaw ?? 0));
+
+            if (plannedWeightRaw > capacityRaw)
+            {
+                string error = $"Unit Instance Id {plan.UnitInstanceId} cannot carry everything the order gives it.";
+                logger.LogInformation(
+                    "Refused a take-resources plan for Unit Instance Id {UnitInstanceId}: it weighs {PlannedWeight} against a capacity of {Capacity}.",
+                    plan.UnitInstanceId,
+                    ScaledAmount.FromRaw(plannedWeightRaw).ToDecimal(),
+                    ScaledAmount.FromRaw(capacityRaw).ToDecimal());
+
+                return ServiceResult<TakeResourcesResult>.Fail(error);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Turns the plan into what actually moves: who hands over what, who receives it, what has to come off the tile, and what goes nowhere.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Per Asset, the Forces holding less than they planned fund the Forces holding more, in ascending Force id - so the same plan always settles the same
+    /// way. Only what the selection cannot supply between them is asked of the tile, which is what stops an order charging a patch for goods that were
+    /// merely moved from one hold to another.
+    /// </para>
+    /// <para>
+    /// What a giver hands over that nobody wanted is discarded. Until dropping leaves a pile on the tile (F-39) that destroys it, which is why the result
+    /// reports it rather than passing over it.
+    /// </para>
+    /// </remarks>
+    private static TakeResourcesMovements PlanMovements(
+        IReadOnlyCollection<int> forceIds,
+        IReadOnlyCollection<int> involvedAssetIds,
+        IReadOnlyDictionary<(int ForceId, int AssetId), long> heldRawByForceAsset,
+        IReadOnlyDictionary<(int ForceId, int AssetId), long> plannedRawByForceAsset,
+        IReadOnlyCollection<TakeableMapResource> takeable)
+    {
+        int[] ascendingForceIds = [.. forceIds.Order()];
+        var departures = new Dictionary<(int ForceId, int AssetId), long>();
+        var arrivals = new Dictionary<(int ForceId, int AssetId), long>();
+        var demands = new List<TakeResourcesDemand>();
+        var discarded = new Dictionary<int, long>();
+
+        foreach (int assetId in involvedAssetIds)
+        {
+            Dictionary<int, long> deltaByForceId = ascendingForceIds.ToDictionary(
+                forceId => forceId,
+                forceId => plannedRawByForceAsset.GetValueOrDefault((forceId, assetId)) - heldRawByForceAsset.GetValueOrDefault((forceId, assetId)));
+
+            long givePool = 0;
+
+            foreach ((int forceId, long delta) in deltaByForceId.Where(entry => entry.Value < 0))
+            {
+                departures[(forceId, assetId)] = -delta;
+                givePool += -delta;
+            }
+
+            foreach ((int forceId, long delta) in deltaByForceId.Where(entry => entry.Value > 0).OrderBy(entry => entry.Key))
+            {
+                long fromSelection = Math.Min(delta, givePool);
+                givePool -= fromSelection;
+
+                if (fromSelection > 0)
+                {
+                    arrivals[(forceId, assetId)] = fromSelection;
+                }
+
+                if (delta - fromSelection > 0)
+                {
+                    demands.Add(new TakeResourcesDemand(forceId, assetId, delta - fromSelection));
+                }
+            }
+
+            if (givePool > 0)
+            {
+                discarded[assetId] = givePool;
+            }
+        }
+
+        TakeResourcesSupply[] supplies =
+        [
+            .. takeable.Select(resource => new TakeResourcesSupply(
+                resource.MapResourceInstanceId,
+                resource.Slot,
+                resource.QuantityRaw,
+                resource.Yields.ToDictionary(yield => yield.AssetId, yield => yield.AmountPerUnit)))
+        ];
+
+        TakeResourcesAllocation allocation = TakeResourcesRules.Allocate(supplies, demands);
+
+        foreach (TakeResourcesGrant grant in allocation.Grants.Where(grant => grant.GrantedRaw > 0))
+        {
+            (int, int) key = (grant.UnitInstanceId, grant.AssetId);
+            arrivals[key] = arrivals.GetValueOrDefault(key) + grant.GrantedRaw;
+        }
+
+        Dictionary<(int ForceId, int AssetId), long> shortfalls = allocation.Grants
+            .Where(grant => grant.ShortfallRaw > 0)
+            .ToDictionary(grant => (grant.UnitInstanceId, grant.AssetId), grant => grant.ShortfallRaw);
+
+        return new TakeResourcesMovements(departures, arrivals, shortfalls, discarded, allocation.Charges);
+    }
+
+    /// <summary>
+    /// Refuses the order unless the take rules allow it for every Force about to receive something.
+    /// </summary>
+    private async Task<ServiceResult<TakeResourcesResult>?> RefuseUnavailableAsync(
+        TakeResourcesRequest request,
+        TakeResourcesMovements movements,
+        CancellationToken cancelToken)
+    {
+        int[] receivingForceIds = [.. movements.Arrivals.Keys.Select(key => key.ForceId).Distinct().Order()];
+
+        if (receivingForceIds.Length == 0)
+        {
+            return null;
+        }
+
         ServiceResult<ForceActionAvailability> availabilityResult = await contextActionService.EvaluateActionAsync(
             request.GameId,
             request.PlayerId,
-            forceIds,
+            receivingForceIds,
             ForceActionType.TakeResources,
             cancelToken);
 
@@ -141,7 +531,7 @@ internal class TakeResourcesHandler(
         {
             const string error = "The order could not be judged against the forces' current situation.";
             logger.LogWarning("Could not evaluate {ActionType} for Force Ids {ForceIds}: {Errors}",
-                ForceActionType.TakeResources, string.Join(", ", forceIds), string.Join("; ", availabilityResult.Errors));
+                ForceActionType.TakeResources, string.Join(", ", receivingForceIds), string.Join("; ", availabilityResult.Errors));
 
             return ServiceResult<TakeResourcesResult>.Fail(availabilityResult.Errors.Prepend(error));
         }
@@ -149,137 +539,80 @@ internal class TakeResourcesHandler(
         if (availabilityResult.SuccessValue.IsEnabled == false)
         {
             logger.LogInformation("Refused {ActionType} for Force Ids {ForceIds}: {Reasons}",
-                ForceActionType.TakeResources, string.Join(", ", forceIds), string.Join("; ", availabilityResult.SuccessValue.DisabledReasons));
+                ForceActionType.TakeResources, string.Join(", ", receivingForceIds), string.Join("; ", availabilityResult.SuccessValue.DisabledReasons));
 
             return ServiceResult<TakeResourcesResult>.Fail(availabilityResult.SuccessValue.DisabledReasons);
         }
 
-        int tileId = forces[0].CampaignMapTileId;
-
-        // Read again through the one reader that decides takeability, rather than trusting what the dialog was shown: the patch may have been emptied, or
-        // the resource switched off, since it opened.
-        IReadOnlyDictionary<int, IReadOnlyCollection<TakeableMapResource>> takeableByTileId =
-            await takeableMapResourceReader.GetForTilesAsync(context, request.GameId, request.PlayerId, [tileId], cancelToken);
-
-        TakeableMapResource? resource = takeableByTileId.TryGetValue(tileId, out IReadOnlyCollection<TakeableMapResource>? onTile)
-            ? onTile.FirstOrDefault(candidate => candidate.MapResourceInstanceId == request.MapResourceInstanceId)
-            : null;
-
-        if (resource is null)
-        {
-            const string error = "There is nothing of that resource left to take here.";
-            logger.LogInformation(
-                "Player Id {PlayerId} tried to take Map Resource Instance Id {MapResourceInstanceId} on Campaign Map Tile Id {TileId}, which is no longer takeable for them.",
-                request.PlayerId, request.MapResourceInstanceId, tileId);
-
-            return ServiceResult<TakeResourcesResult>.Fail(error);
-        }
-
-        return await TakeAsync(context, request, forces, resource, cancelToken);
+        return null;
     }
 
     /// <summary>
-    /// Performs the take itself, once every refusal has been ruled out.
+    /// Takes out of every hold that is giving something up.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// One transaction over three kinds of change, because a half-done take is worse than none: the quantity off the MapResource, the Assets into each
-    /// Force's cargo, and the movement off each Force that took. A load credited against a patch that was never charged would be stock out of nothing.
-    /// </para>
-    /// <para>
-    /// A Force that takes nothing is left entirely alone - no bank provisioned, no movement spent. The order emptied the patch before it got there, so it
-    /// has done nothing to pay for.
-    /// </para>
+    /// A Force with nothing to give is left entirely alone. A Force that is giving necessarily has a cargo bank already, since it is carrying what it hands
+    /// over - a missing one means the hold emptied under the order, and the debit refuses it as such.
     /// </remarks>
-    private async Task<ServiceResult<TakeResourcesResult>> TakeAsync(
+    private async Task<ServiceResultBase> UnloadGiversAsync(
         AscendantEmpireContext context,
-        TakeResourcesRequest request,
-        List<UnitInstance> forces,
-        TakeableMapResource resource,
+        TakeResourcesMovements movements,
+        IReadOnlyDictionary<int, AssetBank> bankByForceId,
         CancellationToken cancelToken)
     {
-        int[] takingForceIds = [.. forces.Select(force => force.Id)];
-
-        // Scalars only off the compiled template, which is what keeps this handler's own query off the EF complex types it owns - see docs/testing.md.
-        Dictionary<int, string> displayNameByForceId = await context.UnitInstances
-            .AsNoTracking()
-            .Where(force => force.GameId == request.GameId && takingForceIds.Contains(force.Id))
-            .Select(force => new { force.Id, DisplayName = force.Name ?? force.UnitTemplate.Compiled!.DisplayName })
-            .ToDictionaryAsync(force => force.Id, force => force.DisplayName, cancelToken);
-
-        // What each of them can still carry, through the one reader the button and the dialog's promise also go through.
-        IReadOnlyDictionary<int, ForceCarryingCapacity> capacityByForceId =
-            await forceCarryingCapacityReader.GetForForcesAsync(context, takingForceIds, cancelToken);
-
-        TakeResourcesTaker[] takers =
-        [
-            .. forces.Select(force => new TakeResourcesTaker(
-                force.Id,
-                displayNameByForceId.TryGetValue(force.Id, out string? name) ? name : $"Force {force.Id}",
-                CarryingOf(capacityByForceId, force.Id).CapacityRaw,
-                CarryingOf(capacityByForceId, force.Id).FreeRaw))
-        ];
-
-        // Each share is bounded by the taking Force's own hold before the instance is charged a thing, so a tile is never debited for a quantity that did
-        // not fit anywhere.
-        long weightPerUnitRaw = TakeResourcesRules.CalculateWeightPerResourceUnitRaw(resource.Yields);
-        IReadOnlyList<TakeResourcesShare> shares = TakeResourcesRules.PlanShares(takers, resource.QuantityRaw, weightPerUnitRaw);
-
-        // Tracked, since this row is about to be written. Read by id and game, so a stale instance id from the dialog cannot charge another game's tile.
-        MapResourceInstance? instance = await context.MapResourceInstances
-            .FirstOrDefaultAsync(row => row.Id == resource.MapResourceInstanceId && row.GameId == request.GameId, cancelToken);
-
-        if (instance?.Quantity is null)
+        foreach (IGrouping<int, KeyValuePair<(int ForceId, int AssetId), long>> giving in movements.Departures.GroupBy(entry => entry.Key.ForceId).OrderBy(group => group.Key))
         {
-            const string error = "There is nothing of that resource left to take here.";
-            logger.LogWarning("Map Resource Instance Id {MapResourceInstanceId} could not be charged in Game Id {GameId}.",
-                resource.MapResourceInstanceId, request.GameId);
-
-            return ServiceResult<TakeResourcesResult>.Fail(error);
-        }
-
-        await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancelToken);
-
-        Dictionary<int, UnitInstance> forceById = forces.ToDictionary(force => force.Id);
-        var outcomes = new List<TakeResourcesForceOutcome>();
-        var gainedByAssetId = new Dictionary<int, long>();
-        long totalTakenRaw = 0;
-
-        foreach (TakeResourcesShare share in shares)
-        {
-            UnitInstance force = forceById[share.Taker.UnitInstanceId];
-
-            outcomes.Add(new TakeResourcesForceOutcome
+            if (!bankByForceId.TryGetValue(giving.Key, out AssetBank? bank))
             {
-                UnitInstanceId = force.Id,
-                DisplayName = share.Taker.DisplayName,
-                UnitsTaken = (int)ScaledAmount.FromRaw(share.UnitsTakenRaw).ToWholeRoundedDown()
-            });
+                string error = $"Unit Instance Id {giving.Key} is no longer carrying what the order says it is.";
+                logger.LogWarning("Unit Instance Id {UnitInstanceId} has no cargo bank, so it cannot give anything up.", giving.Key);
 
-            if (share.UnitsTakenRaw <= 0)
-            {
-                continue;
+                return Fail(error);
             }
 
-            CargoCredit[] credits =
-            [
-                .. resource.Yields
-                    .Select(yield => new CargoCredit(yield.AssetId, TakeResourcesRules.CalculateAssetAmountRaw(share.UnitsTakenRaw, yield.AmountPerUnit)))
-                    .Where(credit => credit.RawQuantity > 0)
-            ];
+            CargoDebit[] debits = [.. giving.Select(entry => new CargoDebit(entry.Key.AssetId, entry.Value))];
 
-            // Cargo is provisioned on first use, so most Forces reach here without a bank. The get-or-create hands back one already staged by an earlier
-            // Force in this very loop, which is what stops a second insert failing the unique index.
+            ServiceResultBase debitResult = await assetBankCargoService.DebitAsync(context, bank, debits, cancelToken);
+
+            if (debitResult.HasSucceeded == false)
+            {
+                return debitResult;
+            }
+        }
+
+        return Succeed();
+    }
+
+    /// <summary>
+    /// Puts into every hold that is receiving something, provisioning a cargo bank for a Force that has never carried anything.
+    /// </summary>
+    private async Task<ServiceResultBase> LoadReceiversAsync(
+        AscendantEmpireContext context,
+        IReadOnlyCollection<UnitInstance> forces,
+        TakeResourcesMovements movements,
+        IReadOnlyDictionary<int, ForceCarryingCapacity> capacityByForceId,
+        CancellationToken cancelToken)
+    {
+        Dictionary<int, UnitInstance> forceById = forces.ToDictionary(force => force.Id);
+
+        foreach (IGrouping<int, KeyValuePair<(int ForceId, int AssetId), long>> receiving in movements.Arrivals.GroupBy(entry => entry.Key.ForceId).OrderBy(group => group.Key))
+        {
+            UnitInstance force = forceById[receiving.Key];
+
+            // Cargo is provisioned on first use, so a Force that has never carried anything reaches here without a bank. The get-or-create also hands back
+            // one staged by an earlier Force in this very loop, which is what stops a second insert failing the unique index.
             ServiceResult<AssetBank> bankResult = await assetBankProvisioningService.ProvisionForUnitAsync(context, force, cancelToken);
 
             if (bankResult.HasSucceeded == false || bankResult.SuccessValue is null)
             {
-                const string error = "The force's cargo could not be made ready, so nothing was taken.";
+                const string error = "The force's cargo could not be made ready, so nothing was moved.";
                 logger.LogWarning("Could not provision a cargo bank for Unit Instance Id {UnitInstanceId}: {Errors}",
                     force.Id, string.Join("; ", bankResult.Errors));
 
-                return ServiceResult<TakeResourcesResult>.Fail(bankResult.Errors.Prepend(error));
+                return Fail(bankResult.Errors.Prepend(error));
             }
+
+            CargoCredit[] credits = [.. receiving.Select(entry => new CargoCredit(entry.Key.AssetId, entry.Value))];
 
             ServiceResultBase creditResult = await assetBankCargoService.CreditAsync(
                 context,
@@ -290,59 +623,111 @@ internal class TakeResourcesHandler(
 
             if (creditResult.HasSucceeded == false)
             {
-                const string error = "The resource could not be loaded, so nothing was taken.";
-                logger.LogWarning("Could not credit cargo for Unit Instance Id {UnitInstanceId}: {Errors}",
-                    force.Id, string.Join("; ", creditResult.Errors));
-
-                return ServiceResult<TakeResourcesResult>.Fail(creditResult.Errors.Prepend(error));
+                return creditResult;
             }
-
-            foreach (CargoCredit credit in credits)
-            {
-                gainedByAssetId[credit.AssetId] = gainedByAssetId.GetValueOrDefault(credit.AssetId) + credit.RawQuantity;
-            }
-
-            // Loading up is the Force's whole turn, the way a split is.
-            force.CampaignMovementRemaining = 0;
-            totalTakenRaw += share.UnitsTakenRaw;
         }
 
-        // Floored at 0 rather than trusted to land there, exactly as FoodConsumptionService does: the plan was made against a quantity read a moment ago.
-        instance.Quantity = Math.Max(0, instance.Quantity.Value - totalTakenRaw);
+        return Succeed();
+    }
 
-        await context.SaveChangesAsync(cancelToken);
-        await transaction.CommitAsync(cancelToken);
-
-        logger.LogInformation(
-            "Player Id {PlayerId} took {UnitsTaken} of Map Resource Instance Id {MapResourceInstanceId} on Campaign Map Tile Id {TileId} with Force Ids {ForceIds}.",
-            request.PlayerId,
-            ScaledAmount.FromRaw(totalTakenRaw).ToDecimal(),
-            instance.Id,
-            instance.CampaignMapId,
-            string.Join(", ", forces.Select(force => force.Id)));
-
-        Dictionary<int, string> assetNameById = resource.Yields.ToDictionary(yield => yield.AssetId, yield => yield.AssetDisplayName);
-
-        return ServiceResult<TakeResourcesResult>.Succeed(new TakeResourcesResult
+    /// <summary>
+    /// Lowers every MapResource the order drew on, and says what that cost each of them.
+    /// </summary>
+    /// <remarks>
+    /// Read by id and game, so a tile in another game cannot be charged. Floored at zero rather than trusted to land there, exactly as
+    /// <c>FoodConsumptionService</c> does: the allocation was made against a quantity read a moment ago.
+    /// </remarks>
+    private async Task<IReadOnlyCollection<TakeResourcesResourceOutcome>> ChargeInstancesAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        TakeResourcesMovements movements,
+        IReadOnlyCollection<TakeableMapResource> takeable,
+        CancellationToken cancelToken)
+    {
+        if (movements.Charges.Count == 0)
         {
-            DisplayName = resource.DisplayName,
-            XCoord = forces[0].CampaignMap.XCoord,
-            YCoord = forces[0].CampaignMap.YCoord,
-            UnitsTaken = (int)ScaledAmount.FromRaw(totalTakenRaw).ToWholeRoundedDown(),
-            IsExhausted = instance.Quantity == 0,
-            Gained =
-            [
-                .. gainedByAssetId
-                    .OrderBy(entry => entry.Key)
-                    .Select(entry => new TakeResourcesAssetLine
-                    {
-                        AssetId = entry.Key,
-                        AssetDisplayName = assetNameById[entry.Key],
-                        Amount = (int)ScaledAmount.FromRaw(entry.Value).ToWholeRoundedDown()
-                    })
-            ],
-            Forces = outcomes
-        });
+            return [];
+        }
+
+        int[] chargedInstanceIds = [.. movements.Charges.Select(charge => charge.MapResourceInstanceId)];
+
+        Dictionary<int, MapResourceInstance> instanceById = await context.MapResourceInstances
+            .Where(row => row.GameId == gameId && chargedInstanceIds.Contains(row.Id))
+            .ToDictionaryAsync(row => row.Id, cancelToken);
+
+        Dictionary<int, TakeableMapResource> takeableById = takeable.ToDictionary(resource => resource.MapResourceInstanceId);
+        var outcomes = new List<TakeResourcesResourceOutcome>();
+
+        foreach (TakeResourcesCharge charge in movements.Charges)
+        {
+            if (!instanceById.TryGetValue(charge.MapResourceInstanceId, out MapResourceInstance? instance) || instance.Quantity is null)
+            {
+                logger.LogWarning("Map Resource Instance Id {MapResourceInstanceId} could not be charged in Game Id {GameId}.",
+                    charge.MapResourceInstanceId, gameId);
+
+                continue;
+            }
+
+            instance.Quantity = Math.Max(0, instance.Quantity.Value - charge.UnitsRaw);
+
+            outcomes.Add(new TakeResourcesResourceOutcome
+            {
+                MapResourceInstanceId = instance.Id,
+                DisplayName = takeableById[charge.MapResourceInstanceId].DisplayName,
+                // Up, because a charge is a fraction of a unit wherever a yield gives more than one Asset per unit, and rounding it away would report a
+                // patch that visibly shrank as untouched.
+                UnitsTaken = (int)ScaledAmount.FromRaw(charge.UnitsRaw).ToWholeRoundedUp(),
+                IsExhausted = instance.Quantity == 0
+            });
+        }
+
+        return outcomes;
+    }
+
+    /// <summary>
+    /// What each Force came away with, in ascending Force id.
+    /// </summary>
+    private static IReadOnlyCollection<TakeResourcesForceOutcome> DescribeForces(
+        IReadOnlyCollection<UnitInstance> forces,
+        TakeResourcesMovements movements,
+        IReadOnlyDictionary<int, string> displayNameByForceId,
+        IReadOnlyDictionary<int, AssetDescription> assetsById)
+    {
+        return
+        [
+            .. forces
+                .OrderBy(force => force.Id)
+                .Select(force => new TakeResourcesForceOutcome
+                {
+                    UnitInstanceId = force.Id,
+                    DisplayName = displayNameByForceId.GetValueOrDefault(force.Id, $"Force {force.Id}"),
+                    SpentTurn = movements.HasArrivals(force.Id),
+                    Gained = ToAssetLines(movements.ArrivalsFor(force.Id), assetsById),
+                    GaveAway = ToAssetLines(movements.DeparturesFor(force.Id), assetsById),
+                    Shortfall = ToAssetLines(movements.ShortfallsFor(force.Id), assetsById)
+                })
+        ];
+    }
+
+    /// <summary>
+    /// Presents a set of raw per-Asset amounts as whole-unit lines, in ascending Asset id, dropping anything that rounded away to nothing.
+    /// </summary>
+    private static IReadOnlyCollection<TakeResourcesAssetLine> ToAssetLines(
+        IReadOnlyDictionary<int, long> rawByAssetId,
+        IReadOnlyDictionary<int, AssetDescription> assetsById)
+    {
+        return
+        [
+            .. rawByAssetId
+                .OrderBy(entry => entry.Key)
+                .Select(entry => new TakeResourcesAssetLine
+                {
+                    AssetId = entry.Key,
+                    AssetDisplayName = assetsById.GetValueOrDefault(entry.Key)?.DisplayName ?? $"Asset {entry.Key}",
+                    Amount = (int)ScaledAmount.FromRaw(entry.Value).ToWholeRoundedDown()
+                })
+                .Where(line => line.Amount > 0)
+        ];
     }
 
     /// <summary>
@@ -350,7 +735,7 @@ internal class TakeResourcesHandler(
     /// </summary>
     /// <remarks>
     /// A Force with no compiled snapshot is the only way to miss that read, and it cannot be fielded, so this is a guard rather than a game state. Treating
-    /// it as carrying nothing refuses the take instead of letting an unbounded one through.
+    /// it as carrying nothing refuses the plan instead of letting an unbounded one through.
     /// </remarks>
     private static ForceCarryingCapacity CarryingOf(IReadOnlyDictionary<int, ForceCarryingCapacity> capacityByForceId, int forceId)
     {
@@ -391,5 +776,52 @@ internal class TakeResourcesHandler(
         }
 
         return null;
+    }
+
+    /// <summary>What the catalogue says about one Asset the order touches.</summary>
+    /// <param name="CarryingWeightRaw">Null where the Asset cannot be carried at all, which bars it from a hold.</param>
+    private sealed record AssetDescription(string DisplayName, long? CarryingWeightRaw);
+}
+
+/// <summary>
+/// Everything one take-resources order moves, keyed so each half can be written and reported on its own.
+/// </summary>
+/// <remarks>All amounts are raw fixed-point.</remarks>
+internal sealed record TakeResourcesMovements(
+    IReadOnlyDictionary<(int ForceId, int AssetId), long> Departures,
+    IReadOnlyDictionary<(int ForceId, int AssetId), long> Arrivals,
+    IReadOnlyDictionary<(int ForceId, int AssetId), long> Shortfalls,
+    IReadOnlyDictionary<int, long> DiscardedRawByAssetId,
+    IReadOnlyList<TakeResourcesCharge> Charges)
+{
+    /// <summary>Whether the Force ends up with more of something than it started with, which is what costs it its turn.</summary>
+    public bool HasArrivals(int forceId)
+    {
+        return Arrivals.Keys.Any(key => key.ForceId == forceId);
+    }
+
+    /// <summary>What arrived in one Force's hold, per Asset.</summary>
+    public IReadOnlyDictionary<int, long> ArrivalsFor(int forceId)
+    {
+        return SliceFor(Arrivals, forceId);
+    }
+
+    /// <summary>What left one Force's hold, per Asset.</summary>
+    public IReadOnlyDictionary<int, long> DeparturesFor(int forceId)
+    {
+        return SliceFor(Departures, forceId);
+    }
+
+    /// <summary>What one Force asked the tile for and did not get, per Asset.</summary>
+    public IReadOnlyDictionary<int, long> ShortfallsFor(int forceId)
+    {
+        return SliceFor(Shortfalls, forceId);
+    }
+
+    private static IReadOnlyDictionary<int, long> SliceFor(IReadOnlyDictionary<(int ForceId, int AssetId), long> set, int forceId)
+    {
+        return set
+            .Where(entry => entry.Key.ForceId == forceId)
+            .ToDictionary(entry => entry.Key.AssetId, entry => entry.Value);
     }
 }

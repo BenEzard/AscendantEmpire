@@ -1,11 +1,16 @@
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
+using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Classes;
+using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions.Strategies;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.ForceOrders.TakeResources;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
@@ -13,15 +18,15 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.ForceOrders.Handlers;
 
 /// <summary>
-/// A request for what the take-resources dialog needs: which MapResources the selection could take from, and what each would give them.
+/// A request for what the take-resources dialog opens with: what is lying on the tile, and what each selected Force can do with it.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The game and player come from the caller's token, so a player cannot read what someone else's Forces are standing on.
 /// </para>
 /// <para>
-/// A selection, not one Force - unlike the split options. One take is one order over everything selected, and what each resource is worth depends on what
-/// the whole selection can still carry between them, so a per-Force read would promise the wrong figures.
+/// A selection, not one Force, unlike the split options. One dialog covers the whole selection: the player decides who carries what, and the arithmetic that
+/// offers them that choice needs every Force's hold and capacity at once.
 /// </para>
 /// </remarks>
 public record GetTakeResourcesOptionsRequest(
@@ -47,7 +52,9 @@ internal class GetTakeResourcesOptionsRequestValidator : Validator<GetTakeResour
 
 internal class GetTakeResourcesOptionsHandler(
     ILogger<GetTakeResourcesOptionsHandler> logger,
-    IForceActionContextBuilder contextBuilder
+    IDbContextFactory<AscendantEmpireContext> dbFactory,
+    IForceActionContextBuilder contextBuilder,
+    IForceCargoReader forceCargoReader
 ) : IRequestHandler<GetTakeResourcesOptionsRequest, ServiceResult<TakeResourcesOptions>>
 {
     public async Task<ServiceResult<TakeResourcesOptions>> Handle(GetTakeResourcesOptionsRequest request, CancellationToken cancelToken)
@@ -65,7 +72,7 @@ internal class GetTakeResourcesOptionsHandler(
         }
 
         // Read through the same builder the toolbar's own pipeline uses, which is also where takeability is decided - so the dialog cannot offer a resource
-        // the button would not have appeared for, and needs no second view of either the Forces or the tile.
+        // the button would not have appeared for, and the capacity the player drags against is the capacity the order is judged by.
         IReadOnlyCollection<ForceActionContext>? contexts = await contextBuilder.BuildAsync(
             request.GameId,
             request.PlayerId,
@@ -93,55 +100,170 @@ internal class GetTakeResourcesOptionsHandler(
             return ServiceResult<TakeResourcesOptions>.Fail(error);
         }
 
-        TakeResourcesTaker[] takers =
-        [
-            .. contexts.Select(context => new TakeResourcesTaker(
-                context.SelectedForce.UnitInstanceId,
-                context.SelectedForce.DisplayName,
-                context.SelectedForce.CarryingCapacityRaw,
-                context.SelectedForce.FreeCarryingCapacityRaw))
-        ];
+        int[] forceIds = [.. contexts.Select(context => context.SelectedForce.UnitInstanceId)];
+
+        await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
+
+        long gameSeed = await context.GameIndex
+            .Where(game => game.Id == request.GameId)
+            .Select(game => game.GenerationSeed)
+            .SingleAsync(cancelToken);
+
+        // The two facts the strategies have no use for and so are not on their context: which template drew the Force, and how large it was raised.
+        Dictionary<int, ForceIdentity> identityByForceId = await context.UnitInstances
+            .AsNoTracking()
+            .Where(force => force.GameId == request.GameId && forceIds.Contains(force.Id))
+            .Select(force => new { force.Id, force.UnitTemplateId, force.InitialStrength })
+            .ToDictionaryAsync(force => force.Id, force => new ForceIdentity(force.UnitTemplateId, force.InitialStrength), cancelToken);
+
+        IReadOnlyDictionary<int, IReadOnlyCollection<ForceCargoStack>> cargoByForceId =
+            await forceCargoReader.GetForForcesAsync(context, forceIds, cancelToken);
 
         // Every selected Force stands on the one tile, so any context's view of it is the same view.
         IReadOnlyCollection<TakeableMapResource> takeable = contexts.First().TakeableMapResourcesOnTile;
 
         return ServiceResult<TakeResourcesOptions>.Succeed(new TakeResourcesOptions
         {
-            Resources = [.. takeable.Select(resource => Describe(resource, takers))]
+            TileAssets = DescribeTileAssets(takeable, gameSeed, request.PlayerId),
+            Forces =
+            [
+                .. contexts.Select(selected => Describe(
+                    selected.SelectedForce,
+                    identityByForceId.GetValueOrDefault(selected.SelectedForce.UnitInstanceId, ForceIdentity.Unknown),
+                    cargoByForceId.TryGetValue(selected.SelectedForce.UnitInstanceId, out IReadOnlyCollection<ForceCargoStack>? cargo) ? cargo : []))
+            ]
         });
     }
 
     /// <summary>
-    /// What the selection would come away with from one resource.
+    /// What is lying on the tile, pooled per Asset across every MapResource there that yields it.
     /// </summary>
     /// <remarks>
-    /// Planned through <see cref="TakeResourcesRules.PlanShares"/> and priced through the same yield arithmetic the handler writes with, so the figure the
-    /// dialog promises is the figure the order produces.
+    /// <para>
+    /// Each instance's quantity is fuzzed <i>before</i> it is priced through the yields, the way <c>TileFoodDisclosureReader</c> prices a patch as food: the
+    /// error belongs to the patch, so applying it once and then converting keeps one estimate behind every Asset the patch gives.
+    /// </para>
+    /// <para>
+    /// A type authored with no fuzzy range has no estimate to give, so its own quantity is reported and the line says it is not an estimate. Every seeded
+    /// type carries a range, so that is a catalogue gap rather than a game state.
+    /// </para>
     /// </remarks>
-    private static TakeResourcesOption Describe(TakeableMapResource resource, IReadOnlyCollection<TakeResourcesTaker> takers)
+    private static IReadOnlyCollection<TakeResourcesTileAsset> DescribeTileAssets(
+        IReadOnlyCollection<TakeableMapResource> takeable,
+        long gameSeed,
+        int playerId)
     {
-        long weightPerUnitRaw = TakeResourcesRules.CalculateWeightPerResourceUnitRaw(resource.Yields);
-        long totalRaw = TakeResourcesRules.PlanShares(takers, resource.QuantityRaw, weightPerUnitRaw).Sum(share => share.UnitsTakenRaw);
+        var pooled = new Dictionary<int, PooledTileAsset>();
 
-        return new TakeResourcesOption
+        foreach (TakeableMapResource resource in takeable)
         {
-            MapResourceInstanceId = resource.MapResourceInstanceId,
-            Slot = resource.Slot,
-            DisplayName = resource.DisplayName,
-            IconPath = resource.IconPath,
-            UnitsWouldTake = (int)ScaledAmount.FromRaw(totalRaw).ToWholeRoundedDown(),
-            WouldGain =
-            [
-                .. resource.Yields
-                    .Select(yield => new TakeResourcesAssetLine
+            long? estimateRaw = MapResourceEstimationRules.Estimate(
+                gameSeed,
+                resource.MapResourceInstanceId,
+                playerId,
+                resource.QuantityRaw,
+                resource.EstimationFuzzyFactor);
+
+            long disclosedUnitsRaw = estimateRaw ?? resource.QuantityRaw;
+
+            foreach (TakeableMapResourceYield yield in resource.Yields)
+            {
+                long amountRaw = TakeResourcesRules.CalculateAssetAmountRaw(disclosedUnitsRaw, yield.AmountPerUnit);
+
+                if (pooled.TryGetValue(yield.AssetId, out PooledTileAsset? existing))
+                {
+                    pooled[yield.AssetId] = existing with
                     {
-                        AssetId = yield.AssetId,
-                        AssetDisplayName = yield.AssetDisplayName,
-                        Amount = (int)ScaledAmount
-                            .FromRaw(TakeResourcesRules.CalculateAssetAmountRaw(totalRaw, yield.AmountPerUnit))
-                            .ToWholeRoundedDown()
-                    })
+                        AmountRaw = existing.AmountRaw + amountRaw,
+                        IsEstimate = existing.IsEstimate || estimateRaw is not null
+                    };
+
+                    continue;
+                }
+
+                pooled[yield.AssetId] = new PooledTileAsset(
+                    yield.AssetDisplayName,
+                    yield.AssetIconPath,
+                    amountRaw,
+                    yield.CarryingWeight,
+                    estimateRaw is not null);
+            }
+        }
+
+        return
+        [
+            .. pooled
+                .OrderBy(entry => entry.Key)
+                .Select(entry => new TakeResourcesTileAsset
+                {
+                    AssetId = entry.Key,
+                    AssetDisplayName = entry.Value.AssetDisplayName,
+                    IconPath = entry.Value.AssetIconPath,
+                    Quantity = (int)ScaledAmount.FromRaw(entry.Value.AmountRaw).ToWholeRoundedDown(),
+                    CarryingWeight = ScaledAmount.FromRaw(entry.Value.CarryingWeightRaw).ToDecimal(),
+                    IsEstimate = entry.Value.IsEstimate
+                })
+                .Where(stack => stack.Quantity > 0)
+        ];
+    }
+
+    /// <summary>
+    /// One Force as the dialog opens on it.
+    /// </summary>
+    private static TakeResourcesForceState Describe(ForceActionForce force, ForceIdentity identity, IReadOnlyCollection<ForceCargoStack> cargo)
+    {
+        return new TakeResourcesForceState
+        {
+            UnitInstanceId = force.UnitInstanceId,
+            DisplayName = force.DisplayName,
+            UnitTemplateId = identity.UnitTemplateId,
+            HealthyCount = force.HealthyCount,
+            InjuredCount = force.InjuredCount,
+            InitialStrength = identity.InitialStrength,
+            CampaignMovementRemaining = ScaledAmount.FromRaw(force.CampaignMovementRemaining).ToDecimal(),
+            CampaignMovementPoints = ScaledAmount.FromRaw(force.CampaignMovementPoints).ToDecimal(),
+            TurnRemaining = CalculateTurnRemaining(force),
+            CarryingCapacity = ScaledAmount.FromRaw(force.CarryingCapacityRaw).ToDecimal(),
+            CarryingCapacityPerIndividual = ScaledAmount.FromRaw(force.CarryingCapacityPerIndividualRaw).ToDecimal(),
+            Carrying =
+            [
+                .. cargo.Select(stack => new TakeResourcesAssetStack
+                {
+                    AssetId = stack.AssetId,
+                    AssetDisplayName = stack.AssetDisplayName,
+                    IconPath = stack.AssetIconPath,
+                    Quantity = (int)ScaledAmount.FromRaw(stack.QuantityRaw).ToWholeRoundedDown(),
+                    CarryingWeight = ScaledAmount.FromRaw(stack.CarryingWeightRaw).ToDecimal()
+                })
             ]
         };
     }
+
+    /// <summary>
+    /// How much of this round's campaign turn the Force has left, as a share of its allowance.
+    /// </summary>
+    /// <remarks>
+    /// Capped at 1 because unspent movement carries into the next turn and can leave a Force above its own allowance - see
+    /// <see cref="ForceActionForce.HasFullMovement"/>. A Force whose template grants no movement at all is treated as holding a whole turn while it has
+    /// anything left, since there is no allowance to measure the remainder against.
+    /// </remarks>
+    private static decimal CalculateTurnRemaining(ForceActionForce force)
+    {
+        if (force.CampaignMovementPoints <= 0)
+        {
+            return force.CampaignMovementRemaining > 0 ? 1m : 0m;
+        }
+
+        return Math.Clamp(force.CampaignMovementRemaining / (decimal)force.CampaignMovementPoints, 0m, 1m);
+    }
+
+    /// <summary>What the strategies' context has no use for and the dialog does.</summary>
+    private sealed record ForceIdentity(int UnitTemplateId, int InitialStrength)
+    {
+        /// <summary>A Force the identity read missed, which cannot happen for one the context builder answered for.</summary>
+        public static ForceIdentity Unknown { get; } = new(0, 0);
+    }
+
+    /// <summary>One Asset's running total while the tile's MapResources are pooled into it.</summary>
+    private sealed record PooledTileAsset(string AssetDisplayName, string AssetIconPath, long AmountRaw, long CarryingWeightRaw, bool IsEstimate);
 }

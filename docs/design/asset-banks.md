@@ -174,31 +174,21 @@ force hands over what it was carrying without a balance row moving.
 and the bank's foreign key to the unit would refuse the delete, so `IForceLifecycleWriter.DestroyAsync`
 clears the bank and its balances in the same unit of work.
 
-**Carrying is unlimited today.** A force's capacity is meant to be its healthy soldiers times the per-soldier
-carry weight of the template they were built from, and neither figure exists yet: `Asset.Weight` and
-`CompiledUnitTemplate`'s carry weight are **RS-41**, which is not built. Until it is, nothing checks what a
-load weighs and nothing refuses one — so a unit bank has no capacity concept at all, as against a settlement
-bank, whose tier pool binds on the credit path. A unit bank is also a **network of one**: the design pools a
+**Capacity binds the credit path.** A Force carries its healthy individuals times the per-individual `CarryingCapacity` of the design they were built from, and `Asset.CarryingWeight` prices what fills it — both **RS-41**, with `ForceCarryingCapacityCalculator` summing a load and `IForceCarryingCapacityReader` reading the capacity. A credit that would weigh more than is free is **refused rather than clamped**, so a caller that over-asked is told instead of being quietly given less than its own arithmetic promised. That is as against a settlement bank, which binds on the same path but against its tier pool and levels the spread rather than refusing. A unit bank is also a **network of one**: the design pools a
 Command's units' banks under a shared key, but nothing in the codebase forms a Command — no code writes
 `UnitInstance.CommandId` — so the connectivity recompute leaves cargo banks on the key they were born with,
 and the operation that forms a Command is what will group them.
 
 **A load is credited through `IAssetBankCargoService`, never `IAssetBankCreditService`.** The credit service
-is settlement-only by design — it filters on `Kind` and routes through networks, capacity and levelling, none
-of which apply to a load — so cargo has a small sibling instead: `CreditAsync(context, bank, credits)`, which
-upserts `AssetBankBalance` rows on `(AssetBankId, AssetId)` and does nothing else. It stages and never saves,
-so the caller's transaction is what commits a load. It refuses a bank that is not a `Unit` bank.
+is settlement-only by design — it filters on `Kind` and routes through networks, tier pools and levelling, none
+of which apply to a load — so cargo has a small sibling instead: `CreditAsync(context, bank, credits, capacity)`,
+which upserts `AssetBankBalance` rows on `(AssetBankId, AssetId)` once the load still fits, and does nothing
+else. It stages and never saves, so the caller's transaction is what commits a load. It refuses a bank that is
+not a `Unit` bank.
 
 **A load is eaten before its Force starves.** At the end of a turn `Gathering` feeds every Force from the tile it stands on, and a Force still short then eats its own load through `ICarriedFoodConsumptionService` — the debit sibling to `IAssetBankCargoService`'s credit, and the only thing a load may ever be spent on. `IAssetBankDrawdownService` remains the single spender of *stock* and still filters cargo out of both arms: eating is charged against the Force's own food need rather than an `AssetExpense`, so there is no expense to refuse whole and nothing Empire-wide about it. What counts as food is the food `SupplySet` compiled onto the Force's design, which also prices each Asset in rations. A Force eats its own bank before a unit sharing its `NetworkKey` — the same locality ordering a settlement's expense uses — and within each of those its edible assets are levelled against each other **in rations** rather than in quantities, so it runs out of everything at once instead of running out of its staple while something priced cheaply rides along; see `RationLeveller`, and `WaterLineAllocator` for the arithmetic it shares with the drawdown. A `ReservedQuantity` is never eaten, a balance eaten to nothing is deleted like any other, and the service stages rather than saves so the food leaving the load commits with the casualties of going short. See [depletion.md](campaign-map/depletion.md).
 
-**Taking a MapResource off a tile is the one thing that fills a load today** — **F-34**, the capture arm of
-**RS-43**. A Force standing on a tile with a discovered MapResource on it can take 100 units per healthy
-individual, at the cost of its whole turn; the quantity comes off the instance and the yield's Assets go into
-the Force's bank. See
-[the Take Resources strategy](units/force-context-action-toolbar.md#the-take-resources-strategy-f-34).
-Discard and deposit are still **RS-43**, and both will call the same cargo service.
-`IAssetBankProvisioningService.ProvisionForUnitAsync` is the get-or-create every such path goes through, and
-it is the only way a unit bank comes into existence.
+**Taking a MapResource off a tile is the one thing that fills a load today** — **F-34**, the capture arm of **RS-43**. The Forces standing on a tile with a discovered MapResource on it are planned together: each one's Assets come off the instances, or out of another selected Force's load, bounded by its Carrying Capacity and at the cost of its whole turn where it ends up with anything. See [the Take Resources strategy](units/force-context-action-toolbar.md#the-take-resources-strategy-f-34). `IAssetBankCargoService.DebitAsync` is the one way anything leaves a load other than being eaten, and it is what empties a hold the plan gave away or cut back; it refuses a bank that is not a `Unit` bank, deletes a balance taken to nothing, and stages rather than saves, like its credit sibling. What a Force gives up that no other Force takes is destroyed, because putting it down on the tile — **F-39**, the drop arm of **RS-43** — is not built. Deposit is still **RS-43** too, and will call the same service. `IAssetBankProvisioningService.ProvisionForUnitAsync` is the get-or-create every path that fills a load goes through, and it is the only way a unit bank comes into existence.
 
 ## Crediting an asset
 

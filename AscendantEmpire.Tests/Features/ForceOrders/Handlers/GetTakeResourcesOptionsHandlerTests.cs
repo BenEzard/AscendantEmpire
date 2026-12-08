@@ -2,7 +2,6 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
-using AscendantEmpire.Application.Features.ForceOrders.ContextActions.Strategies;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
@@ -14,6 +13,7 @@ using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Assets;
+using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
@@ -34,14 +34,16 @@ namespace AscendantEmpire.Tests.Features.ForceOrders.Handlers;
 /// transaction — so per <c>docs/testing.md</c> this is the lightest tier that suffices.
 /// </para>
 /// <para>
-/// Every Force here is built from one template on one tile, every patch yields 1.0 of its Asset per unit, and every Asset weighs one - so a unit of a patch
-/// weighs one and a promised gain reads as the units themselves. The figures are derived from the template's own Carrying Capacity rather than written out.
+/// Every Force here is built from one template on one tile, and every patch is authored with no fuzzy range unless a case is about estimates — so a
+/// quantity reads as itself and a test about the pooling is not also a test about the error. The capacity figures are derived from the template's own
+/// Carrying Capacity rather than written out.
 /// </para>
 /// </remarks>
 [TestFixture]
 internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
 {
     private const int _GAME_ID = 1;
+    private const long _GAME_SEED = 987_654_321;
     private const int _PLAYER_ID = 1;
     private const int _OTHER_PLAYER_ID = 2;
     private const int _TILE_ID = 112;
@@ -50,7 +52,7 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
     private const int _TAG_ID = 9;
     private const long _CAMPAIGN_MOVEMENT_POINTS = 1_000;
 
-    /// <summary>1.0 of the Asset per unit of the MapResource, so the promised gain reads as the units taken.</summary>
+    /// <summary>1.0 of the Asset per unit of the MapResource, so what the tile offers reads as the quantity itself.</summary>
     private const long _ONE_PER_UNIT = 1_000;
 
     /// <summary>A foodstuff's weight, which is one by the calibration every other weight is priced against.</summary>
@@ -58,7 +60,6 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
 
     /// <summary>The template's per-individual Carrying Capacity: three Turns' food, as the seeded body grants.</summary>
     private const long _CARRYING_CAPACITY_PER_INDIVIDUAL = 3_000;
-
 
     private GetTakeResourcesOptionsHandler _handler = null!;
 
@@ -70,10 +71,12 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
     {
         _handler = new GetTakeResourcesOptionsHandler(
             NullLogger<GetTakeResourcesOptionsHandler>.Instance,
+            DbFactory,
             new ForceActionContextBuilder(
                 DbFactory,
                 new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance),
-                new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader())));
+                new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader())),
+            new ForceCargoReader());
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -89,6 +92,7 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
             UnledMaxSize = 200
         });
 
+        AddGame(context);
         AddTemplate(context);
         AddTiles(context);
 
@@ -98,14 +102,12 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
         _hidesAssetId = await AddAssetAsync(context, "RawMaterials.RawMaterials.Hides", "Hides");
     }
 
-    #region What the dialog is offered
-
-    [Test, Description("The ordinary case: the patch is offered with the units the selection would take and what that becomes, which is the promise the write then has to keep.")]
-    public async Task ShouldOfferThePatchWithWhatTheSelectionWouldGainAsync()
+    [Test, Description("The ordinary case: the tile's Asset is offered with everything the dialog needs to draw it and to price a drag against it.")]
+    public async Task ShouldOfferTheTilesAssetWithItsPresentationAndWeightAsync()
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
-            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: PlentifulQuantity, [(_berriesAssetId, _ONE_PER_UNIT)], iconPath: "/berries.png");
+            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: 240, [(_berriesAssetId, _ONE_PER_UNIT)]);
             await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
         }
 
@@ -113,130 +115,103 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
 
-        TakeResourcesOption option = result.SuccessValue!.Resources.Single();
+        TakeResourcesTileAsset asset = result.SuccessValue!.TileAssets.Single();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(option.DisplayName, Is.EqualTo("Berry Patch"));
-            Assert.That(option.IconPath, Is.EqualTo("/berries.png"));
-            Assert.That(option.Slot, Is.EqualTo(MapResourceInstance.MIN_SLOT));
-            Assert.That(option.UnitsWouldTake, Is.EqualTo(WholeUnitsFor(10)), "Ten healthy individuals, at the per-individual rate.");
-            Assert.That(option.WouldGain.Single().AssetId, Is.EqualTo(_berriesAssetId));
-            Assert.That(option.WouldGain.Single().AssetDisplayName, Is.EqualTo("Berries"));
-            Assert.That(option.WouldGain.Single().Amount, Is.EqualTo(WholeUnitsFor(10)), "At 1.0 per unit the gain is the units themselves.");
+            Assert.That(asset.AssetId, Is.EqualTo(_berriesAssetId));
+            Assert.That(asset.AssetDisplayName, Is.EqualTo("Berries"));
+            Assert.That(asset.IconPath, Is.EqualTo("/icon.png"), "The Asset's own icon, not the MapResourceType's tile artwork.");
+            Assert.That(asset.Quantity, Is.EqualTo(240), "At 1.0 per unit the Asset on offer is the quantity itself.");
+            Assert.That(asset.CarryingWeight, Is.EqualTo(1m));
+            Assert.That(asset.IsEstimate, Is.False, "This type carries no fuzzy range, so there is nothing to fuzz.");
         }
     }
 
-    [Test, Description("A yield's rate turns units into cargo and so also into weight, so a resource giving half an Asset per unit costs half as much to carry and twice as many units fit.")]
-    public async Task ShouldPriceTheGainAtTheYieldsRateAsync()
+    [Test, Description("A yield's rate is what turns a quantity of a patch into an Asset, so a patch giving two per unit offers twice its quantity.")]
+    public async Task ShouldOfferTheAssetAtTheYieldsRateAsync()
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
-            // Half an Asset per unit.
-            await AddPatchAsync(context, "deer", "Deer Herd", quantityWhole: PlentifulQuantity, [(_hidesAssetId, _ONE_PER_UNIT / 2)]);
+            await AddPatchAsync(context, "deer", "Deer Herd", quantityWhole: 10, [(_hidesAssetId, 2 * _ONE_PER_UNIT)]);
             await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
         }
 
         ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
 
-        TakeResourcesOption option = result.SuccessValue!.Resources.Single();
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(option.UnitsWouldTake, Is.EqualTo(WholeUnitsFor(10) * 2));
-            Assert.That(option.WouldGain.Single().Amount, Is.EqualTo(WholeUnitsFor(10)), "The gain is still the budget, since the budget is a weight.");
-        }
+        Assert.That(result.SuccessValue!.TileAssets.Single().Quantity, Is.EqualTo(20));
     }
 
-    [Test, Description("A Force already carrying is promised only the room it has left, or the dialog would promise a load the write then refuses.")]
-    public async Task ShouldPromiseALadenForceOnlyItsRemainingRoomAsync()
+    [Test, Description("Two patches of the same thing are one pile to the player, so their Assets are pooled rather than listed per patch.")]
+    public async Task ShouldPoolOneAssetAcrossBothOfATilesPatchesAsync()
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
-            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: PlentifulQuantity, [(_berriesAssetId, _ONE_PER_UNIT)]);
+            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: 30, [(_berriesAssetId, _ONE_PER_UNIT)]);
+            await AddPatchAsync(context, "brambles", "Brambles", quantityWhole: 20, [(_berriesAssetId, _ONE_PER_UNIT)], slot: MapResourceInstance.MAX_SLOT);
             await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
-            await AddHoldAsync(context, forceId: 5, assetId: _berriesAssetId, quantityWhole: WholeUnitsFor(10) - 4);
         }
 
         ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
 
-        TakeResourcesOption option = result.SuccessValue!.Resources.Single();
+        Assert.That(result.SuccessValue!.TileAssets.Single().Quantity, Is.EqualTo(50));
+    }
+
+    [Test, Description("A patch giving several Assets offers each of them, in ascending Asset id, since the dialog moves them independently.")]
+    public async Task ShouldOfferEveryAssetAPatchGivesAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddPatchAsync(context, "deer", "Deer Herd", quantityWhole: 10, [(_berriesAssetId, _ONE_PER_UNIT), (_hidesAssetId, _ONE_PER_UNIT)]);
+            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
+        }
+
+        ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
+
+        Assert.That(
+            result.SuccessValue!.TileAssets.Select(asset => asset.AssetId),
+            Is.EqualTo(new[] { _berriesAssetId, _hidesAssetId }.Order()).AsCollection);
+    }
+
+    [Test, Description("A player sees their own fuzzed figure rather than the truth, and is told it is one, so a plan built on it can be short without being a bug.")]
+    public async Task ShouldFuzzAQuantityWhoseTypeCarriesARangeAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: 100, [(_berriesAssetId, _ONE_PER_UNIT)], estimationFuzzyFactor: 0.5m);
+            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
+        }
+
+        ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
+
+        TakeResourcesTileAsset asset = result.SuccessValue!.TileAssets.Single();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(option.UnitsWouldTake, Is.EqualTo(4));
-            Assert.That(option.WouldGain.Single().Amount, Is.EqualTo(4));
+            Assert.That(asset.IsEstimate, Is.True);
+            Assert.That(asset.Quantity, Is.InRange(50, 150), "Half either way of a hundred, which is the range the factor allows.");
         }
     }
 
-    [Test, Description("A resource nothing could carry away is not offered at all, the same judgement the reader makes about one whose every yield is switched off.")]
-    public async Task ShouldNotOfferAResourceWithNothingCarriableAsync()
+    [Test, Description("An Asset nothing could carry away is not offered at all, the same judgement the reader makes about a yield that is switched off.")]
+    public async Task ShouldNotOfferAnAssetThatCannotBeCarriedAsync()
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
             int veterancyAssetId = await AddAssetAsync(context, "Experience.Experience.Veterancy", "Veterancy", carryingWeight: null);
 
-            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: PlentifulQuantity, [(_berriesAssetId, _ONE_PER_UNIT)]);
-            await AddPatchAsync(context, "stones", "Standing Stones", quantityWhole: PlentifulQuantity, [(veterancyAssetId, _ONE_PER_UNIT)], slot: 2);
+            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: 30, [(_berriesAssetId, _ONE_PER_UNIT)]);
+            await AddPatchAsync(context, "stones", "Standing Stones", quantityWhole: 30, [(veterancyAssetId, _ONE_PER_UNIT)], slot: MapResourceInstance.MAX_SLOT);
             await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
         }
 
         ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
 
-        Assert.That(result.SuccessValue!.Resources.Select(resource => resource.DisplayName), Is.EqualTo(new[] { "Berry Patch" }).AsCollection);
+        Assert.That(result.SuccessValue!.TileAssets.Select(asset => asset.AssetId), Is.EqualTo(new[] { _berriesAssetId }).AsCollection);
     }
 
-    [Test, Description("The promise is bounded by what is actually there, since a Force cannot be told it will gain more than the patch holds.")]
-    public async Task ShouldCapThePromiseAtWhatThePatchHoldsAsync()
-    {
-        // Half of what the Force could carry, so the promise can only be the patch's own figure.
-        int quantityWhole = WholeUnitsFor(10) / 2;
-
-        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
-        {
-            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole, [(_berriesAssetId, _ONE_PER_UNIT)]);
-            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
-        }
-
-        ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
-
-        Assert.That(result.SuccessValue!.Resources.Single().UnitsWouldTake, Is.EqualTo(quantityWhole));
-    }
-
-    [Test, Description("The whole selection takes together, so the promise pools every selected Force's carriers rather than reporting one Force's share.")]
-    public async Task ShouldPoolTheWholeSelectionsCarriersAsync()
-    {
-        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
-        {
-            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: PlentifulQuantity, [(_berriesAssetId, _ONE_PER_UNIT)]);
-            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
-            await AddForceAsync(context, unitInstanceId: 6, healthyCount: 4);
-        }
-
-        ServiceResult<TakeResourcesOptions> result = await HandleAsync([5, 6]);
-
-        Assert.That(result.SuccessValue!.Resources.Single().UnitsWouldTake, Is.EqualTo(WholeUnitsFor(14)), "Fourteen healthy individuals between them.");
-    }
-
-    [Test, Description("A tile holding two resources offers both, in slot order, because choosing between them is the only thing the dialog exists for.")]
-    public async Task ShouldOfferBothOfATilesResourcesInSlotOrderAsync()
-    {
-        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
-        {
-            // Added out of slot order, so an accidental insertion-order result would fail rather than pass by luck.
-            await AddPatchAsync(context, "deer", "Deer Herd", quantityWhole: PlentifulQuantity, [(_hidesAssetId, _ONE_PER_UNIT)], slot: MapResourceInstance.MAX_SLOT);
-            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: PlentifulQuantity, [(_berriesAssetId, _ONE_PER_UNIT)], slot: MapResourceInstance.MIN_SLOT);
-
-            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
-        }
-
-        ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
-
-        Assert.That(result.SuccessValue!.Resources.Select(resource => resource.DisplayName), Is.EqualTo(new[] { "Berry Patch", "Deer Herd" }).AsCollection);
-    }
-
-    [Test, Description("A bare tile succeeds with nothing to offer, so the dialog says there is nothing here rather than showing an error.")]
-    public async Task ShouldSucceedWithNoResourcesOnABareTileAsync()
+    [Test, Description("A bare tile succeeds with nothing on offer, so the dialog says there is nothing here rather than showing an error.")]
+    public async Task ShouldSucceedWithNoAssetsOnABareTileAsync()
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
@@ -248,40 +223,97 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
-            Assert.That(result.SuccessValue!.Resources, Is.Empty);
+            Assert.That(result.SuccessValue!.TileAssets, Is.Empty);
+            Assert.That(result.SuccessValue!.Forces, Has.Exactly(1).Items, "The Forces are still described: the dialog also redistributes what they hold.");
         }
     }
 
-    [Test, Description("A Force with no healthy individuals is promised nothing, which is the same figure the blocked button is about.")]
-    public async Task ShouldPromiseNothingToAForceWithNoHealthyIndividualsAsync()
+    [Test, Description("The capacity the player drags against is the budget the order is judged by, so it comes off the design rather than from any client-side rate.")]
+    public async Task ShouldDescribeAForcesCapacityAndStrengthAsync()
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
-            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: PlentifulQuantity, [(_berriesAssetId, _ONE_PER_UNIT)]);
-            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 0, injuredCount: 10);
+            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: 30, [(_berriesAssetId, _ONE_PER_UNIT)]);
+            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10, injuredCount: 3);
         }
 
         ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
 
-        TakeResourcesOption option = result.SuccessValue!.Resources.Single();
+        TakeResourcesForceState force = result.SuccessValue!.Forces.Single();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(option.UnitsWouldTake, Is.Zero);
-            Assert.That(option.WouldGain.Single().Amount, Is.Zero);
+            Assert.That(force.UnitInstanceId, Is.EqualTo(5));
+            Assert.That(force.DisplayName, Is.EqualTo("Settler"), "The compiled template's name, since this Force was never named.");
+            Assert.That(force.UnitTemplateId, Is.EqualTo(_TEMPLATE_ID));
+            Assert.That(force.HealthyCount, Is.EqualTo(10));
+            Assert.That(force.InjuredCount, Is.EqualTo(3));
+            Assert.That(force.InitialStrength, Is.EqualTo(13));
+            Assert.That(force.CarryingCapacity, Is.EqualTo(CapacityFor(10)), "The wounded carry nothing, so only the healthy are counted.");
+            Assert.That(force.Carrying, Is.Empty);
         }
     }
 
-    #endregion
+    [Test, Description("Picking up costs a whole turn, so the share still unspent is derived on the server rather than left to the client to work out.")]
+    [TestCase(1_000L, 1.0, Description = "An unmoved Force.")]
+    [TestCase(500L, 0.5, Description = "Half a turn spent.")]
+    [TestCase(0L, 0.0, Description = "Nothing left.")]
+    [TestCase(1_500L, 1.0, Description = "Movement carried in from last turn, which must not read as more than a whole turn.")]
+    public async Task ShouldReportTheShareOfTheTurnStillUnspentAsync(long movementRemaining, decimal expectedTurnRemaining)
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10, campaignMovementRemaining: movementRemaining);
+        }
 
-    #region Refusals
+        ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
+
+        Assert.That(result.SuccessValue!.Forces.Single().TurnRemaining, Is.EqualTo(expectedTurnRemaining));
+    }
+
+    [Test, Description("What a Force is already carrying is what the dialog subtracts from its capacity, so each stack arrives with its own weight and artwork.")]
+    public async Task ShouldDescribeWhatAForceIsAlreadyCarryingAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
+            await AddHoldAsync(context, forceId: 5, [(_berriesAssetId, 12)]);
+        }
+
+        ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
+
+        TakeResourcesAssetStack stack = result.SuccessValue!.Forces.Single().Carrying.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(stack.AssetId, Is.EqualTo(_berriesAssetId));
+            Assert.That(stack.AssetDisplayName, Is.EqualTo("Berries"));
+            Assert.That(stack.IconPath, Is.EqualTo("/icon.png"));
+            Assert.That(stack.Quantity, Is.EqualTo(12));
+            Assert.That(stack.CarryingWeight, Is.EqualTo(1m));
+        }
+    }
+
+    [Test, Description("A short patch is divided in ascending Force id, so the dialog lists the Forces in the order the order itself will serve them.")]
+    public async Task ShouldListForcesInAscendingIdAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddForceAsync(context, unitInstanceId: 9, healthyCount: 10);
+            await AddForceAsync(context, unitInstanceId: 4, healthyCount: 10);
+        }
+
+        ServiceResult<TakeResourcesOptions> result = await HandleAsync([9, 4]);
+
+        Assert.That(result.SuccessValue!.Forces.Select(force => force.UnitInstanceId), Is.EqualTo(new[] { 4, 9 }).AsCollection);
+    }
 
     [Test, Description("Another player's Force is refused exactly as a missing one, or the response would let ids be probed for what a rival is fielding.")]
     public async Task ShouldRefuseAnotherPlayersForceAsync()
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
-            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: PlentifulQuantity, [(_berriesAssetId, _ONE_PER_UNIT)]);
+            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: 30, [(_berriesAssetId, _ONE_PER_UNIT)]);
             await AddForceAsync(context, unitInstanceId: 8, playerId: _OTHER_PLAYER_ID, healthyCount: 10);
         }
 
@@ -302,12 +334,12 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
         Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.NotFound));
     }
 
-    [Test, Description("One resource cannot be taken from two tiles at once, so a selection spanning them is refused rather than having a tile picked for it.")]
+    [Test, Description("One pile cannot be assembled from two tiles, so a selection spanning them is refused rather than having a tile picked for it.")]
     public async Task ShouldRefuseASelectionSpanningTwoTilesAsync()
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
-            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: PlentifulQuantity, [(_berriesAssetId, _ONE_PER_UNIT)]);
+            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: 30, [(_berriesAssetId, _ONE_PER_UNIT)]);
             await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
             await AddForceAsync(context, unitInstanceId: 6, healthyCount: 10, campaignMapTileId: _OTHER_TILE_ID);
         }
@@ -333,26 +365,37 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
         }
     }
 
-    #endregion
-
-    #region Fixtures
-
-    /// <summary>Whole units a selection of this many healthy individuals is promised, with empty holds and a patch holding enough.</summary>
+    /// <summary>
+    /// The weight a Force of this many healthy individuals can carry.
+    /// </summary>
     /// <remarks>
-    /// Every Asset here weighs one and every patch yields 1.0 of it per unit, so a unit of a patch weighs one and a Force's budget reads as a count of
-    /// units. Derived from the design figure rather than written out, so re-pricing the fixture's template cannot falsify every promise here.
+    /// Derived from the design figure rather than written out, so re-pricing the fixture's template cannot falsify every capacity here.
     /// </remarks>
-    private static int WholeUnitsFor(int healthyCount)
+    private static decimal CapacityFor(int healthyCount)
     {
-        return (int)ScaledAmount.FromRaw(_CARRYING_CAPACITY_PER_INDIVIDUAL * healthyCount).ToWholeRoundedDown();
+        return ScaledAmount.FromRaw(_CARRYING_CAPACITY_PER_INDIVIDUAL * healthyCount).ToDecimal();
     }
-
-    /// <summary>A quantity no selection here can empty, so a test about the promise is never also a test about the clamp.</summary>
-    private static int PlentifulQuantity => WholeUnitsFor(1_000);
 
     private async Task<ServiceResult<TakeResourcesOptions>> HandleAsync(int[] forceIds, int playerId = _PLAYER_ID)
     {
         return await _handler.Handle(new GetTakeResourcesOptionsRequest(_GAME_ID, playerId, forceIds), CancellationToken.None);
+    }
+
+    /// <summary>Adds the game, whose generation seed is what every estimate is derived from.</summary>
+    private static void AddGame(AscendantEmpireContext context)
+    {
+        context.GameIndex.Add(new GameIndex
+        {
+            Id = _GAME_ID,
+            CampaignMapIndexId = 1,
+            GameName = "Take Resources Game",
+            NumberOfPlayers = 2,
+            CreationStatus = GameCreationStatus.SetupComplete,
+            PlayStatus = GamePlayStatus.InProgress,
+            CreatedAt = DateTimeOffset.UtcNow,
+            GenerationSeed = _GAME_SEED,
+            BattleMapSize = 50
+        });
     }
 
     /// <summary>Adds the one template every Force here is built from, plus the compiled snapshot every runtime read goes through.</summary>
@@ -441,7 +484,8 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
         int healthyCount,
         int playerId = _PLAYER_ID,
         int injuredCount = 0,
-        int campaignMapTileId = _TILE_ID)
+        int campaignMapTileId = _TILE_ID,
+        long campaignMovementRemaining = _CAMPAIGN_MOVEMENT_POINTS)
     {
         context.UnitInstances.Add(new UnitInstance
         {
@@ -453,14 +497,14 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
             InitialStrength = healthyCount + injuredCount,
             HealthyCount = healthyCount,
             InjuredCount = injuredCount,
-            CampaignMovementRemaining = _CAMPAIGN_MOVEMENT_POINTS
+            CampaignMovementRemaining = campaignMovementRemaining
         });
 
         await context.SaveChangesAsync();
     }
 
-    /// <summary>Gives a Force a hold already carrying an Asset, so a promise has to reckon with what it is hauling.</summary>
-    private static async Task AddHoldAsync(AscendantEmpireContext context, int forceId, int assetId, int quantityWhole)
+    /// <summary>Gives a Force a hold already carrying Assets, so the dialog has something to redistribute.</summary>
+    private static async Task AddHoldAsync(AscendantEmpireContext context, int forceId, IReadOnlyCollection<(int AssetId, int QuantityWhole)> stacks)
     {
         var bank = new AssetBank
         {
@@ -472,12 +516,12 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
         context.AssetBanks.Add(bank);
         await context.SaveChangesAsync();
 
-        context.AssetBankBalances.Add(new AssetBankBalance
+        context.AssetBankBalances.AddRange(stacks.Select(stack => new AssetBankBalance
         {
             AssetBankId = bank.Id,
-            AssetId = assetId,
-            Quantity = ScaledAmount.FromWhole(quantityWhole).RawValue
-        });
+            AssetId = stack.AssetId,
+            Quantity = ScaledAmount.FromWhole(stack.QuantityWhole).RawValue
+        }));
 
         await context.SaveChangesAsync();
     }
@@ -519,7 +563,8 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
         int quantityWhole,
         IReadOnlyCollection<(int AssetId, long AmountPerUnit)> yields,
         string? iconPath = null,
-        byte slot = MapResourceInstance.MIN_SLOT)
+        byte slot = MapResourceInstance.MIN_SLOT,
+        decimal? estimationFuzzyFactor = null)
     {
         var category = new MapResourceCategory { Code = $"{code}-category", DisplayName = "Category", SortOrder = 1 };
         context.MapResourceCategories.Add(category);
@@ -555,6 +600,7 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
             MapResourceTypeId = type.Id,
             Slot = slot,
             Quantity = ScaledAmount.FromWhole(quantityWhole).RawValue,
+            EstimationFuzzyFactor = estimationFuzzyFactor,
             CreatedOnRound = 1
         };
 
@@ -571,6 +617,4 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
 
         await context.SaveChangesAsync();
     }
-
-    #endregion
 }

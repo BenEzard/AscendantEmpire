@@ -103,7 +103,12 @@ internal sealed class ForceActionContextBuilder(
                 ? priced
                 : ForceCarryingCapacity.None;
 
-            return force with { CarryingCapacityRaw = carrying.CapacityRaw, CarriedWeightRaw = carrying.CarriedWeightRaw };
+            return force with
+            {
+                CarryingCapacityRaw = carrying.CapacityRaw,
+                CarryingCapacityPerIndividualRaw = carrying.PerIndividualRaw,
+                CarriedWeightRaw = carrying.CarriedWeightRaw
+            };
         }
 
         // Shared projection so the selected Forces and their neighbours are always shaped identically.

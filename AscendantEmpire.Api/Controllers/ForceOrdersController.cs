@@ -352,16 +352,16 @@ public class ForceOrdersController : ControllerBase
     // --- Taking resources -----------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Get the MapResources the selected Forces could take from where they stand, and what each would give them.
+    /// Get what the selected Forces could pick up where they stand, and what each of them can do with it.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A per-action detail endpoint, like the split options. A tile holds up to two MapResources, so taking needs the player to say which — and hanging that off the
-    /// list endpoint would make every action's contract the union of every action's needs. See <c>docs/design/units/force-context-action-toolbar.md</c>.
+    /// A per-action detail endpoint, like the split options: the list endpoint says only whether an action is available, and hanging a per-action payload off it would
+    /// make every action's contract the union of every action's needs. See <c>docs/design/units/force-context-action-toolbar.md</c>.
     /// </para>
     /// <para>
-    /// Judged for the whole selection: the figures are what these Forces together would come away with. The true quantity on the tile is never disclosed — a player sees
-    /// only their own fuzzed estimate of it — so each resource reports what the order would produce instead.
+    /// The tile's Assets are pooled across every MapResource there that yields them, since the dialog moves Assets rather than patches. Quantities are this player's
+    /// own fuzzed estimates where the resource's type carries a fuzzy range, which each line says — the true quantity never leaves the server.
     /// </para>
     /// </remarks>
     /// <param name="mediator">The mediator that dispatches the request.</param>
@@ -370,7 +370,7 @@ public class ForceOrdersController : ControllerBase
     /// than a type, so these are <c>UnitInstance</c> ids today and will be Command ids too without a rename.
     /// </param>
     /// <param name="cancelToken">Cancels the request.</param>
-    /// <response code="200">What is takeable on the tile, in slot order. An empty list where nothing is</response>
+    /// <response code="200">What is on the tile and what each selected Force is carrying. An empty asset list where nothing is takeable</response>
     /// <response code="400">Validation error, or the selected Forces are not all on one tile</response>
     /// <response code="403">The caller has not entered a game</response>
     /// <response code="404">One or more of the selected Forces is not in this game, or does not belong to this player</response>
@@ -398,36 +398,53 @@ public class ForceOrdersController : ControllerBase
 
         return response.ToActionResult(contract => new DTTakeResourcesOptions
         {
-            Resources = [.. contract.Resources.Select(ITakeResourcesOption (resource) => new DTTakeResourcesOption
+            TileAssets = [.. contract.TileAssets.Select(ITakeResourcesTileAsset (asset) => new DTTakeResourcesTileAsset
             {
-                MapResourceInstanceId = resource.MapResourceInstanceId,
-                Slot = resource.Slot,
-                DisplayName = resource.DisplayName,
-                IconPath = resource.IconPath,
-                UnitsWouldTake = resource.UnitsWouldTake,
-                WouldGain = [.. resource.WouldGain.Select(ToAssetLine)]
+                AssetId = asset.AssetId,
+                AssetDisplayName = asset.AssetDisplayName,
+                IconPath = asset.IconPath,
+                Quantity = asset.Quantity,
+                CarryingWeight = asset.CarryingWeight,
+                IsEstimate = asset.IsEstimate
+            })],
+            Forces = [.. contract.Forces.Select(ITakeResourcesForceState (force) => new DTTakeResourcesForceState
+            {
+                UnitInstanceId = force.UnitInstanceId,
+                DisplayName = force.DisplayName,
+                UnitTemplateId = force.UnitTemplateId,
+                HealthyCount = force.HealthyCount,
+                InjuredCount = force.InjuredCount,
+                InitialStrength = force.InitialStrength,
+                CampaignMovementRemaining = force.CampaignMovementRemaining,
+                CampaignMovementPoints = force.CampaignMovementPoints,
+                TurnRemaining = force.TurnRemaining,
+                CarryingCapacity = force.CarryingCapacity,
+                CarryingCapacityPerIndividual = force.CarryingCapacityPerIndividual,
+                Carrying = [.. force.Carrying.Select(ToAssetStack)]
             })]
         });
     }
 
     /// <summary>
-    /// Take one of the MapResources on a tile into the cargo of the Forces standing there.
+    /// Redistribute what the Forces on a tile are carrying: off the MapResources under their feet, between each other, or out of their holds.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The payoff behind the Take Resources toolbar action. Each Force loads up in turn, in ascending Force id, against the resource's dwindling quantity — so a large
-    /// selection on a small patch leaves the later ones empty-handed. Taking costs a Force its whole turn; a Force that comes away with nothing pays nothing.
+    /// The payoff behind the Take Resources toolbar action. The body says what each Force should finish holding, and the server works out the rest: a Force holding less
+    /// than it did funds the Forces holding more, whatever is still wanted comes off the tile, and whatever is left over is discarded.
     /// </para>
     /// <para>
-    /// A selection, not one Force, unlike settling and splitting: there is one resource and one rate, so nothing about the order is per Force.
+    /// A short patch is divided in ascending Force id — first come, first served — so a plan built against a flattering estimate leaves the later Forces short, and each
+    /// is told what it did not get. Picking up or receiving costs a Force its whole turn; giving and discarding are free, and a Force that came away with nothing pays
+    /// nothing.
     /// </para>
     /// <para>
-    /// The tile is never sent: the resource is taken where the Forces are standing. The same rules the toolbar rendered the button from are re-run here against freshly
-    /// loaded state, so a refusal's message is the strategy's own wording and is written to be shown to the player as it stands.
+    /// The tile is never sent: the resources are taken where the Forces are standing. The same rules the toolbar rendered the button from are re-run here against freshly
+    /// loaded state, for the Forces about to receive something, so a refusal's message is the strategy's own wording and is written to be shown to the player as it stands.
     /// </para>
     /// </remarks>
-    /// <response code="200">The resource was taken. Returns what came off the tile and what each Force is now carrying</response>
-    /// <response code="400">Validation error, or the order was refused — the resource is gone, the forces are not on one tile, or they cannot take right now</response>
+    /// <response code="200">The order was carried out. Returns what each Force came away with, what it cost the tile, and what was discarded</response>
+    /// <response code="400">Validation error, or the order was refused — a hold is overloaded, the forces are not on one tile, or they cannot take right now</response>
     /// <response code="403">The caller has not entered a game, does not own one of the Forces, or it is not their turn</response>
     /// <response code="404">One or more of the Forces is not in this game</response>
     /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
@@ -442,35 +459,51 @@ public class ForceOrdersController : ControllerBase
         [FromBody] TakeResourcesDto request,
         CancellationToken cancelToken)
     {
-        // Game and player come from the token, so the caller can't load someone else's Forces. The body carries only which Forces, and which resource.
+        // Game and player come from the token, so the caller can't load someone else's Forces. The body carries only the plan.
         if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
         {
             return contextError!;
         }
 
         ServiceResultBase.ServiceResult<TakeResourcesResult> response = await mediator.Send(
-            new TakeResourcesRequest(gameId, playerId, request.ForceIds, request.MapResourceInstanceId),
+            new TakeResourcesRequest(
+                gameId,
+                playerId,
+                [
+                    // Null-coalesced because a body sending either collection as an explicit null overwrites the DTO's own empty default, and the plan is
+                    // enumerated here rather than passed through to the validator.
+                    .. (request.Forces ?? []).Select(plan => new TakeResourcesPlannedForce(
+                        plan.UnitInstanceId,
+                        [.. (plan.Carrying ?? []).Select(line => new TakeResourcesPlannedAsset(line.AssetId, line.Quantity))]))
+                ]),
             cancelToken);
 
         return response.ToActionResult(contract => new DTTakeResourcesResult
         {
-            DisplayName = contract.DisplayName,
             XCoord = contract.XCoord,
             YCoord = contract.YCoord,
-            UnitsTaken = contract.UnitsTaken,
-            IsExhausted = contract.IsExhausted,
-            Gained = [.. contract.Gained.Select(ToAssetLine)],
             Forces = [.. contract.Forces.Select(ITakeResourcesForceOutcome (outcome) => new DTTakeResourcesForceOutcome
             {
                 UnitInstanceId = outcome.UnitInstanceId,
                 DisplayName = outcome.DisplayName,
-                UnitsTaken = outcome.UnitsTaken
-            })]
+                SpentTurn = outcome.SpentTurn,
+                Gained = [.. outcome.Gained.Select(ToAssetLine)],
+                GaveAway = [.. outcome.GaveAway.Select(ToAssetLine)],
+                Shortfall = [.. outcome.Shortfall.Select(ToAssetLine)]
+            })],
+            Resources = [.. contract.Resources.Select(ITakeResourcesResourceOutcome (resource) => new DTTakeResourcesResourceOutcome
+            {
+                MapResourceInstanceId = resource.MapResourceInstanceId,
+                DisplayName = resource.DisplayName,
+                UnitsTaken = resource.UnitsTaken,
+                IsExhausted = resource.IsExhausted
+            })],
+            Discarded = [.. contract.Discarded.Select(ToAssetLine)]
         });
     }
 
     /// <summary>
-    /// Presents one Asset line, shared by the options read and the order's result so the promise and the outcome are shaped identically.
+    /// Presents one Asset line of the order's result, so what arrived, what was handed over and what went nowhere are shaped identically.
     /// </summary>
     private static ITakeResourcesAssetLine ToAssetLine(TakeResourcesAssetLine line)
     {
@@ -479,6 +512,21 @@ public class ForceOrdersController : ControllerBase
             AssetId = line.AssetId,
             AssetDisplayName = line.AssetDisplayName,
             Amount = line.Amount
+        };
+    }
+
+    /// <summary>
+    /// Presents one stack of the options read, so a hold's contents and the tile's own Assets are shaped identically.
+    /// </summary>
+    private static ITakeResourcesAssetStack ToAssetStack(TakeResourcesAssetStack stack)
+    {
+        return new DTTakeResourcesAssetStack
+        {
+            AssetId = stack.AssetId,
+            AssetDisplayName = stack.AssetDisplayName,
+            IconPath = stack.IconPath,
+            Quantity = stack.Quantity,
+            CarryingWeight = stack.CarryingWeight
         };
     }
 }

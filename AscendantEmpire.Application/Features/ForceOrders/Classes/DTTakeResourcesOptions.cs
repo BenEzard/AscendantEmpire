@@ -5,21 +5,55 @@ namespace AscendantEmpire.Application.Features.ForceOrders.Classes;
 /// <inheritdoc cref="ITakeResourcesOptions"/>
 public class DTTakeResourcesOptions : ITakeResourcesOptions
 {
-    public IReadOnlyCollection<ITakeResourcesOption> Resources { get; set; } = [];
+    public IReadOnlyCollection<ITakeResourcesTileAsset> TileAssets { get; set; } = [];
+
+    public IReadOnlyCollection<ITakeResourcesForceState> Forces { get; set; } = [];
 }
 
-/// <inheritdoc cref="ITakeResourcesOption"/>
-public class DTTakeResourcesOption : ITakeResourcesOption
+/// <inheritdoc cref="ITakeResourcesAssetStack"/>
+public class DTTakeResourcesAssetStack : ITakeResourcesAssetStack
 {
-    public int MapResourceInstanceId { get; set; }
+    public int AssetId { get; set; }
 
-    public byte Slot { get; set; }
+    public required string AssetDisplayName { get; set; }
+
+    public required string IconPath { get; set; }
+
+    public int Quantity { get; set; }
+
+    public decimal CarryingWeight { get; set; }
+}
+
+/// <inheritdoc cref="ITakeResourcesTileAsset"/>
+public class DTTakeResourcesTileAsset : DTTakeResourcesAssetStack, ITakeResourcesTileAsset
+{
+    public bool IsEstimate { get; set; }
+}
+
+/// <inheritdoc cref="ITakeResourcesForceState"/>
+public class DTTakeResourcesForceState : ITakeResourcesForceState
+{
+    public int UnitInstanceId { get; set; }
 
     public required string DisplayName { get; set; }
 
-    public required string? IconPath { get; set; }
+    public int UnitTemplateId { get; set; }
 
-    public int UnitsWouldTake { get; set; }
+    public int HealthyCount { get; set; }
 
-    public IReadOnlyCollection<ITakeResourcesAssetLine> WouldGain { get; set; } = [];
+    public int InjuredCount { get; set; }
+
+    public int InitialStrength { get; set; }
+
+    public decimal CampaignMovementRemaining { get; set; }
+
+    public decimal CampaignMovementPoints { get; set; }
+
+    public decimal TurnRemaining { get; set; }
+
+    public decimal CarryingCapacity { get; set; }
+
+    public decimal CarryingCapacityPerIndividual { get; set; }
+
+    public IReadOnlyCollection<ITakeResourcesAssetStack> Carrying { get; set; } = [];
 }

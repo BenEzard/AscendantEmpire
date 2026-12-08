@@ -126,6 +126,76 @@ internal sealed class AssetBankCargoService(ILogger<AssetBankCargoService> logge
         return Succeed();
     }
 
+    public async Task<ServiceResultBase> DebitAsync(
+        AscendantEmpireContext context,
+        AssetBank bank,
+        IReadOnlyCollection<CargoDebit> debits,
+        CancellationToken cancelToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(bank);
+        ArgumentNullException.ThrowIfNull(debits);
+
+        if (bank.Kind != AssetBankKind.Unit)
+        {
+            string error = $"Asset Bank Id {bank.Id} is a {bank.Kind} bank, so it cannot be unloaded as cargo.";
+            logger.LogError("Asked to debit cargo out of Asset Bank Id {AssetBankId}, which is a {Kind} bank.", bank.Id, bank.Kind);
+
+            return InternalServerError(error);
+        }
+
+        Dictionary<int, long> leavingByAssetId = debits
+            .Where(debit => debit.RawQuantity > 0)
+            .GroupBy(debit => debit.AssetId)
+            .ToDictionary(group => group.Key, group => group.Sum(debit => debit.RawQuantity));
+
+        if (leavingByAssetId.Count == 0)
+        {
+            return Succeed();
+        }
+
+        List<AssetBankBalance> balances = await ReadBalancesAsync(context, bank, cancelToken);
+        Dictionary<int, AssetBankBalance> balanceByAssetId = balances.ToDictionary(balance => balance.AssetId);
+
+        // Checked before a single row is touched, so a refusal leaves the hold exactly as it was rather than part-unloaded.
+        int[] shortAssetIds =
+        [
+            .. leavingByAssetId
+                .Where(leaving => (balanceByAssetId.GetValueOrDefault(leaving.Key)?.Quantity ?? 0) < leaving.Value)
+                .Select(leaving => leaving.Key)
+                .Order()
+        ];
+
+        if (shortAssetIds.Length > 0)
+        {
+            const string error = "That force is no longer carrying what the order says it is.";
+            logger.LogInformation(
+                "Refused a cargo debit of Asset Id(s) {AssetIds} out of Asset Bank Id {AssetBankId}, carried by Unit Instance Id {UnitInstanceId}: it is not carrying that much.",
+                string.Join(", ", shortAssetIds), bank.Id, bank.UnitInstanceId);
+
+            return Fail(error);
+        }
+
+        foreach ((int assetId, long raw) in leavingByAssetId.OrderBy(entry => entry.Key))
+        {
+            AssetBankBalance balance = balanceByAssetId[assetId];
+            balance.Quantity -= raw;
+
+            // An emptied balance is deleted rather than left as a zero, as every other debit does: a missing row and a zero row mean the same thing to every
+            // reader. ReservedQuantity is checked as well, because a reserve is the one thing a row can hold that unloading never reaches.
+            if (balance.Quantity == 0 && balance.ReservedQuantity == 0)
+            {
+                context.AssetBankBalances.Remove(balance);
+            }
+        }
+
+        logger.LogInformation(
+            "Staged {DebitCount} cargo debit(s) out of Asset Bank Id {AssetBankId}, carried by Unit Instance Id {UnitInstanceId}.",
+            leavingByAssetId.Count, bank.Id, bank.UnitInstanceId);
+
+        return Succeed();
+    }
+
     /// <summary>
     /// What a quantity of one Asset weighs, counting an Asset of unknown weight as weightless.
     /// </summary>

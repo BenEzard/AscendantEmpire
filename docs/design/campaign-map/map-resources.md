@@ -100,20 +100,16 @@ The end of each round grows an eaten patch back, as [End of round order](#end-of
 
 ## Taking a patch into cargo
 
-A Player can order the Forces standing on a tile to load one of its MapResources into their cargo, as a
-context action on the toolbar — see
-[the Take Resources strategy](../units/force-context-action-toolbar.md#the-take-resources-strategy-f-34)
-for the arithmetic, the gates and when the player is asked which. The quantity comes off the instance and the yield's Assets
-go into each Force's own Asset Bank, where they are excluded from every Empire-wide total until deposited
-([asset-banks.md](../asset-banks.md#force-cargo)).
+A Player can order the Forces standing on a tile to load what its MapResources yield into their cargo, as a context action on the toolbar — see [the Take Resources strategy](../units/force-context-action-toolbar.md#the-take-resources-strategy-f-34) for the arithmetic and the gates. The plan is written in **Assets** rather than in patches, and each Asset is charged against the instance that yields it, so a quantity comes off every instance the plan drew on and the Assets go into each Force's own Asset Bank, where they are excluded from every Empire-wide total until deposited ([asset-banks.md](../asset-banks.md#force-cargo)).
 
-Taking differs from feeding in the three ways the Player's involvement implies:
+Taking differs from feeding in the ways the Player's involvement implies:
 
 - it is **gated on discovery**, and on `RequiresResearchToExtract`, because a Player cannot order a Force
   to work a patch they do not know is there or do not yet know how to work. Feeding is physical and
   needs neither;
 - a yield switched off is **dropped**, and an instance whose every yield is off is not takeable at all,
   since loading it would strip the tile and hand the Force nothing;
+- a yield the Player leaves out of the plan is dropped the same way, since the units are charged for the Asset that was asked for and whatever else they held is not extracted;
 - it covers **any** MapResource, not only food — anything whose Asset a bank can hold.
 
 Like feeding, it reads an instance's own `Quantity`, so a Distribution or a stratified type is not

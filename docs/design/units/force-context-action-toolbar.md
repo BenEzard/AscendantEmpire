@@ -18,7 +18,7 @@ This is the design for the toolbar as a whole. It offers **Split Force**, **Crea
 | Split Force — availability | Built — see [The Split Force strategy](#the-split-force-strategy) |
 | Create Village and Establish Camp — availability, gated on capability tags | Built — see [The settlement strategies](#the-settlement-strategies--create-village-and-establish-camp-ud-56) |
 | Battle — availability, and a placeholder dialog | Built — see [The Battle strategy](#the-battle-strategy-comm-1) |
-| Take Resources — availability, options endpoint, write handler and dialog | Built — **F-34**, see [The Take Resources strategy](#the-take-resources-strategy-f-34) |
+| Take Resources — availability, options endpoint, write handler and dialog | Built — **F-34**, **F-42** and **F-40**, see [The Take Resources strategy](#the-take-resources-strategy-f-34) |
 | Executing a split — split handler, options endpoint and parameter dialog | Built — **TM-4**, see [Executing a split](#executing-a-split-tm-4) |
 | Executing a settlement founding — the settle endpoint, the name dialog and construction | Built — **CD-1**, see [settlements.md](../settlements.md#founding-one) |
 
@@ -431,47 +431,29 @@ MapResource reaches a Force only if all of these hold:
   and names an Asset a bank can hold. An instance left with no live yield is withheld: taking it would
   strip the tile for nothing.
 
-The true `Quantity` never leaves the backend. The dialog is told what the selection would **gain**, which
-is bounded by the quantity without disclosing it — the estimate the player sees on the tile stays
-`MapResourceEstimationRules`' business.
+The true `Quantity` never leaves the backend. The dialog is told what the tile holds as **Assets**, at the quantity this Player's own estimate supports and flagged `isEstimate` where it is fuzzed: `MapResourceEstimationRules` fuzzes the instance quantity and the yield's rate prices the Asset from there, the same order the support indicator works in. So a plan can ask for more than is really there, which is what makes the shortfall below an ordinary outcome rather than an error.
 
 ### How much, and what it costs
 
-`TakeResourcesRules` holds the arithmetic, so the button, the promise and the write cannot disagree:
+`TakeResourcesRules` holds the arithmetic, so what the dialog offers and what the write performs cannot disagree:
 
-- **100 whole units per healthy individual.** The wounded carry nothing. A flat rate stands in for the
-  real figure — healthy individuals times the template's per-individual carry weight — because neither
-  `Asset.Weight` nor a compiled carry weight exists yet (RS-41). There is no capacity check.
-- **The whole selection takes together**, in ascending Force id against a dwindling quantity. First come,
-  first served rather than levelled: levelling spreads one quantity fairly across stores the same Player
-  owns, and this is several Forces racing for a patch. A Force that arrives at an emptied patch takes
-  nothing, keeps its movement and is still named in the result.
-- **It costs the whole turn.** `CampaignMovementRemaining` is zeroed, exactly as a split does.
-- Each unit becomes `MapResourceTypeYield.AmountPerUnit` of the yield's Asset, per surviving yield.
+- **Carrying Capacity binds the load.** A Force carries its healthy individuals times its design's per-individual `CarryingCapacity`, and each Asset's own `CarryingWeight` prices what fills it — **RS-41** for both figures, `ForceCarryingCapacityCalculator` for the sum. A plan that would overload a Force is refused whole rather than clamped: the dialog priced every drag against that same budget, so clamping would quietly rewrite the player's division instead of telling them it will not stand.
+- **Each Asset is charged against its instance on its own.** A unit of a MapResource gives `MapResourceTypeYield.AmountPerUnit` of each of its live yields, so taking an Asset costs the instance that amount's worth of units, **rounded up** — the only direction that cannot credit a Force with more than the patch paid for. Taking the berries therefore lowers what is left of everything else that patch would have given, and a co-yield the player did not ask for is simply not extracted. That is the same waste their own yield switches already allow.
+- **A short patch is served in ascending Force id.** Each Force's request is met in full before the next is offered what is left — first come, first served rather than levelled: levelling spreads one quantity fairly across stores the same Player owns, and this is several Forces drawing on one patch. Ascending id rather than the order the client listed them, so the same plan against the same patch always divides the same way. A Force that arrives at an emptied patch takes nothing, keeps its movement and is still named in the result, carrying its whole shortfall.
+- **An Asset is drawn from the instances holding it in tile slot order**, so a tile with two patches of the same thing empties the first before touching the second rather than halving both.
+- **Picking up or receiving costs the whole turn; giving away and discarding are free.** `CampaignMovementRemaining` is zeroed on every Force that ends up with something it did not have, exactly as a split does, and left alone on one that only handed goods over. Picking anything up costs the full turn however little it is; charging proportionally is a task of its own.
 
-### Which resource, when there is a choice
+### What the dialog is told, and what it posts
 
-A tile holds up to two MapResources and one order takes from one.
-`GET /force-orders/actions/take-resources/options?id=1&id=2` says which are takeable, each with its icon,
-its slot and the Asset lines a take would give. The same reasoning as
-[splitting](#splitting-needs-parameters) — a per-action payload on the list endpoint would make every
-action's contract the union of every action's needs.
+`GET /force-orders/actions/take-resources/options?id=1&id=2` returns the two things the dialog draws: the tile's Assets — id, name, icon, quantity, `isEstimate`, `carryingWeight` — and each selected Force, with the template its artwork comes from, its healthy and injured counts, how much of its turn is left, its Carrying Capacity and what it is already carrying. Assets rather than takeable MapResources, because the player moves Assets between a tile and a row of holds and which patch an Asset came off is the backend's business. The same reasoning as [splitting](#splitting-needs-parameters) — a per-action payload on the list endpoint would make every action's contract the union of every action's needs.
 
-**How many there are decides whether the player is asked anything.** The options are read as soon as the
-button is pressed; with one resource the order goes straight out, and only two open the dialog. So unlike
-splitting, the button does not always lead to the same place — a dialog whose single row the player has
-to click before confirming is a step that decides nothing. Which also means the dialog's rows say what
-each resource gives but **not how much**: the amount is the same arithmetic whichever is picked, so it
-says nothing about the choice, and a figure shown before the order is one a dwindling patch may not
-honour.
+`POST /force-orders/take-resources` takes a **destination rather than a list of movements**: each Force, and the Assets it should be carrying once the order is done. The handler diffs that against what each Force really holds, nets one Force's losses against another's gains to find the exchange, and draws only the remainder off the tile. Movements would make the client decide which Force funded which, and the backend has to be able to divide a short patch anyway — so it owns the whole division, and the client owns only the intent.
 
-A take started from the toolbar reports itself in a toast, since there is no dialog to show a refusal in
-— the same split `Establish Camp` has, which founds outright while `Create Village` asks for a name.
+The button always opens the dialog, whatever the tile holds, since a plan is per Force and per Asset and there is nothing the toolbar could sensibly decide on the player's behalf. What the dialog was shown is never trusted: the tile is read again through `ITakeableMapResourceReader` before anything is charged, so a patch emptied since it opened supplies nothing and the plan comes back short rather than being refused.
 
-`POST /force-orders/take-resources` then performs it, in one transaction over three changes: the quantity
-off the MapResource, the Assets into each Force's cargo, and the movement off each Force that took. It
-re-reads through the same reader rather than trusting what the dialog was shown, so a patch emptied since
-it opened is refused with *"There is nothing of that resource left to take here."*
+**Assets a Force gives up that no other Force takes are destroyed**, and reported under `discarded` so the player is told what went. Putting them down on the tile as a MapResource instead is **F-39** and is not built; until it is, the dialog says so in as many words.
+
+One transaction covers the three changes: the quantity off each MapResource, the Assets out of the giving holds and into the receiving ones, and the movement off each Force that received. Givers are debited before any receiver is credited, so goods passed along do not have to fit in both holds at once.
 
 Deliberately **not** a `ForceOrder`: a context action resolves now, and nothing reads a `Gather` order
 today. It is also the only action here gated on whose turn it is at the write path alone — see

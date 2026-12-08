@@ -1,83 +1,139 @@
-// API service for taking a map resource off a tile: the payoff behind the Take Resources toolbar action.
+// API service behind the Take Resources toolbar action: moving assets between a tile's map resources and the holds of the
+// forces standing on it.
 //
-// Two calls. The options call says which map resources the selection could take from and what each would give them — a tile
-// holds up to two, so how many there are decides whether the player is asked to choose at all. The take call performs it,
-// immediately and at the cost of each taking force's whole turn.
+// Two calls. The options call says what is lying on the tile and what each selected force is carrying, which is everything the
+// dialog needs to offer the player a choice. The take call performs the plan they built, immediately, at the cost of a whole
+// turn for each force that ends up carrying more than it started with.
 //
 // The game and player come from the game token, so nothing player-scoped is sent — and neither is the tile, because the
-// resource is taken where the forces already stand.
+// resources are taken where the forces already stand. No map resource is named either: the plan is written in assets, and
+// which patch each unit is charged against is the server's to decide.
 
 import { http } from "@/api/http";
 
-/** One asset a take would put, or did put, into cargo. */
-export interface TakeResourcesAssetLine {
+/** A quantity of one asset the dialog can move, whether it is lying on the tile or already in a hold. */
+export interface TakeResourcesAssetStack {
   assetId: number;
   assetDisplayName: string;
+  iconPath: string;
   /** Whole units, rounded down, the way the asset ticker reports an amount. */
-  amount: number;
+  quantity: number;
+  /** What one unit costs a force's carrying capacity. Zero is weightless, never uncarriable. */
+  carryingWeight: number;
 }
 
-/** One map resource on the tile the selection could take from. */
-export interface TakeResourcesOption {
-  mapResourceInstanceId: number;
-  /** Which of the tile's two places it holds, so the dialog lists them as the tile draws them. */
-  slot: number;
-  displayName: string;
-  iconPath: string | null;
+/** One asset lying on the tile, pooled across every map resource there that yields it. */
+export interface TakeResourcesTileAsset extends TakeResourcesAssetStack {
   /**
-   * How many whole units the selection would take, bounded by what is actually there.
+   * Whether the quantity is this player's own fuzzed figure rather than what is really there.
    *
-   * What the forces would get, not what the tile holds: a player only ever sees their own fuzzed estimate of the real
-   * quantity, so nothing on the wire discloses it. Nothing shows this figure today — the choice the dialog offers is between
-   * resources, and the amount is the same arithmetic whichever one is picked.
+   * The true quantity never leaves the server, so a plan built on an estimate can ask for more than the patch holds. The order
+   * then takes what is actually there and reports the shortfall per force.
    */
-  unitsWouldTake: number;
-  /** What that many units becomes in cargo — a line per asset the player's switches leave on. */
-  wouldGain: TakeResourcesAssetLine[];
+  isEstimate: boolean;
 }
 
-/** What the caller needs in order to decide whether there is a choice to offer, and to offer it. */
+/** One selected force as the dialog opens on it. */
+export interface TakeResourcesForceState {
+  unitInstanceId: number;
+  displayName: string;
+  /** Which template it was built from, for the artwork the client already holds per template. */
+  unitTemplateId: number;
+  healthyCount: number;
+  injuredCount: number;
+  initialStrength: number;
+  campaignMovementRemaining: number;
+  campaignMovementPoints: number;
+  /** The share of this round's campaign turn still unspent: 1 is a whole turn, 0 is none. Picking up needs the whole of it. */
+  turnRemaining: number;
+  /** The weight it can carry in all, its healthy individuals and its player's technologies already counted. */
+  carryingCapacity: number;
+  /** The weight one individual carries, which is what each wounded individual costs the figure above. */
+  carryingCapacityPerIndividual: number;
+  carrying: TakeResourcesAssetStack[];
+}
+
+/** What the dialog opens with. */
 export interface TakeResourcesOptions {
-  /** In tile slot order. Empty where nothing is takeable, which means the tile changed since the toolbar judged it. */
-  resources: TakeResourcesOption[];
+  /** In ascending asset id. Empty where nothing is takeable, which means the tile changed since the toolbar judged it. */
+  tileAssets: TakeResourcesTileAsset[];
+  /** In ascending force id — which is also the order a short patch is divided in. */
+  forces: TakeResourcesForceState[];
+}
+
+/** One asset in a force's plan, and how much of it the force should finish holding. */
+export interface TakeResourcesPlannedAsset {
+  assetId: number;
+  quantity: number;
+}
+
+/** What one force should be carrying once the order is done. The whole hold, not the change to it. */
+export interface TakeResourcesForcePlan {
+  unitInstanceId: number;
+  carrying: TakeResourcesPlannedAsset[];
 }
 
 export interface TakeResourcesRequest {
   /**
-   * The forces taking. Read as force ids: unit instance ids today, and command ids too once commands are fielded.
+   * A plan per force — a destination, not a list of movements.
    *
-   * The whole selection, unlike a split or a founding: there is one resource and one rate, so nothing about the order is per
-   * force. They take in ascending id against the dwindling quantity, so a later force may find nothing left.
+   * The server works out the rest: a force holding less than it did funds the forces holding more, whatever is still wanted
+   * comes off the tile, and whatever is left over is discarded. A selected force the plan leaves out is not in the order.
    */
-  forceIds: number[];
-  /** Which of the tile's map resources to take from. Must be one the options call offered for this selection. */
-  mapResourceInstanceId: number;
+  forces: TakeResourcesForcePlan[];
 }
 
-/** What one force in the order came away with. */
+/** One asset the order moved. */
+export interface TakeResourcesAssetLine {
+  assetId: number;
+  assetDisplayName: string;
+  /** Whole units, rounded down. */
+  amount: number;
+}
+
+/** What one force actually came away with, which is not always what the plan asked for. */
 export interface TakeResourcesForceOutcome {
   unitInstanceId: number;
   displayName: string;
-  /** Zero where the forces ahead of it had already emptied the resource. Such a force kept its movement: it did nothing. */
-  unitsTaken: number;
+  /** True for a force that ended up with more of something, whether off the tile or out of another force's hold. */
+  spentTurn: boolean;
+  /** What arrived, the tile and the other forces counted together. */
+  gained: TakeResourcesAssetLine[];
+  /** What left, whether it went to another force or was discarded. */
+  gaveAway: TakeResourcesAssetLine[];
+  /** What the force was promised and did not get, because the patch held less than the estimate suggested. */
+  shortfall: TakeResourcesAssetLine[];
 }
 
-/** What the take produced. */
-export interface TakeResourcesResult {
+/** One map resource the order charged. */
+export interface TakeResourcesResourceOutcome {
+  mapResourceInstanceId: number;
   displayName: string;
-  xCoord: number;
-  yCoord: number;
+  /** Units of the map resource, not of any asset. */
   unitsTaken: number;
   /** A renewable resource is not gone when it empties — it goes dormant and may come back at the end of a round. */
   isExhausted: boolean;
-  /** Summed across the whole selection. */
-  gained: TakeResourcesAssetLine[];
-  /** In the order they took — ascending force id. */
+}
+
+/** What the order produced. */
+export interface TakeResourcesResult {
+  xCoord: number;
+  yCoord: number;
+  /** In ascending force id. */
   forces: TakeResourcesForceOutcome[];
+  /** Every map resource charged. Empty where the plan only moved goods between forces. */
+  resources: TakeResourcesResourceOutcome[];
+  /**
+   * What left the selection's holds and went nowhere, summed across every force.
+   *
+   * A stand-in until dropping is built (F-39), which will leave a pile on the tile to be picked up again. Until then goods
+   * taken out of a hold and given to nobody are destroyed.
+   */
+  discarded: TakeResourcesAssetLine[];
 }
 
 /**
- * Get which map resources the selection could take from, and what each would give them.
+ * Get what the selection could pick up where it stands, and what each force can do with it.
  *
  * A separate call rather than a payload on the context-actions list, for the same reason the split options are: that list says
  * only whether an action is available, and hanging a per-action payload off it would make every action's contract the union of
@@ -94,9 +150,9 @@ export async function getTakeResourcesOptions(forceIds: readonly number[]): Prom
 }
 
 /**
- * Take a map resource into the selection's cargo.
+ * Carry out a plan: pick up off the tile, hand goods between forces, and discard what nobody wanted.
  *
- * A refusal is a 400 whose message is written to be shown to the player as it stands — the resource is gone, the forces have
+ * A refusal is a 400 whose message is written to be shown to the player as it stands — a hold is overloaded, the forces have
  * already moved. The caller shows it rather than rewording it.
  */
 export async function takeResources(request: TakeResourcesRequest): Promise<TakeResourcesResult> {

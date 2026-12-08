@@ -52,8 +52,15 @@ internal sealed class ForceCarryingCapacityReader(IPlayerCarryingCapacityReader 
 
         return rows.ToDictionary(
             row => row.Id,
-            row => new ForceCarryingCapacity(
-                modifiersByPlayerId[row.PlayerId].CalculateCapacity(ScaledAmount.FromRaw(row.CompiledCapacityRaw), row.HealthyCount).RawValue,
-                row.CarriedWeightRaw));
+            row =>
+            {
+                PlayerCarryingCapacityModifiers modifiers = modifiersByPlayerId[row.PlayerId];
+                var compiledCapacity = ScaledAmount.FromRaw(row.CompiledCapacityRaw);
+
+                return new ForceCarryingCapacity(
+                    PerIndividualRaw: modifiers.CalculatePerIndividual(compiledCapacity).RawValue,
+                    CapacityRaw: modifiers.CalculateCapacity(compiledCapacity, row.HealthyCount).RawValue,
+                    CarriedWeightRaw: row.CarriedWeightRaw);
+            });
     }
 }

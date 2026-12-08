@@ -7,7 +7,7 @@ using AscendantEmpire.Domain.Entities.Assets;
 namespace AscendantEmpire.Application.Features.Assets.Services;
 
 /// <summary>
-/// Puts an Asset into a Force's cargo, and is the only route by which anything gets there.
+/// Moves Assets into and out of a Force's cargo, and is the only route by which either happens.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -55,5 +55,31 @@ internal interface IAssetBankCargoService
         AssetBank bank,
         IReadOnlyCollection<CargoCredit> credits,
         ScaledAmount capacity,
+        CancellationToken cancelToken = default);
+
+    /// <summary>
+    /// Takes every debit out of the hold, deleting a balance the debit empties.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Unbounded by capacity</b>, for the reason the credit is bounded by it: a hold only ever gets lighter here, and a load already over budget has to be
+    /// able to shed weight. There is no levelling and no network - a Force's cargo is one bank, and what leaves it leaves that bank.
+    /// </para>
+    /// <para>
+    /// Where it goes is the caller's business. Handing goods to another Force is a debit here and a credit there in one unit of work; discarding them is a
+    /// debit alone, which destroys them until dropping leaves a pile on the tile (F-39).
+    /// </para>
+    /// </remarks>
+    /// <param name="debits">
+    /// What is leaving. Several debits of one Asset are added together. A debit of nothing or less is ignored rather than refused, matching the credit.
+    /// </param>
+    /// <returns>
+    /// <c>InternalServerError</c> when the bank is not a cargo bank. A plain failure when the hold does not contain what a debit asks for, which is refused
+    /// whole rather than taking what is there: a caller asking for more than is held is working from a stale view, not shedding a load.
+    /// </returns>
+    Task<ServiceResultBase> DebitAsync(
+        AscendantEmpireContext context,
+        AssetBank bank,
+        IReadOnlyCollection<CargoDebit> debits,
         CancellationToken cancelToken = default);
 }

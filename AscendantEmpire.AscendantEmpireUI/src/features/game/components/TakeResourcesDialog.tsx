@@ -40,6 +40,12 @@ export interface TakeResourcesDialogProps {
   /** The selected Forces on the tile. */
   forces: readonly TakeResourcesForce[];
 
+  /** Whether the tile and the holds are still being read, which is what the dialog opens on. */
+  isLoading?: boolean;
+
+  /** Why they could not be read, shown in place of the panels. */
+  errorMessage?: string | undefined;
+
   onClose: () => void;
 
   onConfirm: (plan: TakeResourcesPlan) => void;
@@ -55,7 +61,7 @@ interface DragSource {
  *
  * Nothing costs anything until Confirm: the plan says which Forces finish holding more than they started with, and those spend their turn.
  */
-export default function TakeResourcesDialog({ show, tileAssets, forces, onClose, onConfirm }: TakeResourcesDialogProps) {
+export default function TakeResourcesDialog({ show, tileAssets, forces, isLoading, errorMessage, onClose, onConfirm }: TakeResourcesDialogProps) {
   const [cargo, setCargo] = useState<CargoState>(() => createCargoState(tileAssets, forces));
   const [dragSource, setDragSource] = useState<DragSource | null>(null);
 
@@ -122,40 +128,47 @@ export default function TakeResourcesDialog({ show, tileAssets, forces, onClose,
         </div>
       }>
       <p className="mb-2 text-sm text-slate-600">
-        Drag resources between sections to redistribute. Adjust quantities by editing the number. Forces taking resources will use their remaining
-        movement points.
+        Drag resources between Forces to redistribute. Adjust quantities carried by editing the number. Forces taking resources will use their
+        remaining movement points. A tilde marks an estimate, so a patch may hold less than it looks. Anything a Force gives up that no other Force
+        takes is discarded.
       </p>
 
-      <div className="flex h-[26rem] rounded-md border border-slate-200">
-        <AvailablePanel
-          available={cargo.available}
-          isDropActive={dragSource?.from.kind === "force"}
-          onDragStart={(event, assetId) => startDrag(event, { kind: "available" }, assetId)}
-          onDragEnd={() => setDragSource(null)}
-          onDragOver={(event) => allowDropAt(event, { kind: "available" })}
-          onDrop={(event) => dropAt(event, { kind: "available" })}
-        />
+      {errorMessage != null ? (
+        <p className="flex h-[26rem] items-center justify-center rounded-md border border-slate-200 text-sm text-rose-700">{errorMessage}</p>
+      ) : isLoading ? (
+        <p className="flex h-[26rem] items-center justify-center rounded-md border border-slate-200 text-sm text-slate-500">Reading the tile…</p>
+      ) : (
+        <div className="flex h-[26rem] rounded-md border border-slate-200">
+          <AvailablePanel
+            available={cargo.available}
+            isDropActive={dragSource?.from.kind === "force"}
+            onDragStart={(event, assetId) => startDrag(event, { kind: "available" }, assetId)}
+            onDragEnd={() => setDragSource(null)}
+            onDragOver={(event) => allowDropAt(event, { kind: "available" })}
+            onDrop={(event) => dropAt(event, { kind: "available" })}
+          />
 
-        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto p-2" aria-label="Selected Forces">
-          {forces.map((force) => {
-            const location: CargoLocation = { kind: "force", forceId: force.forceId };
-            const current = cargo.forces.find((candidate) => candidate.forceId === force.forceId) ?? { forceId: force.forceId, carrying: [] };
+          <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto p-2" aria-label="Selected Forces">
+            {forces.map((force) => {
+              const location: CargoLocation = { kind: "force", forceId: force.forceId };
+              const current = cargo.forces.find((candidate) => candidate.forceId === force.forceId) ?? { forceId: force.forceId, carrying: [] };
 
-            return (
-              <ForcePanel
-                key={force.forceId}
-                force={force}
-                current={current}
-                onDragStart={(event, assetId) => startDrag(event, location, assetId)}
-                onDragEnd={() => setDragSource(null)}
-                onDragOver={(event) => allowDropAt(event, location)}
-                onDrop={(event) => dropAt(event, location)}
-                onReduce={(assetId, quantity) => setCargo((state) => reduceCargo(state, force.forceId, assetId, quantity))}
-              />
-            );
-          })}
+              return (
+                <ForcePanel
+                  key={force.forceId}
+                  force={force}
+                  current={current}
+                  onDragStart={(event, assetId) => startDrag(event, location, assetId)}
+                  onDragEnd={() => setDragSource(null)}
+                  onDragOver={(event) => allowDropAt(event, location)}
+                  onDrop={(event) => dropAt(event, location)}
+                  onReduce={(assetId, quantity) => setCargo((state) => reduceCargo(state, force.forceId, assetId, quantity))}
+                />
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
     </Modal>
   );
 }
@@ -221,15 +234,36 @@ interface AssetTileProps {
 
 function AssetTile({ stack, onDragStart, onDragEnd, children }: AssetTileProps) {
   return (
-    <div className={`${ASSET_TILE_SIZE_CLASS} flex flex-col items-center justify-between rounded-md border border-slate-300 bg-white p-1`}>
+    // The whole tile is the handle, not just the icon: a 32px image inside a 4rem box is a small target for a gesture the dialog is built around.
+    <div
+      draggable
+      aria-label={stack.displayName}
+      className={`${ASSET_TILE_SIZE_CLASS} flex cursor-grab flex-col items-center justify-between rounded-md border border-slate-300 bg-white p-1`}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}>
       <Tooltip content={stack.displayName}>
-        <div draggable aria-label={stack.displayName} className="cursor-grab" onDragStart={onDragStart} onDragEnd={onDragEnd}>
-          <AssetIconImage iconPath={stack.iconPath} size={ASSET_ICON_SIZE} />
-        </div>
+        <AssetIconImage iconPath={stack.iconPath} size={ASSET_ICON_SIZE} />
       </Tooltip>
       {children}
     </div>
   );
+}
+
+/**
+ * What the Force's wounded have cost its capacity, or nothing to say when it has none.
+ *
+ * The per-individual figure comes from the server rather than being divided out of the capacity, which would read as zero for a Force of nothing but wounded
+ * — the very case the player most needs explained.
+ */
+function describeInjuredCapacityLoss(force: TakeResourcesForce): string | undefined {
+  const lost = force.injuredIndividuals * force.capacityPerIndividual;
+
+  // `lost > 0` rather than a check for zero, so a figure an older server did not send reads as nothing to explain instead of as "-NaN".
+  if (!(lost > 0)) {
+    return undefined;
+  }
+
+  return `-${Math.round(lost * 100) / 100} carrying capacity due to injured`;
 }
 
 interface ForcePanelProps extends DropHandlers {
@@ -294,9 +328,14 @@ function ForcePanel({ force, current, onDragStart, onDragEnd, onDragOver, onDrop
 
       <div className="mt-2 w-full">
         <CapacityBar segments={segments} defaultFillColor={CARGO_FILL_COLOR} totalUnits={force.capacity} remainderTooltip={`${free} free`} />
-        <div className="mt-0.5 text-center text-xs tabular-nums text-slate-600">
-          {used} / {force.capacity}
-        </div>
+
+        {/* Tooltipped only where the wounded have actually cost the Force something, so a Force at full strength carries no explanation it does not need. */}
+        {/* Full width even when the tooltip wraps it, so a Force with wounded centres its figure exactly like one without. */}
+        <Tooltip content={describeInjuredCapacityLoss(force)} className="w-full justify-center">
+          <div className="mt-0.5 text-center text-xs tabular-nums text-slate-600">
+            {used} / {force.capacity}
+          </div>
+        </Tooltip>
       </div>
 
       {willSpendTurn ? <div className="text-xs font-medium text-amber-700">Uses its turn</div> : null}
@@ -318,10 +357,15 @@ function ForcePanel({ force, current, onDragStart, onDragEnd, onDragOver, onDrop
         ) : null}
       </div>
 
+      {/* Said in words, because each of these leaves the panel with no drop slot and an empty grid explains nothing. */}
       {hasNoTurn ? (
         <p className="mt-2 text-center text-xs text-slate-500">No turns remaining</p>
+      ) : force.capacity <= 0 ? (
+        <p className="mt-2 text-center text-xs text-slate-500">No carrying capacity</p>
       ) : !canPickUp(force) ? (
         <p className="mt-2 text-center text-xs text-slate-500">Needs a full turn to pick up</p>
+      ) : free <= 0 ? (
+        <p className="mt-2 text-center text-xs text-slate-500">At carrying capacity</p>
       ) : null}
     </div>
   );
@@ -367,6 +411,8 @@ function CargoQuantityField({ stack, forceName, onReduce }: CargoQuantityFieldPr
       max={stack.quantity}
       step={1}
       aria-label={`${stack.displayName} carried by ${forceName}`}
+      // Firefox will not let a caret be dragged through a field inside a draggable ancestor unless the field opts out of being a drag source itself.
+      draggable={false}
       className="w-full rounded border border-slate-300 px-1 text-center text-xs tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       value={draft}
       onChange={(event) => setDraft(event.target.value)}

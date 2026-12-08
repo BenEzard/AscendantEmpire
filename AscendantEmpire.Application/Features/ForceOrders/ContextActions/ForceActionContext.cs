@@ -83,6 +83,15 @@ internal sealed record ForceActionForce
     public long CarryingCapacityRaw { get; init; }
 
     /// <summary>
+    /// The weight one individual of the Force carries, its Player's technologies already applied. Raw fixed-point.
+    /// </summary>
+    /// <remarks>
+    /// What a casualty costs the budget, which is why it is carried beside the total rather than left to be divided out of it: a Force of nothing but wounded
+    /// has a budget of zero and still has a per-individual figure.
+    /// </remarks>
+    public long CarryingCapacityPerIndividualRaw { get; init; }
+
+    /// <summary>
     /// The weight the Force is already carrying, raw fixed-point.
     /// </summary>
     /// <remarks>

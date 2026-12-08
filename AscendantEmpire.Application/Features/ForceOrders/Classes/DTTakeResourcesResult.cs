@@ -5,19 +5,15 @@ namespace AscendantEmpire.Application.Features.ForceOrders.Classes;
 /// <inheritdoc cref="ITakeResourcesResult"/>
 public class DTTakeResourcesResult : ITakeResourcesResult
 {
-    public required string DisplayName { get; set; }
-
     public int XCoord { get; set; }
 
     public int YCoord { get; set; }
 
-    public int UnitsTaken { get; set; }
-
-    public bool IsExhausted { get; set; }
-
-    public IReadOnlyCollection<ITakeResourcesAssetLine> Gained { get; set; } = [];
-
     public IReadOnlyCollection<ITakeResourcesForceOutcome> Forces { get; set; } = [];
+
+    public IReadOnlyCollection<ITakeResourcesResourceOutcome> Resources { get; set; } = [];
+
+    public IReadOnlyCollection<ITakeResourcesAssetLine> Discarded { get; set; } = [];
 }
 
 /// <inheritdoc cref="ITakeResourcesForceOutcome"/>
@@ -27,5 +23,23 @@ public class DTTakeResourcesForceOutcome : ITakeResourcesForceOutcome
 
     public required string DisplayName { get; set; }
 
+    public bool SpentTurn { get; set; }
+
+    public IReadOnlyCollection<ITakeResourcesAssetLine> Gained { get; set; } = [];
+
+    public IReadOnlyCollection<ITakeResourcesAssetLine> GaveAway { get; set; } = [];
+
+    public IReadOnlyCollection<ITakeResourcesAssetLine> Shortfall { get; set; } = [];
+}
+
+/// <inheritdoc cref="ITakeResourcesResourceOutcome"/>
+public class DTTakeResourcesResourceOutcome : ITakeResourcesResourceOutcome
+{
+    public int MapResourceInstanceId { get; set; }
+
+    public required string DisplayName { get; set; }
+
     public int UnitsTaken { get; set; }
+
+    public bool IsExhausted { get; set; }
 }

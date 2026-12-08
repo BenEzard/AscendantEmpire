@@ -36,6 +36,9 @@ export interface TakeResourcesForce {
   /** The weight it can carry in all, its healthy individuals and its Player's technologies already counted. */
   capacity: number;
 
+  /** The weight one individual carries, so the panel can price what the wounded cost without dividing a capacity that may be zero. */
+  capacityPerIndividual: number;
+
   carrying: AssetStack[];
 }
 

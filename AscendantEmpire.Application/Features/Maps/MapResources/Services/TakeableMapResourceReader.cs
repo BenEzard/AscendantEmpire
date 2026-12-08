@@ -63,6 +63,7 @@ internal sealed class TakeableMapResourceReader(ILogger<TakeableMapResourceReade
                     row.Instance.MapResourceTypeId,
                     row.Instance.Slot,
                     row.Instance.Quantity,
+                    row.Instance.EstimationFuzzyFactor,
                     row.Type.DisplayName,
                     row.Type.IconPath,
                     row.Type.RequiresResearchToExtract,
@@ -70,6 +71,7 @@ internal sealed class TakeableMapResourceReader(ILogger<TakeableMapResourceReade
                     row.Yield.AmountPerUnit,
                     row.Yield.IsEnabledByDefault,
                     AssetDisplayName = asset.DisplayName,
+                    AssetIconPath = asset.IconPath,
                     asset.StorageScope,
                     asset.CarryingWeight
                 })
@@ -142,7 +144,12 @@ internal sealed class TakeableMapResourceReader(ILogger<TakeableMapResourceReade
                     continue;
                 }
 
-                yields.Add(new TakeableMapResourceYield(row.AssetId, row.AssetDisplayName, row.AmountPerUnit, row.CarryingWeight.Value));
+                yields.Add(new TakeableMapResourceYield(
+                    row.AssetId,
+                    row.AssetDisplayName,
+                    row.AssetIconPath,
+                    row.AmountPerUnit,
+                    row.CarryingWeight.Value));
             }
 
             // Nothing survived the switches or the weights, so taking this instance would strip the tile and hand the Force nothing it could carry. Not
@@ -166,6 +173,7 @@ internal sealed class TakeableMapResourceReader(ILogger<TakeableMapResourceReade
                 first.IconPath,
                 // Non-null: the query keeps only instances holding a quantity of their own.
                 first.Quantity!.Value,
+                first.EstimationFuzzyFactor,
                 yields));
         }
 

@@ -21,7 +21,8 @@ import SplitForceDialog from "./splitForce/SplitForceDialog";
 import TakeResourcesDialog from "./TakeResourcesDialog";
 import { describeFounding } from "@/features/game/hooks/useSettleForce";
 import { describeSplit } from "@/features/game/hooks/useSplitForce";
-import { useMockTakeResourcesDialogData } from "@/features/game/hooks/useMockTakeResourcesDialogData";
+import { useTakeResourcesDialogData } from "@/features/game/hooks/useTakeResourcesDialogData";
+import { describeTake, useTakeResourcesMutation } from "@/features/game/hooks/useTakeResources";
 import OpenGameDialog from "./OpenGameDialog";
 import VisionSettingsOffcanvas from "./VisionSettingsOffcanvas";
 import { enterGame } from "@/features/auth/api/authApi";
@@ -260,7 +261,16 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const { data: unitDisplayLookup } = useUnitDisplayInfoQuery(gameId, gameId != null);
   const unitImageSrcByUnitTemplateId = unitDisplayLookup?.imageSrcByUnitTemplateId;
   const unitNameByUnitTemplateId = unitDisplayLookup?.nameByUnitTemplateId;
-  const takeResourcesData = useMockTakeResourcesDialogData(selectedForces, unitImageSrcByUnitTemplateId, unitNameByUnitTemplateId);
+  // Read only while the dialog is open: what a patch holds falls as anyone takes from it, so the figures the player drags
+  // against are fetched when they are about to act on them rather than kept warm behind every selection.
+  const takeResourcesData = useTakeResourcesDialogData(takeResourcesDialogOpen ? selectedForceIdList : null, unitImageSrcByUnitTemplateId);
+
+  const takeResources = useTakeResourcesMutation(gameId ?? undefined, playerId ?? undefined, {
+    onSuccess: (result) => openToast(describeTake(result), "success"),
+    // The API writes its refusals to be read as they stand — a hold is overloaded, the forces have already moved — so they go
+    // straight to the player rather than being reworded here.
+    onError: (err) => openToast(err instanceof Error ? err.message : "Those resources could not be moved.", "danger"),
+  });
 
   // --- Intelligence: what the player learned while they were not looking ---
   const { data: sightingReports } = useSightingReportsQuery(gameId, playerId, tilesEnabled);
@@ -754,15 +764,24 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
           onSplit={(result) => openToast(describeSplit(result), "success")}
         />
 
-        {/* Runs on mock data until the backend is rewired (F-40), so Confirm only logs the plan. */}
+        {/* Opened from the Take Resources button on the context action toolbar. The plan is a destination — what each force
+            should finish holding — and the server works out who hands to whom and what comes off the tile. It closes on
+            Confirm and reports itself in a toast, since the outcome may differ from the plan: the quantities the player
+            dragged against are their own estimates of the patches. */}
         <TakeResourcesDialog
           show={takeResourcesDialogOpen}
           tileAssets={takeResourcesData.tileAssets}
           forces={takeResourcesData.forces}
+          isLoading={takeResourcesData.isLoading}
+          errorMessage={takeResourcesData.errorMessage}
           onClose={closeTakeResourcesDialog}
           onConfirm={(plan) => {
-            console.info("Take Resources plan", plan);
-            openToast("Taking resources is not wired to the server yet.", "info");
+            takeResources.mutate({
+              forces: plan.forces.map((force) => ({
+                unitInstanceId: force.forceId,
+                carrying: force.carrying.map((stack) => ({ assetId: stack.assetId, quantity: stack.quantity })),
+              })),
+            });
             closeTakeResourcesDialog();
           }}
         />

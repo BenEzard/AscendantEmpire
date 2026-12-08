@@ -376,12 +376,8 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
           setBattleDialogForceId(selectedForces[0].id);
           break;
 
-        // No single-force guard, unlike the three above: one resource is taken at one rate, so nothing about the order is per
-        // force and the whole selection takes together, in ascending id against what the first ones leave behind.
-        //
-        // The dialog exists only to choose between a tile's two resources, so how many there are decides whether the player is
-        // asked at all — which means reading the options before anything is shown. Awaited inside, not awaited by the caller:
-        // the toolbar's click handler is synchronous, and the outcome arrives as a dialog or a toast either way.
+        // No single-force guard, unlike the three above: the dialog plans the whole selection at once, since what one force
+        // picks up is what another cannot, and goods move between them.
         case "TakeResources":
           startTakeResources(selectedForceIdList);
           break;
