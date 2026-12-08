@@ -1,4 +1,4 @@
-// API service behind the Take Resources toolbar action: moving assets between a tile's map resources and the holds of the
+// API service behind the Manage Cargo toolbar action: moving assets between a tile's map resources and the holds of the
 // forces standing on it.
 //
 // Two calls. The options call says what is lying on the tile and what each selected force is carrying, which is everything the

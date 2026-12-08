@@ -106,7 +106,7 @@ export default function TakeResourcesDialog({ show, tileAssets, forces, isLoadin
   return (
     <Modal
       open={show}
-      title="Take / Distribute / Drop Resources"
+      title="Manage Cargo"
       onClose={onClose}
       size="xl"
       panelClassName="thick-border-modal"

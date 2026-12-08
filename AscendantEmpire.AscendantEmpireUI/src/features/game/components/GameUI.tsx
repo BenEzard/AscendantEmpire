@@ -764,7 +764,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
           onSplit={(result) => openToast(describeSplit(result), "success")}
         />
 
-        {/* Opened from the Take Resources button on the context action toolbar. The plan is a destination — what each force
+        {/* Opened from the Manage Cargo button on the context action toolbar. The plan is a destination — what each force
             should finish holding — and the server works out who hands to whom and what comes off the tile. It closes on
             Confirm and reports itself in a toast, since the outcome may differ from the plan: the quantities the player
             dragged against are their own estimates of the patches. */}

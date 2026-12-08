@@ -83,15 +83,21 @@ internal sealed class ForceActionContextBuilder(
             .. selectedForces
                 .OrderBy(force => force.UnitInstanceId)
                 .Select(force => WithCarrying(force, capacityByForceId))
-                .Select(force => new ForceActionContext
+                .Select(force =>
                 {
-                    SelectedForce = force,
-                    OtherForcesOnTile = forcesByTileId.TryGetValue(force.CampaignMapTileId, out List<ForceActionForce>? tileMates)
+                    ForceActionForce[] otherForcesOnTile = forcesByTileId.TryGetValue(force.CampaignMapTileId, out List<ForceActionForce>? tileMates)
                         ? [.. tileMates.Where(other => other.UnitInstanceId != force.UnitInstanceId)]
-                        : [],
-                    TakeableMapResourcesOnTile = takeableByTileId.TryGetValue(force.CampaignMapTileId, out IReadOnlyCollection<TakeableMapResource>? takeable)
-                        ? takeable
-                        : []
+                        : [];
+
+                    return new ForceActionContext
+                    {
+                        SelectedForce = force,
+                        OtherForcesOnTile = otherForcesOnTile,
+                        OtherSelectedForcesOnTile = [.. otherForcesOnTile.Where(other => requestedForceIds.Contains(other.UnitInstanceId))],
+                        TakeableMapResourcesOnTile = takeableByTileId.TryGetValue(force.CampaignMapTileId, out IReadOnlyCollection<TakeableMapResource>? takeable)
+                            ? takeable
+                            : []
+                    };
                 })
         ];
 

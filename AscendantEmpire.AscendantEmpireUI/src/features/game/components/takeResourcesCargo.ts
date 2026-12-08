@@ -1,4 +1,4 @@
-// The Take Resources dialog's working state. Moves are free inside the dialog; the turn cost comes from where the plan ends up, so a Force that finishes
+// The Manage Cargo dialog's working state. Moves are free inside the dialog; the turn cost comes from where the plan ends up, so a Force that finishes
 // holding more of an Asset than it started with has picked up, and dragging something away and back again costs nothing.
 
 /** A quantity of one Asset, in whole units. */

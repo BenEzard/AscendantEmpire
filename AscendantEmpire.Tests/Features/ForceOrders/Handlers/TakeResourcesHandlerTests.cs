@@ -485,7 +485,7 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
     {
         ItIsThisPlayersTurn(await OpenFirstPlayerTurnAsync(_gameId));
 
-        TheRulesSayNo("Settler has already moved this turn. Taking resources costs a full turn.");
+        TheRulesSayNo("Settler has already moved this turn. Managing cargo costs a full turn.");
 
         await SeedPatchAsync(quantityWhole: PlentifulQuantity);
 
@@ -501,12 +501,34 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("The whole order is the selection the rules see, so a receiver on a bare tile is offered the action by its giver's cargo, while only the receiver is judged.")]
+    public async Task ShouldJudgeOnlyTheReceiverAgainstTheWholeOrderAsync()
+    {
+        ItIsThisPlayersTurn(await OpenFirstPlayerTurnAsync(_gameId));
+
+        int givingForceId = await SeedForceAsync(healthyCount: 10);
+        int receivingForceId = await SeedForceAsync(healthyCount: 10);
+        await SeedHoldAsync(givingForceId, quantityWhole: 20);
+
+        ServiceResult<TakeResourcesResult> result = await HandleAsync(Plan(givingForceId), Plan(receivingForceId, Berries(20)));
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await _contextActionService.Received(1).EvaluateActionForAsync(
+            Arg.Any<int>(),
+            Arg.Any<int>(),
+            Arg.Is<IReadOnlyCollection<int>>(ids => ids.Order().SequenceEqual(new[] { givingForceId, receivingForceId }.Order())),
+            Arg.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { receivingForceId })),
+            ForceActionType.TakeResources,
+            Arg.Any<CancellationToken>());
+    }
+
     [Test, Description("The strategy's refusal is passed through word for word, so the player reads the same reason the disabled button would have shown.")]
     public async Task ShouldRefuseWithTheStrategysOwnReasonsAsync()
     {
         ItIsThisPlayersTurn(await OpenFirstPlayerTurnAsync(_gameId));
 
-        TheRulesSayNo("Settler has already moved this turn. Taking resources costs a full turn.");
+        TheRulesSayNo("Settler has already moved this turn. Managing cargo costs a full turn.");
 
         int instanceId = await SeedPatchAsync(quantityWhole: PlentifulQuantity);
         int forceId = await SeedForceAsync(healthyCount: 10);
@@ -536,7 +558,7 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
         {
             Assert.That(result.HasSucceeded, Is.False);
             Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Forbidden));
-            Assert.That(result.Errors, Has.One.Contains("turn, so you cannot take resources yet"));
+            Assert.That(result.Errors, Has.One.Contains("turn, so you cannot manage cargo yet"));
         }
 
         await AssertNothingMovedAsync(instanceId, quantityWhole: PlentifulQuantity);
@@ -713,14 +735,14 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
     private void TheRulesSayYes()
     {
         _contextActionService
-            .EvaluateActionAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<ForceActionType>(), Arg.Any<CancellationToken>())
+            .EvaluateActionForAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<ForceActionType>(), Arg.Any<CancellationToken>())
             .Returns(ServiceResult<ForceActionAvailability>.Succeed(ForceActionAvailability.Available()));
     }
 
     private void TheRulesSayNo(string reason)
     {
         _contextActionService
-            .EvaluateActionAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<ForceActionType>(), Arg.Any<CancellationToken>())
+            .EvaluateActionForAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<ForceActionType>(), Arg.Any<CancellationToken>())
             .Returns(ServiceResult<ForceActionAvailability>.Succeed(ForceActionAvailability.Blocked([reason])));
     }
 

@@ -1122,6 +1122,21 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
+                ],
+                SustenanceModifierGrants =
+                [
+                    new UpsertTechnologySustenanceModifierGrantDto
+                    {
+                        Resource = SustenanceResource.Hunt,
+                        BiomeTypeId = BiomeType.Forest,
+                        PercentValue = 20
+                    },
+                    new UpsertTechnologySustenanceModifierGrantDto
+                    {
+                        Resource = SustenanceResource.Forage,
+                        BiomeTypeId = BiomeType.Forest,
+                        PercentValue = 20
+                    }
                 ]
             },
             new UpsertTechnologyDto
@@ -1136,6 +1151,21 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
+                ],
+                SustenanceModifierGrants =
+                [
+                    new UpsertTechnologySustenanceModifierGrantDto
+                    {
+                        Resource = SustenanceResource.Hunt,
+                        BiomeTypeId = BiomeType.Grassland,
+                        PercentValue = 20
+                    },
+                    new UpsertTechnologySustenanceModifierGrantDto
+                    {
+                        Resource = SustenanceResource.Forage,
+                        BiomeTypeId = BiomeType.Grassland,
+                        PercentValue = 20
+                    }
                 ]
             },
             new UpsertTechnologyDto
@@ -1150,6 +1180,21 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
+                ],
+                                SustenanceModifierGrants =
+                [
+                    new UpsertTechnologySustenanceModifierGrantDto
+                    {
+                        Resource = SustenanceResource.Hunt,
+                        BiomeTypeId = BiomeType.Jungle,
+                        PercentValue = 20
+                    },
+                    new UpsertTechnologySustenanceModifierGrantDto
+                    {
+                        Resource = SustenanceResource.Forage,
+                        BiomeTypeId = BiomeType.Jungle,
+                        PercentValue = 20
+                    }
                 ]
             },
             new UpsertTechnologyDto
@@ -1188,6 +1233,21 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
+                ],
+                SustenanceModifierGrants =
+                [
+                    new UpsertTechnologySustenanceModifierGrantDto
+                    {
+                        Resource = SustenanceResource.Hunt,
+                        BiomeTypeId = BiomeType.Woodland,
+                        PercentValue = 20
+                    },
+                    new UpsertTechnologySustenanceModifierGrantDto
+                    {
+                        Resource = SustenanceResource.Forage,
+                        BiomeTypeId = BiomeType.Woodland,
+                        PercentValue = 20
+                    }
                 ]
             },
             new UpsertTechnologyDto
@@ -1638,6 +1698,15 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HabitatFamiliarisation" }
+                ],
+                SustenanceModifierGrants =
+                [
+                    new UpsertTechnologySustenanceModifierGrantDto
+                    {
+                        Resource = SustenanceResource.Fish,
+                        BiomeTypeId = BiomeType.Ocean,
+                        PercentValue = 20
+                    }
                 ]
             },
             new UpsertTechnologyDto
@@ -3297,6 +3366,15 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Canoe" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HabitatFamiliarisation" }
+                ],
+                SustenanceModifierGrants =
+                [
+                    new UpsertTechnologySustenanceModifierGrantDto
+                    {
+                        Resource = SustenanceResource.Fish,
+                        BiomeTypeId = BiomeType.Coastal,
+                        PercentValue = 20
+                    }
                 ]
             },
             new UpsertTechnologyDto

@@ -34,14 +34,9 @@ const FORCE_ACTION_PRESENTATION: Partial<Record<ForceActionType, ForceActionPres
   // Offered only to a force that is fighting in a battle, and opens that battle's dialog.
   Battle: { icon: <GiCrossedSwords />, label: "Battle" },
 
-  // Offered only where the tile holds a map resource this player could take from. One takes outright; two open a dialog to
-  // choose between them. Which are takeable, and what each is worth, is the backend's answer.
-  TakeResources: { icon: <RiInboxUnarchiveFill />, label: "Take Resources" },
-
-  // TODO: Hunt used to live in the toolbar, gated on legacy unit design id 2, which no longer exists now that
-  // forces reference unit templates (whose ids are database-dependent, so a magic number can't stand in). It now
-  // belongs behind a compiled capability tag (e.g. "hunting") as its own backend strategy — see
-  // docs/design/unit-design/tags-and-modifiers.md, concept 3.
+  // Offered where the tile holds a map resource this player could take from, or one of their forces there carries cargo. It
+  // always opens the dialog, which takes, exchanges and gives up goods across the whole selection.
+  TakeResources: { icon: <RiInboxUnarchiveFill />, label: "Manage Cargo" },
 };
 
 /** Shown for an action type this build doesn't recognise, alongside the backend's own label. */

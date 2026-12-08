@@ -90,13 +90,25 @@ internal sealed class ForceContextActionService(
         return ServiceResultBase.ServiceResult<IReadOnlyCollection<ForceContextAction>>.Succeed(actions);
     }
 
-    public async Task<ServiceResultBase.ServiceResult<ForceActionAvailability>> EvaluateActionAsync(
+    public Task<ServiceResultBase.ServiceResult<ForceActionAvailability>> EvaluateActionAsync(
         int gameId,
         int playerId,
         IReadOnlyCollection<int> forceIds,
         ForceActionType actionType,
         CancellationToken cancelToken)
     {
+        return EvaluateActionForAsync(gameId, playerId, selectionForceIds: forceIds, judgedForceIds: forceIds, actionType, cancelToken);
+    }
+
+    public async Task<ServiceResultBase.ServiceResult<ForceActionAvailability>> EvaluateActionForAsync(
+        int gameId,
+        int playerId,
+        IReadOnlyCollection<int> selectionForceIds,
+        IReadOnlyCollection<int> judgedForceIds,
+        ForceActionType actionType,
+        CancellationToken cancelToken)
+    {
+        IReadOnlyCollection<int> forceIds = selectionForceIds;
         IForceActionStrategy? strategy = strategies.SingleOrDefault(s => s.ActionType == actionType);
 
         if (strategy is null)
@@ -119,7 +131,11 @@ internal sealed class ForceContextActionService(
         }
 
         List<(ForceActionContext Context, ForceActionAvailability? Verdict)> verdicts =
-            [.. contexts.Select(context => (context, strategy.Evaluate(context)))];
+        [
+            .. contexts
+                .Where(context => judgedForceIds.Contains(context.SelectedForce.UnitInstanceId))
+                .Select(context => (context, strategy.Evaluate(context)))
+        ];
 
         // A structurally irrelevant action is a hard no at execution time, not merely an absent button — so an aggregate of nothing but nulls is
         // reported as blocked rather than allowed through.

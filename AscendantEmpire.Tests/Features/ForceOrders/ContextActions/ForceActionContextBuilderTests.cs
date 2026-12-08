@@ -513,6 +513,26 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("Only the tile-mates that are in the selection are marked selected, since Manage Cargo counts cargo across the selection and not the whole tile.")]
+    public async Task ShouldMarkOnlySelectedTileMatesAsSelectedAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddForceAsync(context, unitInstanceId: 5);
+            await AddForceAsync(context, unitInstanceId: 6);
+            await AddForceAsync(context, unitInstanceId: 7);
+        }
+
+        List<ForceActionContext> result = [.. (await _builder.BuildAsync(_GAME_ID, _PLAYER_ID, [5, 6], CancellationToken.None))!];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result[0].OtherForcesOnTile.Select(f => f.UnitInstanceId), Is.EquivalentTo([6, 7]));
+            Assert.That(result[0].OtherSelectedForcesOnTile.Select(f => f.UnitInstanceId), Is.EquivalentTo([6]));
+            Assert.That(result[1].OtherSelectedForcesOnTile.Select(f => f.UnitInstanceId), Is.EquivalentTo([5]));
+        }
+    }
+
     [Test, Description("A selection spanning tiles still resolves, so nothing here has to change if cross-tile selection is ever allowed.")]
     public async Task ShouldResolveEachForcesTileSeparatelyWhenTheSelectionSpansTilesAsync()
     {

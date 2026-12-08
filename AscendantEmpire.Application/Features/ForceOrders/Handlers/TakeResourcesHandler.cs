@@ -520,10 +520,12 @@ internal class TakeResourcesHandler(
             return null;
         }
 
-        ServiceResult<ForceActionAvailability> availabilityResult = await contextActionService.EvaluateActionAsync(
+        // The whole order is the selection, so a receiver on a bare tile still sees the giver whose cargo is what offers it the action.
+        ServiceResult<ForceActionAvailability> availabilityResult = await contextActionService.EvaluateActionForAsync(
             request.GameId,
             request.PlayerId,
-            receivingForceIds,
+            selectionForceIds: [.. request.Forces.Select(plan => plan.UnitInstanceId)],
+            judgedForceIds: receivingForceIds,
             ForceActionType.TakeResources,
             cancelToken);
 
@@ -768,7 +770,7 @@ internal class TakeResourcesHandler(
 
         if (currentTurn.PlayerId != request.PlayerId)
         {
-            string error = $"It is {currentTurn.FactionName}'s turn, so you cannot take resources yet.";
+            string error = $"It is {currentTurn.FactionName}'s turn, so you cannot manage cargo yet.";
             logger.LogInformation("Player Id {PlayerId} tried to take resources during Player Id {CurrentPlayerId}'s turn in Game Id {GameId}.",
                 request.PlayerId, currentTurn.PlayerId, request.GameId);
 

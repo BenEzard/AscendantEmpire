@@ -28,6 +28,15 @@ internal sealed record ForceActionContext
     public required IReadOnlyCollection<ForceActionForce> OtherForcesOnTile { get; init; }
 
     /// <summary>
+    /// The part of <see cref="OtherForcesOnTile"/> that is selected alongside this Force.
+    /// </summary>
+    /// <remarks>
+    /// For an action whose offer depends on the rest of the selection, such as Manage Cargo handing goods between the selected Forces. Not required, unlike its
+    /// siblings, so a context built for a selection of one need not name it.
+    /// </remarks>
+    public IReadOnlyCollection<ForceActionForce> OtherSelectedForcesOnTile { get; init; } = [];
+
+    /// <summary>
     /// The MapResources on the selected Force's tile that this Player could take from, in slot order.
     /// </summary>
     /// <remarks>

@@ -4,7 +4,7 @@ import type { AssetStack, TakeResourcesForce, TileAssetStack } from "../componen
 import { useTakeResourcesOptionsQuery } from "./useTakeResources";
 
 /**
- * What the Take Resources dialog opens with, read from the options endpoint and put into the dialog's own vocabulary.
+ * What the Manage Cargo dialog opens with, read from the options endpoint and put into the dialog's own vocabulary.
  *
  * Every figure the dialog prices a drag against — capacities, weights, turns remaining, what each force is already carrying —
  * comes from the server, so the plan the player builds is one the order can actually honour. The map's own view of the forces

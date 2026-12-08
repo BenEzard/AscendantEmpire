@@ -128,7 +128,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
   /** Closes the split dialog, discarding whatever division was composed in it. */
   const closeSplitDialog = useCallback(() => setSplitDialogForceId(null), []);
 
-  /** Closes the take-resources dialog, discarding the moves made in it. */
+  /** Closes the Manage Cargo dialog, discarding the moves made in it. */
   const closeTakeResourcesDialog = useCallback(() => setTakeResourcesDialogOpen(false), []);
 
   // Memoised because both the bar and every map tile take it, and Tile is memoised — a fresh Set each render

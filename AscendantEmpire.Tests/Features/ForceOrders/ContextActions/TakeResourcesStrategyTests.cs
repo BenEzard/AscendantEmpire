@@ -9,8 +9,8 @@ namespace AscendantEmpire.Tests.Features.ForceOrders.ContextActions;
 /// Pure unit tests for <see cref="TakeResourcesStrategy"/> — no database required, because the strategy reads only the context handed to it.
 /// </summary>
 /// <remarks>
-/// What makes a MapResource takeable at all is settled before the strategy sees it, so nothing here authors a quantity or a switch. These pin the two
-/// structural cases that hide the button and the two conditions that grey it out.
+/// What makes a MapResource takeable at all is settled before the strategy sees it, so nothing here authors a quantity or a switch. These pin the
+/// structural cases that hide the button, the cargo that offers it without a MapResource, and the conditions that grey it out.
 /// </remarks>
 [TestFixture]
 internal class TakeResourcesStrategyTests
@@ -27,15 +27,17 @@ internal class TakeResourcesStrategyTests
 
     #region Helpers
 
-    /// <summary>Builds the selected Force, defaulting to a healthy one that has not yet moved.</summary>
+    /// <summary>Builds a Force, defaulting to the selected one: healthy, not yet moved and carrying nothing.</summary>
     private static ForceActionForce Force(
         int healthyCount = 20,
         long campaignMovementRemaining = _FULL_CAMPAIGN_MOVEMENT,
-        bool isInBattle = false)
+        bool isInBattle = false,
+        long carriedWeightRaw = 0,
+        int unitInstanceId = 5)
     {
         return new ForceActionForce
         {
-            UnitInstanceId = 5,
+            UnitInstanceId = unitInstanceId,
             PlayerId = 1,
             CampaignMapTileId = 112,
             DisplayName = "Warrior",
@@ -43,6 +45,7 @@ internal class TakeResourcesStrategyTests
             InjuredCount = 0,
             CampaignMovementRemaining = campaignMovementRemaining,
             CampaignMovementPoints = _FULL_CAMPAIGN_MOVEMENT,
+            CarriedWeightRaw = carriedWeightRaw,
             Organisation = null,
             // Taking reads none of these; they are here because the record requires them.
             CapabilityTagCodes = [],
@@ -80,17 +83,28 @@ internal class TakeResourcesStrategyTests
         return new ForceActionContext { SelectedForce = force, OtherForcesOnTile = [], TakeableMapResourcesOnTile = takeable };
     }
 
+    private static ForceActionContext ContextWithTileMate(ForceActionForce force, ForceActionForce tileMate, bool tileMateIsSelected)
+    {
+        return new ForceActionContext
+        {
+            SelectedForce = force,
+            OtherForcesOnTile = [tileMate],
+            OtherSelectedForcesOnTile = tileMateIsSelected ? [tileMate] : [],
+            TakeableMapResourcesOnTile = []
+        };
+    }
+
     #endregion
 
     #region Identity
 
     [Test, Description("The action type doubles as display order, so a wrong one would move the button as well as mislabel it.")]
-    public void ShouldIdentifyItselfAsTheTakeResourcesAction()
+    public void ShouldIdentifyItselfAsTheManageCargoAction()
     {
         using (Assert.EnterMultipleScope())
         {
             Assert.That(_strategy.ActionType, Is.EqualTo(ForceActionType.TakeResources));
-            Assert.That(_strategy.Label, Is.EqualTo("Take Resources"));
+            Assert.That(_strategy.Label, Is.EqualTo("Manage Cargo"));
         }
     }
 
@@ -98,10 +112,27 @@ internal class TakeResourcesStrategyTests
 
     #region Hidden
 
-    [Test, Description("Most tiles hold nothing takeable, so the button is hidden rather than greyed — a disabled button on every empty tile is the wall the three-state return exists to avoid.")]
-    public void ShouldHideTheActionWhenTheTileHoldsNothingTakeable()
+    [Test, Description("Most tiles hold nothing takeable and no one carrying anything, so the button is hidden rather than greyed — a disabled button on every empty tile is the wall the three-state return exists to avoid.")]
+    public void ShouldHideTheActionWhenThereIsNoCargoToManage()
     {
-        ForceActionAvailability? result = _strategy.Evaluate(Context(Force()));
+        ForceActionAvailability? result = _strategy.Evaluate(ContextWithTileMate(Force(), Force(unitInstanceId: 6), tileMateIsSelected: true));
+
+        Assert.That(result, Is.Null);
+    }
+
+    [Test, Description("The dialog plans only the selection, so cargo on an unselected tile-mate leaves an empty Force with nothing to manage.")]
+    public void ShouldHideTheActionWhenOnlyAnUnselectedTileMateCarriesCargo()
+    {
+        ForceActionAvailability? result = _strategy.Evaluate(
+            ContextWithTileMate(Force(), Force(unitInstanceId: 6, carriedWeightRaw: 1_000), tileMateIsSelected: false));
+
+        Assert.That(result, Is.Null);
+    }
+
+    [Test, Description("A Force in battle stays hidden even when it carries cargo, since the battle rule comes first.")]
+    public void ShouldHideTheActionFromACargoCarryingForceInBattle()
+    {
+        ForceActionAvailability? result = _strategy.Evaluate(Context(Force(isInBattle: true, carriedWeightRaw: 1_000)));
 
         Assert.That(result, Is.Null);
     }
@@ -130,6 +161,25 @@ internal class TakeResourcesStrategyTests
             Assert.That(result!.IsEnabled, Is.True);
             Assert.That(result.DisabledReasons, Is.Empty);
         }
+    }
+
+    [Test, Description("A Force carrying cargo on a bare tile can still drop or hand it on, so the action is offered without a MapResource.")]
+    public void ShouldOfferTheActionToACargoCarryingForceOnABareTile()
+    {
+        ForceActionAvailability? result = _strategy.Evaluate(Context(Force(carriedWeightRaw: 1_000)));
+
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.IsEnabled, Is.True);
+    }
+
+    [Test, Description("An empty Force selected with one carrying cargo is the one goods are handed to, so it is offered the action too.")]
+    public void ShouldOfferTheActionToAnEmptyForceSelectedWithACargoCarryingOne()
+    {
+        ForceActionAvailability? result = _strategy.Evaluate(
+            ContextWithTileMate(Force(), Force(unitInstanceId: 6, carriedWeightRaw: 1_000), tileMateIsSelected: true));
+
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.IsEnabled, Is.True);
     }
 
     [Test, Description("Movement carried over from an earlier turn leaves a Force above its allowance, which still reads as a full turn — the gate cannot tell carry-over from an unmoved Force, and must not refuse both.")]
@@ -161,7 +211,7 @@ internal class TakeResourcesStrategyTests
         }
     }
 
-    [Test, Description("Loading up costs a whole turn, so a Force even one movement point down has already gone somewhere this turn.")]
+    [Test, Description("Managing cargo costs a whole turn, so a Force even one movement point down has already gone somewhere this turn.")]
     public void ShouldBlockTheActionWhenAnyMovementHasAlreadyBeenSpent()
     {
         ForceActionAvailability? result = _strategy.Evaluate(Context(Force(campaignMovementRemaining: _FULL_CAMPAIGN_MOVEMENT - 1), Berries()));

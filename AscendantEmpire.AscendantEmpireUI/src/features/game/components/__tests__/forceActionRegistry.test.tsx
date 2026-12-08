@@ -31,7 +31,7 @@ describe("forceActionRegistry", () => {
     ["SplitForce", "Split Force"],
     ["CreateVillage", "Create Village"],
     ["EstablishCamp", "Establish Camp"],
-    ["TakeResources", "Take Resources"],
+    ["TakeResources", "Manage Cargo"],
   ] as const)("prefers this build's own label for %s", (actionType, expected) => {
     expect(getForceActionLabel(actionType, "whatever the backend said")).toBe(expected);
   });

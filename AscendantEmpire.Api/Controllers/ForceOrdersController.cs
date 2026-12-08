@@ -430,7 +430,7 @@ public class ForceOrdersController : ControllerBase
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The payoff behind the Take Resources toolbar action. The body says what each Force should finish holding, and the server works out the rest: a Force holding less
+    /// The payoff behind the Manage Cargo toolbar action. The body says what each Force should finish holding, and the server works out the rest: a Force holding less
     /// than it did funds the Forces holding more, whatever is still wanted comes off the tile, and whatever is left over is discarded.
     /// </para>
     /// <para>

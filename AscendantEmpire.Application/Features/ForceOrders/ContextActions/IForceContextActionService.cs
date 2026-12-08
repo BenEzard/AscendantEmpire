@@ -40,4 +40,20 @@ internal interface IForceContextActionService
         IReadOnlyCollection<int> forceIds,
         ForceActionType actionType,
         CancellationToken cancelToken);
+
+    /// <summary>
+    /// Re-judges one action for only some of a selection, each still seeing the whole selection beside it.
+    /// </summary>
+    /// <remarks>
+    /// For an order whose rules bind only some of its Forces: a Manage Cargo order charges only the Forces that receive, yet a receiver on a bare tile is
+    /// offered the action only because a giver in the same selection carries cargo.
+    /// </remarks>
+    /// <param name="judgedForceIds">The Forces whose verdicts are folded together. Any not in <paramref name="selectionForceIds"/> are ignored.</param>
+    Task<ServiceResultBase.ServiceResult<ForceActionAvailability>> EvaluateActionForAsync(
+        int gameId,
+        int playerId,
+        IReadOnlyCollection<int> selectionForceIds,
+        IReadOnlyCollection<int> judgedForceIds,
+        ForceActionType actionType,
+        CancellationToken cancelToken);
 }

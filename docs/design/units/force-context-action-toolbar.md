@@ -5,7 +5,7 @@ When a Force is selected on the campaign map, the toolbar shows the actions appr
 looks and what interaction follows.
 
 This is the design for the toolbar as a whole. It offers **Split Force**, **Create Village**,
-**Establish Camp**, **Battle** and **Take Resources**, and is built to take more.
+**Establish Camp**, **Battle** and **Manage Cargo**, and is built to take more.
 
 ## Status
 
@@ -18,7 +18,7 @@ This is the design for the toolbar as a whole. It offers **Split Force**, **Crea
 | Split Force — availability | Built — see [The Split Force strategy](#the-split-force-strategy) |
 | Create Village and Establish Camp — availability, gated on capability tags | Built — see [The settlement strategies](#the-settlement-strategies--create-village-and-establish-camp-ud-56) |
 | Battle — availability, and a placeholder dialog | Built — see [The Battle strategy](#the-battle-strategy-comm-1) |
-| Take Resources — availability, options endpoint, write handler and dialog | Built — **F-34**, **F-42** and **F-40**, see [The Take Resources strategy](#the-take-resources-strategy-f-34) |
+| Manage Cargo — availability, options endpoint, write handler and dialog | Built — **F-34**, **F-42**, **F-40** and **RS-60**, see [The Manage Cargo strategy](#the-manage-cargo-strategy-f-34) |
 | Executing a split — split handler, options endpoint and parameter dialog | Built — **TM-4**, see [Executing a split](#executing-a-split-tm-4) |
 | Executing a settlement founding — the settle endpoint, the name dialog and construction | Built — **CD-1**, see [settlements.md](../settlements.md#founding-one) |
 
@@ -399,21 +399,18 @@ A Force only has a battle map tile once a campaign step has started a battle —
 [unit-movement.md](unit-movement.md#battles-on-entry). A Force in battle stays on the campaign map
 (`GetPlayerCampaignMapHandler` includes battle-map Forces), which is what lets it be clicked at all.
 
-## The Take Resources strategy (F-34)
+## The Manage Cargo strategy (F-34)
 
-Offers a **Take Resources** button to a Force standing on a tile holding a MapResource it could load up
-from. `TakeResources = 1400`, so it sits after Battle. It is the first thing in the codebase that puts
-anything into a Force's cargo bank — see [asset-banks.md](../asset-banks.md#force-cargo).
+Offers a **Manage Cargo** button to a Force standing on a tile holding a MapResource it could load up from, or selected with Forces where any of them is carrying cargo — taking, exchanging and giving up goods all happen in the one dialog. The action type is still `TakeResources = 1400`, so it sits after Battle; only the player-facing name changed (**RS-60**). It is the first thing in the codebase that puts anything into a Force's cargo bank — see [asset-banks.md](../asset-banks.md#force-cargo).
 
 | Rule | Read from | Outcome when it fails |
 |---|---|---|
 | The Force is not in battle | `ForceActionForce.IsInBattle` | **Hidden** (`null`) |
-| The tile holds something takeable | `ForceActionContext.TakeableMapResourcesOnTile` | **Hidden** (`null`) |
+| The tile holds something takeable, or a selected Force carries cargo | `ForceActionContext.TakeableMapResourcesOnTile`, `CarriedWeightRaw` on `SelectedForce` and `OtherSelectedForcesOnTile` | **Hidden** (`null`) |
 | It has a healthy individual to carry | `ForceActionForce.HealthyCount` | Disabled: *"… has no healthy individuals to carry anything."* |
-| It holds a full turn | `ForceActionForce.HasFullMovement` | Disabled: *"… has already moved this turn. Taking resources costs a full turn."* |
+| It holds a full turn | `ForceActionForce.HasFullMovement` | Disabled: *"… has already moved this turn. Managing cargo costs a full turn."* |
 
-Hidden rather than disabled on the first two, by the usual rule: most tiles hold nothing takeable, and
-nothing the Force does this turn can put a resource under its feet.
+Hidden rather than disabled on the first two, by the usual rule: most tiles hold nothing takeable and no one carrying anything, and nothing the Force does this turn can change that. A Force carrying nothing is still offered the button when selected with one that is, since it is the one goods are handed to. Cargo on an unselected tile-mate does not count, because the dialog plans only the selection. The write path re-checks only the Forces that receive, through `IForceContextActionService.EvaluateActionForAsync` with the whole order as the selection, so a receiver on a bare tile still sees its giver's cargo.
 
 ### What makes a MapResource takeable
 
@@ -549,12 +546,12 @@ to and the casualty preview are all local, and nothing is sent until there is a 
 | `EstablishCampStrategy` | 1 — no database | 10 — the same, at 25 troops, plus that camp and village unlock separately |
 | `BattleStrategy` | 1 — no database | 3 — its type and label, hidden out of battle, enabled in battle whatever its movement |
 | `ForceActionAggregator` | 1 — no database | 9 — the folding rules; hide/enable/disable, reason collection, dedupe, a selection of one |
-| `ForceContextActionService` | 1 — no database | 12 — fake strategies; ordering, omission, fault isolation, re-validation, every Force judged |
-| `ForceActionContextBuilder` | 2 — in-memory | 23 — including capability codes, an empty capability set, the tile's terrain, whether the Force is in battle, and each Force's own tile's takeable MapResources |
+| `ForceContextActionService` | 1 — no database | 13 — fake strategies; ordering, omission, fault isolation, re-validation, every Force judged, judging part of a selection |
+| `ForceActionContextBuilder` | 2 — in-memory | 26 — including capability codes, an empty capability set, the tile's terrain, whether the Force is in battle, which tile-mates are selected, and each Force's own tile's takeable MapResources |
 | `ContextActionToolbar` | Vitest | 6 — disabled rendering, reason text, ordering, icon-only rendering |
 | `forceActionRegistry` | Vitest | 4 — every known type gets its own distinct icon and this build's label; unknown types fall back |
 | `ForceSelectionToolbar` | Vitest | 17 — ordering, troop count, fade, clickability when spent, ctrl/⌘+click, multiple pressed entries |
-| `useForceSelection` | Vitest | 18 — own-forces-only filtering, default selection, the gesture trace, pinning, id-set identity, both settlement tiers opening the dialog, a multi-force selection turned away, and a take going outright or opening the dialog by how many resources there are |
+| `useForceSelection` | Vitest | 18 — own-forces-only filtering, default selection, the gesture trace, pinning, id-set identity, both settlement tiers opening the dialog, a multi-force selection turned away, and Manage Cargo always opening the dialog |
 
 Executing a founding (CD-1) adds its own:
 
@@ -575,11 +572,11 @@ Taking resources (F-34) adds its own:
 | Component | Tier | Count |
 |---|---|---|
 | `TakeResourcesRules` | 1 — no database | 13 — the per-individual rate, the overflow guards, ascending-id shares, the zero share still reported |
-| `TakeResourcesStrategy` | 1 — no database | 7 — hidden in battle and on a bare tile, each disabled reason, enabled at full movement |
+| `TakeResourcesStrategy` | 1 — no database | 12 — hidden in battle, where there is no cargo to manage and where only an unselected tile-mate carries any, offered on a bare tile to a carrier and to an empty Force selected with one, each disabled reason, enabled at full movement |
 | `TakeableMapResourceReader` | 2 — in-memory | 16 — the quantity gate, Distribution and stratified skipped, discovery per Player, research honoured both ways, switches both ways, an Asset no bank can hold |
 | `AssetBankCargoService` | 2 — in-memory | 9 — a new balance, a top-up, pooling, a bank staged in the same unit of work, a settlement bank refused, and that it saves nothing itself |
 | `GetTakeResourcesOptionsHandler` | 2 — in-memory | 11 — the promised gain and its rate, capped at the quantity, the selection pooled, two resources in slot order, every refusal |
-| `TakeResourcesHandler` | **3 — containerised** | 16 — the patch charged, the hold created and reused, each yield credited, the shares in id order, a Force that gets nothing left alone, and every refusal |
+| `TakeResourcesHandler` | **3 — containerised** | 25 — the patch charged, the hold created and reused, each yield credited, the shares in id order, a Force that gets nothing left alone, only receivers judged against the whole order, and every refusal |
 | `takeResourcesApi` | Vitest | 5 — the repeated `id=` form, the body, and the figures off the wire |
 | `TakeResourcesDialog` | Vitest | 10 — the list and what each gives, no amounts, the pick sent, nothing decided for the player, the refusal shown |
 

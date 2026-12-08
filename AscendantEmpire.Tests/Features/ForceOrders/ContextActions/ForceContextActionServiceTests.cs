@@ -254,6 +254,34 @@ internal class ForceContextActionServiceTests
         }
     }
 
+    [Test, Description("Judging part of a selection folds only those Forces' verdicts, so a giver the rules would block does not refuse an order it only gives to.")]
+    public async Task ShouldFoldOnlyTheJudgedForcesWhenReValidatingPartOfASelectionAsync()
+    {
+        SetUpSelection(_FORCE_ID, _SECOND_FORCE_ID);
+
+        var strategy = new PerForceStrategy(ForceActionType.SplitForce, new Dictionary<int, ForceActionAvailability?>
+        {
+            [_FORCE_ID] = ForceActionAvailability.Blocked(["Settler #5 has already moved."]),
+            [_SECOND_FORCE_ID] = ForceActionAvailability.Available()
+        });
+
+        ServiceResultBase.ServiceResult<ForceActionAvailability> result = await BuildService(strategy).EvaluateActionForAsync(
+            _GAME_ID,
+            _PLAYER_ID,
+            selectionForceIds: [_FORCE_ID, _SECOND_FORCE_ID],
+            judgedForceIds: [_SECOND_FORCE_ID],
+            ForceActionType.SplitForce,
+            CancellationToken.None);
+
+        Assert.That(result.SuccessValue!.IsEnabled, Is.True);
+
+        await _contextBuilder.Received(1).BuildAsync(
+            _GAME_ID,
+            _PLAYER_ID,
+            Arg.Is<IReadOnlyCollection<int>>(ids => ids.Order().SequenceEqual(new[] { _FORCE_ID, _SECOND_FORCE_ID })),
+            Arg.Any<CancellationToken>());
+    }
+
     [Test, Description("An action the toolbar would hide is refused when posted anyway, so a crafted request cannot perform it.")]
     public async Task ShouldBlockExecutionWhenTheStrategyHidesTheActionAsync()
     {

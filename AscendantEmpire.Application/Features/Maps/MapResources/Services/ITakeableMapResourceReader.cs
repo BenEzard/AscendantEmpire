@@ -8,7 +8,7 @@ namespace AscendantEmpire.Application.Features.Maps.MapResources.Services;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The one read behind the Take Resources action, shared by the context-action builder that renders the button, the options endpoint that fills the dialog
+/// The one read behind the Manage Cargo action, shared by the context-action builder that renders the button, the options endpoint that fills the dialog
 /// and the handler that writes - so a resource the button offered is the resource the handler takes, judged by one set of conditions.
 /// </para>
 /// <para>

@@ -715,12 +715,12 @@ describe("useForceSelection", () => {
     });
   });
 
-  /** Taking resources covers the whole selection, and always opens the dialog since it also drops and exchanges cargo. */
-  describe("the take resources action", () => {
-    /** Selects the given forces, whose only available action is Take Resources, and returns the hook. */
+  /** Managing cargo covers the whole selection, and always opens the dialog since it also drops and exchanges cargo. */
+  describe("the manage cargo action", () => {
+    /** Selects the given forces, whose only available action is Manage Cargo, and returns the hook. */
     async function withTakeResources(forces: ObservedForceTile[], openToast = vi.fn()) {
       vi.mocked(getForceContextActions).mockResolvedValue([
-        { actionType: "TakeResources", label: "Take Resources", displayOrder: 1400, isEnabled: true, disabledReasons: [] },
+        { actionType: "TakeResources", label: "Manage Cargo", displayOrder: 1400, isEnabled: true, disabledReasons: [] },
       ]);
 
       const { result } = renderForceSelection(openToast);

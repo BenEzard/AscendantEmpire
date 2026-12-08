@@ -100,7 +100,7 @@ The end of each round grows an eaten patch back, as [End of round order](#end-of
 
 ## Taking a patch into cargo
 
-A Player can order the Forces standing on a tile to load what its MapResources yield into their cargo, as a context action on the toolbar — see [the Take Resources strategy](../units/force-context-action-toolbar.md#the-take-resources-strategy-f-34) for the arithmetic and the gates. The plan is written in **Assets** rather than in patches, and each Asset is charged against the instance that yields it, so a quantity comes off every instance the plan drew on and the Assets go into each Force's own Asset Bank, where they are excluded from every Empire-wide total until deposited ([asset-banks.md](../asset-banks.md#force-cargo)).
+A Player can order the Forces standing on a tile to load what its MapResources yield into their cargo, as a context action on the toolbar — see [the Manage Cargo strategy](../units/force-context-action-toolbar.md#the-manage-cargo-strategy-f-34) for the arithmetic and the gates. The plan is written in **Assets** rather than in patches, and each Asset is charged against the instance that yields it, so a quantity comes off every instance the plan drew on and the Assets go into each Force's own Asset Bank, where they are excluded from every Empire-wide total until deposited ([asset-banks.md](../asset-banks.md#force-cargo)).
 
 Taking differs from feeding in the ways the Player's involvement implies:
 
