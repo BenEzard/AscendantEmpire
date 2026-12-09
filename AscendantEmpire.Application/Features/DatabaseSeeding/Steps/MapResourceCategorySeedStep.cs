@@ -20,7 +20,7 @@ internal sealed class MapResourceCategorySeedStep : ISeedStep
 
     public string DisplayName => "Map Resource Categories";
 
-    public string Description => "The groups the MapResource Type Manager lists MapResource types under — food, animals, wood, stone, metals, fuel, luxuries.";
+    public string Description => "The groups the MapResources fit into.";
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [];
 

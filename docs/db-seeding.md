@@ -116,10 +116,10 @@ internal interface ISeedStep
     SeedTarget Target { get; }
     SeedTargetGroup Group { get; }
     string DisplayName { get; }                    // the dialog's label
-    string Description { get; }                    // the line under it
+    string Description { get; }                    // the label's hint tooltip
     IReadOnlyCollection<SeedTarget> DependsOn { get; }   // direct prerequisites only
     int SortOrder { get; }                         // position within the group
-    int ItemCount { get; }                         // the row count beside the label
+    int ItemCount { get; }                         // rows written, for the completion summary
 
     Task<string> ExecuteAsync(IMediator mediator, CancellationToken cancellationToken);
 }
@@ -273,10 +273,10 @@ Returns `DTSeedTarget[]`, ordered by group then sort order — the catalogue the
 [
   { "target": "Geographies", "group": "Map", "displayName": "Geographies",
     "description": "The elevation and movement half of a tile's terrain …",
-    "dependsOn": [], "sortOrder": 10, "itemCount": 6 },
+    "dependsOn": [], "sortOrder": 10 },
   { "target": "Tags", "group": "UnitDesign", "displayName": "Tags",
     "description": "The tag catalogue, including the settler, scout and infantry …",
-    "dependsOn": ["TagTypes"], "sortOrder": 20, "itemCount": 5 }
+    "dependsOn": ["TagTypes"], "sortOrder": 20 }
 ]
 ```
 

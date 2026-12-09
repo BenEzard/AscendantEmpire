@@ -26,7 +26,7 @@ internal sealed class StarterTemplateSeedStep : ISeedStep
 
     public string DisplayName => "Starter Unit Templates";
 
-    public string Description => "The global unit templates, including the settler and scout a new game spawns for every player. Game creation refuses to start without the settler and the scout.";
+    public string Description => "The global unit templates which a new game allows or requires. (Game creation refuses to start without the settler and the scout).";
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [SeedTarget.UnitComponents];
 

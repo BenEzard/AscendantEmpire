@@ -27,7 +27,7 @@ internal sealed class TagSeedStep : ISeedStep
 
     public string DisplayName => "Tags";
 
-    public string Description => "The tag catalogue, including the settler, scout and infantry organisation tags a new game's starting units depend on.";
+    public string Description => "The tag catalogue.";
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [SeedTarget.TagTypes];
 

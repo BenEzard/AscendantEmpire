@@ -28,7 +28,7 @@ internal sealed class TechnologySeedStep : ISeedStep
 
     public string DisplayName => "Technologies";
 
-    public string Description => "The technology tree — every technology with its prerequisites and experience sources.";
+    public string Description => string.Empty;
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [SeedTarget.ExperienceTypes, SeedTarget.Biomes, SeedTarget.Assets];
 

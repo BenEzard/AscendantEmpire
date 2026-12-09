@@ -20,7 +20,7 @@ internal sealed class ExperienceTypeSeedStep : ISeedStep
 
     public string DisplayName => "Experience Types";
 
-    public string Description => "The kinds of experience actions earn — biomes, extraction, refining, manufacture, husbandry and exploration.";
+    public string Description => "The kinds of experiences which can trigger technological progress.";
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [];
 

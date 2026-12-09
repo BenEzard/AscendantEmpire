@@ -27,7 +27,7 @@ public class DTSeedTarget
     public required string DisplayName { get; init; }
 
     /// <summary>
-    /// One line describing what this target writes, shown under its label.
+    /// One line describing what this target writes, shown as a hint tooltip beside its label.
     /// </summary>
     public required string Description { get; init; }
 
@@ -40,9 +40,4 @@ public class DTSeedTarget
     /// Position within the group, ascending.
     /// </summary>
     public required int SortOrder { get; init; }
-
-    /// <summary>
-    /// How many rows this target would write, for the count shown beside its label.
-    /// </summary>
-    public required int ItemCount { get; init; }
 }

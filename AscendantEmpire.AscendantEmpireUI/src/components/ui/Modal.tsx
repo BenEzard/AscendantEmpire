@@ -14,6 +14,11 @@ export interface ModalProps {
    */
   width?: number | string;
   panelClassName?: string;
+  /**
+   * Caps the panel at the viewport height and scrolls the body between a fixed header and footer. Opt-in because a scrolling body
+   * clips absolutely positioned dropdowns inside it.
+   */
+  scrollBody?: boolean;
 }
 
 const FOCUSABLE = [
@@ -37,7 +42,7 @@ function sizeClass(size: NonNullable<ModalProps["size"]>): string {
   }
 }
 
-export default function Modal({ open, title, onClose, children, footer, size = "md", width, panelClassName }: ModalProps) {
+export default function Modal({ open, title, onClose, children, footer, size = "md", width, panelClassName, scrollBody = false }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -68,19 +73,19 @@ export default function Modal({ open, title, onClose, children, footer, size = "
         ref={panelRef}
         tabIndex={-1}
         // An explicit `width` wins over the `size` preset; otherwise fall back to the size's max-width class.
-        className={["relative w-full", width == null ? sizeClass(size) : "", "rounded-lg bg-white text-black shadow-xl outline-none", panelClassName ?? ""].filter(Boolean).join(" ")}
+        className={["relative w-full", width == null ? sizeClass(size) : "", scrollBody ? "flex max-h-full flex-col" : "", "rounded-lg bg-white text-black shadow-xl outline-none", panelClassName ?? ""].filter(Boolean).join(" ")}
         style={width == null ? undefined : { maxWidth: typeof width === "number" ? `${width}px` : width }}
         onMouseDown={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+        <div className="flex flex-none items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
           <div className="text-base font-semibold">{title}</div>
           <button type="button" className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-100" aria-label="Close" onClick={onClose}>
             ×
           </button>
         </div>
 
-        <div className="px-4 py-3">{children}</div>
+        <div className={scrollBody ? "min-h-0 flex-1 overflow-y-auto px-4 py-3" : "px-4 py-3"}>{children}</div>
 
-        {footer != null && <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-4 py-3">{footer}</div>}
+        {footer != null && <div className="flex flex-none items-center justify-end gap-2 border-t border-slate-200 px-4 py-3">{footer}</div>}
       </div>
     </div>,
     document.body,

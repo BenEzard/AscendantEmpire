@@ -20,7 +20,7 @@ internal sealed class StorageClassSeedStep : ISeedStep
 
     public string DisplayName => "Storage Classes";
 
-    public string Description => "How each Asset is kept — the storage yard, the armoury, the granary and the rest, which capacity binds against.";
+    public string Description => "The type of storage each Asset uses — e.g. storage yard, armoury, granary.";
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [];
 

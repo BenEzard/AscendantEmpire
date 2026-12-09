@@ -20,7 +20,7 @@ internal sealed class SupplySetSeedStep : ISeedStep
 
     public string DisplayName => "Supply Sets";
 
-    public string Description => "What a force consumes — human food, fodder for mounts, and the materials its wounded are patched up with.";
+    public string Description => "Defines the supplies needed to feed, repair or arm a Force.";
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [SeedTarget.Assets];
 

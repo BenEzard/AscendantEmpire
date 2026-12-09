@@ -26,7 +26,7 @@ internal sealed class UnitComponentSeedStep : ISeedStep
 
     public string DisplayName => "Unit Components";
 
-    public string Description => "The human body and its slots, the camping materials and recon training.";
+    public string Description => "All components which can be fitted to a Unit Template.";
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [SeedTarget.Tags, SeedTarget.SupplySets, SeedTarget.Assets];
 

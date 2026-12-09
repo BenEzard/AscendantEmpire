@@ -36,7 +36,6 @@ internal class GetSeedTargetsHandler(
                     Description = step.Description,
                     DependsOn = step.DependsOn,
                     SortOrder = step.SortOrder,
-                    ItemCount = step.ItemCount,
                 })
         ];
 

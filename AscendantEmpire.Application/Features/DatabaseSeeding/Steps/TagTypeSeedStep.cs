@@ -20,7 +20,7 @@ internal sealed class TagTypeSeedStep : ISeedStep
 
     public string DisplayName => "Tag Types";
 
-    public string Description => "The tag classifications tags are filed under — Classification, Combat, Movement, Ability and Military Organisational Group.";
+    public string Description => "The tag classifications tags are filed under — e.g. Classification, Ability and Military Organisational Group.";
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [];
 

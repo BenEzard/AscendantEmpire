@@ -6,7 +6,7 @@ using AscendantEmpire.Domain.Enums.System;
 namespace AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 
 /// <summary>
-/// Seeds the <c>map.MapResourceType</c> rows and their children - every MapResource a tile can hold, which today means Timber.
+/// Seeds the <c>map.MapResourceType</c> rows and their children - every MapResource a tile can hold.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,7 +27,7 @@ internal sealed class MapResourceTypeSeedStep : ISeedStep
 
     public string DisplayName => "Map Resources";
 
-    public string Description => "Every MapResource a tile can hold, with where it exists and what it is made of — Timber for now, and whatever else is written next.";
+    public string Description => "Every MapResource a tile can hold.";
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [SeedTarget.MapResourceCategories, SeedTarget.Biomes, SeedTarget.Assets];
 

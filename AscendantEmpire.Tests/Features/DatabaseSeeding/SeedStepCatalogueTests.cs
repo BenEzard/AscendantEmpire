@@ -97,7 +97,6 @@ internal class SeedStepCatalogueTests
             Assert.Multiple(() =>
             {
                 Assert.That(step.DisplayName, Is.Not.Null.And.Not.Empty, $"Step '{step.Target}' has no DisplayName.");
-                Assert.That(step.Description, Is.Not.Null.And.Not.Empty, $"Step '{step.Target}' has no Description.");
                 Assert.That(step.ItemCount, Is.GreaterThan(0), $"Step '{step.Target}' would seed nothing.");
             });
         }

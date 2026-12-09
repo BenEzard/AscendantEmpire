@@ -40,8 +40,6 @@ export interface SeedTargetInfo {
   /** Direct prerequisites only. The dialog walks them transitively, as the server does. */
   dependsOn: SeedTarget[];
   sortOrder: number;
-  /** How many rows this target would write, for the count beside its label. */
-  itemCount: number;
 }
 
 /**

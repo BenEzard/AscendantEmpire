@@ -9,16 +9,16 @@ import type { SeedTarget, SeedTargetInfo } from "../../api/seedApi";
 
 /** The real graph's shape: three independent map targets plus the four-deep unit-design chain. */
 const TARGETS: SeedTargetInfo[] = [
-  { target: "Geographies", group: "Map", displayName: "Geographies", description: "Terrain elevation.", dependsOn: [], sortOrder: 10, itemCount: 6 },
-  { target: "Biomes", group: "Map", displayName: "Biomes", description: "Terrain cover.", dependsOn: [], sortOrder: 20, itemCount: 12 },
-  { target: "MapResourceCategories", group: "Map", displayName: "Map Resource Categories", description: "Asset groups.", dependsOn: [], sortOrder: 30, itemCount: 7 },
-  { target: "TagTypes", group: "UnitDesign", displayName: "Tag Types", description: "Tag classifications.", dependsOn: [], sortOrder: 10, itemCount: 5 },
-  { target: "Tags", group: "UnitDesign", displayName: "Tags", description: "The tag catalogue.", dependsOn: ["TagTypes"], sortOrder: 20, itemCount: 5 },
-  { target: "UnitComponents", group: "UnitDesign", displayName: "Unit Components", description: "Bodies and equipment.", dependsOn: ["Tags"], sortOrder: 30, itemCount: 6 },
-  { target: "StarterTemplates", group: "UnitDesign", displayName: "Starter Unit Templates", description: "Settler and scout.", dependsOn: ["UnitComponents"], sortOrder: 40, itemCount: 2 },
+  { target: "Geographies", group: "Map", displayName: "Geographies", description: "Terrain elevation.", dependsOn: [], sortOrder: 10 },
+  { target: "Biomes", group: "Map", displayName: "Biomes", description: "Terrain cover.", dependsOn: [], sortOrder: 20 },
+  { target: "MapResourceCategories", group: "Map", displayName: "Map Resource Categories", description: "Asset groups.", dependsOn: [], sortOrder: 30 },
+  { target: "TagTypes", group: "UnitDesign", displayName: "Tag Types", description: "Tag classifications.", dependsOn: [], sortOrder: 10 },
+  { target: "Tags", group: "UnitDesign", displayName: "Tags", description: "The tag catalogue.", dependsOn: ["TagTypes"], sortOrder: 20 },
+  { target: "UnitComponents", group: "UnitDesign", displayName: "Unit Components", description: "Bodies and equipment.", dependsOn: ["Tags"], sortOrder: 30 },
+  { target: "StarterTemplates", group: "UnitDesign", displayName: "Starter Unit Templates", description: "Settler and scout.", dependsOn: ["UnitComponents"], sortOrder: 40 },
 ];
 
-// Anchored to the start of the accessible name, which begins with the display name. 
+// Anchored to the start of the accessible name, which begins with the display name.
 // An unanchored match would be ambiguous once a row is locked: "Tag Types" then reads "…Required by Tags", which a bare /Tags/ would also match.
 function checkboxFor(target: SeedTarget): HTMLInputElement {
   const label = TARGETS.find((candidate) => candidate.target === target)!.displayName;
@@ -139,7 +139,7 @@ describe("committing", () => {
 
     expect(onCommit).toHaveBeenCalledWith(TARGETS.map((target) => target.target));
 
-    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await user.click(screen.getByRole("button", { name: "Clear all" }));
     expect(screen.getByRole("button", { name: /^Seed$/ })).toBeDisabled();
   });
 });
@@ -165,9 +165,7 @@ describe("catalogue state", () => {
     const user = userEvent.setup();
     const onCommit = vi.fn();
 
-    const { rerender } = render(
-      <SeedSelectionDialog open targets={TARGETS} onCancel={vi.fn()} onCommit={onCommit} />,
-    );
+    const { rerender } = render(<SeedSelectionDialog open targets={TARGETS} onCancel={vi.fn()} onCommit={onCommit} />);
 
     await user.click(checkboxFor("Biomes"));
     expect(checkboxFor("Biomes").checked).toBe(true);

@@ -19,7 +19,7 @@ internal sealed class GeographySeedStep : ISeedStep
 
     public string DisplayName => "Geographies";
 
-    public string Description => "The elevation and movement half of a tile's terrain — flat, hilly, mountainous, deep and shallow water.";
+    public string Description => "The elevation of tiles on the Campaign Map.";
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [];
 

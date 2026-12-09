@@ -20,7 +20,7 @@ internal sealed class StructureSeedStep : ISeedStep
 
     public string DisplayName => "Structures";
 
-    public string Description => "The kinds of Structure a tile can hold — the camp and village a settler founds, the watch tower, the palisade and the totem pole.";
+    public string Description => "The kinds of Structure a tile can hold.";
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [];
 

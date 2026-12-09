@@ -56,7 +56,7 @@ internal interface ISeedStep
     int SortOrder { get; }
 
     /// <summary>
-    /// How many rows this step would write, for the count shown beside its label.
+    /// How many rows this step writes, for its fragment of the completion summary.
     /// </summary>
     int ItemCount { get; }
 

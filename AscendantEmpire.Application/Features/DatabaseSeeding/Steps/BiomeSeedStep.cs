@@ -20,7 +20,7 @@ internal sealed class BiomeSeedStep : ISeedStep
 
     public string DisplayName => "Biomes";
 
-    public string Description => "The cover and resource half of a tile's terrain — grassland, forest, desert, ocean and the rest, with their base yields.";
+    public string Description => "The Biomes on the Campaign and Battle Maps, including base yields and regeneration rates.";
 
     public IReadOnlyCollection<SeedTarget> DependsOn => [];
 

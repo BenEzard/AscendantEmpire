@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { FaChevronDown, FaChevronRight } from "react-icons/fa6";
-import { Alert, Button, Modal, Spinner } from "@/components/ui";
+import { Alert, Button, HintIcon, Modal, Spinner } from "@/components/ui";
 
 import type { SeedTarget, SeedTargetGroup, SeedTargetInfo } from "../api/seedApi";
 import { useSeedSelection } from "../hooks/useSeedSelection";
@@ -37,14 +37,7 @@ export interface SeedSelectionDialogProps {
  *
  * Selection resets each time the dialog opens, so a previous choice never leaks into the next seed.
  */
-export default function SeedSelectionDialog({
-  open,
-  targets,
-  loading = false,
-  error,
-  onCancel,
-  onCommit,
-}: SeedSelectionDialogProps) {
+export default function SeedSelectionDialog({ open, targets, loading = false, error, onCancel, onCommit }: SeedSelectionDialogProps) {
   const selection = useSeedSelection(targets);
 
   // Groups, in the order the catalogue lists them, with their targets kept in catalogue order.
@@ -100,6 +93,7 @@ export default function SeedSelectionDialog({
       onClose={onCancel}
       title="Seed Database"
       size="lg"
+      scrollBody
       footer={
         <>
           <Button variant="secondary" onClick={onCancel}>
@@ -116,16 +110,6 @@ export default function SeedSelectionDialog({
         </Alert>
       )}
 
-      <p className="mb-2 text-sm text-slate-600">
-        Choose which parts of the database to seed. Existing rows for the selected areas are overwritten to
-        match the seed values; anything you have added beyond them is left alone.
-      </p>
-
-      <p className="mb-3 text-xs text-slate-500">
-        Seeding unit components also refreshes the compiled snapshot of every template built on them,
-        including templates you authored by hand.
-      </p>
-
       {loading && (
         <div className="flex items-center gap-2 py-6 text-sm text-slate-600">
           <Spinner /> Loading seed targets…
@@ -139,7 +123,7 @@ export default function SeedSelectionDialog({
               Select all
             </button>
             <button type="button" className="text-slate-600 underline hover:text-slate-900" onClick={selection.clear}>
-              Clear
+              Clear all
             </button>
           </div>
 
@@ -148,10 +132,10 @@ export default function SeedSelectionDialog({
               const expanded = collapsedGroups.has(group) === false;
 
               return (
-                <div key={group} className="overflow-hidden rounded-md border border-slate-200 bg-white">
+                <div key={group} className="overflow-hidden rounded-md border border-slate-300 bg-white">
                   <button
                     type="button"
-                    className="flex w-full items-center gap-3 bg-stone-50 px-3 py-2 text-left hover:bg-stone-100"
+                    className="flex w-full items-center gap-3 bg-stone-100 px-3 py-1 text-left"
                     onClick={() => toggleGroup(group)}
                     aria-expanded={expanded}>
                     <span className="flex-1 font-medium text-slate-800">{GROUP_LABELS[group] ?? group}</span>
@@ -205,16 +189,11 @@ function SeedTargetRow({ target, selection }: SeedTargetRowProps) {
         onChange={() => selection.toggle(target.target)}
       />
       <span className="flex-1">
-        <span className="font-medium">
-          {target.displayName}
-          <span className="ml-2 font-normal text-xs text-slate-400">
-            {target.itemCount} row{target.itemCount === 1 ? "" : "s"}
-          </span>
+        <span className="flex items-center gap-1">
+          <span className="font-medium">{target.displayName}</span>
+          <HintIcon hint={target.description} />
         </span>
-        <span className="block text-xs text-slate-500">{target.description}</span>
-        {requiredBy.length > 0 && (
-          <span className="block text-xs italic text-slate-400">Required by {requiredBy.join(", ")}</span>
-        )}
+        {requiredBy.length > 0 && <span className="block text-xs italic text-slate-400">Required by {requiredBy.join(", ")}</span>}
       </span>
     </label>
   );

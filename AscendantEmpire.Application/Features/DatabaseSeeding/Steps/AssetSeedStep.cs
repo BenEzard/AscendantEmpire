@@ -23,7 +23,7 @@ internal sealed class AssetSeedStep : ISeedStep
 
     public string DisplayName => "Resources";
 
-    public string Description => "The resource catalogue — construction materials, weapons and raw materials, with their categories and groups.";
+    public string Description => "The Asset catalogue — every type of Asset which a Player can store, create, trade.";
 
     /// <remarks>
     /// A real constraint rather than a convention: <c>Asset.StorageClassId</c> is a non-null FK, so a migrated but unseeded class table fails every Asset
