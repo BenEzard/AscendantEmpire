@@ -197,8 +197,7 @@ internal class UpsertTechnologiesHandler(
 
         await SyncAcquisitionCostsAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
         await SyncGrantsAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
-        await SyncSustenanceModifierGrantsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
-        await SyncExtractionEfficiencyGrantsAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
+        await SyncYieldModifierGrantsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
         await SyncOfficerRankGrantsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
         await SyncExperienceTypesAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
         await SyncPrerequisitesAsync(plan, existingTechnologies, referencedTechnologies, touchedTechnologyIds, cancellationToken);
@@ -212,14 +211,12 @@ internal class UpsertTechnologiesHandler(
 
         logger.LogInformation(
             "Upserted {TechnologyCount} technologies, {CostCount} acquisition costs, {PrerequisiteCount} prerequisites, {GrantCount} grants, "
-            + "{ModifierGrantCount} modifier grants, {EfficiencyGrantCount} efficiency grants, {RankGrantCount} officer rank grants, "
-            + "{ExperienceCount} experience mappings.",
+            + "{ModifierGrantCount} modifier grants, {RankGrantCount} officer rank grants, {ExperienceCount} experience mappings.",
             plan.Length,
             plan.Sum(item => item.Dto.AcquisitionCosts.Count),
             plan.Sum(item => item.Dto.Prerequisites.Count),
             plan.Sum(item => item.Dto.Grants.Count),
-            plan.Sum(item => item.Dto.SustenanceModifierGrants.Count),
-            plan.Sum(item => item.Dto.ExtractionEfficiencyGrants.Count),
+            plan.Sum(item => item.Dto.YieldModifierGrants.Count),
             plan.Sum(item => item.Dto.OfficerRankGrants.Count),
             plan.Sum(item => item.Dto.ExperienceTypeCodes.Count));
 
@@ -365,7 +362,7 @@ internal class UpsertTechnologiesHandler(
         }
 
         string[] duplicateModifierGrants = [.. plan
-            .Where(item => item.Dto.SustenanceModifierGrants
+            .Where(item => item.Dto.YieldModifierGrants
                 .GroupBy(grant => new { grant.Resource, grant.BiomeTypeId })
                 .Any(group => group.Count() > 1))
             .Select(item => item.Dto.Code)];
@@ -375,36 +372,14 @@ internal class UpsertTechnologiesHandler(
             errors.Add($"Technology grants a modifier to the same resource and biome more than once: {string.Join(", ", duplicateModifierGrants)}");
         }
 
-        // Mirrors CK_TechnologySustenanceModifierGrant_HasValue. A grant with neither part changes nothing and still uses up the Technology's one row for that resource and biome.
+        // Mirrors CK_TechnologyYieldModifierGrant_HasValue. A grant with neither part changes nothing and still uses up the Technology's one row for that resource and biome.
         string[] valuelessModifierGrants = [.. plan
-            .Where(item => item.Dto.SustenanceModifierGrants.Any(grant => grant.FlatValue == 0 && grant.PercentValue == 0))
+            .Where(item => item.Dto.YieldModifierGrants.Any(grant => grant.FlatValue == 0 && grant.PercentValue == 0))
             .Select(item => item.Dto.Code)];
 
         if (valuelessModifierGrants.Length > 0)
         {
             errors.Add($"Technology grants a modifier with neither a flat nor a percentage part: {string.Join(", ", valuelessModifierGrants)}");
-        }
-
-        // Caught before the database, because a composite primary key violation names the key rather than the technology.
-        string[] duplicateEfficiencyGrants = [.. plan
-            .Where(item => item.Dto.ExtractionEfficiencyGrants
-                .GroupBy(grant => grant.AssetCode)
-                .Any(group => group.Count() > 1))
-            .Select(item => item.Dto.Code)];
-
-        if (duplicateEfficiencyGrants.Length > 0)
-        {
-            errors.Add($"Technology grants an extraction efficiency to the same Asset more than once: {string.Join(", ", duplicateEfficiencyGrants)}");
-        }
-
-        // Mirrors CK_TechnologyExtractionEfficiencyGrant_HasValue.
-        string[] valuelessEfficiencyGrants = [.. plan
-            .Where(item => item.Dto.ExtractionEfficiencyGrants.Any(grant => grant.FlatValue == 0 && grant.PercentValue == 0))
-            .Select(item => item.Dto.Code)];
-
-        if (valuelessEfficiencyGrants.Length > 0)
-        {
-            errors.Add($"Technology grants an extraction efficiency with neither a flat nor a percentage part: {string.Join(", ", valuelessEfficiencyGrants)}");
         }
 
         // A grant outside these bounds would be accepted and then unlock nothing, because the Player has no rank row for it to write to.
@@ -496,32 +471,11 @@ internal class UpsertTechnologiesHandler(
             errors.Add($"Unknown cost Asset code(s): {string.Join(", ", unknownAssets)}. The Assets catalogue must be seeded first.");
         }
 
-        string[] efficiencyAssetCodes = [.. plan
-            .SelectMany(item => item.Dto.ExtractionEfficiencyGrants)
-            .Select(grant => grant.AssetCode)
-            .Distinct()];
-
-        string[] unknownEfficiencyAssets = [.. efficiencyAssetCodes.Where(code => !lookups.Assets.ContainsKey(code))];
-
-        if (unknownEfficiencyAssets.Length > 0)
-        {
-            errors.Add($"Unknown extraction efficiency Asset code(s): {string.Join(", ", unknownEfficiencyAssets)}. The Assets catalogue must be seeded first.");
-        }
-
-        // Nothing extracts a made Asset from the land, so an efficiency grant against one could never do anything.
-        string[] madeEfficiencyAssets = [.. efficiencyAssetCodes
-            .Where(code => lookups.Assets.ContainsKey(code) && !lookups.NaturallyOccurringAssetCodes.Contains(code))];
-
-        if (madeEfficiencyAssets.Length > 0)
-        {
-            errors.Add($"Extraction efficiency can only be granted for a naturally occurring Asset: {string.Join(", ", madeEfficiencyAssets)}");
-        }
-
-        // A grant naming a biome with no base for its resource could never do anything: SustenanceValueCalculator leaves a null base null whatever the modifiers say. An
+        // A grant naming a biome with no base for its resource could never do anything: YieldValueCalculator leaves a null base null whatever the modifiers say. An
         // all-biomes grant is exempt, because it is necessarily inert wherever the resource is absent and that is correct rather than an authoring mistake.
         string[] baselessModifierGrants = [.. plan
-            .SelectMany(item => item.Dto.SustenanceModifierGrants)
-            .Where(grant => grant.BiomeTypeId is not null && !lookups.HasSustenanceBase(grant.BiomeTypeId.Value, grant.Resource))
+            .SelectMany(item => item.Dto.YieldModifierGrants)
+            .Where(grant => grant.BiomeTypeId is not null && !lookups.HasYieldBase(grant.BiomeTypeId.Value, grant.Resource))
             .Select(grant => $"{grant.BiomeTypeId}/{grant.Resource}")
             .Distinct()];
 
@@ -563,7 +517,6 @@ internal class UpsertTechnologiesHandler(
             .SelectMany(item => item.Dto.AcquisitionCosts)
             .Select(cost => cost.AssetCode)
             .Concat(GrantCodesFor(plan, TechnologyGrantTargetType.Asset))
-            .Concat(plan.SelectMany(item => item.Dto.ExtractionEfficiencyGrants).Select(grant => grant.AssetCode))
             .Distinct()];
 
         string[] metaCategoryCodes = [.. GrantCodesFor(plan, TechnologyGrantTargetType.AssetMetaCategory)];
@@ -576,7 +529,7 @@ internal class UpsertTechnologiesHandler(
             .Distinct()];
 
         BiomeType[] grantedBiomeTypes = [.. plan
-            .SelectMany(item => item.Dto.SustenanceModifierGrants)
+            .SelectMany(item => item.Dto.YieldModifierGrants)
             .Where(grant => grant.BiomeTypeId is not null)
             .Select(grant => grant.BiomeTypeId!.Value)
             .Distinct()];
@@ -585,12 +538,11 @@ internal class UpsertTechnologiesHandler(
             ? []
             : await context.Assets
                 .Where(asset => assetCodes.Contains(asset.Code))
-                .Select(asset => new { asset.Code, asset.Id, asset.IsNaturallyOccurring })
+                .Select(asset => new { asset.Code, asset.Id })
                 .ToListAsync(cancellationToken);
 
         return new ReferenceLookups(
             Assets: assets.ToDictionary(asset => asset.Code, asset => asset.Id),
-            NaturallyOccurringAssetCodes: [.. assets.Where(asset => asset.IsNaturallyOccurring).Select(asset => asset.Code)],
             AssetMetaCategories: metaCategoryCodes.Length == 0
                 ? []
                 : await context.AssetMetaCategories
@@ -619,57 +571,48 @@ internal class UpsertTechnologiesHandler(
                     .ToDictionaryAsync(experienceType => experienceType.Code, experienceType => experienceType.Id, cancellationToken),
             // Which (biome, resource) pairs actually have a base, so a grant against a null one can be rejected rather than stored as a permanent no-op. A biome missing from
             // the catalogue contributes no pairs, which is the same answer: the grant cannot work.
-            SustenanceBases: grantedBiomeTypes.Length == 0
+            YieldBases: grantedBiomeTypes.Length == 0
                 ? []
                 : [.. (await context.CampaignBiomes
                         .Where(biome => grantedBiomeTypes.Contains(biome.BiomeTypeId))
-                        .Select(biome => new
-                        {
+                        .Select(biome => new BiomeBases(
                             biome.BiomeTypeId,
                             biome.BaseForageValue,
                             biome.BaseHuntValue,
                             biome.BaseFishValue,
-                            biome.BaseFodderValue
-                        })
+                            biome.BaseFodderValue,
+                            biome.BaseWoodValue,
+                            biome.BaseStoneValue,
+                            biome.BaseBoneValue))
                         .ToListAsync(cancellationToken))
-                    .SelectMany(biome => BasePairsFor(
-                        biome.BiomeTypeId,
-                        biome.BaseForageValue,
-                        biome.BaseHuntValue,
-                        biome.BaseFishValue,
-                        biome.BaseFodderValue))]);
+                    .SelectMany(BasePairsFor)]);
     }
 
     /// <summary>
     /// The (biome, resource) pairs one biome has a base value for.
     /// </summary>
-    private static IEnumerable<(BiomeType Biome, SustenanceResource Resource)> BasePairsFor(
-        BiomeType biomeType,
-        long? forage,
-        long? hunt,
-        long? fish,
-        long? fodder)
+    private static IEnumerable<(BiomeType Biome, TileResource Resource)> BasePairsFor(BiomeBases biome)
     {
-        if (forage is not null)
-        {
-            yield return (biomeType, SustenanceResource.Forage);
-        }
+        (TileResource Resource, long? BaseValue)[] bases =
+        [
+            (TileResource.Forage, biome.Forage),
+            (TileResource.Hunt, biome.Hunt),
+            (TileResource.Fish, biome.Fish),
+            (TileResource.Fodder, biome.Fodder),
+            (TileResource.Wood, biome.Wood),
+            (TileResource.Stone, biome.Stone),
+            (TileResource.Bone, biome.Bone)
+        ];
 
-        if (hunt is not null)
-        {
-            yield return (biomeType, SustenanceResource.Hunt);
-        }
-
-        if (fish is not null)
-        {
-            yield return (biomeType, SustenanceResource.Fish);
-        }
-
-        if (fodder is not null)
-        {
-            yield return (biomeType, SustenanceResource.Fodder);
-        }
+        return bases
+            .Where(entry => entry.BaseValue is not null)
+            .Select(entry => (biome.BiomeTypeId, entry.Resource));
     }
+
+    /// <summary>
+    /// One biome's seven base yields, or <see langword="null"/> for each it does not have.
+    /// </summary>
+    private sealed record BiomeBases(BiomeType BiomeTypeId, long? Forage, long? Hunt, long? Fish, long? Fodder, long? Wood, long? Stone, long? Bone);
 
     private static IEnumerable<string> GrantCodesFor(TechnologyPlan[] plan, TechnologyGrantTargetType targetType)
     {
@@ -859,20 +802,20 @@ internal class UpsertTechnologiesHandler(
     }
 
     /// <summary>
-    /// Replaces each requested Technology's sustenance modifier grants, scaling the whole numbers the request carries.
+    /// Replaces each requested Technology's yield modifier grants, scaling the whole numbers the request carries.
     /// </summary>
     /// <remarks>
     /// Keyed on (resource, biome), which is the unique index minus the Technology, so a re-priced grant is updated in place rather than deleted and reinserted.
     /// </remarks>
-    private async Task SyncSustenanceModifierGrantsAsync(
+    private async Task SyncYieldModifierGrantsAsync(
         TechnologyPlan[] plan,
         Dictionary<string, Technology> technologiesByCode,
         int[] touchedTechnologyIds,
         CancellationToken cancellationToken)
     {
-        List<TechnologySustenanceModifierGrant> stored = touchedTechnologyIds.Length == 0
+        List<TechnologyYieldModifierGrant> stored = touchedTechnologyIds.Length == 0
             ? []
-            : await context.TechnologySustenanceModifierGrants
+            : await context.TechnologyYieldModifierGrants
                 .Where(grant => touchedTechnologyIds.Contains(grant.TechnologyId))
                 .ToListAsync(cancellationToken);
 
@@ -880,79 +823,25 @@ internal class UpsertTechnologiesHandler(
         {
             Technology technology = technologiesByCode[item.Dto.Code];
 
-            Dictionary<(SustenanceResource Resource, BiomeType? BiomeTypeId), (long FlatValue, long PercentValue)> desired = item.Dto.SustenanceModifierGrants
+            Dictionary<(TileResource Resource, BiomeType? BiomeTypeId), (long FlatValue, long PercentValue)> desired = item.Dto.YieldModifierGrants
                 .ToDictionary(
                     grant => (grant.Resource, grant.BiomeTypeId),
                     grant => (ScaledAmount.FromWhole(grant.FlatValue).RawValue, ScaledPercent.FromWholePercent(grant.PercentValue).RawValue));
 
-            List<TechnologySustenanceModifierGrant> current = [.. stored.Where(grant => grant.TechnologyId == technology.Id && technology.Id != 0)];
+            List<TechnologyYieldModifierGrant> current = [.. stored.Where(grant => grant.TechnologyId == technology.Id && technology.Id != 0)];
 
-            context.TechnologySustenanceModifierGrants.RemoveRange(current.Where(grant => !desired.ContainsKey((grant.Resource, grant.BiomeTypeId))));
+            context.TechnologyYieldModifierGrants.RemoveRange(current.Where(grant => !desired.ContainsKey((grant.Resource, grant.BiomeTypeId))));
 
-            foreach (((SustenanceResource resource, BiomeType? biomeTypeId), (long flatValue, long percentValue)) in desired)
+            foreach (((TileResource resource, BiomeType? biomeTypeId), (long flatValue, long percentValue)) in desired)
             {
-                TechnologySustenanceModifierGrant? existing = current.FirstOrDefault(grant => grant.Resource == resource && grant.BiomeTypeId == biomeTypeId);
+                TechnologyYieldModifierGrant? existing = current.FirstOrDefault(grant => grant.Resource == resource && grant.BiomeTypeId == biomeTypeId);
 
                 if (existing is null)
                 {
-                    technology.SustenanceModifierGrants.Add(new TechnologySustenanceModifierGrant
+                    technology.YieldModifierGrants.Add(new TechnologyYieldModifierGrant
                     {
                         Resource = resource,
                         BiomeTypeId = biomeTypeId,
-                        FlatValue = flatValue,
-                        PercentValue = percentValue
-                    });
-                }
-                else
-                {
-                    existing.FlatValue = flatValue;
-                    existing.PercentValue = percentValue;
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// Replaces each requested Technology's extraction efficiency grants, scaling the whole points and percentages the request carries.
-    /// </summary>
-    /// <remarks>
-    /// Keyed on the Asset, which is the primary key minus the Technology, so a re-priced grant is updated in place rather than deleted and reinserted.
-    /// </remarks>
-    private async Task SyncExtractionEfficiencyGrantsAsync(
-        TechnologyPlan[] plan,
-        Dictionary<string, Technology> technologiesByCode,
-        ReferenceLookups lookups,
-        int[] touchedTechnologyIds,
-        CancellationToken cancellationToken)
-    {
-        List<TechnologyExtractionEfficiencyGrant> stored = touchedTechnologyIds.Length == 0
-            ? []
-            : await context.TechnologyExtractionEfficiencyGrants
-                .Where(grant => touchedTechnologyIds.Contains(grant.TechnologyId))
-                .ToListAsync(cancellationToken);
-
-        foreach (TechnologyPlan item in plan)
-        {
-            Technology technology = technologiesByCode[item.Dto.Code];
-
-            Dictionary<int, (long FlatValue, long PercentValue)> desired = item.Dto.ExtractionEfficiencyGrants
-                .ToDictionary(
-                    grant => lookups.Assets[grant.AssetCode],
-                    grant => (ScaledPercent.FromWholePercent(grant.FlatValue).RawValue, ScaledPercent.FromWholePercent(grant.PercentValue).RawValue));
-
-            List<TechnologyExtractionEfficiencyGrant> current = [.. stored.Where(grant => grant.TechnologyId == technology.Id && technology.Id != 0)];
-
-            context.TechnologyExtractionEfficiencyGrants.RemoveRange(current.Where(grant => !desired.ContainsKey(grant.AssetId)));
-
-            foreach ((int assetId, (long flatValue, long percentValue)) in desired)
-            {
-                TechnologyExtractionEfficiencyGrant? existing = current.FirstOrDefault(grant => grant.AssetId == assetId);
-
-                if (existing is null)
-                {
-                    technology.ExtractionEfficiencyGrants.Add(new TechnologyExtractionEfficiencyGrant
-                    {
-                        AssetId = assetId,
                         FlatValue = flatValue,
                         PercentValue = percentValue
                     });
@@ -1109,20 +998,19 @@ internal class UpsertTechnologiesHandler(
     /// </summary>
     private sealed record ReferenceLookups(
         Dictionary<string, int> Assets,
-        HashSet<string> NaturallyOccurringAssetCodes,
         Dictionary<string, int> AssetMetaCategories,
         Dictionary<string, int> UnitComponents,
         Dictionary<string, int> UnitTemplates,
         Dictionary<string, int> MapResourceTypes,
         Dictionary<string, int> ExperienceTypes,
-        HashSet<(BiomeType Biome, SustenanceResource Resource)> SustenanceBases)
+        HashSet<(BiomeType Biome, TileResource Resource)> YieldBases)
     {
         /// <summary>
         /// Whether a biome has a base value for a resource, which is the only thing that makes a modifier grant against it capable of doing anything.
         /// </summary>
-        public bool HasSustenanceBase(BiomeType biome, SustenanceResource resource)
+        public bool HasYieldBase(BiomeType biome, TileResource resource)
         {
-            return SustenanceBases.Contains((biome, resource));
+            return YieldBases.Contains((biome, resource));
         }
 
         /// <summary>

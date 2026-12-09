@@ -62,8 +62,7 @@ internal class ApplyResearchTests : InMemoryTestBase
         _process = new ApplyResearch(
             DbFactory,
             new PlayerTechnologyAvailabilityService(NullLogger<PlayerTechnologyAvailabilityService>.Instance),
-            new PlayerTechnologySustenanceModifierService(NullLogger<PlayerTechnologySustenanceModifierService>.Instance),
-            new PlayerTechnologyExtractionEfficiencyService(NullLogger<PlayerTechnologyExtractionEfficiencyService>.Instance),
+            new PlayerTechnologyYieldModifierService(NullLogger<PlayerTechnologyYieldModifierService>.Instance),
             new PlayerOfficerRankUnlockService(NullLogger<PlayerOfficerRankUnlockService>.Instance),
             new ExperienceAllocator(NullLogger<ExperienceAllocator>.Instance),
             new ExperienceAccrualReader(NullLogger<ExperienceAccrualReader>.Instance),
@@ -217,59 +216,45 @@ internal class ApplyResearchTests : InMemoryTestBase
         Assert.That(project.Status, Is.EqualTo(TechnologyStatus.Discovered));
     }
 
-    [Test, Description("Discovering a Technology grants its sustenance modifiers in the same Turn, not the one after - the reconcile runs before the discovery is saved.")]
-    public async Task ShouldGrantSustenanceModifiersOnDiscoveryAsync()
+    [Test, Description("Discovering a Technology grants its yield modifiers in the same Turn, not the one after - the reconcile runs before the discovery is saved.")]
+    public async Task ShouldGrantYieldModifiersOnDiscoveryAsync()
     {
-        await AddSustenanceModifierGrantAsync();
+        await AddYieldModifierGrantAsync(TileResource.Hunt, BiomeType.Arid, percentValue: 20);
         await AddProjectAsync(directedRequired: 100);
         await AddResearchStateAsync(unspentDirectedPoints: 100, currentTechnologyId: _PROJECT_ID);
 
         await _process.ProcessAsync(EndTurnContext());
 
-        List<PlayerSustenanceModifier> modifiers = await ReloadModifiersAsync();
+        List<PlayerYieldModifier> modifiers = await ReloadModifiersAsync();
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(modifiers, Has.Count.EqualTo(1));
             Assert.That(modifiers[0].SourceType, Is.EqualTo(ModifierSourceType.Technology));
             Assert.That(modifiers[0].SourceId, Is.EqualTo(_PROJECT_ID));
-            Assert.That(modifiers[0].Resource, Is.EqualTo(SustenanceResource.Hunt));
+            Assert.That(modifiers[0].Resource, Is.EqualTo(TileResource.Hunt));
             Assert.That(modifiers[0].BiomeTypeId, Is.EqualTo(BiomeType.Arid));
             Assert.That(modifiers[0].PercentValue, Is.EqualTo(ScaledPercent.FromWholePercent(20).RawValue));
         }
     }
 
-    [Test, Description("Discovering a technology grants its extraction efficiency modifiers in the same unit of work, so the next harvest already sees them.")]
-    public async Task ShouldGrantExtractionEfficiencyModifiersOnDiscoveryAsync()
+    [Test, Description("Discovering a Technology grants its material yield modifiers through the same reconcile as food, so the next harvest already sees them.")]
+    public async Task ShouldGrantMaterialYieldModifiersOnDiscoveryAsync()
     {
-        const int rockAssetId = 501;
-
-        await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
-        {
-            seed.TechnologyExtractionEfficiencyGrants.Add(new TechnologyExtractionEfficiencyGrant
-            {
-                TechnologyId = _PROJECT_ID,
-                AssetId = rockAssetId,
-                FlatValue = ScaledPercent.FromWholePercent(95).RawValue
-            });
-
-            await seed.SaveChangesAsync();
-        }
-
+        await AddYieldModifierGrantAsync(TileResource.Stone, biomeTypeId: null, percentValue: 900);
         await AddProjectAsync(directedRequired: 100);
         await AddResearchStateAsync(unspentDirectedPoints: 100, currentTechnologyId: _PROJECT_ID);
 
         await _process.ProcessAsync(EndTurnContext());
 
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-
-        PlayerExtractionEfficiencyModifier modifier = await context.PlayerExtractionEfficiencyModifiers.AsNoTracking().SingleAsync(row => row.PlayerId == _PLAYER_ID);
+        List<PlayerYieldModifier> modifiers = await ReloadModifiersAsync();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(modifier.SourceId, Is.EqualTo(_PROJECT_ID));
-            Assert.That(modifier.AssetId, Is.EqualTo(rockAssetId));
-            Assert.That(modifier.FlatValue, Is.EqualTo(950));
+            Assert.That(modifiers, Has.Count.EqualTo(1));
+            Assert.That(modifiers[0].Resource, Is.EqualTo(TileResource.Stone));
+            Assert.That(modifiers[0].BiomeTypeId, Is.Null);
+            Assert.That(modifiers[0].PercentValue, Is.EqualTo(ScaledPercent.FromWholePercent(900).RawValue));
         }
     }
 
@@ -500,7 +485,7 @@ internal class ApplyResearchTests : InMemoryTestBase
     [Test, Description("A discovery made by the drain cascades and grants exactly as a directed one does, because the reconcilers run on the discovery rather than on the bucket that paid for it.")]
     public async Task ShouldReconcileGrantsWhenTheDrainDiscoversATechnologyAsync()
     {
-        await AddSustenanceModifierGrantAsync();
+        await AddYieldModifierGrantAsync(TileResource.Hunt, BiomeType.Arid, percentValue: 20);
         await AddProjectAsync(directedRequired: null, experienceRequired: 50);
         await AddExperienceTypeAsync();
         await LinkExperienceTypeAsync(_PROJECT_ID);
@@ -510,7 +495,7 @@ internal class ApplyResearchTests : InMemoryTestBase
         await _process.ProcessAsync(EndTurnContext());
 
         PlayerTechnology dependent = await ReloadDependentAsync();
-        List<PlayerSustenanceModifier> modifiers = await ReloadModifiersAsync();
+        List<PlayerYieldModifier> modifiers = await ReloadModifiersAsync();
 
         using (Assert.EnterMultipleScope())
         {
@@ -788,28 +773,28 @@ internal class ApplyResearchTests : InMemoryTestBase
             AcquisitionPaidOnRound = acquisitionPaidOnRound
         };
 
-    /// <summary>Gives the project a +20% Hunt bonus on Arid, so what discovering it grants can be read off the Player afterwards.</summary>
-    private async Task AddSustenanceModifierGrantAsync()
+    /// <summary>Gives the project a yield bonus, so what discovering it grants can be read off the Player afterwards.</summary>
+    private async Task AddYieldModifierGrantAsync(TileResource resource, BiomeType? biomeTypeId, int percentValue)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.TechnologySustenanceModifierGrants.Add(new TechnologySustenanceModifierGrant
+        context.TechnologyYieldModifierGrants.Add(new TechnologyYieldModifierGrant
         {
             TechnologyId = _PROJECT_ID,
-            Resource = SustenanceResource.Hunt,
-            BiomeTypeId = BiomeType.Arid,
+            Resource = resource,
+            BiomeTypeId = biomeTypeId,
             FlatValue = 0,
-            PercentValue = ScaledPercent.FromWholePercent(20).RawValue
+            PercentValue = ScaledPercent.FromWholePercent(percentValue).RawValue
         });
 
         await context.SaveChangesAsync();
     }
 
-    private async Task<List<PlayerSustenanceModifier>> ReloadModifiersAsync()
+    private async Task<List<PlayerYieldModifier>> ReloadModifiersAsync()
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        return await context.PlayerSustenanceModifiers
+        return await context.PlayerYieldModifiers
             .AsNoTracking()
             .Where(modifier => modifier.PlayerId == _PLAYER_ID)
             .ToListAsync();

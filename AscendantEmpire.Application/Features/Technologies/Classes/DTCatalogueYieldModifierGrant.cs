@@ -3,9 +3,9 @@ using AscendantEmpire.FrontendContracts.Technologies.GetTechnologies;
 
 namespace AscendantEmpire.Application.Features.Technologies.Classes;
 
-public class DTCatalogueSustenanceModifierGrant : ICatalogueSustenanceModifierGrant
+public class DTCatalogueYieldModifierGrant : ICatalogueYieldModifierGrant
 {
-    public required SustenanceResource Resource { get; set; }
+    public required TileResource Resource { get; set; }
 
     public BiomeType? BiomeTypeId { get; set; }
 

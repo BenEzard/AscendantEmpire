@@ -94,6 +94,27 @@ internal class CampaignMapBiomeValidatorTests
         Assert.That(result.IsValid, Is.True, string.Join("; ", result.Errors.Select(e => e.ErrorMessage)));
     }
 
+    [TestCase(1, Description = "A base below 10 is allowed, since the scaled store keeps a percentage modifier's fraction of it.")]
+    [TestCase(0, Description = "A base of 0 is allowed: the biome has the resource but yields none of it.")]
+    public void ShouldAcceptASmallNonNegativeBaseForEveryResource(int baseValue)
+    {
+        AddOrUpdateCampaignMapBiomeDto biome = LandBiome() with
+        {
+            RegenerationPercent = 0.1m,
+            BaseForageValue = baseValue,
+            BaseHuntValue = baseValue,
+            BaseFishValue = baseValue,
+            BaseFodderValue = baseValue,
+            BaseBoneValue = baseValue,
+            BaseWoodValue = baseValue,
+            BaseStoneValue = baseValue
+        };
+
+        ValidationResult result = _validator.Validate(biome);
+
+        Assert.That(result.IsValid, Is.True, string.Join("; ", result.Errors.Select(e => e.ErrorMessage)));
+    }
+
     [Test, Description("Every seeded biome passes the validator, so running the database seed can never fail on its own catalogue.")]
     public void ShouldAcceptEverySeededBiome()
     {

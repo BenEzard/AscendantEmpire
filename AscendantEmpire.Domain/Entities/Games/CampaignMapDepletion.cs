@@ -14,7 +14,7 @@ namespace AscendantEmpire.Domain.Entities.Games;
 /// taken and has never been fed on. A Player's view joins to it on <c>PlayerCampaignMap.CampaignMapId</c>.
 /// </para>
 /// <para>
-/// No navigation properties, the same as <see cref="PlayerSustenanceModifier"/>: the rows are read and written by tile id, never walked as an entity graph.
+/// No navigation properties, the same as <see cref="PlayerYieldModifier"/>: the rows are read and written by tile id, never walked as an entity graph.
 /// </para>
 /// </remarks>
 public class CampaignMapDepletion

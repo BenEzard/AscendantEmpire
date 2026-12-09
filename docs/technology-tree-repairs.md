@@ -121,7 +121,7 @@ catalogue through `GET /technology`, so the database has to have been seeded wit
 seed is an idempotent upsert matched on `Code`, so re-running it renames or rewires a row rather than
 duplicating it, and never removes one added by hand.
 
-One consequence of that worth knowing: a technology's child collections — prerequisites, costs, grants, sustenance modifier grants, extraction efficiency grants, officer rank grants and experience sources — are **replaced wholesale** by the upsert, not merged. Omitting a collection clears it.
+One consequence of that worth knowing: a technology's child collections — prerequisites, costs, grants, yield modifier grants, officer rank grants and experience sources — are **replaced wholesale** by the upsert, not merged. Omitting a collection clears it.
 
 ## Clearing the catalogue for a full reseed
 
@@ -143,8 +143,7 @@ DELETE FROM technology.PlayerTechnology;
 -- The catalogue's own child tables, innermost first.
 DELETE FROM technology.TechnologyExperienceType;
 DELETE FROM technology.TechnologyGrant;
-DELETE FROM technology.TechnologySustenanceModifierGrant;
-DELETE FROM technology.TechnologyExtractionEfficiencyGrant;
+DELETE FROM technology.TechnologyYieldModifierGrant;
 DELETE FROM technology.TechnologyOfficerRankGrant;
 DELETE FROM technology.TechnologyPrerequisite;
 DELETE FROM technology.TechnologyAcquisitionCost;

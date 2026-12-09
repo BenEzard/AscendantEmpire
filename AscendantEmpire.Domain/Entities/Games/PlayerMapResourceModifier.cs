@@ -9,7 +9,7 @@ namespace AscendantEmpire.Domain.Entities.Games;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The same shape as <see cref="PlayerSustenanceModifier"/>, with a Geography added so a modifier can target, say, Hilly Forest. A Player's value is never stored: it is
+/// The same shape as <see cref="PlayerYieldModifier"/>, with a Geography added so a modifier can target, say, Hilly Forest. A Player's value is never stored: it is
 /// derived from the base value and the modifiers the Player currently holds, <c>Base + Base × ΣPercentValue + ΣFlatValue</c>, so losing a source is just deleting its rows.
 /// </para>
 /// <para>
@@ -18,7 +18,7 @@ namespace AscendantEmpire.Domain.Entities.Games;
 /// values, whoever is on them. See "Player modifiers" in <c>docs/design/campaign-map/map-resources.md</c>.
 /// </para>
 /// <para>
-/// No navigation properties, the same as <see cref="PlayerSustenanceModifier"/>: the rows are summed, never walked as an entity graph.
+/// No navigation properties, the same as <see cref="PlayerYieldModifier"/>: the rows are summed, never walked as an entity graph.
 /// </para>
 /// </remarks>
 public class PlayerMapResourceModifier

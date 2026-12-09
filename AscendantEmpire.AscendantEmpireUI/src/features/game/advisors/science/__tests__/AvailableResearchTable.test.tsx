@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import AvailableResearchTable from "../AvailableResearchTable";
-import { cost, extractionGrant, grant, researchable, sustenanceGrant } from "./researchFixtures";
+import { cost, grant, researchable, yieldGrant } from "./researchFixtures";
 
 // Purely presentational — data in, one callback out. Every card the grid is given is researchable by definition, so nothing here is about
 // filtering; the cases are about what the card can destroy by rendering it carelessly: a bucket the technology does not use appearing in the
@@ -127,33 +127,31 @@ describe("the cost to unlock", () => {
 
 describe("what the technology grants", () => {
   it("says it is not recorded only when the technology grants nothing of any kind", () => {
-    renderGrid({ technologies: [researchable(1, { grants: [], sustenanceModifierGrants: [], extractionEfficiencyGrants: [], officerRankGrants: [] })] });
+    renderGrid({ technologies: [researchable(1, { grants: [], yieldModifierGrants: [], officerRankGrants: [] })] });
 
     expect(screen.getByTestId("research-card-1")).toHaveTextContent("Not yet recorded");
   });
 
   it("does not claim a technology grants nothing when its only grants are modifiers", () => {
-    // The row to get wrong: branching on the target grants alone would hide a sustenance or extraction grant behind "Not yet recorded",
-    // which is the opposite of what is true.
-    renderGrid({ technologies: [researchable(1, { grants: [], sustenanceModifierGrants: [sustenanceGrant()] })] });
+    // The row to get wrong: branching on the target grants alone would hide a yield grant behind "Not yet recorded", which is the opposite of what is true.
+    renderGrid({ technologies: [researchable(1, { grants: [], yieldModifierGrants: [yieldGrant()] })] });
 
     expect(screen.getByTestId("research-card-1")).not.toHaveTextContent("Not yet recorded");
     expect(squares(1)).toHaveLength(1);
   });
 
-  it("draws one square per grant across all four kinds", () => {
+  it("draws one square per grant across the kinds", () => {
     renderGrid({
       technologies: [
         researchable(1, {
           grants: [grant(3, "Flint Axe"), grant(4, "Digging Stick", { grantEffect: "Obsolete" })],
-          sustenanceModifierGrants: [sustenanceGrant()],
-          extractionEfficiencyGrants: [extractionGrant(9, "Generic Log")],
+          yieldModifierGrants: [yieldGrant(), yieldGrant({ resource: "Stone", biomeTypeId: null, percentValue: 9000 })],
         }),
       ],
     });
 
     expect(squares(1)).toHaveLength(4);
-    expect([...squares(1)].map((square) => square.getAttribute("data-grant-kind"))).toEqual(["unlock", "obsolete", "sustenance", "extraction"]);
+    expect([...squares(1)].map((square) => square.getAttribute("data-grant-kind"))).toEqual(["unlock", "obsolete", "yield", "yield"]);
   });
 
   it("gives each square the grant's own words, since the square itself only carries a letter", () => {
@@ -161,15 +159,14 @@ describe("what the technology grants", () => {
       technologies: [
         researchable(1, {
           grants: [grant(3, "Flint Axe")],
-          sustenanceModifierGrants: [sustenanceGrant()],
-          extractionEfficiencyGrants: [extractionGrant(9, "Generic Log")],
+          yieldModifierGrants: [yieldGrant(), yieldGrant({ resource: "Stone", biomeTypeId: null, percentValue: 9000 })],
         }),
       ],
     });
 
     expect(screen.getByLabelText("Unlocks Flint Axe")).toBeInTheDocument();
     expect(screen.getByLabelText("Hunt +20% in Arid")).toBeInTheDocument();
-    expect(screen.getByLabelText("Generic Log extraction +95%")).toBeInTheDocument();
+    expect(screen.getByLabelText("Stone +900% in every biome")).toBeInTheDocument();
   });
 
   it("marks a grant that retires something rather than unlocking it", () => {
@@ -194,15 +191,15 @@ describe("what the technology grants", () => {
     expect(squares(1)).toHaveLength(12);
   });
 
-  it("keys the four letters, since the dialog has no legend to key them", () => {
+  it("keys the letters, since the dialog has no legend to key them", () => {
     renderGrid();
 
     const key = screen.getByTestId("research-grant-key");
 
     expect(key).toHaveTextContent("Unlocks something");
     expect(key).toHaveTextContent("Retires something");
-    expect(key).toHaveTextContent("Sustenance modifier");
-    expect(key).toHaveTextContent("Extraction efficiency");
+    expect(key).toHaveTextContent("Tile yield modifier");
+    expect(key).toHaveTextContent("Unlocks an officer rank");
   });
 });
 

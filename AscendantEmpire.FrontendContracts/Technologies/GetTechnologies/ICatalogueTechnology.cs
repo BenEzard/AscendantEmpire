@@ -49,9 +49,7 @@ public interface ICatalogueTechnology
 
     IReadOnlyCollection<ICatalogueGrant> Grants { get; }
 
-    IReadOnlyCollection<ICatalogueSustenanceModifierGrant> SustenanceModifierGrants { get; }
-
-    IReadOnlyCollection<ICatalogueExtractionEfficiencyGrant> ExtractionEfficiencyGrants { get; }
+    IReadOnlyCollection<ICatalogueYieldModifierGrant> YieldModifierGrants { get; }
 
     IReadOnlyCollection<ICatalogueOfficerRankGrant> OfficerRankGrants { get; }
 

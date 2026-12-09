@@ -6,8 +6,8 @@ namespace AscendantEmpire.Application.Features.Assets.Services;
 /// One Player's summed Carrying Capacity modifiers, ready to apply to whichever design figure a Force was built from.
 /// </summary>
 /// <remarks>
-/// Applies itself through <see cref="ForceCarryingCapacityCalculator"/> rather than handing its totals out, the same shape
-/// <see cref="PlayerExtractionEfficiencies"/> keeps: a caller holding the totals would be a second place the formula could be written.
+/// Applies itself through <see cref="ForceCarryingCapacityCalculator"/> rather than handing its totals out: a caller holding the totals would be a second place the
+/// formula could be written.
 /// </remarks>
 internal sealed class PlayerCarryingCapacityModifiers(ScaledAmount flatTotal, ScaledPercent percentTotal)
 {

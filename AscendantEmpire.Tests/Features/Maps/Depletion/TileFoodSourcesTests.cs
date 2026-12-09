@@ -14,7 +14,7 @@ namespace AscendantEmpire.Tests.Features.Maps.Depletion;
 /// <remarks>
 /// <para>
 /// No database - the sources are pure. The Player's values are built directly rather than read, since the formula behind them is covered in
-/// <c>SustenanceValueCalculatorTests</c>, and the Asset ids are stand-ins because nothing here cares what they are.
+/// <c>YieldValueCalculatorTests</c>, and the Asset ids are stand-ins because nothing here cares what they are.
 /// </para>
 /// <para>
 /// Grassland has Forage 400, Hunt 200, no Fish and Fodder 1,000. Ocean has Fish 300 only. The required set prices Berries at 1.67 and everything else at 1.0,
@@ -33,16 +33,16 @@ internal class TileFoodSourcesTests
     private const int _BERRIES_ASSET = 20;
     private const int _TIMBER_ASSET = 30;
 
-    private static readonly PlayerSustenanceValues _VALUES = new(playerId: 1, new Dictionary<(BiomeType Biome, SustenanceResource Resource), ScaledAmount?>
+    private static readonly PlayerYieldValues _VALUES = new(playerId: 1, new Dictionary<(BiomeType Biome, TileResource Resource), ScaledAmount?>
     {
-        [(BiomeType.Grassland, SustenanceResource.Forage)] = ScaledAmount.FromWhole(400),
-        [(BiomeType.Grassland, SustenanceResource.Hunt)] = ScaledAmount.FromWhole(200),
-        [(BiomeType.Grassland, SustenanceResource.Fish)] = null,
-        [(BiomeType.Grassland, SustenanceResource.Fodder)] = ScaledAmount.FromWhole(1_000),
-        [(BiomeType.Ocean, SustenanceResource.Forage)] = null,
-        [(BiomeType.Ocean, SustenanceResource.Hunt)] = null,
-        [(BiomeType.Ocean, SustenanceResource.Fish)] = ScaledAmount.FromWhole(300),
-        [(BiomeType.Ocean, SustenanceResource.Fodder)] = null
+        [(BiomeType.Grassland, TileResource.Forage)] = ScaledAmount.FromWhole(400),
+        [(BiomeType.Grassland, TileResource.Hunt)] = ScaledAmount.FromWhole(200),
+        [(BiomeType.Grassland, TileResource.Fish)] = null,
+        [(BiomeType.Grassland, TileResource.Fodder)] = ScaledAmount.FromWhole(1_000),
+        [(BiomeType.Ocean, TileResource.Forage)] = null,
+        [(BiomeType.Ocean, TileResource.Hunt)] = null,
+        [(BiomeType.Ocean, TileResource.Fish)] = ScaledAmount.FromWhole(300),
+        [(BiomeType.Ocean, TileResource.Fodder)] = null
     });
 
     private static readonly Dictionary<SustenanceResource, int> _SUSTENANCE_ASSET_IDS = new()

@@ -56,7 +56,7 @@ internal class RegenerateTileSustenance(
 
     public async Task<string> ProcessAsync(TurnPipelineContextData context)
     {
-        // TODO: A claimed tile (within a Player's territory) should regrow against the claimant's effective values (IPlayerSustenanceValueReader) as Base, and the biome's
+        // TODO: A claimed tile (within a Player's territory) should regrow against the claimant's effective values (IPlayerYieldValueReader) as Base, and the biome's
         //       Regeneration Percent plus the claimant's Settlement-scoped regeneration modifiers (in percentage points). Waits on Settlements being modelled. The support forecast
         //       (TileSupportForecaster) regrows through the same values and must follow - see its TODO on revealing a claimant's tech.
         // TODO: Tiles within a Settlement zone also need to be found for replenishment. Waits on Settlements.

@@ -87,24 +87,13 @@ internal class GetTechnologiesHandler(
                         ExperienceTypeDisplayName = mapping.ExperienceType.DisplayName
                     })
                     .ToList(),
-                SustenanceModifierGrants = technology.SustenanceModifierGrants
+                YieldModifierGrants = technology.YieldModifierGrants
                     .OrderBy(grant => grant.Resource)
                     .ThenBy(grant => grant.BiomeTypeId)
-                    .Select(grant => new CatalogueSustenanceModifierGrant
+                    .Select(grant => new CatalogueYieldModifierGrant
                     {
                         Resource = grant.Resource,
                         BiomeTypeId = grant.BiomeTypeId,
-                        FlatValue = (int)grant.FlatValue,
-                        PercentValue = (int)grant.PercentValue
-                    })
-                    .ToList(),
-                ExtractionEfficiencyGrants = technology.ExtractionEfficiencyGrants
-                    .OrderBy(grant => grant.Asset.DisplayName)
-                    .Select(grant => new CatalogueExtractionEfficiencyGrant
-                    {
-                        AssetId = grant.AssetId,
-                        AssetCode = grant.Asset.Code,
-                        AssetDisplayName = grant.Asset.DisplayName,
                         FlatValue = (int)grant.FlatValue,
                         PercentValue = (int)grant.PercentValue
                     })
@@ -151,8 +140,7 @@ internal class GetTechnologiesHandler(
             AcquisitionCosts = technology.AcquisitionCosts,
             Prerequisites = technology.Prerequisites,
             ExperienceSources = technology.ExperienceSources,
-            SustenanceModifierGrants = technology.SustenanceModifierGrants,
-            ExtractionEfficiencyGrants = technology.ExtractionEfficiencyGrants,
+            YieldModifierGrants = technology.YieldModifierGrants,
             OfficerRankGrants = technology.OfficerRankGrants,
             Grants = [.. technology.RawGrants
                 .Select(grant =>

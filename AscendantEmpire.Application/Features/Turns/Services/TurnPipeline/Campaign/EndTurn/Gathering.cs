@@ -55,7 +55,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </remarks>
 internal class Gathering(
     IDbContextFactory<AscendantEmpireContext> dbFactory,
-    IPlayerSustenanceValueReader sustenanceValueReader,
+    IPlayerYieldValueReader yieldValueReader,
     ISustenanceAssetReader sustenanceAssetReader,
     ISupplySetMembershipReader supplySetMembershipReader,
     ITileFoodStockReader tileFoodStockReader,
@@ -147,7 +147,7 @@ internal class Gathering(
             .ToDictionaryAsync(d => d.CampaignMapId);
 
         // Read through this context, so the values are the Player's as of this pipeline run.
-        PlayerSustenanceValues values = await sustenanceValueReader.GetValuesAsync(db, playerId);
+        PlayerYieldValues values = await yieldValueReader.GetValuesAsync(db, playerId);
 
         // The three lookups the sources are built from, each read once for the whole feed.
         IReadOnlyDictionary<SustenanceResource, int> sustenanceAssetIds = await sustenanceAssetReader.GetAssetIdsAsync(db);

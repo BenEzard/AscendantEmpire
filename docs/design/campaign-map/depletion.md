@@ -181,7 +181,7 @@ step. Percentages use `ScaledPercent.Scale` (1,000 = 100%).
 | `game` | `CampaignMapDepletion` | The feature's own state: what has been taken from a tile, by anyone, and the last round it was fed on. |
 | `game` | `CampaignMap` | The Player-neutral tile. Read for its biome and geography, which decide which resources it offers. |
 | `game` | `PlayerCampaignMap` | The Player's view of the tile. What a Player is told about a tile joins through here. |
-| `game` | `PlayerSustenanceModifier` | The modifiers that make one Player's effective value differ from another's on the same biome. |
+| `game` | `PlayerYieldModifier` | The modifiers that make one Player's effective value differ from another's on the same biome. |
 | `map` | `CampaignBiomes` | The biome catalogue: each biome's base sustenance values and its Regeneration Percent. |
 | `units` | `UnitInstances` | The Forces. Read for who is on which tile and how many individuals need feeding; written when starvation costs them. |
 | `unitdesigns` | `CompiledUnitTemplate` | Read for each Force's food supply set and the quantity of it one individual needs — see [unit-support-and-supply.md](../units/unit-support-and-supply.md). |
@@ -218,7 +218,7 @@ are read and written by tile id, never walked as an entity graph.
 | --- | --- | --- |
 | `game.CampaignMap` | `CampaignMapId`, `GameId`, `XCoord`, `YCoord`, `BiomeTypeId`, `CampaignMapGeographyTypeId` | The tile's biome (which base values apply) and whether it is water (which resources it offers). |
 | `map.CampaignBiomes` | `BiomeTypeId`, `IsWater`, `BaseForageValue`, `BaseHuntValue`, `BaseFishValue`, `BaseFodderValue`, `RegenerationPercent` | The base values a Player's modifiers are applied to, and the share that regrows each round. A null base means the resource does not exist in the biome. |
-| `game.PlayerSustenanceModifier` | `PlayerId`, `Resource`, `BiomeTypeId` (null = every biome), `FlatValue`, `PercentValue` | Summing a Player's modifiers into their effective value. |
+| `game.PlayerYieldModifier` | `PlayerId`, `Resource`, `BiomeTypeId` (null = every biome), `FlatValue`, `PercentValue` | Summing a Player's modifiers into their effective value. |
 | `units.UnitInstances` | `Id`, `GameId`, `PlayerId`, `CampaignMapTileId`, `BattleMapTileId`, `UnitTemplateId`, `HealthyCount`, `InjuredCount` | Which Forces feed, where, on what design, and how many individuals need feeding. The counts are written back by starvation. |
 
 ## Key code files
@@ -228,8 +228,8 @@ are read and written by tile id, never walked as an entity graph.
 | File | Role |
 | --- | --- |
 | [CampaignMapDepletion.cs](../../../AscendantEmpire.Domain/Entities/Games/CampaignMapDepletion.cs) | The depletion row. |
-| [PlayerSustenanceModifier.cs](../../../AscendantEmpire.Domain/Entities/Games/PlayerSustenanceModifier.cs) | One modifier to one of a Player's sustenance values. |
-| [SustenanceResource.cs](../../../AscendantEmpire.Domain/Enums/Maps/SustenanceResource.cs) | Forage, Hunt, Fish, Fodder — the four resources a Player can modify. |
+| [PlayerYieldModifier.cs](../../../AscendantEmpire.Domain/Entities/Games/PlayerYieldModifier.cs) | One modifier to one of a Player's tile yields. |
+| [SustenanceResource.cs](../../../AscendantEmpire.Domain/Enums/Maps/SustenanceResource.cs) | Forage, Hunt, Fish, Fodder — the foods a tile offers to eat, and the subset of `TileResource` depletion tracks. |
 | [TileSupportLevel.cs](../../../AscendantEmpire.Domain/Enums/Maps/TileSupportLevel.cs) | Plenty / OneTurn / Insufficient / Exhausted. |
 
 ### Application — the depletion arithmetic
@@ -250,8 +250,8 @@ Pure and database-free apart from the two readers, so the rules are tested on th
 | [TileFoodDisclosureReader.cs](../../../AscendantEmpire.Application/Features/Maps/Depletion/Services/TileFoodDisclosureReader.cs) | The same sources priced for the tile toolbar instead of the feed: discovered patches only, at the Player's estimate — see [support-indicator.md](support-indicator.md#what-the-toolbars-figure-means). |
 | [ProportionalSplitter.cs](../../../AscendantEmpire.Application/Features/Maps/Depletion/Services/ProportionalSplitter.cs) | Largest-remainder split in thousandths, used for both splits above, so the parts sum exactly to the total. |
 | [TileRegenerationCalculator.cs](../../../AscendantEmpire.Application/Features/Maps/Depletion/Services/TileRegenerationCalculator.cs) | The two end-of-round regrowth rules — see [replenishment.md](replenishment.md). |
-| [SustenanceValueCalculator.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/SustenanceValueCalculator.cs) | `Effective = Base + Base × ΣPercent + ΣFlat`, and `Available = MAX(0, Effective − Taken)`. |
-| [PlayerSustenanceValueReader.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/PlayerSustenanceValueReader.cs) | Reads the biome bases and a Player's modifiers and produces their effective value per biome and resource. |
+| [YieldValueCalculator.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/YieldValueCalculator.cs) | `Effective = Base + Base × ΣPercent + ΣFlat`, and `Available = MAX(0, Effective − Taken)`. |
+| [PlayerYieldValueReader.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/PlayerYieldValueReader.cs) | Reads the biome bases and a Player's modifiers and produces their effective value per biome and resource. |
 | [BiomeRegenerationValueReader.cs](../../../AscendantEmpire.Application/Features/Maps/Depletion/Services/BiomeRegenerationValueReader.cs) | Reads each biome's bases and Regeneration Percent, shared by the end-of-round regrowth and the support forecast. |
 | [CampaignTileWater.cs](../../../AscendantEmpire.Application/Features/Maps/CampaignMaps/Services/CampaignTileWater.cs) | Whether a tile is water, from its biome and its geography. |
 | [ScaledAmount.cs](../../../AscendantEmpire.Application/Helpers/ScaledNumerics/ScaledAmount.cs) | Integer arithmetic in thousandths; every amount here is one of these. |
@@ -321,10 +321,7 @@ read-only reference table.
 3. Each remaining Force's need is `individuals × quantity`, in rations.
 4. Read the distinct tiles those Forces stand on, for biome and geography, and load the tracked
    `CampaignMapDepletion` rows for them. A tile never fed on has no row, and is given one.
-5. Read, once for the whole feed: the Player's effective sustenance values
-   (`IPlayerSustenanceValueReader`), the Asset each biome resource is (`ISustenanceAssetReader`), what
-   each named food set prices its Assets at (`ISupplySetMembershipReader`), and what the patches on
-   those tiles hold (`ITileFoodStockReader`).
+5. Read, once for the whole feed: the Player's effective yields (`IPlayerYieldValueReader`), the Asset each biome resource is (`ISustenanceAssetReader`), what each named food set prices its Assets at (`ISupplySetMembershipReader`), and what the patches on those tiles hold (`ITileFoodStockReader`).
 6. Per tile, in tile-id order, and within it per food set, in set-id order — the Forces share a tile
    rather than a ration, so a later group sees what an earlier one took:
    1. `TileFoodSources` builds the sources — Forage and Hunt on land, Fish on water, and Fish on land

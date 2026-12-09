@@ -4,7 +4,7 @@ import type { BiomeType } from "@/types/map/Biome";
 
 // The technology catalogue, read-only. These types mirror the AscendantEmpire.FrontendContracts.Technologies.GetTechnologies interface family member for
 // member — ITechnologyCatalogue, ICatalogueTechnology, ICataloguePrerequisite, ICatalogueAcquisitionCost, ICatalogueGrant,
-// ICatalogueSustenanceModifierGrant, ICatalogueExtractionEfficiencyGrant, ICatalogueOfficerRankGrant and ICatalogueExperienceSource.
+// ICatalogueYieldModifierGrant, ICatalogueOfficerRankGrant and ICatalogueExperienceSource.
 //
 // There is no upsert here on purpose. PUT /technology exists and the Entity Setup Tool permission would allow it, but the tree viewer only ever reads, and a
 // save path nothing calls is a save path nobody maintains. Authoring still happens through the database seed.
@@ -38,13 +38,8 @@ export type TechnologyGrantEffect = "Unlock" | "Obsolete";
  */
 export type TechnologyGrantTargetType = "Asset" | "AssetMetaCategory" | "UnitComponent" | "UnitTemplate" | "MapResourceType";
 
-/**
- * Which renewable food value a sustenance modifier raises or lowers.
- *
- * Mirrors the backend SustenanceResource enum, sent as its member name. The material values are deliberately absent from it: they are the same for every
- * player in every game, so nothing modifies them.
- */
-export type SustenanceResource = "Forage" | "Hunt" | "Fish" | "Fodder";
+/** Which tile yield a yield modifier raises or lowers: one of the renewable foods or one of the static materials. Mirrors the backend TileResource enum, sent as its member name. */
+export type TileResource = "Forage" | "Hunt" | "Fish" | "Fodder" | "Wood" | "Stone" | "Bone";
 
 /** One Asset, and how much of it, a technology costs to unlock. No rows at all means the technology is free. */
 export interface CatalogueAcquisitionCost {
@@ -80,30 +75,16 @@ export interface CatalogueGrant {
 }
 
 /**
- * One sustenance modifier a technology grants when it is discovered, for one resource, in one biome or in all of them.
+ * One yield modifier a technology grants when it is discovered, for one resource, in one biome or in all of them.
  *
  * **Both values arrive scaled**, raw as the modifier tables hold them, because the biome read serves its base values the same way. `percentValue` is scaled
  * by 1,000 for 100%, so `200` is twenty percent; `flatValue` is scaled by 1,000 for one unit of the resource, so `5000` is five. Either may be negative, for
  * a technology that makes a resource harder to gather.
  */
-export interface CatalogueSustenanceModifierGrant {
-  resource: SustenanceResource;
+export interface CatalogueYieldModifierGrant {
+  resource: TileResource;
   /** The biome whose value is modified, or null when the modifier applies to every biome. */
   biomeTypeId: BiomeType | null;
-  flatValue: number;
-  percentValue: number;
-}
-
-/**
- * One extraction efficiency modifier a technology grants when it is discovered.
- *
- * **Both values arrive scaled by 1,000 for 100%** — `950` is ninety-five percent. Unlike a sustenance grant, `flatValue` is a percentage too: percentage
- * points added outright, against `percentValue`'s share of the base.
- */
-export interface CatalogueExtractionEfficiencyGrant {
-  assetId: number;
-  assetCode: string;
-  assetDisplayName: string;
   flatValue: number;
   percentValue: number;
 }
@@ -155,8 +136,7 @@ export interface CatalogueTechnology {
   acquisitionCosts: CatalogueAcquisitionCost[];
   prerequisites: CataloguePrerequisite[];
   grants: CatalogueGrant[];
-  sustenanceModifierGrants: CatalogueSustenanceModifierGrant[];
-  extractionEfficiencyGrants: CatalogueExtractionEfficiencyGrant[];
+  yieldModifierGrants: CatalogueYieldModifierGrant[];
   officerRankGrants: CatalogueOfficerRankGrant[];
   experienceSources: CatalogueExperienceSource[];
 }

@@ -1,6 +1,6 @@
+using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
-using AscendantEmpire.Domain.Enums.Maps;
 
 namespace AscendantEmpire.Tests.Features.Settlements;
 
@@ -10,7 +10,7 @@ namespace AscendantEmpire.Tests.Features.Settlements;
 /// <remarks>
 /// No database - both are pure. Which tiles are harvested, and where what is taken is banked, are the start-of-Round process's to decide and are covered in
 /// <c>HarvestSettlementTerritoryTests</c>. The figures are the design doc's grassland worked example: Forage 40 and Hunt 70 at a Regeneration Percent of 25%, so a tile
-/// regrows 10 Forage and 17.5 Hunt a Round.
+/// regrows 10 Forage and 17.5 Hunt a Round. The material cases are Tundra Stone, whose seeded base is 2 and which <c>PrimitiveCrafting1</c>'s +900% lifts to 20.
 /// </remarks>
 [TestFixture]
 internal class SettlementHarvestCalculatorTests
@@ -21,9 +21,9 @@ internal class SettlementHarvestCalculatorTests
 
     private static readonly ScaledAmount _HUNT_REGROWTH = ScaledAmount.FromRaw(17_500);
 
-    private static readonly ScaledPercent _FULL_EFFICIENCY = ScaledPercent.FromWholePercent(100);
+    private static readonly ScaledAmount _TUNDRA_STONE = ScaledAmount.FromWhole(2);
 
-    private static readonly ScaledPercent _FIVE_PERCENT = ScaledPercent.FromWholePercent(5);
+    private static readonly ScaledPercent _PRIMITIVE_CRAFTING_PERCENT = ScaledPercent.FromWholePercent(900);
 
     #region Sustenance
 
@@ -89,69 +89,48 @@ internal class SettlementHarvestCalculatorTests
 
     #region Materials
 
-    [Test, Description("Pins that a material is taken at the biome's whole base value every Round at full efficiency, since nothing depletes or regrows it.")]
-    public void ShouldTakeTheWholeBaseValueWhenTheBiomeHasTheMaterial()
+    [Test, Description("Pins that before PrimitiveCrafting1 a Settlement on Tundra takes the land's Stone of 2 every Round, since nothing depletes or regrows a material.")]
+    public void ShouldTakeTheWholeYieldWhenTheCiviliansCanWorkIt()
     {
-        ScaledAmount baseValue = ScaledAmount.FromWhole(40);
+        ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(_TUNDRA_STONE, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
 
-        ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(baseValue, _FULL_EFFICIENCY, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
-
-        Assert.That(take, Is.EqualTo(baseValue));
+        Assert.That(take, Is.EqualTo(_TUNDRA_STONE));
     }
 
-    [Test, Description("Pins that the staffed share caps a material too, so a tiny settlement cannot work a rich seam as if it were large.")]
+    [Test, Description("Pins that PrimitiveCrafting1's +900% reaches the Settlement through the yield, so Tundra Stone becomes 20 a Round.")]
+    public void ShouldTakeTheRaisedYieldWhenPrimitiveCrafting1HasBeenGranted()
+    {
+        ScaledAmount? yieldValue = YieldValueCalculator.CalculateEffectiveValue(_TUNDRA_STONE, ScaledAmount.Zero, _PRIMITIVE_CRAFTING_PERCENT);
+
+        ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(yieldValue, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
+
+        Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(20)));
+    }
+
+    [Test, Description("Pins that the civilians cap a material, so a Settlement of 1 takes 1 Stone from a yield of 20 rather than working the seam as if it were large.")]
     public void ShouldCapTheMaterialAtTheStaffedShareWhenThePopulationIsSmall()
     {
-        ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(ScaledAmount.FromWhole(40), _FULL_EFFICIENCY, civilians: 10);
+        ScaledAmount? yieldValue = YieldValueCalculator.CalculateEffectiveValue(_TUNDRA_STONE, ScaledAmount.Zero, _PRIMITIVE_CRAFTING_PERCENT);
 
-        Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(10 * SettlementHarvestCalculator.CIVILIAN_HARVEST_RATE)));
+        ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(yieldValue, SettlementWorkAllocation.CiviliansOnTile(1));
+
+        Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(1 * SettlementHarvestCalculator.CIVILIAN_HARVEST_RATE)));
     }
 
     [Test, Description("Pins that a material the biome does not have is not harvested, so an absent seam banks nothing.")]
     public void ShouldTakeNothingWhenTheBiomeHasNoValueForTheMaterial()
     {
-        ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(baseValue: null, _FULL_EFFICIENCY, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
+        ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(yieldValue: null, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
 
         Assert.That(take, Is.EqualTo(ScaledAmount.Zero));
     }
 
-    [Test, Description("Pins that efficiency scales what the tile yields, so Tundra Stone 20 at the 5% start gives 1 a Round.")]
-    public void ShouldScaleBaseByEfficiencyWhenEfficiencyIsBelowFull()
+    [Test, Description("Pins that a yield of nothing takes nothing and never a negative amount.")]
+    public void ShouldTakeNothingWhenTheYieldIsZero()
     {
-        ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(ScaledAmount.FromWhole(20), _FIVE_PERCENT, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
-
-        Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(1)));
-    }
-
-    [Test, Description("Pins that efficiency applies before the civilian cap, so a 5-civilian settlement takes 1 rather than 5% of its staffed share.")]
-    public void ShouldApplyEfficiencyBeforeCivilianCap()
-    {
-        ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(ScaledAmount.FromWhole(20), _FIVE_PERCENT, civilians: 5);
-
-        Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(1)));
-    }
-
-    [Test, Description("Pins that a part unit is banked as a fraction, so Arid Stone 50 at 5% gives 2.5 rather than being rounded away.")]
-    public void ShouldKeepFractionWhenEfficiencyGivesPartialUnit()
-    {
-        ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(ScaledAmount.FromWhole(50), _FIVE_PERCENT, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
-
-        Assert.That(take, Is.EqualTo(ScaledAmount.FromDecimal(2.5m)));
-    }
-
-    [Test, Description("Pins that a Player whose penalties floor their efficiency at zero takes nothing and never a negative amount.")]
-    public void ShouldTakeNothingWhenEfficiencyIsZero()
-    {
-        ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(ScaledAmount.FromWhole(40), ScaledPercent.Zero, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
+        ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(ScaledAmount.Zero, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
 
         Assert.That(take, Is.EqualTo(ScaledAmount.Zero));
-    }
-
-    [Test, Description("Pins the starting efficiency the design settled on: every material begins at 5% until a technology lifts it.")]
-    public void ShouldStartEveryMaterialAtFivePercent()
-    {
-        Assert.That(SettlementHarvestCalculator.STARTING_MATERIAL_EFFICIENCY.Values, Is.All.EqualTo(_FIVE_PERCENT));
-        Assert.That(SettlementHarvestCalculator.STARTING_MATERIAL_EFFICIENCY.Keys, Is.EquivalentTo(Enum.GetValues<MaterialResource>()));
     }
 
     #endregion

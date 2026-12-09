@@ -12,10 +12,10 @@ using System.Linq.Expressions;
 
 namespace AscendantEmpire.Application.Features.Technologies.Services;
 
-/// <inheritdoc cref="IPlayerTechnologySustenanceModifierService"/>
-internal sealed class PlayerTechnologySustenanceModifierService(
-    ILogger<PlayerTechnologySustenanceModifierService> logger
-    ) : IPlayerTechnologySustenanceModifierService
+/// <inheritdoc cref="IPlayerTechnologyYieldModifierService"/>
+internal sealed class PlayerTechnologyYieldModifierService(
+    ILogger<PlayerTechnologyYieldModifierService> logger
+    ) : IPlayerTechnologyYieldModifierService
 {
     public async Task<int> ReconcileAsync(
         AscendantEmpireContext context,
@@ -27,7 +27,7 @@ internal sealed class PlayerTechnologySustenanceModifierService(
 
         List<PlayerTechnology> technologyRows = await LoadTechnologyRowsAsync(context, row => row.PlayerId == playerId, cancellationToken);
 
-        List<PlayerSustenanceModifier> held = await LoadHeldAsync(context, modifier => modifier.PlayerId == playerId, cancellationToken);
+        List<PlayerYieldModifier> held = await LoadHeldAsync(context, modifier => modifier.PlayerId == playerId, cancellationToken);
 
         return Reconcile(context, grants, DiscoveredIn(technologyRows), gameId, playerId, held);
     }
@@ -46,7 +46,7 @@ internal sealed class PlayerTechnologySustenanceModifierService(
 
         List<PlayerTechnology> technologyRows = await LoadTechnologyRowsAsync(context, row => row.GameId == gameId, cancellationToken);
 
-        List<PlayerSustenanceModifier> held = await LoadHeldAsync(context, modifier => modifier.GameId == gameId, cancellationToken);
+        List<PlayerYieldModifier> held = await LoadHeldAsync(context, modifier => modifier.GameId == gameId, cancellationToken);
 
         int changed = 0;
 
@@ -77,13 +77,13 @@ internal sealed class PlayerTechnologySustenanceModifierService(
         HashSet<int> discovered,
         int gameId,
         int playerId,
-        List<PlayerSustenanceModifier> held)
+        List<PlayerYieldModifier> held)
     {
         Dictionary<ModifierKey, GrantRow> wanted = grants
             .Where(grant => discovered.Contains(grant.TechnologyId))
             .ToDictionary(grant => new ModifierKey(grant.TechnologyId, grant.Resource, grant.BiomeTypeId));
 
-        Dictionary<ModifierKey, PlayerSustenanceModifier> current = held
+        Dictionary<ModifierKey, PlayerYieldModifier> current = held
             .Where(modifier => modifier.SourceType == ModifierSourceType.Technology)
             .ToDictionary(modifier => new ModifierKey(modifier.SourceId, modifier.Resource, modifier.BiomeTypeId));
 
@@ -93,9 +93,9 @@ internal sealed class PlayerTechnologySustenanceModifierService(
 
         foreach ((ModifierKey key, GrantRow grant) in wanted)
         {
-            if (!current.TryGetValue(key, out PlayerSustenanceModifier? modifier))
+            if (!current.TryGetValue(key, out PlayerYieldModifier? modifier))
             {
-                context.PlayerSustenanceModifiers.Add(new PlayerSustenanceModifier
+                context.PlayerYieldModifiers.Add(new PlayerYieldModifier
                 {
                     GameId = gameId,
                     PlayerId = playerId,
@@ -123,14 +123,14 @@ internal sealed class PlayerTechnologySustenanceModifierService(
             updated++;
         }
 
-        foreach ((ModifierKey key, PlayerSustenanceModifier modifier) in current)
+        foreach ((ModifierKey key, PlayerYieldModifier modifier) in current)
         {
             if (wanted.ContainsKey(key))
             {
                 continue;
             }
 
-            context.PlayerSustenanceModifiers.Remove(modifier);
+            context.PlayerYieldModifiers.Remove(modifier);
 
             removed++;
         }
@@ -138,7 +138,7 @@ internal sealed class PlayerTechnologySustenanceModifierService(
         if (added + updated + removed > 0)
         {
             logger.LogInformation(
-                "Reconciled technology sustenance modifiers for player {PlayerId} in game {GameId}: {AddedCount} added, {UpdatedCount} updated, {RemovedCount} removed.",
+                "Reconciled technology yield modifiers for player {PlayerId} in game {GameId}: {AddedCount} added, {UpdatedCount} updated, {RemovedCount} removed.",
                 playerId,
                 gameId,
                 added,
@@ -154,7 +154,7 @@ internal sealed class PlayerTechnologySustenanceModifierService(
     /// </summary>
     private static async Task<GrantRow[]> LoadGrantsAsync(AscendantEmpireContext context, CancellationToken cancellationToken)
     {
-        return await context.TechnologySustenanceModifierGrants
+        return await context.TechnologyYieldModifierGrants
             .AsNoTracking()
             .Select(grant => new GrantRow(grant.TechnologyId, grant.Resource, grant.BiomeTypeId, grant.FlatValue, grant.PercentValue))
             .ToArrayAsync(cancellationToken);
@@ -194,18 +194,18 @@ internal sealed class PlayerTechnologySustenanceModifierService(
     /// the status change in <see cref="LoadTechnologyRowsAsync"/>, which is a pending edit to a row that does exist. <b>So call this service at most once per
     /// Player per unit of work</b>, or the second call adds what the first already added and the unique index refuses the save.
     /// </remarks>
-    private static async Task<List<PlayerSustenanceModifier>> LoadHeldAsync(
+    private static async Task<List<PlayerYieldModifier>> LoadHeldAsync(
         AscendantEmpireContext context,
-        Expression<Func<PlayerSustenanceModifier, bool>> scope,
+        Expression<Func<PlayerYieldModifier, bool>> scope,
         CancellationToken cancellationToken)
     {
-        return await context.PlayerSustenanceModifiers
+        return await context.PlayerYieldModifiers
             .Where(scope)
             .Where(modifier => modifier.SourceType == ModifierSourceType.Technology)
             .ToListAsync(cancellationToken);
     }
 
-    private readonly record struct ModifierKey(int TechnologyId, SustenanceResource Resource, BiomeType? BiomeTypeId);
+    private readonly record struct ModifierKey(int TechnologyId, TileResource Resource, BiomeType? BiomeTypeId);
 
-    private sealed record GrantRow(int TechnologyId, SustenanceResource Resource, BiomeType? BiomeTypeId, long FlatValue, long PercentValue);
+    private sealed record GrantRow(int TechnologyId, TileResource Resource, BiomeType? BiomeTypeId, long FlatValue, long PercentValue);
 }

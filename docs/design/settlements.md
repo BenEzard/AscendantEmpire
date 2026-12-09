@@ -267,11 +267,11 @@ A biome's values divide in two, and the harvest treats them differently because 
 
 | | Sustenance — Forage, Hunt, Fish, Fodder | Material — Wood, Stone, Bone |
 | --- | --- | --- |
-| Player-specific | Yes, through `PlayerSustenanceModifier` | The value is static for every player; how much of it a player extracts is not, through `PlayerExtractionEfficiencyModifier` |
+| Player-specific | Yes, through `PlayerYieldModifier` | Yes, through `PlayerYieldModifier` |
 | Depletes | Yes, into `CampaignMapDepletion` | No, nothing is recorded |
 | Regrows | Yes, at the biome's Regeneration Percent | Nothing to regrow |
 | Rivers | Counted, per [campaign-map/food-yield.md](campaign-map/food-yield.md#rivers) | Not counted |
-| What the harvest takes | The tile's regrowth | The biome's base value times the owner's extraction efficiency |
+| What the harvest takes | The tile's regrowth | The owner's yield |
 
 #### Sustenance: the tile's regrowth, and no more
 
@@ -283,15 +283,15 @@ Per tile, per resource, the settlement takes `MIN(available to the owner, the ti
 
 **A harvest does not mark the tile as fed on.** `CampaignMapDepletion.FedOnRound` records that a *Force* was present, which is what the 10% floor of [replenishment](campaign-map/replenishment.md) turns on, and a harvest that takes only the regrowth leaves `Taken` at 0 regardless.
 
-#### Materials: the base value times the owner's efficiency, every round
+#### Materials: the owner's yield, every round
 
-Per tile, per material, the settlement takes `MIN(base value × the owner's extraction efficiency, the staffed share)` of the biome's `BaseWoodValue`, `BaseStoneValue` and `BaseBoneValue`, every round. Nothing is recorded against the tile, nothing regrows, and no yield modifier or river bonus applies, because a material value is static and is not depleted.
+Per tile, per material, the settlement takes `MIN(the owner's yield, the staffed share)`, every round. The owner's yield is the biome's `BaseWoodValue`, `BaseStoneValue` or `BaseBoneValue` with the owner's `PlayerYieldModifier` rows for that material applied — `Base + Base × ΣPercent + ΣFlat`, the same formula and reader as the foods. Nothing is recorded against the tile, nothing regrows, and no river bonus applies, because a material value is static and is not depleted.
 
-**Efficiency is how much of what the land holds a people can get out.** Each material starts at 5% (`SettlementHarvestCalculator.STARTING_MATERIAL_EFFICIENCY`), so before any technology a Tundra tile's Stone 20 yields 1 a round. `PrimitiveCrafting1` grants +95 points to each material, lifting it to 100%. A player's efficiency is `Start + Start × ΣPercent + ΣFlat`, floored at 0, from their `PlayerExtractionEfficiencyModifier` rows; those rows are derived from `TechnologyExtractionEfficiencyGrant` and the technologies the player has discovered, and grants from several technologies sum.
+**The material bases are what a people gets out before any technology.** Before `PrimitiveCrafting1` a Tundra tile's Stone 2 yields 2 a round. `PrimitiveCrafting1` grants +900% Wood, Stone and Bone in every biome, a tenfold lift, so the same tile then yields 20. Material grants are authored in `TechnologyYieldModifierGrant` beside the food ones and reach the player through the same reconcile; grants from several technologies sum.
 
-**Efficiency and yield modifiers are two layers.** A yield modifier — `PlayerSustenanceModifier`, `PlayerMapResourceModifier` — changes what the land holds, and so also what a Force finds there and what regrows. Efficiency changes only how much of it the gatherer takes out. A biome's values therefore stay the land's real figures, and a "better quarrying" technology is an efficiency grant rather than a change to the biome.
+**A food yield modifier does not raise a settlement's food harvest.** It changes what the land holds for that player, and so what their Forces find there and what the tile toolbar shows, but the food harvest is capped by what regrows, which is measured against the biome base — see [Who takes food from a tile](campaign-map/food-yield.md#who-takes-food-from-a-tile). A material has nothing to regrow, so its yield modifier raises the harvest directly.
 
-Efficiency applies before the civilian cap, so a small settlement is limited by its hands rather than by both at once. A fractional take banks as a fraction: Arid Stone 50 at 5% is 2.5.
+The civilian cap applies to the yield, so a small settlement is limited by its hands: a Settlement of 1 takes at most 1 of each material a tile, however rich the land. A fractional take banks as a fraction.
 
 Each maps to the generic asset of its kind, the same three the game's starting stock is denominated in:
 
@@ -312,7 +312,7 @@ The yield is its own ceiling, so the staffed share below only ever binds on a ve
 ### Details
 
 - **The rate per civilian is one unit** of a resource, per tile, per round. On any terrain worth settling the regrowth or the material yield is the smaller number, so the rate is a ceiling that does not bind and is not a figure to balance the economy with. The allocation above is what will make it matter.
-- **The owner is the Structure's owner** — `StructureInstance.OwnedByPlayerId`, which is where a settlement's ownership lives and what a conquest moves. A captured settlement therefore harvests against its new owner's sustenance values from the round after it changes hands.
+- **The owner is the Structure's owner** — `StructureInstance.OwnedByPlayerId`, which is where a settlement's ownership lives and what a conquest moves. A captured settlement therefore harvests against its new owner's values from the round after it changes hands, which in practice means its materials at the new owner's yield.
 - **Rounding goes against the settlement**, in thousandths, the same way the tile's own arithmetic rounds against the tile.
 - **Water in a territory harvests normally.** A tile is harvested for whatever its biome has a base value for, so an owned coastal tile gives its Fish and no rule is needed to tell land from water.
 - **A rerun harvests twice.** The turn pipeline is not transactional, so if a later start-of-round process fails and the round is started again, every settlement harvests a second time. `Gathering` carries the same risk and the same TODO; both wait on the pipeline's retry story being settled.
@@ -336,7 +336,7 @@ A village of 100 on nine grassland tiles — Forage 40, Hunt 70, Regeneration Pe
 | Wood, Stone and Bone harvested, before `PrimitiveCrafting1` | 2 each | 18 each |
 | Wood, Stone and Bone harvested, after `PrimitiveCrafting1` | 40 each | 360 each |
 
-The same village on arid land — Forage 30, Hunt 30, Regeneration Percent 15% — harvests 9 food a tile, 81 in all, and cannot feed itself. Terrain decides where a settlement is viable, and a player can read the numbers off the tile toolbar before founding one.
+The same village on arid land — Forage 30, Hunt 30, Regeneration Percent 15% — harvests 9 food a tile, 81 in all, and cannot feed itself. Terrain decides where a settlement is viable. The tile toolbar shows the standing stock (Forage 30, Hunt 30) rather than this harvest, so a player cannot yet read a site's viability off it.
 
 ### Not part of this model
 

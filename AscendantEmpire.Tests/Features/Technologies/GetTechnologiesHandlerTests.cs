@@ -271,43 +271,39 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
         [
             Technology("Stone.BiomeSkill.Arid", "Biome Skill - Arid") with
             {
-                SustenanceModifierGrants = [ModifierGrant(SustenanceResource.Hunt, BiomeType.Arid, percentValue: 20)]
+                YieldModifierGrants = [ModifierGrant(TileResource.Hunt, BiomeType.Arid, percentValue: 20)]
             }
         ]);
 
-        CatalogueSustenanceModifierGrant grant = (await GetAsync()).Single().SustenanceModifierGrants.Single();
+        CatalogueYieldModifierGrant grant = (await GetAsync()).Single().YieldModifierGrants.Single();
 
         Assert.Multiple(() =>
         {
-            Assert.That(grant.Resource, Is.EqualTo(SustenanceResource.Hunt));
+            Assert.That(grant.Resource, Is.EqualTo(TileResource.Hunt));
             Assert.That(grant.BiomeTypeId, Is.EqualTo(BiomeType.Arid));
             Assert.That(grant.FlatValue, Is.Zero);
             Assert.That(grant.PercentValue, Is.EqualTo(200), "20% is stored scaled, and the read does not unscale it");
         });
     }
 
-    [Test, Description("An efficiency grant reads back with its Asset resolved and its values raw, matching how the sustenance grants and biome bases are served.")]
-    public async Task ShouldReturnEfficiencyGrantsWhenTechnologyHasThem()
+    [Test, Description("A material yield grant reads back through the same collection as a food one, which is how the catalogue shows PrimitiveCrafting1's material bonus.")]
+    public async Task ShouldReturnMaterialYieldGrantsWhenTechnologyHasThem()
     {
-        int rockId = await AddAssetAsync("Probe.Rock", "Rock", isNaturallyOccurring: true);
-
         await UpsertTechnologiesAsync(
         [
             Technology("Stone.PrimitiveCrafting", "Primitive Crafting") with
             {
-                ExtractionEfficiencyGrants = [new UpsertTechnologyExtractionEfficiencyGrantDto { AssetCode = "Probe.Rock", FlatValue = 95 }]
+                YieldModifierGrants = [ModifierGrant(TileResource.Wood, biome: null, percentValue: 900)]
             }
         ]);
 
-        CatalogueExtractionEfficiencyGrant grant = (await GetAsync()).Single().ExtractionEfficiencyGrants.Single();
+        CatalogueYieldModifierGrant grant = (await GetAsync()).Single().YieldModifierGrants.Single();
 
         Assert.Multiple(() =>
         {
-            Assert.That(grant.AssetId, Is.EqualTo(rockId));
-            Assert.That(grant.AssetCode, Is.EqualTo("Probe.Rock"));
-            Assert.That(grant.AssetDisplayName, Is.EqualTo("Rock"));
-            Assert.That(grant.FlatValue, Is.EqualTo(950), "95 points are stored scaled, and the read does not unscale them");
-            Assert.That(grant.PercentValue, Is.Zero);
+            Assert.That(grant.Resource, Is.EqualTo(TileResource.Wood));
+            Assert.That(grant.BiomeTypeId, Is.Null);
+            Assert.That(grant.PercentValue, Is.EqualTo(9_000), "900% is stored scaled, and the read does not unscale it");
         });
     }
 
@@ -348,8 +344,7 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
             Assert.That(technology.AcquisitionCosts, Is.Empty);
             Assert.That(technology.Prerequisites, Is.Empty);
             Assert.That(technology.Grants, Is.Empty);
-            Assert.That(technology.SustenanceModifierGrants, Is.Empty);
-            Assert.That(technology.ExtractionEfficiencyGrants, Is.Empty);
+            Assert.That(technology.YieldModifierGrants, Is.Empty);
             Assert.That(technology.OfficerRankGrants, Is.Empty);
             Assert.That(technology.ExperienceSources, Is.Empty);
         });
@@ -358,11 +353,10 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
     [Test, Description("The real seeded catalogue reads back whole, so a shape the seed produces but the read cannot serve is caught here.")]
     public async Task ShouldReturnTheWholeSeededCatalogue()
     {
-        // The technology seed's own declared dependencies: its experience types by code, the Arid biome its modifier grants name, and the material Assets its
-        // efficiency grants name.
+        // The technology seed's own declared dependencies: its experience types by code and the biomes its modifier grants name.
         await UpsertExperienceTypesAsync(ExperienceTypeSeedData.Build());
-        await AddAridBiomeAsync();
-        await TechnologySeedTestAssets.SeedMaterialAssetsAsync(_context);
+        _context.CampaignBiomes.AddRange(SeededBiomes.BuildAllExcept());
+        await _context.SaveChangesAsync();
         await UpsertTechnologiesAsync(TechnologySeedData.Build());
 
         IReadOnlyCollection<CatalogueTechnology> catalogue = await GetAsync();
@@ -409,13 +403,13 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
         };
     }
 
-    private static UpsertTechnologySustenanceModifierGrantDto ModifierGrant(
-        SustenanceResource resource,
+    private static UpsertTechnologyYieldModifierGrantDto ModifierGrant(
+        TileResource resource,
         BiomeType? biome,
         int flatValue = 0,
         int percentValue = 0)
     {
-        return new UpsertTechnologySustenanceModifierGrantDto
+        return new UpsertTechnologyYieldModifierGrantDto
         {
             Resource = resource,
             BiomeTypeId = biome,
@@ -454,7 +448,7 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
         return result.SuccessValue!;
     }
 
-    private async Task<int> AddAssetAsync(string code, string displayName, bool isNaturallyOccurring = false)
+    private async Task<int> AddAssetAsync(string code, string displayName)
     {
         var metaCategory = new AssetMetaCategory
         {
@@ -484,7 +478,6 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
             DisplayName = displayName,
             IconPath = string.Empty,
             IsGradedAsset = false,
-            IsNaturallyOccurring = isNaturallyOccurring,
             SortOrder = 10,
             MetaCategory = metaCategory,
             Category = category,

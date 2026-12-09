@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace AscendantEmpire.Tests.Features.Technologies;
 
 /// <summary>
-/// Tests for <see cref="PlayerTechnologySustenanceModifierService"/>: that a Player holds exactly the sustenance modifiers their discovered technologies grant.
+/// Tests for <see cref="PlayerTechnologyYieldModifierService"/>: that a Player holds exactly the yield modifiers their discovered technologies grant.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -25,12 +25,12 @@ namespace AscendantEmpire.Tests.Features.Technologies;
 /// </para>
 /// </remarks>
 [TestFixture]
-internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
+internal class PlayerTechnologyYieldModifierServiceTests : InMemoryTestBase
 {
     private const int _GAME_ID = 1;
 
-    private readonly PlayerTechnologySustenanceModifierService _service =
-        new(NullLogger<PlayerTechnologySustenanceModifierService>.Instance);
+    private readonly PlayerTechnologyYieldModifierService _service =
+        new(NullLogger<PlayerTechnologyYieldModifierService>.Instance);
 
     private int _playerId;
     private int _otherPlayerId;
@@ -57,13 +57,13 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
     public async Task ShouldAddRowsWhenTechnologyIsDiscovered()
     {
         int technologyId = await AddTechnologyAsync("Stone.BiomeSkill.Arid");
-        await AddGrantAsync(technologyId, SustenanceResource.Hunt, BiomeType.Arid, percentWhole: 20);
-        await AddGrantAsync(technologyId, SustenanceResource.Forage, BiomeType.Arid, percentWhole: 20);
+        await AddGrantAsync(technologyId, TileResource.Hunt, BiomeType.Arid, percentWhole: 20);
+        await AddGrantAsync(technologyId, TileResource.Forage, BiomeType.Arid, percentWhole: 20);
         await SetStatusAsync(_playerId, technologyId, TechnologyStatus.Discovered);
 
         int changed = await ReconcilePlayerAsync();
 
-        List<PlayerSustenanceModifier> modifiers = await ListModifiersAsync(_playerId);
+        List<PlayerYieldModifier> modifiers = await ListModifiersAsync(_playerId);
 
         using (Assert.EnterMultipleScope())
         {
@@ -74,7 +74,7 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
             Assert.That(modifiers.Select(modifier => modifier.GameId), Is.All.EqualTo(_GAME_ID));
             Assert.That(
                 modifiers.Select(modifier => modifier.Resource),
-                Is.EquivalentTo(new[] { SustenanceResource.Hunt, SustenanceResource.Forage }));
+                Is.EquivalentTo(new[] { TileResource.Hunt, TileResource.Forage }));
             Assert.That(modifiers.Select(modifier => modifier.PercentValue), Is.All.EqualTo(200));
         }
     }
@@ -83,12 +83,12 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
     public async Task ShouldCopyNegativeValuesWhenGrantIsAPenalty()
     {
         int technologyId = await AddTechnologyAsync("Stone.Overhunting");
-        await AddGrantAsync(technologyId, SustenanceResource.Hunt, BiomeType.Arid, flatWhole: -5, percentWhole: -20);
+        await AddGrantAsync(technologyId, TileResource.Hunt, BiomeType.Arid, flatWhole: -5, percentWhole: -20);
         await SetStatusAsync(_playerId, technologyId, TechnologyStatus.Discovered);
 
         await ReconcilePlayerAsync();
 
-        PlayerSustenanceModifier modifier = (await ListModifiersAsync(_playerId)).Single();
+        PlayerYieldModifier modifier = (await ListModifiersAsync(_playerId)).Single();
 
         using (Assert.EnterMultipleScope())
         {
@@ -101,12 +101,12 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
     public async Task ShouldAddRowForEveryBiomeWhenGrantHasNullBiome()
     {
         int technologyId = await AddTechnologyAsync("Stone.Foraging");
-        await AddGrantAsync(technologyId, SustenanceResource.Forage, biome: null, flatWhole: 5);
+        await AddGrantAsync(technologyId, TileResource.Forage, biome: null, flatWhole: 5);
         await SetStatusAsync(_playerId, technologyId, TechnologyStatus.Discovered);
 
         await ReconcilePlayerAsync();
 
-        PlayerSustenanceModifier modifier = (await ListModifiersAsync(_playerId)).Single();
+        PlayerYieldModifier modifier = (await ListModifiersAsync(_playerId)).Single();
 
         Assert.That(modifier.BiomeTypeId, Is.Null);
     }
@@ -116,14 +116,14 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
     {
         int firstId = await AddTechnologyAsync("Stone.Hunting");
         int secondId = await AddTechnologyAsync("Stone.Tracking");
-        await AddGrantAsync(firstId, SustenanceResource.Hunt, BiomeType.Arid, percentWhole: 20);
-        await AddGrantAsync(secondId, SustenanceResource.Hunt, BiomeType.Arid, percentWhole: 10);
+        await AddGrantAsync(firstId, TileResource.Hunt, BiomeType.Arid, percentWhole: 20);
+        await AddGrantAsync(secondId, TileResource.Hunt, BiomeType.Arid, percentWhole: 10);
         await SetStatusAsync(_playerId, firstId, TechnologyStatus.Discovered);
         await SetStatusAsync(_playerId, secondId, TechnologyStatus.Discovered);
 
         await ReconcilePlayerAsync();
 
-        List<PlayerSustenanceModifier> modifiers = await ListModifiersAsync(_playerId);
+        List<PlayerYieldModifier> modifiers = await ListModifiersAsync(_playerId);
 
         using (Assert.EnterMultipleScope())
         {
@@ -132,15 +132,56 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("A material grant reconciles to a material row the same way a food grant does, since one mechanism now covers every tile resource.")]
+    public async Task ShouldAddMaterialRowsWhenTechnologyGrantsMaterialYield()
+    {
+        int technologyId = await AddTechnologyAsync("Stone.PrimitiveCrafting1");
+        await AddGrantAsync(technologyId, TileResource.Wood, biome: null, percentWhole: 900);
+        await AddGrantAsync(technologyId, TileResource.Stone, biome: null, percentWhole: 900);
+        await AddGrantAsync(technologyId, TileResource.Bone, biome: null, percentWhole: 900);
+        await SetStatusAsync(_playerId, technologyId, TechnologyStatus.Discovered);
+
+        int changed = await ReconcilePlayerAsync();
+
+        List<PlayerYieldModifier> modifiers = await ListModifiersAsync(_playerId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(changed, Is.EqualTo(3));
+            Assert.That(modifiers.Select(modifier => modifier.Resource), Is.EquivalentTo(new[] { TileResource.Wood, TileResource.Stone, TileResource.Bone }));
+            Assert.That(modifiers.Select(modifier => modifier.PercentValue), Is.All.EqualTo(ScaledPercent.FromWholePercent(900).RawValue));
+        }
+    }
+
     #endregion
 
     #region Convergence
+
+    [Test, Description("Losing a material-granting technology removes its material rows, so a Settlement's material harvest falls back to the base yield.")]
+    public async Task ShouldRemoveMaterialRowsWhenTechnologyIsLost()
+    {
+        int technologyId = await AddTechnologyAsync("Stone.PrimitiveCrafting1");
+        await AddGrantAsync(technologyId, TileResource.Stone, biome: null, percentWhole: 900);
+        await SetStatusAsync(_playerId, technologyId, TechnologyStatus.Discovered);
+
+        await ReconcilePlayerAsync();
+
+        await ChangeStatusAsync(_playerId, technologyId, TechnologyStatus.Available);
+
+        int changed = await ReconcilePlayerAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(changed, Is.EqualTo(1));
+            Assert.That(await ListModifiersAsync(_playerId), Is.Empty);
+        }
+    }
 
     [Test, Description("A second reconcile over unchanged state changes nothing, which is what makes the service safe to call on every discovery and every turn.")]
     public async Task ShouldChangeNothingWhenRunTwice()
     {
         int technologyId = await AddTechnologyAsync("Stone.BiomeSkill.Arid");
-        await AddGrantAsync(technologyId, SustenanceResource.Hunt, BiomeType.Arid, percentWhole: 20);
+        await AddGrantAsync(technologyId, TileResource.Hunt, BiomeType.Arid, percentWhole: 20);
         await SetStatusAsync(_playerId, technologyId, TechnologyStatus.Discovered);
 
         await ReconcilePlayerAsync();
@@ -158,16 +199,16 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
     public async Task ShouldUpdateValuesWhenGrantIsRepriced()
     {
         int technologyId = await AddTechnologyAsync("Stone.BiomeSkill.Arid");
-        await AddGrantAsync(technologyId, SustenanceResource.Hunt, BiomeType.Arid, percentWhole: 20);
+        await AddGrantAsync(technologyId, TileResource.Hunt, BiomeType.Arid, percentWhole: 20);
         await SetStatusAsync(_playerId, technologyId, TechnologyStatus.Discovered);
 
         await ReconcilePlayerAsync();
 
-        await RepriceGrantAsync(technologyId, SustenanceResource.Hunt, percentWhole: 35);
+        await RepriceGrantAsync(technologyId, TileResource.Hunt, percentWhole: 35);
 
         int changed = await ReconcilePlayerAsync();
 
-        List<PlayerSustenanceModifier> modifiers = await ListModifiersAsync(_playerId);
+        List<PlayerYieldModifier> modifiers = await ListModifiersAsync(_playerId);
 
         using (Assert.EnterMultipleScope())
         {
@@ -181,7 +222,7 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
     public async Task ShouldRemoveRowWhenGrantIsWithdrawnFromCatalogue()
     {
         int technologyId = await AddTechnologyAsync("Stone.BiomeSkill.Arid");
-        await AddGrantAsync(technologyId, SustenanceResource.Hunt, BiomeType.Arid, percentWhole: 20);
+        await AddGrantAsync(technologyId, TileResource.Hunt, BiomeType.Arid, percentWhole: 20);
         await SetStatusAsync(_playerId, technologyId, TechnologyStatus.Discovered);
 
         await ReconcilePlayerAsync();
@@ -201,7 +242,7 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
     public async Task ShouldRemoveRowWhenTechnologyLeavesCatalogue()
     {
         int technologyId = await AddTechnologyAsync("Stone.BiomeSkill.Arid");
-        await AddGrantAsync(technologyId, SustenanceResource.Hunt, BiomeType.Arid, percentWhole: 20);
+        await AddGrantAsync(technologyId, TileResource.Hunt, BiomeType.Arid, percentWhole: 20);
         await SetStatusAsync(_playerId, technologyId, TechnologyStatus.Discovered);
 
         await ReconcilePlayerAsync();
@@ -225,7 +266,7 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
     public async Task ShouldAddNothingWhenTechnologyIsOnlyUnlocked()
     {
         int technologyId = await AddTechnologyAsync("Stone.BiomeSkill.Arid");
-        await AddGrantAsync(technologyId, SustenanceResource.Hunt, BiomeType.Arid, percentWhole: 20);
+        await AddGrantAsync(technologyId, TileResource.Hunt, BiomeType.Arid, percentWhole: 20);
         await SetStatusAsync(_playerId, technologyId, TechnologyStatus.Unlocked);
 
         int changed = await ReconcilePlayerAsync();
@@ -242,7 +283,7 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
     public async Task ShouldAddNothingWhenTechnologyIsNotDiscovered(TechnologyStatus status)
     {
         int technologyId = await AddTechnologyAsync("Stone.BiomeSkill.Arid");
-        await AddGrantAsync(technologyId, SustenanceResource.Hunt, BiomeType.Arid, percentWhole: 20);
+        await AddGrantAsync(technologyId, TileResource.Hunt, BiomeType.Arid, percentWhole: 20);
         await SetStatusAsync(_playerId, technologyId, status);
 
         int changed = await ReconcilePlayerAsync();
@@ -262,7 +303,7 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
 
         int changed = await ReconcilePlayerAsync();
 
-        List<PlayerSustenanceModifier> modifiers = await ListModifiersAsync(_playerId);
+        List<PlayerYieldModifier> modifiers = await ListModifiersAsync(_playerId);
 
         using (Assert.EnterMultipleScope())
         {
@@ -277,7 +318,7 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
     public async Task ShouldReconcileEveryPlayerWhenGameIsReconciled()
     {
         int technologyId = await AddTechnologyAsync("Stone.BiomeSkill.Arid");
-        await AddGrantAsync(technologyId, SustenanceResource.Hunt, BiomeType.Arid, percentWhole: 20);
+        await AddGrantAsync(technologyId, TileResource.Hunt, BiomeType.Arid, percentWhole: 20);
         await SetStatusAsync(_playerId, technologyId, TechnologyStatus.Discovered);
         await SetStatusAsync(_otherPlayerId, technologyId, TechnologyStatus.Available);
 
@@ -335,14 +376,14 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
 
     private async Task AddGrantAsync(
         int technologyId,
-        SustenanceResource resource,
+        TileResource resource,
         BiomeType? biome,
         int flatWhole = 0,
         int percentWhole = 0)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.TechnologySustenanceModifierGrants.Add(new TechnologySustenanceModifierGrant
+        context.TechnologyYieldModifierGrants.Add(new TechnologyYieldModifierGrant
         {
             TechnologyId = technologyId,
             Resource = resource,
@@ -354,11 +395,11 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
         await context.SaveChangesAsync();
     }
 
-    private async Task RepriceGrantAsync(int technologyId, SustenanceResource resource, int percentWhole)
+    private async Task RepriceGrantAsync(int technologyId, TileResource resource, int percentWhole)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        TechnologySustenanceModifierGrant grant = await context.TechnologySustenanceModifierGrants
+        TechnologyYieldModifierGrant grant = await context.TechnologyYieldModifierGrants
             .SingleAsync(row => row.TechnologyId == technologyId && row.Resource == resource);
 
         grant.PercentValue = ScaledPercent.FromWholePercent(percentWhole).RawValue;
@@ -370,8 +411,8 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.TechnologySustenanceModifierGrants.RemoveRange(
-            context.TechnologySustenanceModifierGrants.Where(row => row.TechnologyId == technologyId));
+        context.TechnologyYieldModifierGrants.RemoveRange(
+            context.TechnologyYieldModifierGrants.Where(row => row.TechnologyId == technologyId));
 
         await context.SaveChangesAsync();
     }
@@ -409,17 +450,27 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
         await context.SaveChangesAsync();
     }
 
+    private async Task ChangeStatusAsync(int playerId, int technologyId, TechnologyStatus status)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        PlayerTechnology playerTechnology = await context.PlayerTechnologies.SingleAsync(row => row.PlayerId == playerId && row.TechnologyId == technologyId);
+        playerTechnology.Status = status;
+
+        await context.SaveChangesAsync();
+    }
+
     private async Task AddModifierAsync(ModifierSourceType sourceType, int sourceId)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.PlayerSustenanceModifiers.Add(new PlayerSustenanceModifier
+        context.PlayerYieldModifiers.Add(new PlayerYieldModifier
         {
             GameId = _GAME_ID,
             PlayerId = _playerId,
             SourceType = sourceType,
             SourceId = sourceId,
-            Resource = SustenanceResource.Hunt,
+            Resource = TileResource.Hunt,
             BiomeTypeId = BiomeType.Arid,
             FlatValue = 0,
             PercentValue = 200
@@ -442,11 +493,11 @@ internal class PlayerTechnologySustenanceModifierServiceTests : InMemoryTestBase
         return changed;
     }
 
-    private async Task<List<PlayerSustenanceModifier>> ListModifiersAsync(int playerId)
+    private async Task<List<PlayerYieldModifier>> ListModifiersAsync(int playerId)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        return await context.PlayerSustenanceModifiers
+        return await context.PlayerYieldModifiers
             .AsNoTracking()
             .Where(modifier => modifier.PlayerId == playerId)
             .ToListAsync();

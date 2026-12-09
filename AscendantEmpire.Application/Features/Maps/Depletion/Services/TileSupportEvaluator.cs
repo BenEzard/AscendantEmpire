@@ -39,7 +39,7 @@ namespace AscendantEmpire.Application.Features.Maps.Depletion.Services;
 /// </para>
 /// </remarks>
 internal class TileSupportEvaluator(
-    IPlayerSustenanceValueReader sustenanceValueReader,
+    IPlayerYieldValueReader yieldValueReader,
     IBiomeRegenerationValueReader biomeRegenerationValueReader,
     ISustenanceAssetReader sustenanceAssetReader,
     ISupplySetMembershipReader supplySetMembershipReader,
@@ -108,7 +108,7 @@ internal class TileSupportEvaluator(
             .Where(d => tileIds.Contains(d.CampaignMapId))
             .ToDictionaryAsync(d => d.CampaignMapId, cancelToken);
 
-        PlayerSustenanceValues values = await sustenanceValueReader.GetValuesAsync(context, playerId, cancelToken);
+        PlayerYieldValues values = await yieldValueReader.GetValuesAsync(context, playerId, cancelToken);
 
         // What each biome regrows at the end of a Round, so the forecast can count the Turns regrowth adds.
         Dictionary<BiomeType, BiomeRegenerationValues> regenerationByBiome = await biomeRegenerationValueReader.GetValuesAsync(context, cancelToken);

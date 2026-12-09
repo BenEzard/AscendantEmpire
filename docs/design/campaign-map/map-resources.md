@@ -180,7 +180,7 @@ representing good management (e.g. from tech advances, different for each MapRes
 tiles use the table's values, whoever is on them. This matches how
 [Replenishment](replenishment.md) treats owned tiles.
 
-Modifiers are held in their own table, in the same shape as `game.PlayerSustenanceModifier`: one row
+Modifiers are held in their own table, in the same shape as `game.PlayerYieldModifier`: one row
 per Player, source, MapResourceType, value changed (`MaximumQuantity`, `GrowthPercentage`,
 `SpreadLikelihood`, and the `EstimationFuzzyFactor` and discovery likelihood of
 [Discovery](#discovery)), Biome (nullable, meaning every Biome) and **Geography (nullable, meaning
@@ -188,9 +188,7 @@ every Geography)**, each with a `FlatValue` and a `PercentValue`. As with susten
 values are always derived from the modifiers they currently hold. For a value that is itself a
 percentage, `FlatValue` is in percentage points.
 
-> Note: `game.PlayerSustenanceModifier` has no Geography today. Adding a nullable Geography to it
-> would let sustenance modifiers target e.g. Hilly Forest; that would be a change to
-> [tiles.md](tiles.md).
+> Note: `game.PlayerYieldModifier` has no Geography today. Adding a nullable Geography to it would let yield modifiers target e.g. Hilly Forest; that would be a change to [tiles.md](tiles.md).
 
 ## Instances
 

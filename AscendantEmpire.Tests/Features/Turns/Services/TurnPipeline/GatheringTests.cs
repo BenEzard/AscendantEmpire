@@ -34,7 +34,7 @@ namespace AscendantEmpire.Tests.Features.Turns.Services.TurnPipeline;
 /// <remarks>
 /// <para>
 /// On the in-memory tier. The process reads and writes through LINQ and the change tracker only, and projects the Forces to scalars rather than materialising them. The
-/// Player's values come from the real <see cref="PlayerSustenanceValueReader"/>, so a modifier here is applied exactly as in play; the underfed resolver is substituted, so
+/// Player's values come from the real <see cref="PlayerYieldValueReader"/>, so a modifier here is applied exactly as in play; the underfed resolver is substituted, so
 /// what it is given can be inspected.
 /// </para>
 /// <para>
@@ -153,7 +153,7 @@ internal class GatheringTests : InMemoryTestBase
 
         _process = new Gathering(
             DbFactory,
-            new PlayerSustenanceValueReader(),
+            new PlayerYieldValueReader(),
             new SustenanceAssetReader(),
             new SupplySetMembershipReader(),
             new TileFoodStockReader(),
@@ -673,13 +673,13 @@ internal class GatheringTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.PlayerSustenanceModifiers.Add(new PlayerSustenanceModifier
+        context.PlayerYieldModifiers.Add(new PlayerYieldModifier
         {
             GameId = _GAME_ID,
             PlayerId = _PLAYER_ID,
             SourceType = ModifierSourceType.Technology,
             SourceId = 10,
-            Resource = SustenanceResource.Hunt,
+            Resource = TileResource.Hunt,
             BiomeTypeId = null,
             FlatValue = ScaledAmount.FromWhole(flatWhole).RawValue,
             PercentValue = 0

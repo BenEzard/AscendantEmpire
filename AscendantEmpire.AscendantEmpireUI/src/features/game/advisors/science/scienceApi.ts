@@ -12,9 +12,8 @@
 import { http } from "@/api/http";
 
 import type {
-  CatalogueExtractionEfficiencyGrant,
   CatalogueOfficerRankGrant,
-  CatalogueSustenanceModifierGrant,
+  CatalogueYieldModifierGrant,
   TechnologyEra,
   TechnologyGrantEffect,
   TechnologyGrantTargetType,
@@ -95,19 +94,12 @@ export interface ResearchableTechnology {
   /** What discovering it unlocks or retires. Empty throughout the seeded catalogue, which authors no grants. */
   grants: ResearchGrant[];
   /**
-   * The sustenance modifiers discovering it grants.
+   * The tile yield modifiers discovering it grants, food and materials alike.
    *
    * **Both values arrive scaled**, raw as the modifier tables hold them: `percentValue` is scaled by 1,000 for 100%, so `200` is twenty percent, and
    * `flatValue` is scaled by 1,000 for **one unit of the resource**, so `5000` is five. Either may be negative.
    */
-  sustenanceModifierGrants: CatalogueSustenanceModifierGrant[];
-  /**
-   * The extraction efficiency modifiers discovering it grants.
-   *
-   * **Both values arrive scaled by 1,000 for 100%** — `950` is ninety-five percent. Unlike a sustenance grant, `flatValue` is a **percentage** too:
-   * percentage points added outright, against `percentValue`'s share of the base.
-   */
-  extractionEfficiencyGrants: CatalogueExtractionEfficiencyGrant[];
+  yieldModifierGrants: CatalogueYieldModifierGrant[];
   officerRankGrants: CatalogueOfficerRankGrant[];
   experienceSources: ResearchExperienceSource[];
   /** Whether this is already the technology directed research is going into. */

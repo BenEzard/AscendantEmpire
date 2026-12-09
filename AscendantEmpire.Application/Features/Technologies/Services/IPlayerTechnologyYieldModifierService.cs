@@ -1,12 +1,12 @@
 namespace AscendantEmpire.Application.Features.Technologies.Services;
 
 /// <summary>
-/// The single owner of the sustenance modifiers a Player holds because of what they have discovered.
+/// The single owner of the yield modifiers a Player holds because of what they have discovered.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A Player's <c>PlayerSustenanceModifier</c> rows with <c>SourceType == Technology</c> are a materialised projection of a pure function: every
-/// <c>TechnologySustenanceModifierGrant</c> on every technology the Player has Discovered, one row each. This reconciles toward that set rather than firing
+/// A Player's <c>PlayerYieldModifier</c> rows with <c>SourceType == Technology</c> are a materialised projection of a pure function: every
+/// <c>TechnologyYieldModifierGrant</c> on every technology the Player has Discovered, one row each. This reconciles toward that set rather than firing
 /// on the discovery itself, and the difference matters in three places. A re-priced grant corrects the rows of every Player who already holds it. A grant
 /// withdrawn from the catalogue takes its rows with it. And a <b>new</b> way of becoming Discovered - diffusion, a scenario start, a cheat - inherits the
 /// behaviour for free, because the discovery path is not where the work lives.
@@ -20,10 +20,10 @@ namespace AscendantEmpire.Application.Features.Technologies.Services;
 /// sources, and a reconcile that wanted none would otherwise delete them.
 /// </para>
 /// </remarks>
-internal interface IPlayerTechnologySustenanceModifierService
+internal interface IPlayerTechnologyYieldModifierService
 {
     /// <summary>
-    /// Brings one Player's technology-sourced sustenance modifiers into line with what their discovered technologies grant.
+    /// Brings one Player's technology-sourced yield modifiers into line with what their discovered technologies grant.
     /// </summary>
     /// <param name="context">The context to work in, so this can join a caller's unit of work. The caller saves.</param>
     /// <param name="gameId">The Game the Player belongs to, which the rows carry so a game delete can purge them directly.</param>

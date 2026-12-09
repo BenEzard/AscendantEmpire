@@ -156,7 +156,7 @@ Regeneration Percent is the exception: a plain `decimal(18,3)` fraction, so `0.2
 | Schema | Table | Purpose |
 | --- | --- | --- |
 | `map` | `CampaignBiomes` | The biome catalogue: the base yield of each resource in the biome, and the share that regrows each round. Global, authored data — the same in every game. |
-| `game` | `PlayerSustenanceModifier` | One modifier to one Player's yield for one resource, in one biome or in all of them. Per game and per Player. |
+| `game` | `PlayerYieldModifier` | One modifier to one Player's yield for one resource — a food or a material — in one biome or in all of them. Per game and per Player. |
 | `game` | `CampaignMap` | The tile. Names the biome (`BiomeTypeId`) whose values apply, the geography that decides whether it is water, and the two river edges it owns (`SouthRiver`, `EastRiver`) that raise its yield. |
 
 ### `map.CampaignBiomes` — the columns this feature uses
@@ -171,14 +171,14 @@ Regeneration Percent is the exception: a plain `decimal(18,3)` fraction, so `0.2
 | `BaseFishValue` | `bigint`, nullable | Base Fish yield. Null as above. |
 | `BaseFodderValue` | `bigint`, nullable | Base Fodder yield — for animals, and nothing eats it yet. Null as above. |
 | `RegenerationPercent` | `decimal(18,3)`, nullable | The share of each base value that regrows at the end of every round, as a fraction. The same share for all four resources. |
-| `BaseBoneValue`, `BaseWoodValue`, `BaseStoneValue` | `bigint`, nullable | The material yields. Static and the same for every Player — no modifier applies to them, so they are outside this feature. |
+| `BaseBoneValue`, `BaseWoodValue`, `BaseStoneValue` | `bigint`, nullable | The material yields — see [Material yields](#material-yields). Null as above. |
 
 `RegenerationPercent` is required, more than `0` and at most `1`, whenever the biome has any
 sustenance base value; and must be null when it has none, since there is nothing to regrow. Both
 rules are enforced by `CampaignMapBiomeValidator`. A biome that is not paintable on the campaign map
 must have no Regeneration Percent at all.
 
-### `game.PlayerSustenanceModifier` — the columns this feature uses
+### `game.PlayerYieldModifier` — the columns this feature uses
 
 | Column | Type | Purpose |
 | --- | --- | --- |
@@ -187,16 +187,14 @@ must have no Regeneration Percent at all.
 | `PlayerId` | `int` | The Player whose yield is modified. |
 | `SourceType` | `int` (`ModifierSourceType`: Technology, Specialist, Department) | What kind of thing granted the modifier, so every row it granted can be removed together when it is lost. |
 | `SourceId` | `int` | The particular Technology, Specialist or Department. Not a foreign key: it points at a different table per source type. Technology grants modifiers; Specialists and Departments are not modelled. |
-| `Resource` | `int` (`SustenanceResource`) | Which of Forage, Hunt, Fish, Fodder is modified. |
+| `Resource` | `int` (`TileResource`) | Which of Forage, Hunt, Fish, Fodder, Wood, Stone, Bone is modified. |
 | `BiomeTypeId` | `int`, nullable (`BiomeType`) | The biome affected, or null for every biome. |
 | `FlatValue` | `bigint` | A flat amount added to the value. Negative for a penalty; `0` when the modifier has no flat part. |
 | `PercentValue` | `bigint` | A percentage of the base added to the value. Negative for a penalty; `0` when the modifier has no percentage part. |
 
-- Check constraint `CK_PlayerSustenanceModifier_HasValue` — a row must carry a flat part, a percentage
-  part, or both.
-- Unique index `UX_PlayerSustenanceModifier_Player_Source_Resource_Biome` — one row per Player,
-  source, resource and biome.
-- Index `IX_PlayerSustenanceModifier_GameId` — the game delete's filter.
+- Check constraint `CK_PlayerYieldModifier_HasValue` — a row must carry a flat part, a percentage part, or both.
+- Unique index `UX_PlayerYieldModifier_Player_Source_Resource_Biome` — one row per Player, source, resource and biome.
+- Index `IX_PlayerYieldModifier_GameId` — the game delete's filter.
 
 ## Key code files
 
@@ -204,9 +202,9 @@ must have no Regeneration Percent at all.
 
 | File | Role |
 | --- | --- |
-| [SustenanceValueCalculator.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/SustenanceValueCalculator.cs) | The one place the formula lives: `Effective = Base + Base × ΣPercent + ΣFlat`, with the summed percentage floored at −100% and the result floored at 0. Also `Available = MAX(0, Effective − Taken)`. Pure. |
-| [PlayerSustenanceValueReader.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/PlayerSustenanceValueReader.cs) | Reads every biome's bases and a Player's modifiers, and produces the Player's effective value for each biome and resource. |
-| [PlayerSustenanceValues.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Classes/PlayerSustenanceValues.cs) | The result: an effective value per (biome, resource), or null where the biome does not have the resource. |
+| [YieldValueCalculator.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/YieldValueCalculator.cs) | The one place the formula lives: `Effective = Base + Base × ΣPercent + ΣFlat`, with the summed percentage floored at −100% and the result floored at 0. Also `Available = MAX(0, Effective − Taken)`. Pure. |
+| [PlayerYieldValueReader.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/PlayerYieldValueReader.cs) | Reads every biome's food and material bases and a Player's modifiers, and produces the Player's effective value for each biome and resource. |
+| [PlayerYieldValues.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Classes/PlayerYieldValues.cs) | The result: an effective value per (biome, resource), or null where the biome does not have the resource. |
 | [RiverSustenanceBonus.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/RiverSustenanceBonus.cs) | What a land tile's river edges add on top: +20% Forage, Hunt and Fodder per edge, and +15 or +30 flat Fish by width. Holds the three amounts as constants, and is the one place a null Fish becomes a number. Pure. |
 | [ICampaignRiverReader.cs](../../../AscendantEmpire.Application/Features/Maps/CampaignMaps/Services/ICampaignRiverReader.cs) | Reads a tile's four river edges off the world map, in one query however many tiles are asked about. Shared with the map read. |
 | [BiomeRegenerationValueReader.cs](../../../AscendantEmpire.Application/Features/Maps/Depletion/Services/BiomeRegenerationValueReader.cs) | Reads each biome's bases and Regeneration Percent, for the end-of-round regrowth and the support forecast. |
@@ -221,8 +219,8 @@ must have no Regeneration Percent at all.
 | File | Role |
 | --- | --- |
 | [CampaignBiome.cs](../../../AscendantEmpire.Domain/Entities/Maps/CampaignMaps/CampaignBiome.cs) | The biome row, including the base yields and `RegenerationPercent`. |
-| [PlayerSustenanceModifier.cs](../../../AscendantEmpire.Domain/Entities/Games/PlayerSustenanceModifier.cs) | One modifier row, with the reasoning for deriving the effective value rather than storing it. |
-| [SustenanceResource.cs](../../../AscendantEmpire.Domain/Enums/Maps/SustenanceResource.cs) | The four modifiable resources — the material yields are deliberately absent. |
+| [PlayerYieldModifier.cs](../../../AscendantEmpire.Domain/Entities/Games/PlayerYieldModifier.cs) | One modifier row, with the reasoning for deriving the effective value rather than storing it. |
+| [TileResource.cs](../../../AscendantEmpire.Domain/Enums/Maps/TileResource.cs) | The seven modifiable tile yields. `SustenanceResource` (the foods) and `MaterialResource` (the materials) are its subsets, numbered to match so either casts to it. |
 | [ModifierSourceType.cs](../../../AscendantEmpire.Domain/Enums/Modifiers/ModifierSourceType.cs) | Technology / Specialist / Department. |
 
 ### Authoring and seeding the biome catalogue
@@ -258,10 +256,7 @@ available on a tile, through `GET campaign-map/player/tiles/{x}/{y}/sustenance` 
 
 ### Tests
 
-`AscendantEmpire.Tests/Features/Maps/Biomes/` covers the formula
-(`SustenanceValueCalculatorTests`), the river bonus (`RiverSustenanceBonusTests`), the reader
-(`PlayerSustenanceValueReaderTests`), the biome rules (`CampaignMapBiomeValidatorTests`) and the
-modifier constraints (`PlayerSustenanceModifierConstraintTests`).
+`AscendantEmpire.Tests/Features/Maps/Biomes/` covers the formula (`YieldValueCalculatorTests`), the river bonus (`RiverSustenanceBonusTests`), the reader (`PlayerYieldValueReaderTests`), the biome rules (`CampaignMapBiomeValidatorTests`) and the modifier constraints (`PlayerYieldModifierConstraintTests`).
 
 ## Process flow
 
@@ -278,22 +273,14 @@ modifier constraints (`PlayerSustenanceModifierConstraintTests`).
 
 ### Reading a Player's yield
 
-1. A caller that needs a Player's yields — the end-of-turn feed, the tile toolbar, the support
-   indicator — asks `IPlayerSustenanceValueReader` once, on the same `DbContext`.
-2. It reads every biome's four sustenance bases, and every modifier belonging to that Player. A Player
-   holds few enough modifiers that they are summed in memory, which also keeps the "all biomes" rows
-   (a null `BiomeTypeId`) simple: one row counts towards every biome.
-3. Per (biome, resource) it sums the applicable `FlatValue` and `PercentValue` and calls
-   `SustenanceValueCalculator.CalculateEffectiveValue`:
+1. A caller that needs a Player's yields — the end-of-turn feed, the tile toolbar, the support indicator, the Settlement harvest — asks `IPlayerYieldValueReader` once, on the same `DbContext`.
+2. It reads every biome's seven bases, and every modifier belonging to that Player. A Player holds few enough modifiers that they are summed in memory, which also keeps the "all biomes" rows (a null `BiomeTypeId`) simple: one row counts towards every biome.
+3. Per (biome, resource) it sums the applicable `FlatValue` and `PercentValue` and calls `YieldValueCalculator.CalculateEffectiveValue`:
    - a null base stays null — a resource the biome does not have can never be given one;
    - the summed percentage is floored at −100% and applies to the base alone, so percentages add
      rather than compound and never scale the flat part;
    - the result is floored at 0.
-4. The caller then adds the tile's own rivers through `RiverSustenanceBonus.Apply`, reading them with
-   `ICampaignRiverReader`. That is per tile rather than per (biome, resource), so it happens at the
-   call site and not in the reader, whose values are read once for the whole map. The percentage
-   therefore applies to the Player's effective value and compounds with their own modifiers, rather
-   than summing into their total the way two modifiers do.
+4. For a food, the caller then adds the tile's own rivers through `RiverSustenanceBonus.Apply`, reading them with `ICampaignRiverReader`. That is per tile rather than per (biome, resource), so it happens at the call site and not in the reader, whose values are read once for the whole map. The percentage therefore applies to the Player's effective value and compounds with their own modifiers, rather than summing into their total the way two modifiers do. Materials get no river bonus.
 5. Nothing is stored. Losing a source is just deleting its rows by (`SourceType`, `SourceId`), and the
    next read produces the new value — there is no running total to unwind.
 
@@ -307,13 +294,57 @@ modifier constraints (`PlayerSustenanceModifierConstraintTests`).
    [support-indicator.md](support-indicator.md).
 4. At the start of every Round each Settlement draws from its territory through `HarvestSettlementTerritory`: per tile and resource, `MIN(available, regrowth, civilians × CIVILIAN_HARVEST_RATE)`, where regrowth is the step 2 figure. What it takes is added to the tile's `Taken`, and the end-of-Round regrowth gives exactly that back — see "Harvest" in [../settlements.md](../settlements.md#harvest).
 
+## Who takes food from a tile
+
+Two processes take a tile's biome sustenance, and they measure it against different things. The tile toolbar shows the figure only one of them uses. MapResource patches are a separate source, covered in [depletion.md](depletion.md#what-a-deduction-writes).
+
+| | Force — `Gathering`, end of its Player's turn | Settlement — `HarvestSettlementTerritory`, start of the Round |
+| --- | --- | --- |
+| Draws from | The tile it ends its turn on | Every tile of its territory |
+| How much it takes | Its need (`individuals × ration`), split across the tile's sources by what each feeds, up to what is available | `MIN(available, regrowth, civilians × CIVILIAN_HARVEST_RATE)` per resource |
+| Measured against | The standing stock: `MAX(0, effective + river − Taken)` | The regrowth: `Regeneration Percent × (biome base + river)`, which is in practice always the smallest of the three |
+| Fodder | Not taken: nothing eats it | Taken and banked |
+| Materials | Not taken | Taken — see [Material yields](#material-yields) |
+| Marks the tile fed on | Yes | No |
+
+### What each modifier reaches
+
+| Modifier | Force's meal | Settlement's food harvest | Settlement's material harvest | Tile toolbar |
+| --- | --- | --- | --- | --- |
+| Food yield modifier (`PlayerYieldModifier` on Forage, Hunt, Fish or Fodder, from `TechnologyYieldModifierGrant`) | Yes | No: it raises only `available`, which is never the smallest term. A negative one can lower the harvest. | No | Yes |
+| Material yield modifier (`PlayerYieldModifier` on Wood, Stone or Bone, from `TechnologyYieldModifierGrant`) | No | No | Yes: it is the harvest, up to the civilian cap | Not shown |
+| River bonus | Yes | Yes, through the regrowth | No | Yes |
+| Regeneration Percent | Only over later Rounds, through what regrows | Yes: it is the harvest | No | No |
+
+### Worked example: Grassland
+
+An untouched Grassland tile (Forage 40, Hunt 70, Fodder 100, Wood, Stone and Bone 4 each, Regeneration Percent 25%) with no river, a Player with no modifiers, and a Settlement of at least 40, so the civilian cap does not bind:
+
+| | Tile toolbar shows | Available to a Force | A Settlement harvests per Round |
+| --- | --- | --- | --- |
+| Forage | 40 | 40 | 10 |
+| Hunt | 70 | 70 | 17.5 |
+| Fodder | 100 | — | 25 |
+| Wood, Stone, Bone | — | — | 4 each; 40 each after `PrimitiveCrafting1`'s +900% |
+
+The Settlement takes 27.5 food a Round from the tile, and the tile ends the Round as full as it started.
+
+With Biome Skill - Arid, an Arid tile (Forage and Hunt 30, Regeneration Percent 15%) shows 36 of each on the toolbar and offers 36 to a Force, while a Settlement on it still harvests 4.5 of each.
+
+### What the Player is shown
+
+- **The tile toolbar shows the Force's view**, `MAX(0, effective + river − Taken)`. It is not what a Settlement working the tile harvests, which on Grassland is a quarter of it, and nothing on the toolbar says so.
+- **A food yield badge** ("Forage +20% in Arid") reads as a gain for the whole empire, but it reaches only Forces and the toolbar.
+- **Material yields and a Settlement's harvest** appear nowhere in the game. What a Settlement harvested exists only in the server log.
+
 ## Material yields
 
-Bone, Wood and Stone (`MaterialResource`) are the biome's `BaseBoneValue`, `BaseWoodValue` and `BaseStoneValue`, and work nothing like sustenance:
+Bone, Wood and Stone (`MaterialResource`) are the biome's `BaseBoneValue`, `BaseWoodValue` and `BaseStoneValue`. They share the food's modifier mechanism and differ from it in everything else:
 
 - **Static.** Nothing is recorded against the tile and nothing regrows; the same amount is there every Round, indefinitely.
-- **The same for every Player.** No modifier, river or tile bonus applies to them, which is why `MaterialResource` is a separate enum from `SustenanceResource`.
-- **Only a Settlement takes them.** Its harvest takes `MIN(biome base, civilians × CIVILIAN_HARVEST_RATE)` per territory tile each Round ([SettlementHarvestCalculator.cs](../../../AscendantEmpire.Application/Features/Settlements/Classes/SettlementHarvestCalculator.cs)). A Force does not gather them.
+- **Modified like food.** A Player's material yield is the base with their `PlayerYieldModifier` rows for it applied, through the same reader and formula. No river or tile bonus applies.
+- **The base is a tenth of what the land holds.** It is what a people gets out before any technology; `PrimitiveCrafting1` grants +900% Wood, Stone and Bone in every biome, lifting each to the whole. A base of `0` can still be raised by a flat modifier.
+- **Only a Settlement takes them.** Its harvest takes `MIN(the owner's yield, civilians × CIVILIAN_HARVEST_RATE)` per territory tile each Round ([SettlementHarvestCalculator.cs](../../../AscendantEmpire.Application/Features/Settlements/Classes/SettlementHarvestCalculator.cs)). A Force does not gather them.
 - **Bone is a biome value, not a by-product of hunting.** Hunting more yields no more bone.
 
 ## What differs per Player
@@ -325,20 +356,22 @@ Technology is the one source that grants a modifier, so two Players differ on th
 | Stage | Differs per Player | State |
 | --- | --- | --- |
 | Biome base | No — global catalogue data | Built |
-| `PlayerSustenanceModifier` (flat and percentage) | Yes — per resource, per biome or every biome | Built; Technology writes rows |
+| `PlayerYieldModifier` (flat and percentage) | Yes — per resource, per biome or every biome | Built; Technology writes rows |
 | River bonus | No — constants in `RiverSustenanceBonus` | Built |
 | `Taken` | No — shared by every Player on the tile | Built |
 | Regrowth base | Designed: the owner's effective value on an owned tile | Biome base (plus river) on every tile |
 | Regeneration Percent | Designed: plus the owner's Settlement-scoped points on an owned tile | Biome value on every tile |
 | What a Force draws | Designed: gathering bonuses reduce the draw | Not built |
+| What a Settlement harvests of food | No — the regrowth, from biome base and Regeneration Percent | Built |
+| What a Settlement harvests of materials | Yes — the owner's material yield | Built |
 
 ### The levers
 
 | Lever | Scope | State |
 | --- | --- | --- |
-| Technology modifier | Empire-wide | Built. Authored in `technology.TechnologySustenanceModifierGrant`, and reconciled onto rows with `SourceType = Technology` and `SourceId` the technology's id by `IPlayerTechnologySustenanceModifierService`. Biome Skill - Arid grants +20% Hunt and Forage on Arid. |
+| Technology modifier | Empire-wide | Built. Authored in `technology.TechnologyYieldModifierGrant`, and reconciled onto rows with `SourceType = Technology` and `SourceId` the technology's id by `IPlayerTechnologyYieldModifierService`. Biome Skill - Arid grants +20% Hunt and Forage on Arid; `PrimitiveCrafting1` grants +900% Wood, Stone and Bone in every biome. |
 | Specialist and Department modifiers | Empire-wide | Neither is modelled. |
-| Settlement-scoped modifiers | One Settlement's territory | Needs a `SettlementId` scope on `PlayerSustenanceModifier`. |
+| Settlement-scoped modifiers | One Settlement's territory | Needs a `SettlementId` scope on `PlayerYieldModifier`. |
 | Owner's values on owned tiles | Regrowth, the 10% floor and the Settlement harvest cap | Designed in [replenishment.md](replenishment.md); regrowth still uses the biome base. |
 | Settlement regeneration modifiers | Regeneration Percent points on an owned tile | Designed in [replenishment.md](replenishment.md). |
 | Force gathering bonuses | One Force's draw | Designed in [depletion.md](depletion.md); not the same thing as a modifier, since it lowers the draw rather than raising the tile. |
@@ -346,11 +379,11 @@ Technology is the one source that grants a modifier, so two Players differ on th
 | Equipment chains and productivity rate | — | No schema. |
 | Civilian allocation | Which tiles a Settlement's civilians work | `SettlementWorkAllocation` puts the whole population on every tile. |
 
-Never per Player: biome bases, Regeneration Percent, the river amounts, Oasis and Reef, and every material yield.
+Never per Player: biome bases, Regeneration Percent, the river amounts, and Oasis and Reef.
 
 ### Interactions to know
 
-- **Sustenance modifiers do not raise a Settlement's harvest.** The harvest is capped at regrowth, and regrowth is measured against the biome base, so a positive modifier raises only `available`, which is never the smallest term. A negative modifier can lower it. Modifiers pay a Settlement once regrowth on owned tiles uses the owner's values; until then they help Forces only.
+- **Food yield modifiers do not raise a Settlement's food harvest.** The harvest is capped at regrowth, and regrowth is measured against the biome base, so a positive modifier raises only `available`, which is never the smallest term. A negative modifier can lower it. Modifiers pay a Settlement once regrowth on owned tiles uses the owner's values; until then they help Forces only.
 - **Null and `0` are different bases.** No modifier gives a biome a resource whose base is null; a base of `0` can be raised. A Technology that opens Hunt in a biome needs that biome's Hunt to be `0`. River Fish is the one exception to null staying null.
 - **The river compounds; modifiers add.** Two modifiers' percentages sum, while the river's percentage is applied to the Player's effective value after them.
 - **`Taken` is shared.** A Player with stronger modifiers can strip a tile past a weaker Player's effective value, who then sees nothing until regrowth brings `Taken` back below it.
@@ -368,6 +401,5 @@ Nothing in the codebase yet corresponds to:
 - **Tile bonuses** — Oasis on desert and Reef on coastal, each +100% food.
 - **The population formula** — food harvested, food remaining and remaining energy for units that
   consume and expand population. These wait on Settlements.
-- **Settlement-scoped modifiers**, including the regeneration modifiers that raise an owned tile's
-  Regeneration Percent. `PlayerSustenanceModifier` has no `SettlementId` scope yet.
+- **Settlement-scoped modifiers**, including the regeneration modifiers that raise an owned tile's Regeneration Percent. `PlayerYieldModifier` has no `SettlementId` scope yet.
 - **Specialist and Department modifiers** — `ModifierSourceType` names them, but neither is modelled, so Technology is the only source that writes rows.

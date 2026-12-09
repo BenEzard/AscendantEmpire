@@ -211,8 +211,7 @@ renames a row rather than duplicating it.
 | `technology.TechnologyAcquisitionCost` | Zero or more Assets, with a quantity, that must be paid to unlock the technology. A real foreign key to `assets.Asset`; no rows means free. |
 | `technology.TechnologyPrerequisite` | The prerequisite graph. Self-referencing many-to-many, so the tree branches and merges, with a `Mandatory` / `Optional` kind per edge. |
 | `technology.TechnologyGrant` | What discovering a technology unlocks or retires: `(TargetType, TargetId)` plus an `Unlock` / `Obsolete` effect. |
-| `technology.TechnologySustenanceModifierGrant` | The Forage, Hunt, Fish and Fodder modifiers discovering a technology grants, one row per resource and biome (a null biome means every biome), each with a flat and a percentage part. Separate from `TechnologyGrant` because a modifier carries parameters rather than naming a target. |
-| `technology.TechnologyExtractionEfficiencyGrant` | The extraction efficiency modifiers discovering a technology grants, one row per naturally occurring Asset, each with flat points and a percentage of the starting efficiency. Projected onto `game.PlayerExtractionEfficiencyModifier` on discovery; the Settlement harvest reads them for Wood, Stone and Bone. See "Harvest" in [settlements.md](settlements.md). |
+| `technology.TechnologyYieldModifierGrant` | The tile yield modifiers discovering a technology grants — Forage, Hunt, Fish, Fodder, Wood, Stone and Bone — one row per resource and biome (a null biome means every biome), each with a flat and a percentage part. Projected onto `game.PlayerYieldModifier` on discovery. Separate from `TechnologyGrant` because a modifier carries parameters rather than naming a target. `PrimitiveCrafting1` grants +900% Wood, Stone and Bone in every biome, which is what lifts a Settlement's material harvest tenfold; see "Harvest" in [settlements.md](settlements.md). |
 | `technology.ExperienceType` | The kinds of experience an action can earn, each with a code producing systems resolve their own concept against. |
 | `technology.TechnologyExperienceType` | Which experience types feed which technology. A mapping only — it carries no quantity. |
 
@@ -236,7 +235,7 @@ game delete can purge directly, and so "which other players in this game have X?
 | `technology.PlayerResearchState` | One row per player: current and next research project, unspent directed and diffusion points, their `TechPointsPerPopulationSize`, and the rounds the start-of-turn generation and the end-of-turn spend last ran. |
 | `technology.PendingExperienceAccrual` | Experience earned during a turn, accumulated per type, awaiting distribution. Emptied by every end of turn; a row outlives one only where a producer that runs outside a turn wrote it, such as a player reading their map while waiting. |
 | `technology.PlayerUnusedExperience` | Experience that had nowhere to go, per type. Never spent. |
-| `technology.PlayerResearchModifier` | Modifiers to how many points a player generates per turn, by bucket and granting source. Mirrors `PlayerSustenanceModifier`. |
+| `technology.PlayerResearchModifier` | Modifiers to how many points a player generates per turn, by bucket and granting source. Mirrors `PlayerYieldModifier`. |
 | `technology.ResearchHistory` | Per-round summary by bucket — generated, spent, overflowed, lost. Append-only. |
 
 A `PlayerTechnology` row exists for **every player and every technology from game setup onwards**, so the

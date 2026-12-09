@@ -1,12 +1,11 @@
-import { extractionGrant, sustenanceGrant, tech } from "@/features/entitysetuptool/components/technologytree/__tests__/technologyFixtures";
+import { tech, yieldGrant } from "@/features/entitysetuptool/components/technologytree/__tests__/technologyFixtures";
 import {
   GRANT_BADGE_KINDS,
   GRANT_BADGE_SIZE,
   buildTechnologyGrantBadges,
-  describeExtractionEfficiencyGrant,
   describeOfficerRankGrant,
-  describeSustenanceModifierGrant,
   describeTargetGrant,
+  describeYieldModifierGrant,
   grantBadgeFontSize,
   technologyGrantBadges,
 } from "../technologyGrantBadges";
@@ -38,69 +37,45 @@ describe("a target grant", () => {
 
 // #endregion
 
-// #region Sustenance modifier grants
+// #region Yield modifier grants
 
-describe("a sustenance modifier grant", () => {
+describe("a yield modifier grant", () => {
   it("unscales the percent and names the biome", () => {
-    expect(describeSustenanceModifierGrant(sustenanceGrant({ resource: "Hunt", biomeTypeId: "Arid", percentValue: 200 }))).toBe("Hunt +20% in Arid");
+    expect(describeYieldModifierGrant(yieldGrant({ resource: "Hunt", biomeTypeId: "Arid", percentValue: 200 }))).toBe("Hunt +20% in Arid");
   });
 
   it("says every biome when none is named, since a null biome is not a missing one", () => {
-    expect(describeSustenanceModifierGrant(sustenanceGrant({ biomeTypeId: null }))).toBe("Hunt +20% in every biome");
+    expect(describeYieldModifierGrant(yieldGrant({ biomeTypeId: null }))).toBe("Hunt +20% in every biome");
+  });
+
+  it("words a material grant the same way as a food one, which is what PrimitiveCrafting1's tenfold lift reads as", () => {
+    expect(describeYieldModifierGrant(yieldGrant({ resource: "Stone", biomeTypeId: null, percentValue: 9000 }))).toBe("Stone +900% in every biome");
   });
 
   it("unscales a flat amount by a thousand, not by ten", () => {
-    expect(describeSustenanceModifierGrant(sustenanceGrant({ resource: "Forage", flatValue: 5000, percentValue: 0 }))).toBe("Forage +5 in Arid");
+    expect(describeYieldModifierGrant(yieldGrant({ resource: "Forage", flatValue: 5000, percentValue: 0 }))).toBe("Forage +5 in Arid");
   });
 
   it("joins both parts when both are set, so neither one hides the other", () => {
-    expect(describeSustenanceModifierGrant(sustenanceGrant({ resource: "Forage", flatValue: 5000, percentValue: 200 }))).toBe("Forage +5 and +20% in Arid");
+    expect(describeYieldModifierGrant(yieldGrant({ resource: "Forage", flatValue: 5000, percentValue: 200 }))).toBe("Forage +5 and +20% in Arid");
   });
 
   it("keeps a penalty's sign, because either part may be negative", () => {
-    expect(describeSustenanceModifierGrant(sustenanceGrant({ resource: "Fish", percentValue: -150 }))).toBe("Fish -15% in Arid");
+    expect(describeYieldModifierGrant(yieldGrant({ resource: "Fish", percentValue: -150 }))).toBe("Fish -15% in Arid");
   });
 
   it("keeps a negative flat amount's sign too, not just a negative percent's", () => {
-    expect(describeSustenanceModifierGrant(sustenanceGrant({ resource: "Fish", flatValue: -2000, percentValue: 0 }))).toBe("Fish -2 in Arid");
+    expect(describeYieldModifierGrant(yieldGrant({ resource: "Fish", flatValue: -2000, percentValue: 0 }))).toBe("Fish -2 in Arid");
   });
 
   it("names a grant that carries no value at all, rather than leaving a hole in the sentence", () => {
     // The upsert and a check constraint both reject this, so it only reaches here from a row written before the constraint or by hand — which is the same
     // class of damage a dangling target is, and gets named the same way.
-    expect(describeSustenanceModifierGrant(sustenanceGrant({ flatValue: 0, percentValue: 0 }))).toBe("Hunt in Arid — grant has no value");
+    expect(describeYieldModifierGrant(yieldGrant({ flatValue: 0, percentValue: 0 }))).toBe("Hunt in Arid — grant has no value");
   });
 
   it("keeps a fraction of a percent the scale allows", () => {
-    expect(describeSustenanceModifierGrant(sustenanceGrant({ percentValue: 205 }))).toBe("Hunt +20.5% in Arid");
-  });
-});
-
-// #endregion
-
-// #region Extraction efficiency grants
-
-describe("an extraction efficiency grant", () => {
-  it("reads the flat part as percentage points", () => {
-    expect(describeExtractionEfficiencyGrant(extractionGrant({ assetDisplayName: "Generic Log", flatValue: 950 }))).toBe("Generic Log extraction +95%");
-  });
-
-  it("marks the percent part as a share of the base, which the flat part is not", () => {
-    expect(describeExtractionEfficiencyGrant(extractionGrant({ assetDisplayName: "Bone", flatValue: 0, percentValue: 100 }))).toBe(
-      "Bone extraction +10% of base",
-    );
-  });
-
-  it("joins both parts when both are set", () => {
-    expect(describeExtractionEfficiencyGrant(extractionGrant({ assetDisplayName: "Bone", flatValue: 950, percentValue: 100 }))).toBe(
-      "Bone extraction +95% and +10% of base",
-    );
-  });
-
-  it("names a grant that carries no value at all", () => {
-    expect(describeExtractionEfficiencyGrant(extractionGrant({ assetDisplayName: "Bone", flatValue: 0, percentValue: 0 }))).toBe(
-      "Bone extraction — grant has no value",
-    );
+    expect(describeYieldModifierGrant(yieldGrant({ percentValue: 205 }))).toBe("Hunt +20.5% in Arid");
   });
 });
 
@@ -123,31 +98,25 @@ describe("an officer rank grant", () => {
 // #region One technology's badges
 
 describe("technologyGrantBadges", () => {
-  it("composes one badge per grant, in target, sustenance, extraction, rank order", () => {
+  it("composes one badge per grant, in target, yield, rank order", () => {
     const badges = technologyGrantBadges(
       tech(1, {
         grants: [{ targetType: "Asset", targetId: 7, targetCode: "timber", targetDisplayName: "Timber", grantEffect: "Unlock" }],
-        sustenanceModifierGrants: [sustenanceGrant()],
-        extractionEfficiencyGrants: [extractionGrant()],
+        yieldModifierGrants: [yieldGrant()],
         officerRankGrants: [{ movementDomain: "Land", level: 2 }],
       }),
     );
 
-    expect(badges.map((badge) => badge.kind)).toEqual(["unlock", "sustenance", "extraction", "rank"]);
+    expect(badges.map((badge) => badge.kind)).toEqual(["unlock", "yield", "rank"]);
   });
 
   it("returns an empty list for a technology that grants nothing, where the map builder omits it instead", () => {
-    expect(technologyGrantBadges({ grants: [], sustenanceModifierGrants: [], extractionEfficiencyGrants: [], officerRankGrants: [] })).toEqual([]);
+    expect(technologyGrantBadges({ grants: [], yieldModifierGrants: [], officerRankGrants: [] })).toEqual([]);
     expect(buildTechnologyGrantBadges([tech(1)]).has(1)).toBe(false);
   });
 
   it("gives a technology with a rank grant one badge of the rank kind", () => {
-    const badges = technologyGrantBadges({
-      grants: [],
-      sustenanceModifierGrants: [],
-      extractionEfficiencyGrants: [],
-      officerRankGrants: [{ movementDomain: "Land", level: 2 }],
-    });
+    const badges = technologyGrantBadges({ grants: [], yieldModifierGrants: [], officerRankGrants: [{ movementDomain: "Land", level: 2 }] });
 
     expect(badges).toHaveLength(1);
     expect(badges[0].kind).toBe("rank");
@@ -156,8 +125,7 @@ describe("technologyGrantBadges", () => {
   it("keys rank badges apart so a technology granting two levels renders both", () => {
     const badges = technologyGrantBadges({
       grants: [],
-      sustenanceModifierGrants: [],
-      extractionEfficiencyGrants: [],
+      yieldModifierGrants: [],
       officerRankGrants: [
         { movementDomain: "Land", level: 2 },
         { movementDomain: "Land", level: 3 },
@@ -173,17 +141,34 @@ describe("technologyGrantBadges", () => {
 // #region Badges per technology
 
 describe("buildTechnologyGrantBadges", () => {
-  it("gives one badge per grant, in target, sustenance, extraction, rank order", () => {
+  it("gives one badge per grant, in target, yield, rank order", () => {
     const badges = buildTechnologyGrantBadges([
       tech(1, {
         grants: [{ targetType: "Asset", targetId: 7, targetCode: "timber", targetDisplayName: "Timber", grantEffect: "Unlock" }],
-        sustenanceModifierGrants: [sustenanceGrant(), sustenanceGrant({ resource: "Forage" })],
-        extractionEfficiencyGrants: [extractionGrant()],
+        yieldModifierGrants: [yieldGrant(), yieldGrant({ resource: "Forage" })],
         officerRankGrants: [{ movementDomain: "Land", level: 2 }],
       }),
     ]);
 
-    expect(badges.get(1)?.map((badge) => badge.kind)).toEqual(["unlock", "sustenance", "sustenance", "extraction", "rank"]);
+    expect(badges.get(1)?.map((badge) => badge.kind)).toEqual(["unlock", "yield", "yield", "rank"]);
+  });
+
+  it("gives material yield grants one yield badge each, keyed apart by their resource", () => {
+    const badges = buildTechnologyGrantBadges([
+      tech(1, {
+        yieldModifierGrants: [
+          yieldGrant({ resource: "Wood", biomeTypeId: null, percentValue: 9000 }),
+          yieldGrant({ resource: "Stone", biomeTypeId: null, percentValue: 9000 }),
+          yieldGrant({ resource: "Bone", biomeTypeId: null, percentValue: 9000 }),
+        ],
+      }),
+    ]);
+
+    const technologyBadges = badges.get(1) ?? [];
+
+    expect(technologyBadges.map((badge) => badge.kind)).toEqual(["yield", "yield", "yield"]);
+    expect(technologyBadges.map((badge) => badge.label)).toEqual(["Wood +900% in every biome", "Stone +900% in every biome", "Bone +900% in every biome"]);
+    expect(new Set(technologyBadges.map((badge) => badge.key)).size).toBe(3);
   });
 
   it("gives an obsoleting grant its own kind, so the two read differently", () => {
@@ -199,9 +184,7 @@ describe("buildTechnologyGrantBadges", () => {
   });
 
   it("keys one technology's badges apart even when two grants differ only in the biome they name", () => {
-    const badges = buildTechnologyGrantBadges([
-      tech(1, { sustenanceModifierGrants: [sustenanceGrant({ biomeTypeId: "Arid" }), sustenanceGrant({ biomeTypeId: null })] }),
-    ]);
+    const badges = buildTechnologyGrantBadges([tech(1, { yieldModifierGrants: [yieldGrant({ biomeTypeId: "Arid" }), yieldGrant({ biomeTypeId: null })] })]);
 
     const keys = badges.get(1)?.map((badge) => badge.key) ?? [];
 
@@ -225,7 +208,7 @@ describe("buildTechnologyGrantBadges", () => {
   });
 
   it("carries the composed label, so the square and the panel cannot word one grant two ways", () => {
-    const badges = buildTechnologyGrantBadges([tech(1, { sustenanceModifierGrants: [sustenanceGrant()] })]);
+    const badges = buildTechnologyGrantBadges([tech(1, { yieldModifierGrants: [yieldGrant()] })]);
 
     expect(badges.get(1)?.[0].label).toBe("Hunt +20% in Arid");
   });
@@ -237,16 +220,19 @@ describe("buildTechnologyGrantBadges", () => {
 
 describe("the kind vocabulary", () => {
   it("gives every kind a letter, so a square never depends on its colour alone", () => {
-    for (const kind of ["unlock", "obsolete", "sustenance", "extraction", "rank"] as const) {
+    for (const kind of ["unlock", "obsolete", "yield", "rank"] as const) {
       expect(GRANT_BADGE_KINDS[kind].letter).toMatch(/^[A-Z]$/);
     }
+  });
+
+  it("has no extraction kind, since material yield grants are yield grants", () => {
+    expect(Object.keys(GRANT_BADGE_KINDS)).toEqual(["unlock", "obsolete", "yield", "rank"]);
   });
 
   it("describes every kind in words for the legend", () => {
     expect(GRANT_BADGE_KINDS.unlock.description).toBe("Unlocks something");
     expect(GRANT_BADGE_KINDS.obsolete.description).toBe("Retires something");
-    expect(GRANT_BADGE_KINDS.sustenance.description).toBe("Sustenance modifier");
-    expect(GRANT_BADGE_KINDS.extraction.description).toBe("Extraction efficiency");
+    expect(GRANT_BADGE_KINDS.yield.description).toBe("Tile yield modifier");
     expect(GRANT_BADGE_KINDS.rank.description).toBe("Unlocks an officer rank");
   });
 

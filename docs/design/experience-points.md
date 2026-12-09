@@ -121,7 +121,7 @@ Both run after `BuildingStructure` and `EvaluateForceOnHostileTerrain`, which is
 3. Sends what is left to `PlayerUnusedExperience`: the remainder of an uneven split, the surplus from a clamp, and the whole total where no technology qualified. A Turn earning fewer points than there are recipients therefore loses all of them, which is the even split behaving as [technology.md](technology.md) specifies.
 4. **Deletes** the Player's accrual rows, which is the contract `PendingExperienceAccrual` carries: the table is empty between Turns. Decrementing by the amount read would only differ for an accrual written by a concurrent map read, and would not save it either — the table has no concurrency token, so the `UPDATE` a decrement issues clobbers a concurrent write exactly as the `DELETE` does.
 
-A technology whose experience bucket is filled here is **discovered here**, by the pass that already owns that decision for directed points: status, `DiscoveredOnRound`, `DiscoveryMethod` and all three reconcilers — availability, sustenance modifiers and extraction efficiency — run exactly as they do for a directed discovery. Skipping the reconcilers would discover a technology and apply none of its grants, which is the invisible failure the anti-goals rule out.
+A technology whose experience bucket is filled here is **discovered here**, by the pass that already owns that decision for directed points: status, `DiscoveredOnRound`, `DiscoveryMethod` and the reconcilers — availability, yield modifiers and officer ranks — run exactly as they do for a directed discovery. Skipping the reconcilers would discover a technology and apply none of its grants, which is the invisible failure the anti-goals rule out.
 
 **A discovery here does not cascade within the Round.** Dependents that the availability reconcile promotes from Locked to Available become recipients from the next Round, because the split is taken against one settled snapshot.
 
@@ -140,7 +140,7 @@ The passive buckets fill from **Available**; only directed research requires `Un
 | Natural Exploration | 5 |
 | Hunting | 5 |
 
-All four are among the six technologies [technology.md](technology.md) lists as available at the start of a game, so fifteen points discovers every one of them. A starting field of view of 37 unseen tiles pays 111, which means all four are discovered on Round 1 — Primitive Crafting 1 among them, whose extraction-efficiency grants lift every material from the 5% harvest starting point to 100% — and the remaining 96 points go to `PlayerUnusedExperience`.
+All four are among the six technologies [technology.md](technology.md) lists as available at the start of a game, so fifteen points discovers every one of them. A starting field of view of 37 unseen tiles pays 111, which means all four are discovered on Round 1 — Primitive Crafting 1 among them, whose +900% Wood, Stone and Bone grants lift a Settlement's material harvest tenfold — and the remaining 96 points go to `PlayerUnusedExperience`.
 
 **That is a pricing problem, not a predicate problem.** The requirement figures are placeholder stand-ins, which [technology.md](technology.md) already carries as an open question, and no acquisition costs are configured anywhere in `TechnologySeedData`. Narrowing the predicate to `Unlocked` would hide it rather than fix it, and only by accident: nothing promotes a free technology to `Unlocked` except a Player selecting it as their project, so the recipient set would collapse to that one technology and experience would stop being passive in anything but name.
 

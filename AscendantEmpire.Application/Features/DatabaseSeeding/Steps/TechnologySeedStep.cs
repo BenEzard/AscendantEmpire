@@ -11,8 +11,8 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 /// <remarks>
 /// <para>
 /// Depends on <see cref="SeedTarget.ExperienceTypes"/> for the experience types the technologies name, on <see cref="SeedTarget.Biomes"/> because a
-/// sustenance modifier grant is rejected unless its biome has a base value for the resource, and on <see cref="SeedTarget.Assets"/> for the Assets an
-/// extraction efficiency grant names. The catalogue's unlock annotations are still carried as description text rather than as resolvable targets. <b>When
+/// yield modifier grant is rejected unless its biome has a base value for the resource, and on <see cref="SeedTarget.Assets"/> for the Assets an
+/// acquisition cost names. The catalogue's unlock annotations are still carried as description text rather than as resolvable targets. <b>When
 /// unlock grants are added to the seed data, this step's dependencies have to grow with them</b> — UnitComponents and StarterTemplates for the unit-design
 /// ones — or the upsert will reject the whole batch for an unresolvable target.
 /// </para>

@@ -15,6 +15,10 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 /// editor. The upsert handler scales them by 1,000 (via <c>ScaledResourceValue.ToRaw</c>) when it writes
 /// the row, so they must NOT be pre-scaled here.
 /// </para>
+/// <para>
+/// The Wood, Stone and Bone figures are a tenth of the transcribed ones: they are what a people without tools get out of the land, and <c>PrimitiveCrafting1</c>'s
+/// +900% yield grant restores them. See "Material numbers" in <c>docs/design/campaign-map/food-yield.md</c>.
+/// </para>
 /// </remarks>
 internal static class BiomeSeedData
 {
@@ -52,7 +56,7 @@ internal static class BiomeSeedData
                 MapEditorHtmlColor = "#0c92eb",
                 CanBeElevated = false,
                 BaseFishValue = 100,
-                BaseBoneValue = 100,
+                BaseBoneValue = 10,
             },
             new AddOrUpdateCampaignMapBiomeDto
             {
@@ -67,7 +71,7 @@ internal static class BiomeSeedData
                 MapEditorHtmlColor = "#063ea9",
                 CanBeElevated = false,
                 BaseFishValue = 200,
-                BaseBoneValue = 20,
+                BaseBoneValue = 2,
             },
             new AddOrUpdateCampaignMapBiomeDto
             {
@@ -83,9 +87,9 @@ internal static class BiomeSeedData
                 CanBeElevated = true,
                 BaseForageValue = 10,
                 BaseHuntValue = 10,
-                BaseBoneValue = 10,
+                BaseBoneValue = 1,
                 BaseWoodValue = 0,
-                BaseStoneValue = 20,
+                BaseStoneValue = 2,
             },
             new AddOrUpdateCampaignMapBiomeDto
             {
@@ -102,9 +106,9 @@ internal static class BiomeSeedData
                 BaseForageValue = 30,
                 BaseHuntValue = 30,
                 BaseFodderValue = 20,
-                BaseBoneValue = 20,
-                BaseWoodValue = 30,
-                BaseStoneValue = 50,
+                BaseBoneValue = 2,
+                BaseWoodValue = 3,
+                BaseStoneValue = 5,
             },
             new AddOrUpdateCampaignMapBiomeDto
             {
@@ -137,9 +141,9 @@ internal static class BiomeSeedData
                 BaseForageValue = 30,
                 BaseHuntValue = 30,
                 BaseFodderValue = 10,
-                BaseBoneValue = 20,
-                BaseWoodValue = 30,
-                BaseStoneValue = 20,
+                BaseBoneValue = 2,
+                BaseWoodValue = 3,
+                BaseStoneValue = 2,
             },
             new AddOrUpdateCampaignMapBiomeDto
             {
@@ -156,9 +160,9 @@ internal static class BiomeSeedData
                 BaseForageValue = 40,
                 BaseHuntValue = 70,
                 BaseFodderValue = 100,
-                BaseBoneValue = 40,
-                BaseWoodValue = 40,
-                BaseStoneValue = 40,
+                BaseBoneValue = 4,
+                BaseWoodValue = 4,
+                BaseStoneValue = 4,
             },
             new AddOrUpdateCampaignMapBiomeDto
             {
@@ -175,9 +179,9 @@ internal static class BiomeSeedData
                 BaseForageValue = 50,
                 BaseHuntValue = 50,
                 BaseFodderValue = 20,
-                BaseBoneValue = 30,
-                BaseWoodValue = 100,
-                BaseStoneValue = 20,
+                BaseBoneValue = 3,
+                BaseWoodValue = 10,
+                BaseStoneValue = 2,
             },
             new AddOrUpdateCampaignMapBiomeDto
             {
@@ -194,9 +198,9 @@ internal static class BiomeSeedData
                 BaseForageValue = 40,
                 BaseHuntValue = 40,
                 BaseFodderValue = 30,
-                BaseBoneValue = 30,
-                BaseWoodValue = 30,
-                BaseStoneValue = 10,
+                BaseBoneValue = 3,
+                BaseWoodValue = 3,
+                BaseStoneValue = 1,
             },
             new AddOrUpdateCampaignMapBiomeDto
             {
@@ -213,9 +217,9 @@ internal static class BiomeSeedData
                 BaseForageValue = 40,
                 BaseHuntValue = 70,
                 BaseFodderValue = 40,
-                BaseBoneValue = 30,
-                BaseWoodValue = 80,
-                BaseStoneValue = 50,
+                BaseBoneValue = 3,
+                BaseWoodValue = 8,
+                BaseStoneValue = 5,
             },
             new AddOrUpdateCampaignMapBiomeDto
             {

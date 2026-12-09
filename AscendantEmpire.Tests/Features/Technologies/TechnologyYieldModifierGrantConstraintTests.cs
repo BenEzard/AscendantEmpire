@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace AscendantEmpire.Tests.Features.Technologies;
 
 /// <summary>
-/// Tests that the database enforces the two rules on <c>technology.TechnologySustenanceModifierGrant</c>: one grant per Technology, resource and biome, and no grant that
+/// Tests that the database enforces the two rules on <c>technology.TechnologyYieldModifierGrant</c>: one grant per Technology, resource and biome, and no grant that
 /// changes nothing.
 /// </summary>
 /// <remarks>
@@ -23,7 +23,7 @@ namespace AscendantEmpire.Tests.Features.Technologies;
 /// </para>
 /// </remarks>
 [TestFixture]
-internal class TechnologySustenanceModifierGrantConstraintTests : SqlServerTestBase
+internal class TechnologyYieldModifierGrantConstraintTests : SqlServerTestBase
 {
     private int _technologyId;
 
@@ -75,10 +75,10 @@ internal class TechnologySustenanceModifierGrantConstraintTests : SqlServerTestB
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.TechnologySustenanceModifierGrants.Add(BuildGrant(SustenanceResource.Hunt, BiomeType.Arid, percentValue: 200));
+        context.TechnologyYieldModifierGrants.Add(BuildGrant(TileResource.Hunt, BiomeType.Arid, percentValue: 200));
         await context.SaveChangesAsync();
 
-        context.TechnologySustenanceModifierGrants.Add(BuildGrant(SustenanceResource.Hunt, BiomeType.Arid, percentValue: 300));
+        context.TechnologyYieldModifierGrants.Add(BuildGrant(TileResource.Hunt, BiomeType.Arid, percentValue: 300));
 
         Assert.That(async () => await context.SaveChangesAsync(), Throws.InstanceOf<DbUpdateException>());
     }
@@ -88,10 +88,10 @@ internal class TechnologySustenanceModifierGrantConstraintTests : SqlServerTestB
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.TechnologySustenanceModifierGrants.Add(BuildGrant(SustenanceResource.Hunt, biome: null, percentValue: 200));
+        context.TechnologyYieldModifierGrants.Add(BuildGrant(TileResource.Hunt, biome: null, percentValue: 200));
         await context.SaveChangesAsync();
 
-        context.TechnologySustenanceModifierGrants.Add(BuildGrant(SustenanceResource.Hunt, biome: null, percentValue: 300));
+        context.TechnologyYieldModifierGrants.Add(BuildGrant(TileResource.Hunt, biome: null, percentValue: 300));
 
         Assert.That(async () => await context.SaveChangesAsync(), Throws.InstanceOf<DbUpdateException>());
     }
@@ -101,13 +101,13 @@ internal class TechnologySustenanceModifierGrantConstraintTests : SqlServerTestB
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.TechnologySustenanceModifierGrants.AddRange(
-            BuildGrant(SustenanceResource.Hunt, BiomeType.Arid, percentValue: 200),
-            BuildGrant(SustenanceResource.Hunt, BiomeType.Grassland, percentValue: 200));
+        context.TechnologyYieldModifierGrants.AddRange(
+            BuildGrant(TileResource.Hunt, BiomeType.Arid, percentValue: 200),
+            BuildGrant(TileResource.Hunt, BiomeType.Grassland, percentValue: 200));
 
         await context.SaveChangesAsync();
 
-        Assert.That(await context.TechnologySustenanceModifierGrants.CountAsync(grant => grant.TechnologyId == _technologyId), Is.EqualTo(2));
+        Assert.That(await context.TechnologyYieldModifierGrants.CountAsync(grant => grant.TechnologyId == _technologyId), Is.EqualTo(2));
     }
 
     [Test, Description("Two resources may be granted in the same biome, which is what a biome skill raising both Hunt and Forage needs.")]
@@ -115,13 +115,28 @@ internal class TechnologySustenanceModifierGrantConstraintTests : SqlServerTestB
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.TechnologySustenanceModifierGrants.AddRange(
-            BuildGrant(SustenanceResource.Hunt, BiomeType.Arid, percentValue: 200),
-            BuildGrant(SustenanceResource.Forage, BiomeType.Arid, percentValue: 200));
+        context.TechnologyYieldModifierGrants.AddRange(
+            BuildGrant(TileResource.Hunt, BiomeType.Arid, percentValue: 200),
+            BuildGrant(TileResource.Forage, BiomeType.Arid, percentValue: 200));
 
         await context.SaveChangesAsync();
 
-        Assert.That(await context.TechnologySustenanceModifierGrants.CountAsync(grant => grant.TechnologyId == _technologyId), Is.EqualTo(2));
+        Assert.That(await context.TechnologyYieldModifierGrants.CountAsync(grant => grant.TechnologyId == _technologyId), Is.EqualTo(2));
+    }
+
+    [Test, Description("One Technology may grant several materials in every biome, which is the shape PrimitiveCrafting1 uses.")]
+    public async Task ShouldAllowWhenSeveralMaterialsGrantedForAllBiomesAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.TechnologyYieldModifierGrants.AddRange(
+            BuildGrant(TileResource.Wood, biome: null, percentValue: 9_000),
+            BuildGrant(TileResource.Stone, biome: null, percentValue: 9_000),
+            BuildGrant(TileResource.Bone, biome: null, percentValue: 9_000));
+
+        await context.SaveChangesAsync();
+
+        Assert.That(await context.TechnologyYieldModifierGrants.CountAsync(grant => grant.TechnologyId == _technologyId), Is.EqualTo(3));
     }
 
     [Test, Description("An all-biome grant and a biome-specific grant for one resource may coexist, since they modify different sets of values.")]
@@ -129,13 +144,13 @@ internal class TechnologySustenanceModifierGrantConstraintTests : SqlServerTestB
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.TechnologySustenanceModifierGrants.AddRange(
-            BuildGrant(SustenanceResource.Hunt, biome: null, percentValue: 200),
-            BuildGrant(SustenanceResource.Hunt, BiomeType.Arid, percentValue: 300));
+        context.TechnologyYieldModifierGrants.AddRange(
+            BuildGrant(TileResource.Hunt, biome: null, percentValue: 200),
+            BuildGrant(TileResource.Hunt, BiomeType.Arid, percentValue: 300));
 
         await context.SaveChangesAsync();
 
-        Assert.That(await context.TechnologySustenanceModifierGrants.CountAsync(grant => grant.TechnologyId == _technologyId), Is.EqualTo(2));
+        Assert.That(await context.TechnologyYieldModifierGrants.CountAsync(grant => grant.TechnologyId == _technologyId), Is.EqualTo(2));
     }
 
     #endregion
@@ -147,21 +162,21 @@ internal class TechnologySustenanceModifierGrantConstraintTests : SqlServerTestB
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.TechnologySustenanceModifierGrants.Add(BuildGrant(SustenanceResource.Hunt, BiomeType.Arid, flatValue: 0, percentValue: 0));
+        context.TechnologyYieldModifierGrants.Add(BuildGrant(TileResource.Hunt, BiomeType.Arid, flatValue: 0, percentValue: 0));
 
         Assert.That(async () => await context.SaveChangesAsync(), Throws.InstanceOf<DbUpdateException>());
     }
 
-    [Test, Description("A grant carrying only a flat amount is valid, so a Technology can add food outright rather than as a share of the base.")]
+    [Test, Description("A grant carrying only a flat amount is valid, so a Technology can add a yield outright rather than as a share of the base.")]
     public async Task ShouldAllowWhenOnlyFlatIsSetAsync()
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.TechnologySustenanceModifierGrants.Add(BuildGrant(SustenanceResource.Hunt, BiomeType.Arid, flatValue: 5_000, percentValue: 0));
+        context.TechnologyYieldModifierGrants.Add(BuildGrant(TileResource.Hunt, BiomeType.Arid, flatValue: 5_000, percentValue: 0));
 
         await context.SaveChangesAsync();
 
-        Assert.That(await context.TechnologySustenanceModifierGrants.CountAsync(grant => grant.TechnologyId == _technologyId), Is.EqualTo(1));
+        Assert.That(await context.TechnologyYieldModifierGrants.CountAsync(grant => grant.TechnologyId == _technologyId), Is.EqualTo(1));
     }
 
     [Test, Description("A grant carrying only a percentage is valid, which is the shape every biome skill uses.")]
@@ -169,11 +184,11 @@ internal class TechnologySustenanceModifierGrantConstraintTests : SqlServerTestB
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.TechnologySustenanceModifierGrants.Add(BuildGrant(SustenanceResource.Hunt, BiomeType.Arid, flatValue: 0, percentValue: 200));
+        context.TechnologyYieldModifierGrants.Add(BuildGrant(TileResource.Hunt, BiomeType.Arid, flatValue: 0, percentValue: 200));
 
         await context.SaveChangesAsync();
 
-        Assert.That(await context.TechnologySustenanceModifierGrants.CountAsync(grant => grant.TechnologyId == _technologyId), Is.EqualTo(1));
+        Assert.That(await context.TechnologyYieldModifierGrants.CountAsync(grant => grant.TechnologyId == _technologyId), Is.EqualTo(1));
     }
 
     [Test, Description("Negative values are accepted, because a Technology that makes a resource harder to gather is a penalty rather than invalid data.")]
@@ -181,11 +196,11 @@ internal class TechnologySustenanceModifierGrantConstraintTests : SqlServerTestB
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.TechnologySustenanceModifierGrants.Add(BuildGrant(SustenanceResource.Hunt, BiomeType.Arid, flatValue: -1_000, percentValue: -200));
+        context.TechnologyYieldModifierGrants.Add(BuildGrant(TileResource.Hunt, BiomeType.Arid, flatValue: -1_000, percentValue: -200));
 
         await context.SaveChangesAsync();
 
-        TechnologySustenanceModifierGrant stored = await context.TechnologySustenanceModifierGrants.SingleAsync(grant => grant.TechnologyId == _technologyId);
+        TechnologyYieldModifierGrant stored = await context.TechnologyYieldModifierGrants.SingleAsync(grant => grant.TechnologyId == _technologyId);
 
         Assert.Multiple(() =>
         {
@@ -201,9 +216,9 @@ internal class TechnologySustenanceModifierGrantConstraintTests : SqlServerTestB
     /// <summary>
     /// A grant from the fixture's one Technology, with raw scaled values as the database holds them.
     /// </summary>
-    private TechnologySustenanceModifierGrant BuildGrant(SustenanceResource resource, BiomeType? biome, long flatValue = 0, long percentValue = 0)
+    private TechnologyYieldModifierGrant BuildGrant(TileResource resource, BiomeType? biome, long flatValue = 0, long percentValue = 0)
     {
-        return new TechnologySustenanceModifierGrant
+        return new TechnologyYieldModifierGrant
         {
             TechnologyId = _technologyId,
             Resource = resource,

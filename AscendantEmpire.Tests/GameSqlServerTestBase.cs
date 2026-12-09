@@ -8,7 +8,6 @@ using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Assets.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Services;
-using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
@@ -130,8 +129,7 @@ public class GameSqlServerTestBase : SqlServerTestBase
             forceLifecycleWriter,
             requirementGenerators,
             new PlayerTechnologyAvailabilityService(NullLogger<PlayerTechnologyAvailabilityService>.Instance),
-            new PlayerTechnologySustenanceModifierService(NullLogger<PlayerTechnologySustenanceModifierService>.Instance),
-            new PlayerTechnologyExtractionEfficiencyService(NullLogger<PlayerTechnologyExtractionEfficiencyService>.Instance),
+            new PlayerTechnologyYieldModifierService(NullLogger<PlayerTechnologyYieldModifierService>.Instance),
             new PlayerOfficerRankUnlockService(NullLogger<PlayerOfficerRankUnlockService>.Instance),
             TestGameSettings.Create(),
             mapResourceInstantiation ?? new MapResourceInstantiationService(NullLogger<MapResourceInstantiationService>.Instance, DbFactory),
@@ -210,30 +208,28 @@ public class GameSqlServerTestBase : SqlServerTestBase
                 $"Seeding the experience type catalogue for the test failed: {string.Join("; ", experienceTypeResult.Errors)}");
         }
 
-        // The Arid biome, because the catalogue's sustenance modifier grants name it and the upsert rejects a grant whose biome has no base for the resource.
-        // Its sustenance figures are the ones BiomeSeedData authors, so the bonus a test reads is the bonus production gives. The rest of the row is only
-        // what the column constraints need.
-        if (!ctx.CampaignBiomes.Any(biome => biome.BiomeTypeId == BiomeType.Arid))
-        {
-            ctx.CampaignBiomes.Add(new CampaignBiome
-            {
-                BiomeTypeId = BiomeType.Arid,
-                Name = "Arid",
-                MapEditorHtmlColor = "#fcfda4",
-                MovementCost = 1.0m,
-                DoesBlockSight = false,
-                IsWater = false,
-                IsTraversable = true,
-                RegenerationPercent = 0.1m,
-                IsPaintableOnCampaignMap = true,
-                CanBeElevated = true,
-                BaseForageValue = ScaledAmount.FromWhole(30).RawValue,
-                BaseHuntValue = ScaledAmount.FromWhole(30).RawValue,
-                BaseFodderValue = ScaledAmount.FromWhole(20).RawValue
-            });
+        // The seeded biomes, because the catalogue's yield modifier grants name them and the upsert rejects a grant whose biome has no base for the resource. A row
+        // already there (the gallery's bare Grassland) takes the seeded bases, so the bonus a test reads is the bonus production gives.
+        Dictionary<BiomeType, CampaignBiome> existing = await ctx.CampaignBiomes.ToDictionaryAsync(biome => biome.BiomeTypeId);
 
-            await ctx.SaveChangesAsync();
+        foreach (CampaignBiome seeded in SeededBiomes.BuildAllExcept())
+        {
+            if (!existing.TryGetValue(seeded.BiomeTypeId, out CampaignBiome? biome))
+            {
+                ctx.CampaignBiomes.Add(seeded);
+                continue;
+            }
+
+            biome.BaseForageValue = seeded.BaseForageValue;
+            biome.BaseHuntValue = seeded.BaseHuntValue;
+            biome.BaseFishValue = seeded.BaseFishValue;
+            biome.BaseFodderValue = seeded.BaseFodderValue;
+            biome.BaseWoodValue = seeded.BaseWoodValue;
+            biome.BaseStoneValue = seeded.BaseStoneValue;
+            biome.BaseBoneValue = seeded.BaseBoneValue;
         }
+
+        await ctx.SaveChangesAsync();
 
         var technologyHandler = new UpsertTechnologiesHandler(NullLogger<UpsertTechnologiesHandler>.Instance, ctx);
 

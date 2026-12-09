@@ -8,7 +8,7 @@ namespace AscendantEmpire.Application.Features.Technologies.Services;
 /// <c>PlayerOfficerRank.IsUnlocked</c> is a one-way ratchet: a level is unlocked when it is the bottom level, or when a technology the Player has Discovered
 /// carries a <c>TechnologyOfficerRankGrant</c> for that movement domain and level, and an unlock is never withdrawn. This reconciles toward that rather than firing
 /// on the discovery itself, so a newly authored grant reaches every Player who already holds the technology. It is the same shape as
-/// <see cref="IPlayerTechnologyExtractionEfficiencyService"/>, minus the removal half.
+/// <see cref="IPlayerTechnologyYieldModifierService"/>, minus the removal half.
 /// </para>
 /// <para>
 /// <b>It only ever updates rows.</b> The two services it copies own their whole table, so they add and remove rows freely. Rank rows are seeded per Player at game

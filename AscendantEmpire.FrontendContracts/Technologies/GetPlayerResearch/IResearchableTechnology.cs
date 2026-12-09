@@ -57,21 +57,12 @@ public interface IResearchableTechnology
     IReadOnlyCollection<ICatalogueGrant> Grants { get; }
 
     /// <summary>
-    /// The sustenance modifiers discovering it grants.
+    /// The yield modifiers discovering it grants.
     /// </summary>
     /// <remarks>
     /// Raw and scaled, as the modifier tables hold them and as the catalogue read serves them - a twenty percent bonus reads back as <c>200</c>.
     /// </remarks>
-    IReadOnlyCollection<ICatalogueSustenanceModifierGrant> SustenanceModifierGrants { get; }
-
-    /// <summary>
-    /// The extraction efficiency modifiers discovering it grants.
-    /// </summary>
-    /// <remarks>
-    /// Raw and scaled like the sustenance modifiers, except that both values are percentages: <c>FlatValue</c> is percentage points added outright, against
-    /// <c>PercentValue</c>'s share of the base.
-    /// </remarks>
-    IReadOnlyCollection<ICatalogueExtractionEfficiencyGrant> ExtractionEfficiencyGrants { get; }
+    IReadOnlyCollection<ICatalogueYieldModifierGrant> YieldModifierGrants { get; }
 
     /// <summary>
     /// The officer rank levels discovering it unlocks.

@@ -3,7 +3,7 @@ using AscendantEmpire.Domain.Enums.Maps;
 namespace AscendantEmpire.BackendContracts.Technologies.GetTechnologies;
 
 /// <summary>
-/// One sustenance modifier a technology grants when it is discovered.
+/// One yield modifier a technology grants when it is discovered.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -15,12 +15,12 @@ namespace AscendantEmpire.BackendContracts.Technologies.GetTechnologies;
 /// knows how to label.
 /// </para>
 /// </remarks>
-public record CatalogueSustenanceModifierGrant
+public record CatalogueYieldModifierGrant
 {
-    public required SustenanceResource Resource { get; init; }
+    public required TileResource Resource { get; init; }
 
     /// <summary>
-    /// The biome whose value is modified, or null when the modifier applies to every biome.
+    /// The biome whose yield is modified, or null when the modifier applies to every biome.
     /// </summary>
     public BiomeType? BiomeTypeId { get; init; }
 

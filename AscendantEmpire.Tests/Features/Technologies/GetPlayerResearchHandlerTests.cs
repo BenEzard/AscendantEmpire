@@ -250,8 +250,7 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
         {
             Assert.That(technology.AcquisitionCosts, Is.Empty);
             Assert.That(technology.ExperienceSources, Is.Empty);
-            Assert.That(technology.SustenanceModifierGrants, Is.Empty);
-            Assert.That(technology.ExtractionEfficiencyGrants, Is.Empty);
+            Assert.That(technology.YieldModifierGrants, Is.Empty);
             Assert.That(technology.OfficerRankGrants, Is.Empty);
         });
     }
@@ -260,67 +259,60 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
 
     #region Modifier grants
 
-    [Test, Description("Sustenance modifier grants reach the game read raw and in resource-then-biome order, which they could not before because the read dropped them.")]
-    public async Task ShouldReturnSustenanceModifierGrantsForAResearchableTechnology()
+    [Test, Description("Yield modifier grants reach the game read raw and in resource-then-biome order.")]
+    public async Task ShouldReturnYieldModifierGrantsForAResearchableTechnology()
     {
         await AddAridBiomeAsync();
         await SeedCatalogueAsync(
         [
             Technology("Foraging") with
             {
-                SustenanceModifierGrants =
+                YieldModifierGrants =
                 [
-                    new UpsertTechnologySustenanceModifierGrantDto { Resource = SustenanceResource.Hunt, BiomeTypeId = BiomeType.Arid, PercentValue = 20 },
-                    new UpsertTechnologySustenanceModifierGrantDto { Resource = SustenanceResource.Hunt, FlatValue = 5 }
+                    new UpsertTechnologyYieldModifierGrantDto { Resource = TileResource.Hunt, BiomeTypeId = BiomeType.Arid, PercentValue = 20 },
+                    new UpsertTechnologyYieldModifierGrantDto { Resource = TileResource.Hunt, FlatValue = 5 }
                 ]
             }
         ]);
         await SeedPlayerRowsAsync();
         await SetStatusAsync("Foraging", TechnologyStatus.Available);
 
-        IReadOnlyCollection<CatalogueSustenanceModifierGrant> grants = (await GetAsync()).Researchable.Single().SustenanceModifierGrants;
+        IReadOnlyCollection<CatalogueYieldModifierGrant> grants = (await GetAsync()).Researchable.Single().YieldModifierGrants;
 
         Assert.Multiple(() =>
         {
             // Two rows differing only in biome, so the order is pinned rather than inferred from a collection of one.
             Assert.That(grants.Select(grant => grant.BiomeTypeId), Is.EqualTo(new BiomeType?[] { null, BiomeType.Arid }));
-            Assert.That(grants.Select(grant => grant.Resource), Is.All.EqualTo(SustenanceResource.Hunt), "the resource opens the sentence a player reads");
+            Assert.That(grants.Select(grant => grant.Resource), Is.All.EqualTo(TileResource.Hunt), "the resource opens the sentence a player reads");
             Assert.That(grants.First().FlatValue, Is.EqualTo(5000), "five units of a resource is stored scaled, and the read does not unscale it");
             Assert.That(grants.Last().PercentValue, Is.EqualTo(200), "20% is stored scaled, and the read does not unscale it");
         });
     }
 
-    [Test, Description("Extraction efficiency grants reach the game read with their Asset named, ordered by the display name rather than the order they were authored in.")]
-    public async Task ShouldReturnExtractionEfficiencyGrantsForAResearchableTechnology()
+    [Test, Description("Material yield grants reach the game read beside food ones, ordered by resource, so a technology like PrimitiveCrafting1 shows its material bonus.")]
+    public async Task ShouldReturnMaterialYieldModifierGrantsForAResearchableTechnology()
     {
-        // Seeded in the order that sorts backwards, so passing proves the read orders them rather than returning them as authored.
-        await AddNaturalAssetAsync("Probe.Zinc", "Zinc Ore");
-        await AddNaturalAssetAsync("Probe.Basalt", "Basalt");
-
+        // Authored material first, so passing proves the read orders them rather than returning them as authored.
         await SeedCatalogueAsync(
         [
-            Technology("Mining") with
+            Technology("Crafting") with
             {
-                ExtractionEfficiencyGrants =
+                YieldModifierGrants =
                 [
-                    new UpsertTechnologyExtractionEfficiencyGrantDto { AssetCode = "Probe.Zinc", FlatValue = 95 },
-                    new UpsertTechnologyExtractionEfficiencyGrantDto { AssetCode = "Probe.Basalt", PercentValue = 10 }
+                    new UpsertTechnologyYieldModifierGrantDto { Resource = TileResource.Stone, PercentValue = 900 },
+                    new UpsertTechnologyYieldModifierGrantDto { Resource = TileResource.Hunt, FlatValue = 5 }
                 ]
             }
         ]);
         await SeedPlayerRowsAsync();
-        await SetStatusAsync("Mining", TechnologyStatus.Available);
+        await SetStatusAsync("Crafting", TechnologyStatus.Available);
 
-        IReadOnlyCollection<CatalogueExtractionEfficiencyGrant> grants = (await GetAsync()).Researchable.Single().ExtractionEfficiencyGrants;
+        IReadOnlyCollection<CatalogueYieldModifierGrant> grants = (await GetAsync()).Researchable.Single().YieldModifierGrants;
 
         Assert.Multiple(() =>
         {
-            Assert.That(grants.Select(grant => grant.AssetDisplayName), Is.EqualTo(new[] { "Basalt", "Zinc Ore" }));
-            // The code and the id as well as the name: the id is what a client keys a badge on, so carrying the wrong Asset's would collide silently.
-            Assert.That(grants.Select(grant => grant.AssetCode), Is.EqualTo(new[] { "Probe.Basalt", "Probe.Zinc" }));
-            Assert.That(grants.Select(grant => grant.AssetId), Is.Unique);
-            Assert.That(grants.First().PercentValue, Is.EqualTo(100), "10% is stored scaled, and the read does not unscale it");
-            Assert.That(grants.Last().FlatValue, Is.EqualTo(950), "95 percentage points is stored scaled, and the read does not unscale it");
+            Assert.That(grants.Select(grant => grant.Resource), Is.EqualTo(new[] { TileResource.Hunt, TileResource.Stone }));
+            Assert.That(grants.Last().PercentValue, Is.EqualTo(9_000), "900% is stored scaled, and the read does not unscale it");
         });
     }
 
@@ -397,47 +389,6 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
             RegenerationPercent = 0.15m,
             BaseForageValue = ScaledAmount.FromWhole(30).RawValue,
             BaseHuntValue = ScaledAmount.FromWhole(30).RawValue
-        });
-
-        await Context.SaveChangesAsync();
-    }
-
-    /// <summary>
-    /// Adds a naturally occurring Asset, which is the only kind the upsert will grant extraction efficiency for.
-    /// </summary>
-    private async Task AddNaturalAssetAsync(string code, string displayName)
-    {
-        var metaCategory = new AssetMetaCategory
-        {
-            Code = $"{code}.Meta",
-            DisplayName = displayName,
-            SortOrder = 10,
-            IconPath = string.Empty
-        };
-
-        // Saved ahead of the Asset, because StorageClassId is required and so cannot wait for the navigation to be fixed up at SaveChanges.
-        var storageClass = new StorageClass { Code = $"{code}.Class", DisplayName = $"{displayName} Class" };
-        Context.StorageClasses.Add(storageClass);
-        await Context.SaveChangesAsync();
-
-        Context.Assets.Add(new Asset
-        {
-            Code = code,
-            DisplayName = displayName,
-            IconPath = string.Empty,
-            IsGradedAsset = false,
-            IsNaturallyOccurring = true,
-            SortOrder = 10,
-            MetaCategory = metaCategory,
-            Category = new AssetCategory
-            {
-                Code = $"{code}.Category",
-                DisplayName = $"{displayName} Category",
-                SortOrder = 10,
-                CategoryType = AssetCategoryType.StandaloneAssets,
-                MetaCategory = metaCategory
-            },
-            StorageClassId = storageClass.Id
         });
 
         await Context.SaveChangesAsync();

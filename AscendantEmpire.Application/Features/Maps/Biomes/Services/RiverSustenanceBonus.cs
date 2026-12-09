@@ -14,7 +14,7 @@ namespace AscendantEmpire.Application.Features.Maps.Biomes.Services;
 /// <b>Land only.</b> A water tile is returned unchanged: it already fishes its own biome, and a river mouth is not meant to make the sea richer.
 /// </para>
 /// <para>
-/// Applied to a Player's <i>effective</i> value, after <see cref="SustenanceValueCalculator.CalculateEffectiveValue"/> has folded in their own modifiers, 
+/// Applied to a Player's <i>effective</i> value, after <see cref="YieldValueCalculator.CalculateEffectiveValue"/> has folded in their own modifiers, 
 /// so the percentage compounds with those rather than summing into their total the way two Player modifiers do. 
 /// It is also applied to a biome's regeneration base, so a riverbank regrows the fish it just gave up.
 /// </para>

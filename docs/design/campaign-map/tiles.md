@@ -208,18 +208,13 @@ indefinitely, until game mechanics turn them off (e.g. bone becomes useless in m
 > Open question: does this open a hack where tiny units are mass-produced to each suck resources
 > from a tile?
 
-Only the **sustenance values** are player-specific. A Player's own Forage, Hunt, Fish and Fodder
-values per biome are raised (or lowered) by modifiers from tech advances, specialists and
-departments. Each modifier can carry a flat amount, a percentage of base, or both. Some modifiers
-can be removed later (e.g. a specialist is lost), so a Player's value is always derived from the
-modifiers they currently hold, never accumulated. The **material values** (Bone, Wood, Stone,
-Special) are static: the same for every Player in every game. What differs per Player is how much of a material value their Settlements extract, which is the Player's extraction efficiency rather than a change to the tile — see "Harvest" in [settlements.md](../settlements.md).
+The **tile yields** — Forage, Hunt, Fish, Fodder, Wood, Stone and Bone — are player-specific. A Player's own value for each per biome is raised (or lowered) by modifiers from tech advances, specialists and departments. Each modifier can carry a flat amount, a percentage of base, or both. Some modifiers can be removed later (e.g. a specialist is lost), so a Player's value is always derived from the modifiers they currently hold, never accumulated. A material yield is what a Player's Settlements take from the tile each round — see "Harvest" in [settlements.md](../settlements.md). The material base values are a tenth of what the land holds, which is what a people gets out before any technology; `PrimitiveCrafting1` grants +900% Wood, Stone and Bone in every biome, lifting each to the whole. Special is static: the same for every Player in every game.
 
 The **Regeneration Percent** is *not* player-specific. It is the biome's percentage, raised only on an owned tile by the owner's Settlement-scoped modifiers (see [Replenishment](replenishment.md)).
 
 A modifier applies **empire-wide**, or to the **territory of one Settlement**.
 
-Modifiers are stored in `game.PlayerSustenanceModifier`, one row per Player, source, resource and biome (a null biome means every biome), each with a `FlatValue` and a `PercentValue`. Losing a source deletes its rows. A Player's effective values are read only through `IPlayerSustenanceValueReader`, which reads the base values live from `map.CampaignBiomes` and applies the formula below. Technology is the one source that writes them: `technology.TechnologySustenanceModifierGrant` holds what each Technology grants, and `IPlayerTechnologySustenanceModifierService` reconciles a Player's rows against what they have discovered. Specialists and Departments write nothing yet.
+Modifiers are stored in `game.PlayerYieldModifier`, one row per Player, source, resource and biome (a null biome means every biome), each with a `FlatValue` and a `PercentValue`. Losing a source deletes its rows. A Player's effective values are read only through `IPlayerYieldValueReader`, which reads the base values live from `map.CampaignBiomes` and applies the formula below. Technology is the one source that writes them: `technology.TechnologyYieldModifierGrant` holds what each Technology grants, and `IPlayerTechnologyYieldModifierService` reconciles a Player's rows against what they have discovered. Specialists and Departments write nothing yet.
 
 > TODO: Settlement-scoped modifiers wait on Settlements, which are not modelled yet. A Settlement
 > will be its own entity (it may also be added to `StructureInstance`, so one read returns every

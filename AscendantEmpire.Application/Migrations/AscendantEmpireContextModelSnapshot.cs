@@ -1240,52 +1240,6 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerCampaignMap", "game");
                 });
 
-            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerExtractionEfficiencyModifier", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("AssetId")
-                        .HasColumnType("int");
-
-                    b.Property<long>("FlatValue")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("GameId")
-                        .HasColumnType("int");
-
-                    b.Property<long>("PercentValue")
-                        .HasColumnType("bigint");
-
-                    b.Property<int>("PlayerId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("SourceId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("SourceType")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AssetId");
-
-                    b.HasIndex("GameId")
-                        .HasDatabaseName("IX_PlayerExtractionEfficiencyModifier_GameId");
-
-                    b.HasIndex("PlayerId", "SourceType", "SourceId", "AssetId")
-                        .IsUnique()
-                        .HasDatabaseName("UX_PlayerExtractionEfficiencyModifier_Player_Source_Asset");
-
-                    b.ToTable("PlayerExtractionEfficiencyModifier", "game", t =>
-                        {
-                            t.HasCheckConstraint("CK_PlayerExtractionEfficiencyModifier_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
-                        });
-                });
-
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerKnownForce", b =>
                 {
                     b.Property<int>("Id")
@@ -1814,7 +1768,7 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerReportPathTile", "game");
                 });
 
-            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSustenanceModifier", b =>
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerYieldModifier", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -1851,15 +1805,15 @@ namespace AscendantEmpire.Application.Migrations
                     b.HasIndex("BiomeTypeId");
 
                     b.HasIndex("GameId")
-                        .HasDatabaseName("IX_PlayerSustenanceModifier_GameId");
+                        .HasDatabaseName("IX_PlayerYieldModifier_GameId");
 
                     b.HasIndex("PlayerId", "SourceType", "SourceId", "Resource", "BiomeTypeId")
                         .IsUnique()
-                        .HasDatabaseName("UX_PlayerSustenanceModifier_Player_Source_Resource_Biome");
+                        .HasDatabaseName("UX_PlayerYieldModifier_Player_Source_Resource_Biome");
 
-                    b.ToTable("PlayerSustenanceModifier", "game", t =>
+                    b.ToTable("PlayerYieldModifier", "game", t =>
                         {
-                            t.HasCheckConstraint("CK_PlayerSustenanceModifier_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
+                            t.HasCheckConstraint("CK_PlayerYieldModifier_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
                         });
                 });
 
@@ -3462,30 +3416,6 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("TechnologyExperienceType", "technology");
                 });
 
-            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyExtractionEfficiencyGrant", b =>
-                {
-                    b.Property<int>("TechnologyId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("AssetId")
-                        .HasColumnType("int");
-
-                    b.Property<long>("FlatValue")
-                        .HasColumnType("bigint");
-
-                    b.Property<long>("PercentValue")
-                        .HasColumnType("bigint");
-
-                    b.HasKey("TechnologyId", "AssetId");
-
-                    b.HasIndex("AssetId");
-
-                    b.ToTable("TechnologyExtractionEfficiencyGrant", "technology", t =>
-                        {
-                            t.HasCheckConstraint("CK_TechnologyExtractionEfficiencyGrant_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
-                        });
-                });
-
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyGrant", b =>
                 {
                     b.Property<int>("TechnologyId")
@@ -3546,7 +3476,7 @@ namespace AscendantEmpire.Application.Migrations
                         });
                 });
 
-            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologySustenanceModifierGrant", b =>
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyYieldModifierGrant", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -3575,11 +3505,11 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.HasIndex("TechnologyId", "Resource", "BiomeTypeId")
                         .IsUnique()
-                        .HasDatabaseName("UX_TechnologySustenanceModifierGrant_Technology_Resource_Biome");
+                        .HasDatabaseName("UX_TechnologyYieldModifierGrant_Technology_Resource_Biome");
 
-                    b.ToTable("TechnologySustenanceModifierGrant", "technology", t =>
+                    b.ToTable("TechnologyYieldModifierGrant", "technology", t =>
                         {
-                            t.HasCheckConstraint("CK_TechnologySustenanceModifierGrant_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
+                            t.HasCheckConstraint("CK_TechnologyYieldModifierGrant_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
                         });
                 });
 
@@ -5539,30 +5469,6 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Player");
                 });
 
-            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerExtractionEfficiencyModifier", b =>
-                {
-                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", null)
-                        .WithMany()
-                        .HasForeignKey("AssetId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired()
-                        .HasConstraintName("FK_PlayerExtractionEfficiencyModifier_Asset_AssetId");
-
-                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
-                        .WithMany()
-                        .HasForeignKey("GameId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired()
-                        .HasConstraintName("FK_PlayerExtractionEfficiencyModifier_GameIndex_GameId");
-
-                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
-                        .WithMany()
-                        .HasForeignKey("PlayerId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired()
-                        .HasConstraintName("FK_PlayerExtractionEfficiencyModifier_Player_PlayerId");
-                });
-
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerKnownForce", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
@@ -5903,27 +5809,27 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("PlayerReport");
                 });
 
-            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSustenanceModifier", b =>
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerYieldModifier", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
                         .WithMany()
                         .HasForeignKey("BiomeTypeId")
                         .OnDelete(DeleteBehavior.NoAction)
-                        .HasConstraintName("FK_PlayerSustenanceModifier_CampaignBiome_BiomeTypeId");
+                        .HasConstraintName("FK_PlayerYieldModifier_CampaignBiome_BiomeTypeId");
 
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
                         .WithMany()
                         .HasForeignKey("GameId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
-                        .HasConstraintName("FK_PlayerSustenanceModifier_GameIndex_GameId");
+                        .HasConstraintName("FK_PlayerYieldModifier_GameIndex_GameId");
 
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
                         .WithMany()
                         .HasForeignKey("PlayerId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
-                        .HasConstraintName("FK_PlayerSustenanceModifier_Player_PlayerId");
+                        .HasConstraintName("FK_PlayerYieldModifier_Player_PlayerId");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.StructureInstance", b =>
@@ -6515,27 +6421,6 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Technology");
                 });
 
-            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyExtractionEfficiencyGrant", b =>
-                {
-                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
-                        .WithMany()
-                        .HasForeignKey("AssetId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired()
-                        .HasConstraintName("FK_TechnologyExtractionEfficiencyGrant_Asset_AssetId");
-
-                    b.HasOne("AscendantEmpire.Domain.Entities.Technologies.Technology", "Technology")
-                        .WithMany("ExtractionEfficiencyGrants")
-                        .HasForeignKey("TechnologyId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired()
-                        .HasConstraintName("FK_TechnologyExtractionEfficiencyGrant_Technology_TechnologyId");
-
-                    b.Navigation("Asset");
-
-                    b.Navigation("Technology");
-                });
-
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyGrant", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Technologies.Technology", "Technology")
@@ -6581,20 +6466,20 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Technology");
                 });
 
-            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologySustenanceModifierGrant", b =>
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyYieldModifierGrant", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
                         .WithMany()
                         .HasForeignKey("BiomeTypeId")
                         .OnDelete(DeleteBehavior.NoAction)
-                        .HasConstraintName("FK_TechnologySustenanceModifierGrant_CampaignBiome_BiomeTypeId");
+                        .HasConstraintName("FK_TechnologyYieldModifierGrant_CampaignBiome_BiomeTypeId");
 
                     b.HasOne("AscendantEmpire.Domain.Entities.Technologies.Technology", "Technology")
-                        .WithMany("SustenanceModifierGrants")
+                        .WithMany("YieldModifierGrants")
                         .HasForeignKey("TechnologyId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
-                        .HasConstraintName("FK_TechnologySustenanceModifierGrant_Technology_TechnologyId");
+                        .HasConstraintName("FK_TechnologyYieldModifierGrant_Technology_TechnologyId");
 
                     b.Navigation("Technology");
                 });
@@ -7312,15 +7197,13 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Navigation("ExperienceTypes");
 
-                    b.Navigation("ExtractionEfficiencyGrants");
-
                     b.Navigation("Grants");
 
                     b.Navigation("OfficerRankGrants");
 
                     b.Navigation("Prerequisites");
 
-                    b.Navigation("SustenanceModifierGrants");
+                    b.Navigation("YieldModifierGrants");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Turns.TurnQueue", b =>

@@ -44,8 +44,7 @@ internal class GameSetupService(
     IForceLifecycleWriter forceLifecycleWriter,
     IEnumerable<ITechnologyRequirementGenerator> technologyRequirementGenerators,
     IPlayerTechnologyAvailabilityService technologyAvailabilityService,
-    IPlayerTechnologySustenanceModifierService sustenanceModifierService,
-    IPlayerTechnologyExtractionEfficiencyService extractionEfficiencyService,
+    IPlayerTechnologyYieldModifierService yieldModifierService,
     IPlayerOfficerRankUnlockService officerRankUnlockService,
     IOptions<GameSettings> gameSettings,
     IMapResourceInstantiationService mapResourceInstantiationService,
@@ -628,18 +627,17 @@ internal class GameSetupService(
         // the first Round with the whole entry level of the tree announced as this Round's news. Only the end-of-Turn step raises them.
         int reconciled = (await technologyAvailabilityService.ReconcileGameAsync(context, game.Id, cancellationToken)).ChangedCount;
 
-        // A starting Technology is Discovered from setup onwards, so its sustenance modifiers have to exist before the first Turn is taken rather than
+        // A starting Technology is Discovered from setup onwards, so its yield modifiers have to exist before the first Turn is taken rather than
         // waiting for a discovery that already happened.
-        int modifiers = await sustenanceModifierService.ReconcileGameAsync(context, game.Id, cancellationToken);
-        int efficiencies = await extractionEfficiencyService.ReconcileGameAsync(context, game.Id, cancellationToken);
+        int modifiers = await yieldModifierService.ReconcileGameAsync(context, game.Id, cancellationToken);
         int rankUnlocks = await officerRankUnlockService.ReconcileGameAsync(context, game.Id, cancellationToken);
 
         await context.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation(
             "Seeded {RowCount} player technology row(s) for {PlayerCount} player(s) in game {GameId} using {Customisation} customisation, "
-            + "granting {StarterCount} starting technolog(ies) each; {ReconciledCount} row(s) became available, {ModifierCount} sustenance "
-            + "modifier(s) and {EfficiencyCount} extraction efficiency modifier(s) were granted and {RankUnlockCount} officer rank row(s) changed.",
+            + "granting {StarterCount} starting technolog(ies) each; {ReconciledCount} row(s) became available, {ModifierCount} yield "
+            + "modifier(s) were granted and {RankUnlockCount} officer rank row(s) changed.",
             rows.Count,
             addedPlayers.Count,
             game.Id,
@@ -647,7 +645,6 @@ internal class GameSetupService(
             starterIds.Count,
             reconciled,
             modifiers,
-            efficiencies,
             rankUnlocks);
 
         return ServiceResultBase.Succeed();

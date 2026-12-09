@@ -606,18 +606,62 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         [
             Technology("Stone.BiomeSkillArid", "Biome Skill - Arid") with
             {
-                SustenanceModifierGrants = [ModifierGrant(SustenanceResource.Hunt, BiomeType.Arid, flatValue: 5, percentValue: 20)]
+                YieldModifierGrants = [ModifierGrant(TileResource.Hunt, BiomeType.Arid, flatValue: 5, percentValue: 20)]
             }
         ]);
 
-        TechnologySustenanceModifierGrant grant = _context.TechnologySustenanceModifierGrants.Single();
+        TechnologyYieldModifierGrant grant = _context.TechnologyYieldModifierGrants.Single();
 
         Assert.Multiple(() =>
         {
-            Assert.That(grant.Resource, Is.EqualTo(SustenanceResource.Hunt));
+            Assert.That(grant.Resource, Is.EqualTo(TileResource.Hunt));
             Assert.That(grant.BiomeTypeId, Is.EqualTo(BiomeType.Arid));
             Assert.That(grant.PercentValue, Is.EqualTo(200));
             Assert.That(grant.FlatValue, Is.EqualTo(5_000));
+        });
+    }
+
+    [Test, Description("A material grant naming a biome with that material's base is stored, since one grant table now covers every tile resource.")]
+    public async Task ShouldStoreMaterialModifierGrantWhenBiomeHasTheMaterial()
+    {
+        await AddAridBiomeAsync();
+
+        await UpsertAsync(
+        [
+            Technology("Stone.Alpha", "Alpha") with
+            {
+                YieldModifierGrants = [ModifierGrant(TileResource.Stone, BiomeType.Arid, percentValue: 900)]
+            }
+        ]);
+
+        TechnologyYieldModifierGrant grant = _context.TechnologyYieldModifierGrants.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(grant.Resource, Is.EqualTo(TileResource.Stone));
+            Assert.That(grant.PercentValue, Is.EqualTo(9_000));
+        });
+    }
+
+    [Test, Description("A material grant naming a biome with no base for that material is rejected, the same as a food grant, because a null base can never be raised.")]
+    public async Task ShouldRejectWhenMaterialModifierGrantNamesBiomeWithNoBaseForMaterial()
+    {
+        await AddAridBiomeAsync();
+
+        ServiceResultBase result = await _handler.Handle(
+            new UpsertTechnologiesRequest(
+            [
+                Technology("Stone.Alpha", "Alpha") with
+                {
+                    YieldModifierGrants = [ModifierGrant(TileResource.Bone, BiomeType.Arid, percentValue: 900)]
+                }
+            ]),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Has.Some.Contains("Bone"));
         });
     }
 
@@ -628,11 +672,11 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         [
             Technology("Stone.Alpha", "Alpha") with
             {
-                SustenanceModifierGrants = [ModifierGrant(SustenanceResource.Fish, biome: null, percentValue: 20)]
+                YieldModifierGrants = [ModifierGrant(TileResource.Fish, biome: null, percentValue: 20)]
             }
         ]);
 
-        Assert.That(_context.TechnologySustenanceModifierGrants.Single().BiomeTypeId, Is.Null);
+        Assert.That(_context.TechnologyYieldModifierGrants.Single().BiomeTypeId, Is.Null);
     }
 
     [Test, Description("Grants are replaced wholesale, so a grant dropped from the request is removed rather than left behind.")]
@@ -644,10 +688,10 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         [
             Technology("Stone.Alpha", "Alpha") with
             {
-                SustenanceModifierGrants =
+                YieldModifierGrants =
                 [
-                    ModifierGrant(SustenanceResource.Hunt, BiomeType.Arid, percentValue: 20),
-                    ModifierGrant(SustenanceResource.Forage, BiomeType.Arid, percentValue: 20)
+                    ModifierGrant(TileResource.Hunt, BiomeType.Arid, percentValue: 20),
+                    ModifierGrant(TileResource.Forage, BiomeType.Arid, percentValue: 20)
                 ]
             }
         ]);
@@ -656,15 +700,15 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         [
             Technology("Stone.Alpha", "Alpha") with
             {
-                SustenanceModifierGrants = [ModifierGrant(SustenanceResource.Hunt, BiomeType.Arid, percentValue: 30)]
+                YieldModifierGrants = [ModifierGrant(TileResource.Hunt, BiomeType.Arid, percentValue: 30)]
             }
         ]);
 
-        TechnologySustenanceModifierGrant grant = _context.TechnologySustenanceModifierGrants.Single();
+        TechnologyYieldModifierGrant grant = _context.TechnologyYieldModifierGrants.Single();
 
         Assert.Multiple(() =>
         {
-            Assert.That(grant.Resource, Is.EqualTo(SustenanceResource.Hunt));
+            Assert.That(grant.Resource, Is.EqualTo(TileResource.Hunt));
             Assert.That(grant.PercentValue, Is.EqualTo(300));
         });
     }
@@ -678,13 +722,13 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         [
             Technology("Stone.Alpha", "Alpha") with
             {
-                SustenanceModifierGrants = [ModifierGrant(SustenanceResource.Hunt, BiomeType.Arid, percentValue: 20)]
+                YieldModifierGrants = [ModifierGrant(TileResource.Hunt, BiomeType.Arid, percentValue: 20)]
             }
         ]);
 
         await UpsertAsync([Technology("Stone.Alpha", "Alpha")]);
 
-        Assert.That(_context.TechnologySustenanceModifierGrants, Is.Empty);
+        Assert.That(_context.TechnologyYieldModifierGrants, Is.Empty);
     }
 
     [Test, Description("The same resource and biome granted twice by one technology is rejected by name, since in-memory cannot reproduce the unique index that would otherwise catch it.")]
@@ -697,10 +741,10 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
             [
                 Technology("Stone.Alpha", "Alpha") with
                 {
-                    SustenanceModifierGrants =
+                    YieldModifierGrants =
                     [
-                        ModifierGrant(SustenanceResource.Hunt, BiomeType.Arid, percentValue: 20),
-                        ModifierGrant(SustenanceResource.Hunt, BiomeType.Arid, percentValue: 30)
+                        ModifierGrant(TileResource.Hunt, BiomeType.Arid, percentValue: 20),
+                        ModifierGrant(TileResource.Hunt, BiomeType.Arid, percentValue: 30)
                     ]
                 }
             ]),
@@ -713,7 +757,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         });
     }
 
-    [Test, Description("A grant with neither a flat nor a percentage part is rejected by name, mirroring CK_TechnologySustenanceModifierGrant_HasValue.")]
+    [Test, Description("A grant with neither a flat nor a percentage part is rejected by name, mirroring CK_TechnologyYieldModifierGrant_HasValue.")]
     public async Task ShouldRejectWhenModifierGrantHasNeitherFlatNorPercent()
     {
         await AddAridBiomeAsync();
@@ -723,7 +767,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
             [
                 Technology("Stone.Alpha", "Alpha") with
                 {
-                    SustenanceModifierGrants = [ModifierGrant(SustenanceResource.Hunt, BiomeType.Arid)]
+                    YieldModifierGrants = [ModifierGrant(TileResource.Hunt, BiomeType.Arid)]
                 }
             ]),
             CancellationToken.None);
@@ -745,7 +789,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
             [
                 Technology("Stone.Alpha", "Alpha") with
                 {
-                    SustenanceModifierGrants = [ModifierGrant(SustenanceResource.Fish, BiomeType.Arid, percentValue: 20)]
+                    YieldModifierGrants = [ModifierGrant(TileResource.Fish, BiomeType.Arid, percentValue: 20)]
                 }
             ]),
             CancellationToken.None);
@@ -765,7 +809,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
             [
                 Technology("Stone.Alpha", "Alpha") with
                 {
-                    SustenanceModifierGrants = [ModifierGrant(SustenanceResource.Hunt, BiomeType.Arid, percentValue: 20)]
+                    YieldModifierGrants = [ModifierGrant(TileResource.Hunt, BiomeType.Arid, percentValue: 20)]
                 }
             ]),
             CancellationToken.None);
@@ -774,184 +818,6 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         {
             Assert.That(result.HasSucceeded, Is.False);
             Assert.That(result.Errors, Has.Some.Contains("Biomes"));
-        });
-    }
-
-    #endregion
-
-    #region Extraction efficiency grants
-
-    [Test, Description("An efficiency grant is stored against its Asset, with whole points and percentages scaled on the way in so a designer never writes a raw value.")]
-    public async Task ShouldScaleEfficiencyGrantValuesWhenWritten()
-    {
-        int rockId = await AddAssetAsync("Probe.Rock", isNaturallyOccurring: true);
-
-        await UpsertAsync(
-        [
-            Technology("Stone.Alpha", "Alpha") with
-            {
-                ExtractionEfficiencyGrants = [EfficiencyGrant("Probe.Rock", flatValue: 95, percentValue: 20)]
-            }
-        ]);
-
-        TechnologyExtractionEfficiencyGrant grant = _context.TechnologyExtractionEfficiencyGrants.Single();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(grant.AssetId, Is.EqualTo(rockId));
-            Assert.That(grant.FlatValue, Is.EqualTo(950));
-            Assert.That(grant.PercentValue, Is.EqualTo(200));
-        });
-    }
-
-    [Test, Description("A naturally occurring Asset that no extraction path reads yet is accepted, so the key stays general and the grant waits for its path.")]
-    public async Task ShouldAcceptWhenEfficiencyGrantNamesNaturallyOccurringNonMaterial()
-    {
-        await AddAssetAsync("Probe.Copper", isNaturallyOccurring: true);
-
-        await UpsertAsync(
-        [
-            Technology("Stone.Alpha", "Alpha") with
-            {
-                ExtractionEfficiencyGrants = [EfficiencyGrant("Probe.Copper", flatValue: 10)]
-            }
-        ]);
-
-        Assert.That(_context.TechnologyExtractionEfficiencyGrants.Count(), Is.EqualTo(1));
-    }
-
-    [Test, Description("Efficiency grants are replaced wholesale, so a grant dropped from the request is removed and a re-priced one is updated.")]
-    public async Task ShouldReplaceEfficiencyGrantsWholesaleWhenUpserted()
-    {
-        int rockId = await AddAssetAsync("Probe.Rock", isNaturallyOccurring: true);
-        await AddAssetAsync("Probe.Log", isNaturallyOccurring: true);
-
-        await UpsertAsync(
-        [
-            Technology("Stone.Alpha", "Alpha") with
-            {
-                ExtractionEfficiencyGrants = [EfficiencyGrant("Probe.Rock", flatValue: 95), EfficiencyGrant("Probe.Log", flatValue: 95)]
-            }
-        ]);
-
-        await UpsertAsync(
-        [
-            Technology("Stone.Alpha", "Alpha") with
-            {
-                ExtractionEfficiencyGrants = [EfficiencyGrant("Probe.Rock", flatValue: 50)]
-            }
-        ]);
-
-        TechnologyExtractionEfficiencyGrant grant = _context.TechnologyExtractionEfficiencyGrants.Single();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(grant.AssetId, Is.EqualTo(rockId));
-            Assert.That(grant.FlatValue, Is.EqualTo(500));
-        });
-    }
-
-    [Test, Description("An empty collection clears a technology's efficiency grants, so removing the last one through the editor actually removes it.")]
-    public async Task ShouldClearEfficiencyGrantsWhenEmptyCollectionSupplied()
-    {
-        await AddAssetAsync("Probe.Rock", isNaturallyOccurring: true);
-
-        await UpsertAsync(
-        [
-            Technology("Stone.Alpha", "Alpha") with
-            {
-                ExtractionEfficiencyGrants = [EfficiencyGrant("Probe.Rock", flatValue: 95)]
-            }
-        ]);
-
-        await UpsertAsync([Technology("Stone.Alpha", "Alpha")]);
-
-        Assert.That(_context.TechnologyExtractionEfficiencyGrants, Is.Empty);
-    }
-
-    [Test, Description("The same Asset granted twice by one technology is rejected by name, since in-memory cannot reproduce the primary key that would otherwise catch it.")]
-    public async Task ShouldRejectWhenTechnologyGrantsSameAssetTwice()
-    {
-        await AddAssetAsync("Probe.Rock", isNaturallyOccurring: true);
-
-        ServiceResultBase result = await _handler.Handle(
-            new UpsertTechnologiesRequest(
-            [
-                Technology("Stone.Alpha", "Alpha") with
-                {
-                    ExtractionEfficiencyGrants = [EfficiencyGrant("Probe.Rock", flatValue: 95), EfficiencyGrant("Probe.Rock", flatValue: 20)]
-                }
-            ]),
-            CancellationToken.None);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(result.HasSucceeded, Is.False);
-            Assert.That(result.Errors, Has.Some.Contains("Stone.Alpha"));
-        });
-    }
-
-    [Test, Description("An efficiency grant with neither a flat nor a percentage part is rejected by name, mirroring CK_TechnologyExtractionEfficiencyGrant_HasValue.")]
-    public async Task ShouldRejectWhenEfficiencyGrantHasNeitherFlatNorPercent()
-    {
-        await AddAssetAsync("Probe.Rock", isNaturallyOccurring: true);
-
-        ServiceResultBase result = await _handler.Handle(
-            new UpsertTechnologiesRequest(
-            [
-                Technology("Stone.Alpha", "Alpha") with
-                {
-                    ExtractionEfficiencyGrants = [EfficiencyGrant("Probe.Rock")]
-                }
-            ]),
-            CancellationToken.None);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(result.HasSucceeded, Is.False);
-            Assert.That(result.Errors, Has.Some.Contains("Stone.Alpha"));
-        });
-    }
-
-    [Test, Description("An efficiency grant naming an Asset the catalogue does not hold is rejected, naming the Assets catalogue as the thing to seed first.")]
-    public async Task ShouldRejectWhenEfficiencyGrantNamesUnknownAsset()
-    {
-        ServiceResultBase result = await _handler.Handle(
-            new UpsertTechnologiesRequest(
-            [
-                Technology("Stone.Alpha", "Alpha") with
-                {
-                    ExtractionEfficiencyGrants = [EfficiencyGrant("Probe.Missing", flatValue: 95)]
-                }
-            ]),
-            CancellationToken.None);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(result.HasSucceeded, Is.False);
-            Assert.That(result.Errors, Has.Some.Contains("Probe.Missing").And.Contains("Assets catalogue"));
-        });
-    }
-
-    [Test, Description("An efficiency grant naming a made Asset is rejected, because nothing extracts a made Asset from the land so the grant could never do anything.")]
-    public async Task ShouldRejectWhenEfficiencyGrantNamesAssetThatIsNotNaturallyOccurring()
-    {
-        await AddAssetAsync("Probe.Brick", isNaturallyOccurring: false);
-
-        ServiceResultBase result = await _handler.Handle(
-            new UpsertTechnologiesRequest(
-            [
-                Technology("Stone.Alpha", "Alpha") with
-                {
-                    ExtractionEfficiencyGrants = [EfficiencyGrant("Probe.Brick", flatValue: 95)]
-                }
-            ]),
-            CancellationToken.None);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(result.HasSucceeded, Is.False);
-            Assert.That(result.Errors, Has.Some.Contains("Probe.Brick").And.Contains("naturally occurring"));
         });
     }
 
@@ -1155,8 +1021,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         int authoredOptionalEdges = catalogue.Sum(technology => technology.Prerequisites
             .Count(prerequisite => prerequisite.PrerequisiteKind == TechnologyPrerequisiteKind.Optional));
         int authoredExperienceSources = catalogue.Count(technology => technology.ExperienceTypeCodes.Count > 0);
-        int authoredModifierGrants = catalogue.Sum(technology => technology.SustenanceModifierGrants.Count);
-        int authoredEfficiencyGrants = catalogue.Sum(technology => technology.ExtractionEfficiencyGrants.Count);
+        int authoredModifierGrants = catalogue.Sum(technology => technology.YieldModifierGrants.Count);
         int authoredRankGrants = catalogue.Sum(technology => technology.OfficerRankGrants.Count);
 
         using (Assert.EnterMultipleScope())
@@ -1169,8 +1034,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
             Assert.That(
                 _context.TechnologyExperienceTypes.Select(mapping => mapping.TechnologyId).Distinct().Count(),
                 Is.EqualTo(authoredExperienceSources));
-            Assert.That(_context.TechnologySustenanceModifierGrants.Count(), Is.EqualTo(authoredModifierGrants));
-            Assert.That(_context.TechnologyExtractionEfficiencyGrants.Count(), Is.EqualTo(authoredEfficiencyGrants));
+            Assert.That(_context.TechnologyYieldModifierGrants.Count(), Is.EqualTo(authoredModifierGrants));
             Assert.That(_context.TechnologyOfficerRankGrants.Count(), Is.EqualTo(authoredRankGrants));
         }
     }
@@ -1206,7 +1070,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         return new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = code, PrerequisiteKind = kind };
     }
 
-    private async Task<int> AddAssetAsync(string code, bool isNaturallyOccurring = false)
+    private async Task<int> AddAssetAsync(string code)
     {
         var metaCategory = new AssetMetaCategory
         {
@@ -1236,7 +1100,6 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
             DisplayName = code,
             IconPath = string.Empty,
             IsGradedAsset = false,
-            IsNaturallyOccurring = isNaturallyOccurring,
             SortOrder = 10,
             MetaCategory = metaCategory,
             Category = category,
@@ -1266,18 +1129,17 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
     }
 
     /// <summary>
-    /// Seeds what the real technology catalogue resolves against: its experience types by code, the Arid biome its sustenance modifier grants name, and the
-    /// material Assets its extraction efficiency grants name.
+    /// Seeds what the real technology catalogue resolves against: its experience types by code and the real seeded biomes its yield modifier grants name.
     /// </summary>
     /// <remarks>
-    /// These are the same dependencies <c>TechnologySeedStep.DependsOn</c> declares, so a grant authored against a biome with no base for the resource, or
-    /// against an Asset that is not seeded, fails here rather than at seed time.
+    /// These are the same dependencies <c>TechnologySeedStep.DependsOn</c> declares, so a grant authored against a biome with no base for the resource fails here
+    /// rather than at seed time.
     /// </remarks>
     private async Task SeedRealCatalogueDependenciesAsync()
     {
         await SeedExperienceTypesAsync();
-        await AddAridBiomeAsync();
-        await TechnologySeedTestAssets.SeedMaterialAssetsAsync(_context);
+        _context.CampaignBiomes.AddRange(SeededBiomes.BuildAllExcept());
+        await _context.SaveChangesAsync();
     }
 
     /// <summary>
@@ -1302,7 +1164,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
     }
 
     /// <summary>
-    /// A biome with Forage and Hunt bases but no Fish or Fodder, so a grant naming an absent base can be told from one naming a present base.
+    /// A biome with Forage, Hunt and Stone bases but no Fish, Fodder or Bone, so a grant naming an absent base can be told from one naming a present base.
     /// </summary>
     private async Task AddAridBiomeAsync()
     {
@@ -1315,32 +1177,23 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
             MapEditorHtmlColor = "#fcfda4",
             RegenerationPercent = 0.15m,
             BaseForageValue = ScaledAmount.FromWhole(30).RawValue,
-            BaseHuntValue = ScaledAmount.FromWhole(30).RawValue
+            BaseHuntValue = ScaledAmount.FromWhole(30).RawValue,
+            BaseStoneValue = ScaledAmount.FromWhole(5).RawValue
         });
 
         await _context.SaveChangesAsync();
     }
 
-    private static UpsertTechnologySustenanceModifierGrantDto ModifierGrant(
-        SustenanceResource resource,
+    private static UpsertTechnologyYieldModifierGrantDto ModifierGrant(
+        TileResource resource,
         BiomeType? biome,
         int flatValue = 0,
         int percentValue = 0)
     {
-        return new UpsertTechnologySustenanceModifierGrantDto
+        return new UpsertTechnologyYieldModifierGrantDto
         {
             Resource = resource,
             BiomeTypeId = biome,
-            FlatValue = flatValue,
-            PercentValue = percentValue
-        };
-    }
-
-    private static UpsertTechnologyExtractionEfficiencyGrantDto EfficiencyGrant(string assetCode, int flatValue = 0, int percentValue = 0)
-    {
-        return new UpsertTechnologyExtractionEfficiencyGrantDto
-        {
-            AssetCode = assetCode,
             FlatValue = flatValue,
             PercentValue = percentValue
         };

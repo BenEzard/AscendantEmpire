@@ -70,25 +70,25 @@ describe("grant badges", () => {
     const { container } = renderNode({
       badges: [
         { key: "a", kind: "unlock", label: "Unlocks Timber" },
-        { key: "b", kind: "sustenance", label: "Hunt +20% in Arid" },
+        { key: "b", kind: "yield", label: "Hunt +20% in Arid" },
       ],
     });
 
     expect(container.querySelectorAll("[data-grant-kind]")).toHaveLength(2);
-    expect(container.querySelector("[data-grant-kind='sustenance']")).not.toBeNull();
+    expect(container.querySelector("[data-grant-kind='yield']")).not.toBeNull();
   });
 
   it("gives each square the grant's own label as its tooltip", () => {
-    const { container } = renderNode({ badges: [{ key: "a", kind: "sustenance", label: "Hunt +20% in Arid" }] });
+    const { container } = renderNode({ badges: [{ key: "a", kind: "yield", label: "Hunt +20% in Arid" }] });
 
-    expect(container.querySelector("[data-grant-kind='sustenance'] title")?.textContent).toBe("Hunt +20% in Arid");
+    expect(container.querySelector("[data-grant-kind='yield'] title")?.textContent).toBe("Hunt +20% in Arid");
   });
 
   it("carries the kind's letter, so a square is never told apart by its colour alone", () => {
-    const { container } = renderNode({ badges: [{ key: "a", kind: "extraction", label: "Bone extraction +95%" }] });
+    const { container } = renderNode({ badges: [{ key: "a", kind: "rank", label: "Unlocks Land rank level 2" }] });
 
     // The letter's own text node, not the group's textContent — that would also sweep up the title and pass on the label's own characters.
-    expect(container.querySelector("[data-grant-kind='extraction'] text")?.textContent).toBe("E");
+    expect(container.querySelector("[data-grant-kind='rank'] text")?.textContent).toBe("R");
   });
 
   it("sizes the letter for a twelve pixel square, which no Tailwind class can do here", () => {

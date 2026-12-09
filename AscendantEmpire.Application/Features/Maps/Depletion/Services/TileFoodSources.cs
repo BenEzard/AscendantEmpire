@@ -57,7 +57,7 @@ internal static class TileFoodSources
     /// </returns>
     public static IReadOnlyCollection<FoodSource> GetAvailable(
         bool isWater,
-        PlayerSustenanceValues values,
+        PlayerYieldValues values,
         BiomeType biome,
         CampaignMapDepletion? depletion,
         IReadOnlyDictionary<SustenanceResource, int> sustenanceAssetIds,
@@ -78,7 +78,7 @@ internal static class TileFoodSources
             // The rivers are applied to the Player's effective value, before anything taken is removed: a river raises what the tile holds, not what is left of it.
             ScaledAmount? effectiveValue = RiverSustenanceBonus.Apply(values.GetValue(biome, resource), resource, rivers, isWater);
 
-            ScaledAmount? availableValue = SustenanceValueCalculator.CalculateAvailableValue(effectiveValue, DepletionTaken.GetTaken(depletion, resource));
+            ScaledAmount? availableValue = YieldValueCalculator.CalculateAvailableValue(effectiveValue, DepletionTaken.GetTaken(depletion, resource));
 
             if (availableValue is not null)
             {

@@ -15,7 +15,7 @@ import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
 // covers, so a new kind only needs a GRANT_BADGE_KINDS entry.
 
 /** Which sort of grant a square stands for. Unlocking and retiring are separate kinds because they are opposites, not two shades of one thing. */
-export type GrantBadgeKind = "unlock" | "obsolete" | "sustenance" | "extraction" | "rank";
+export type GrantBadgeKind = "unlock" | "obsolete" | "yield" | "rank";
 
 /** One square's worth of grant: what it is, what it says, and a key unique within its technology. */
 export interface GrantBadge {
@@ -32,18 +32,10 @@ export interface TargetGrantLike {
   grantEffect: TechnologyGrantEffect;
 }
 
-/** What a sustenance modifier grant has to carry. The resource and biome are named rather than typed, since only their words are used. */
-export interface SustenanceModifierGrantLike {
+/** What a yield modifier grant has to carry. The resource and biome are named rather than typed, since only their words are used. */
+export interface YieldModifierGrantLike {
   resource: string;
   biomeTypeId: string | null;
-  flatValue: number;
-  percentValue: number;
-}
-
-/** What an extraction efficiency grant has to carry. */
-export interface ExtractionEfficiencyGrantLike {
-  assetId: number;
-  assetDisplayName: string;
   flatValue: number;
   percentValue: number;
 }
@@ -57,8 +49,7 @@ export interface OfficerRankGrantLike {
 /** A technology's grant collections — everything the badge list is composed from, and nothing else. */
 export interface GrantedTechnologyLike {
   grants: readonly TargetGrantLike[];
-  sustenanceModifierGrants: readonly SustenanceModifierGrantLike[];
-  extractionEfficiencyGrants: readonly ExtractionEfficiencyGrantLike[];
+  yieldModifierGrants: readonly YieldModifierGrantLike[];
   officerRankGrants: readonly OfficerRankGrantLike[];
 }
 
@@ -73,8 +64,7 @@ export interface GrantedTechnologyLike {
 export const GRANT_BADGE_KINDS: Record<GrantBadgeKind, { letter: string; rectClass: string; textClass: string; description: string }> = {
   unlock: { letter: "U", rectClass: "fill-emerald-100 stroke-emerald-500", textClass: "fill-emerald-800", description: "Unlocks something" },
   obsolete: { letter: "O", rectClass: "fill-amber-100 stroke-amber-500", textClass: "fill-amber-900", description: "Retires something" },
-  sustenance: { letter: "S", rectClass: "fill-violet-100 stroke-violet-500", textClass: "fill-violet-800", description: "Sustenance modifier" },
-  extraction: { letter: "E", rectClass: "fill-cyan-100 stroke-cyan-500", textClass: "fill-cyan-800", description: "Extraction efficiency" },
+  yield: { letter: "Y", rectClass: "fill-violet-100 stroke-violet-500", textClass: "fill-violet-800", description: "Tile yield modifier" },
   rank: { letter: "R", rectClass: "fill-rose-100 stroke-rose-500", textClass: "fill-rose-800", description: "Unlocks an officer rank" },
 };
 
@@ -145,8 +135,8 @@ export function describeTargetGrant(grant: TargetGrantLike): string {
   return `${verb} ${grant.targetDisplayName}`;
 }
 
-/** What a technology does to a sustenance value, in which biome. */
-export function describeSustenanceModifierGrant(grant: SustenanceModifierGrantLike): string {
+/** What a technology does to a tile yield — a food or a material — in which biome. */
+export function describeYieldModifierGrant(grant: YieldModifierGrantLike): string {
   const parts: string[] = [];
 
   if (grant.flatValue !== 0) {
@@ -168,26 +158,6 @@ export function describeSustenanceModifierGrant(grant: SustenanceModifierGrantLi
   return `${grant.resource} ${parts.join(" and ")} in ${where}`;
 }
 
-/** What a technology does to an Asset's extraction efficiency. */
-export function describeExtractionEfficiencyGrant(grant: ExtractionEfficiencyGrantLike): string {
-  const parts: string[] = [];
-
-  if (grant.flatValue !== 0) {
-    parts.push(`${formatSigned(grant.flatValue, PERCENT_DIVISOR)}%`);
-  }
-
-  // Marked as a share of the base, because the flat part above is percentage points added outright and the two would otherwise read identically.
-  if (grant.percentValue !== 0) {
-    parts.push(`${formatSigned(grant.percentValue, PERCENT_DIVISOR)}% of base`);
-  }
-
-  if (parts.length === 0) {
-    return `${grant.assetDisplayName} extraction — ${NO_VALUE}`;
-  }
-
-  return `${grant.assetDisplayName} extraction ${parts.join(" and ")}`;
-}
-
 /** Which rank level on which domain's ladder a technology unlocks. Never a rank title, which a Player can rename. */
 export function describeOfficerRankGrant(grant: OfficerRankGrantLike): string {
   return `Unlocks ${DOMAIN_TYPE_LABELS[grant.movementDomain]} rank level ${grant.level}`;
@@ -206,15 +176,10 @@ export function technologyGrantBadges(technology: GrantedTechnologyLike): GrantB
       kind: (grant.grantEffect === "Unlock" ? "unlock" : "obsolete") as GrantBadgeKind,
       label: describeTargetGrant(grant),
     })),
-    ...technology.sustenanceModifierGrants.map((grant) => ({
-      key: `sustenance-${grant.resource}-${grant.biomeTypeId ?? "all"}`,
-      kind: "sustenance" as GrantBadgeKind,
-      label: describeSustenanceModifierGrant(grant),
-    })),
-    ...technology.extractionEfficiencyGrants.map((grant) => ({
-      key: `extraction-${grant.assetId}`,
-      kind: "extraction" as GrantBadgeKind,
-      label: describeExtractionEfficiencyGrant(grant),
+    ...technology.yieldModifierGrants.map((grant) => ({
+      key: `yield-${grant.resource}-${grant.biomeTypeId ?? "all"}`,
+      kind: "yield" as GrantBadgeKind,
+      label: describeYieldModifierGrant(grant),
     })),
     ...technology.officerRankGrants.map((grant) => ({
       key: `rank-${grant.movementDomain}-${grant.level}`,

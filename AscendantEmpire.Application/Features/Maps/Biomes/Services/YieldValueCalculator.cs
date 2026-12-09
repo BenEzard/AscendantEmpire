@@ -3,7 +3,7 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 namespace AscendantEmpire.Application.Features.Maps.Biomes.Services;
 
 /// <summary>
-/// The one formula that turns a biome's base sustenance value and a Player's summed modifiers into that Player's effective value.
+/// The one formula that turns a biome's base yield of a resource, food or material, and a Player's summed modifiers into that Player's effective value.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -12,14 +12,15 @@ namespace AscendantEmpire.Application.Features.Maps.Biomes.Services;
 ///   <item><description>A <c>null</c> base means the resource does not exist in the biome, and stays <c>null</c> whatever the modifiers say.</description></item>
 ///   <item><description>Percentages are summed by the caller and applied once, to the base only, so they add together rather than compound and never scale the flat part.</description></item>
 ///   <item><description>The summed percentage is floored at −100%, so no stack of penalties can take away more than the whole base.</description></item>
-///   <item><description>The result is floored at 0, so flat penalties cannot leave a negative amount of food on a tile.</description></item>
+///   <item><description>The result is floored at 0, so flat penalties cannot leave a negative yield on a tile.</description></item>
+///   <item><description>A base of 0 can still be raised by a flat modifier: 0 means the biome has the resource but yields none of it, which is not the same as <c>null</c>.</description></item>
 /// </list>
 /// </para>
 /// <para>
-/// Pure and database-free, so the rules are tested on their own; <see cref="IPlayerSustenanceValueReader"/> does the reading and calls this for every biome and resource.
+/// Pure and database-free, so the rules are tested on their own; <see cref="IPlayerYieldValueReader"/> does the reading and calls this for every biome and resource.
 /// </para>
 /// </remarks>
-internal static class SustenanceValueCalculator
+internal static class YieldValueCalculator
 {
     /// <summary>
     /// The lowest the summed percentage may go: −100%, which removes the whole base and no more.

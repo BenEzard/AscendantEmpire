@@ -32,7 +32,7 @@ namespace AscendantEmpire.Tests.Features.Maps.Biomes;
 /// <remarks>
 /// <para>
 /// On the in-memory tier. The handler's own reads are LINQ only; sight and geometry are substituted, since the sight rules are covered by their own tests and all this handler
-/// does with them is ask whether the tile is in view. The Player's values come from the real <see cref="PlayerSustenanceValueReader"/>, so a modifier here is applied exactly as
+/// does with them is ask whether the tile is in view. The Player's values come from the real <see cref="PlayerYieldValueReader"/>, so a modifier here is applied exactly as
 /// in play.
 /// </para>
 /// <para>
@@ -97,9 +97,9 @@ internal class GetTileSustenanceHandlerTests : InMemoryTestBase
             DbFactory,
             _sightDataReader,
             _fieldOfViewService,
-            new PlayerSustenanceValueReader(),
+            new PlayerYieldValueReader(),
             new TileSupportEvaluator(
-                new PlayerSustenanceValueReader(),
+                new PlayerYieldValueReader(),
                 new BiomeRegenerationValueReader(),
                 new SustenanceAssetReader(),
                 new SupplySetMembershipReader(),
@@ -153,13 +153,13 @@ internal class GetTileSustenanceHandlerTests : InMemoryTestBase
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
-            context.PlayerSustenanceModifiers.Add(new PlayerSustenanceModifier
+            context.PlayerYieldModifiers.Add(new PlayerYieldModifier
             {
                 GameId = _GAME_ID,
                 PlayerId = _PLAYER_ID,
                 SourceType = ModifierSourceType.Technology,
                 SourceId = 10,
-                Resource = SustenanceResource.Hunt,
+                Resource = TileResource.Hunt,
                 BiomeTypeId = BiomeType.Grassland,
                 FlatValue = ScaledAmount.FromWhole(100).RawValue,
                 PercentValue = 0

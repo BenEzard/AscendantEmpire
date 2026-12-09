@@ -216,7 +216,7 @@ pool) and an amount.
 ### Modifier
 
 **Recommended: authored in C#, not as catalogue data.** The technology catalogue has already made this
-exact choice, and documents it: a technology that gives +10% forage writes a `PlayerSustenanceModifier`
+exact choice, and documents it: a technology that gives +10% forage writes a `PlayerYieldModifier`
 row with `SourceType = Technology` and `SourceId` set to its own id, and *"which modifier a Technology
 grants is authored in C#, not as catalogue data."* Buildings should mirror it rather than invent a
 generic effect-target enum that will never cover the interesting cases.
@@ -225,7 +225,7 @@ Two pieces are needed:
 
 - a `Building` member on `ModifierSourceType`, which today has `Technology`, `Specialist` and
   `Department` and no foreign key behind `SourceId`.
-- the **nullable `SettlementId` scope** that `PlayerSustenanceModifier` already carries a TODO for:
+- the **nullable `SettlementId` scope** that `PlayerYieldModifier` already carries a TODO for:
   *"A Settlement's modifiers will apply to its territory, and wait on Settlements being modelled —
   TODO: add a nullable `SettlementId` scope then."* Settlements are modelled, and a building's modifier
   is settlement-scoped by nature, so Buildings is what makes that TODO come due.

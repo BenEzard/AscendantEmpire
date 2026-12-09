@@ -101,18 +101,13 @@ public record UpsertTechnologyDto
     public IReadOnlyCollection<UpsertTechnologyGrantDto> Grants { get; init; } = [];
 
     /// <summary>
-    /// The sustenance modifiers discovering it grants.
+    /// The yield modifiers discovering it grants.
     /// </summary>
     /// <remarks>
     /// Separate from <see cref="Grants"/> because an unlock names a target while a modifier carries parameters - see
-    /// <see cref="UpsertTechnologySustenanceModifierGrantDto"/>.
+    /// <see cref="UpsertTechnologyYieldModifierGrantDto"/>.
     /// </remarks>
-    public IReadOnlyCollection<UpsertTechnologySustenanceModifierGrantDto> SustenanceModifierGrants { get; init; } = [];
-
-    /// <summary>
-    /// The extraction efficiency modifiers discovering it grants.
-    /// </summary>
-    public IReadOnlyCollection<UpsertTechnologyExtractionEfficiencyGrantDto> ExtractionEfficiencyGrants { get; init; } = [];
+    public IReadOnlyCollection<UpsertTechnologyYieldModifierGrantDto> YieldModifierGrants { get; init; } = [];
 
     /// <summary>
     /// The officer rank levels discovering it unlocks.

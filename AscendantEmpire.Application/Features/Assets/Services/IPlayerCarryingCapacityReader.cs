@@ -7,8 +7,8 @@ namespace AscendantEmpire.Application.Features.Assets.Services;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Player-global: a grant raises every Unit the Player fields, whatever its domain, so there is no per-Asset or per-biome axis to key on - unlike
-/// <see cref="IPlayerExtractionEfficiencyReader"/>.
+/// Player-global: a grant raises every Unit the Player fields, whatever its domain, so there is no per-resource or per-biome axis to key on - unlike
+/// <c>IPlayerYieldValueReader</c>.
 /// </para>
 /// <para>
 /// The seam exists before anything fills it. T-19 adds the catalogue grant, the reconciled modifier rows and the real reader behind this interface, and does

@@ -10,12 +10,12 @@ using Microsoft.EntityFrameworkCore;
 namespace AscendantEmpire.Tests.Features.Maps.Biomes;
 
 /// <summary>
-/// Tests that the database enforces the two rules on <c>game.PlayerSustenanceModifier</c>: one row per source, resource and biome, and no row that changes nothing.
+/// Tests that the database enforces the two rules on <c>game.PlayerYieldModifier</c>: one row per source, resource and biome, and no row that changes nothing.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Nothing writes modifiers yet, so these constraints are the only thing enforcing either rule - and the unique index relies on <c>HasFilter(null)</c>, which EF's
-/// SQL Server convention would otherwise quietly replace with an <c>IS NOT NULL</c> filter that lets all-biome rows duplicate.
+/// The unique index relies on <c>HasFilter(null)</c>, which EF's SQL Server convention would otherwise quietly replace with an <c>IS NOT NULL</c> filter that lets all-biome
+/// rows duplicate.
 /// </para>
 /// <para>
 /// Containerised because it is the constraints themselves under test, which <c>testing.md</c> says the in-memory provider cannot reproduce. The per-test database is
@@ -23,7 +23,7 @@ namespace AscendantEmpire.Tests.Features.Maps.Biomes;
 /// </para>
 /// </remarks>
 [TestFixture]
-internal class PlayerSustenanceModifierConstraintTests : SqlServerTestBase
+internal class PlayerYieldModifierConstraintTests : SqlServerTestBase
 {
     private const int _SOURCE_ID = 10;
 
@@ -85,10 +85,10 @@ internal class PlayerSustenanceModifierConstraintTests : SqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.PlayerSustenanceModifiers.Add(BuildModifier(biome: null, flatValue: 1_000, percentValue: 0));
+        context.PlayerYieldModifiers.Add(BuildModifier(TileResource.Forage, biome: null, flatValue: 1_000, percentValue: 0));
         await context.SaveChangesAsync();
 
-        context.PlayerSustenanceModifiers.Add(BuildModifier(biome: null, flatValue: 2_000, percentValue: 0));
+        context.PlayerYieldModifiers.Add(BuildModifier(TileResource.Forage, biome: null, flatValue: 2_000, percentValue: 0));
 
         Assert.That(async () => await context.SaveChangesAsync(), Throws.InstanceOf<DbUpdateException>());
     }
@@ -98,13 +98,28 @@ internal class PlayerSustenanceModifierConstraintTests : SqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.PlayerSustenanceModifiers.AddRange(
-            BuildModifier(biome: null, flatValue: 1_000, percentValue: 0),
-            BuildModifier(BiomeType.Grassland, flatValue: 0, percentValue: 100));
+        context.PlayerYieldModifiers.AddRange(
+            BuildModifier(TileResource.Forage, biome: null, flatValue: 1_000, percentValue: 0),
+            BuildModifier(TileResource.Forage, BiomeType.Grassland, flatValue: 0, percentValue: 100));
 
         await context.SaveChangesAsync();
 
-        Assert.That(await context.PlayerSustenanceModifiers.CountAsync(m => m.PlayerId == _playerId), Is.EqualTo(2));
+        Assert.That(await context.PlayerYieldModifiers.CountAsync(m => m.PlayerId == _playerId), Is.EqualTo(2));
+    }
+
+    [Test, Description("One source may modify several materials in every biome, as PrimitiveCrafting1 does, because the resource is part of the unique key.")]
+    public async Task ShouldAllowAllBiomesModifiersForSeveralMaterialsFromTheSameSourceAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerYieldModifiers.AddRange(
+            BuildModifier(TileResource.Wood, biome: null, flatValue: 0, percentValue: 9_000),
+            BuildModifier(TileResource.Stone, biome: null, flatValue: 0, percentValue: 9_000),
+            BuildModifier(TileResource.Bone, biome: null, flatValue: 0, percentValue: 9_000));
+
+        await context.SaveChangesAsync();
+
+        Assert.That(await context.PlayerYieldModifiers.CountAsync(m => m.PlayerId == _playerId), Is.EqualTo(3));
     }
 
     [Test, Description("A row with neither a flat nor a percentage part is rejected, because it would change nothing while still using up the source's one row.")]
@@ -112,23 +127,23 @@ internal class PlayerSustenanceModifierConstraintTests : SqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.PlayerSustenanceModifiers.Add(BuildModifier(biome: null, flatValue: 0, percentValue: 0));
+        context.PlayerYieldModifiers.Add(BuildModifier(TileResource.Forage, biome: null, flatValue: 0, percentValue: 0));
 
         Assert.That(async () => await context.SaveChangesAsync(), Throws.InstanceOf<DbUpdateException>());
     }
 
     /// <summary>
-    /// A Forage modifier from the fixture's one Technology source, with raw scaled amounts.
+    /// A modifier from the fixture's one Technology source, with raw scaled amounts.
     /// </summary>
-    private PlayerSustenanceModifier BuildModifier(BiomeType? biome, long flatValue, long percentValue)
+    private PlayerYieldModifier BuildModifier(TileResource resource, BiomeType? biome, long flatValue, long percentValue)
     {
-        return new PlayerSustenanceModifier
+        return new PlayerYieldModifier
         {
             GameId = _gameId,
             PlayerId = _playerId,
             SourceType = ModifierSourceType.Technology,
             SourceId = _SOURCE_ID,
-            Resource = SustenanceResource.Forage,
+            Resource = resource,
             BiomeTypeId = biome,
             FlatValue = flatValue,
             PercentValue = percentValue

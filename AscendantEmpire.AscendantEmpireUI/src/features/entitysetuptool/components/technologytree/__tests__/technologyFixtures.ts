@@ -1,10 +1,4 @@
-import type {
-  CatalogueExtractionEfficiencyGrant,
-  CataloguePrerequisite,
-  CatalogueSustenanceModifierGrant,
-  CatalogueTechnology,
-  TechnologyPrerequisiteKind,
-} from "../../../api/technologyApi";
+import type { CataloguePrerequisite, CatalogueTechnology, CatalogueYieldModifierGrant, TechnologyPrerequisiteKind } from "../../../api/technologyApi";
 
 // Shared fixtures for the technology tree component tests. Not a test file itself — vitest only collects *.test.*.
 
@@ -18,14 +12,9 @@ export function needs(id: number, kind: TechnologyPrerequisiteKind = "Mandatory"
   };
 }
 
-/** A sustenance modifier grant, defaulted to the shape BiomeSkillArid authors: a scaled twenty percent on Hunt, in one biome. */
-export function sustenanceGrant(overrides: Partial<CatalogueSustenanceModifierGrant> = {}): CatalogueSustenanceModifierGrant {
+/** A yield modifier grant, defaulted to the shape BiomeSkillArid authors: a scaled twenty percent on Hunt, in one biome. */
+export function yieldGrant(overrides: Partial<CatalogueYieldModifierGrant> = {}): CatalogueYieldModifierGrant {
   return { resource: "Hunt", biomeTypeId: "Arid", flatValue: 0, percentValue: 200, ...overrides };
-}
-
-/** An extraction efficiency grant, defaulted to the shape PrimitiveCrafting1 authors: a scaled ninety-five flat percentage points on one Asset. */
-export function extractionGrant(overrides: Partial<CatalogueExtractionEfficiencyGrant> = {}): CatalogueExtractionEfficiencyGrant {
-  return { assetId: 1, assetCode: "Raw.Bone", assetDisplayName: "Bone", flatValue: 950, percentValue: 0, ...overrides };
 }
 
 /** A catalogue technology with everything defaulted, so each test states only the fields it is about. */
@@ -46,8 +35,7 @@ export function tech(id: number, overrides: Partial<CatalogueTechnology> = {}): 
     acquisitionCosts: [],
     prerequisites: [],
     grants: [],
-    sustenanceModifierGrants: [],
-    extractionEfficiencyGrants: [],
+    yieldModifierGrants: [],
     officerRankGrants: [],
     experienceSources: [],
     ...overrides,

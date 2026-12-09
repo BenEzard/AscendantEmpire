@@ -206,8 +206,7 @@ get the same answer.
   modifiers. `TileSupportForecaster` regrows through the same values and must follow; that this
   reveals an owner's tech to anyone forecasting on their land is accepted deliberately — see
   [tile-ownership.md](tile-ownership.md#occupation).
-- **Settlement-scoped regeneration modifiers.** `PlayerSustenanceModifier` has no `SettlementId`
-  scope yet.
+- **Settlement-scoped regeneration modifiers.** `PlayerYieldModifier` has no `SettlementId` scope yet.
 - **Settlement-zone tiles** being found for replenishment at all.
 - **A Settlement harvesting its territory** at all, which is what the regrowth of an owned tile is there to feed — see "Harvest" in [../settlements.md](../settlements.md#harvest).
 - **Scorched earth** setting `Taken`, which is undecided — see [depletion.md](depletion.md).

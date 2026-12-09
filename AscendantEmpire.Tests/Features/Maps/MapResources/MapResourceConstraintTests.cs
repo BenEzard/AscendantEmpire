@@ -20,7 +20,7 @@ namespace AscendantEmpire.Tests.Features.Maps.MapResources;
 /// restored from the migrated template, so this also proves the CM-47 migration created them.
 /// </para>
 /// <para>
-/// The unique indexes over nullable columns rely on <c>HasFilter(null)</c>, the same as <c>PlayerSustenanceModifierConstraintTests</c>'; without it EF's SQL Server
+/// The unique indexes over nullable columns rely on <c>HasFilter(null)</c>, the same as <c>PlayerYieldModifierConstraintTests</c>'; without it EF's SQL Server
 /// convention would filter the NULL rows out of the index and let them duplicate.
 /// </para>
 /// </remarks>

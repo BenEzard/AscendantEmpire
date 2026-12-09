@@ -45,10 +45,10 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
     private const string _SECOND_GRANTING_TECHNOLOGY = "BiomeExpertiseArid";
     private const string _ALL_BIOMES_TECHNOLOGY = "Acclimitisation";
 
-    private readonly PlayerSustenanceValueReader _reader = new();
+    private readonly PlayerYieldValueReader _reader = new();
 
-    private readonly PlayerTechnologySustenanceModifierService _service =
-        new(NullLogger<PlayerTechnologySustenanceModifierService>.Instance);
+    private readonly PlayerTechnologyYieldModifierService _service =
+        new(NullLogger<PlayerTechnologyYieldModifierService>.Instance);
 
     private int _playerId;
 
@@ -62,6 +62,7 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
             BuildBiome(BiomeType.Arid, "Arid", forage: 30, hunt: 30),
             BuildBiome(BiomeType.Grassland, "Grassland", forage: 40, hunt: 20, fodder: 50),
             BuildBiome(BiomeType.Desert, "Desert", forage: 10, hunt: null));
+        context.CampaignBiomes.AddRange(SeededBiomes.BuildAllExcept(BiomeType.Arid, BiomeType.Grassland, BiomeType.Desert));
 
         Player player = BuildPlayer();
         context.Players.Add(player);
@@ -73,8 +74,6 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
         await UpsertAsync(new UpsertExperienceTypesHandler(NullLogger<UpsertExperienceTypesHandler>.Instance, context)
             .Handle(new UpsertExperienceTypesRequest(ExperienceTypeSeedData.Build()), CancellationToken.None));
 
-        await TechnologySeedTestAssets.SeedMaterialAssetsAsync(context);
-
         await UpsertAsync(new UpsertTechnologiesHandler(NullLogger<UpsertTechnologiesHandler>.Instance, context)
             .Handle(new UpsertTechnologiesRequest(TechnologySeedData.Build()), CancellationToken.None));
     }
@@ -84,7 +83,7 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
     {
         await DiscoverAsync(_BIOME_SKILL_ARID);
 
-        PlayerSustenanceValues values = await ReconcileAndReadAsync();
+        PlayerYieldValues values = await ReconcileAndReadAsync();
 
         using (Assert.EnterMultipleScope())
         {
@@ -98,7 +97,7 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
     {
         await DiscoverAsync(_BIOME_SKILL_ARID);
 
-        PlayerSustenanceValues values = await ReconcileAndReadAsync();
+        PlayerYieldValues values = await ReconcileAndReadAsync();
 
         using (Assert.EnterMultipleScope())
         {
@@ -113,7 +112,7 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
     {
         await DiscoverAsync(_BIOME_SKILL_ARID);
 
-        PlayerSustenanceValues values = await ReconcileAndReadAsync();
+        PlayerYieldValues values = await ReconcileAndReadAsync();
 
         using (Assert.EnterMultipleScope())
         {
@@ -125,7 +124,7 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
     [Test, Description("A Player who has not discovered it gets Arid's base values, since the modifier rows are what the bonus is made of.")]
     public async Task ShouldGiveNothingWhenBiomeSkillAridIsNotDiscovered()
     {
-        PlayerSustenanceValues values = await ReconcileAndReadAsync();
+        PlayerYieldValues values = await ReconcileAndReadAsync();
 
         using (Assert.EnterMultipleScope())
         {
@@ -140,7 +139,7 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
         await AddAllBiomesHuntGrantAsync(_ALL_BIOMES_TECHNOLOGY);
         await DiscoverAsync(_ALL_BIOMES_TECHNOLOGY);
 
-        PlayerSustenanceValues values = await ReconcileAndReadAsync();
+        PlayerYieldValues values = await ReconcileAndReadAsync();
 
         using (Assert.EnterMultipleScope())
         {
@@ -156,7 +155,7 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
         await DiscoverAsync(_BIOME_SKILL_ARID);
         await DiscoverAsync(_SECOND_GRANTING_TECHNOLOGY);
 
-        PlayerSustenanceValues values = await ReconcileAndReadAsync();
+        PlayerYieldValues values = await ReconcileAndReadAsync();
 
         Assert.That(
             values.GetValue(BiomeType.Arid, SustenanceResource.Hunt),
@@ -253,10 +252,10 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.TechnologySustenanceModifierGrants.Add(new TechnologySustenanceModifierGrant
+        context.TechnologyYieldModifierGrants.Add(new TechnologyYieldModifierGrant
         {
             TechnologyId = await TechnologyIdAsync(context, technologyCode),
-            Resource = SustenanceResource.Hunt,
+            Resource = TileResource.Hunt,
             BiomeTypeId = biome,
             FlatValue = 0,
             PercentValue = ScaledPercent.FromWholePercent(20).RawValue
@@ -276,7 +275,7 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
     /// <summary>
     /// Runs the reconcile, commits it the way a real caller does, and reads the Player's effective values back.
     /// </summary>
-    private async Task<PlayerSustenanceValues> ReconcileAndReadAsync()
+    private async Task<PlayerYieldValues> ReconcileAndReadAsync()
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 

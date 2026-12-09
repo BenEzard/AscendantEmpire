@@ -10,7 +10,7 @@ namespace AscendantEmpire.Domain.Entities.Technologies;
 /// <remarks>
 /// <para>
 /// The design doc's formula is <c>EMPIRE_BASE_RESEARCH_POINTS + …</c>, and this is where the rest of it lives - the Technology, Specialist or Department that
-/// boosts research. Modelled on <c>PlayerSustenanceModifier</c>, deliberately and exactly.
+/// boosts research. Modelled on <c>PlayerYieldModifier</c>, deliberately and exactly.
 /// </para>
 /// <para>
 /// A Player's effective generation is never stored. It is derived from the game's base figure and the modifiers the Player currently holds:
@@ -28,7 +28,7 @@ public class PlayerResearchModifier
     /// </summary>
     /// <remarks>
     /// Uniqueness is enforced by the <c>UX_PlayerResearchModifier_Player_Source_Bucket</c> index rather than by the key, matching
-    /// <c>PlayerSustenanceModifier</c>.
+    /// <c>PlayerYieldModifier</c>.
     /// </remarks>
     public int Id { get; set; }
 

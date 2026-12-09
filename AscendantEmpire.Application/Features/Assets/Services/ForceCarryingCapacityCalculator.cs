@@ -8,7 +8,7 @@ namespace AscendantEmpire.Application.Features.Assets.Services;
 /// <remarks>
 /// <para>
 /// <c>Base + Base × ΣPercent + ΣFlat</c>, floored at 0 - the formula every Player modifier family uses, with the compiled design figure in the place of the
-/// base. Pure and static like <see cref="ExtractionEfficiencyCalculator"/>, so the context action's strategy, the options endpoint and the write path share one
+/// base. Pure and static like <c>YieldValueCalculator</c>, so the context action's strategy, the options endpoint and the write path share one
 /// definition of what a Force can carry rather than each deriving it.
 /// </para>
 /// <para>

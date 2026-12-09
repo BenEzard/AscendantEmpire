@@ -15,10 +15,10 @@ function squareIn(container: HTMLElement) {
 
 describe("a grant badge square", () => {
   it("draws its kind's letter and marks the square with its kind", () => {
-    const { container } = render(<GrantBadgeSquare kind="sustenance" size={CARD_SIZE} label="Hunt +20% in Arid" />);
+    const { container } = render(<GrantBadgeSquare kind="yield" size={CARD_SIZE} label="Hunt +20% in Arid" />);
 
     expect(squareIn(container)).not.toBeNull();
-    expect(container.querySelector("[data-grant-kind='sustenance'] text")?.textContent).toBe("S");
+    expect(container.querySelector("[data-grant-kind='yield'] text")?.textContent).toBe("Y");
   });
 
   it("takes the accessible name it is given, since the tooltip it sits in opens on hover alone", () => {
@@ -30,7 +30,7 @@ describe("a grant badge square", () => {
   it("sets the letter's font size inline, because Tailwind cannot emit a computed size class", () => {
     // Asserted as an inline style rather than a font-size attribute: a class-based or attribute-based size would leave the letter at the browser default
     // with nothing failing, which is the one way this component breaks silently.
-    const { container } = render(<GrantBadgeSquare kind="extraction" size={CARD_SIZE} label="Bone extraction +95%" />);
+    const { container } = render(<GrantBadgeSquare kind="yield" size={CARD_SIZE} label="Bone +900% in every biome" />);
 
     expect(container.querySelector<SVGTextElement>("text")?.style.fontSize).toBe("16px");
   });

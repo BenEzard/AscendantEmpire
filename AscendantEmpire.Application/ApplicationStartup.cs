@@ -86,13 +86,12 @@ public static class ApplicationStartup
         services.AddScoped<ITileTerritoryService, TileTerritoryService>();
 
         // Tile sustenance: what a tile yields, whether it can feed what stands on it, and what it regrows.
-        services.AddScoped<IPlayerSustenanceValueReader, PlayerSustenanceValueReader>();
+        services.AddScoped<IPlayerYieldValueReader, PlayerYieldValueReader>();
         services.AddScoped<IUnderfedForceResolver, StarvationUnderfedForceResolver>();
         services.AddScoped<ITileSupportEvaluator, TileSupportEvaluator>();
         services.AddScoped<IBiomeRegenerationValueReader, BiomeRegenerationValueReader>();
         services.AddScoped<ISustenanceAssetReader, SustenanceAssetReader>();
         services.AddScoped<IMaterialAssetReader, MaterialAssetReader>();
-        services.AddScoped<IPlayerExtractionEfficiencyReader, PlayerExtractionEfficiencyReader>();
         services.AddScoped<ISupplySetMembershipReader, SupplySetMembershipReader>();
         services.AddScoped<ITileFoodStockReader, TileFoodStockReader>();
         services.AddScoped<ITileFoodDisclosureReader, TileFoodDisclosureReader>();
@@ -232,8 +231,7 @@ public static class ApplicationStartup
             _ => new UnimplementedTechnologyRequirementGenerator(TechnologyCustomisation.FullyRandomised));
 
         services.AddScoped<IPlayerTechnologyAvailabilityService, PlayerTechnologyAvailabilityService>();
-        services.AddScoped<IPlayerTechnologySustenanceModifierService, PlayerTechnologySustenanceModifierService>();
-        services.AddScoped<IPlayerTechnologyExtractionEfficiencyService, PlayerTechnologyExtractionEfficiencyService>();
+        services.AddScoped<IPlayerTechnologyYieldModifierService, PlayerTechnologyYieldModifierService>();
         services.AddScoped<IPlayerOfficerRankUnlockService, PlayerOfficerRankUnlockService>();
         services.AddScoped<IExperienceAllocator, ExperienceAllocator>();
         services.AddScoped<IExperienceAccrualReader, ExperienceAccrualReader>();

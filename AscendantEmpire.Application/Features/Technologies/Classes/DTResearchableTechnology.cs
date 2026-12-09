@@ -36,9 +36,7 @@ public class DTResearchableTechnology : IResearchableTechnology
 
     public required IReadOnlyCollection<ICatalogueGrant> Grants { get; set; }
 
-    public required IReadOnlyCollection<ICatalogueSustenanceModifierGrant> SustenanceModifierGrants { get; set; }
-
-    public required IReadOnlyCollection<ICatalogueExtractionEfficiencyGrant> ExtractionEfficiencyGrants { get; set; }
+    public required IReadOnlyCollection<ICatalogueYieldModifierGrant> YieldModifierGrants { get; set; }
 
     public required IReadOnlyCollection<ICatalogueOfficerRankGrant> OfficerRankGrants { get; set; }
 

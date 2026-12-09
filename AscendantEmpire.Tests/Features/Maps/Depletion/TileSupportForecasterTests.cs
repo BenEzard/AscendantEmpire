@@ -23,16 +23,16 @@ namespace AscendantEmpire.Tests.Features.Maps.Depletion;
 [TestFixture]
 internal class TileSupportForecasterTests
 {
-    private static readonly PlayerSustenanceValues _VALUES = new(playerId: 1, new Dictionary<(BiomeType Biome, SustenanceResource Resource), ScaledAmount?>
+    private static readonly PlayerYieldValues _VALUES = new(playerId: 1, new Dictionary<(BiomeType Biome, TileResource Resource), ScaledAmount?>
     {
-        [(BiomeType.Grassland, SustenanceResource.Forage)] = ScaledAmount.FromWhole(400),
-        [(BiomeType.Grassland, SustenanceResource.Hunt)] = ScaledAmount.FromWhole(200),
-        [(BiomeType.Grassland, SustenanceResource.Fish)] = null,
-        [(BiomeType.Grassland, SustenanceResource.Fodder)] = null,
-        [(BiomeType.Ocean, SustenanceResource.Forage)] = null,
-        [(BiomeType.Ocean, SustenanceResource.Hunt)] = null,
-        [(BiomeType.Ocean, SustenanceResource.Fish)] = ScaledAmount.FromWhole(300),
-        [(BiomeType.Ocean, SustenanceResource.Fodder)] = null
+        [(BiomeType.Grassland, TileResource.Forage)] = ScaledAmount.FromWhole(400),
+        [(BiomeType.Grassland, TileResource.Hunt)] = ScaledAmount.FromWhole(200),
+        [(BiomeType.Grassland, TileResource.Fish)] = null,
+        [(BiomeType.Grassland, TileResource.Fodder)] = null,
+        [(BiomeType.Ocean, TileResource.Forage)] = null,
+        [(BiomeType.Ocean, TileResource.Hunt)] = null,
+        [(BiomeType.Ocean, TileResource.Fish)] = ScaledAmount.FromWhole(300),
+        [(BiomeType.Ocean, TileResource.Fodder)] = null
     });
 
     private const int _FORAGE_ASSET = 10;

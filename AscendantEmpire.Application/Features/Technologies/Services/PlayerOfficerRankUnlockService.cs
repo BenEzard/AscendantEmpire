@@ -121,7 +121,7 @@ internal sealed class PlayerOfficerRankUnlockService(ILogger<PlayerOfficerRankUn
     /// </summary>
     /// <remarks>
     /// The callers reconcile with the discovery that triggered them still pending on a tracked entity, so the Discovered filter is applied in memory, where that
-    /// change is visible - see <c>PlayerTechnologyExtractionEfficiencyService</c>, which has the same shape for the same reason.
+    /// change is visible - see <c>PlayerTechnologyYieldModifierService</c>, which has the same shape for the same reason.
     /// </remarks>
     private static async Task<List<PlayerTechnology>> LoadTechnologyRowsAsync(
         AscendantEmpireContext context,

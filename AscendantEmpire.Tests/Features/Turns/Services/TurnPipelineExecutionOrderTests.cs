@@ -52,7 +52,7 @@ public class TurnPipelineExecutionOrderTests
     [
         new Gathering(
             Substitute.For<IDbContextFactory<AscendantEmpireContext>>(),
-            Substitute.For<IPlayerSustenanceValueReader>(),
+            Substitute.For<IPlayerYieldValueReader>(),
             Substitute.For<ISustenanceAssetReader>(),
             Substitute.For<ISupplySetMembershipReader>(),
             Substitute.For<ITileFoodStockReader>(),
@@ -78,8 +78,7 @@ public class TurnPipelineExecutionOrderTests
         new ApplyResearch(
             Substitute.For<IDbContextFactory<AscendantEmpireContext>>(),
             Substitute.For<IPlayerTechnologyAvailabilityService>(),
-            Substitute.For<IPlayerTechnologySustenanceModifierService>(),
-            Substitute.For<IPlayerTechnologyExtractionEfficiencyService>(),
+            Substitute.For<IPlayerTechnologyYieldModifierService>(),
             Substitute.For<IPlayerOfficerRankUnlockService>(),
             Substitute.For<IExperienceAllocator>(),
             Substitute.For<IExperienceAccrualReader>(),

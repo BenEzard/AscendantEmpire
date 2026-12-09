@@ -1,5 +1,4 @@
-﻿using AscendantEmpire.Application.Features.Maps.Biomes.Services;
-using AscendantEmpire.BackendContracts.Technologies;
+﻿using AscendantEmpire.BackendContracts.Technologies;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Technologies;
 
@@ -477,10 +476,12 @@ internal static class TechnologySeedData
                 Era = TechnologyEra.Stone,
                 ExperienceRequired = 2,
                 ExperienceTypeCodes = ["Exploration"],
-                // Lifts every biome material from the Settlement harvest's 5% start to full.
-                ExtractionEfficiencyGrants =
+                // Lifts every biome material yield tenfold, from a tenth of what the land holds to all of it.
+                YieldModifierGrants =
                 [
-                    .. MaterialResourceAssets.CodesByResource.Values.Select(code => new UpsertTechnologyExtractionEfficiencyGrantDto { AssetCode = code, FlatValue = 95 })
+                    new UpsertTechnologyYieldModifierGrantDto { Resource = TileResource.Wood, PercentValue = 900 },
+                    new UpsertTechnologyYieldModifierGrantDto { Resource = TileResource.Stone, PercentValue = 900 },
+                    new UpsertTechnologyYieldModifierGrantDto { Resource = TileResource.Bone, PercentValue = 900 }
                 ]
             },
             new UpsertTechnologyDto
@@ -1094,17 +1095,17 @@ internal static class TechnologySeedData
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
                 ],
                 // Arid, not Desert: Biome Skill - Desert is its own Technology and carries its own grants.
-                SustenanceModifierGrants =
+                YieldModifierGrants =
                 [
-                    new UpsertTechnologySustenanceModifierGrantDto
+                    new UpsertTechnologyYieldModifierGrantDto
                     {
-                        Resource = SustenanceResource.Hunt,
+                        Resource = TileResource.Hunt,
                         BiomeTypeId = BiomeType.Arid,
                         PercentValue = 20
                     },
-                    new UpsertTechnologySustenanceModifierGrantDto
+                    new UpsertTechnologyYieldModifierGrantDto
                     {
-                        Resource = SustenanceResource.Forage,
+                        Resource = TileResource.Forage,
                         BiomeTypeId = BiomeType.Arid,
                         PercentValue = 20
                     }
@@ -1123,17 +1124,17 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
                 ],
-                SustenanceModifierGrants =
+                YieldModifierGrants =
                 [
-                    new UpsertTechnologySustenanceModifierGrantDto
+                    new UpsertTechnologyYieldModifierGrantDto
                     {
-                        Resource = SustenanceResource.Hunt,
+                        Resource = TileResource.Hunt,
                         BiomeTypeId = BiomeType.Forest,
                         PercentValue = 20
                     },
-                    new UpsertTechnologySustenanceModifierGrantDto
+                    new UpsertTechnologyYieldModifierGrantDto
                     {
-                        Resource = SustenanceResource.Forage,
+                        Resource = TileResource.Forage,
                         BiomeTypeId = BiomeType.Forest,
                         PercentValue = 20
                     }
@@ -1152,17 +1153,17 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
                 ],
-                SustenanceModifierGrants =
+                YieldModifierGrants =
                 [
-                    new UpsertTechnologySustenanceModifierGrantDto
+                    new UpsertTechnologyYieldModifierGrantDto
                     {
-                        Resource = SustenanceResource.Hunt,
+                        Resource = TileResource.Hunt,
                         BiomeTypeId = BiomeType.Grassland,
                         PercentValue = 20
                     },
-                    new UpsertTechnologySustenanceModifierGrantDto
+                    new UpsertTechnologyYieldModifierGrantDto
                     {
-                        Resource = SustenanceResource.Forage,
+                        Resource = TileResource.Forage,
                         BiomeTypeId = BiomeType.Grassland,
                         PercentValue = 20
                     }
@@ -1181,17 +1182,17 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
                 ],
-                                SustenanceModifierGrants =
+                                YieldModifierGrants =
                 [
-                    new UpsertTechnologySustenanceModifierGrantDto
+                    new UpsertTechnologyYieldModifierGrantDto
                     {
-                        Resource = SustenanceResource.Hunt,
+                        Resource = TileResource.Hunt,
                         BiomeTypeId = BiomeType.Jungle,
                         PercentValue = 20
                     },
-                    new UpsertTechnologySustenanceModifierGrantDto
+                    new UpsertTechnologyYieldModifierGrantDto
                     {
-                        Resource = SustenanceResource.Forage,
+                        Resource = TileResource.Forage,
                         BiomeTypeId = BiomeType.Jungle,
                         PercentValue = 20
                     }
@@ -1234,17 +1235,17 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
                 ],
-                SustenanceModifierGrants =
+                YieldModifierGrants =
                 [
-                    new UpsertTechnologySustenanceModifierGrantDto
+                    new UpsertTechnologyYieldModifierGrantDto
                     {
-                        Resource = SustenanceResource.Hunt,
+                        Resource = TileResource.Hunt,
                         BiomeTypeId = BiomeType.Woodland,
                         PercentValue = 20
                     },
-                    new UpsertTechnologySustenanceModifierGrantDto
+                    new UpsertTechnologyYieldModifierGrantDto
                     {
-                        Resource = SustenanceResource.Forage,
+                        Resource = TileResource.Forage,
                         BiomeTypeId = BiomeType.Woodland,
                         PercentValue = 20
                     }
@@ -1699,11 +1700,11 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HabitatFamiliarisation" }
                 ],
-                SustenanceModifierGrants =
+                YieldModifierGrants =
                 [
-                    new UpsertTechnologySustenanceModifierGrantDto
+                    new UpsertTechnologyYieldModifierGrantDto
                     {
-                        Resource = SustenanceResource.Fish,
+                        Resource = TileResource.Fish,
                         BiomeTypeId = BiomeType.Ocean,
                         PercentValue = 20
                     }
@@ -3367,11 +3368,11 @@ internal static class TechnologySeedData
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Canoe" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HabitatFamiliarisation" }
                 ],
-                SustenanceModifierGrants =
+                YieldModifierGrants =
                 [
-                    new UpsertTechnologySustenanceModifierGrantDto
+                    new UpsertTechnologyYieldModifierGrantDto
                     {
-                        Resource = SustenanceResource.Fish,
+                        Resource = TileResource.Fish,
                         BiomeTypeId = BiomeType.Coastal,
                         PercentValue = 20
                     }

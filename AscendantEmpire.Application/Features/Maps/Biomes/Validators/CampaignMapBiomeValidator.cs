@@ -56,33 +56,34 @@ internal class CampaignMapBiomeValidator : Validator<IAddOrUpdateCampaignMapBiom
             .Must(b => HasSustenanceValue(b) || b.RegenerationPercent == null)
             .WithMessage(b => $"{b.BiomeType}: {nameof(b.RegenerationPercent)} must be empty when the Biome has no Forage, Hunt, Fish or Fodder values.");
 
+        // Any non-negative base is allowed: values are stored scaled by 1,000, so a percentage modifier on a small base keeps its fraction rather than rounding it away.
         RuleFor(b => b.BaseForageValue)
-            .Must(v => v == null || v == 0 || v >= 9)
-            .WithMessage(b => $"{nameof(b.BaseForageValue)} must be 0 or greater than 9, if specified.");
+            .Must(v => v == null || v >= 0)
+            .WithMessage(b => $"{nameof(b.BaseForageValue)} must be 0 or more, if specified.");
 
         RuleFor(b => b.BaseHuntValue)
-            .Must(v => v == null || v == 0 || v >= 9)
-            .WithMessage(b => $"{nameof(b.BaseHuntValue)} must be 0 or greater than 9, if specified.");
+            .Must(v => v == null || v >= 0)
+            .WithMessage(b => $"{nameof(b.BaseHuntValue)} must be 0 or more, if specified.");
 
         RuleFor(b => b.BaseFishValue)
-            .Must(v => v == null || v == 0 || v >= 9)
-            .WithMessage(b => $"{nameof(b.BaseFishValue)} must be 0 or greater than 9, if specified.");
+            .Must(v => v == null || v >= 0)
+            .WithMessage(b => $"{nameof(b.BaseFishValue)} must be 0 or more, if specified.");
 
         RuleFor(b => b.BaseFodderValue)
-            .Must(v => v == null || v == 0 || v >= 9)
-            .WithMessage(b => $"{nameof(b.BaseFodderValue)} must be 0 or greater than 9, if specified.");
+            .Must(v => v == null || v >= 0)
+            .WithMessage(b => $"{nameof(b.BaseFodderValue)} must be 0 or more, if specified.");
 
         RuleFor(b => b.BaseBoneValue)
-            .Must(v => v == null || v == 0 || v >= 9)
-            .WithMessage(b => $"{nameof(b.BaseBoneValue)} must be 0 or greater than 9, if specified.");
+            .Must(v => v == null || v >= 0)
+            .WithMessage(b => $"{nameof(b.BaseBoneValue)} must be 0 or more, if specified.");
 
         RuleFor(b => b.BaseWoodValue)
-            .Must(v => v == null || v == 0 || v >= 9)
-            .WithMessage(b => $"{nameof(b.BaseWoodValue)} must be 0 or greater than 9, if specified.");
+            .Must(v => v == null || v >= 0)
+            .WithMessage(b => $"{nameof(b.BaseWoodValue)} must be 0 or more, if specified.");
 
         RuleFor(b => b.BaseStoneValue)
-            .Must(v => v == null || v == 0 || v >= 9)
-            .WithMessage(b => $"{nameof(b.BaseStoneValue)} must be 0 or greater than 9, if specified.");
+            .Must(v => v == null || v >= 0)
+            .WithMessage(b => $"{nameof(b.BaseStoneValue)} must be 0 or more, if specified.");
 
         RuleFor(b => b)
             .Must(b =>

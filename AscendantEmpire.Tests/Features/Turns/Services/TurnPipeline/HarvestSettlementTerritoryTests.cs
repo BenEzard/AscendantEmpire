@@ -6,6 +6,7 @@ using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.Depletion.Services;
+using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartRound;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
@@ -101,11 +102,10 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         _process = new HarvestSettlementTerritory(
             DbFactory,
-            new PlayerSustenanceValueReader(),
+            new PlayerYieldValueReader(),
             new BiomeRegenerationValueReader(),
             new SustenanceAssetReader(),
             new MaterialAssetReader(),
-            new PlayerExtractionEfficiencyReader(),
             sightDataReader,
             new CampaignRiverReader(),
             _creditService,
@@ -293,11 +293,9 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
     #region Materials
 
-    [Test, Description("Pins that a territory tile's materials are banked at the biome's base value at full efficiency, which is what a static resource yields every Round.")]
+    [Test, Description("Pins that a territory tile's materials are banked at the owner's yield, which with no modifiers is the biome's base value, every Round.")]
     public async Task ShouldCreditTheBiomesMaterialBaseValuesWhenTheTileHasThemAsync()
     {
-        await GrantFullMaterialEfficiencyAsync(_PLAYER_ID);
-
         await _process.ProcessAsync(StartRoundContext());
 
         // Two grassland tiles at 40 each; the coastal and desert tiles hold neither.
@@ -311,7 +309,6 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
     [Test, Description("Pins that a tile stripped of its food still yields its materials in full, since nothing a Settlement takes depletes a material value.")]
     public async Task ShouldCreditTheMaterialsInFullWhenTheTilesSustenanceIsStrippedAsync()
     {
-        await GrantFullMaterialEfficiencyAsync(_PLAYER_ID);
         await AddDepletionAsync(_VILLAGE_TILE_ID, forageTaken: ScaledAmount.FromWhole(40).RawValue);
 
         await _process.ProcessAsync(StartRoundContext());
@@ -334,7 +331,6 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
     [Test, Description("Pins that a material whose Asset is missing from the catalogue is skipped and the rest of the harvest still lands.")]
     public async Task ShouldHarvestTheOtherMaterialsWhenOneMaterialsAssetIsNotSeededAsync()
     {
-        await GrantFullMaterialEfficiencyAsync(_PLAYER_ID);
         await RemoveAssetAsync(MaterialResourceAssets.CodesByResource[MaterialResource.Stone]);
 
         string error = await _process.ProcessAsync(StartRoundContext());
@@ -347,78 +343,47 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         });
     }
 
-    #endregion
-
-    #region Extraction efficiency
-
-    [Test, Description("Pins that an owner with no efficiency modifiers takes only the starting share of each material, which is the before-PrimitiveCrafting1 harvest.")]
-    public async Task ShouldTakeStartingShareOfMaterialsWhenOwnerHasNoEfficiencyModifiersAsync()
+    [Test, Description("Pins that the owner's yield modifier is read per material, so +100% Stone doubles Stone and leaves Wood at the base.")]
+    public async Task ShouldApplyTheOwnersYieldModifierPerMaterialAsync()
     {
-        await _process.ProcessAsync(StartRoundContext());
-
-        // Two grassland tiles at 40 each, at the 5% start: 2 each, 4 in all.
-        Assert.Multiple(() =>
-        {
-            Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Wood), Is.EqualTo(ScaledAmount.FromWhole(4)));
-            Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Stone), Is.EqualTo(ScaledAmount.FromWhole(4)));
-        });
-    }
-
-    [Test, Description("Pins that the owner's efficiency is read per material, so +95 Stone points lift Stone to the full base and leave Wood at the start.")]
-    public async Task ShouldTakeFullMaterialsWhenOwnerHoldsEnoughPointsAsync()
-    {
-        await AddEfficiencyModifierAsync(_PLAYER_ID, MaterialResourceAssets.CodesByResource[MaterialResource.Stone], flatPoints: 95);
+        await AddYieldModifierAsync(_PLAYER_ID, TileResource.Stone, percentValue: 100);
 
         await _process.ProcessAsync(StartRoundContext());
 
         Assert.Multiple(() =>
         {
-            Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Stone), Is.EqualTo(ScaledAmount.FromWhole(80)));
-            Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Wood), Is.EqualTo(ScaledAmount.FromWhole(4)));
+            Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Stone), Is.EqualTo(ScaledAmount.FromWhole(160)));
+            Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Wood), Is.EqualTo(ScaledAmount.FromWhole(80)));
         });
     }
 
-    [Test, Description("Pins that an efficiency row on a food Asset changes nothing and throws nothing, because the sustenance harvest does not read efficiency.")]
-    public async Task ShouldLeaveSustenanceUnchangedWhenOwnerHoldsEfficiencyForFoodAssetAsync()
+    [Test, Description("Pins that a material take is capped by the civilians working the tile, so a yield above the staffed share banks only the staffed share.")]
+    public async Task ShouldCapTheMaterialTakeAtTheStaffedShareAsync()
     {
-        await AddEfficiencyModifierAsync(_PLAYER_ID, SustenanceResourceAssets.CodesByResource[SustenanceResource.Forage], flatPoints: -100);
+        await AddYieldModifierAsync(_PLAYER_ID, TileResource.Wood, percentValue: 900);
 
-        string error = await _process.ProcessAsync(StartRoundContext());
+        await _process.ProcessAsync(StartRoundContext());
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(error, Is.Empty);
-            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(20)));
-        });
+        // 400 Wood a tile, but the village's civilians work only 100 a tile.
+        Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Wood), Is.EqualTo(ScaledAmount.FromWhole(2 * _VILLAGE_POPULATION * SettlementHarvestCalculator.CIVILIAN_HARVEST_RATE)));
     }
 
     #endregion
 
     #region Helpers
 
-    /// <summary>
-    /// Lifts every material to full efficiency for one Player, as PrimitiveCrafting1 does, for the tests that pin the harvest at the biome's whole base value.
-    /// </summary>
-    private async Task GrantFullMaterialEfficiencyAsync(int playerId)
-    {
-        foreach (string code in MaterialResourceAssets.CodesByResource.Values)
-        {
-            await AddEfficiencyModifierAsync(playerId, code, flatPoints: 95);
-        }
-    }
-
-    private async Task AddEfficiencyModifierAsync(int playerId, string assetCode, int flatPoints)
+    private async Task AddYieldModifierAsync(int playerId, TileResource resource, int percentValue)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.PlayerExtractionEfficiencyModifiers.Add(new PlayerExtractionEfficiencyModifier
+        context.PlayerYieldModifiers.Add(new PlayerYieldModifier
         {
             GameId = _GAME_ID,
             PlayerId = playerId,
             SourceType = ModifierSourceType.Technology,
             SourceId = 1,
-            AssetId = _assetIdsByCode[assetCode],
-            FlatValue = ScaledPercent.FromWholePercent(flatPoints).RawValue
+            Resource = resource,
+            PercentValue = ScaledPercent.FromWholePercent(percentValue).RawValue
         });
 
         await context.SaveChangesAsync();

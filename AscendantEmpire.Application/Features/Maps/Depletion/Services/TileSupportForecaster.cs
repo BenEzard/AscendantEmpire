@@ -75,7 +75,7 @@ internal static class TileSupportForecaster
     public static TileSupport? Forecast(
         ScaledAmount need,
         bool isWater,
-        PlayerSustenanceValues values,
+        PlayerYieldValues values,
         BiomeType biome,
         CampaignMapDepletion? depletion,
         BiomeRegenerationValues? regeneration,
@@ -190,7 +190,7 @@ internal static class TileSupportForecaster
     /// </summary>
     private static IReadOnlyCollection<FoodSource> GetSources(
         bool isWater,
-        PlayerSustenanceValues values,
+        PlayerYieldValues values,
         BiomeType biome,
         CampaignMapDepletion depletion,
         IReadOnlyDictionary<SustenanceResource, int> sustenanceAssetIds,

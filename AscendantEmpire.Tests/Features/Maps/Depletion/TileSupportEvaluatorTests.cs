@@ -105,7 +105,7 @@ internal class TileSupportEvaluatorTests : InMemoryTestBase
         }
 
         _evaluator = new TileSupportEvaluator(
-            new PlayerSustenanceValueReader(),
+            new PlayerYieldValueReader(),
             new BiomeRegenerationValueReader(),
             new SustenanceAssetReader(),
             new SupplySetMembershipReader(),

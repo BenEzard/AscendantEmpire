@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 
 import { layOutTechnologyTree } from "../../../tools/technologyTreeLayout";
 import TechnologyDetailsPanel from "../TechnologyDetailsPanel";
-import { extractionGrant, mixedCatalogue, needs, sustenanceGrant, tech } from "./technologyFixtures";
+import { mixedCatalogue, needs, tech, yieldGrant } from "./technologyFixtures";
 
 // The panel is where the tree's two line styles are restated in words, and where catalogue damage is reported rather than tidied away. Those are the two
 // things worth pinning here.
@@ -170,20 +170,20 @@ describe("grants", () => {
     expect(screen.queryByText(/null/)).not.toBeInTheDocument();
   });
 
-  it("lists a sustenance modifier in the same words the node's tooltip uses", () => {
+  it("lists a food yield modifier in the same words the node's tooltip uses", () => {
     const catalogue = mixedCatalogue();
 
-    renderPanel({ technology: tech(4, { sustenanceModifierGrants: [sustenanceGrant()] }), node: nodeFor(catalogue, 4) });
+    renderPanel({ technology: tech(4, { yieldModifierGrants: [yieldGrant()] }), node: nodeFor(catalogue, 4) });
 
     expect(screen.getByText("Hunt +20% in Arid")).toBeInTheDocument();
   });
 
-  it("lists an extraction efficiency modifier", () => {
+  it("lists a material yield modifier", () => {
     const catalogue = mixedCatalogue();
 
-    renderPanel({ technology: tech(4, { extractionEfficiencyGrants: [extractionGrant({ assetDisplayName: "Generic Log" })] }), node: nodeFor(catalogue, 4) });
+    renderPanel({ technology: tech(4, { yieldModifierGrants: [yieldGrant({ resource: "Wood", biomeTypeId: null, percentValue: 9000 })] }), node: nodeFor(catalogue, 4) });
 
-    expect(screen.getByText("Generic Log extraction +95%")).toBeInTheDocument();
+    expect(screen.getByText("Wood +900% in every biome")).toBeInTheDocument();
   });
 
   it("lists an officer rank unlock by its domain and level", () => {
@@ -207,8 +207,7 @@ describe("grants", () => {
     const catalogue = mixedCatalogue();
     const withEverything = tech(4, {
       grants: [{ targetType: "Asset", targetId: 7, targetCode: "timber", targetDisplayName: "Timber", grantEffect: "Unlock" }],
-      sustenanceModifierGrants: [sustenanceGrant()],
-      extractionEfficiencyGrants: [extractionGrant({ assetDisplayName: "Generic Log" })],
+      yieldModifierGrants: [yieldGrant(), yieldGrant({ resource: "Stone", biomeTypeId: null, percentValue: 9000 })],
       officerRankGrants: [{ movementDomain: "Land", level: 2 }],
     });
 
@@ -218,9 +217,8 @@ describe("grants", () => {
     expect(screen.getByText("Unlocks Land rank level 2")).toBeInTheDocument();
     expect(screen.getByText("Timber")).toBeInTheDocument();
     expect(screen.getByText("Hunt +20% in Arid")).toBeInTheDocument();
-    expect(screen.getByText("Generic Log extraction +95%")).toBeInTheDocument();
-    expect(screen.queryByText("Sustenance modifiers")).not.toBeInTheDocument();
-    expect(screen.queryByText("Extraction efficiency")).not.toBeInTheDocument();
+    expect(screen.getByText("Stone +900% in every biome")).toBeInTheDocument();
+    expect(screen.queryByText("Yield modifiers")).not.toBeInTheDocument();
   });
 
   it("says so plainly when a technology grants nothing at all", () => {

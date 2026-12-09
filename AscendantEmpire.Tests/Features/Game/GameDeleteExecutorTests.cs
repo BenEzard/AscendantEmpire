@@ -221,12 +221,12 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("Players' sustenance modifiers go with their game, and before the players they name, while the biome catalogue they also name survives.")]
-    public async Task ShouldRemoveTheGamesPlayerSustenanceModifiersWhenItIsDeletedAsync()
+    [Test, Description("Players' yield modifiers go with their game, and before the players they name, while the biome catalogue they also name survives.")]
+    public async Task ShouldRemoveTheGamesPlayerYieldModifiersWhenItIsDeletedAsync()
     {
         int gameId = await SetupGameAsync("Doomed");
 
-        await SeedPlayerSustenanceModifiersAsync(gameId);
+        await SeedPlayerYieldModifiersAsync(gameId);
 
         int biomesBefore = await CountAsync(c => c.CampaignBiomes.CountAsync());
 
@@ -237,45 +237,8 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
-            Assert.That(await context.PlayerSustenanceModifiers.AnyAsync(m => m.GameId == gameId), Is.False);
+            Assert.That(await context.PlayerYieldModifiers.AnyAsync(m => m.GameId == gameId), Is.False);
             Assert.That(await context.CampaignBiomes.CountAsync(), Is.EqualTo(biomesBefore), "Biomes are catalogue data, not the game's.");
-        }
-    }
-
-    [Test, Description("Players' extraction efficiency modifiers go with their game, and before the players they name, while the Asset catalogue they also name survives.")]
-    public async Task ShouldRemoveTheGamesPlayerExtractionEfficiencyModifiersWhenItIsDeletedAsync()
-    {
-        int gameId = await SetupGameAsync("Doomed");
-
-        await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
-        {
-            int playerId = await seed.Players.Where(p => p.GameId == gameId).OrderBy(p => p.Id).Select(p => p.Id).FirstAsync();
-            int assetId = await seed.Assets.OrderBy(a => a.Id).Select(a => a.Id).FirstAsync();
-
-            seed.PlayerExtractionEfficiencyModifiers.Add(new PlayerExtractionEfficiencyModifier
-            {
-                GameId = gameId,
-                PlayerId = playerId,
-                SourceType = ModifierSourceType.Technology,
-                SourceId = 1,
-                AssetId = assetId,
-                FlatValue = 950
-            });
-
-            await seed.SaveChangesAsync();
-        }
-
-        int assetsBefore = await CountAsync(c => c.Assets.CountAsync());
-
-        Processing job = await ExecuteDeleteAsync(gameId);
-
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
-            Assert.That(await context.PlayerExtractionEfficiencyModifiers.AnyAsync(m => m.GameId == gameId), Is.False);
-            Assert.That(await context.Assets.CountAsync(), Is.EqualTo(assetsBefore), "Assets are catalogue data, not the game's.");
         }
     }
 
@@ -1133,37 +1096,37 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
     }
 
     /// <summary>
-    /// Gives the game's first player two sustenance modifiers: one for every biome, and one naming the Grassland biome.
+    /// Gives the game's first player two yield modifiers: one for every biome, and one naming the Grassland biome.
     /// </summary>
     /// <remarks>
     /// Written straight to the table, for the same reason as <see cref="SeedSightingsAsync"/>: nothing writes modifiers in play yet. The biome-specific row matters as well as the all-biome one,
     /// because it is the only kind that names a biome, so between them the rows reach every foreign key the table has.
     /// </remarks>
-    private async Task SeedPlayerSustenanceModifiersAsync(int gameId)
+    private async Task SeedPlayerYieldModifiersAsync(int gameId)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         int playerId = await context.Players.Where(p => p.GameId == gameId).OrderBy(p => p.Id).Select(p => p.Id).FirstAsync();
 
-        context.PlayerSustenanceModifiers.AddRange(
-            new PlayerSustenanceModifier
+        context.PlayerYieldModifiers.AddRange(
+            new PlayerYieldModifier
             {
                 GameId = gameId,
                 PlayerId = playerId,
                 SourceType = ModifierSourceType.Technology,
                 SourceId = 1,
-                Resource = Domain.Enums.Maps.SustenanceResource.Forage,
+                Resource = Domain.Enums.Maps.TileResource.Stone,
                 BiomeTypeId = null,
-                FlatValue = 50_000,
-                PercentValue = 0
+                FlatValue = 0,
+                PercentValue = 9_000
             },
-            new PlayerSustenanceModifier
+            new PlayerYieldModifier
             {
                 GameId = gameId,
                 PlayerId = playerId,
                 SourceType = ModifierSourceType.Technology,
                 SourceId = 1,
-                Resource = Domain.Enums.Maps.SustenanceResource.Hunt,
+                Resource = Domain.Enums.Maps.TileResource.Hunt,
                 BiomeTypeId = BiomeType.Grassland,
                 FlatValue = 0,
                 PercentValue = 250
@@ -1178,7 +1141,7 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
     /// <remarks>
     /// A cargo bank rather than a settlement one, because setup founds no Settlement while it does field starting Units - and a Unit is the harder ordering
     /// anyway, since the Units step follows the banks step immediately. Written straight to the tables for the same reason as
-    /// <see cref="SeedPlayerSustenanceModifiersAsync"/>: nothing captures cargo in play yet.
+    /// <see cref="SeedPlayerYieldModifiersAsync"/>: nothing captures cargo in play yet.
     /// </remarks>
     private async Task SeedAssetBanksAsync(int gameId)
     {
@@ -1245,7 +1208,7 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
     /// Gives the game one MapResource of each kind across its first two tiles, with a row in every per-Player MapResource table for its first player.
     /// </summary>
     /// <remarks>
-    /// Written straight to the tables, for the same reason as <see cref="SeedPlayerSustenanceModifiersAsync"/>: nothing creates MapResources in a game yet. Between them the
+    /// Written straight to the tables, for the same reason as <see cref="SeedPlayerYieldModifiersAsync"/>: nothing creates MapResources in a game yet. Between them the
     /// rows reach every foreign key the new tables have, so a purge step in the wrong order fails here.
     /// </remarks>
     private async Task SeedMapResourcesAsync(int gameId, MapResourceTestCatalogue catalogue)

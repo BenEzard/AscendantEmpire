@@ -80,14 +80,9 @@ public record CatalogueTechnology
     public required IReadOnlyCollection<CatalogueGrant> Grants { get; init; }
 
     /// <summary>
-    /// The sustenance modifiers discovering it grants, in resource and then biome order.
+    /// The yield modifiers discovering it grants, in resource and then biome order.
     /// </summary>
-    public required IReadOnlyCollection<CatalogueSustenanceModifierGrant> SustenanceModifierGrants { get; init; }
-
-    /// <summary>
-    /// The extraction efficiency modifiers discovering it grants, in Asset display name order.
-    /// </summary>
-    public required IReadOnlyCollection<CatalogueExtractionEfficiencyGrant> ExtractionEfficiencyGrants { get; init; }
+    public required IReadOnlyCollection<CatalogueYieldModifierGrant> YieldModifierGrants { get; init; }
 
     /// <summary>
     /// The officer rank levels discovering it unlocks, in domain and then level order.

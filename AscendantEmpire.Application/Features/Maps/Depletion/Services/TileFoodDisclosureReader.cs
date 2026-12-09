@@ -25,7 +25,7 @@ internal sealed class TileFoodDisclosureReader(
         int gameId,
         int playerId,
         SightTerrain tile,
-        PlayerSustenanceValues values,
+        PlayerYieldValues values,
         CampaignMapDepletion? depletion,
         TileRivers? rivers,
         CancellationToken cancelToken = default)

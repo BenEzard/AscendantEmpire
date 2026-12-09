@@ -23,7 +23,7 @@ namespace AscendantEmpire.Domain.Entities.Games;
 /// </para>
 /// <para>
 /// Like modifiers, the result is always derived from the rows the Player currently holds, so losing a source is just deleting its rows. No navigation properties, the same as
-/// <see cref="PlayerSustenanceModifier"/>.
+/// <see cref="PlayerYieldModifier"/>.
 /// </para>
 /// </remarks>
 public class PlayerMapResourceSwitch

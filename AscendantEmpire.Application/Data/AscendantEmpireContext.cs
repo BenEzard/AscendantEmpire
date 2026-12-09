@@ -165,14 +165,9 @@ public class AscendantEmpireContext : DbContext
     public DbSet<PlayerBattleMap> PlayerBattleMaps { get; set; }
 
     /// <summary>
-    /// The modifiers each Player holds to their Forage, Hunt, Fish and Fodder values, one row per source, resource and biome. Summed by <c>IPlayerSustenanceValueReader</c>.
+    /// The modifiers each Player holds to their tile yields, food and materials, one row per source, resource and biome. Summed by <c>IPlayerYieldValueReader</c>.
     /// </summary>
-    public DbSet<PlayerSustenanceModifier> PlayerSustenanceModifiers { get; set; }
-
-    /// <summary>
-    /// The modifiers each Player holds to their extraction efficiency, one row per source and Asset. Summed by <c>IPlayerExtractionEfficiencyReader</c>.
-    /// </summary>
-    public DbSet<PlayerExtractionEfficiencyModifier> PlayerExtractionEfficiencyModifiers { get; set; }
+    public DbSet<PlayerYieldModifier> PlayerYieldModifiers { get; set; }
 
     /// <summary>
     /// The Player-neutral Forage, Hunt, Fish and Fodder taken from each campaign map tile that has been fed on, and the last Round it was fed on. Written by the end-of-turn
@@ -348,14 +343,9 @@ public class AscendantEmpireContext : DbContext
     public DbSet<TechnologyGrant> TechnologyGrants { get; set; }
 
     /// <summary>
-    /// Which sustenance modifiers each Technology grants when discovered - the catalogue the per-Player modifier rows are derived from.
+    /// Which yield modifiers each Technology grants when discovered - the catalogue the per-Player modifier rows are derived from.
     /// </summary>
-    public DbSet<TechnologySustenanceModifierGrant> TechnologySustenanceModifierGrants { get; set; }
-
-    /// <summary>
-    /// Which extraction efficiency modifiers each Technology grants when discovered - the catalogue the per-Player efficiency rows are derived from.
-    /// </summary>
-    public DbSet<TechnologyExtractionEfficiencyGrant> TechnologyExtractionEfficiencyGrants { get; set; }
+    public DbSet<TechnologyYieldModifierGrant> TechnologyYieldModifierGrants { get; set; }
 
     /// <summary>
     /// Which officer rank levels each Technology unlocks when discovered - the catalogue <c>PlayerOfficerRank.IsUnlocked</c> is derived from.
@@ -1476,13 +1466,13 @@ public class AscendantEmpireContext : DbContext
 
         #endregion
 
-        #region PlayerSustenanceModifier
-        // One modifier to a Player's Forage, Hunt, Fish or Fodder value. The effective value is derived from these and the biome's base, never stored - see the entity's remarks.
-        modelBuilder.Entity<PlayerSustenanceModifier>(entity =>
+        #region PlayerYieldModifier
+        // One modifier to one of a Player's tile yields. The effective value is derived from these and the biome's base, never stored - see the entity's remarks.
+        modelBuilder.Entity<PlayerYieldModifier>(entity =>
         {
-            // A modifier with neither part would change nothing, and would still take up the source's one row for that asset and biome.
-            entity.ToTable("PlayerSustenanceModifier", schema, table => table.HasCheckConstraint(
-                "CK_PlayerSustenanceModifier_HasValue",
+            // A modifier with neither part would change nothing, and would still take up the source's one row for that resource and biome.
+            entity.ToTable("PlayerYieldModifier", schema, table => table.HasCheckConstraint(
+                "CK_PlayerYieldModifier_HasValue",
                 "[FlatValue] <> 0 OR [PercentValue] <> 0"));
 
             entity.HasKey(e => e.Id);
@@ -1492,13 +1482,13 @@ public class AscendantEmpireContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.GameId)
                 .OnDelete(DeleteBehavior.NoAction)
-                .HasConstraintName("FK_PlayerSustenanceModifier_GameIndex_GameId");
+                .HasConstraintName("FK_PlayerYieldModifier_GameIndex_GameId");
 
             entity.HasOne<Player>()
                 .WithMany()
                 .HasForeignKey(e => e.PlayerId)
                 .OnDelete(DeleteBehavior.NoAction)
-                .HasConstraintName("FK_PlayerSustenanceModifier_Player_PlayerId");
+                .HasConstraintName("FK_PlayerYieldModifier_Player_PlayerId");
 
             // Optional: a null biome is a modifier to every biome.
             entity.HasOne<CampaignBiome>()
@@ -1506,7 +1496,7 @@ public class AscendantEmpireContext : DbContext
                 .HasForeignKey(e => e.BiomeTypeId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.NoAction)
-                .HasConstraintName("FK_PlayerSustenanceModifier_CampaignBiome_BiomeTypeId");
+                .HasConstraintName("FK_PlayerYieldModifier_CampaignBiome_BiomeTypeId");
 
             // A source grants a Player at most one modifier per resource per biome, so a source that gives both a flat and a percentage amount does it in one row.
             //
@@ -1517,52 +1507,11 @@ public class AscendantEmpireContext : DbContext
             entity.HasIndex(e => new { e.PlayerId, e.SourceType, e.SourceId, e.Resource, e.BiomeTypeId })
                 .IsUnique()
                 .HasFilter(null)
-                .HasDatabaseName("UX_PlayerSustenanceModifier_Player_Source_Resource_Biome");
+                .HasDatabaseName("UX_PlayerYieldModifier_Player_Source_Resource_Biome");
 
             // The game delete's filter.
             entity.HasIndex(e => e.GameId)
-                .HasDatabaseName("IX_PlayerSustenanceModifier_GameId");
-        });
-
-        #endregion
-
-        #region PlayerExtractionEfficiencyModifier
-        // One modifier to a Player's extraction efficiency for one Asset. The efficiency is derived from these and the extraction path's starting figure, never stored.
-        modelBuilder.Entity<PlayerExtractionEfficiencyModifier>(entity =>
-        {
-            entity.ToTable("PlayerExtractionEfficiencyModifier", schema, table => table.HasCheckConstraint(
-                "CK_PlayerExtractionEfficiencyModifier_HasValue",
-                "[FlatValue] <> 0 OR [PercentValue] <> 0"));
-
-            entity.HasKey(e => e.Id);
-
-            // No navigations, and every relationship NoAction, for the same reasons as PlayerSustenanceModifier.
-            entity.HasOne<GameIndex>()
-                .WithMany()
-                .HasForeignKey(e => e.GameId)
-                .OnDelete(DeleteBehavior.NoAction)
-                .HasConstraintName("FK_PlayerExtractionEfficiencyModifier_GameIndex_GameId");
-
-            entity.HasOne<Player>()
-                .WithMany()
-                .HasForeignKey(e => e.PlayerId)
-                .OnDelete(DeleteBehavior.NoAction)
-                .HasConstraintName("FK_PlayerExtractionEfficiencyModifier_Player_PlayerId");
-
-            entity.HasOne<Asset>()
-                .WithMany()
-                .HasForeignKey(e => e.AssetId)
-                .OnDelete(DeleteBehavior.NoAction)
-                .HasConstraintName("FK_PlayerExtractionEfficiencyModifier_Asset_AssetId");
-
-            // The Player comes first because it is also the reader's lookup: every one of a Player's modifiers at once.
-            entity.HasIndex(e => new { e.PlayerId, e.SourceType, e.SourceId, e.AssetId })
-                .IsUnique()
-                .HasDatabaseName("UX_PlayerExtractionEfficiencyModifier_Player_Source_Asset");
-
-            // The game delete's filter.
-            entity.HasIndex(e => e.GameId)
-                .HasDatabaseName("IX_PlayerExtractionEfficiencyModifier_GameId");
+                .HasDatabaseName("IX_PlayerYieldModifier_GameId");
         });
 
         #endregion
@@ -2249,7 +2198,7 @@ public class AscendantEmpireContext : DbContext
         #endregion
 
         #region PlayerMapResourceModifier
-        // One modifier to a Player's value for a MapResourceType. The same shape as PlayerSustenanceModifier, plus a Geography.
+        // One modifier to a Player's value for a MapResourceType. The same shape as PlayerYieldModifier, plus a Geography.
         modelBuilder.Entity<PlayerMapResourceModifier>(entity =>
         {
             // A modifier with neither part would change nothing, and would still take up the source's one row for that type, target, Biome and Geography.
@@ -2294,7 +2243,7 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_PlayerMapResourceModifier_CampaignGeography_CampaignMapGeographyTypeId");
 
             // A source grants a Player at most one modifier per type, target, Biome and Geography. HasFilter(null) so the null (every Biome / every Geography) rows collide
-            // too - see UX_PlayerSustenanceModifier_Player_Source_Resource_Biome.
+            // too - see UX_PlayerYieldModifier_Player_Source_Resource_Biome.
             entity.HasIndex(e => new { e.PlayerId, e.SourceType, e.SourceId, e.MapResourceTypeId, e.Target, e.BiomeTypeId, e.CampaignMapGeographyTypeId })
                 .IsUnique()
                 .HasFilter(null)
@@ -2647,7 +2596,7 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_MapResourceHabitat_CampaignGeography_CampaignMapGeographyTypeId");
 
             // One habitat per type, Biome and Geography, including one Biome-wide (null Geography) habitat - so HasFilter(null), for the same reason as
-            // UX_PlayerSustenanceModifier_Player_Source_Resource_Biome: SQL Server treats NULLs as equal in an unfiltered unique index.
+            // UX_PlayerYieldModifier_Player_Source_Resource_Biome: SQL Server treats NULLs as equal in an unfiltered unique index.
             entity.HasIndex(e => new { e.MapResourceTypeId, e.BiomeTypeId, e.CampaignMapGeographyTypeId })
                 .IsUnique()
                 .HasFilter(null)
@@ -4519,13 +4468,13 @@ public class AscendantEmpireContext : DbContext
 
         #endregion
 
-        #region TechnologySustenanceModifierGrant
-        // One sustenance modifier a Technology grants. A Player's own rows are derived from this and their discovered set, never copied onto a running total.
-        modelBuilder.Entity<TechnologySustenanceModifierGrant>(entity =>
+        #region TechnologyYieldModifierGrant
+        // One yield modifier a Technology grants. A Player's own rows are derived from this and their discovered set, never copied onto a running total.
+        modelBuilder.Entity<TechnologyYieldModifierGrant>(entity =>
         {
             // A grant with neither part would change nothing, and would still take up the Technology's one row for that resource and biome.
-            entity.ToTable("TechnologySustenanceModifierGrant", schema, table => table.HasCheckConstraint(
-                "CK_TechnologySustenanceModifierGrant_HasValue",
+            entity.ToTable("TechnologyYieldModifierGrant", schema, table => table.HasCheckConstraint(
+                "CK_TechnologyYieldModifierGrant_HasValue",
                 "[FlatValue] <> 0 OR [PercentValue] <> 0"));
 
             // A surrogate key, unlike the Technology's other children: the natural key includes the nullable BiomeTypeId, which cannot be part of a primary key.
@@ -4534,10 +4483,10 @@ public class AscendantEmpireContext : DbContext
             entity.Property(e => e.Resource).HasConversion<int>().IsRequired();
 
             entity.HasOne(e => e.Technology)
-                .WithMany(e => e.SustenanceModifierGrants)
+                .WithMany(e => e.YieldModifierGrants)
                 .HasForeignKey(e => e.TechnologyId)
                 .OnDelete(DeleteBehavior.NoAction)
-                .HasConstraintName("FK_TechnologySustenanceModifierGrant_Technology_TechnologyId");
+                .HasConstraintName("FK_TechnologyYieldModifierGrant_Technology_TechnologyId");
 
             // Optional: a null biome is a modifier to every biome.
             entity.HasOne<CampaignBiome>()
@@ -4545,43 +4494,17 @@ public class AscendantEmpireContext : DbContext
                 .HasForeignKey(e => e.BiomeTypeId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.NoAction)
-                .HasConstraintName("FK_TechnologySustenanceModifierGrant_CampaignBiome_BiomeTypeId");
+                .HasConstraintName("FK_TechnologyYieldModifierGrant_CampaignBiome_BiomeTypeId");
 
             // One grant per Technology, resource and biome, so a Technology giving both a flat and a percentage amount does it in one row.
             //
-            // HasFilter(null) matters, for the same reason as UX_PlayerSustenanceModifier_Player_Source_Resource_Biome: EF's SQL Server convention filters a unique index on a
+            // HasFilter(null) matters, for the same reason as UX_PlayerYieldModifier_Player_Source_Resource_Biome: EF's SQL Server convention filters a unique index on a
             // nullable column to "IS NOT NULL", which would let one Technology hold any number of all-biome grants for the same resource. Unfiltered, SQL Server treats NULLs
             // as equal, which is the rule wanted here.
             entity.HasIndex(e => new { e.TechnologyId, e.Resource, e.BiomeTypeId })
                 .IsUnique()
                 .HasFilter(null)
-                .HasDatabaseName("UX_TechnologySustenanceModifierGrant_Technology_Resource_Biome");
-        });
-
-        #endregion
-
-        #region TechnologyExtractionEfficiencyGrant
-        // One extraction efficiency modifier a Technology grants. A Player's own rows are derived from this and their discovered set, never copied onto a running total.
-        modelBuilder.Entity<TechnologyExtractionEfficiencyGrant>(entity =>
-        {
-            // A grant with neither part would change nothing, and would still take up the Technology's one row for that Asset.
-            entity.ToTable("TechnologyExtractionEfficiencyGrant", schema, table => table.HasCheckConstraint(
-                "CK_TechnologyExtractionEfficiencyGrant_HasValue",
-                "[FlatValue] <> 0 OR [PercentValue] <> 0"));
-
-            entity.HasKey(e => new { e.TechnologyId, e.AssetId });
-
-            entity.HasOne(e => e.Technology)
-                .WithMany(e => e.ExtractionEfficiencyGrants)
-                .HasForeignKey(e => e.TechnologyId)
-                .OnDelete(DeleteBehavior.NoAction)
-                .HasConstraintName("FK_TechnologyExtractionEfficiencyGrant_Technology_TechnologyId");
-
-            entity.HasOne(e => e.Asset)
-                .WithMany()
-                .HasForeignKey(e => e.AssetId)
-                .OnDelete(DeleteBehavior.NoAction)
-                .HasConstraintName("FK_TechnologyExtractionEfficiencyGrant_Asset_AssetId");
+                .HasDatabaseName("UX_TechnologyYieldModifierGrant_Technology_Resource_Biome");
         });
 
         #endregion
@@ -4801,7 +4724,7 @@ public class AscendantEmpireContext : DbContext
                 .HasConstraintName("FK_PlayerResearchModifier_Player_PlayerId");
 
             // One modifier per player / source / bucket - the natural key, enforced by index because the
-            // table carries a surrogate key to match PlayerSustenanceModifier.
+            // table carries a surrogate key to match PlayerYieldModifier.
             entity.HasIndex(e => new { e.PlayerId, e.SourceType, e.SourceId, e.Bucket })
                 .IsUnique()
                 .HasDatabaseName("UX_PlayerResearchModifier_Player_Source_Bucket");

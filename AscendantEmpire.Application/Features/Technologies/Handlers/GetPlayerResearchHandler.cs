@@ -107,26 +107,15 @@ internal class GetPlayerResearchHandler(
                         Quantity = cost.Quantity
                     })
                     .ToList(),
-                // Both reach their row through a mapped navigation, so neither needs the two-step target resolution the grants below do. Ordered and cast
+                // Reaches its rows through a mapped navigation, so needs none of the two-step target resolution the grants below do. Ordered and cast
                 // exactly as the catalogue read orders and casts them, so the two reads cannot describe the same rows differently.
-                SustenanceModifierGrants = row.Technology.SustenanceModifierGrants
+                YieldModifierGrants = row.Technology.YieldModifierGrants
                     .OrderBy(grant => grant.Resource)
                     .ThenBy(grant => grant.BiomeTypeId)
-                    .Select(grant => new CatalogueSustenanceModifierGrant
+                    .Select(grant => new CatalogueYieldModifierGrant
                     {
                         Resource = grant.Resource,
                         BiomeTypeId = grant.BiomeTypeId,
-                        FlatValue = (int)grant.FlatValue,
-                        PercentValue = (int)grant.PercentValue
-                    })
-                    .ToList(),
-                ExtractionEfficiencyGrants = row.Technology.ExtractionEfficiencyGrants
-                    .OrderBy(grant => grant.Asset.DisplayName)
-                    .Select(grant => new CatalogueExtractionEfficiencyGrant
-                    {
-                        AssetId = grant.AssetId,
-                        AssetCode = grant.Asset.Code,
-                        AssetDisplayName = grant.Asset.DisplayName,
                         FlatValue = (int)grant.FlatValue,
                         PercentValue = (int)grant.PercentValue
                     })
@@ -184,8 +173,7 @@ internal class GetPlayerResearchHandler(
             ExperiencePoints = row.ExperiencePoints,
             DiffusionPoints = row.DiffusionPoints,
             AcquisitionCosts = row.AcquisitionCosts,
-            SustenanceModifierGrants = row.SustenanceModifierGrants,
-            ExtractionEfficiencyGrants = row.ExtractionEfficiencyGrants,
+            YieldModifierGrants = row.YieldModifierGrants,
             OfficerRankGrants = row.OfficerRankGrants,
             ExperienceSources = row.ExperienceSources,
             Grants = [.. row.RawGrants

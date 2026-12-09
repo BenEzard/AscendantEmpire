@@ -18,8 +18,8 @@ namespace AscendantEmpire.Domain.Entities.Technologies;
 /// </para>
 /// <para>
 /// Modifier-granting technologies are <b>not</b> expressed here. A grant names a target; a modifier carries parameters - a resource, a biome, and how much -
-/// which this table has nowhere to put. They are authored in <see cref="TechnologySustenanceModifierGrant"/> instead, and projected onto a Player's
-/// <c>PlayerSustenanceModifier</c> rows by <c>IPlayerTechnologySustenanceModifierService</c>.
+/// which this table has nowhere to put. They are authored in <see cref="TechnologyYieldModifierGrant"/> instead, and projected onto a Player's
+/// <c>PlayerYieldModifier</c> rows by <c>IPlayerTechnologyYieldModifierService</c>.
 /// </para>
 /// </remarks>
 public class TechnologyGrant

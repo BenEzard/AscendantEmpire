@@ -38,9 +38,9 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// then receive exactly this much anyway, so the cap costs it nothing and leaves the land alive.
 /// </para>
 /// <para>
-/// <b>Materials are taken at the biome's base value times the owner's extraction efficiency, every Round.</b> Each material starts at
-/// <see cref="SettlementHarvestCalculator.STARTING_MATERIAL_EFFICIENCY"/> until a technology lifts it. Nothing is recorded against the tile and nothing regrows,
-/// because a material value is static - see <see cref="MaterialResource"/>.
+/// <b>Materials are taken at the owner's yield, every Round, up to what the civilians can work.</b> The yield is the biome's base with the owner's yield
+/// modifiers applied, the same figure as food, with no river bonus. Nothing is recorded against the tile and nothing regrows, because a material value is
+/// static - see <see cref="MaterialResource"/>.
 /// </para>
 /// <para>
 /// <b>The tile is only charged if the Settlement could bank the harvest.</b> Each Settlement's credit goes over on its own, so one Settlement with no bank
@@ -56,11 +56,10 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </remarks>
 internal class HarvestSettlementTerritory(
     IDbContextFactory<AscendantEmpireContext> dbFactory,
-    IPlayerSustenanceValueReader sustenanceValueReader,
+    IPlayerYieldValueReader yieldValueReader,
     IBiomeRegenerationValueReader biomeRegenerationValueReader,
     ISustenanceAssetReader sustenanceAssetReader,
     IMaterialAssetReader materialAssetReader,
-    IPlayerExtractionEfficiencyReader extractionEfficiencyReader,
     ISightDataReader sightDataReader,
     ICampaignRiverReader campaignRiverReader,
     IAssetBankCreditService creditService,
@@ -119,8 +118,7 @@ internal class HarvestSettlementTerritory(
 
         int[] settlementIds = [.. settlements.Select(settlement => settlement.Id)];
 
-        // The territory. The coordinates come back because the rivers that enrich a tile are keyed by them rather than by tile id, and the three material
-        // values because they are what the material half of the harvest takes.
+        // The territory. The coordinates come back because the rivers that enrich a tile are keyed by them rather than by tile id.
         List<TerritoryTile> tiles = await db.CampaignMaps
             .Where(tile => tile.GameId == context.GameId)
             .Where(tile => tile.OwnedBySettlementId != null && settlementIds.Contains(tile.OwnedBySettlementId.Value))
@@ -131,10 +129,7 @@ internal class HarvestSettlementTerritory(
                 tile.YCoord,
                 tile.BiomeTypeId,
                 tile.Biome.IsWater,
-                tile.Geography.IsWater,
-                tile.Biome.BaseWoodValue,
-                tile.Biome.BaseStoneValue,
-                tile.Biome.BaseBoneValue))
+                tile.Geography.IsWater))
             .ToListAsync();
 
         if (tiles.Count == 0)
@@ -149,17 +144,17 @@ internal class HarvestSettlementTerritory(
         Dictionary<BiomeType, BiomeRegenerationValues> biomesByType = await biomeRegenerationValueReader.GetValuesAsync(db);
 
         // One read per owning Player, however many Settlements they hold.
-        var valuesByPlayerId = new Dictionary<int, PlayerSustenanceValues>();
-        var efficienciesByPlayerId = new Dictionary<int, PlayerExtractionEfficiencies>();
+        var valuesByPlayerId = new Dictionary<int, PlayerYieldValues>();
 
         foreach (int playerId in settlements.Select(settlement => settlement.OwnerPlayerId).Distinct())
         {
-            valuesByPlayerId[playerId] = await sustenanceValueReader.GetValuesAsync(db, playerId);
-            efficienciesByPlayerId[playerId] = await extractionEfficiencyReader.GetEfficienciesAsync(db, playerId);
+            valuesByPlayerId[playerId] = await yieldValueReader.GetValuesAsync(db, playerId);
         }
 
         IReadOnlyDictionary<SustenanceResource, int> sustenanceAssetIds = await sustenanceAssetReader.GetAssetIdsAsync(db);
         IReadOnlyDictionary<MaterialResource, int> materialAssetIds = await materialAssetReader.GetAssetIdsAsync(db);
+
+        Dictionary<int, string> resourceNameByAssetId = BuildResourceNames(sustenanceAssetIds, materialAssetIds);
 
         int[] tileIds = [.. tiles.Select(tile => tile.CampaignMapId).Distinct()];
 
@@ -173,8 +168,8 @@ internal class HarvestSettlementTerritory(
             .ToDictionary(group => group.Key, group => group.OrderBy(tile => tile.CampaignMapId).ToList());
 
         int harvestedSettlementCount = 0;
-        ScaledAmount totalTaken = ScaledAmount.Zero;
-        ScaledAmount totalUnplaced = ScaledAmount.Zero;
+        var totalTakenByAssetId = new Dictionary<int, ScaledAmount>();
+        var totalUnplacedByAssetId = new Dictionary<int, ScaledAmount>();
 
         foreach (var settlement in settlements.OrderBy(settlement => settlement.Id))
         {
@@ -185,8 +180,7 @@ internal class HarvestSettlementTerritory(
             }
 
             long civilians = SettlementWorkAllocation.CiviliansOnTile(settlement.Population);
-            PlayerSustenanceValues values = valuesByPlayerId[settlement.OwnerPlayerId];
-            PlayerExtractionEfficiencies efficiencies = efficienciesByPlayerId[settlement.OwnerPlayerId];
+            PlayerYieldValues values = valuesByPlayerId[settlement.OwnerPlayerId];
 
             var takenByAssetId = new Dictionary<int, ScaledAmount>();
             var sustenanceTakes = new List<SustenanceTake>();
@@ -197,7 +191,7 @@ internal class HarvestSettlementTerritory(
                 TileRivers? rivers = riversByCoord?.GetValueOrDefault(new Coord(tile.XCoord, tile.YCoord));
 
                 HarvestSustenance(tile, isWater, rivers, civilians, values, biomesByType, sustenanceAssetIds, depletionByTileId, takenByAssetId, sustenanceTakes);
-                HarvestMaterials(tile, civilians, efficiencies, materialAssetIds, takenByAssetId);
+                HarvestMaterials(tile, civilians, values, materialAssetIds, takenByAssetId);
             }
 
             AssetCredit[] credits =
@@ -235,25 +229,41 @@ internal class HarvestSettlementTerritory(
             }
 
             harvestedSettlementCount++;
-            totalTaken = takenByAssetId.Values.Aggregate(totalTaken, (running, amount) => running + amount);
 
-            if (creditResult.SuccessValue is not null)
+            var unplacedByAssetId = new Dictionary<int, ScaledAmount>();
+
+            foreach (AssetCreditPlacement placement in creditResult.SuccessValue ?? [])
             {
-                totalUnplaced = creditResult.SuccessValue.Aggregate(totalUnplaced, (running, placement) => running + ScaledAmount.FromRaw(placement.RawUnplaced));
+                unplacedByAssetId[placement.Credit.AssetId] = unplacedByAssetId.GetValueOrDefault(placement.Credit.AssetId) + ScaledAmount.FromRaw(placement.RawUnplaced);
             }
+
+            AddInto(totalTakenByAssetId, takenByAssetId);
+            AddInto(totalUnplacedByAssetId, unplacedByAssetId);
+
+            logger.LogInformation(
+                "Settlement Id {SettlementId} of Player Id {PlayerId} (population {Population}) harvested from {TileCount} territory tile(s) in Game Id {GameId}, Round {RoundNumber}: "
+                    + "{Harvested}. Wasted for want of storage: {Wasted}.",
+                settlement.Id,
+                settlement.OwnerPlayerId,
+                settlement.Population,
+                territory.Count,
+                context.GameId,
+                context.CurrentRoundNumber,
+                DescribeAmounts(takenByAssetId, resourceNameByAssetId),
+                DescribeAmounts(unplacedByAssetId, resourceNameByAssetId));
         }
 
         await db.SaveChangesAsync();
 
         logger.LogInformation(
             "Harvested {SettlementCount} Settlement(s) across {TileCount} territory tile(s) in Game Id {GameId} at the start of Round {RoundNumber}: "
-                + "{TotalTaken} taken, {TotalUnplaced} of it wasted for want of storage.",
+                + "{Harvested}. Wasted for want of storage: {Wasted}.",
             harvestedSettlementCount,
             tiles.Count,
             context.GameId,
             context.CurrentRoundNumber,
-            totalTaken.ToDecimal(),
-            totalUnplaced.ToDecimal());
+            DescribeAmounts(totalTakenByAssetId, resourceNameByAssetId),
+            DescribeAmounts(totalUnplacedByAssetId, resourceNameByAssetId));
 
         return string.Empty;
     }
@@ -269,7 +279,7 @@ internal class HarvestSettlementTerritory(
         bool isWater,
         TileRivers? rivers,
         long civilians,
-        PlayerSustenanceValues values,
+        PlayerYieldValues values,
         Dictionary<BiomeType, BiomeRegenerationValues> biomesByType,
         IReadOnlyDictionary<SustenanceResource, int> sustenanceAssetIds,
         Dictionary<int, CampaignMapDepletion> depletionByTileId,
@@ -296,7 +306,7 @@ internal class HarvestSettlementTerritory(
 
             // What the owner can reach on the tile, once the river is counted and what anyone has already taken is removed.
             ScaledAmount? effectiveValue = RiverSustenanceBonus.Apply(values.GetValue(tile.BiomeTypeId, resource), resource, rivers, isWater);
-            ScaledAmount? available = SustenanceValueCalculator.CalculateAvailableValue(effectiveValue, DepletionTaken.GetTaken(depletion, resource));
+            ScaledAmount? available = YieldValueCalculator.CalculateAvailableValue(effectiveValue, DepletionTaken.GetTaken(depletion, resource));
 
             // The cap: what the tile gives back at the end of this Round, against the same base the replenishment measures.
             ScaledAmount? regrowth = CalculateRegrowth(biome, resource, rivers, isWater);
@@ -318,12 +328,12 @@ internal class HarvestSettlementTerritory(
     /// </summary>
     /// <remarks>
     /// Nothing is charged to the tile and nothing is subtracted for what has been taken before, because a material value is static: the same amount is there
-    /// next Round. There is no river bonus and no yield modifier, since neither applies to a material; the owner's extraction efficiency is what varies.
+    /// next Round. There is no river bonus, since a river adds only food.
     /// </remarks>
     private static void HarvestMaterials(
         TerritoryTile tile,
         long civilians,
-        PlayerExtractionEfficiencies efficiencies,
+        PlayerYieldValues values,
         IReadOnlyDictionary<MaterialResource, int> materialAssetIds,
         Dictionary<int, ScaledAmount> takenByAssetId)
     {
@@ -335,9 +345,7 @@ internal class HarvestSettlementTerritory(
                 continue;
             }
 
-            ScaledPercent efficiency = efficiencies.GetEfficiency(assetId, SettlementHarvestCalculator.STARTING_MATERIAL_EFFICIENCY[resource]);
-
-            ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(tile.GetMaterialBaseValue(resource), efficiency, civilians);
+            ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(values.GetValue(tile.BiomeTypeId, resource), civilians);
 
             if (take <= ScaledAmount.Zero)
             {
@@ -366,6 +374,52 @@ internal class HarvestSettlementTerritory(
         ScaledAmount? baseValue = RiverSustenanceBonus.Apply(biome.GetBaseValue(resource), resource, rivers, isWater);
 
         return baseValue is null ? null : TileRegenerationCalculator.CalculateRegrowth(baseValue.Value, biome.RegenerationPercent.Value);
+    }
+
+    /// <summary>
+    /// The resource each harvested Asset stands for, so a log line can name what was taken rather than an Asset id.
+    /// </summary>
+    private static Dictionary<int, string> BuildResourceNames(
+        IReadOnlyDictionary<SustenanceResource, int> sustenanceAssetIds,
+        IReadOnlyDictionary<MaterialResource, int> materialAssetIds)
+    {
+        var names = new Dictionary<int, string>();
+
+        foreach ((SustenanceResource resource, int assetId) in sustenanceAssetIds)
+        {
+            names[assetId] = resource.ToString();
+        }
+
+        foreach ((MaterialResource resource, int assetId) in materialAssetIds)
+        {
+            names[assetId] = resource.ToString();
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// Amounts in whole units by resource, such as <c>Forage 12.5, Wood 30</c>, or <c>nothing</c> where every amount is zero.
+    /// </summary>
+    private static string DescribeAmounts(Dictionary<int, ScaledAmount> amountsByAssetId, Dictionary<int, string> resourceNameByAssetId)
+    {
+        string[] parts =
+        [
+            .. amountsByAssetId
+                .Where(entry => entry.Value > ScaledAmount.Zero)
+                .OrderBy(entry => entry.Key)
+                .Select(entry => $"{resourceNameByAssetId.GetValueOrDefault(entry.Key, $"Asset {entry.Key}")} {entry.Value}")
+        ];
+
+        return parts.Length == 0 ? "nothing" : string.Join(", ", parts);
+    }
+
+    private static void AddInto(Dictionary<int, ScaledAmount> totals, Dictionary<int, ScaledAmount> amounts)
+    {
+        foreach ((int assetId, ScaledAmount amount) in amounts)
+        {
+            totals[assetId] = totals.GetValueOrDefault(assetId) + amount;
+        }
     }
 
     /// <summary>
@@ -420,11 +474,10 @@ internal class HarvestSettlementTerritory(
     }
 
     /// <summary>
-    /// One tile of one Settlement's territory: where it is, what it is, and what materials its biome holds.
+    /// One tile of one Settlement's territory: where it is and what it is.
     /// </summary>
     /// <remarks>
-    /// The material base values ride along on the tile because they are read off the biome in the same query and are needed per tile; the sustenance values
-    /// do not, because they are the owning Player's rather than the biome's and are read once per Player.
+    /// No yields ride along: they are the owning Player's rather than the biome's, and are read once per Player.
     /// </remarks>
     private sealed record TerritoryTile(
         int CampaignMapId,
@@ -433,27 +486,7 @@ internal class HarvestSettlementTerritory(
         int YCoord,
         BiomeType BiomeTypeId,
         bool BiomeIsWater,
-        bool GeographyIsWater,
-        long? BaseWoodValue,
-        long? BaseStoneValue,
-        long? BaseBoneValue)
-    {
-        /// <summary>
-        /// The biome base value column that holds the given material, or <see langword="null"/> where the biome does not have it.
-        /// </summary>
-        public ScaledAmount? GetMaterialBaseValue(MaterialResource resource)
-        {
-            long? rawValue = resource switch
-            {
-                MaterialResource.Wood => BaseWoodValue,
-                MaterialResource.Stone => BaseStoneValue,
-                MaterialResource.Bone => BaseBoneValue,
-                _ => throw new ArgumentOutOfRangeException(nameof(resource), resource, "Not a material resource.")
-            };
-
-            return rawValue is null ? null : ScaledAmount.FromRaw(rawValue.Value);
-        }
-    }
+        bool GeographyIsWater);
 
     /// <summary>
     /// One amount of one sustenance resource a Settlement is to be charged for, once its harvest is safely banked.

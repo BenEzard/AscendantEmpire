@@ -126,17 +126,12 @@ public sealed class Technology
     public ICollection<TechnologyGrant> Grants { get; set; } = [];
 
     /// <summary>
-    /// Which sustenance modifiers discovering this Technology grants.
+    /// Which yield modifiers discovering this Technology grants.
     /// </summary>
     /// <remarks>
-    /// Separate from <see cref="Grants"/> because an unlock and a modifier are different shapes - see <see cref="TechnologySustenanceModifierGrant"/>.
+    /// Separate from <see cref="Grants"/> because an unlock and a modifier are different shapes - see <see cref="TechnologyYieldModifierGrant"/>.
     /// </remarks>
-    public ICollection<TechnologySustenanceModifierGrant> SustenanceModifierGrants { get; set; } = [];
-
-    /// <summary>
-    /// Which extraction efficiency modifiers discovering this Technology grants.
-    /// </summary>
-    public ICollection<TechnologyExtractionEfficiencyGrant> ExtractionEfficiencyGrants { get; set; } = [];
+    public ICollection<TechnologyYieldModifierGrant> YieldModifierGrants { get; set; } = [];
 
     /// <summary>
     /// Which officer rank levels discovering this Technology unlocks.

@@ -199,7 +199,7 @@ function AcquisitionCosts({ technology }: { technology: ResearchableTechnology }
 /**
  * What discovering the technology gives, as one square per grant.
  *
- * Branches on the composed badge list rather than on the target grants alone: a technology whose only grants are sustenance or extraction
+ * Branches on the composed badge list rather than on the target grants alone: a technology whose only grants are yield
  * modifiers grants plenty, and saying "not recorded" for it would be the opposite of what is true.
  *
  * No cap on the row. It wraps, where the tree node's fixed-width row could not, and hiding a grant from a player choosing between

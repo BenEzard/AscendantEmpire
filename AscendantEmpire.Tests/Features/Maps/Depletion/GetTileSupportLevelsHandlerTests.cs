@@ -104,7 +104,7 @@ internal class GetTileSupportLevelsHandlerTests : InMemoryTestBase
             _sightDataReader,
             _fieldOfViewService,
             new TileSupportEvaluator(
-                new PlayerSustenanceValueReader(),
+                new PlayerYieldValueReader(),
                 new BiomeRegenerationValueReader(),
                 new SustenanceAssetReader(),
                 new SupplySetMembershipReader(),

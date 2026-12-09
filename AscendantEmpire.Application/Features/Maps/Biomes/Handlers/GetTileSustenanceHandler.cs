@@ -61,8 +61,8 @@ internal class GetTileSustenanceRequestValidator : Validator<GetTileSustenanceRe
 /// seen tile already carries its world-map biome, so no separate tile read is needed.
 /// </para>
 /// <para>
-/// Values come from <see cref="IPlayerSustenanceValueReader"/> (the Player's effective values), less the tile's <c>Taken</c> amount of each resource from
-/// <c>game.CampaignMapDepletion</c>, through <see cref="SustenanceValueCalculator.CalculateAvailableValue"/>. A tile with no depletion row has never been fed on, so
+/// Values come from <see cref="IPlayerYieldValueReader"/> (the Player's effective values), less the tile's <c>Taken</c> amount of each resource from
+/// <c>game.CampaignMapDepletion</c>, through <see cref="YieldValueCalculator.CalculateAvailableValue"/>. A tile with no depletion row has never been fed on, so
 /// nothing has been taken from it.
 /// </para>
 /// <para>
@@ -84,7 +84,7 @@ internal class GetTileSustenanceHandler(
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     ISightDataReader sightDataReader,
     IFieldOfViewService fieldOfViewService,
-    IPlayerSustenanceValueReader sustenanceValueReader,
+    IPlayerYieldValueReader yieldValueReader,
     ITileSupportEvaluator tileSupportEvaluator,
     ICampaignRiverReader campaignRiverReader,
     ITileFoodDisclosureReader tileFoodDisclosureReader
@@ -146,7 +146,7 @@ internal class GetTileSustenanceHandler(
             return ServiceResult<TileSustenance>.Succeed(TileSustenance.NotObserved);
         }
 
-        PlayerSustenanceValues values = await sustenanceValueReader.GetValuesAsync(context, request.PlayerId, cancelToken);
+        PlayerYieldValues values = await yieldValueReader.GetValuesAsync(context, request.PlayerId, cancelToken);
 
         // What has been taken from the tile, by anyone. Null when the tile has never been fed on, which DepletionTaken reads as nothing taken.
         CampaignMapDepletion? depletion = await context.CampaignMapDepletions
@@ -204,7 +204,7 @@ internal class GetTileSustenanceHandler(
     /// never report an amount the Forces standing there would not find.
     /// </remarks>
     private static decimal? GetAvailableValue(
-        PlayerSustenanceValues values,
+        PlayerYieldValues values,
         BiomeType biome,
         SustenanceResource resource,
         CampaignMapDepletion? depletion,
@@ -213,7 +213,7 @@ internal class GetTileSustenanceHandler(
     {
         ScaledAmount? effectiveValue = RiverSustenanceBonus.Apply(values.GetValue(biome, resource), resource, rivers, isWater);
 
-        ScaledAmount? availableValue = SustenanceValueCalculator.CalculateAvailableValue(effectiveValue, DepletionTaken.GetTaken(depletion, resource));
+        ScaledAmount? availableValue = YieldValueCalculator.CalculateAvailableValue(effectiveValue, DepletionTaken.GetTaken(depletion, resource));
 
         return availableValue?.ToDecimal();
     }
