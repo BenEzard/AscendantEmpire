@@ -93,6 +93,16 @@ in the same unit, so the parts add up: "Forage (400) + Hunt (12) + Berries (~359
   biome values are not estimates and carry none. The tilde is for the eye; a screen reader is told
   "about" in words.
 
+Beside the apple sit **Fodder**, then **Wood, Stone and Bone** as a group of their own, each with its icon and the Player's figure, and any the biome lacks left out. Every tooltip and spoken label names the land and the kind of figure:
+
+| Figure | Managed land | Wild land |
+| --- | --- | --- |
+| Apple | Managed land: Forage (40) + Hunt (70) (per round) | Wild land: Forage (40) + Hunt (70) (remaining) |
+| Fodder | Managed land: Fodder 100 (per round) | Wild land: Fodder 100 (remaining) |
+| Wood, Stone, Bone | Managed land: Wood 4 (per round) | Wild land: Wood 4 (if managed) |
+
+On wild land the food figures are the yield less what has been taken ([depletion.md](depletion.md#what-a-tile-stores-the-amount-taken)). Nothing takes materials from wild land — only a Settlement's harvest collects them — so there they are what the tile would yield once managed.
+
 The level above is worked out from the **true** quantities, so a tile whose patch the Player
 overestimates can be coloured worse than its total reads. That is the estimate showing, which is the
 point of fuzzing it, and not a disagreement to fix.

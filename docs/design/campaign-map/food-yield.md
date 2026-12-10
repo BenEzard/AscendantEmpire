@@ -323,14 +323,14 @@ An untouched Grassland tile (Forage 40, Hunt 70, Fodder 100, Wood, Stone and Bon
 | Forage | 40 | 40 | 40 |
 | Hunt | 70 | 70 | 70 |
 | Fodder | 100 | — | 100 |
-| Wood, Stone, Bone | — | — | 4 each; 40 each after `PrimitiveCrafting1`'s +900% |
+| Wood, Stone, Bone | 4 each; 40 each after `PrimitiveCrafting1` | — | 4 each; 40 each after `PrimitiveCrafting1`'s +900% |
 
 A Settlement of 30 takes 30 of each food instead. The tile is managed, so it shows the same figures next Round.
 
 ### What the Player is shown
 
-- **The tile toolbar shows the Player's food yield** less `Taken`, which on managed land is `0` at the start of every Round — so on territory it is what the Settlement harvests, population permitting.
-- **Material yields and a Settlement's harvest** appear nowhere in the game. What a Settlement harvested exists only in the server log.
+- **The tile toolbar shows the Player's yield of all seven resources.** On managed land it is the full per-Round yield, labelled "per round" — on territory, what the Settlement harvests, population permitting. On wild land the food figures are the yield less `Taken`, labelled "remaining", and the materials, which nothing takes from wild land, are labelled "if managed".
+- **A Settlement's harvest** appears nowhere in the game. What a Settlement harvested exists only in the server log.
 
 ## Material yields
 

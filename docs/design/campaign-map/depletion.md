@@ -70,11 +70,7 @@ Available to a Player = MAX(0, [Player's Effective Value] − Taken)
   gains or loses a modifier simply sees a different amount against the same `Taken`.
 - **No Player is recorded** on the tile, and there is no hand-over calculation when a different
   Player arrives: every Player reads the same `Taken`.
-- **Shown only on tiles in live sight.** The tile toolbar shows a Player what is available to them
-  on the selected tile (`GET campaign-map/player/tiles/{x}/{y}/sustenance`), but only while one of
-  their Observers can see it. `Taken` grows whenever anyone feeds, so disclosing it on an unwatched
-  tile would reveal where other Players' Forces have been. The toolbar shows each resource as
-  `MAX(0, effective − Taken)`, and a resource the biome does not have is left out.
+- **Shown only on tiles in live sight.** The tile toolbar shows a Player their yield of all seven resources on the selected tile (`GET campaign-map/player/tiles/{x}/{y}/sustenance`), but only while one of their Observers can see it. `Taken` grows whenever anyone feeds, so disclosing it on an unwatched tile would reveal where other Players' Forces have been. On wild land each food resource shows as `MAX(0, effective − Taken)`, worded as **remaining**; on managed land every figure is the full yield, worded **per round**, since whatever is taken there is cleared at round end. The response's `isManaged` says which. Wood, Stone and Bone are never taken — only a Settlement's harvest collects them — so theirs is the yield on either, worded **if managed** on wild land. A resource the biome does not have is left out.
 
 A Player with a higher value can therefore reach food a weaker Player cannot. Once a weaker Player
 has stripped a tile, a stronger Player still finds their surplus on it.
@@ -317,7 +313,7 @@ read-only reference table.
 | [tileSupportApi.ts](../../../AscendantEmpire.AscendantEmpireUI/src/features/map/api/tileSupportApi.ts) | The per-selection support-level read. |
 | [useTileSustenance.ts](../../../AscendantEmpire.AscendantEmpireUI/src/features/map/hooks/useTileSustenance.ts) | Caches one tile's amounts; refetched on window focus, invalidated on turn end and on a force step. |
 | [useTileSupportLevels.ts](../../../AscendantEmpire.AscendantEmpireUI/src/features/map/hooks/useTileSupportLevels.ts) | Asks once per selection, so hovering the map is a lookup rather than a request per tile. |
-| [TileToolbar.tsx](../../../AscendantEmpire.AscendantEmpireUI/src/features/game/components/TileToolbar.tsx) | Shows the selected tile's Forage, Hunt, Fish and Fodder, and its support level. |
+| [TileToolbar.tsx](../../../AscendantEmpire.AscendantEmpireUI/src/features/game/components/TileToolbar.tsx) | Shows the selected tile's food total, Fodder, Wood, Stone and Bone, worded per round on managed land and as remaining (food) or if managed (materials) on wild land, and its support level. |
 | [TileSupportMarker.tsx](../../../AscendantEmpire.AscendantEmpireUI/src/features/game/components/TileSupportMarker.tsx) | The hover marker on the map. |
 | [formatSustenanceAmount.ts](../../../AscendantEmpire.AscendantEmpireUI/src/features/game/components/formatSustenanceAmount.ts) · [formatSupportTurns.ts](../../../AscendantEmpire.AscendantEmpireUI/src/features/game/components/formatSupportTurns.ts) · [tileSupportLevelClass.ts](../../../AscendantEmpire.AscendantEmpireUI/src/features/game/components/tileSupportLevelClass.ts) | Formatting, and the colour a support level is shown in. |
 

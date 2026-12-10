@@ -135,10 +135,14 @@ public class CampaignMapController : ControllerBase
         return response.ToActionResult(contract => new DTTileSustenance
         {
             IsObserved = contract.IsObserved,
+            IsManaged = contract.IsManaged,
             Forage = contract.Forage,
             Hunt = contract.Hunt,
             Fish = contract.Fish,
             Fodder = contract.Fodder,
+            Wood = contract.Wood,
+            Stone = contract.Stone,
+            Bone = contract.Bone,
             IndividualsFed = contract.IndividualsFed,
             IsTotalEstimated = contract.IsTotalEstimated,
             FoodSources = [.. contract.FoodSources.Select(source => new DTTileFoodContribution

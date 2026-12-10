@@ -48,13 +48,18 @@ internal class GetTileSustenanceRequestValidator : Validator<GetTileSustenanceRe
 }
 
 /// <summary>
-/// The Forage, Hunt, Fish and Fodder available to a Player on one campaign map tile, for the tile toolbar.
+/// The Player's yield of all seven resources on one campaign map tile, for the tile toolbar.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Only answers for a tile in the Player's <b>live sight</b>. The amount taken from a tile is Player-neutral and grows whenever anyone feeds on it, so reporting what is left on
 /// a tile nobody of theirs is watching would tell the Player where other Players' Forces have been. An unwatched tile comes back as <see cref="TileSustenance.NotObserved"/>
 /// (a success, not an error), and the client shows nothing.
+/// </para>
+/// <para>
+/// On <see cref="ManagedLand">managed land</see> every figure is the per-Round yield, since whatever is taken there is cleared at the end of the Round. On wild land the food
+/// figures are what is left, the yield less <c>Taken</c>. <see cref="TileSustenance.IsManaged"/> says which, so the toolbar can word them. Materials are never taken from a
+/// tile, so theirs is the yield either way. A tile with no world-map row reads as wild.
 /// </para>
 /// <para>
 /// Sight goes through <see cref="IFieldOfViewService"/>, the same rules the live map read uses, so the toolbar can never disclose a tile the map does not show as in view. The
@@ -148,8 +153,14 @@ internal class GetTileSustenanceHandler(
 
         PlayerYieldValues values = await yieldValueReader.GetValuesAsync(context, request.PlayerId, cancelToken);
 
-        // What has been taken from the tile, by anyone. Null when the tile has never been fed on, which DepletionTaken reads as nothing taken.
-        CampaignMapDepletion? depletion = await context.CampaignMapDepletions
+        bool isManaged = await context.CampaignMaps
+            .AsNoTracking()
+            .Where(ManagedLand.IS_MANAGED)
+            .AnyAsync(tile => tile.CampaignMapId == seenTile.CampaignMapId, cancelToken);
+
+        // What has been taken from the tile, by anyone. Null when the tile has never been fed on, which DepletionTaken reads as nothing taken. Not read on managed land,
+        // whose Taken is cleared at the end of the Round, so the figures there are the per-Round yield.
+        CampaignMapDepletion? depletion = isManaged ? null : await context.CampaignMapDepletions
             .AsNoTracking()
             .FirstOrDefaultAsync(d => d.CampaignMapId == seenTile.CampaignMapId, cancelToken);
 
@@ -184,6 +195,7 @@ internal class GetTileSustenanceHandler(
         return ServiceResult<TileSustenance>.Succeed(new TileSustenance
         {
             IsObserved = true,
+            IsManaged = isManaged,
             IndividualsFed = disclosure.IndividualsFed,
             IsTotalEstimated = disclosure.IsTotalEstimated,
             FoodSources = disclosure.Contributions,
@@ -191,6 +203,9 @@ internal class GetTileSustenanceHandler(
             Hunt = GetAvailableValue(values, seenTile.BiomeType, SustenanceResource.Hunt, depletion, rivers, isWater),
             Fish = GetAvailableValue(values, seenTile.BiomeType, SustenanceResource.Fish, depletion, rivers, isWater),
             Fodder = GetAvailableValue(values, seenTile.BiomeType, SustenanceResource.Fodder, depletion, rivers, isWater),
+            Wood = values.GetValue(seenTile.BiomeType, MaterialResource.Wood)?.ToDecimal(),
+            Stone = values.GetValue(seenTile.BiomeType, MaterialResource.Stone)?.ToDecimal(),
+            Bone = values.GetValue(seenTile.BiomeType, MaterialResource.Bone)?.ToDecimal(),
             // The level only: the toolbar colours itself by it, and does not show the Turns the hover marker does.
             SupportLevel = supportResult.SuccessValue![seenTile.CampaignMapId]?.Level
         });

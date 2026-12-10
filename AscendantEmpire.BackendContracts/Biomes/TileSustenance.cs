@@ -3,7 +3,7 @@ using AscendantEmpire.Domain.Enums.Maps;
 namespace AscendantEmpire.BackendContracts.Biomes;
 
 /// <summary>
-/// The Forage, Hunt, Fish and Fodder available to one Player on one campaign map tile.
+/// One Player's yield of all seven resources on one campaign map tile: the per-Round yield on managed land, what is left on wild land.
 /// </summary>
 /// <remarks>
 /// A <see langword="null"/> value means the resource does not exist in the tile's biome, or that the tile is not in the Player's live sight (see <see cref="IsObserved"/>).
@@ -20,6 +20,11 @@ public record TileSustenance
     /// </summary>
     public required bool IsObserved { get; init; }
 
+    /// <summary>
+    /// Whether the tile is managed land, where every figure is the per-Round yield. On wild land the food figures are what is left, the yield less what has been taken.
+    /// </summary>
+    public bool IsManaged { get; init; }
+
     public decimal? Forage { get; init; }
 
     public decimal? Hunt { get; init; }
@@ -27,6 +32,17 @@ public record TileSustenance
     public decimal? Fish { get; init; }
 
     public decimal? Fodder { get; init; }
+
+    /// <summary>
+    /// The Player's Wood yield. Materials are never taken from a tile, so this is the yield on managed and wild land alike.
+    /// </summary>
+    public decimal? Wood { get; init; }
+
+    /// <inheritdoc cref="Wood"/>
+    public decimal? Stone { get; init; }
+
+    /// <inheritdoc cref="Wood"/>
+    public decimal? Bone { get; init; }
 
     /// <summary>
     /// How many individuals everything on the tile feeds for one Turn, or <see langword="null"/> when there is no diet to price it against.

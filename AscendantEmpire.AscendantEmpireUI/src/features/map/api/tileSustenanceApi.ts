@@ -36,10 +36,11 @@ export interface TileFoodContribution {
 }
 
 /**
- * The Forage, Hunt, Fish and Fodder available to the current player on one tile, and what they come to in individuals fed.
+ * The current player's yield of all seven resources on one tile, and what its food comes to in individuals fed.
  *
- * Each of the four values is what is left of the player's *own* effective value once the tile's shared "taken" amount is removed, so two players can see
- * different amounts on the same tile (see "What a tile stores: the amount taken" in docs/design/campaign-map/depletion.md).
+ * On managed land each value is the player's per-round yield. On wild land each food value is what is left of the player's *own* yield once the tile's shared
+ * "taken" amount is removed, so two players can see different amounts on the same tile (see "What a tile stores: the amount taken" in
+ * docs/design/campaign-map/depletion.md). Materials are never taken, so theirs is the yield either way.
  *
  * A null value means the resource does not exist in the tile's biome, which is not the same as 0 — a tile that has it but has been stripped bare.
  */
@@ -49,10 +50,16 @@ export interface TileSustenance {
    * as anyone feeds on it, so reporting it on an unwatched tile would give away where other players' forces have been.
    */
   isObserved: boolean;
+
+  /** Whether the tile is managed land, where the figures are per round, rather than wild land, where they are what is left. */
+  isManaged: boolean;
   forage: number | null;
   hunt: number | null;
   fish: number | null;
   fodder: number | null;
+  wood: number | null;
+  stone: number | null;
+  bone: number | null;
 
   /**
    * How many individuals everything on the tile feeds for one turn, or null when there is no diet to price it against.
@@ -78,10 +85,14 @@ export interface TileSustenance {
 /** The response as it arrives. Every field is optional on the wire, so a missing one is read as absent rather than trusted. */
 type TileSustenanceWireDto = {
   isObserved?: boolean;
+  isManaged?: boolean;
   forage?: number | null;
   hunt?: number | null;
   fish?: number | null;
   fodder?: number | null;
+  wood?: number | null;
+  stone?: number | null;
+  bone?: number | null;
   individualsFed?: number | null;
   isTotalEstimated?: boolean;
   foodSources?: readonly Partial<TileFoodContribution>[] | null;
@@ -94,10 +105,14 @@ export async function getTileSustenance(x: number, y: number): Promise<TileSuste
 
   return {
     isObserved: data.isObserved ?? false,
+    isManaged: data.isManaged ?? false,
     forage: data.forage ?? null,
     hunt: data.hunt ?? null,
     fish: data.fish ?? null,
     fodder: data.fodder ?? null,
+    wood: data.wood ?? null,
+    stone: data.stone ?? null,
+    bone: data.bone ?? null,
     individualsFed: data.individualsFed ?? null,
     isTotalEstimated: data.isTotalEstimated ?? false,
     // A source missing its label or its figure is dropped rather than drawn as a blank: the total is still the server's, so one part going missing

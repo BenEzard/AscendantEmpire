@@ -550,8 +550,15 @@ body {
   gap: 8px;
 }
 
-/* Only when the food is there to be divided from. */
-.tile-toolbar__sustenance + .tile-toolbar__map-resources {
+/* Wood, Stone and Bone: a rate like the food, but not something anyone eats, so a group of their own. */
+.tile-toolbar__materials {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A divider between groups, only where there is a group before it to be divided from. */
+.tile-toolbar__amounts > * + * {
   padding-left: 8px;
   border-left: 1px solid rgba(15, 23, 42, 0.15);
 }

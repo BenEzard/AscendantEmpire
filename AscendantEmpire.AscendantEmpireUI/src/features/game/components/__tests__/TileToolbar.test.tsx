@@ -36,10 +36,14 @@ const sustenance = (overrides: Partial<TileSustenance> = {}): TileSustenance => 
 
   return {
     isObserved: true,
+    isManaged: false,
     forage: null,
     hunt: null,
     fish: null,
     fodder: null,
+    wood: null,
+    stone: null,
+    bone: null,
     individualsFed: foodSources.length === 0 ? null : foodSources.reduce((total, source) => total + source.individualsFed, 0),
     isTotalEstimated: foodSources.some((source) => source.isEstimated),
     supportLevel: null,
@@ -73,8 +77,8 @@ describe("TileToolbar", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Sustenance 334: Forage (334) + Hunt (0)")).toBeInTheDocument();
-    expect(screen.getByLabelText("Fodder 1.2k")).toBeInTheDocument();
+    expect(screen.getByLabelText("Sustenance 334, Wild land: Forage (334) + Hunt (0) (remaining)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Wild land: Fodder 1.2k (remaining)")).toBeInTheDocument();
     // One figure per icon on the line itself: the parts are only named in the tooltip hovering the apple raises.
     expect(screen.getByLabelText("Tile toolbar").querySelectorAll(".tile-toolbar__sustenance-amount")).toHaveLength(2);
   });
@@ -92,7 +96,7 @@ describe("TileToolbar", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Sustenance 2: Forage (0) + Hunt (0) + Fish (0)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Sustenance 2, Wild land: Forage (0) + Hunt (0) + Fish (0) (remaining)")).toBeInTheDocument();
   });
 
   /** A patch feeds forces like anything else on the tile, so it belongs in the apple's total and not only in its own item further along the bar. */
@@ -103,7 +107,7 @@ describe("TileToolbar", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Sustenance about 759: Forage (400) + Berries (~359)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Sustenance about 759, Wild land: Forage (400) + Berries (~359) (remaining)")).toBeInTheDocument();
   });
 
   /** The tilde says "this figure is fuzzed". A tile fed only by the player's own values is not, so it must not carry one. */
@@ -141,7 +145,7 @@ describe("TileToolbar", () => {
   it("shows no apple on a tile with only fodder", () => {
     render(<TileToolbar tile={{ x: 3, y: 4, terrainLabel: "Desert, Flat", sustenance: sustenance({ fodder: 40 }) }} />);
 
-    expect(screen.getByLabelText("Fodder 40")).toBeInTheDocument();
+    expect(screen.getByLabelText("Wild land: Fodder 40 (remaining)")).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Sustenance \d/)).not.toBeInTheDocument();
   });
 
@@ -171,18 +175,63 @@ describe("TileToolbar", () => {
       <TileToolbar tile={{ x: 3, y: 4, terrainLabel: "Grassland, Flat", sustenance: sustenance({ foodSources: [biome("Forage", 400), biome("Hunt", 12)] }) }} />,
     );
 
-    fireEvent.mouseEnter(screen.getByLabelText("Sustenance 412: Forage (400) + Hunt (12)").querySelector(".tile-toolbar__sustenance-stack")!);
+    fireEvent.mouseEnter(
+      screen.getByLabelText("Sustenance 412, Wild land: Forage (400) + Hunt (12) (remaining)").querySelector(".tile-toolbar__sustenance-stack")!,
+    );
 
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Forage (400) + Hunt (12)");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Wild land: Forage (400) + Hunt (12) (remaining)");
   });
 
-  /** Fodder has nothing to break down, so it keeps the plain name-and-amount tooltip every asset used to have. */
+  /** Fodder has nothing to break down, so its tooltip is just its name, amount and kind of figure. */
   it("names fodder and its amount in a tooltip when it is hovered", async () => {
     render(<TileToolbar tile={{ x: 3, y: 4, terrainLabel: "Grassland, Flat", sustenance: sustenance({ fodder: 40 }) }} />);
 
-    fireEvent.mouseEnter(screen.getByLabelText("Fodder 40").querySelector(".tile-toolbar__sustenance-stack")!);
+    fireEvent.mouseEnter(screen.getByLabelText("Wild land: Fodder 40 (remaining)").querySelector(".tile-toolbar__sustenance-stack")!);
 
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Fodder 40");
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Wild land: Fodder 40 (remaining)");
+  });
+
+  /** Materials sit beside the food so the bar shows all seven resources, each named with its figure for a screen reader. */
+  it("draws an item per material the biome has, with its amount", () => {
+    render(<TileToolbar tile={{ x: 3, y: 4, terrainLabel: "Grassland, Flat", sustenance: sustenance({ wood: 4, stone: null, bone: 1250 }) }} />);
+
+    const group = screen.getByLabelText("Materials available");
+
+    // Nothing takes materials from wild land, so they read as what the tile would yield once managed.
+    expect(screen.getByLabelText("Wild land: Wood 4 (if managed)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Wild land: Bone 1.2k (if managed)")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Stone/)).not.toBeInTheDocument();
+    expect(Array.from(group.querySelectorAll(".tile-toolbar__sustenance-amount")).map((amount) => amount.textContent)).toEqual(["4", "1.2k"]);
+  });
+
+  /** On managed land the same figures are a per-round yield rather than what is left, and the wording has to say which. */
+  it("words every figure as per round on managed land", async () => {
+    render(
+      <TileToolbar
+        tile={{
+          x: 3,
+          y: 4,
+          terrainLabel: "Grassland, Flat",
+          sustenance: sustenance({ isManaged: true, foodSources: [biome("Forage", 40), biome("Hunt", 70)], fodder: 40, wood: 4 }),
+        }}
+      />,
+    );
+
+    expect(screen.getByLabelText("Managed land: Fodder 40 (per round)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Managed land: Wood 4 (per round)")).toBeInTheDocument();
+
+    fireEvent.mouseEnter(
+      screen.getByLabelText("Sustenance 110, Managed land: Forage (40) + Hunt (70) (per round)").querySelector(".tile-toolbar__sustenance-stack")!,
+    );
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Managed land: Forage (40) + Hunt (70) (per round)");
+  });
+
+  /** An unwatched tile discloses nothing, materials included. */
+  it("shows no materials for a tile out of sight", () => {
+    render(<TileToolbar tile={{ x: 3, y: 4, terrainLabel: "Grassland, Flat", sustenance: sustenance({ isObserved: false, wood: 4 }) }} />);
+
+    expect(screen.queryByLabelText("Materials available")).not.toBeInTheDocument();
   });
 
   /** An unwatched tile discloses nothing, so no sustenance group is drawn even if a value somehow arrives with it. */

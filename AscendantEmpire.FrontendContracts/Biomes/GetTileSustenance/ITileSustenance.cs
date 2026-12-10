@@ -3,12 +3,12 @@ using AscendantEmpire.Domain.Enums.Maps;
 namespace AscendantEmpire.FrontendContracts.Biomes.GetTileSustenance;
 
 /// <summary>
-/// The Forage, Hunt, Fish and Fodder available to the calling Player on one campaign map tile.
+/// The calling Player's yield of all seven resources on one campaign map tile.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each value is what is left of the Player's own effective value once the tile's Player-neutral <c>Taken</c> amount is removed, so two Players can see different amounts on
-/// the same tile. See "What a tile stores: the amount taken" in <c>docs/design/campaign-map/depletion.md</c>.
+/// On managed land each value is the Player's per-Round yield. On wild land each food value is what is left of that yield once the tile's Player-neutral <c>Taken</c> amount
+/// is removed, so two Players can see different amounts on the same tile. See "What a tile stores: the amount taken" in <c>docs/design/campaign-map/depletion.md</c>.
 /// </para>
 /// <para>
 /// A <see langword="null"/> value means the resource does not exist in the tile's biome; <c>0</c> means it exists but nothing is left.
@@ -22,6 +22,11 @@ public interface ITileSustenance
     /// </summary>
     bool IsObserved { get; }
 
+    /// <summary>
+    /// Whether the tile is managed land, where the values are per Round, rather than wild land, where they are what is left. The toolbar words its figures by it.
+    /// </summary>
+    bool IsManaged { get; }
+
     decimal? Forage { get; }
 
     decimal? Hunt { get; }
@@ -29,6 +34,17 @@ public interface ITileSustenance
     decimal? Fish { get; }
 
     decimal? Fodder { get; }
+
+    /// <summary>
+    /// The Player's Wood yield. Materials are never taken from a tile, so this is the yield on managed and wild land alike.
+    /// </summary>
+    decimal? Wood { get; }
+
+    /// <inheritdoc cref="Wood"/>
+    decimal? Stone { get; }
+
+    /// <inheritdoc cref="Wood"/>
+    decimal? Bone { get; }
 
     /// <summary>
     /// How many individuals everything on the tile feeds for one Turn, or <see langword="null"/> when there is no diet to price it against.

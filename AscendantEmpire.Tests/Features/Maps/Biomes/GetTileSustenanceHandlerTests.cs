@@ -36,8 +36,8 @@ namespace AscendantEmpire.Tests.Features.Maps.Biomes;
 /// in play.
 /// </para>
 /// <para>
-/// The map is 10 x 10. The catalogue has one biome, Grassland (Forage 400, Hunt 100, no Fish, Fodder 1,000). By default the Player has one Force at (3, 4) seeing only its own
-/// Grassland tile.
+/// The map is 10 x 10. The catalogue has one biome, Grassland (Forage 400, Hunt 100, no Fish, Fodder 1,000, Wood 4, no Stone, Bone 2). By default the Player has one Force at
+/// (3, 4) seeing only its own Grassland tile, which has no world-map row and so reads as wild.
 /// </para>
 /// <para>
 /// The support level comes from the real <see cref="TileSupportEvaluator"/>. Which Forces count, and the thresholds, are covered in <c>TileSupportEvaluatorTests</c> and
@@ -76,7 +76,10 @@ internal class GetTileSustenanceHandlerTests : InMemoryTestBase
                 BaseForageValue = ScaledAmount.FromWhole(400).RawValue,
                 BaseHuntValue = ScaledAmount.FromWhole(100).RawValue,
                 BaseFishValue = null,
-                BaseFodderValue = ScaledAmount.FromWhole(1_000).RawValue
+                BaseFodderValue = ScaledAmount.FromWhole(1_000).RawValue,
+                BaseWoodValue = ScaledAmount.FromWhole(4).RawValue,
+                BaseStoneValue = null,
+                BaseBoneValue = ScaledAmount.FromWhole(2).RawValue
             });
 
             await context.SaveChangesAsync();
@@ -227,6 +230,106 @@ internal class GetTileSustenanceHandlerTests : InMemoryTestBase
             Assert.That(result.SuccessValue.Hunt, Is.Null);
             Assert.That(result.SuccessValue.Fish, Is.Null);
             Assert.That(result.SuccessValue.Fodder, Is.Null);
+            Assert.That(result.SuccessValue.Wood, Is.Null);
+            Assert.That(result.SuccessValue.Stone, Is.Null);
+            Assert.That(result.SuccessValue.Bone, Is.Null);
+            Assert.That(result.SuccessValue.IsManaged, Is.False);
+        }
+    }
+
+    [Test, Description("The materials come back at the Player's yield, beside the food, so the toolbar can show all seven resources.")]
+    public async Task ShouldReturnTheMaterialsAtThePlayersYieldAsync()
+    {
+        ServiceResult<TileSustenance> result = await HandleAsync(_SEEN_X, _SEEN_Y);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.Wood, Is.EqualTo(4m));
+            Assert.That(result.SuccessValue.Bone, Is.EqualTo(2m));
+        }
+    }
+
+    [Test, Description("A material the biome does not have comes back null rather than 0, as a missing food resource does.")]
+    public async Task ShouldReturnNullForAMaterialTheBiomeDoesNotHaveAsync()
+    {
+        ServiceResult<TileSustenance> result = await HandleAsync(_SEEN_X, _SEEN_Y);
+
+        Assert.That(result.SuccessValue!.Stone, Is.Null);
+    }
+
+    [Test, Description("A material yield modifier raises the figure, so PrimitiveCrafting1's +900% Wood reads as ten times the base.")]
+    public async Task ShouldApplyAMaterialModifierAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.PlayerYieldModifiers.Add(new PlayerYieldModifier
+            {
+                GameId = _GAME_ID,
+                PlayerId = _PLAYER_ID,
+                SourceType = ModifierSourceType.Technology,
+                SourceId = 10,
+                Resource = TileResource.Wood,
+                BiomeTypeId = BiomeType.Grassland,
+                FlatValue = 0,
+                PercentValue = 9_000
+            });
+
+            await context.SaveChangesAsync();
+        }
+
+        ServiceResult<TileSustenance> result = await HandleAsync(_SEEN_X, _SEEN_Y);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.Wood, Is.EqualTo(40m));
+            Assert.That(result.SuccessValue.Bone, Is.EqualTo(2m), "A Wood modifier leaves the other materials alone.");
+        }
+    }
+
+    [Test, Description("Wild land reports what is left and says so, so the toolbar can label its food figures as left rather than per Round.")]
+    public async Task ShouldReportWildLandAsNotManagedAsync()
+    {
+        await AddWorldMapTileAsync(ownedByPlayerId: null, occupiedByPlayerId: null);
+        await AddDepletionAsync(SeenTileId, forageTaken: ScaledAmount.FromWhole(150).RawValue, huntTaken: 0, fodderTaken: 0);
+
+        ServiceResult<TileSustenance> result = await HandleAsync(_SEEN_X, _SEEN_Y);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.IsManaged, Is.False);
+            Assert.That(result.SuccessValue.Forage, Is.EqualTo(250m));
+        }
+    }
+
+    [Test, Description("Managed land reports the full per-Round yield and says so, since anything taken there is cleared at the end of the Round.")]
+    public async Task ShouldReportThePerRoundYieldOnManagedLandAsync()
+    {
+        await AddWorldMapTileAsync(ownedByPlayerId: _PLAYER_ID, occupiedByPlayerId: null);
+        await AddDepletionAsync(SeenTileId, forageTaken: ScaledAmount.FromWhole(150).RawValue, huntTaken: ScaledAmount.FromWhole(100).RawValue, fodderTaken: 0);
+
+        ServiceResult<TileSustenance> result = await HandleAsync(_SEEN_X, _SEEN_Y);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.IsManaged, Is.True);
+            Assert.That(result.SuccessValue.Forage, Is.EqualTo(400m));
+            Assert.That(result.SuccessValue.Hunt, Is.EqualTo(100m));
+            Assert.That(result.SuccessValue.Wood, Is.EqualTo(4m));
+        }
+    }
+
+    [Test, Description("An owned tile under occupation is wild land, so it reports what is left rather than the per-Round yield.")]
+    public async Task ShouldReportAnOccupiedOwnedTileAsWildAsync()
+    {
+        await AddWorldMapTileAsync(ownedByPlayerId: _PLAYER_ID, occupiedByPlayerId: _PLAYER_ID + 1);
+        await AddDepletionAsync(SeenTileId, forageTaken: ScaledAmount.FromWhole(150).RawValue, huntTaken: 0, fodderTaken: 0);
+
+        ServiceResult<TileSustenance> result = await HandleAsync(_SEEN_X, _SEEN_Y);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.IsManaged, Is.False);
+            Assert.That(result.SuccessValue.Forage, Is.EqualTo(250m));
         }
     }
 
@@ -536,6 +639,34 @@ internal class GetTileSustenanceHandlerTests : InMemoryTestBase
             BiomeTypeId = BiomeType.Grassland,
             CampaignMapGeographyTypeId = CampaignMapGeographyType.Flat,
             EastRiver = width,
+            Biome = null!,
+            Geography = null!,
+            Game = null!,
+            FirstVisitor = null,
+            LastVisitor = null,
+            OwnedBy = null
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Seeds the seen tile's world-map row with the given owner and occupier, which decide whether it is managed land.
+    /// </summary>
+    private async Task AddWorldMapTileAsync(int? ownedByPlayerId, int? occupiedByPlayerId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.CampaignMaps.Add(new CampaignMap
+        {
+            CampaignMapId = SeenTileId,
+            GameId = _GAME_ID,
+            XCoord = _SEEN_X,
+            YCoord = _SEEN_Y,
+            BiomeTypeId = BiomeType.Grassland,
+            CampaignMapGeographyTypeId = CampaignMapGeographyType.Flat,
+            OwnedByPlayerId = ownedByPlayerId,
+            OccupiedByPlayerId = occupiedByPlayerId,
             Biome = null!,
             Geography = null!,
             Game = null!,
