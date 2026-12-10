@@ -32,23 +32,12 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// "Harvest" in <c>docs/design/settlements.md</c>.
 /// </para>
 /// <para>
-/// <b>Sustenance is capped at what the tile regrows</b>, through the same <see cref="TileRegenerationCalculator.CalculateRegrowth"/> the end-of-Round
-/// replenishment gives back, and what is taken is added to the tile's shared <c>Taken</c>. The two cancel, so a Settlement's territory ends the Round as full
-/// as it started and a Force still finds the standing stock. A Settlement allowed to take everything available would strip its territory in one Round and
-/// then receive exactly this much anyway, so the cap costs it nothing and leaves the land alive.
+/// <b>Territory is managed land</b> (<see cref="ManagedLand"/>): every resource is taken at <c>MIN(owner's yield, civilians × CIVILIAN_HARVEST_RATE)</c>, every
+/// Round, and nothing is written to the tile's <c>Taken</c>. The yield is the biome's base with the owner's yield modifiers, plus the river for food. An occupied
+/// tile is wild and a tile with a Battle on it is Disputed, and neither is harvested.
 /// </para>
 /// <para>
-/// <b>Materials are taken at the owner's yield, every Round, up to what the civilians can work.</b> The yield is the biome's base with the owner's yield
-/// modifiers applied, the same figure as food, with no river bonus. Nothing is recorded against the tile and nothing regrows, because a material value is
-/// static - see <see cref="MaterialResource"/>.
-/// </para>
-/// <para>
-/// <b>The tile is only charged if the Settlement could bank the harvest.</b> Each Settlement's credit goes over on its own, so one Settlement with no bank
-/// does not stop the rest of the Game harvesting, and a Settlement whose credit failed has taken nothing off its tiles either.
-/// </para>
-/// <para>
-/// <b>A harvest does not mark the tile as fed on.</b> <see cref="CampaignMapDepletion.FedOnRound"/> records that a Force was present, which is what the 10%
-/// floor of the replenishment rules turns on.
+/// Each Settlement's credit goes over on its own, so one Settlement with no bank does not stop the rest of the Game harvesting.
 /// </para>
 /// <para>
 /// Game-scoped: the start of a Round is not inside anybody's Turn, so this runs once for every Settlement in the Game rather than for one Player's.
@@ -57,7 +46,6 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 internal class HarvestSettlementTerritory(
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     IPlayerYieldValueReader yieldValueReader,
-    IBiomeRegenerationValueReader biomeRegenerationValueReader,
     ISustenanceAssetReader sustenanceAssetReader,
     IMaterialAssetReader materialAssetReader,
     ISightDataReader sightDataReader,
@@ -85,14 +73,12 @@ internal class HarvestSettlementTerritory(
 
         // TODO: The MapResources standing on a territory tile are not harvested. A patch of berries or timber on owned ground is taken by a Force through
         //       TakeResources and by nothing else - see "Not part of this model" in docs/design/settlements.md.
-        // TODO: A hostile Force on a territory tile should deny the Settlement the food it was drawing from it, which is what makes a ring of occupied tiles a
-        //       siege. Here the Settlement always gets first claim, because it harvests before anybody moves. Waits on occupation being read here.
         // TODO: Nothing is reported to the Player. What a Settlement gathered, and what was wasted for want of storage, exist only in this log. A generic
         //       reporting mechanism is wanted rather than a harvest-shaped one.
         // TODO: Nothing consumes the harvest. A population is meant to eat out of the bank at the end of the Round, and the surplus is meant to fund growth;
         //       Settlement.Population is still read by nothing else.
-        // TODO: Civilians work every tile at once, which a population cannot do. An allocation - a count per Settlement and tile, with a tile taking a share
-        //       of its regrowth proportional to how fully it is staffed - replaces SettlementWorkAllocation and nothing else.
+        // TODO: Civilians work every tile at once, which a population cannot do. An allocation - a count per Settlement and tile - replaces
+        //       SettlementWorkAllocation and nothing else.
         // TODO: Rerun risk. The pipeline is not transactional, so if a later start-of-Round process fails and the Round is started again, every Settlement
         //       harvests a second time. Gathering carries the same risk; guard both once the pipeline's retry story is settled.
 
@@ -118,10 +104,12 @@ internal class HarvestSettlementTerritory(
 
         int[] settlementIds = [.. settlements.Select(settlement => settlement.Id)];
 
-        // The territory. The coordinates come back because the rivers that enrich a tile are keyed by them rather than by tile id.
+        // The managed, undisputed territory. The coordinates come back because the rivers that enrich a tile are keyed by them rather than by tile id.
         List<TerritoryTile> tiles = await db.CampaignMaps
             .Where(tile => tile.GameId == context.GameId)
             .Where(tile => tile.OwnedBySettlementId != null && settlementIds.Contains(tile.OwnedBySettlementId.Value))
+            .Where(ManagedLand.IS_MANAGED)
+            .Where(tile => db.Battles.Any(battle => battle.GameId == context.GameId && battle.ConcludedAtRoundNumber == null && battle.CampaignMapTileId == tile.CampaignMapId) == false)
             .Select(tile => new TerritoryTile(
                 tile.CampaignMapId,
                 tile.OwnedBySettlementId!.Value,
@@ -140,9 +128,6 @@ internal class HarvestSettlementTerritory(
         // Null when the Game's geometry could not be read, which is told apart from "no rivers" below: it must not be mistaken for a tile that lost one.
         IReadOnlyDictionary<Coord, TileRivers>? riversByCoord = await ReadRiversAsync(db, context.GameId, [.. tiles.Select(tile => new Coord(tile.XCoord, tile.YCoord))]);
 
-        // Through the reader the end-of-Round regrowth also uses, so the cap is exactly what the Round will give back.
-        Dictionary<BiomeType, BiomeRegenerationValues> biomesByType = await biomeRegenerationValueReader.GetValuesAsync(db);
-
         // One read per owning Player, however many Settlements they hold.
         var valuesByPlayerId = new Dictionary<int, PlayerYieldValues>();
 
@@ -156,13 +141,6 @@ internal class HarvestSettlementTerritory(
 
         Dictionary<int, string> resourceNameByAssetId = BuildResourceNames(sustenanceAssetIds, materialAssetIds);
 
-        int[] tileIds = [.. tiles.Select(tile => tile.CampaignMapId).Distinct()];
-
-        // Tracked, because these rows are about to be written. A tile never taken from has no row yet, and is given one only if something is actually taken.
-        Dictionary<int, CampaignMapDepletion> depletionByTileId = await db.CampaignMapDepletions
-            .Where(depletion => tileIds.Contains(depletion.CampaignMapId))
-            .ToDictionaryAsync(depletion => depletion.CampaignMapId);
-
         Dictionary<int, List<TerritoryTile>> tilesBySettlementId = tiles
             .GroupBy(tile => tile.SettlementId)
             .ToDictionary(group => group.Key, group => group.OrderBy(tile => tile.CampaignMapId).ToList());
@@ -175,7 +153,7 @@ internal class HarvestSettlementTerritory(
         {
             if (tilesBySettlementId.TryGetValue(settlement.Id, out List<TerritoryTile>? territory) == false)
             {
-                // No territory at all, which is an unfinished Settlement: its ownership is not written until construction completes.
+                // No managed territory: unfinished, or every tile occupied or disputed.
                 continue;
             }
 
@@ -183,14 +161,13 @@ internal class HarvestSettlementTerritory(
             PlayerYieldValues values = valuesByPlayerId[settlement.OwnerPlayerId];
 
             var takenByAssetId = new Dictionary<int, ScaledAmount>();
-            var sustenanceTakes = new List<SustenanceTake>();
 
             foreach (TerritoryTile tile in territory)
             {
                 bool isWater = CampaignTileTerrain.IsWater(tile.BiomeIsWater, tile.GeographyIsWater);
                 TileRivers? rivers = riversByCoord?.GetValueOrDefault(new Coord(tile.XCoord, tile.YCoord));
 
-                HarvestSustenance(tile, isWater, rivers, civilians, values, biomesByType, sustenanceAssetIds, depletionByTileId, takenByAssetId, sustenanceTakes);
+                HarvestSustenance(tile, isWater, rivers, civilians, values, sustenanceAssetIds, takenByAssetId);
                 HarvestMaterials(tile, civilians, values, materialAssetIds, takenByAssetId);
             }
 
@@ -214,18 +191,12 @@ internal class HarvestSettlementTerritory(
             if (creditResult.HasSucceeded == false)
             {
                 logger.LogWarning(
-                    "Settlement Id {SettlementId} in Game Id {GameId} could not bank its harvest, so it took nothing from its territory this Round: {Errors}",
+                    "Settlement Id {SettlementId} in Game Id {GameId} could not bank its harvest this Round: {Errors}",
                     settlement.Id,
                     context.GameId,
                     string.Join("; ", creditResult.Errors));
 
                 continue;
-            }
-
-            // Only now is the land charged. A Settlement that could not bank what it drew has not drawn it.
-            foreach (SustenanceTake take in sustenanceTakes)
-            {
-                DepletionTaken.AddTaken(GetOrAddDepletion(db, depletionByTileId, take.CampaignMapId, context.GameId), take.Resource, take.Amount);
             }
 
             harvestedSettlementCount++;
@@ -269,49 +240,27 @@ internal class HarvestSettlementTerritory(
     }
 
     /// <summary>
-    /// Takes one tile's sustenance for a Settlement, accumulating what is banked and what the tile is to be charged.
+    /// Takes one tile's sustenance for a Settlement, accumulating what is banked.
     /// </summary>
-    /// <remarks>
-    /// The charge is accumulated rather than applied, because a Settlement that cannot bank its harvest must not have taken it off the land either.
-    /// </remarks>
-    private void HarvestSustenance(
+    private static void HarvestSustenance(
         TerritoryTile tile,
         bool isWater,
         TileRivers? rivers,
         long civilians,
         PlayerYieldValues values,
-        Dictionary<BiomeType, BiomeRegenerationValues> biomesByType,
         IReadOnlyDictionary<SustenanceResource, int> sustenanceAssetIds,
-        Dictionary<int, CampaignMapDepletion> depletionByTileId,
-        Dictionary<int, ScaledAmount> takenByAssetId,
-        List<SustenanceTake> sustenanceTakes)
+        Dictionary<int, ScaledAmount> takenByAssetId)
     {
-        if (biomesByType.TryGetValue(tile.BiomeTypeId, out BiomeRegenerationValues? biome) == false)
-        {
-            // A tile whose biome has no catalogue row is a data defect, but refusing here would stop the Round from starting at all.
-            logger.LogWarning("Biome {BiomeType} has no catalogue row, so territory tile Id {CampaignMapTileId} was not harvested.", tile.BiomeTypeId, tile.CampaignMapId);
-
-            return;
-        }
-
-        CampaignMapDepletion? depletion = depletionByTileId.GetValueOrDefault(tile.CampaignMapId);
-
         foreach (SustenanceResource resource in _SUSTENANCE_RESOURCES)
         {
             if (sustenanceAssetIds.TryGetValue(resource, out int assetId) == false)
             {
-                // The catalogue has no Asset for this resource, so there is nothing to bank it as. A seeding fault, which SustenanceAssetReader documents.
+                // A seeding fault, which SustenanceAssetReader documents.
                 continue;
             }
 
-            // What the owner can reach on the tile, once the river is counted and what anyone has already taken is removed.
-            ScaledAmount? effectiveValue = RiverSustenanceBonus.Apply(values.GetValue(tile.BiomeTypeId, resource), resource, rivers, isWater);
-            ScaledAmount? available = YieldValueCalculator.CalculateAvailableValue(effectiveValue, DepletionTaken.GetTaken(depletion, resource));
-
-            // The cap: what the tile gives back at the end of this Round, against the same base the replenishment measures.
-            ScaledAmount? regrowth = CalculateRegrowth(biome, resource, rivers, isWater);
-
-            ScaledAmount take = SettlementHarvestCalculator.CalculateSustenanceTake(available, regrowth, civilians);
+            ScaledAmount? yieldValue = RiverSustenanceBonus.Apply(values.GetValue(tile.BiomeTypeId, resource), resource, rivers, isWater);
+            ScaledAmount take = SettlementHarvestCalculator.CalculateTake(yieldValue, civilians);
 
             if (take <= ScaledAmount.Zero)
             {
@@ -319,7 +268,6 @@ internal class HarvestSettlementTerritory(
             }
 
             takenByAssetId[assetId] = takenByAssetId.GetValueOrDefault(assetId) + take;
-            sustenanceTakes.Add(new SustenanceTake(tile.CampaignMapId, resource, take));
         }
     }
 
@@ -327,8 +275,7 @@ internal class HarvestSettlementTerritory(
     /// Takes one tile's materials for a Settlement, accumulating what is banked.
     /// </summary>
     /// <remarks>
-    /// Nothing is charged to the tile and nothing is subtracted for what has been taken before, because a material value is static: the same amount is there
-    /// next Round. There is no river bonus, since a river adds only food.
+    /// There is no river bonus, since a river adds only food.
     /// </remarks>
     private static void HarvestMaterials(
         TerritoryTile tile,
@@ -341,11 +288,11 @@ internal class HarvestSettlementTerritory(
         {
             if (materialAssetIds.TryGetValue(resource, out int assetId) == false)
             {
-                // The catalogue has no Asset for this material, so there is nothing to bank it as. A seeding fault, which IMaterialAssetReader documents.
+                // A seeding fault, which IMaterialAssetReader documents.
                 continue;
             }
 
-            ScaledAmount take = SettlementHarvestCalculator.CalculateMaterialTake(values.GetValue(tile.BiomeTypeId, resource), civilians);
+            ScaledAmount take = SettlementHarvestCalculator.CalculateTake(values.GetValue(tile.BiomeTypeId, resource), civilians);
 
             if (take <= ScaledAmount.Zero)
             {
@@ -354,26 +301,6 @@ internal class HarvestSettlementTerritory(
 
             takenByAssetId[assetId] = takenByAssetId.GetValueOrDefault(assetId) + take;
         }
-    }
-
-    /// <summary>
-    /// What the tile regrows of one resource at the end of this Round, or <see langword="null"/> where it regrows nothing.
-    /// </summary>
-    /// <remarks>
-    /// A biome with no Regeneration Percent has no regrowth to cap a harvest at, so nothing is taken from it rather than the whole standing stock. That is
-    /// data saved before the biome validator required one; re-seeding fixes it.
-    /// </remarks>
-    private static ScaledAmount? CalculateRegrowth(BiomeRegenerationValues biome, SustenanceResource resource, TileRivers? rivers, bool isWater)
-    {
-        if (biome.RegenerationPercent is null)
-        {
-            return null;
-        }
-
-        // The tile when full: the biome's base, plus whatever its rivers add - the same base the end-of-Round regrowth measures against.
-        ScaledAmount? baseValue = RiverSustenanceBonus.Apply(biome.GetBaseValue(resource), resource, rivers, isWater);
-
-        return baseValue is null ? null : TileRegenerationCalculator.CalculateRegrowth(baseValue.Value, biome.RegenerationPercent.Value);
     }
 
     /// <summary>
@@ -423,28 +350,6 @@ internal class HarvestSettlementTerritory(
     }
 
     /// <summary>
-    /// The tile's depletion row, adding one where the tile has never been taken from.
-    /// </summary>
-    private static CampaignMapDepletion GetOrAddDepletion(
-        AscendantEmpireContext db,
-        Dictionary<int, CampaignMapDepletion> depletionByTileId,
-        int campaignMapId,
-        int gameId)
-    {
-        if (depletionByTileId.TryGetValue(campaignMapId, out CampaignMapDepletion? depletion))
-        {
-            return depletion;
-        }
-
-        depletion = new CampaignMapDepletion { CampaignMapId = campaignMapId, GameId = gameId };
-
-        db.CampaignMapDepletions.Add(depletion);
-        depletionByTileId.Add(campaignMapId, depletion);
-
-        return depletion;
-    }
-
-    /// <summary>
     /// The river edges of the territory tiles, keyed by coordinate, or <see langword="null"/> when they could not be read.
     /// </summary>
     /// <remarks>
@@ -466,14 +371,6 @@ internal class HarvestSettlementTerritory(
     }
 
     /// <summary>
-    /// The ids of the tiles being harvested, for the depletion read.
-    /// </summary>
-    private static int[] depletionTileIds(List<TerritoryTile> tiles)
-    {
-        return [.. tiles.Select(tile => tile.CampaignMapId).Distinct()];
-    }
-
-    /// <summary>
     /// One tile of one Settlement's territory: where it is and what it is.
     /// </summary>
     /// <remarks>
@@ -487,9 +384,4 @@ internal class HarvestSettlementTerritory(
         BiomeType BiomeTypeId,
         bool BiomeIsWater,
         bool GeographyIsWater);
-
-    /// <summary>
-    /// One amount of one sustenance resource a Settlement is to be charged for, once its harvest is safely banked.
-    /// </summary>
-    private sealed record SustenanceTake(int CampaignMapId, SustenanceResource Resource, ScaledAmount Amount);
 }

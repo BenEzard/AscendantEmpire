@@ -39,6 +39,13 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// of it: a Force marches on the country it stands in and keeps its own stores for the country that has nothing.
 /// </para>
 /// <para>
+/// <b>Every Force feeds the same way: the banks within its reach, then the tile unless a Settlement harvests it, then its own load.</b> Only its own Settlement
+/// territory puts a bank in reach - the Settlement's own and then its network, through <see cref="ICarriedFoodConsumptionService.ConsumeFromSettlementsAsync"/> -
+/// and that same territory is the tile it must not eat, the Settlement already harvesting it into the bank just drawn on. Everywhere else a Force reaches no bank
+/// and eats from the tile. Own land outside Settlement territory is still managed (<see cref="ManagedLand"/>), so what is taken there is cleared at Round end. A
+/// Force on another Player's managed land feeds as on wild land - an interim gap until occupation is written.
+/// </para>
+/// <para>
 /// Forces on one tile are fed by food set, cheapest set id first. They share a tile rather than a ration, so a group feeding after another sees what the
 /// first one took. Today only one Food set is seeded, so the grouping only ever has one group in it.
 /// </para>
@@ -77,13 +84,11 @@ internal class Gathering(
         // TODO: UNIT_HARVEST_CAP - a maximum a Force can harvest from a tile regardless of availability (and pillaging to exceed it). See docs/design/campaign-map/depletion.md.
         // TODO: A mounted body burns a Fuel set (fodder) per movement point, which nothing spends yet. Its food need is already compiled and fed here.
         // TODO: Force gathering bonuses (a forager attached to a Command) should reduce what a Force draws from the tile.
-        // TODO: A hostile Force on a Settlement's tile takes the tile's food and the Settlement gets none. Waits on Settlements being modelled.
+        // TODO: A Force on another Player's managed tile feeds as on wild land, and what it takes is cleared at Round end. Waits on occupation being written.
         // TODO: A hidden Force feeding here raises the tile's shared Taken, which lowers what every watching Player sees (toolbar values, support level, Turns forecast) and so
         //       signals it is there. Going hungry must not give it away either. Waits on hiding and detection being modelled - see CM-45.
         // TODO: Rerun risk. The pipeline is not transactional, so if a later end-of-Turn process fails and the Turn is ended again, these Forces feed a second time.
         //       Guard it (a per-Force or per-Turn fed stamp) once the pipeline's retry story is settled.
-        // TODO: Open design questions - should tiles controlled by a Settlement (within its boundaries) be exempt? And fortification work leaves a Force on one tile for
-        //       many Turns, stripping it; must such Forces always be supplied, and is that a bad thing?
 
         if (context.PlayerId is null)
         {
@@ -135,7 +140,18 @@ internal class Gathering(
         // the rivers that enrich a tile are keyed by them rather than by the tile's id.
         var tiles = await db.CampaignMaps
             .Where(t => tileIds.Contains(t.CampaignMapId))
-            .Select(t => new { t.CampaignMapId, t.XCoord, t.YCoord, t.BiomeTypeId, BiomeIsWater = t.Biome.IsWater, GeographyIsWater = t.Geography.IsWater })
+            .Select(t => new
+            {
+                t.CampaignMapId,
+                t.XCoord,
+                t.YCoord,
+                t.BiomeTypeId,
+                BiomeIsWater = t.Biome.IsWater,
+                GeographyIsWater = t.Geography.IsWater,
+                t.OwnedByPlayerId,
+                t.OccupiedByPlayerId,
+                t.OwnedBySettlementId
+            })
             .ToDictionaryAsync(t => t.CampaignMapId);
 
         // The rivers on the tiles being fed from, in one call. A river raises a bank's Hunt and puts Fish on it, so it is part of what the Forces eat from.
@@ -162,9 +178,25 @@ internal class Gathering(
             playerId,
             tileIds);
 
+        // The Settlement whose territory each tile is to this Player, which sets both the banks a Force there can reach and whether the tile is already harvested.
+        Dictionary<int, int?> territorySettlementByTileId = tiles.ToDictionary(
+            pair => pair.Key,
+            pair => ManagedLand.SettlementTerritoryOf(playerId, pair.Value.OwnedByPlayerId, pair.Value.OccupiedByPlayerId, pair.Value.OwnedBySettlementId));
+
+        // Every Force eats from the banks within its reach before any tile is touched, so a tile eats only what the banks could not cover.
+        TerritoryFoodDraw[] territoryDraws =
+        [
+            .. feedingForces
+                .Where(force => territorySettlementByTileId.GetValueOrDefault(force.CampaignMapTileId) is not null)
+                .Select(force => new TerritoryFoodDraw(force.UnitInstanceId, force.FoodSupplySetId, force.Need, territorySettlementByTileId[force.CampaignMapTileId]!.Value))
+        ];
+
+        IReadOnlyDictionary<int, ScaledAmount> fedFromBanks = await carriedFoodConsumptionService.ConsumeFromSettlementsAsync(db, playerId, territoryDraws, membershipsBySetId);
+        ScaledAmount totalFromBanks = fedFromBanks.Values.Aggregate(ScaledAmount.Zero, (sum, fed) => sum + fed);
+
         var results = new List<ForceFeedingResult>();
         var consumptions = new List<TileFoodConsumption>();
-        ScaledAmount totalFed = ScaledAmount.Zero;
+        ScaledAmount totalFed = totalFromBanks;
         ScaledAmount totalShortfall = ScaledAmount.Zero;
 
         foreach (var forcesOnTile in feedingForces.GroupBy(f => f.CampaignMapTileId).OrderBy(g => g.Key))
@@ -179,6 +211,23 @@ internal class Gathering(
                     tileId,
                     playerId,
                     context.GameId);
+
+                continue;
+            }
+
+            bool isHarvestedBySettlement = territorySettlementByTileId[tileId] is not null;
+            bool isBankFedInFull = forcesOnTile.All(force => Remaining(force, fedFromBanks) == ScaledAmount.Zero);
+
+            if (isHarvestedBySettlement || isBankFedInFull)
+            {
+                // Settlement territory is already harvested into the bank just drawn on, so the tile is left alone; so is a tile nobody still needs to eat from.
+                foreach (FeedingForce force in forcesOnTile.OrderBy(f => f.UnitInstanceId))
+                {
+                    ScaledAmount shortfall = Remaining(force, fedFromBanks);
+
+                    results.Add(new ForceFeedingResult(force.UnitInstanceId, tileId, force.Need, force.Need - shortfall, shortfall));
+                    totalShortfall += shortfall;
+                }
 
                 continue;
             }
@@ -208,8 +257,9 @@ internal class Gathering(
                     RemainingStocks(stocks, takenOnTile),
                     riversByCoord.GetValueOrDefault(new Coord(tile.XCoord, tile.YCoord)));
 
-                Dictionary<int, long> needByForceId = group.ToDictionary(f => f.UnitInstanceId, f => f.Need.RawValue);
-                ScaledAmount need = group.Aggregate(ScaledAmount.Zero, (sum, force) => sum + force.Need);
+                // What is left of each Force's need once the banks have fed it, which on wild land is the whole of it.
+                Dictionary<int, long> needByForceId = group.ToDictionary(f => f.UnitInstanceId, f => Remaining(f, fedFromBanks).RawValue);
+                ScaledAmount need = group.Aggregate(ScaledAmount.Zero, (sum, force) => sum + Remaining(force, fedFromBanks));
 
                 FoodExtraction extraction = FoodExtractionCalculator.Extract(need, sources);
 
@@ -241,7 +291,7 @@ internal class Gathering(
         // Spent before saving, so the tile's loss and the consequences of going hungry land in the same save.
         await foodConsumptionService.ConsumeAsync(db, context.GameId, consumptions);
 
-        // Only once the tile is stripped does a Force eat its own load, which is its last meal before it starts to starve.
+        // Only once the tile or the banks have given what they can does a Force eat its own load, which is its last meal before it starts to starve.
         Dictionary<int, int> foodSetIdByForceId = feedingForces.ToDictionary(force => force.UnitInstanceId, force => force.FoodSupplySetId);
 
         IReadOnlyDictionary<int, ScaledAmount> fedFromCargo = await carriedFoodConsumptionService.ConsumeAsync(
@@ -258,7 +308,7 @@ internal class Gathering(
 
         if (fedFromCargo.Count > 0)
         {
-            results = [.. results.Select(result => WithCargo(result, fedFromCargo))];
+            results = [.. results.Select(result => WithFed(result, fedFromCargo))];
 
             totalFromCargo = fedFromCargo.Values.Aggregate(ScaledAmount.Zero, (sum, fed) => sum + fed);
             totalFed += totalFromCargo;
@@ -278,13 +328,14 @@ internal class Gathering(
 
         logger.LogInformation(
             "Fed {ForceCount} Force(s) belonging to Player Id {PlayerId} in Game Id {GameId}, Round {RoundNumber}, across {TileCount} tile(s): {TotalFed} ration(s) eaten, "
-                + "{TotalFromCargo} of them out of their own loads, {TotalShortfall} short.",
+                + "{TotalFromBanks} of them out of Settlement banks, {TotalFromCargo} out of their own loads, {TotalShortfall} short.",
             results.Count,
             playerId,
             context.GameId,
             context.CurrentRoundNumber,
             tileIds.Length,
             totalFed.ToDecimal(),
+            totalFromBanks.ToDecimal(),
             totalFromCargo.ToDecimal(),
             totalShortfall.ToDecimal());
 
@@ -342,19 +393,27 @@ internal class Gathering(
     }
 
     /// <summary>
+    /// What is left of a Force's need once the Settlement banks have fed it.
+    /// </summary>
+    private static ScaledAmount Remaining(FeedingForce force, IReadOnlyDictionary<int, ScaledAmount> fedFromBanks)
+    {
+        return force.Need - fedFromBanks.GetValueOrDefault(force.UnitInstanceId);
+    }
+
+    /// <summary>
     /// The result a Force ends the feed with, once what it ate out of its own load is counted against its shortfall.
     /// </summary>
     /// <remarks>
-    /// A Force whose load covered the whole of what the tile could not is no longer underfed, and so takes no casualties at all.
+    /// A Force whose shortfall was covered in full is no longer underfed, and so takes no casualties at all.
     /// </remarks>
-    private static ForceFeedingResult WithCargo(ForceFeedingResult result, IReadOnlyDictionary<int, ScaledAmount> fedFromCargo)
+    private static ForceFeedingResult WithFed(ForceFeedingResult result, IReadOnlyDictionary<int, ScaledAmount> fedByForceId)
     {
-        if (fedFromCargo.TryGetValue(result.UnitInstanceId, out ScaledAmount fromCargo) == false)
+        if (fedByForceId.TryGetValue(result.UnitInstanceId, out ScaledAmount fed) == false)
         {
             return result;
         }
 
-        return result with { Fed = result.Fed + fromCargo, Shortfall = result.Shortfall - fromCargo };
+        return result with { Fed = result.Fed + fed, Shortfall = result.Shortfall - fed };
     }
 
     /// <summary>

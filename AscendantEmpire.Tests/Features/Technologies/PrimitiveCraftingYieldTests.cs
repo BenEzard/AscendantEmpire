@@ -126,7 +126,7 @@ internal class PrimitiveCraftingYieldTests : InMemoryTestBase
 
         PlayerYieldValues values = await _reader.GetValuesAsync(context, _playerId);
 
-        return SettlementHarvestCalculator.CalculateMaterialTake(values.GetValue(BiomeType.Tundra, resource), _CIVILIANS);
+        return SettlementHarvestCalculator.CalculateTake(values.GetValue(BiomeType.Tundra, resource), _CIVILIANS);
     }
 
     private async Task SetStatusAsync(TechnologyStatus status)

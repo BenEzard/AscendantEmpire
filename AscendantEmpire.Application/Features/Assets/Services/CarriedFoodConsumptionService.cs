@@ -107,6 +107,110 @@ internal sealed class CarriedFoodConsumptionService(ILogger<CarriedFoodConsumpti
         return fedByForceId;
     }
 
+    public async Task<IReadOnlyDictionary<int, ScaledAmount>> ConsumeFromSettlementsAsync(
+        AscendantEmpireContext context,
+        int playerId,
+        IReadOnlyCollection<TerritoryFoodDraw> draws,
+        IReadOnlyDictionary<int, IReadOnlyDictionary<int, long>> amountsPerUnitBySetId,
+        CancellationToken cancelToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(draws);
+        ArgumentNullException.ThrowIfNull(amountsPerUnitBySetId);
+
+        var fedByForceId = new Dictionary<int, ScaledAmount>();
+
+        List<TerritoryFoodDraw> wanting = [.. draws.Where(draw => draw.Need > ScaledAmount.Zero).OrderBy(draw => draw.UnitInstanceId)];
+
+        if (wanting.Count == 0)
+        {
+            return fedByForceId;
+        }
+
+        // Tracked, because these rows are about to be written.
+        List<AssetBank> banks = await context.AssetBanks
+            .Include(bank => bank.Balances)
+            .Where(bank => bank.PlayerId == playerId)
+            .Where(bank => bank.Kind == AssetBankKind.Settlement)
+            .OrderBy(bank => bank.Id)
+            .ToListAsync(cancelToken);
+
+        if (banks.Count == 0)
+        {
+            return fedByForceId;
+        }
+
+        foreach (TerritoryFoodDraw draw in wanting)
+        {
+            IReadOnlyDictionary<int, long> amountPerUnitByAssetId = amountsPerUnitBySetId.GetValueOrDefault(draw.FoodSupplySetId, new Dictionary<int, long>());
+
+            if (amountPerUnitByAssetId.Count == 0)
+            {
+                continue;
+            }
+
+            ScaledAmount remaining = draw.Need;
+            ScaledAmount fed = ScaledAmount.Zero;
+
+            foreach (IReadOnlyCollection<AssetBank> tier in SettlementTiers(draw.SettlementId, banks))
+            {
+                if (remaining <= ScaledAmount.Zero)
+                {
+                    break;
+                }
+
+                ScaledAmount fromTier = EatFromTier(context, tier, amountPerUnitByAssetId, remaining);
+
+                fed += fromTier;
+                remaining -= fromTier;
+            }
+
+            if (fed > ScaledAmount.Zero)
+            {
+                fedByForceId.Add(draw.UnitInstanceId, fed);
+            }
+        }
+
+        if (fedByForceId.Count > 0)
+        {
+            logger.LogInformation(
+                "Fed {ForceCount} Force(s) belonging to Player Id {PlayerId} on their own Settlement territory out of Settlement banks: {TotalFed} ration(s).",
+                fedByForceId.Count,
+                playerId,
+                fedByForceId.Values.Aggregate(ScaledAmount.Zero, (sum, fed) => sum + fed).ToDecimal());
+        }
+
+        return fedByForceId;
+    }
+
+    /// <summary>
+    /// The Settlement banks a Force on Settlement territory eats from, nearest first: the Settlement's own bank, then the rest of its network.
+    /// </summary>
+    /// <remarks>An unkeyed bank reaches nothing but itself.</remarks>
+    private static IEnumerable<IReadOnlyCollection<AssetBank>> SettlementTiers(int settlementId, List<AssetBank> banks)
+    {
+        AssetBank? ownBank = banks.FirstOrDefault(bank => bank.SettlementId == settlementId);
+
+        if (ownBank is null)
+        {
+            yield break;
+        }
+
+        yield return [ownBank];
+
+        if (ownBank.NetworkKey == Guid.Empty)
+        {
+            yield break;
+        }
+
+        List<AssetBank> siblings = [.. banks.Where(bank => bank.NetworkKey == ownBank.NetworkKey && bank.Id != ownBank.Id)];
+
+        if (siblings.Count > 0)
+        {
+            yield return siblings;
+        }
+    }
+
     /// <summary>
     /// Every cargo bank the Forces can reach: their own, and any other of the Player's sharing a network with one of them.
     /// </summary>

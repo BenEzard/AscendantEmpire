@@ -158,6 +158,48 @@ internal class RegenerateTileSustenanceTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("A managed tile - owned and not occupied - has every Taken set to 0, so owned land is full every Round whatever was taken from it.")]
+    public async Task ShouldClearEveryTakenWhenTheTileIsManagedAsync()
+    {
+        await AddDepletionAsync(_GRASSLAND_TILE_ID, forageTaken: 100_000, huntTaken: 200_000, fedOnRound: _CURRENT_ROUND_NUMBER, fishTaken: 5_000);
+        await SetOwnershipAsync(_GRASSLAND_TILE_ID, ownedByPlayerId: 7, occupiedByPlayerId: null);
+
+        await _process.ProcessAsync(EndRoundContext(_CURRENT_ROUND_NUMBER));
+
+        CampaignMapDepletion depletion = await ReloadDepletionAsync(_GRASSLAND_TILE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(depletion.ForageTaken, Is.Zero);
+            Assert.That(depletion.HuntTaken, Is.Zero);
+            Assert.That(depletion.FishTaken, Is.Zero);
+        }
+    }
+
+    [Test, Description("An occupied owned tile is wild and regrows by the biome's rules, then is cleared the first Round-end after the occupation lifts.")]
+    public async Task ShouldRegrowAsWildWhileOccupiedAndClearOnceOccupationLiftsAsync()
+    {
+        await AddDepletionAsync(_GRASSLAND_TILE_ID, forageTaken: 100_000, huntTaken: 200_000, fedOnRound: _CURRENT_ROUND_NUMBER);
+        await SetOwnershipAsync(_GRASSLAND_TILE_ID, ownedByPlayerId: 7, occupiedByPlayerId: 8);
+
+        await _process.ProcessAsync(EndRoundContext(_CURRENT_ROUND_NUMBER));
+
+        CampaignMapDepletion whileOccupied = await ReloadDepletionAsync(_GRASSLAND_TILE_ID);
+
+        await SetOwnershipAsync(_GRASSLAND_TILE_ID, ownedByPlayerId: 7, occupiedByPlayerId: null);
+        await _process.ProcessAsync(EndRoundContext(_CURRENT_ROUND_NUMBER + 1));
+
+        CampaignMapDepletion afterOccupation = await ReloadDepletionAsync(_GRASSLAND_TILE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(whileOccupied.ForageTaken, Is.EqualTo(60_000), "10% of the Base of 400 regrows, as on wild land.");
+            Assert.That(whileOccupied.HuntTaken, Is.EqualTo(180_000));
+            Assert.That(afterOccupation.ForageTaken, Is.Zero);
+            Assert.That(afterOccupation.HuntTaken, Is.Zero);
+        }
+    }
+
     [TestCase(_CURRENT_ROUND_NUMBER - 1, Description = "A tile last fed on in an earlier Round was left alone this Round.")]
     [TestCase(null, Description = "A tile with no fed-on marker was left alone this Round.")]
     public async Task ShouldTreatATileNotFedOnThisRoundAsLeftAloneAsync(int? fedOnRound)
@@ -361,6 +403,17 @@ internal class RegenerateTileSustenanceTests : InMemoryTestBase
 
         CampaignMap tile = await context.CampaignMaps.SingleAsync(t => t.CampaignMapId == tileId);
         tile.EastRiver = width;
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task SetOwnershipAsync(int tileId, int? ownedByPlayerId, int? occupiedByPlayerId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        CampaignMap tile = await context.CampaignMaps.FirstAsync(row => row.CampaignMapId == tileId);
+        tile.OwnedByPlayerId = ownedByPlayerId;
+        tile.OccupiedByPlayerId = occupiedByPlayerId;
 
         await context.SaveChangesAsync();
     }

@@ -212,11 +212,7 @@ one thing in the model with no route to ownership at all.
 A tile is **Occupied** when a rival's **visible** Forces are on it and no battle is in progress. The
 owner or claimant keeps the tile.
 
-- The **occupier collects the yield, calculated at the owner's levels** — the owner's sustenance
-  modifiers, tech and Settlement-scoped modifiers. Occupation changes *who collects*, never *the
-  numbers*, and regrowth stays at the owner's values too ([replenishment.md](replenishment.md)).
-- Occupation **can deny the owner's Settlement** the food it was drawing from the tile, which is what
-  makes a ring of occupied tiles a siege.
+- An occupied tile **reverts to wild land** while occupied: it is no longer managed, so the owner's Settlement does not harvest it — which is what makes a ring of occupied tiles a siege. The occupier eats from it like any wild land, its `Taken` accrues and it regrows at the biome's rate, and it is cleared the first round-end after the occupation lifts ([depletion.md](depletion.md#managed-and-wild-land), [replenishment.md](replenishment.md)).
 - Occupying a merely **claimed** tile does nothing beyond starting the timer below. There is no yield
   on a claim to take.
 - A Force present under **any organised agreement** — passage, harvesting, support — is **not**
@@ -224,9 +220,7 @@ owner or claimant keeps the tile.
 - A **hidden** Force is not occupying anything. Hidden presence has no effect on a tile's state at
   all, even when the owner's own Forces are standing on the same tile.
 
-When both sides' Forces are on the tile the state is **Disputed**, and **nobody** collects the
-yield: the fighting interrupts the harvest. Forces on the tile still feed from its shared `Taken`
-either way ([depletion.md](depletion.md)).
+When both sides' Forces are on the tile the state is **Disputed**, and **nobody** collects the yield: the fighting interrupts the harvest, and `HarvestSettlementTerritory` skips any tile with a Battle still being fought on it. Forces in a Battle do not feed.
 
 ### The attrition timer
 

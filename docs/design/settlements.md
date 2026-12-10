@@ -250,46 +250,26 @@ A settlement draws food and materials off the tiles of its own territory, and ba
 
 At the **start of every Campaign Round**, before any player's turn, as the first process of the start-of-round pipeline. The pipeline is game-scoped rather than player-scoped, so one pass harvests for every settlement in the game, each against its own owner's values.
 
-Gathering at the start of the round and eating at the end of it is the shape of a round: resources are gathered first, and units and populations are fed out of what was gathered. It also falls in with [replenishment](campaign-map/replenishment.md), which runs at the end of the round — the harvest collects the increase replenishment has just put back, and whatever a Force eats off a tile during the round comes out of the standing stock instead. A settlement therefore takes the growth and an army takes the capital.
+Gathering at the start of the round and eating at the end of it is the shape of a round: resources are gathered first, and units and populations are fed out of what was gathered.
 
 The population eats out of the bank at the **end** of the round, not off the tiles, which is what makes the harvest the thing a settlement lives on. Neither that meal nor the growth it is meant to fund is built — see "Not part of this model" below.
 
 ### What is harvested
 
-Every tile carrying this settlement in `CampaignMap.OwnedBySettlementId` — its own tile and whatever of its radius it was able to take. Two consequences fall out of that without a rule of their own:
+Every **managed** tile carrying this settlement in `CampaignMap.OwnedBySettlementId` — its own tile and whatever of its radius it was able to take — on which no Battle is being fought. A territory tile that is occupied is wild land and is not harvested, and a Disputed one is not harvested by anyone. Two consequences fall out of that without a rule of their own:
 
 - A **camp** has a territory radius of 0, so it harvests the single tile it stands on.
 - An **unfinished** settlement owns no tiles at all, because `BuildingStructure` does not write the territory until construction completes, so it harvests nothing.
 
-### Two kinds of yield
+### The take
 
-A biome's values divide in two, and the harvest treats them differently because they already behave differently — see the Biome section of [campaign-map/tiles.md](campaign-map/tiles.md#biome).
+Territory is **managed land** — see [campaign-map/depletion.md](campaign-map/depletion.md#managed-and-wild-land): it gives its full yield every round and never depletes. Per tile and for each of the seven resources the settlement takes `MIN(yield to the owner, the staffed share)`. The yield is the biome's base with the owner's `PlayerYieldModifier` rows for that resource applied — `Base + Base × ΣPercent + ΣFlat` — plus the river bonus for the four foods ([campaign-map/food-yield.md](campaign-map/food-yield.md#rivers)). Nothing is written to the tile: not `Taken`, not `FedOnRound`.
 
-| | Sustenance — Forage, Hunt, Fish, Fodder | Material — Wood, Stone, Bone |
-| --- | --- | --- |
-| Player-specific | Yes, through `PlayerYieldModifier` | Yes, through `PlayerYieldModifier` |
-| Depletes | Yes, into `CampaignMapDepletion` | No, nothing is recorded |
-| Regrows | Yes, at the biome's Regeneration Percent | Nothing to regrow |
-| Rivers | Counted, per [campaign-map/food-yield.md](campaign-map/food-yield.md#rivers) | Not counted |
-| What the harvest takes | The tile's regrowth | The owner's yield |
+A yield modifier, food or material, raises the harvest directly, up to the staffed share.
 
-#### Sustenance: the tile's regrowth, and no more
-
-Per tile, per resource, the settlement takes `MIN(available to the owner, the tile's regrowth, the staffed share)`, and what it takes is added to that resource's `Taken` on the tile — the same shared, player-neutral amount a Force's meal adds to.
-
-**The cap is the regrowth** — `Regeneration Percent × Base`, read through the same `IBiomeRegenerationValueReader` and river bonus that the end-of-round replenishment gives back, so that the harvest and the regrowth are computed from one source and cannot drift apart. A settlement's territory is therefore in equilibrium by construction: `Taken` rises by the harvest at the start of the round and falls by the same amount at the end of it, and the land stays as full as it was.
-
-**Capping costs the settlement nothing.** A settlement allowed to take everything available would strip its territory in its first round and then receive exactly the regrowth every round after, because the regrowth is all that replenishment puts back — the same income, reached by way of one windfall round and a ring of bare ground. The bare ground is what makes the difference: it would starve the settlement's own Forces standing on their own territory, and show as a dead zone on the support indicator.
-
-**A harvest does not mark the tile as fed on.** `CampaignMapDepletion.FedOnRound` records that a *Force* was present, which is what the 10% floor of [replenishment](campaign-map/replenishment.md) turns on, and a harvest that takes only the regrowth leaves `Taken` at 0 regardless.
-
-#### Materials: the owner's yield, every round
-
-Per tile, per material, the settlement takes `MIN(the owner's yield, the staffed share)`, every round. The owner's yield is the biome's `BaseWoodValue`, `BaseStoneValue` or `BaseBoneValue` with the owner's `PlayerYieldModifier` rows for that material applied — `Base + Base × ΣPercent + ΣFlat`, the same formula and reader as the foods. Nothing is recorded against the tile, nothing regrows, and no river bonus applies, because a material value is static and is not depleted.
+#### Materials
 
 **The material bases are what a people gets out before any technology.** Before `PrimitiveCrafting1` a Tundra tile's Stone 2 yields 2 a round. `PrimitiveCrafting1` grants +900% Wood, Stone and Bone in every biome, a tenfold lift, so the same tile then yields 20. Material grants are authored in `TechnologyYieldModifierGrant` beside the food ones and reach the player through the same reconcile; grants from several technologies sum.
-
-**A food yield modifier does not raise a settlement's food harvest.** It changes what the land holds for that player, and so what their Forces find there and what the tile toolbar shows, but the food harvest is capped by what regrows, which is measured against the biome base — see [Who takes food from a tile](campaign-map/food-yield.md#who-takes-food-from-a-tile). A material has nothing to regrow, so its yield modifier raises the harvest directly.
 
 The civilian cap applies to the yield, so a small settlement is limited by its hands: a Settlement of 1 takes at most 1 of each material a tile, however rich the land. A fractional take banks as a fraction.
 
@@ -307,11 +287,11 @@ The yield is its own ceiling, so the staffed share below only ever binds on a ve
 
 **The whole population works every tile.** A settlement of 100 staffs each of its nine tiles with 100 civilians, and the staffed share of a tile is that number times a flat rate per civilian.
 
-> This is deliberately unrealistic, and is the first thing to refine. A population cannot work nine tiles at once, and the figure it produces is not the population's labour but a cap that almost never binds: on any decent terrain the regrowth is the smaller number, so the population barely affects what a settlement harvests. It becomes the real constraint once civilians are **allocated** to tiles — a count per settlement and tile, held in its own table rather than on the player-neutral `CampaignMap` row, with a tile's share of its regrowth proportional to how fully it is staffed. The allocation is the only part that changes: the harvest already asks one place how many civilians work a tile.
+> This is deliberately unrealistic, and is the first thing to refine. A population cannot work nine tiles at once, so the cap binds only on a small settlement. It becomes the real constraint once civilians are **allocated** to tiles — a count per settlement and tile, held in its own table rather than on the player-neutral `CampaignMap` row. The allocation is the only part that changes: the harvest already asks one place how many civilians work a tile.
 
 ### Details
 
-- **The rate per civilian is one unit** of a resource, per tile, per round. On any terrain worth settling the regrowth or the material yield is the smaller number, so the rate is a ceiling that does not bind and is not a figure to balance the economy with. The allocation above is what will make it matter.
+- **The rate per civilian is one unit** of a resource, per tile, per round, so a settlement of 30 takes at most 30 of each resource a tile.
 - **The owner is the Structure's owner** — `StructureInstance.OwnedByPlayerId`, which is where a settlement's ownership lives and what a conquest moves. A captured settlement therefore harvests against its new owner's values from the round after it changes hands, which in practice means its materials at the new owner's yield.
 - **Rounding goes against the settlement**, in thousandths, the same way the tile's own arithmetic rounds against the tile.
 - **Water in a territory harvests normally.** A tile is harvested for whatever its biome has a base value for, so an owned coastal tile gives its Fish and no rule is needed to tell land from water.
@@ -325,23 +305,27 @@ Through `IAssetBankCreditService`, as a credit arriving at the settlement, which
 
 ### A worked example
 
-A village of 100 on nine grassland tiles — Forage 40, Hunt 70, Regeneration Percent 25% — with one unit of any food feeding one individual for a turn:
+A village of 100 on nine grassland tiles — Forage 40, Hunt 70 — with one unit of any food feeding one individual for a turn:
 
 | | Per tile | Across nine tiles |
 | --- | --- | --- |
-| Forage harvested | 10 | 90 |
-| Hunt harvested | 17.5 | 157.5 |
+| Forage harvested | 40 | 360 |
+| Hunt harvested | 70 | 630 |
 | Food the population needs | | 100 |
-| **Food banked** | | **147.5** |
+| **Food banked** | | **890** |
 | Wood, Stone and Bone harvested, before `PrimitiveCrafting1` | 2 each | 18 each |
 | Wood, Stone and Bone harvested, after `PrimitiveCrafting1` | 40 each | 360 each |
 
-The same village on arid land — Forage 30, Hunt 30, Regeneration Percent 15% — harvests 9 food a tile, 81 in all, and cannot feed itself. Terrain decides where a settlement is viable. The tile toolbar shows the standing stock (Forage 30, Hunt 30) rather than this harvest, so a player cannot yet read a site's viability off it.
+The tile toolbar shows the same Forage 40, Hunt 70 on each of those tiles every round. Settlement food income is deliberately left high for a later balance pass.
+
+### Own Forces on territory
+
+A settlement's own Forces standing on its territory eat from its bank, then its network, then their own loads — not from the tile — see [campaign-map/depletion.md](campaign-map/depletion.md#managed-and-wild-land). The harvest and those Forces therefore never compete for a tile.
 
 ### Not part of this model
 
 - **MapResources on the territory are not harvested.** A patch of berries or timber standing on an owned tile is taken by a Force through `TakeResources` and by nothing else.
-- **A hostile Force does not deny the harvest**, though [depletion.md](campaign-map/depletion.md) says it should: a Force within a settlement's area is meant to gather the tile and leave the settlement nothing. Harvesting at the start of the round gives the settlement first claim instead.
+- **Occupation is not written yet.** Nothing sets `OccupiedByPlayerId` in play, so a hostile Force on a territory tile does not yet stop the harvest; a Force on another Player's managed tile feeds as on wild land meanwhile.
 - **Nothing is reported to the player.** What a settlement gathered, and what was wasted, exist only in the log.
 - **Nothing consumes the harvest.** The population's food requirement above is what it will eat at the end of the round, out of the bank; `Settlement.Population` is still read by nothing, and the growth the surplus is meant to fund is not modelled.
 

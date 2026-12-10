@@ -519,6 +519,150 @@ internal class GatheringTests : InMemoryTestBase
 
     #endregion
 
+    [Test, Description("A Force on its own Settlement's territory eats from that Settlement's bank, then its network, then its own load, and leaves the tile untouched.")]
+    public async Task ShouldFeedFromTheSettlementBankThenNetworkThenCargoWhenOnOwnTerritoryAsync()
+    {
+        int berriesAssetId = _design.AssetIdsByCode[FoodDesignSeed.BERRIES_ASSET_CODE];
+        var networkKey = Guid.NewGuid();
+
+        await SetOwnershipAsync(_GRASSLAND_TILE_ID, _PLAYER_ID, ownedBySettlementId: 50, occupiedByPlayerId: null);
+        await AddSettlementBankAsync(settlementId: 50, networkKey, berriesAssetId, quantity: 300);
+        await AddSettlementBankAsync(settlementId: 51, networkKey, berriesAssetId, quantity: 300);
+        await AddSettlementBankAsync(settlementId: 52, Guid.NewGuid(), berriesAssetId, quantity: 300);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 1_000);
+        await AddUnitBankAsync(unitInstanceId: 1, new Dictionary<int, long> { [berriesAssetId] = 500 });
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        ForceFeedingResult result = SingleResolvedResult();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Fed, Is.EqualTo(ScaledAmount.FromWhole(1_000)));
+            Assert.That(result.Shortfall, Is.EqualTo(ScaledAmount.Zero));
+            Assert.That(await SettlementQuantityAsync(50, berriesAssetId), Is.Null, "The territory's own bank is emptied first.");
+            Assert.That(await SettlementQuantityAsync(51, berriesAssetId), Is.Null, "Then its network.");
+            Assert.That(await SettlementQuantityAsync(52, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(300).RawValue), "A bank off the network is out of reach.");
+            Assert.That(await CarriedQuantityAsync(unitInstanceId: 1, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(100).RawValue), "The load pays the last 400.");
+            Assert.That(await context.CampaignMapDepletions.AnyAsync(), Is.False, "Managed land is neither charged nor marked fed on.");
+        }
+    }
+
+    [Test, Description("A Force on its own territory whose Settlement bank holds nothing eats its whole need from its own load, and the tile is still not eaten.")]
+    public async Task ShouldFeedFromCargoWhenOwnTerritoryBanksAreEmptyAsync()
+    {
+        int berriesAssetId = _design.AssetIdsByCode[FoodDesignSeed.BERRIES_ASSET_CODE];
+
+        await SetOwnershipAsync(_GRASSLAND_TILE_ID, _PLAYER_ID, ownedBySettlementId: 50, occupiedByPlayerId: null);
+        await AddSettlementBankAsync(settlementId: 50, Guid.NewGuid(), berriesAssetId, quantity: 0);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 100);
+        await AddUnitBankAsync(unitInstanceId: 1, new Dictionary<int, long> { [berriesAssetId] = 150 });
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        ForceFeedingResult result = SingleResolvedResult();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Fed, Is.EqualTo(ScaledAmount.FromWhole(100)));
+            Assert.That(result.Shortfall, Is.EqualTo(ScaledAmount.Zero));
+            Assert.That(await CarriedQuantityAsync(unitInstanceId: 1, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(50).RawValue));
+            Assert.That(await context.CampaignMapDepletions.AnyAsync(), Is.False);
+        }
+    }
+
+    [Test, Description("Off Settlement territory no bank is in reach, however full: the Force eats off the tile, and the bank and its load are untouched.")]
+    public async Task ShouldReachNoBankWhenTheOwnTileIsNotSettlementTerritoryAsync()
+    {
+        int berriesAssetId = _design.AssetIdsByCode[FoodDesignSeed.BERRIES_ASSET_CODE];
+
+        await SetOwnershipAsync(_GRASSLAND_TILE_ID, _PLAYER_ID, ownedBySettlementId: null, occupiedByPlayerId: null);
+        await AddSettlementBankAsync(settlementId: 50, Guid.NewGuid(), berriesAssetId, quantity: 1_000);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 100);
+        await AddUnitBankAsync(unitInstanceId: 1, new Dictionary<int, long> { [berriesAssetId] = 50 });
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        ForceFeedingResult result = SingleResolvedResult();
+        CampaignMapDepletion depletion = await ReloadDepletionAsync(_GRASSLAND_TILE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Fed, Is.EqualTo(ScaledAmount.FromWhole(100)));
+            Assert.That(await SettlementQuantityAsync(50, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(1_000).RawValue), "The bank is out of reach.");
+            Assert.That(depletion.ForageTaken, Is.EqualTo(66_667), "The tile feeds the Force.");
+            Assert.That(await CarriedQuantityAsync(unitInstanceId: 1, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(50).RawValue), "The load is kept for country with nothing.");
+        }
+    }
+
+    [Test, Description("A Force on land its Player owns by structure, with no Settlement bank at all and no load, eats off the tile rather than starving.")]
+    public async Task ShouldFeedFromTheTileWhenThePlayerHasNoSettlementBankAsync()
+    {
+        await SetOwnershipAsync(_GRASSLAND_TILE_ID, _PLAYER_ID, ownedBySettlementId: null, occupiedByPlayerId: null);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 100);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        CampaignMapDepletion depletion = await ReloadDepletionAsync(_GRASSLAND_TILE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(SingleResolvedResult().Shortfall, Is.EqualTo(ScaledAmount.Zero));
+            Assert.That(depletion.ForageTaken, Is.EqualTo(66_667));
+        }
+    }
+
+    [Test, Description("A Force on its own territory with empty banks and no load goes wholly short, and the tile is still not eaten.")]
+    public async Task ShouldGoShortRatherThanEatTheTileWhenOwnBanksAreEmptyAsync()
+    {
+        await SetOwnershipAsync(_GRASSLAND_TILE_ID, _PLAYER_ID, ownedBySettlementId: 50, occupiedByPlayerId: null);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 100);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(SingleResolvedResult().Shortfall, Is.EqualTo(ScaledAmount.FromWhole(100)));
+            Assert.That(await context.CampaignMapDepletions.AnyAsync(), Is.False);
+        }
+    }
+
+    [Test, Description("An occupied tile is wild, so the occupier's Force depletes it like any other land.")]
+    public async Task ShouldDepleteTheTileWhenTheOccupierFeedsOnItAsync()
+    {
+        await SetOwnershipAsync(_GRASSLAND_TILE_ID, _OTHER_PLAYER_ID, ownedBySettlementId: 50, occupiedByPlayerId: _PLAYER_ID);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 100);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        CampaignMapDepletion depletion = await ReloadDepletionAsync(_GRASSLAND_TILE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(depletion.ForageTaken, Is.EqualTo(66_667));
+            Assert.That(depletion.FedOnRound, Is.EqualTo(_CURRENT_ROUND_NUMBER));
+        }
+    }
+
+    [Test, Description("A Force on another Player's managed land feeds as on wild land, the interim gap until occupation is written.")]
+    public async Task ShouldDepleteTheTileWhenItIsAnotherPlayersManagedLandAsync()
+    {
+        await SetOwnershipAsync(_GRASSLAND_TILE_ID, _OTHER_PLAYER_ID, ownedBySettlementId: 50, occupiedByPlayerId: null);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 100);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        CampaignMapDepletion depletion = await ReloadDepletionAsync(_GRASSLAND_TILE_ID);
+
+        Assert.That(depletion.ForageTaken, Is.EqualTo(66_667));
+    }
+
     #region Helpers
 
     /// <summary>
@@ -733,6 +877,44 @@ internal class GatheringTests : InMemoryTestBase
         }));
 
         await context.SaveChangesAsync();
+    }
+
+    private async Task SetOwnershipAsync(int tileId, int ownedByPlayerId, int? ownedBySettlementId, int? occupiedByPlayerId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        CampaignMap tile = await context.CampaignMaps.SingleAsync(t => t.CampaignMapId == tileId);
+        tile.OwnedByPlayerId = ownedByPlayerId;
+        tile.OwnedBySettlementId = ownedBySettlementId;
+        tile.OccupiedByPlayerId = occupiedByPlayerId;
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task AddSettlementBankAsync(int settlementId, Guid networkKey, int assetId, long quantity)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var bank = new AssetBank { PlayerId = _PLAYER_ID, Kind = AssetBankKind.Settlement, SettlementId = settlementId, NetworkKey = networkKey };
+
+        context.AssetBanks.Add(bank);
+
+        await context.SaveChangesAsync();
+
+        context.AssetBankBalances.Add(new AssetBankBalance { AssetBankId = bank.Id, AssetId = assetId, Quantity = ScaledAmount.FromWhole(quantity).RawValue });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>What a Settlement's bank holds of one Asset, raw, or null where the row has gone.</summary>
+    private async Task<long?> SettlementQuantityAsync(int settlementId, int assetId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.AssetBankBalances
+            .Where(balance => balance.Bank.SettlementId == settlementId && balance.AssetId == assetId)
+            .Select(balance => (long?)balance.Quantity)
+            .SingleOrDefaultAsync();
     }
 
     /// <summary>What a Force is still carrying of one Asset, raw, or null where the row has gone.</summary>

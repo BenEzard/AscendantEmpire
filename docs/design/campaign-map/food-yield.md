@@ -57,7 +57,7 @@ A need is always split across a tile's sources by what each one *feeds*, never b
 
 ## Regeneration and farming bonuses
 
-Regeneration speed depends on climate: the biome's Regeneration Percent, the same for all renewable food sources on the tile. Only an owner's Settlement-scoped modifiers raise it (see [Replenishment](replenishment.md)). Terrain improvements and equipment add yield:
+Regeneration speed depends on climate: the biome's Regeneration Percent, the same for all renewable food sources on the tile, and it applies only to wild land: managed land does not deplete (see [Replenishment](replenishment.md)). Terrain improvements and equipment add yield:
 
 - Terrain improvement **Irrigation**: +50% yield.
 - Terrain improvement **Farm (with crop)**: +300% yield.
@@ -288,53 +288,48 @@ available on a tile, through `GET campaign-map/player/tiles/{x}/{y}/sustenance` 
 
 1. What a Player can eat on a tile is their effective value, plus whatever its rivers add, less the
    tile's shared `Taken` amount: `MAX(0, Effective − Taken)` — [depletion.md](depletion.md).
-2. How much comes back each round is `RegenerationPercent × Base`, where `Base` is the biome's value
-   on unowned land plus the same river bonus — [replenishment.md](replenishment.md).
-3. How long a tile can feed a set of Forces plays those two forward together —
-   [support-indicator.md](support-indicator.md).
-4. At the start of every Round each Settlement draws from its territory through `HarvestSettlementTerritory`: per tile and resource, `MIN(available, regrowth, civilians × CIVILIAN_HARVEST_RATE)`, where regrowth is the step 2 figure. What it takes is added to the tile's `Taken`, and the end-of-Round regrowth gives exactly that back — see "Harvest" in [../settlements.md](../settlements.md#harvest).
+2. How much comes back each round on wild land is `RegenerationPercent × Base`, where `Base` is the biome's value plus the same river bonus; managed land is cleared instead — [replenishment.md](replenishment.md).
+3. How long a tile can feed a set of Forces plays those two forward together, or on the Player's own managed land divides their banks' food by the need — [support-indicator.md](support-indicator.md).
+4. At the start of every Round each Settlement draws from the managed tiles of its territory through `HarvestSettlementTerritory`: per tile and resource, `MIN(yield to the owner, civilians × CIVILIAN_HARVEST_RATE)`. Nothing is written to the tile — see "Harvest" in [../settlements.md](../settlements.md#harvest).
 
 ## Who takes food from a tile
 
-Two processes take a tile's biome sustenance, and they measure it against different things. The tile toolbar shows the figure only one of them uses. MapResource patches are a separate source, covered in [depletion.md](depletion.md#what-a-deduction-writes).
+Two processes take a tile's biome sustenance. Both measure it against the Player's yield. MapResource patches are a separate source, covered in [depletion.md](depletion.md#what-a-deduction-writes).
 
 | | Force — `Gathering`, end of its Player's turn | Settlement — `HarvestSettlementTerritory`, start of the Round |
 | --- | --- | --- |
-| Draws from | The tile it ends its turn on | Every tile of its territory |
-| How much it takes | Its need (`individuals × ration`), split across the tile's sources by what each feeds, up to what is available | `MIN(available, regrowth, civilians × CIVILIAN_HARVEST_RATE)` per resource |
-| Measured against | The standing stock: `MAX(0, effective + river − Taken)` | The regrowth: `Regeneration Percent × (biome base + river)`, which is in practice always the smallest of the three |
+| Draws from | The wild tile it ends its turn on; on its own Settlement territory, that Settlement's bank and network instead of the tile; on other land it owns, the tile, full every round | Every managed tile of its territory not in a Battle |
+| How much it takes | Its need (`individuals × ration`), split across the tile's sources by what each feeds, up to what is available | `MIN(yield, civilians × CIVILIAN_HARVEST_RATE)` per resource |
+| Measured against | The standing stock: `MAX(0, effective + river − Taken)` | The yield: `effective + river` |
 | Fodder | Not taken: nothing eats it | Taken and banked |
 | Materials | Not taken | Taken — see [Material yields](#material-yields) |
-| Marks the tile fed on | Yes | No |
+| Marks the tile fed on | Yes, on wild land | No |
 
 ### What each modifier reaches
 
 | Modifier | Force's meal | Settlement's food harvest | Settlement's material harvest | Tile toolbar |
 | --- | --- | --- | --- | --- |
-| Food yield modifier (`PlayerYieldModifier` on Forage, Hunt, Fish or Fodder, from `TechnologyYieldModifierGrant`) | Yes | No: it raises only `available`, which is never the smallest term. A negative one can lower the harvest. | No | Yes |
-| Material yield modifier (`PlayerYieldModifier` on Wood, Stone or Bone, from `TechnologyYieldModifierGrant`) | No | No | Yes: it is the harvest, up to the civilian cap | Not shown |
-| River bonus | Yes | Yes, through the regrowth | No | Yes |
-| Regeneration Percent | Only over later Rounds, through what regrows | Yes: it is the harvest | No | No |
+| Food yield modifier (`PlayerYieldModifier` on Forage, Hunt, Fish or Fodder, from `TechnologyYieldModifierGrant`) | Yes | Yes, up to the civilian cap | No | Yes |
+| Material yield modifier (`PlayerYieldModifier` on Wood, Stone or Bone, from `TechnologyYieldModifierGrant`) | No | No | Yes, up to the civilian cap | Not shown |
+| River bonus | Yes | Yes | No | Yes |
+| Regeneration Percent | Only on wild land, over later Rounds | No | No | No |
 
 ### Worked example: Grassland
 
-An untouched Grassland tile (Forage 40, Hunt 70, Fodder 100, Wood, Stone and Bone 4 each, Regeneration Percent 25%) with no river, a Player with no modifiers, and a Settlement of at least 40, so the civilian cap does not bind:
+An untouched Grassland tile (Forage 40, Hunt 70, Fodder 100, Wood, Stone and Bone 4 each) with no river, a Player with no modifiers, and a Settlement of 100, so the civilian cap does not bind:
 
 | | Tile toolbar shows | Available to a Force | A Settlement harvests per Round |
 | --- | --- | --- | --- |
-| Forage | 40 | 40 | 10 |
-| Hunt | 70 | 70 | 17.5 |
-| Fodder | 100 | — | 25 |
+| Forage | 40 | 40 | 40 |
+| Hunt | 70 | 70 | 70 |
+| Fodder | 100 | — | 100 |
 | Wood, Stone, Bone | — | — | 4 each; 40 each after `PrimitiveCrafting1`'s +900% |
 
-The Settlement takes 27.5 food a Round from the tile, and the tile ends the Round as full as it started.
-
-With Biome Skill - Arid, an Arid tile (Forage and Hunt 30, Regeneration Percent 15%) shows 36 of each on the toolbar and offers 36 to a Force, while a Settlement on it still harvests 4.5 of each.
+A Settlement of 30 takes 30 of each food instead. The tile is managed, so it shows the same figures next Round.
 
 ### What the Player is shown
 
-- **The tile toolbar shows the Force's view**, `MAX(0, effective + river − Taken)`. It is not what a Settlement working the tile harvests, which on Grassland is a quarter of it, and nothing on the toolbar says so.
-- **A food yield badge** ("Forage +20% in Arid") reads as a gain for the whole empire, but it reaches only Forces and the toolbar.
+- **The tile toolbar shows the Player's food yield** less `Taken`, which on managed land is `0` at the start of every Round — so on territory it is what the Settlement harvests, population permitting.
 - **Material yields and a Settlement's harvest** appear nowhere in the game. What a Settlement harvested exists only in the server log.
 
 ## Material yields
@@ -359,10 +354,9 @@ Technology is the one source that grants a modifier, so two Players differ on th
 | `PlayerYieldModifier` (flat and percentage) | Yes — per resource, per biome or every biome | Built; Technology writes rows |
 | River bonus | No — constants in `RiverSustenanceBonus` | Built |
 | `Taken` | No — shared by every Player on the tile | Built |
-| Regrowth base | Designed: the owner's effective value on an owned tile | Biome base (plus river) on every tile |
-| Regeneration Percent | Designed: plus the owner's Settlement-scoped points on an owned tile | Biome value on every tile |
+| Regrowth | No — biome base (plus river), on wild land only | Built |
 | What a Force draws | Designed: gathering bonuses reduce the draw | Not built |
-| What a Settlement harvests of food | No — the regrowth, from biome base and Regeneration Percent | Built |
+| What a Settlement harvests of food | Yes — the owner's food yield | Built |
 | What a Settlement harvests of materials | Yes — the owner's material yield | Built |
 
 ### The levers
@@ -372,8 +366,6 @@ Technology is the one source that grants a modifier, so two Players differ on th
 | Technology modifier | Empire-wide | Built. Authored in `technology.TechnologyYieldModifierGrant`, and reconciled onto rows with `SourceType = Technology` and `SourceId` the technology's id by `IPlayerTechnologyYieldModifierService`. Biome Skill - Arid grants +20% Hunt and Forage on Arid; `PrimitiveCrafting1` grants +900% Wood, Stone and Bone in every biome. |
 | Specialist and Department modifiers | Empire-wide | Neither is modelled. |
 | Settlement-scoped modifiers | One Settlement's territory | Needs a `SettlementId` scope on `PlayerYieldModifier`. |
-| Owner's values on owned tiles | Regrowth, the 10% floor and the Settlement harvest cap | Designed in [replenishment.md](replenishment.md); regrowth still uses the biome base. |
-| Settlement regeneration modifiers | Regeneration Percent points on an owned tile | Designed in [replenishment.md](replenishment.md). |
 | Force gathering bonuses | One Force's draw | Designed in [depletion.md](depletion.md); not the same thing as a modifier, since it lowers the draw rather than raising the tile. |
 | Terrain improvements (Irrigation, Farm) | The tile an owner improves | No schema; see [infrastructure.md](infrastructure.md). |
 | Equipment chains and productivity rate | — | No schema. |
@@ -383,10 +375,9 @@ Never per Player: biome bases, Regeneration Percent, the river amounts, and Oasi
 
 ### Interactions to know
 
-- **Food yield modifiers do not raise a Settlement's food harvest.** The harvest is capped at regrowth, and regrowth is measured against the biome base, so a positive modifier raises only `available`, which is never the smallest term. A negative modifier can lower it. Modifiers pay a Settlement once regrowth on owned tiles uses the owner's values; until then they help Forces only.
 - **Null and `0` are different bases.** No modifier gives a biome a resource whose base is null; a base of `0` can be raised. A Technology that opens Hunt in a biome needs that biome's Hunt to be `0`. River Fish is the one exception to null staying null.
 - **The river compounds; modifiers add.** Two modifiers' percentages sum, while the river's percentage is applied to the Player's effective value after them.
-- **`Taken` is shared.** A Player with stronger modifiers can strip a tile past a weaker Player's effective value, who then sees nothing until regrowth brings `Taken` back below it.
+- **`Taken` is shared, on wild land.** A Player with stronger modifiers can strip a wild tile past a weaker Player's effective value, who then sees nothing until regrowth brings `Taken` back below it.
 - **Fodder is modified and harvested but not eaten.** A Settlement banks it; nothing consumes it, since `mount-fodder` is a `Fuel` supply set.
 
 ## Not yet implemented
@@ -401,5 +392,5 @@ Nothing in the codebase yet corresponds to:
 - **Tile bonuses** — Oasis on desert and Reef on coastal, each +100% food.
 - **The population formula** — food harvested, food remaining and remaining energy for units that
   consume and expand population. These wait on Settlements.
-- **Settlement-scoped modifiers**, including the regeneration modifiers that raise an owned tile's Regeneration Percent. `PlayerYieldModifier` has no `SettlementId` scope yet.
+- **Settlement-scoped modifiers.** `PlayerYieldModifier` has no `SettlementId` scope yet.
 - **Specialist and Department modifiers** — `ModifierSourceType` names them, but neither is modelled, so Technology is the only source that writes rows.

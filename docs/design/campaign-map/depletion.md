@@ -28,8 +28,27 @@ on, keyed by the game tile's `CampaignMapId`. The row is created the first time 
 tile and persists between turns; a tile with no row has had nothing taken. A Player's view joins to
 it on `PlayerCampaignMap.CampaignMapId`.
 
-> TODO: Tiles within a settlement zone also need to be found for replenishment, and wait on
-> Settlements.
+## Managed and wild land
+
+Only **wild** land depletes. A tile is **managed** when `OwnedByPlayerId` is set and `OccupiedByPlayerId` is null, by any route of ownership (Settlement territory, a structure, enclosure); every other tile is wild. Nothing new is stored: `ManagedLand` derives it from the two columns.
+
+| | Managed | Wild |
+| --- | --- | --- |
+| Depletion | None. `Taken` is not written by the Settlement harvest, and whatever the owner's own Forces take off a non-territory tile is cleared at round end | `Taken` accrues and `FedOnRound` is set, as below |
+| End of round | Every `*Taken` is set to `0` | The two regrowth rules in [replenishment.md](replenishment.md), at the biome's values |
+| Settlement harvest | Yes, if Settlement territory and no Battle is being fought on it | No |
+
+An occupied tile starts its occupation full, is stripped by the occupier like any wild land, regrows at the biome's rate, and is cleared the first round-end after the occupation lifts.
+
+**Every Force feeds the same way: the banks within its reach, then the tile unless a Settlement harvests it, then its own load.** Only then is it short. Two things vary by tile:
+
+| Where the Force stands | Banks in reach | Eats the tile |
+|---|---|---|
+| Its own Settlement territory | That Settlement's bank, then the rest of its network | No — the Settlement already harvests it into that bank |
+| Its own land held by a structure or enclosure | None | Yes; managed, so what is taken is cleared at round end |
+| Wild land | None | Yes; depletes and regrows |
+
+Bank reach is what makes connecting Settlements by road, river or coast worth it, so only Settlement territory gives it. Banks are drawn as `ICarriedFoodConsumptionService.ConsumeFromSettlementsAsync`, Assets levelled in rations as a load is. A Force on **another** Player's managed land feeds as on wild land, and what it takes is cleared at round end — a known gap until occupation is written.
 
 ## What a tile stores: the amount taken
 
@@ -99,10 +118,8 @@ because its Berries is in the same food set. Although technically an Asset can b
 ## Depletion rules
 
 - Resources are **gathered at the start of the round**, and units and settlement populations are **fed at the end of the round**. A settlement harvests its territory into its bank and its population eats out of that bank — see "Harvest" in [../settlements.md](../settlements.md#harvest).
-- `Gathering` feeds a player's Forces at the **end of that player's turn**, off the tile each one stands on, by the calculation in this document. The harvest changes nothing about it: it takes only what a tile regrows, so a Force still finds the tile's standing stock where it left it. Feeding populations is the part that is not built.
-- A hostile unit within a settlement's controlled area **gathers the resources and the settlement
-  gets nothing** — even if the unit only takes 5%, it blocks the settlement from collecting the
-  rest.
+- `Gathering` feeds a player's Forces at the **end of that player's turn**, off the tile each one stands on, by the calculation in this document — except on the player's own managed land, where it feeds them from the Settlement banks first (see [Managed and wild land](#managed-and-wild-land)). The harvest writes nothing to a tile, so a Force on wild land finds it as it was left. Feeding populations is the part that is not built.
+- An occupied territory tile is wild, so the occupier depletes it and the Settlement harvests nothing from it.
 - A unit **passing through** a tile (not ending its turn there) consumes **20%** of its food needs
   from that tile, leaving less to deduct on the tile it ends on.
 - There is a maximum a unit can harvest per tile (`UNIT_HARVEST_CAP`), regardless of availability.
@@ -376,7 +393,7 @@ The rules above that have no code yet, each carried as a TODO on the process tha
 - **Force gathering bonuses** reducing what a Force draws from a tile.
 - **Patch growth**: a MapResource eaten does not grow back, so a renewable patch is a stock that only
   ever falls. The support forecast counts it the same way.
-- **Settlements**: a Settlement harvesting its territory, a hostile Force denying it a tile, settlement-zone tiles being found for replenishment, owned tiles regrowing against the owner's values, and Settlement-scoped modifiers. What a Settlement takes and what it does with it is designed in "Harvest" in [../settlements.md](../settlements.md#harvest). Who holds a tile, and what an occupier may take from it, is in [tile-ownership.md](tile-ownership.md).
+- **Occupation**: nothing writes `OccupiedByPlayerId` yet, so a Force on another Player's managed land feeds as on wild land. Who holds a tile, and what an occupier may take from it, is in [tile-ownership.md](tile-ownership.md).
 - **Hidden Forces**: a hidden Force feeding raises the shared `Taken`, which signals that it is
   there.
 - **Rerun safety**: the pipeline is not transactional, so ending a turn again after a later process

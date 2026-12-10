@@ -11,6 +11,7 @@ using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartRound;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Settlements;
@@ -38,13 +39,12 @@ namespace AscendantEmpire.Tests.Features.Turns.Services.TurnPipeline;
 /// the credits it is handed rather than on bank rows.
 /// </para>
 /// <para>
-/// How much one tile yields is pinned without a database in <c>SettlementHarvestCalculatorTests</c>. What is tested here is the orchestration: the territory,
-/// the depletion writes and the banking.
+/// How much one tile yields is pinned without a database in <c>SettlementHarvestCalculatorTests</c>. What is tested here is the orchestration: which territory
+/// tiles are managed and harvested, that nothing is written to them, and the banking.
 /// </para>
 /// <para>
-/// The catalogue is the design doc's worked example. Grassland is Forage 40, Hunt 70, Fodder 20, Regeneration Percent 25%, so a tile regrows 10 Forage, 17.5 Hunt
-/// and 5 Fodder a Round; Coastal is Fish 100 at 25%, so 25; and a legacy Desert has Forage 100 and no Regeneration Percent at all. The village has a population
-/// of 100, which is more than enough to work every tile.
+/// Grassland is Forage 40, Hunt 70, Fodder 20; Coastal is Fish 100; a legacy Desert has Forage 100 and no Regeneration Percent, which managed land never needs.
+/// The village has a population of 100, so every yield is taken in full; the camp has 50.
 /// </para>
 /// </remarks>
 [TestFixture]
@@ -103,7 +103,6 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         _process = new HarvestSettlementTerritory(
             DbFactory,
             new PlayerYieldValueReader(),
-            new BiomeRegenerationValueReader(),
             new SustenanceAssetReader(),
             new MaterialAssetReader(),
             sightDataReader,
@@ -112,67 +111,34 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             NullLogger<HarvestSettlementTerritory>.Instance);
     }
 
-    #region Sustenance
-
-    [Test, Description("Pins that a village harvests the regrowth of every tile of its territory, which is what it lives on.")]
-    public async Task ShouldCreditTheRegrowthOfEveryTerritoryTileWhenTheVillageIsStaffedAsync()
+    [Test, Description("Pins that managed territory gives its full yield, so the village banks every tile's whole Forage, Hunt and Fodder.")]
+    public async Task ShouldCreditTheFullYieldOfEveryTerritoryTileWhenTheVillageIsStaffedAsync()
     {
         string error = await _process.ProcessAsync(StartRoundContext());
 
-        // Two grassland tiles at 10 Forage each, and the Hunt and Fodder beside it.
+        // Two grassland tiles and the desert, which needs no Regeneration Percent since managed land never regrows.
         Assert.Multiple(() =>
         {
             Assert.That(error, Is.Empty);
-            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(20)));
-            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Hunt), Is.EqualTo(ScaledAmount.FromWhole(35)));
-            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Fodder), Is.EqualTo(ScaledAmount.FromWhole(10)));
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(40 + 40 + 100)));
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Hunt), Is.EqualTo(ScaledAmount.FromWhole(140)));
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Fodder), Is.EqualTo(ScaledAmount.FromWhole(40)));
         });
     }
 
-    [Test, Description("Pins that what is harvested is added to the tile's shared Taken, so the land a settlement works is the same land a Force eats from.")]
-    public async Task ShouldAddTheHarvestToTheTilesTakenWhenItHarvestsAsync()
+    [Test, Description("Pins that a harvest writes nothing to the tile, since managed land never depletes.")]
+    public async Task ShouldWriteNoTakenWhenItHarvestsAsync()
     {
         await _process.ProcessAsync(StartRoundContext());
 
-        CampaignMapDepletion depletion = await ReloadDepletionAsync(_VILLAGE_TILE_ID);
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(depletion.ForageTaken, Is.EqualTo(ScaledAmount.FromWhole(10).RawValue));
-            Assert.That(depletion.HuntTaken, Is.EqualTo(ScaledAmount.FromRaw(17_500).RawValue));
-        });
+        Assert.That(await context.CampaignMapDepletions.AnyAsync(), Is.False);
     }
 
-    [Test, Description("Pins that a harvest does not mark the tile as fed on, since that marker records a Force being present.")]
-    public async Task ShouldLeaveFedOnRoundAloneWhenItHarvestsAsync()
+    [Test, Description("Pins that a Taken already on a managed tile neither reduces the harvest nor is added to, so the toolbar figure is what is banked.")]
+    public async Task ShouldIgnoreAnExistingTakenWhenTheTileIsManagedAsync()
     {
-        await _process.ProcessAsync(StartRoundContext());
-
-        CampaignMapDepletion depletion = await ReloadDepletionAsync(_VILLAGE_TILE_ID);
-
-        Assert.That(depletion.FedOnRound, Is.Null);
-    }
-
-    [Test, Description("Pins that a tile with no depletion row is given one, so a settlement's first harvest is recorded like any other take.")]
-    public async Task ShouldCreateADepletionRowWhenTheTileHasNeverBeenTakenFromAsync()
-    {
-        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
-        {
-            Assert.That(await context.CampaignMapDepletions.AnyAsync(), Is.False, "The world is seeded with no depletion rows at all.");
-        }
-
-        await _process.ProcessAsync(StartRoundContext());
-
-        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
-        {
-            Assert.That(await context.CampaignMapDepletions.AnyAsync(row => row.CampaignMapId == _VILLAGE_TILE_ID), Is.True);
-        }
-    }
-
-    [Test, Description("Pins that a tile already drawn down yields only what is left, so a settlement cannot overdraw ground a Force has stripped.")]
-    public async Task ShouldTakeOnlyWhatIsLeftWhenTheTileIsAlreadyDrawnDownAsync()
-    {
-        // 35 of the tile's 40 Forage is gone, so 5 is left where the regrowth would otherwise allow 10.
         await AddDepletionAsync(_VILLAGE_TILE_ID, forageTaken: ScaledAmount.FromWhole(35).RawValue);
 
         await _process.ProcessAsync(StartRoundContext());
@@ -181,31 +147,61 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         Assert.Multiple(() =>
         {
-            Assert.That(depletion.ForageTaken, Is.EqualTo(ScaledAmount.FromWhole(40).RawValue), "The tile is stripped and no further.");
-
-            // 5 off the drawn-down tile, and the other tile's full 10.
-            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(15)));
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(180)));
+            Assert.That(depletion.ForageTaken, Is.EqualTo(ScaledAmount.FromWhole(35).RawValue));
         });
     }
 
-    [Test, Description("Pins that only the settlement's own territory is harvested, so a neighbour's ground is never drawn on.")]
+    [Test, Description("Pins that an occupied territory tile is wild and is not harvested.")]
+    public async Task ShouldSkipTheTileWhenItIsOccupiedAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            CampaignMap tile = await context.CampaignMaps.FirstAsync(row => row.CampaignMapId == _VILLAGE_SECOND_TILE_ID);
+            tile.OccupiedByPlayerId = _OTHER_PLAYER_ID;
+            await context.SaveChangesAsync();
+        }
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Hunt), Is.EqualTo(ScaledAmount.FromWhole(70)), "Only the unoccupied grassland tile gives Hunt.");
+    }
+
+    [Test, Description("Pins that a territory tile with a Battle on it is Disputed and is not harvested, while a concluded Battle does not stop it.")]
+    public async Task ShouldSkipTheTileWhenABattleIsBeingFoughtOnItAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.Battles.AddRange(
+                new Battle { Id = 1, GameId = _GAME_ID, CampaignMapTileId = _VILLAGE_TILE_ID, CommencedAtRoundNumber = 1, OriginalTileStatus = TileOwnershipStatus.Owned, RowVersion = [] },
+                new Battle { Id = 2, GameId = _GAME_ID, CampaignMapTileId = _VILLAGE_SECOND_TILE_ID, CommencedAtRoundNumber = 1, ConcludedAtRoundNumber = 2, OriginalTileStatus = TileOwnershipStatus.Owned, RowVersion = [] });
+            await context.SaveChangesAsync();
+        }
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Hunt), Is.EqualTo(ScaledAmount.FromWhole(70)));
+    }
+
+    [Test, Description("Pins that only the settlement's own territory is harvested, so unowned ground is never drawn on.")]
     public async Task ShouldHarvestNoTileWhenItIsNotInTheSettlementsTerritoryAsync()
     {
         await _process.ProcessAsync(StartRoundContext());
 
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-
-        Assert.That(await context.CampaignMapDepletions.AnyAsync(row => row.CampaignMapId == _UNOWNED_TILE_ID), Is.False);
+        // The village's two grassland tiles and the camp's one; the unowned grassland tile adds nothing.
+        Assert.That(_creditsHandedOver.Where(credit => credit.AssetId == _assetIdsByCode[SustenanceResourceAssets.CodesByResource[SustenanceResource.Hunt]])
+            .Aggregate(ScaledAmount.Zero, (total, credit) => total + credit.Amount), Is.EqualTo(ScaledAmount.FromWhole(70 * 2 + 50)));
     }
 
-    [Test, Description("Pins that a camp harvests the single tile it stands on, which is the whole of a radius-0 territory.")]
+    [Test, Description("Pins that a camp harvests the single tile it stands on, capped by its 50 civilians.")]
     public async Task ShouldHarvestOnlyItsOwnTileWhenTheSettlementIsACampAsync()
     {
         await _process.ProcessAsync(StartRoundContext());
 
         Assert.Multiple(() =>
         {
-            Assert.That(CreditedTo(_CAMP_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(10)), "One tile's worth, not the village's two.");
+            Assert.That(CreditedTo(_CAMP_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(40)));
+            Assert.That(CreditedTo(_CAMP_ID, SustenanceResource.Hunt), Is.EqualTo(ScaledAmount.FromWhole(50)), "70 Hunt, but only 50 civilians.");
             Assert.That(_creditsHandedOver.Where(credit => credit.SettlementId == _CAMP_ID).Select(credit => credit.PlayerId), Is.All.EqualTo(_OTHER_PLAYER_ID));
         });
     }
@@ -223,7 +219,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
     {
         await _process.ProcessAsync(StartRoundContext());
 
-        Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Fish), Is.EqualTo(ScaledAmount.FromWhole(25)));
+        Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Fish), Is.EqualTo(ScaledAmount.FromWhole(100)));
     }
 
     [Test, Description("Pins that a razed settlement harvests nothing, its territory having been abandoned with it.")]
@@ -232,21 +228,6 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         await _process.ProcessAsync(StartRoundContext());
 
         Assert.That(_creditsHandedOver.Any(credit => credit.SettlementId == _RAZED_VILLAGE_ID), Is.False);
-    }
-
-    #endregion
-
-    #region Bad data and limits
-
-    [Test, Description("Pins that a biome with no Regeneration Percent is skipped, because without a regrowth there is no cap to harvest under.")]
-    public async Task ShouldHarvestNoSustenanceWhenTheBiomeHasNoRegenerationPercentAsync()
-    {
-        await _process.ProcessAsync(StartRoundContext());
-
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        CampaignMapDepletion? depletion = await context.CampaignMapDepletions.FirstOrDefaultAsync(row => row.CampaignMapId == _VILLAGE_DESERT_TILE_ID);
-
-        Assert.That(depletion?.ForageTaken ?? 0, Is.Zero);
     }
 
     [Test, Description("Pins that one settlement whose credit fails does not stop the others harvesting, so a missing bank cannot block a Round.")]
@@ -258,18 +239,10 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         string error = await _process.ProcessAsync(StartRoundContext());
 
-        CampaignMapDepletion? villageDepletion;
-
-        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
-        {
-            villageDepletion = await context.CampaignMapDepletions.FirstOrDefaultAsync(row => row.CampaignMapId == _VILLAGE_TILE_ID);
-        }
-
         Assert.Multiple(() =>
         {
             Assert.That(error, Is.Empty, "A settlement that cannot bank its harvest is not a reason to refuse the Round.");
-            Assert.That(CreditedTo(_CAMP_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(10)), "The camp still harvests.");
-            Assert.That(villageDepletion?.ForageTaken ?? 0, Is.Zero, "A settlement that could not bank its harvest did not take it off the tile either.");
+            Assert.That(CreditedTo(_CAMP_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(40)), "The camp still harvests.");
         });
     }
 
@@ -280,18 +253,8 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         string error = await _process.ProcessAsync(StartRoundContext());
 
-        CampaignMapDepletion depletion = await ReloadDepletionAsync(_VILLAGE_TILE_ID);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(error, Is.Empty);
-            Assert.That(depletion.ForageTaken, Is.EqualTo(ScaledAmount.FromWhole(10).RawValue), "The tile is still drawn down: the food was taken and then wasted.");
-        });
+        Assert.That(error, Is.Empty);
     }
-
-    #endregion
-
-    #region Materials
 
     [Test, Description("Pins that a territory tile's materials are banked at the owner's yield, which with no modifiers is the biome's base value, every Round.")]
     public async Task ShouldCreditTheBiomesMaterialBaseValuesWhenTheTileHasThemAsync()
@@ -303,20 +266,6 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         {
             Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Wood), Is.EqualTo(ScaledAmount.FromWhole(80)));
             Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Stone), Is.EqualTo(ScaledAmount.FromWhole(80)));
-        });
-    }
-
-    [Test, Description("Pins that a tile stripped of its food still yields its materials in full, since nothing a Settlement takes depletes a material value.")]
-    public async Task ShouldCreditTheMaterialsInFullWhenTheTilesSustenanceIsStrippedAsync()
-    {
-        await AddDepletionAsync(_VILLAGE_TILE_ID, forageTaken: ScaledAmount.FromWhole(40).RawValue);
-
-        await _process.ProcessAsync(StartRoundContext());
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(10)), "Only the tile that still has Forage gives any.");
-            Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Wood), Is.EqualTo(ScaledAmount.FromWhole(80)), "Both tiles still give their whole Wood.");
         });
     }
 
@@ -339,7 +288,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         {
             Assert.That(error, Is.Empty);
             Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Wood), Is.EqualTo(ScaledAmount.FromWhole(80)));
-            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(20)));
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(180)));
         });
     }
 
@@ -367,10 +316,6 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         // 400 Wood a tile, but the village's civilians work only 100 a tile.
         Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Wood), Is.EqualTo(ScaledAmount.FromWhole(2 * _VILLAGE_POPULATION * SettlementHarvestCalculator.CIVILIAN_HARVEST_RATE)));
     }
-
-    #endregion
-
-    #region Helpers
 
     private async Task AddYieldModifierAsync(int playerId, TileResource resource, int percentValue)
     {
@@ -649,6 +594,4 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             FoundedOnTurnId = 1
         };
     }
-
-    #endregion
 }

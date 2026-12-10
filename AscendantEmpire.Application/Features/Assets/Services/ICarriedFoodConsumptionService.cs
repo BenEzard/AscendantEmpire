@@ -5,7 +5,7 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 namespace AscendantEmpire.Application.Features.Assets.Services;
 
 /// <summary>
-/// Feeds Forces out of the food they are carrying.
+/// Feeds Forces out of the food they are carrying, and Forces on their own managed land out of their owner's Settlement banks.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -44,6 +44,26 @@ internal interface ICarriedFoodConsumptionService
         AscendantEmpireContext context,
         int playerId,
         IReadOnlyCollection<CarriedFoodDraw> draws,
+        IReadOnlyDictionary<int, IReadOnlyDictionary<int, long>> amountsPerUnitBySetId,
+        CancellationToken cancelToken = default);
+
+    /// <summary>
+    /// Feeds Forces standing on their own Settlement territory out of the Settlement banks within reach, and answers the rations each one got.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The Settlement's own bank is drawn first and then the rest of its network. Assets are levelled in rations as a load is. Partial: a Force is fed what there
+    /// is, and the caller feeds the rest from its cargo.
+    /// </para>
+    /// <para>
+    /// <b>Does not save</b>, for the same reason as <see cref="ConsumeAsync"/>. Draws are served in Force id order.
+    /// </para>
+    /// </remarks>
+    /// <returns>The rations fed, by Force id. A Force that ate nothing is left out.</returns>
+    Task<IReadOnlyDictionary<int, ScaledAmount>> ConsumeFromSettlementsAsync(
+        AscendantEmpireContext context,
+        int playerId,
+        IReadOnlyCollection<TerritoryFoodDraw> draws,
         IReadOnlyDictionary<int, IReadOnlyDictionary<int, long>> amountsPerUnitBySetId,
         CancellationToken cancelToken = default);
 }

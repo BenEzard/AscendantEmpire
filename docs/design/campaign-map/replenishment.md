@@ -9,27 +9,32 @@ Part of the [Campaign Map](README.md) design. What a tile stores, and how it is 
 
 Replenishment runs **once per tile at the end of each round**, after every Player's turn, for each sustenance resource with a non-`null` base.
 
-Today this is the end-of-round `RegenerateTileSustenance` process. It reads the Game's `game.CampaignMapDepletion` rows with any `Taken` above `0` (a row regrown to `0` is kept for the next feed) and treats every tile as unowned. A biome with a sustenance base but no Regeneration Percent predates the validator rule; its tiles are skipped with a warning until the data is re-seeded.
+Today this is the end-of-round `RegenerateTileSustenance` process. It reads the Game's `game.CampaignMapDepletion` rows with any `Taken` above `0` (a row regrown to `0` is kept for the next feed). A biome with a sustenance base but no Regeneration Percent predates the validator rule; its wild tiles are skipped with a warning until the data is re-seeded.
+
+## Managed and wild land
+
+A tile is **managed** when `OwnedByPlayerId` is set and `OccupiedByPlayerId` is null, whatever route the ownership came by (Settlement territory, a structure, enclosure). Every other tile is **wild**. Nothing is stored for this; it is derived from the two columns by `ManagedLand`.
+
+- **Managed land is cleared:** every `*Taken` on the tile is set to `0` at round end. Owned land gives its full yield every round and never depletes, so there is nothing to regrow.
+- **Wild land regrows** by the two rules below, always at the biome's values.
+
+An occupied owned tile is wild, so it regrows at the biome's rate while occupied and is cleared the first round-end after the occupation lifts.
 
 ## Inputs
 
-| Input | Unowned tile | Owned tile (within a Player's territory) |
-| --- | --- | --- |
-| `Base` | The biome's base value from `map.CampaignBiomes`, plus whatever the tile's rivers add | The **owner's** effective value for the tile (empire-wide and Settlement-scoped modifiers), plus the same river bonus |
-| `Percent` | The biome's Regeneration Percent | The biome's Regeneration Percent plus the owner's Settlement-scoped regeneration modifiers, in percentage points (a 25% biome with a +10 modifier regrows 35%) |
-| `FedOn` | Whether anyone fed on the tile this round | same |
+| Input | Wild tile |
+| --- | --- |
+| `Base` | The biome's base value from `map.CampaignBiomes`, plus whatever the tile's rivers add |
+| `Percent` | The biome's Regeneration Percent |
+| `FedOn` | Whether anyone fed on the tile this round |
 
-`Base` sets how much regrows, the 10% floor and the cap. Using the owner's values on an owned tile is how a Player's management of their own land shows: their tech gives a higher `Base` (more food back each round, a higher floor) and their Settlements can raise `Percent`. Wild land always recovers at the biome's values, whoever was last on it.
+`Base` sets how much regrows, the 10% floor and the cap. Wild land always recovers at the biome's values, whoever was last on it.
 
 A land tile's **rivers** are part of `Base`, on the same terms as anywhere else — +20% Forage, Hunt and Fodder per edge and flat Fish by width, from [food-yield.md](food-yield.md#rivers). A riverbank therefore regrows the Fish a Force took from it, which its biome alone would never give back, and regrows more of everything else than the dry ground beside it.
 
-> TODO: Settlement-scoped regeneration modifiers wait on Settlements, as Settlement-scoped sustenance modifiers do.
-
 A tile was **fed on** this round if any Force ended its turn on it, or passed through it (the 20% draw), **whether or not there was anything left to take**. It depends on presence, not on food extracted.
 
-A Settlement harvesting its own territory does **not** mark a tile as fed on. `FedOnRound` records that a Force was present, and a harvest takes no more than the tile regrows, so `Taken` is back to 0 before Rule 2 could ever apply to it — see "Harvest" in [../settlements.md](../settlements.md#harvest).
-
-> TODO: A hostile Force **can** deny a Settlement the food it was drawing from a tile, which is what makes a ring of occupied tiles a siege — see [tile-ownership.md](tile-ownership.md#occupation).
+A Settlement harvesting its own territory writes nothing to the tile — neither `Taken` nor `FedOnRound` — because its territory is managed land; nor does a Force on its own managed land, which eats from its owner's banks — see "Harvest" in [../settlements.md](../settlements.md#harvest).
 
 ## Calculation
 
@@ -49,7 +54,7 @@ Two rules, in order:
 >
 > **Why Rule 2 only applies when nobody fed on the tile.** Applied while a Force is still there, it would hand a stronger Player camping on the tile their surplus back every round: they eat down to their own value, the floor puts the tile back to 10% of `Base`, and their whole surplus reappears for them. The surplus grows with tech (at +100% it is a whole tile's worth every round), which would break denial — scorched earth, stripping a tile ahead of an enemy, starving besiegers — against stronger Players. This is why `FedOnRound` is kept.
 >
-> **Why `Base` rather than the highest value of any Player.** Regrowth and the floor are measured against `Base` (or the owner's value on an owned tile). Measuring them against the highest value any Player has would make every Player's land recover faster because of the best Player's tech.
+> **Why `Base` rather than the highest value of any Player.** Regrowth and the floor are measured against `Base`. Measuring them against the highest value any Player has would make every Player's land recover faster because of the best Player's tech.
 
 ## Worked examples
 
@@ -79,7 +84,7 @@ The order of arrival makes no difference: had Advanced taken the first 30, every
 
 Without Rule 2, the round after Advanced left would end at `Taken` 84 and Default would still see nothing.
 
-**Owned tile.** The same tile owned by Advanced uses `Base` 100, so it regrows 10 a round where wild land regrows 8. A Settlement-scoped +5 point regeneration modifier would make it 15.
+**Owned tile.** The same tile owned by Advanced and unoccupied is managed: whatever was taken, its `Taken` is `0` at round end, so Advanced sees 100 and Default 80 every round.
 
 ## Accepted behaviour
 
@@ -93,9 +98,7 @@ Without Rule 2, the round after Advanced left would end at `Taken` 84 and Defaul
 
 # 2. Technical detail
 
-Replenishment writes to exactly one table, and to only the four `*Taken` columns of it. It reads no
-Player state at all today, because every tile is treated as unowned — which is why it is a
-per-Game process rather than a per-Player one.
+Replenishment writes to exactly one table, and to only the four `*Taken` columns of it. It reads no Player's values: managed land is cleared and wild land regrows at the biome's values — which is why it is a per-Game process rather than a per-Player one.
 
 ## Database tables
 
@@ -127,7 +130,7 @@ regrowth that overshot; `TileRegenerationCalculator` floors at `0` so it never c
 
 | Table | Columns used | Read for |
 | --- | --- | --- |
-| `game.CampaignMap` | `CampaignMapId`, `XCoord`, `YCoord`, `BiomeTypeId`, `Biome.IsWater`, `CampaignMapGeographyTypeId` | Which biome's values regrow the tile, whether it is water, and the coordinates its river edges are keyed by. Scalars only. |
+| `game.CampaignMap` | `CampaignMapId`, `XCoord`, `YCoord`, `BiomeTypeId`, `Biome.IsWater`, `CampaignMapGeographyTypeId`, `OwnedByPlayerId`, `OccupiedByPlayerId` | Whether the tile is managed, which biome's values regrow it, whether it is water, and the coordinates its river edges are keyed by. Scalars only. |
 | `game.CampaignMap` (neighbours) | `SouthRiver`, `EastRiver` | The tile's four edges, read through `ICampaignRiverReader` in one query for all the depleted tiles. |
 | `map.CampaignBiomes` | `BiomeTypeId`, `BaseForageValue`, `BaseHuntValue`, `BaseFishValue`, `BaseFodderValue`, `RegenerationPercent` | `Base` and `Percent`. A `null` base means the biome does not have the resource, so it is never regenerated. |
 
@@ -159,7 +162,8 @@ the tile toolbar and the support indicator report afterwards, both covered in
 | File | Covers |
 | --- | --- |
 | `AscendantEmpire.Tests/Features/Maps/Depletion/TileRegenerationCalculatorTests` | The two rules on their own: regrowth, the cap at `Base`, the 10% floor, that a fed-on tile does not get the floor, the rounding direction, and a `Base` of `0`. |
-| `AscendantEmpire.Tests/Features/Turns/Services/TurnPipeline/RegenerateTileSustenanceTests` | The process: which rows are read, that a `null` base is skipped, the warnings for missing tiles and biomes, and what is saved. |
+| `AscendantEmpire.Tests/Features/Turns/Services/TurnPipeline/RegenerateTileSustenanceTests` | The process: which rows are read, that a managed tile is cleared and an occupied one regrows as wild, that a `null` base is skipped, the warnings for missing tiles and biomes, and what is saved. |
+| `AscendantEmpire.Tests/Features/Maps/Depletion/ManagedLandTests` | The managed/wild derivation over the ownership and occupation columns. |
 | `AscendantEmpire.Tests/Features/Maps/Depletion/CampaignMapDepletionConstraintTests` | The non-negative check constraint the floor at `0` keeps satisfied. |
 
 ## Process flow
@@ -177,11 +181,12 @@ the state everything else leaves behind).
 4. Per row, in `CampaignMapId` order:
    1. A tile or biome that cannot be found is a data defect. It is logged as a warning and skipped —
       failing here would stop the round from ending at all.
-   2. A biome with no Regeneration Percent is likewise skipped with a warning. Something was taken, so
+   2. A managed tile has every `*Taken` set to `0`, and nothing else below applies to it.
+   3. A wild tile whose biome has no Regeneration Percent is likewise skipped with a warning. Something was taken, so
       the biome has a sustenance base, and the validator requires a Percent wherever there is one:
       this is data saved before that rule existed, and re-seeding fixes it.
-   3. `fedOn` is `depletion.FedOnRound == context.CurrentRoundNumber`.
-   4. For each of the four resources, `Base` is the biome's value with the tile's rivers added
+   4. `fedOn` is `depletion.FedOnRound == context.CurrentRoundNumber`.
+   5. For each of the four resources, `Base` is the biome's value with the tile's rivers added
       (`RiverSustenanceBonus.Apply`). A `null` `Base` means the tile does not have the resource, so
       nothing regrows and its `Taken` is **set to 0** — anything standing against it was taken while
       the tile still had it, from a river since removed from the map, and clearing it stops the stale
@@ -200,15 +205,6 @@ get the same answer.
 
 ## Not yet implemented
 
-- **Owned tiles.** Every tile is regrown as unowned: `Base` is the biome's base value and
-  `Percent` is the biome's Regeneration Percent. An owned tile should use the owner's effective
-  values as `Base`, and the biome's Percent plus the owner's Settlement-scoped regeneration
-  modifiers. `TileSupportForecaster` regrows through the same values and must follow; that this
-  reveals an owner's tech to anyone forecasting on their land is accepted deliberately — see
-  [tile-ownership.md](tile-ownership.md#occupation).
-- **Settlement-scoped regeneration modifiers.** `PlayerYieldModifier` has no `SettlementId` scope yet.
-- **Settlement-zone tiles** being found for replenishment at all.
-- **A Settlement harvesting its territory** at all, which is what the regrowth of an owned tile is there to feed — see "Harvest" in [../settlements.md](../settlements.md#harvest).
 - **Scorched earth** setting `Taken`, which is undecided — see [depletion.md](depletion.md).
 - **Rerun safety.** The pipeline is not transactional, so ending the round again after a later
   process fails would regrow every tile a second time. A per-round regenerated stamp waits on the

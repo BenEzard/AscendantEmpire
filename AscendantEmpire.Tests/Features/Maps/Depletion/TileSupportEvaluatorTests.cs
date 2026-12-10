@@ -6,9 +6,11 @@ using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.Depletion.Classes;
 using AscendantEmpire.Application.Features.Maps.Depletion.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
+using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Tests.Features.Maps.Shared;
 
@@ -44,6 +46,8 @@ internal class TileSupportEvaluatorTests : InMemoryTestBase
     /// The design every Force here is built on: one ration per individual, so a Force's need is its individuals.
     /// </summary>
     private int _unitTemplateId;
+
+    private int _berriesAssetId;
 
     /// <summary>
     /// A one-row map whose world ids are the tile ids: <c>X + 100</c>, matching the <c>tileId % 10</c> the seen tiles are built with.
@@ -101,7 +105,10 @@ internal class TileSupportEvaluatorTests : InMemoryTestBase
 
             await context.SaveChangesAsync();
 
-            _unitTemplateId = (await FoodDesignSeed.SeedAsync(context)).UnitTemplateId;
+            FoodDesignSeed.FoodDesign design = await FoodDesignSeed.SeedAsync(context);
+
+            _unitTemplateId = design.UnitTemplateId;
+            _berriesAssetId = design.AssetIdsByCode[FoodDesignSeed.BERRIES_ASSET_CODE];
         }
 
         _evaluator = new TileSupportEvaluator(
@@ -273,6 +280,96 @@ internal class TileSupportEvaluatorTests : InMemoryTestBase
         IReadOnlyDictionary<int, TileSupport?> supports = await EvaluateAsync([Grassland(_GRASSLAND_TILE_ID)], forceIds: []);
 
         Assert.That(supports[_GRASSLAND_TILE_ID], Is.EqualTo(new TileSupport(TileSupportLevel.Plenty, 2)));
+    }
+
+    [Test, Description("On its own Settlement territory a Force is forecast against the food its Settlement and network hold, not the tile: 800 berries feed 400 for two Turns.")]
+    public async Task ShouldForecastAgainstTheNetworksFoodWhenTheTileIsOwnTerritoryAsync()
+    {
+        var networkKey = Guid.NewGuid();
+
+        await AddOwnedTileAsync(_GRASSLAND_TILE_ID, settlementId: 50);
+        await AddSettlementBankAsync(settlementId: 50, networkKey, quantity: 500);
+        await AddSettlementBankAsync(settlementId: 51, networkKey, quantity: 300);
+        await AddSettlementBankAsync(settlementId: 52, Guid.NewGuid(), quantity: 10_000);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 400);
+
+        IReadOnlyDictionary<int, TileSupport?> supports = await EvaluateAsync([Grassland(_GRASSLAND_TILE_ID)], forceIds: []);
+
+        Assert.That(supports[_GRASSLAND_TILE_ID], Is.EqualTo(new TileSupport(TileSupportLevel.Plenty, 2)));
+    }
+
+    [Test, Description("On its own territory with empty banks a Force reads as exhausted, however much the tile holds, since it does not eat from the tile.")]
+    public async Task ShouldBeExhaustedWhenOwnTerritoryBanksAreEmptyAsync()
+    {
+        await AddOwnedTileAsync(_GRASSLAND_TILE_ID, settlementId: 50);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 100);
+
+        TileSupportLevel? level = await EvaluateSingleAsync(Grassland(_GRASSLAND_TILE_ID));
+
+        Assert.That(level, Is.EqualTo(TileSupportLevel.Exhausted));
+    }
+
+    [Test, Description("Off Settlement territory no bank is in reach, so a full bank does not help: 600 a Turn of Grassland against 800 needed is not one whole Turn.")]
+    public async Task ShouldCountNoBankWhenTheOwnTileIsNotSettlementTerritoryAsync()
+    {
+        await AddOwnedTileAsync(_GRASSLAND_TILE_ID, settlementId: null);
+        await AddSettlementBankAsync(settlementId: 50, Guid.NewGuid(), quantity: 10_000);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 800);
+
+        IReadOnlyDictionary<int, TileSupport?> supports = await EvaluateAsync([Grassland(_GRASSLAND_TILE_ID)], forceIds: []);
+
+        Assert.That(supports[_GRASSLAND_TILE_ID], Is.EqualTo(new TileSupport(TileSupportLevel.Insufficient, 0)));
+    }
+
+    [Test, Description("Off Settlement territory with no banks at all, a Force the tile can feed every Turn lasts beyond the forecast rather than reading exhausted.")]
+    public async Task ShouldLastBeyondTheForecastWhenTheOwnNonTerritoryTileFeedsTheNeedAsync()
+    {
+        await AddOwnedTileAsync(_GRASSLAND_TILE_ID, settlementId: null);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 200);
+
+        IReadOnlyDictionary<int, TileSupport?> supports = await EvaluateAsync([Grassland(_GRASSLAND_TILE_ID)], forceIds: []);
+
+        Assert.That(supports[_GRASSLAND_TILE_ID], Is.EqualTo(new TileSupport(TileSupportLevel.Plenty, null)));
+    }
+
+    private async Task AddOwnedTileAsync(int tileId, int? settlementId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.CampaignMaps.Add(new CampaignMap
+        {
+            CampaignMapId = tileId,
+            GameId = _GAME_ID,
+            XCoord = tileId % 10,
+            YCoord = 0,
+            BiomeTypeId = BiomeType.Grassland,
+            CampaignMapGeographyTypeId = CampaignMapGeographyType.Flat,
+            OwnedByPlayerId = _PLAYER_ID,
+            OwnedBySettlementId = settlementId,
+            Biome = null!,
+            Geography = null!,
+            Game = null!,
+            FirstVisitor = null,
+            LastVisitor = null,
+            OwnedBy = null
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task AddSettlementBankAsync(int settlementId, Guid networkKey, long quantity)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var bank = new AssetBank { PlayerId = _PLAYER_ID, Kind = AssetBankKind.Settlement, SettlementId = settlementId, NetworkKey = networkKey };
+
+        context.AssetBanks.Add(bank);
+
+        await context.SaveChangesAsync();
+
+        context.AssetBankBalances.Add(new AssetBankBalance { AssetBankId = bank.Id, AssetId = _berriesAssetId, Quantity = ScaledAmount.FromWhole(quantity).RawValue });
+
+        await context.SaveChangesAsync();
     }
 
     /// <summary>

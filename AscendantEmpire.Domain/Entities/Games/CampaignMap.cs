@@ -70,7 +70,7 @@ public class CampaignMap
     /// The rival Player whose visible Forces hold this tile alone, or <see langword="null"/> when none do. The owner keeps ownership throughout.
     /// </summary>
     /// <remarks>
-    /// Occupation changes <i>who collects</i> the yield, never the numbers: the occupier collects and the tile regenerates at the owner's levels. 
+    /// An occupied tile is wild land: the owner's Settlement does not harvest it, the occupier depletes it, and it regrows at the biome's rate until the occupation lifts.
     /// A hidden Force occupies nothing, and a Force present under an organised agreement is not occupying either.
     /// </remarks>
     public int? OccupiedByPlayerId { get; set; }

@@ -160,6 +160,34 @@ internal class TileSupportForecasterTests
         Assert.That(support, Is.EqualTo(new TileSupport(TileSupportLevel.Exhausted, 0)));
     }
 
+    [TestCase(800, 400, TileSupportLevel.Plenty, 2, Description = "A bank stock of 800 feeds 400 for two Turns.")]
+    [TestCase(500, 400, TileSupportLevel.OneTurn, 1, Description = "A stock of 500 feeds 400 for one Turn only.")]
+    [TestCase(300, 400, TileSupportLevel.Insufficient, 0, Description = "A stock short of one Turn cannot feed the whole Force.")]
+    [TestCase(0, 400, TileSupportLevel.Exhausted, 0, Description = "Empty banks read as exhausted.")]
+    [TestCase(10_000, 400, TileSupportLevel.Plenty, null, Description = "A stock beyond the forecast reports no count of Turns.")]
+    public void ShouldForecastFromABankStockAsPlainDivision(int stock, int need, TileSupportLevel expectedLevel, int? expectedTurns)
+    {
+        TileSupport? support = TileSupportForecaster.ForecastFromStock(ScaledAmount.FromWhole(need), ScaledAmount.FromWhole(stock));
+
+        Assert.That(support, Is.EqualTo(new TileSupport(expectedLevel, expectedTurns)));
+    }
+
+    [TestCase(0, 600, 400, TileSupportLevel.Plenty, null, Description = "A tile that covers the whole need every Turn lasts beyond the forecast, even with empty banks.")]
+    [TestCase(300, 100, 400, TileSupportLevel.OneTurn, 1, Description = "The tile covers 100 a Turn, so the banks pay 300 a Turn and last one Turn.")]
+    [TestCase(0, 100, 400, TileSupportLevel.Insufficient, 0, Description = "The tile alone falls short and the banks are empty, so not one whole Turn.")]
+    public void ShouldCountTheTileAsAFallbackAfterTheBanks(int stock, int tilePerTurn, int need, TileSupportLevel expectedLevel, int? expectedTurns)
+    {
+        TileSupport? support = TileSupportForecaster.ForecastFromStock(ScaledAmount.FromWhole(need), ScaledAmount.FromWhole(stock), ScaledAmount.FromWhole(tilePerTurn));
+
+        Assert.That(support, Is.EqualTo(new TileSupport(expectedLevel, expectedTurns)));
+    }
+
+    [Test, Description("A bank stock with nobody to feed says nothing, as a tile with food and no Forces does.")]
+    public void ShouldReturnNullFromABankStockWhenThereIsNoNeed()
+    {
+        Assert.That(TileSupportForecaster.ForecastFromStock(ScaledAmount.Zero, ScaledAmount.FromWhole(100)), Is.Null);
+    }
+
     [Test, Description("A berry patch adds Turns and then runs out, a patch being a stock that nothing grows back.")]
     public void ShouldCountMapResourceStockInTheForecast()
     {

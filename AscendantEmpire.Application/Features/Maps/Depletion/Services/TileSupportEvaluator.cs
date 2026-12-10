@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
@@ -8,6 +9,7 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Maps;
 
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +27,10 @@ namespace AscendantEmpire.Application.Features.Maps.Depletion.Services;
 /// on the tile is not doubled. A Force's appetite is its individuals (healthy and injured alike) times the quantity its design's body states, compiled onto its template.
 /// The level and the number of Turns come from <see cref="TileSupportForecaster"/>, which feeds from the same sources as the end-of-Turn feed and regrows the tile as the
 /// end of the Round does.
+/// </para>
+/// <para>
+/// On the Player's own managed land the tile is full every Round, so the forecast there is <see cref="TileSupportForecaster.ForecastFromStock"/>: on Settlement
+/// territory against the banks within reach and not the tile, which the Settlement harvests; elsewhere against the tile alone, no bank being in reach.
 /// </para>
 /// <para>
 /// Where the Forces on a tile eat from different food sets - which no seeded design does, there being one Food set - the tile is forecast against the set the largest part
@@ -134,6 +140,22 @@ internal class TileSupportEvaluator(
             tileIds,
             cancelToken);
 
+        // Which tiles are the Player's own managed land, full every Round, and which of them are Settlement territory, the only land that puts a bank in reach.
+        Dictionary<int, int?> ownSettlementByManagedTileId = await context.CampaignMaps
+            .AsNoTracking()
+            .Where(t => tileIds.Contains(t.CampaignMapId))
+            .Where(ManagedLand.IS_MANAGED)
+            .Where(t => t.OwnedByPlayerId == playerId)
+            .ToDictionaryAsync(t => t.CampaignMapId, t => t.OwnedBySettlementId, cancelToken);
+
+        List<SettlementBankHolding> bankHoldings = ownSettlementByManagedTileId.Values.All(settlementId => settlementId is null)
+            ? []
+            : await context.AssetBankBalances
+                .AsNoTracking()
+                .Where(balance => balance.Bank.PlayerId == playerId && balance.Bank.Kind == AssetBankKind.Settlement && balance.Quantity > 0)
+                .Select(balance => new SettlementBankHolding(balance.Bank.SettlementId, balance.Bank.NetworkKey, balance.AssetId, balance.Quantity))
+                .ToListAsync(cancelToken);
+
         var supportByTileId = new Dictionary<int, TileSupport?>();
 
         foreach (SightTerrain tile in tiles)
@@ -153,6 +175,33 @@ internal class TileSupportEvaluator(
             }
 
             ScaledAmount need = appetitesByForceId.Values.Aggregate(ScaledAmount.Zero, (sum, appetite) => sum + appetite.Need);
+
+            if (ownSettlementByManagedTileId.TryGetValue(tile.CampaignMapId, out int? settlementId))
+            {
+                IReadOnlyDictionary<int, long> prices = MembershipOfLargestAppetite(appetitesByForceId.Values, membershipsBySetId)
+                    ?? StandardRations(sustenanceAssetIds, []);
+
+                // Only Settlement territory puts a bank in reach.
+                ScaledAmount reachableStock = settlementId is null ? ScaledAmount.Zero : BankStockInRations(settlementId.Value, bankHoldings, prices);
+
+                // The tile is eaten unless a Settlement harvests it, and as managed land it is full every Round. Patches are left out: they do not come back.
+                ScaledAmount tilePerTurn = settlementId is not null
+                    ? ScaledAmount.Zero
+                    : TileFoodSources.GetAvailable(
+                            CampaignTileTerrain.IsWater(tile.BiomeIsWater, tile.GeographyIsWater),
+                            values,
+                            tile.BiomeType,
+                            depletion: null,
+                            sustenanceAssetIds,
+                            prices,
+                            [],
+                            riversByCoord.GetValueOrDefault(new Coord(tile.X, tile.Y)))
+                        .Aggregate(ScaledAmount.Zero, (sum, source) => sum + source.ContributionInNeedUnits);
+
+                supportByTileId.Add(tile.CampaignMapId, TileSupportForecaster.ForecastFromStock(need, reachableStock, tilePerTurn));
+
+                continue;
+            }
 
             depletionByTileId.TryGetValue(tile.CampaignMapId, out CampaignMapDepletion? depletion);
 
@@ -213,7 +262,30 @@ internal class TileSupportEvaluator(
     }
 
     /// <summary>
+    /// The rations a Force on Settlement territory can reach: the Settlement's bank and its network, the reach <c>ConsumeFromSettlementsAsync</c> feeds from.
+    /// </summary>
+    private static ScaledAmount BankStockInRations(int settlementId, List<SettlementBankHolding> holdings, IReadOnlyDictionary<int, long> prices)
+    {
+        Guid? networkKey = holdings.FirstOrDefault(holding => holding.SettlementId == settlementId)?.NetworkKey;
+
+        IEnumerable<SettlementBankHolding> reachable = networkKey is null || networkKey == Guid.Empty
+            ? holdings.Where(holding => holding.SettlementId == settlementId)
+            : holdings.Where(holding => holding.NetworkKey == networkKey);
+
+        return reachable
+            .Where(holding => prices.ContainsKey(holding.AssetId))
+            .GroupBy(holding => holding.AssetId)
+            .Select(group => new CarriedRation(group.Key, group.Sum(holding => holding.Quantity), prices[group.Key]).InRations)
+            .Aggregate(ScaledAmount.Zero, (sum, rations) => sum + rations);
+    }
+
+    /// <summary>
     /// One Force counted against a tile: what set it eats from, and how many rations it needs each Turn.
     /// </summary>
     private sealed record ForceAppetite(int UnitInstanceId, int CampaignMapTileId, int FoodSupplySetId, ScaledAmount Need);
+
+    /// <summary>
+    /// One Asset held in one of the Player's Settlement banks.
+    /// </summary>
+    private sealed record SettlementBankHolding(int? SettlementId, Guid NetworkKey, int AssetId, long Quantity);
 }

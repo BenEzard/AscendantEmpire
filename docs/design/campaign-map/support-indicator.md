@@ -9,6 +9,8 @@ taken, together with any MapResource patch standing on it — the same sources `
 quantity its design's body states, counting only Forces that feed (individuals left, not in a Battle,
 and a design that states a food need).
 
+**On the Player's own managed land** the tile is full every round, so the forecast is `TileSupportForecaster.ForecastFromStock` against the banks within reach and the tile's food each round. On Settlement territory the tile is not counted: the Turns are the rations the Settlement and its network hold divided by the need, and empty banks read as Exhausted. On land owned by a structure or enclosure no bank is in reach, so a tile that covers the whole need lasts beyond the forecast and one that does not reads Insufficient. The harvest still to come and any patches are not added, so this is a floor.
+
 Everything is measured in **rations** rather than amounts, because the Assets a tile offers are priced
 apart: a berry patch holding a thousand feeds fewer than a thousand of game would. Where the Forces on
 a tile eat from different food sets — which no seeded design does, there being one — the tile is

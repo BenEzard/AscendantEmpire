@@ -39,10 +39,8 @@ General notes:
 A **supply chain** is the logistics link back to allied supplies for a unit operating outside
 friendly territory.
 
-- A supply chain is **implicit** (not needed) inside the empire's own territory, or an ally's where
-  a Support Agreement exists. (Assets are still deducted as support — there is just no chaining
-  required.) What counts as an empire's own territory is in
-  [campaign-map/tile-ownership.md](../campaign-map/tile-ownership.md).
+- A supply chain is **implicit** (not needed) inside the empire's own territory, or an ally's where a Support Agreement exists. (Assets are still deducted as support — there is just no chaining required.) What counts as an empire's own territory is in [campaign-map/tile-ownership.md](../campaign-map/tile-ownership.md).
+- **Built for the empire's own managed land** (owned, not occupied): on its own Settlement territory a Force's need is drawn at the end of its turn from that Settlement's bank and then its network, then its own load, and never the tile. On land held by a structure or enclosure no bank is in reach: it eats from the tile, which is full every round, then its load. Only then does it go short. Reaching banks beyond Settlement territory is for supply caravans and depots, not yet built. See [campaign-map/depletion.md](../campaign-map/depletion.md#managed-and-wild-land). An ally's territory under a Support Agreement is not built.
 - A Force in **ambush** or **recon** stance takes nothing from the tile it sits on, so that its
   feeding cannot give it away ([campaign-map/vision.md](../campaign-map/vision.md#hidden-forces-and-food)).
   It must be supplied some other way, which means a concealed stance is only sustainable inside

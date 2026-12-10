@@ -88,8 +88,6 @@ internal static class TileSupportForecaster
         //       forecast when the draw lands, and when alliances (COMM-4) let another Player's Forces share a tile without a Battle.
         // TODO: A hidden Force feeding here raises the shared Taken, which lowers this forecast (and the toolbar's values) for everyone watching and so signals it is there.
         //       Waits on hiding and detection being modelled - see CM-45.
-        // TODO: Once a claimed tile regrows against the claimant's effective Base and Percent (see RegenerateTileSustenance), forecasting on a rival's claimed tile would
-        //       reveal how much their tech boosts food. Decide what a non-claimant is shown when Settlements land.
         // TODO: A patch does not grow back here because MapResource growth is not modelled anywhere yet. Count it when it is, or a tile carrying a renewable
         //       patch will read as poorer than it is.
 
@@ -141,6 +139,46 @@ internal static class TileSupportForecaster
         int? forecastTurns = turns > MAX_FORECAST_TURNS ? null : turns;
 
         return new TileSupport(ClassifyTurns(turns), forecastTurns);
+    }
+
+    /// <summary>
+    /// Forecasts how the banks within reach and a tile that is full every Round support <paramref name="need"/>, for Forces on their own managed land.
+    /// </summary>
+    /// <remarks>
+    /// Only the part of the need the tile cannot cover draws the stock down. The Turns are the stock divided by that part, with the same levels as a tile
+    /// forecast. Nothing is added for the harvest still to come, so this is the floor.
+    /// </remarks>
+    /// <param name="need">The food the Forces need each Turn. Must not be negative.</param>
+    /// <param name="stock">The rations the Forces can reach in the banks, which is none off Settlement territory.</param>
+    /// <param name="tilePerTurn">The rations the tile gives them every Turn, or zero on Settlement territory, which they never eat from.</param>
+    /// <returns>The level and the Turns, or <see langword="null"/> when there is food but nobody to feed.</returns>
+    public static TileSupport? ForecastFromStock(ScaledAmount need, ScaledAmount stock, ScaledAmount tilePerTurn = default)
+    {
+        if (need < ScaledAmount.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(need), "A food need cannot be negative.");
+        }
+
+        if (stock <= ScaledAmount.Zero && tilePerTurn <= ScaledAmount.Zero)
+        {
+            return new TileSupport(TileSupportLevel.Exhausted, 0);
+        }
+
+        if (need == ScaledAmount.Zero)
+        {
+            return null;
+        }
+
+        ScaledAmount drawOnStock = need - tilePerTurn;
+
+        if (drawOnStock <= ScaledAmount.Zero)
+        {
+            return new TileSupport(TileSupportLevel.Plenty, null);
+        }
+
+        long turns = stock <= ScaledAmount.Zero ? 0 : stock.RawValue / drawOnStock.RawValue;
+
+        return new TileSupport(ClassifyTurns((int)Math.Min(turns, MAX_FORECAST_TURNS + 1)), turns > MAX_FORECAST_TURNS ? null : (int)turns);
     }
 
     /// <summary>

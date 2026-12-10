@@ -31,7 +31,8 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// A tile was fed on this Round when <see cref="CampaignMapDepletion.FedOnRound"/> is the Round ending, so there is no marker to clear for the next Round.
 /// </para>
 /// <para>
-/// Every tile is treated as unclaimed for now: <c>Base</c> is the biome's base value and the share that regrows is the biome's Regeneration Percent.
+/// <b>Managed land is cleared</b> (<see cref="ManagedLand"/>): every <c>Taken</c> is set to 0, so an owned tile is full every Round and an occupied one is full
+/// again the first Round-end after the occupation lifts. Wild land regrows against the biome's base and Regeneration Percent.
 /// </para>
 /// <para>
 /// A land tile's rivers are part of that base, through <see cref="RiverSustenanceBonus"/>: a riverbank holds more Hunt and Fodder than its biome alone, and holds Fish its
@@ -56,11 +57,6 @@ internal class RegenerateTileSustenance(
 
     public async Task<string> ProcessAsync(TurnPipelineContextData context)
     {
-        // TODO: A claimed tile (within a Player's territory) should regrow against the claimant's effective values (IPlayerYieldValueReader) as Base, and the biome's
-        //       Regeneration Percent plus the claimant's Settlement-scoped regeneration modifiers (in percentage points). Waits on Settlements being modelled. The support forecast
-        //       (TileSupportForecaster) regrows through the same values and must follow - see its TODO on revealing a claimant's tech.
-        // TODO: Tiles within a Settlement zone also need to be found for replenishment. Waits on Settlements.
-        // TODO: Whether a Settlement's population feeding on its own territory counts as feeding on the tile is deferred to the Settlement mechanics.
         // TODO: Scorched earth setting Taken is undecided (see docs/design/campaign-map/depletion.md).
         // TODO: Rerun risk. The pipeline is not transactional, so if a later end-of-Round process fails and the Round is ended again, these tiles regrow a second time.
         //       Guard it (a per-Round regenerated stamp) once the pipeline's retry story is settled.
@@ -84,7 +80,17 @@ internal class RegenerateTileSustenance(
         // by coordinate rather than by tile id.
         var tiles = await db.CampaignMaps
             .Where(t => tileIds.Contains(t.CampaignMapId))
-            .Select(t => new { t.CampaignMapId, t.XCoord, t.YCoord, t.BiomeTypeId, BiomeIsWater = t.Biome.IsWater, GeographyIsWater = t.Geography.IsWater })
+            .Select(t => new
+            {
+                t.CampaignMapId,
+                t.XCoord,
+                t.YCoord,
+                t.BiomeTypeId,
+                BiomeIsWater = t.Biome.IsWater,
+                GeographyIsWater = t.Geography.IsWater,
+                t.OwnedByPlayerId,
+                t.OccupiedByPlayerId
+            })
             .ToDictionaryAsync(t => t.CampaignMapId);
 
         // The rivers on the depleted tiles, in one call. A riverbank regrows the Fish the river put there, so the base it regrows against has to carry the river too.
@@ -105,6 +111,18 @@ internal class RegenerateTileSustenance(
                     "The campaign map tile or biome for depletion on tile Id {CampaignMapTileId} was not found in Game Id {GameId}, so the tile did not regenerate.",
                     depletion.CampaignMapId,
                     context.GameId);
+
+                continue;
+            }
+
+            if (ManagedLand.IsManaged(tile.OwnedByPlayerId, tile.OccupiedByPlayerId))
+            {
+                foreach (SustenanceResource resource in _SUSTENANCE_RESOURCES)
+                {
+                    DepletionTaken.SetTaken(depletion, resource, ScaledAmount.Zero);
+                }
+
+                regeneratedTileCount++;
 
                 continue;
             }
