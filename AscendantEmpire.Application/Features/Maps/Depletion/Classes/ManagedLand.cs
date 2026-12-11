@@ -9,7 +9,7 @@ namespace AscendantEmpire.Application.Features.Maps.Depletion.Classes;
 /// </summary>
 /// <remarks>
 /// Managed land gives its full yield every Round and never depletes; wild land depletes and regrows. Derived from the ownership and occupation columns, with
-/// ownership by any route counting. See "Managed and wild land" in <c>docs/design/campaign-map/depletion.md</c>.
+/// ownership by any route counting. See "Managed and wild land" in <c>docs/design/campaign-map/tile-yield.md</c>.
 /// </remarks>
 internal static class ManagedLand
 {

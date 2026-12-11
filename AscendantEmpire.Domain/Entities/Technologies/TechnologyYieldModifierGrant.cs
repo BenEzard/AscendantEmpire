@@ -23,7 +23,7 @@ namespace AscendantEmpire.Domain.Entities.Technologies;
 /// </para>
 /// <para>
 /// A yield modifier can never give a biome a resource it does not have: <c>YieldValueCalculator</c> leaves a null base null whatever the modifiers say, so the
-/// upsert rejects a grant naming a biome with no base for its resource rather than letting it be a permanent no-op. See <c>docs/design/campaign-map/food-yield.md</c>.
+/// upsert rejects a grant naming a biome with no base for its resource rather than letting it be a permanent no-op. See <c>docs/design/campaign-map/tile-yield.md</c>.
 /// </para>
 /// </remarks>
 public class TechnologyYieldModifierGrant

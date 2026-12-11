@@ -44,10 +44,7 @@ A Settlement starts with a **radius** of owned tiles. Beyond that, **growth is t
 selection is the direction**: growing a tier grants the Player a number of new tiles, and the Player
 chooses where they go rather than the radius enlarging geometrically.
 
-A tile owned through a Settlement carries that Settlement on the tile, which is what lets
-Settlement-scoped modifiers reach it ([tiles.md](tiles.md#biome),
-[replenishment.md](replenishment.md)). Owned land with no Settlement — won by a structure, by
-enclosure or by attrition — carries none, and no Settlement-scoped modifier applies to it.
+A tile owned through a Settlement carries that Settlement on the tile, which is what lets Settlement-scoped modifiers reach it ([tiles.md](tiles.md#biome), [tile-yield.md](tile-yield.md#the-levers)). Owned land with no Settlement — won by a structure, by enclosure or by attrition — carries none, and no Settlement-scoped modifier applies to it.
 
 ### Structures
 
@@ -77,8 +74,7 @@ Claims are held per Player per tile, so several Players may claim the same tile 
 claims on an unowned tile are not a special state and have no mechanical consequence beyond being
 visible: nothing is contested until Forces arrive.
 
-A claim grants **no sustenance or MapResource values** — those follow ownership
-([replenishment.md](replenishment.md), [map-resources.md](map-resources.md)).
+A claim grants **no sustenance or MapResource values** — those follow ownership ([tile-yield.md](tile-yield.md#managed-and-wild-land), [map-resources.md](map-resources.md)).
 
 ### Claim supply range
 
@@ -212,7 +208,7 @@ one thing in the model with no route to ownership at all.
 A tile is **Occupied** when a rival's **visible** Forces are on it and no battle is in progress. The
 owner or claimant keeps the tile.
 
-- An occupied tile **reverts to wild land** while occupied: it is no longer managed, so the owner's Settlement does not harvest it — which is what makes a ring of occupied tiles a siege. The occupier eats from it like any wild land, its `Taken` accrues and it regrows at the biome's rate, and it is cleared the first round-end after the occupation lifts ([depletion.md](depletion.md#managed-and-wild-land), [replenishment.md](replenishment.md)).
+- An occupied tile **reverts to wild land** while occupied: it is no longer managed, so the owner's Settlement does not harvest it — which is what makes a ring of occupied tiles a siege. The occupier eats from it like any wild land, its `Taken` accrues and it regrows at the biome's rate, and it is cleared the first round-end after the occupation lifts ([tile-yield.md](tile-yield.md#occupation)).
 - Occupying a merely **claimed** tile does nothing beyond starting the timer below. There is no yield
   on a claim to take.
 - A Force present under **any organised agreement** — passage, harvesting, support — is **not**

@@ -6,7 +6,7 @@ namespace AscendantEmpire.Domain.Enums.Maps;
 /// <remarks>
 /// The food members share their values with <see cref="SustenanceResource"/> and the material members with <see cref="MaterialResource"/>, so either subset casts
 /// straight onto this enum. Those two stay because they behave differently on a tile: food depletes and regrows, materials do neither. See
-/// <c>docs/design/campaign-map/food-yield.md</c>.
+/// <c>docs/design/campaign-map/tile-yield.md</c>.
 /// </remarks>
 public enum TileResource
 {

@@ -8,7 +8,7 @@ namespace AscendantEmpire.FrontendContracts.Biomes.GetTileSustenance;
 /// <remarks>
 /// <para>
 /// On managed land each value is the Player's per-Round yield. On wild land each food value is what is left of that yield once the tile's Player-neutral <c>Taken</c> amount
-/// is removed, so two Players can see different amounts on the same tile. See "What a tile stores: the amount taken" in <c>docs/design/campaign-map/depletion.md</c>.
+/// is removed, so two Players can see different amounts on the same tile. See "What a tile stores: the amount taken" in <c>docs/design/campaign-map/tile-yield.md</c>.
 /// </para>
 /// <para>
 /// A <see langword="null"/> value means the resource does not exist in the tile's biome; <c>0</c> means it exists but nothing is left.

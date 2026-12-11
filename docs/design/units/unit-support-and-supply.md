@@ -40,7 +40,7 @@ A **supply chain** is the logistics link back to allied supplies for a unit oper
 friendly territory.
 
 - A supply chain is **implicit** (not needed) inside the empire's own territory, or an ally's where a Support Agreement exists. (Assets are still deducted as support — there is just no chaining required.) What counts as an empire's own territory is in [campaign-map/tile-ownership.md](../campaign-map/tile-ownership.md).
-- **Built for the empire's own managed land** (owned, not occupied): on its own Settlement territory a Force's need is drawn at the end of its turn from that Settlement's bank and then its network, then its own load, and never the tile. On land held by a structure or enclosure no bank is in reach: it eats from the tile, which is full every round, then its load. Only then does it go short. Reaching banks beyond Settlement territory is for supply caravans and depots, not yet built. See [campaign-map/depletion.md](../campaign-map/depletion.md#managed-and-wild-land). An ally's territory under a Support Agreement is not built.
+- **Built for the empire's own managed land** (owned, not occupied): on its own Settlement territory a Force's need is drawn at the end of its turn from that Settlement's bank and then its network, then its own load, and never the tile. On land held by a structure or enclosure no bank is in reach: it eats from the tile, which is full every round, then its load. Only then does it go short. Reaching banks beyond Settlement territory is for supply caravans and depots, not yet built. See [campaign-map/tile-yield.md](../campaign-map/tile-yield.md#feeding-a-force). An ally's territory under a Support Agreement is not built.
 - A Force in **ambush** or **recon** stance takes nothing from the tile it sits on, so that its
   feeding cannot give it away ([campaign-map/vision.md](../campaign-map/vision.md#hidden-forces-and-food)).
   It must be supplied some other way, which means a concealed stance is only sustainable inside
@@ -108,7 +108,7 @@ friendly territory.
 - A unit consumes food from the tile in which it **ends** its turn. If that tile doesn't produce
   enough on its own, the excess must come via a supply chain. Tile food replenishes at a set rate;
   if a unit consumes more than remains, it must move or starve.
-- What a tile offers is its biome's own Forage, Hunt and Fish — each of which is an Asset — together with any MapResource patch standing on it. Whichever of them the required set holds is food, each at the set's own price. See [campaign-map/food-yield.md](../campaign-map/food-yield.md) and [campaign-map/depletion.md](../campaign-map/depletion.md).
+- What a tile offers is its biome's own Forage, Hunt and Fish — each of which is an Asset — together with any MapResource patch standing on it. Whichever of them the required set holds is food, each at the set's own price. See [campaign-map/tile-yield.md](../campaign-map/tile-yield.md).
 
 **Food algorithm (per turn):**
 
@@ -119,8 +119,7 @@ friendly territory.
    - **Yes** → is this territory owned, with a Support Agreement in place with the host empire?
      - **Yes** → deduct food from the asset banks of the appropriate empires.
 
-See [campaign-map/depletion.md](../campaign-map/depletion.md) for the full tile depletion and
-regeneration mechanics.
+See [campaign-map/tile-yield.md](../campaign-map/tile-yield.md) for the full tile depletion and regeneration mechanics.
 
 ## Medical supplies
 

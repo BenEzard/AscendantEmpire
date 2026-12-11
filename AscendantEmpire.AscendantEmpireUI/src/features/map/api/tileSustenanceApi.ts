@@ -40,7 +40,7 @@ export interface TileFoodContribution {
  *
  * On managed land each value is the player's per-round yield. On wild land each food value is what is left of the player's *own* yield once the tile's shared
  * "taken" amount is removed, so two players can see different amounts on the same tile (see "What a tile stores: the amount taken" in
- * docs/design/campaign-map/depletion.md). Materials are never taken, so theirs is the yield either way.
+ * docs/design/campaign-map/tile-yield.md). Materials are never taken, so theirs is the yield either way.
  *
  * A null value means the resource does not exist in the tile's biome, which is not the same as 0 — a tile that has it but has been stripped bare.
  */

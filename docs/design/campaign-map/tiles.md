@@ -48,10 +48,7 @@ setup, another step to game deletion, and a unique key to stop an edge being sto
 Game setup copies both columns from the gallery map. What rivers do to movement is in
 [unit-movement.md](../units/unit-movement.md#rivers--built).
 
-Rivers also feed the land they run through. Each river edge of a **land** tile raises its Forage,
-Hunt and Fodder by 20% and adds flat Fish — 15 for a Medium river, 30 for a Large one — so a dry tile
-on a riverbank has fish where the biome gives it none. A water tile gains nothing. The amounts, and
-how they stack across a tile's four edges, are in [food-yield.md](food-yield.md#rivers).
+Rivers also feed the land they run through. Each river edge of a **land** tile raises its Forage, Hunt and Fodder by 20% and adds flat Fish — 15 for a Medium river, 30 for a Large one — so a dry tile on a riverbank has fish where the biome gives it none. A water tile gains nothing. The amounts, and how they stack across a tile's four edges, are in [tile-yield.md](tile-yield.md#rivers).
 
 Rivers also draw borders. An edge of **Medium or wider seals an enclosure ring**, on the same corner
 semantics a diagonal step uses, so a river is a natural boundary for an area to claim — see
@@ -196,9 +193,7 @@ with the same biome values** (set by the map).
 
 (Hunt, Wood, and Stone above are *generic* resource types.)
 
-**Sustenance values** (Forage, Hunt, Fish, Fodder) can be depleted and renewed. The longer a unit
-stays on a tile — and the more individuals in it — the lower its forage gets. Depleted sustenance
-renews by the biome's **Regeneration Percent**: the share of each sustenance `Base` that regrows every round (the same percentage applies to all sustenance values on the tile). How depletion and renewal are calculated is in [Depletion of resources](depletion.md).
+**Sustenance values** (Forage, Hunt, Fish, Fodder) can be depleted and renewed. The longer a unit stays on a tile — and the more individuals in it — the lower its forage gets. Depleted sustenance renews by the biome's **Regeneration Percent**: the share of each sustenance `Base` that regrows every round (the same percentage applies to all sustenance values on the tile). Only wild land depletes; how depletion and renewal are calculated is in [Tile yield](tile-yield.md).
 
 A biome with any sustenance value (a non-`null` Forage, Hunt, Fish or Fodder base, `0` included) must have a Regeneration Percent **more than 0% and at most 100%**. A biome with none must leave it empty, since it has nothing to regrow. The biome validator enforces both. It is stored as a fraction (`map.CampaignBiomes.RegenerationPercent`, `0.25` = 25%, to three decimal places) and entered as a percent in the Entity Setup Tool's Biome Manager.
 
@@ -210,7 +205,7 @@ indefinitely, until game mechanics turn them off (e.g. bone becomes useless in m
 
 The **tile yields** — Forage, Hunt, Fish, Fodder, Wood, Stone and Bone — are player-specific. A Player's own value for each per biome is raised (or lowered) by modifiers from tech advances, specialists and departments. Each modifier can carry a flat amount, a percentage of base, or both. Some modifiers can be removed later (e.g. a specialist is lost), so a Player's value is always derived from the modifiers they currently hold, never accumulated. A material yield is what a Player's Settlements take from the tile each round — see "Harvest" in [settlements.md](../settlements.md). The material base values are a tenth of what the land holds, which is what a people gets out before any technology; `PrimitiveCrafting1` grants +900% Wood, Stone and Bone in every biome, lifting each to the whole. Special is static: the same for every Player in every game.
 
-The **Regeneration Percent** is *not* player-specific. It is the biome's percentage, raised only on an owned tile by the owner's Settlement-scoped modifiers (see [Replenishment](replenishment.md)).
+The **Regeneration Percent** is *not* player-specific. It is the biome's percentage, and applies only on wild land: owned land is managed and gives its full yield every round (see [Regrowth on wild land](tile-yield.md#regrowth-on-wild-land)).
 
 A modifier applies **empire-wide**, or to the **territory of one Settlement**.
 

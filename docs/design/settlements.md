@@ -95,10 +95,7 @@ end-of-turn feed, so the people who are now a settlement's population never have
 while their own settlement is being built — which they could not do, standing on one tile for several
 turns stripping it.
 
-It only solves the problem for the settlers themselves. **Any force that accompanied them still has to
-feed itself** off the tile it is standing on, for as long as it stands there, and a half-built
-settlement does nothing to help — including the remains of a force that split a camp off and chose to
-stay. See [campaign-map/depletion.md](campaign-map/depletion.md).
+It only solves the problem for the settlers themselves. **Any force that accompanied them still has to feed itself** off the tile it is standing on, for as long as it stands there, and a half-built settlement does nothing to help — including the remains of a force that split a camp off and chose to stay. See [campaign-map/tile-yield.md](campaign-map/tile-yield.md).
 
 The cost of taking the settlers off the map early is that they cannot be asked how fast the building
 should go up on any later turn, which is why the rate is fixed at founding — below.
@@ -263,7 +260,7 @@ Every **managed** tile carrying this settlement in `CampaignMap.OwnedBySettlemen
 
 ### The take
 
-Territory is **managed land** — see [campaign-map/depletion.md](campaign-map/depletion.md#managed-and-wild-land): it gives its full yield every round and never depletes. Per tile and for each of the seven resources the settlement takes `MIN(yield to the owner, the staffed share)`. The yield is the biome's base with the owner's `PlayerYieldModifier` rows for that resource applied — `Base + Base × ΣPercent + ΣFlat` — plus the river bonus for the four foods ([campaign-map/food-yield.md](campaign-map/food-yield.md#rivers)). Nothing is written to the tile: not `Taken`, not `FedOnRound`.
+Territory is **managed land** — see [campaign-map/tile-yield.md](campaign-map/tile-yield.md#managed-and-wild-land): it gives its full yield every round and never depletes. Per tile and for each of the seven resources the settlement takes `MIN(yield to the owner, the staffed share)`. The yield is the biome's base with the owner's `PlayerYieldModifier` rows for that resource applied — `Base + Base × ΣPercent + ΣFlat` — plus the river bonus for the four foods ([campaign-map/tile-yield.md](campaign-map/tile-yield.md#rivers)). Nothing is written to the tile: not `Taken`, not `FedOnRound`.
 
 A yield modifier, food or material, raises the harvest directly, up to the staffed share.
 
@@ -320,7 +317,7 @@ The tile toolbar shows the same Forage 40, Hunt 70 on each of those tiles every 
 
 ### Own Forces on territory
 
-A settlement's own Forces standing on its territory eat from its bank, then its network, then their own loads — not from the tile — see [campaign-map/depletion.md](campaign-map/depletion.md#managed-and-wild-land). The harvest and those Forces therefore never compete for a tile.
+A settlement's own Forces standing on its territory eat from its bank, then its network, then their own loads — not from the tile — see [campaign-map/tile-yield.md](campaign-map/tile-yield.md#feeding-a-force). The harvest and those Forces therefore never compete for a tile.
 
 ### Not part of this model
 

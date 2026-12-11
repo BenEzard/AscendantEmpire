@@ -31,7 +31,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// priced by the set, so a tile of berries feeds fewer individuals than a tile of game. The sources are built by <see cref="TileFoodSources"/>, split by
 /// <see cref="FoodExtractionCalculator"/> and spent by <see cref="IFoodConsumptionService"/>; any shortfall is spread across the tile's Forces by
 /// <see cref="ShortfallAllocator"/> and handed to <see cref="IUnderfedForceResolver"/>. See "What a tile stores: the amount taken" in
-/// <c>docs/design/campaign-map/depletion.md</c>.
+/// <c>docs/design/campaign-map/tile-yield.md</c>.
 /// </para>
 /// <para>
 /// <b>The tile is stripped before a load is touched.</b> Only a Force still wanting rations once the tile has given everything it has eats what it is
@@ -81,7 +81,7 @@ internal class Gathering(
     {
         // TODO: Passing through a tile should draw 20% of a Force's need from it, and mark it fed on (FedOnRound) as well. The tiles passed through in the Turn
         //       are in units.MovementHistory; the draw needs its own ordering rules against the end-of-Turn feed.
-        // TODO: UNIT_HARVEST_CAP - a maximum a Force can harvest from a tile regardless of availability (and pillaging to exceed it). See docs/design/campaign-map/depletion.md.
+        // TODO: UNIT_HARVEST_CAP - a maximum a Force can harvest from a tile regardless of availability (and pillaging to exceed it). See docs/design/campaign-map/tile-yield.md.
         // TODO: A mounted body burns a Fuel set (fodder) per movement point, which nothing spends yet. Its food need is already compiled and fed here.
         // TODO: Force gathering bonuses (a forager attached to a Command) should reduce what a Force draws from the tile.
         // TODO: A Force on another Player's managed tile feeds as on wild land, and what it takes is cleared at Round end. Waits on occupation being written.

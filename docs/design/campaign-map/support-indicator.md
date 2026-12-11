@@ -21,8 +21,7 @@ depletion row and its patches, with the same rules the turn pipeline uses:
 
 1. The Forces feed: the need is split across the sources as `Gathering` splits it. A turn only counts
    when they cover the whole need.
-2. The round ends: the biome regrows as in [Replenishment](replenishment.md), as fed on. A patch does
-   not — the forecast does not model MapResource regeneration, so a patch eaten is a patch gone, though the end of the round does grow it back (see [map-resources.md](map-resources.md#end-of-round-order)).
+2. The round ends: the biome regrows as in [Regrowth on wild land](tile-yield.md#regrowth-on-wild-land), as fed on. A patch does not — the forecast does not model MapResource regeneration, so a patch eaten is a patch gone, though the end of the round does grow it back (see [map-resources.md](map-resources.md#end-of-round-order)).
 
 A Player's feed always comes before the round's regrowth, so this order holds whatever the turn
 order. The forecast stops after **5 turns**; a tile that still feeds the Forces after that lasts
@@ -101,7 +100,7 @@ Beside the apple sit **Fodder**, then **Wood, Stone and Bone** as a group of the
 | Fodder | Managed land: Fodder 100 (per round) | Wild land: Fodder 100 (remaining) |
 | Wood, Stone, Bone | Managed land: Wood 4 (per round) | Wild land: Wood 4 (if managed) |
 
-On wild land the food figures are the yield less what has been taken ([depletion.md](depletion.md#what-a-tile-stores-the-amount-taken)). Nothing takes materials from wild land — only a Settlement's harvest collects them — so there they are what the tile would yield once managed.
+On wild land the food figures are the yield less what has been taken ([tile-yield.md](tile-yield.md#what-a-tile-stores-the-amount-taken)). Nothing takes materials from wild land — only a Settlement's harvest collects them — so there they are what the tile would yield once managed.
 
 The level above is worked out from the **true** quantities, so a tile whose patch the Player
 overestimates can be coloured worse than its total reads. That is the estimate showing, which is the

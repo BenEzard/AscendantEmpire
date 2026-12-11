@@ -55,7 +55,7 @@ internal static class YieldValueCalculator
     /// </summary>
     /// <remarks>
     /// Floored at 0 because <c>Taken</c> can exceed a weaker Player's effective value: a stronger Player may have stripped the tile past what the weaker Player could ever reach.
-    /// See "What a tile stores: the amount taken" in <c>docs/design/campaign-map/depletion.md</c>.
+    /// See "What a tile stores: the amount taken" in <c>docs/design/campaign-map/tile-yield.md</c>.
     /// </remarks>
     /// <param name="effectiveValue">The Player's effective value, from <see cref="CalculateEffectiveValue"/>, or <see langword="null"/> when the resource does not exist in the biome.</param>
     /// <param name="taken">How much has been taken from the tile, by anyone.</param>

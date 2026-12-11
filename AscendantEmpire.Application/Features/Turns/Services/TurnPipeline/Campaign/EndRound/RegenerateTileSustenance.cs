@@ -20,8 +20,8 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </summary>
 /// <remarks>
 /// <para>
-/// Runs once per tile, for each sustenance resource the tile's biome has (a non-null base), using the rules in <see cref="TileRegenerationCalculator"/>. See "Replenishment"
-/// in <c>docs/design/campaign-map/replenishment.md</c>.
+/// Runs once per tile, for each sustenance resource the tile's biome has (a non-null base), using the rules in <see cref="TileRegenerationCalculator"/>. See "Regrowth on wild
+/// land" in <c>docs/design/campaign-map/tile-yield.md</c>.
 /// </para>
 /// <para>
 /// Only tiles with something taken are read: a tile whose every <c>Taken</c> is 0 has nothing to regrow, whether or not it was fed on. A row that regrows back to 0 is kept, and
@@ -57,7 +57,7 @@ internal class RegenerateTileSustenance(
 
     public async Task<string> ProcessAsync(TurnPipelineContextData context)
     {
-        // TODO: Scorched earth setting Taken is undecided (see docs/design/campaign-map/depletion.md).
+        // TODO: Scorched earth setting Taken is undecided (see docs/design/campaign-map/tile-yield.md).
         // TODO: Rerun risk. The pipeline is not transactional, so if a later end-of-Round process fails and the Round is ended again, these tiles regrow a second time.
         //       Guard it (a per-Round regenerated stamp) once the pipeline's retry story is settled.
 

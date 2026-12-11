@@ -81,10 +81,7 @@ Both lower the instance's own `Quantity`, floored at 0, and neither touches the 
 In unowned or enemy land a Force feeds from a food MapResource standing on the tile it ends its turn
 on — it is the `[Additional Assets]` term in the total-asset formula in [tiles.md](tiles.md).
 
-A patch is food when its Asset is a member of the food **supply set** the Force's body requires, and
-it is drawn on alongside the tile's own Forage, Hunt and Fish. What it is worth is its Asset amount
-(its quantity times the yield's amount per unit) divided by what that set prices the Asset at. See [depletion.md](depletion.md) for the feed and
-[food-yield.md](food-yield.md) for the pricing.
+A patch is food when its Asset is a member of the food **supply set** the Force's body requires, and it is drawn on alongside the tile's own Forage, Hunt and Fish. What it is worth is its Asset amount (its quantity times the yield's amount per unit) divided by what that set prices the Asset at. See [tile-yield.md](tile-yield.md) for the feed and the pricing.
 
 An instance holding its amount in child rows — a Distribution or a stratified type — is skipped
 rather than read as a patch stripped bare, and a yield the Player has not switched on contributes
@@ -175,10 +172,7 @@ repair; the rest are a catalogue the type's own validator should have refused.
 
 ### Player modifiers
 
-On an **owned** tile (within a Player's territory), the **owner's** modifiers raise these values,
-representing good management (e.g. from tech advances, different for each MapResourceType). Unowned
-tiles use the table's values, whoever is on them. This matches how
-[Replenishment](replenishment.md) treats owned tiles.
+On an **owned** tile (within a Player's territory), the **owner's** modifiers raise these values, representing good management (e.g. from tech advances, different for each MapResourceType). Unowned tiles use the table's values, whoever is on them. Biome yields differ: there each Player's own modifiers apply on any tile — see [tile-yield.md](tile-yield.md#the-yield).
 
 Modifiers are held in their own table, in the same shape as `game.PlayerYieldModifier`: one row
 per Player, source, MapResourceType, value changed (`MaximumQuantity`, `GrowthPercentage`,

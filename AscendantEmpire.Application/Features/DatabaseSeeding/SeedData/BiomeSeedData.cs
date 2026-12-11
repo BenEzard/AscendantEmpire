@@ -17,7 +17,7 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 /// </para>
 /// <para>
 /// The Wood, Stone and Bone figures are a tenth of the transcribed ones: they are what a people without tools get out of the land, and <c>PrimitiveCrafting1</c>'s
-/// +900% yield grant restores them. See "Material numbers" in <c>docs/design/campaign-map/food-yield.md</c>.
+/// +900% yield grant restores them. See "Material yields" in <c>docs/design/campaign-map/tile-yield.md</c>.
 /// </para>
 /// </remarks>
 internal static class BiomeSeedData
