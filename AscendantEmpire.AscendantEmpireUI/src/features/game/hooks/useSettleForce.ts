@@ -6,12 +6,11 @@ import { TILE_SUPPORT_KEY_PREFIX } from "@/features/map/hooks/useTileSupportLeve
 import { playerMapResourcesKey } from "@/features/map/hooks/usePlayerMapResources";
 
 /**
- * Founds a settlement, consuming the settler, and refreshes everything the founding changed.
+ * Founds a settlement, leaving the settlers on the tile to build it, and refreshes everything the founding changed.
  *
- * Unlike `useForceStepMutation` this **refetches** the map rather than patching it. A step moves a force and the response
- * carries the tiles it now sees, so the cache can be merged; founding removes a force and adds a structure in the same breath,
- * and the merge has no way to express a removal — a patched tile would keep drawing the settler that is no longer there. The
- * refetch is also the only way to pick up the structure's own sight, which may reach further than the force's did.
+ * Unlike `useForceStepMutation` this **refetches** the map rather than patching it. Founding adds a structure and may split a
+ * new builder force off the founder, which the step merge cannot express. The refetch is also the only way to pick up the
+ * structure's own sight, which may reach further than the force's did.
  */
 /**
  * How a founding is announced, wherever it was started from.
@@ -23,7 +22,7 @@ export function describeFounding(result: SettleForceResult): string {
   const what = result.name ?? `Your ${result.tier.toLowerCase()}`;
   const turns = `${result.turnsToComplete} turn${result.turnsToComplete === 1 ? "" : "s"}`;
 
-  return `${what} founded with ${result.population} people. Ready in ${turns}.`;
+  return `${what} founded with ${result.settlerCount} people. Ready in ${turns}.`;
 }
 
 export function useSettleForceMutation(
@@ -42,11 +41,11 @@ export function useSettleForceMutation(
       // The whole view: a force has gone, a structure has appeared, and what the player can see may have changed with it.
       queryClient.invalidateQueries({ queryKey: playerCampaignTilesKey(gameId, playerId) });
 
-      // The settler no longer exists, so every cached verdict that judged it is wrong. The bare prefix rather than a built key:
-      // each selection is cached separately, and the consumed force may sit in several of those entries.
+      // The settler is now a builder with no actions, so every cached verdict that judged it is wrong. The bare prefix rather than
+      // a built key: each selection is cached separately, and the founder may sit in several of those entries.
       queryClient.invalidateQueries({ queryKey: ["forceContextActions"] });
 
-      // A force left the tile, so what the tile can support, and what is drawing on it, have both changed.
+      // A structure now stands on the tile and a builder may have split off, so what the tile supports and what draws on it have changed.
       queryClient.invalidateQueries({ queryKey: TILE_SUSTENANCE_KEY_PREFIX });
       queryClient.invalidateQueries({ queryKey: TILE_SUPPORT_KEY_PREFIX });
 

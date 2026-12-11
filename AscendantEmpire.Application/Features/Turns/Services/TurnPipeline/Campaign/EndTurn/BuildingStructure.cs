@@ -1,14 +1,18 @@
 ﻿using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.ForceOrders.Classes;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Structures.Classes;
 using AscendantEmpire.Application.Features.Structures.Services;
+using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.Games.GetGameContext;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Settlements;
+using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
 
@@ -22,8 +26,12 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each Structure gains <c>BuildPointsPerTurn</c> of work each Turn until its kind's <c>BuildPointsRequired</c> is met. The catalogue says how much work a kind takes and
-/// the Structure says how fast its founder works, so this process knows nothing about any particular kind - and the same kind takes longer for a smaller Force.
+/// Each Structure gains a Turn of its builder's work until its kind's <c>BuildPointsRequired</c> is met. The rate is recalculated from the builder every Turn and stored
+/// as <c>BuildPointsPerTurn</c>, so a builder that loses people builds slower, and the same kind takes longer for a smaller Force. A Structure with no Force building it
+/// (see <c>UnitInstance.BuildingStructureInstanceId</c>) makes no progress: it is discontinued.
+/// </para>
+/// <para>
+/// On completion the builder becomes the Settlement's population and is removed from the map.
 /// </para>
 /// <para>
 /// A village is 2,800 points, and 200 healthy humans on a full Turn make 1,400 of them: founded during Turn 4 it is at 50% at the end of Turn 4, reaches 100% at the end of
@@ -47,6 +55,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 internal class BuildingStructure(
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     IStructureLifecycleWriter structureLifecycleWriter,
+    IForceLifecycleWriter forceLifecycleWriter,
     IGameContextService gameContextService,
     ICampaignTerritoryReader campaignTerritoryReader,
     ITileTerritoryService tileTerritoryService,
@@ -95,8 +104,8 @@ internal class BuildingStructure(
             .Where(structure => structure.GameId == context.GameId
                              && structure.OwnedByPlayerId == playerId
                              && structure.BattleMapTileId == null
-                             && structure.RemovedOnTurnId == null
-                             && structure.CompletedOnTurnId == null)
+                             && structure.RemovedOnTurnId == null)
+            .WhereUnderConstruction()
             .ToListAsync();
 
         if (underConstruction.Count == 0)
@@ -104,20 +113,42 @@ internal class BuildingStructure(
             return string.Empty;
         }
 
+        int[] structureIds = [.. underConstruction.Select(structure => structure.Id)];
+
+        // Tracked, because a builder is moved into its Settlement and removed when its Structure completes.
+        Dictionary<int, UnitInstance> buildersByStructureId = await db.UnitInstances
+            .Where(force => force.BuildingStructureInstanceId != null && structureIds.Contains(force.BuildingStructureInstanceId.Value))
+            .ToDictionaryAsync(force => force.BuildingStructureInstanceId!.Value);
+
+        int[] builderTemplateIds = [.. buildersByStructureId.Values.Select(builder => builder.UnitTemplateId).Distinct()];
+
+        // Scalars only off the compiled template, which keeps this read off the EF complex types it owns - see docs/testing.md.
+        Dictionary<int, (long PowerRaw, long CampaignMovementPointsRaw)> profilesByTemplateId = (await db.CompiledUnitTemplates
+            .AsNoTracking()
+            .Where(compiled => builderTemplateIds.Contains(compiled.UnitTemplateId))
+            .Select(compiled => new { compiled.UnitTemplateId, compiled.Power, compiled.CampaignMovementPoints })
+            .ToListAsync())
+            .ToDictionary(compiled => compiled.UnitTemplateId, compiled => (compiled.Power, compiled.CampaignMovementPoints));
+
         List<string> failures = [];
         int advanced = 0;
 
         // Collected rather than written one at a time. Two Settlements completing in the same Turn can have overlapping territory, and staging two claim stubs with the
         // same composite key is a change-tracking exception; one accumulated delta cannot do that, because TerritoryChanges is keyed by tile and by (tile, Player).
         List<StructureInstance> completedStructures = [];
+        List<(StructureInstance Structure, UnitInstance Builder)> completedBuilds = [];
 
         foreach (StructureInstance structure in underConstruction)
         {
+            // Nobody is building it, so it is discontinued and stays where it stopped.
+            if (!buildersByStructureId.TryGetValue(structure.Id, out UnitInstance? builder))
+            {
+                continue;
+            }
+
             long buildPointsRequired = structure.Structure.BuildPointsRequired;
 
-            // Floored for the same reason the calculator floors it: a rate of zero is a Structure that never finishes, and one placed rather than founded by anybody
-            // carries no rate at all. The floor makes such a Structure absurdly slow rather than permanently unfinished.
-            long pointsPerTurn = Math.Max(structure.BuildPointsPerTurn, ConstructionRateCalculator.MINIMUM_BUILD_POINTS_PER_TURN_RAW);
+            long pointsPerTurn = RecalculateRate(db, structure, builder, profilesByTemplateId);
 
             // One Turn's work added to what is already done, and the writer clamps it to the total. Nothing to build means nothing to add: a marker rather than a
             // building - the totem pole is authored this way - asks for its own total of 0, which the writer reads as finished.
@@ -147,10 +178,21 @@ internal class BuildingStructure(
             if (isNowComplete)
             {
                 completedStructures.Add(structure);
+                completedBuilds.Add((structure, builder));
             }
         }
 
         await AssertTerritoryForCompletedStructuresAsync(db, context.GameId, completedStructures);
+
+        foreach ((StructureInstance structure, UnitInstance builder) in completedBuilds)
+        {
+            string? failure = await MoveBuilderIntoSettlementAsync(db, structure, builder, playerTurnId);
+
+            if (failure is not null)
+            {
+                failures.Add(failure);
+            }
+        }
 
         await db.SaveChangesAsync();
 
@@ -165,6 +207,80 @@ internal class BuildingStructure(
         // Silence is success. The pipeline reads any non-empty return as a failure and stops the Turn there, so a step that
         // reported what it did would abort every step after it - see TurnServicePipeline. What was advanced is logged above.
         return string.Empty;
+    }
+
+    /// <summary>
+    /// Works out this Turn's rate from the builder as it stands now, and stores it on the Structure.
+    /// </summary>
+    /// <remarks>
+    /// From the movement the builder ends the Turn with, so one that never moves builds at its full rate and the founding Turn uses what the founder had left. A builder
+    /// whose compiled template is missing keeps the stored rate rather than stalling the build.
+    /// </remarks>
+    private long RecalculateRate(
+        AscendantEmpireContext db,
+        StructureInstance structure,
+        UnitInstance builder,
+        IReadOnlyDictionary<int, (long PowerRaw, long CampaignMovementPointsRaw)> profilesByTemplateId)
+    {
+        if (!profilesByTemplateId.TryGetValue(builder.UnitTemplateId, out (long PowerRaw, long CampaignMovementPointsRaw) profile))
+        {
+            logger.LogError("Builder Unit Instance Id {UnitInstanceId} has no compiled unit template, so Structure Instance Id {StructureInstanceId} kept its stored rate.",
+                builder.Id, structure.Id);
+
+            return Math.Max(structure.BuildPointsPerTurn, ConstructionRateCalculator.MINIMUM_BUILD_POINTS_PER_TURN_RAW);
+        }
+
+        long rate = ConstructionRateCalculator.CalculateBuildPointsPerTurn(
+            bodyPowerRaw: profile.PowerRaw,
+            healthyCount: builder.HealthyCount,
+            campaignMovementRemainingRaw: builder.CampaignMovementRemaining,
+            campaignMovementPointsRaw: profile.CampaignMovementPointsRaw);
+
+        // Init-only, so written through the entry.
+        db.Entry(structure).Property(s => s.BuildPointsPerTurn).CurrentValue = rate;
+
+        return rate;
+    }
+
+    /// <summary>
+    /// Makes the builder of a finished Structure its Settlement's population, and removes it from the map.
+    /// </summary>
+    /// <returns>Null on success, otherwise the failure to report.</returns>
+    /// <remarks>
+    /// <para>
+    /// Counted as the builder stands now, wounded included, because a Settlement does not model injury. A Structure that is nobody's Settlement just loses its builder.
+    /// The builder's order rows are cleared too, since a completed split's audit record still names it and its foreign key would refuse the deletion; all of it is
+    /// staged, so the order it is staged in does not matter.
+    /// </para>
+    /// <para>
+    /// A builder that cannot be removed is released instead and its people are not moved in: counted twice, or locked to a finished site nothing will process again,
+    /// would both be worse than a Settlement that opens empty.
+    /// </para>
+    /// </remarks>
+    private async Task<string?> MoveBuilderIntoSettlementAsync(AscendantEmpireContext db, StructureInstance structure, UnitInstance builder, int playerTurnId)
+    {
+        ServiceResultBase destroyResult = await forceLifecycleWriter.DestroyAsync(db, builder, playerTurnId);
+
+        if (destroyResult.HasSucceeded == false)
+        {
+            builder.BuildingStructureInstanceId = null;
+
+            logger.LogWarning("Could not remove builder Unit Instance Id {UnitInstanceId} of completed Structure Instance Id {StructureInstanceId}, so it was released: {Errors}",
+                builder.Id, structure.Id, string.Join("; ", destroyResult.Errors));
+
+            return $"Builder {builder.Id}: {string.Join("; ", destroyResult.Errors)}";
+        }
+
+        await ForceOrderClearance.ClearAsync(db, builder.Id, CancellationToken.None);
+
+        Settlement? settlement = await db.Settlements.FirstOrDefaultAsync(s => s.StructureInstanceId == structure.Id);
+
+        if (settlement is not null)
+        {
+            settlement.Population = builder.HealthyCount + builder.InjuredCount;
+        }
+
+        return null;
     }
 
     /// <summary>

@@ -19,7 +19,7 @@ function result(overrides: Partial<SettleForceResult> = {}): SettleForceResult {
     structureInstanceId: 91,
     name: "Riverhold",
     tier: "Village",
-    population: 100,
+    settlerCount: 100,
     xCoord: 4,
     yCoord: 1,
     completionPercent: 0,

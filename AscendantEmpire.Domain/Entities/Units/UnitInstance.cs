@@ -127,10 +127,20 @@ public class UnitInstance
     /// </remarks>
     public int? CommandId { get; set; }
 
+    /// <summary>
+    /// The Structure this Unit is building, or null when it is not building anything.
+    /// </summary>
+    /// <remarks>
+    /// A Unit with this set is a builder: it stays on the tile, takes no orders and is left off the needs-orders list until the Structure is finished, when it becomes the
+    /// Settlement's population and is removed. A Structure has at most one builder, and one with none makes no progress.
+    /// </remarks>
+    public int? BuildingStructureInstanceId { get; set; }
+
     public GameIndex Game { get; set; } = null!;
     public Player Player { get; set; } = null!;
     public UnitTemplate UnitTemplate { get; set; } = null!;
     public CampaignMap CampaignMap { get; set; } = null!;
     public Command? Command { get; set; }
+    public StructureInstance? BuildingStructureInstance { get; set; }
     public virtual ICollection<ForceOrder> Orders { get; set; } = [];
 }

@@ -3187,6 +3187,17 @@ public class AscendantEmpireContext : DbContext
 
             entity.HasIndex(e => e.CommandId)
                 .HasFilter("[CommandId] IS NOT NULL");
+
+            // Most Units build nothing, hence nullable and filtered; unique because a Structure has one builder at most.
+            entity.HasOne(e => e.BuildingStructureInstance)
+                .WithMany()
+                .HasForeignKey(e => e.BuildingStructureInstanceId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_UnitInstances_StructureInstances_BuildingStructureInstanceId");
+
+            entity.HasIndex(e => e.BuildingStructureInstanceId)
+                .IsUnique()
+                .HasFilter("[BuildingStructureInstanceId] IS NOT NULL");
         });
 
         #endregion

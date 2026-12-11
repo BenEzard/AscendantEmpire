@@ -4834,6 +4834,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<long>("BattleMovementRemaining")
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("BuildingStructureInstanceId")
+                        .HasColumnType("int");
+
                     b.Property<int>("CampaignMapTileId")
                         .HasColumnType("int");
 
@@ -4868,6 +4871,10 @@ namespace AscendantEmpire.Application.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BuildingStructureInstanceId")
+                        .IsUnique()
+                        .HasFilter("[BuildingStructureInstanceId] IS NOT NULL");
 
                     b.HasIndex("CampaignMapTileId");
 
@@ -7049,6 +7056,12 @@ namespace AscendantEmpire.Application.Migrations
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.UnitInstance", b =>
                 {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.StructureInstance", "BuildingStructureInstance")
+                        .WithMany()
+                        .HasForeignKey("BuildingStructureInstanceId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_UnitInstances_StructureInstances_BuildingStructureInstanceId");
+
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.CampaignMap", "CampaignMap")
                         .WithMany()
                         .HasForeignKey("CampaignMapTileId")
@@ -7082,6 +7095,8 @@ namespace AscendantEmpire.Application.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("FK_UnitInstances_UnitTemplate_UnitTemplateId");
+
+                    b.Navigation("BuildingStructureInstance");
 
                     b.Navigation("CampaignMap");
 

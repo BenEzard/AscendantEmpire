@@ -1,7 +1,6 @@
 // API service for founding a settlement: the payoff behind the Create Village and Establish Camp toolbar actions.
 //
-// The force is consumed immediately and its people become the settlement's population; the settlement itself goes up over the
-// next turn or two. The game and player come from the game token, so nothing player-scoped is sent — and neither is the tile,
+// The settlers stay on the tile and build the settlement over the next turn or two, then become its population. The game and player come from the game token, so nothing player-scoped is sent — and neither is the tile,
 // because the settlement is founded where the force is standing.
 
 import { http } from "@/api/http";
@@ -38,7 +37,8 @@ export interface SettleForceResult {
   /** The name as stored — trimmed, so it may differ from what was sent — or null for a tier that carries no name. */
   name: string | null;
   tier: FoundableSettlementTier;
-  population: number;
+  /** How many settlers are building it; they become its population when it is finished. */
+  settlerCount: number;
   xCoord: number;
   yCoord: number;
   /** Always 0 straight after founding: founding starts construction rather than finishing it. */
@@ -48,7 +48,7 @@ export interface SettleForceResult {
 }
 
 /**
- * Found a settlement, consuming the force.
+ * Found a settlement, leaving its settlers on the tile to build it.
  *
  * A refusal is a 400 whose message is written to be shown to the player as it stands — the name is taken, the force has no
  * movement left, the ground cannot be settled. The caller shows it rather than rewording it.

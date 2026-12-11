@@ -208,7 +208,8 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
         int injuredCount = 0,
         long campaignMovementRemaining = _CAMPAIGN_MOVEMENT_POINTS,
         string? name = null,
-        int? battleMapTileId = null)
+        int? battleMapTileId = null,
+        int? buildingStructureInstanceId = null)
     {
         context.UnitInstances.Add(new UnitInstance
         {
@@ -222,7 +223,8 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             InitialStrength = healthyCount + injuredCount,
             HealthyCount = healthyCount,
             InjuredCount = injuredCount,
-            CampaignMovementRemaining = campaignMovementRemaining
+            CampaignMovementRemaining = campaignMovementRemaining,
+            BuildingStructureInstanceId = buildingStructureInstanceId
         });
 
         await context.SaveChangesAsync();
@@ -260,6 +262,64 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             Assert.That(result.SelectedForce.Organisation, Is.Not.Null);
             Assert.That(result.SelectedForce.Organisation!.IsUnled, Is.True);
             Assert.That(result.SelectedForce.Organisation.UnledBaseSize, Is.EqualTo(25));
+        }
+    }
+
+    [Test, Description("A builder carries the name of what it is building and a free Force carries none, which is what the service blocks every action on.")]
+    public async Task ShouldCarryTheNameOfWhatABuilderIsBuildingAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.Structures.Add(new Domain.Entities.Structures.Structure
+            {
+                Id = 30,
+                Code = "village",
+                Name = "Village",
+                RecordTypeId = (int)Domain.Enums.RecordType.Structure,
+                RequiresSlotType = Domain.Enums.Structures.TileSlotType.Primary,
+                AllowedPositions = Domain.Enums.Structures.PositionOnTile.WholeTile,
+                CanBeBuiltOnCampaignMap = true,
+                CanBeBuiltOnBattleMap = false,
+                DualMapBuildTrigger = false,
+                BuildPointsRequired = 1_000,
+                SightRange = 1,
+                SightDirection = DetectionDirection.FullRadius,
+                Asserts = Domain.Enums.Structures.StructureAssertion.Owned,
+                MapImagePath = "village.png",
+                FullImagePath = "village.png"
+            });
+
+            context.StructureInstances.Add(new StructureInstance
+            {
+                Id = 40,
+                GameId = _GAME_ID,
+                CampaignMapTileId = _TILE_ID,
+                StructureId = 30,
+                SlotType = Domain.Enums.Structures.TileSlotType.Primary,
+                Position = Domain.Enums.Structures.PositionOnTile.WholeTile,
+                OwnedByPlayerId = _PLAYER_ID,
+                CreatedOnTurnId = 1
+            });
+
+            await context.SaveChangesAsync();
+
+            await AddForceAsync(context, unitInstanceId: 5, buildingStructureInstanceId: 40);
+            await AddForceAsync(context, unitInstanceId: 6);
+        }
+
+        IReadOnlyCollection<ForceActionContext>? result = await _builder.BuildAsync(_GAME_ID, _PLAYER_ID, [5, 6], CancellationToken.None);
+
+        Assert.That(result, Is.Not.Null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            ForceActionForce builder = result!.Single(context => context.SelectedForce.UnitInstanceId == 5).SelectedForce;
+            ForceActionForce free = result!.Single(context => context.SelectedForce.UnitInstanceId == 6).SelectedForce;
+
+            Assert.That(builder.BuildingStructureName, Is.EqualTo("Village"));
+            Assert.That(builder.IsBuilding, Is.True);
+            Assert.That(free.BuildingStructureName, Is.Null);
+            Assert.That(free.IsBuilding, Is.False);
         }
     }
 

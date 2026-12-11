@@ -43,11 +43,9 @@ What founding does, in one transaction:
 
 - razes whatever already held the tile's **Primary slot**, which keeps that structure's history and
   reports its loss to anyone watching. There is no confirmation yet: it is replaced silently.
-- **takes the settlers out of the force** — see [What the founding costs](#what-the-founding-costs)
-  below, which decides whether the force survives it;
-- founds the settlement's structure at 0%, with the rate it will be built at;
-- writes the settlement — its name, its tier, the round it was founded in, the player who founded it,
-  and its population.
+- **sets the settlers to building it** — the founding force itself, or a party split off it; see [What the founding costs](#what-the-founding-costs) below;
+- founds the settlement's structure at 0%, with its opening build rate;
+- writes the settlement — its name, its tier, the round it was founded in and the player who founded it — with a population of 0 until it is built.
 
 A name is **unique within the game**, trimmed, and at most 30 characters — short because it is drawn as
 a label above the settlement, and a long one would cover its neighbours. A duplicate is refused by name
@@ -59,8 +57,7 @@ server's to judge, and it judges what it is sent, so the stored name is what its
 about. The button is never disabled — an empty name is answered with a message rather than a button that
 will not press.
 
-**Population is one figure**, seeded from the founding force's whole strength, healthy and injured
-alike. Injury is a force concept; a settlement's health and sickness are their own mechanic and are not
+**Population is one figure**, 0 while the settlement is being built and then the builder's whole strength at completion, healthy and injured alike. Injury is a force concept; a settlement's health and sickness are their own mechanic and are not
 modelled by splitting this number. This is where the Civilians figure under `Society.Population.MyPeople`
 is to come from — see [assets-data-model.md](assets-data-model.md#what-the-figures-will-come-from).
 
@@ -69,45 +66,34 @@ settlement row records only who *founded* it, which never changes.
 
 ### What the founding costs
 
-A **village** takes everyone who founds it, however many they are: the force is consumed and its whole
-strength becomes the settlement's population.
+A **village** takes everyone who founds it, however many they are: the whole force becomes its builder, and its standing orders are cleared.
 
-A **camp** is a party that stopped rather than a force that ended, so a column strong enough to spare
-them drops one off and marches on. When the force holds at least **twice the camp minimum** — 50, for a
-minimum of 25 — exactly 25 are taken out of it and the force stays on the map with the rest. Below
-that, the camp consumes it like a village does.
+A **camp** is a party that stopped rather than a force that ended, so a column strong enough to spare them drops one off and marches on. When the force holds at least **twice the camp minimum** — 50, for a minimum of 25 — exactly 25 are split off into a new force on the same tile, which builds the camp, and the rest keep their movement and their orders. Below that, the whole force builds the camp like a village.
 
 The threshold is twice the minimum because that is the same as saying *the founders only split off when
 what remains could still found another camp*. That is what settles the boundary: at exactly 50 the
 force survives, because the 25 left behind are still a legal founding party.
 
-Either way the settlers are counted **once** — the settlement's population is exactly what the force
-lost, never its whole strength alongside a force that kept it. The founders are drawn from the healthy
-first, so a column does not settle its wounded and march on with the able-bodied.
+Either way the settlers are counted **once**: they are a force while they build and the settlement's population once it is built, never both. The founders are drawn from the healthy first, so a column does not settle its wounded and march on with the able-bodied.
 
 The minimum is authored per tier in `SettlementTierRules`, and is the same number twice over: what a
 force is refused for lacking, and what is deducted when it splits.
 
-### The settlers go immediately, not when the building is finished
+### The settlers stay on the map until the building is finished
 
-Deliberate, and it is a food decision. Settlers taken at founding leave the map before the
-end-of-turn feed, so the people who are now a settlement's population never have to eat as a *force*
-while their own settlement is being built — which they could not do, standing on one tile for several
-turns stripping it.
+The force building a settlement is its **builder**, linked to the structure through `UnitInstance.BuildingStructureInstanceId`. That link is the whole of the "building" state, and it persists across turns:
 
-It only solves the problem for the settlers themselves. **Any force that accompanied them still has to feed itself** off the tile it is standing on, for as long as it stands there, and a half-built settlement does nothing to help — including the remains of a force that split a camp off and chose to stay. See [campaign-map/tile-yield.md](campaign-map/tile-yield.md).
+- **A builder takes no orders.** Every action on the toolbar is shown disabled with the reason, a campaign step is refused, and it is left off the needs-orders list.
+- **A builder is fed like any other force**, off the tile it stands on. A half-built settlement does nothing to help it, nor any force that accompanied it. See [campaign-map/tile-yield.md](campaign-map/tile-yield.md).
+- **On completion the builder's whole strength becomes the settlement's population** and the builder leaves the map.
 
-The cost of taking the settlers off the map early is that they cannot be asked how fast the building
-should go up on any later turn, which is why the rate is fixed at founding — below.
+A structure has at most one builder. A structure with none makes no progress: it is discontinued.
 
 ## Construction
 
-A settlement goes up over the following turns rather than appearing finished. **How long it takes is not
-a property of the building** — it is a property of who built it.
+A settlement goes up over the following turns rather than appearing finished. **How long it takes is not a property of the building** — it is a property of who builds it.
 
-The `Structure` catalogue carries `BuildPointsRequired`, the work a kind takes. The founding force's own
-figure, `BuildPointsPerTurn`, is worked out once and stored on the structure, and the `BuildingStructure`
-end-of-turn process adds it to the structure's `BuildPointsProgress` each turn until the total is met:
+The `Structure` catalogue carries `BuildPointsRequired`, the work a kind takes. At the end of each of the owner's turns the `BuildingStructure` process works out the builder's figure, `BuildPointsPerTurn`, from the builder as it stands, stores it on the structure, and adds it to the structure's `BuildPointsProgress` until the total is met:
 
 ```
 BuildPointsPerTurn = Power × HealthyCount × MIN(1, CampaignMovementRemaining / CampaignMovementPoints)
@@ -142,9 +128,9 @@ Which makes a village cost:
 | --- | --- | --- | --- |
 | 400 humans | full | 2,800 | 1 |
 | 200 humans | full | 1,400 | 2 |
-| 200 humans | half spent | 700 | 4 |
+| 200 humans | half spent | 700, then 1,400 | 3 |
 | 100 humans — the minimum | full | 700 | 4 |
-| 100 humans | half spent | 350 | 8 |
+| 100 humans | half spent | 350, then 700 | 5 |
 
 The **owner's** turns, not rounds: the process runs at the end of one player's turn and touches only
 that player's structures, so a player who has not taken a turn builds nothing. A village founded during
@@ -155,20 +141,13 @@ part of a fourth turn costs the whole of it. That is why the turn figure the pla
 A build whose work does not divide evenly into the rate — three turns of 33.33 — finishes on its last
 turn rather than needing an extra one to close the rounding gap.
 
-### The rate is fixed at founding
+### The rate follows the builder
 
-Because the settlers become a settlement immediately, there is nobody left to ask on any later turn. So
-"has this force spent its movement?" is a question asked **once**, at the moment of founding, and the
-answer is stored. Where a camp splits off a larger force, the rate is worked out from the **settlers
-who stayed**, not from the column that marched on — they are the ones raising it.
+The rate is recalculated every turn, so it follows the builder: one that loses people to casualties or hunger builds slower. The movement fraction is what the builder ends the turn with. A builder never moves, so only the founding turn is reduced by the march to the spot, and every turn after it is a full one. Where a camp splits off a larger force, the rate is the **settlers who stayed**, not the column that marched on.
 
-Two consequences worth knowing:
+The turn count the player is quoted at founding assumes exactly that: the founding turn at the opening rate, then full turns.
 
-- **Nothing can reinforce a slow build.** A 100-strong settler commits to four turns, and marching
-  another force onto the tile does not help. A force on the tile adding its labour is a natural
-  follow-up, not something the model does today.
-- **A structure placed rather than founded** — by game setup, say — carries no rate at all. The process
-  floors it at one point per turn, so such a structure creeps rather than stalling unfinished for ever.
+- **Nothing can reinforce a slow build.** Marching another force onto the tile does not help; a force on the tile adding its labour is a natural follow-up, not something the model does today.
 
 A kind with `BuildPointsRequired` of 0 needs no building and is finished at the end of the turn it was
 founded in: a marker that is planted rather than raised, which is how the totem pole is authored. Its

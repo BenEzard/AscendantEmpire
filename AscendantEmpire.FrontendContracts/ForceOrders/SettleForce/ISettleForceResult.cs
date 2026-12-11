@@ -30,8 +30,8 @@ public interface ISettleForceResult
     /// <summary>The tier founded.</summary>
     SettlementTier Tier { get; }
 
-    /// <summary>How many people the consumed Force brought with it.</summary>
-    int Population { get; }
+    /// <summary>How many settlers are building it; they become its population when it is finished.</summary>
+    int SettlerCount { get; }
 
     /// <summary>The tile the settlement stands on.</summary>
     int XCoord { get; }

@@ -43,7 +43,7 @@ internal sealed class ForceContextActionService(
             {
                 try
                 {
-                    verdicts.Add((context, strategy.Evaluate(context)));
+                    verdicts.Add((context, EvaluateDisablingForBuilders(strategy, context)));
                 }
                 catch (Exception ex)
                 {
@@ -134,7 +134,7 @@ internal sealed class ForceContextActionService(
         [
             .. contexts
                 .Where(context => judgedForceIds.Contains(context.SelectedForce.UnitInstanceId))
-                .Select(context => (context, strategy.Evaluate(context)))
+                .Select(context => (context, EvaluateDisablingForBuilders(strategy, context)))
         ];
 
         // A structurally irrelevant action is a hard no at execution time, not merely an absent button — so an aggregate of nothing but nulls is
@@ -143,6 +143,25 @@ internal sealed class ForceContextActionService(
             ?? ForceActionAvailability.Blocked([$"'{strategy.Label}' does not apply to this force."]);
 
         return ServiceResultBase.ServiceResult<ForceActionAvailability>.Succeed(availability);
+    }
+
+    /// <summary>
+    /// The strategy's verdict on one Force, overruled for a Force that is building.
+    /// </summary>
+    /// <remarks>
+    /// A builder takes no orders, so every action that applies to it is blocked here once rather than in each strategy. An action that does not apply stays null and
+    /// hidden, so building adds no buttons to the toolbar.
+    /// </remarks>
+    private static ForceActionAvailability? EvaluateDisablingForBuilders(IForceActionStrategy strategy, ForceActionContext context)
+    {
+        ForceActionAvailability? verdict = strategy.Evaluate(context);
+
+        if (verdict is null || !context.SelectedForce.IsBuilding)
+        {
+            return verdict;
+        }
+
+        return ForceActionAvailability.Blocked([$"This force is building a {context.SelectedForce.BuildingStructureName!.ToLowerInvariant()}."]);
     }
 
     /// <summary>Names the selection for a log line or an error, reading naturally whether it holds one Force or several.</summary>

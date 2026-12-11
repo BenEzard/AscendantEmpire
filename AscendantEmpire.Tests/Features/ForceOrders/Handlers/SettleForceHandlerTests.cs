@@ -178,7 +178,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         _campaignTurnService = Substitute.For<ICampaignTurnService>();
     }
 
-    [Test, Description("Founding a village writes the settlement with the player's name, the founding round, the whole force's strength as its population, and a structure at 0% on the force's tile.")]
+    [Test, Description("Founding a village writes the settlement with the player's name, the founding round, no population until it is built, and a structure at 0% on the force's tile.")]
     public async Task ShouldFoundTheSettlementAndItsStructureAsync()
     {
         int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
@@ -199,7 +199,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         {
             Assert.That(settlement.Name, Is.EqualTo("Riverhold"));
             Assert.That(settlement.Tier, Is.EqualTo(SettlementTier.Village));
-            Assert.That(settlement.Population, Is.EqualTo(_SETTLER_SIZE), "Every soldier in the force becomes a person in the settlement.");
+            Assert.That(settlement.Population, Is.Zero, "The settlers are still the builder, so nobody lives in the settlement yet.");
             Assert.That(settlement.FoundingPlayerId, Is.EqualTo(_playerId));
             Assert.That(settlement.FoundedOnRoundNumber, Is.EqualTo(1));
             Assert.That(settlement.FoundedOnTurnId, Is.EqualTo(playerTurnId));
@@ -213,12 +213,34 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
 
             Assert.That(structure.BuildPointsPerTurn, Is.EqualTo(_SETTLER_SIZE * _SETTLER_POWER_RAW), "The rate is fixed from the force that founded it.");
             Assert.That(result.SuccessValue!.TurnsToComplete, Is.EqualTo(2), "A full-strength settler on a full turn founds this village in two turns.");
-            Assert.That(result.SuccessValue.Population, Is.EqualTo(_SETTLER_SIZE));
+            Assert.That(result.SuccessValue.SettlerCount, Is.EqualTo(_SETTLER_SIZE));
         }
     }
 
-    [Test, Description("The settler is gone the moment the settlement is founded, with a Destroyed row recording it, so its people are in one place rather than two.")]
-    public async Task ShouldConsumeTheSettlerAndRecordItsDestructionAsync()
+    [Test, Description("A settler that marched in builds at the reduced rate only on the founding turn and at full rate after, so it is told three turns rather than four.")]
+    public async Task ShouldQuoteTurnsWithFullRateAfterTheFoundingTurnAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        long allowance;
+
+        await using (AscendantEmpireContext lookup = await DbFactory.CreateDbContextAsync())
+        {
+            allowance = await lookup.CompiledUnitTemplates.Where(c => c.UnitTemplateId == _settlerTemplateId).Select(c => c.CampaignMovementPoints).SingleAsync();
+        }
+
+        // Half a turn of work on the founding turn, then a full one each turn: 0.5 + 1 falls short of the village's 2, so the third turn finishes it.
+        int settlerId = await SeedSettlerAsync(campaignMovementRemaining: allowance / 2);
+
+        ServiceResult<SettleForceResult> result = await HandleAsync(settlerId, SettlementTier.Village, "Riverhold");
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+        Assert.That(result.SuccessValue!.TurnsToComplete, Is.EqualTo(3));
+    }
+
+    [Test, Description("A village's settler stays on the map as the structure's builder rather than being destroyed, so it is fed and builds until the village is finished.")]
+    public async Task ShouldKeepTheSettlerAsTheBuilderAsync()
     {
         int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
         ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
@@ -231,17 +253,21 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
+        UnitInstance? builder = await context.UnitInstances.AsNoTracking().FirstOrDefaultAsync(u => u.Id == settlerId);
+
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(await context.UnitInstances.AnyAsync(u => u.Id == settlerId), Is.False);
+            Assert.That(builder, Is.Not.Null, "The settler is still here.");
+            Assert.That(builder!.BuildingStructureInstanceId, Is.EqualTo(result.SuccessValue!.StructureInstanceId), "It is linked to what it is building.");
+            Assert.That(builder.HealthyCount, Is.EqualTo(_SETTLER_SIZE));
             Assert.That(
                 await context.MovementHistory.AnyAsync(row => row.UnitInstanceId == settlerId && row.EventType == ForceHistoryEventType.Destroyed),
-                Is.True,
-                "No record, no change: the destruction is in the feed a watching player reads.");
+                Is.False,
+                "Nothing was destroyed, so no watching player is told otherwise.");
         }
     }
 
-    [Test, Description("A force at least twice the camp minimum drops off a camp and marches on, so a strong column is not spent founding a waystop.")]
+    [Test, Description("A force at least twice the camp minimum splits its settlers off as a new builder and marches on, so a strong column is not spent founding a waystop.")]
     public async Task ShouldLeaveTheForceStandingWhenItCanSpareACampAsync()
     {
         int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
@@ -257,14 +283,75 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         UnitInstance? survivor = await context.UnitInstances.FirstOrDefaultAsync(u => u.Id == settlerId);
+        UnitInstance? builder = await context.UnitInstances.FirstOrDefaultAsync(u => u.GameId == _gameId && u.BuildingStructureInstanceId != null);
         Settlement settlement = await context.Settlements.SingleAsync();
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(survivor, Is.Not.Null, "The force is still here.");
             Assert.That(survivor!.HealthyCount, Is.EqualTo(_SETTLER_SIZE - _CAMP_MINIMUM_TROOPS), "It is lighter by exactly the camp's minimum.");
-            Assert.That(settlement.Population, Is.EqualTo(_CAMP_MINIMUM_TROOPS), "And the camp holds exactly those people, so nobody is counted twice.");
+            Assert.That(survivor.BuildingStructureInstanceId, Is.Null, "The remainder is free to march on.");
+            Assert.That(survivor.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT), "Dropping off a camp costs the remainder nothing.");
+
+            Assert.That(builder, Is.Not.Null, "The settlers stay behind as a force of their own.");
+            Assert.That(builder!.Id, Is.Not.EqualTo(settlerId));
+            Assert.That(builder.BuildingStructureInstanceId, Is.EqualTo(settlement.StructureInstanceId));
+            Assert.That(builder.CampaignMapTileId, Is.EqualTo(_tileId));
+            Assert.That(builder.HealthyCount, Is.EqualTo(_CAMP_MINIMUM_TROOPS), "Exactly the camp's minimum, so nobody is counted twice.");
+            Assert.That(builder.InitialStrength, Is.EqualTo(_CAMP_MINIMUM_TROOPS));
+            Assert.That(builder.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT), "It builds this turn with the movement the founder had.");
+
+            Assert.That(settlement.Population, Is.Zero, "Nobody lives in the camp until it is built.");
         }
+    }
+
+    [Test, Description("Founding over a site still being built releases that site's builder, so razing it never leaves a force locked to a structure that will never finish.")]
+    public async Task ShouldReleaseTheBuilderOfARazedSiteAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        int settlerId = await SeedSettlerAsync();
+
+        ServiceResult<SettleForceResult> first = await HandleAsync(settlerId, SettlementTier.Camp);
+        Assert.That(first.HasSucceeded, Is.True, () => string.Join("; ", first.Errors));
+
+        int firstBuilderId;
+
+        await using (AscendantEmpireContext lookup = await DbFactory.CreateDbContextAsync())
+        {
+            firstBuilderId = await lookup.UnitInstances
+                .Where(u => u.BuildingStructureInstanceId == first.SuccessValue!.StructureInstanceId)
+                .Select(u => u.Id)
+                .SingleAsync();
+        }
+
+        ServiceResult<SettleForceResult> second = await HandleAsync(settlerId, SettlementTier.Camp);
+        Assert.That(second.HasSucceeded, Is.True, () => string.Join("; ", second.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance firstBuilder = await context.UnitInstances.AsNoTracking().SingleAsync(u => u.Id == firstBuilderId);
+
+        Assert.That(firstBuilder.BuildingStructureInstanceId, Is.Null, "Free to move and back on the needs-orders list.");
+    }
+
+    [Test, Description("The remainder of a force that drops off a camp keeps its standing orders, because it is still here and may still have somewhere to be.")]
+    public async Task ShouldKeepTheRemaindersStandingOrdersWhenACampSplitsOffAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        int settlerId = await SeedSettlerAsync();
+        int orderId = await SeedMoveOrderAsync(settlerId);
+
+        ServiceResult<SettleForceResult> result = await HandleAsync(settlerId, SettlementTier.Camp);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Assert.That(await context.ForceOrders.AnyAsync(o => o.Id == orderId), Is.True);
     }
 
     [Test, Description("At exactly twice the minimum the force still survives, because what is left of it could found another camp - which is where the boundary is drawn.")]
@@ -286,7 +373,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         Assert.That(survivor?.HealthyCount, Is.EqualTo(_CAMP_MINIMUM_TROOPS));
     }
 
-    [Test, Description("One short of twice the minimum the whole force becomes the camp, so a party that cannot spare the settlers goes in with them.")]
+    [Test, Description("One short of twice the minimum the whole force builds the camp, so a party that cannot spare the settlers goes in with them.")]
     public async Task ShouldConsumeTheForceJustBelowTwiceTheMinimumAsync()
     {
         int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
@@ -302,15 +389,18 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         Settlement settlement = await context.Settlements.SingleAsync();
+        UnitInstance builder = await context.UnitInstances.SingleAsync(u => u.Id == settlerId);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(await context.UnitInstances.AnyAsync(u => u.Id == settlerId), Is.False, "The force is gone.");
-            Assert.That(settlement.Population, Is.EqualTo(strength), "And every one of its soldiers is a person in the camp.");
+            Assert.That(builder.BuildingStructureInstanceId, Is.EqualTo(settlement.StructureInstanceId), "The whole force is the builder.");
+            Assert.That(builder.HealthyCount, Is.EqualTo(strength));
+            Assert.That(await context.UnitInstances.CountAsync(u => u.GameId == _gameId && u.BuildingStructureInstanceId != null), Is.EqualTo(1), "Nothing was split off.");
+            Assert.That(result.SuccessValue!.SettlerCount, Is.EqualTo(strength));
         }
     }
 
-    [Test, Description("A village consumes its founder however large it is, which is the whole difference between the two foundable tiers.")]
+    [Test, Description("A village takes its whole founder as the builder however large it is, which is the whole difference between the two foundable tiers.")]
     public async Task ShouldConsumeTheForceFoundingAVillageHoweverLargeAsync()
     {
         int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
@@ -325,10 +415,13 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
+        UnitInstance builder = await context.UnitInstances.SingleAsync(u => u.Id == settlerId);
+
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(await context.UnitInstances.AnyAsync(u => u.Id == settlerId), Is.False);
-            Assert.That((await context.Settlements.SingleAsync()).Population, Is.EqualTo(_SETTLER_SIZE * 2));
+            Assert.That(builder.BuildingStructureInstanceId, Is.EqualTo(result.SuccessValue!.StructureInstanceId));
+            Assert.That(builder.HealthyCount, Is.EqualTo(_SETTLER_SIZE * 2), "Nothing is split off a village's founder.");
+            Assert.That(result.SuccessValue.SettlerCount, Is.EqualTo(_SETTLER_SIZE * 2));
         }
     }
 
@@ -396,7 +489,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("A settler with a standing order can still settle: the order is cleared with it, rather than its foreign key refusing the force's deletion.")]
+    [Test, Description("A settler with a standing order can still settle: the order is cleared, because a builder takes no orders, and the settler itself stays.")]
     public async Task ShouldClearTheSettlersStandingOrdersAsync()
     {
         int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
@@ -416,6 +509,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             Assert.That(await context.ForceOrders.AnyAsync(o => o.Id == orderId), Is.False);
             Assert.That(await context.ForceOrderParticipants.AnyAsync(p => p.ForceOrderId == orderId), Is.False);
             Assert.That(await context.ForceOrderMovementSteps.AnyAsync(s => s.ForceOrderId == orderId), Is.False);
+            Assert.That(await context.UnitInstances.AnyAsync(u => u.Id == settlerId), Is.True);
         }
     }
 
@@ -892,7 +986,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
     /// <summary>A settler standing on the fixture's tile with a full turn's movement, saved and ready to settle.</summary>
     /// <param name="healthyCount">Defaults to the whole settler. Varied by the tests that pin which pool a camp's founders are taken from.</param>
     /// <param name="tileId">Defaults to the fixture's tile. Varied by the tests that need two settlements standing at once.</param>
-    private async Task<int> SeedSettlerAsync(int? playerId = null, int? healthyCount = null, int injuredCount = 0, int? tileId = null)
+    private async Task<int> SeedSettlerAsync(int? playerId = null, int? healthyCount = null, int injuredCount = 0, int? tileId = null, long? campaignMovementRemaining = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -907,7 +1001,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             InitialStrength = healthy + injuredCount,
             HealthyCount = healthy,
             InjuredCount = injuredCount,
-            CampaignMovementRemaining = _STARTING_MOVEMENT
+            CampaignMovementRemaining = campaignMovementRemaining ?? _STARTING_MOVEMENT
         };
 
         context.UnitInstances.Add(settler);

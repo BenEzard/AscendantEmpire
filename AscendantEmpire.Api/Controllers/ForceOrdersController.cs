@@ -231,7 +231,7 @@ public class ForceOrdersController : ControllerBase
             StructureInstanceId = contract.StructureInstanceId,
             Name = contract.Name,
             Tier = contract.Tier,
-            Population = contract.Population,
+            SettlerCount = contract.SettlerCount,
             XCoord = contract.XCoord,
             YCoord = contract.YCoord,
             CompletionPercent = contract.CompletionPercent,

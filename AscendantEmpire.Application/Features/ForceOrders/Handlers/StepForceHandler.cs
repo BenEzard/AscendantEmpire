@@ -371,6 +371,14 @@ internal class StepForceHandler(
             return ServiceResult<StepForceResult>.Fail(error);
         }
 
+        if (force.BuildingStructureInstanceId is not null)
+        {
+            string error = $"{DescribeForce(force)} is building a settlement and cannot move.";
+            logger.LogInformation("Unit Instance Id {UnitInstanceId} is building Structure Instance Id {StructureInstanceId} and cannot take a campaign step.",
+                force.Id, force.BuildingStructureInstanceId);
+            return ServiceResult<StepForceResult>.Fail(error);
+        }
+
         // Remaining movement is raw fixed-point, but "none left" is zero at any scale. This is the whole of the entry gate: a Force holding anything
         // at all may enter any tile its domain permits, however expensive, and a Force that is spent — or still in debt from an expensive crossing —
         // may enter nothing. Note that it is deliberately not the tile's cost being tested; that cost is paid, not required up front.

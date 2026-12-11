@@ -42,10 +42,17 @@ internal class ForceContextActionServiceTests
     private void SetUpSelection(params int[] forceIds)
     {
         _contextBuilder.BuildAsync(_GAME_ID, _PLAYER_ID, Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
-            .Returns<IReadOnlyCollection<ForceActionContext>?>([.. forceIds.Select(BuildContext)]);
+            .Returns<IReadOnlyCollection<ForceActionContext>?>([.. forceIds.Select(forceId => BuildContext(forceId))]);
     }
 
-    private static ForceActionContext BuildContext(int forceId)
+    /// <summary>As <see cref="SetUpSelection"/>, with the named Forces building a village.</summary>
+    private void SetUpSelectionWithBuilders(int[] forceIds, int[] builderIds)
+    {
+        _contextBuilder.BuildAsync(_GAME_ID, _PLAYER_ID, Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .Returns<IReadOnlyCollection<ForceActionContext>?>([.. forceIds.Select(forceId => BuildContext(forceId, builderIds.Contains(forceId) ? "Village" : null))]);
+    }
+
+    private static ForceActionContext BuildContext(int forceId, string? buildingStructureName = null)
     {
         return new ForceActionContext
         {
@@ -64,7 +71,8 @@ internal class ForceContextActionServiceTests
                 TileIsWater = false,
                 TileGeographyIsTraversable = true,
                 TileGeographyName = "Flat",
-                IsInBattle = false
+                IsInBattle = false,
+                BuildingStructureName = buildingStructureName
             },
             OtherForcesOnTile = [],
             TakeableMapResourcesOnTile = []
@@ -295,6 +303,66 @@ internal class ForceContextActionServiceTests
             Assert.That(result.HasSucceeded, Is.True);
             Assert.That(result.SuccessValue!.IsEnabled, Is.False, "A hidden action must not be executable.");
             Assert.That(result.SuccessValue.DisabledReasons.Single(), Does.Contain("does not apply"));
+        }
+    }
+
+    [Test, Description("A builder takes no orders, so every action its strategies would offer is shown disabled with the reason, whatever the strategies say.")]
+    public async Task ShouldBlockEveryActionForABuilderAsync()
+    {
+        SetUpSelectionWithBuilders([_FORCE_ID], [_FORCE_ID]);
+
+        var split = new StubStrategy(ForceActionType.SplitForce, ForceActionAvailability.Available());
+        var other = new StubStrategy(_EARLIER_ACTION_TYPE, ForceActionAvailability.Available());
+
+        IReadOnlyCollection<ForceContextAction> actions = await GetActionsAsync(split, other);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(actions, Has.Count.EqualTo(2));
+            Assert.That(actions.Select(a => a.IsEnabled), Has.All.False);
+            Assert.That(actions.SelectMany(a => a.DisabledReasons), Has.All.EqualTo("This force is building a village."));
+        }
+    }
+
+    [Test, Description("An action that does not apply to a builder stays hidden rather than appearing disabled, so building does not add buttons to the toolbar.")]
+    public async Task ShouldStillOmitAnIrrelevantActionForABuilderAsync()
+    {
+        SetUpSelectionWithBuilders([_FORCE_ID], [_FORCE_ID]);
+
+        IReadOnlyCollection<ForceContextAction> actions = await GetActionsAsync(new StubStrategy(ForceActionType.SplitForce, availability: null));
+
+        Assert.That(actions, Is.Empty);
+    }
+
+    [Test, Description("A builder in a mixed selection blocks the action for the whole selection, with its reason, since every selected Force must be able to act.")]
+    public async Task ShouldCarryTheBuildersReasonIntoAMixedSelectionAsync()
+    {
+        SetUpSelectionWithBuilders([_FORCE_ID, _SECOND_FORCE_ID], [_SECOND_FORCE_ID]);
+
+        ServiceResultBase.ServiceResult<IReadOnlyCollection<ForceContextAction>> result = await BuildService(new StubStrategy(ForceActionType.SplitForce, ForceActionAvailability.Available()))
+            .GetAvailableActionsAsync(_GAME_ID, _PLAYER_ID, [_FORCE_ID, _SECOND_FORCE_ID], CancellationToken.None);
+
+        ForceContextAction action = result.SuccessValue!.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(action.IsEnabled, Is.False);
+            Assert.That(action.DisabledReasons, Does.Contain("This force is building a village."));
+        }
+    }
+
+    [Test, Description("The execution-time check refuses a builder too, so a settle or split request that bypasses the toolbar is still turned away.")]
+    public async Task ShouldRefuseABuilderWhenEvaluatingASingleActionAsync()
+    {
+        SetUpSelectionWithBuilders([_FORCE_ID], [_FORCE_ID]);
+
+        ServiceResultBase.ServiceResult<ForceActionAvailability> result = await BuildService(new StubStrategy(ForceActionType.SplitForce, ForceActionAvailability.Available()))
+            .EvaluateActionAsync(_GAME_ID, _PLAYER_ID, [_FORCE_ID], ForceActionType.SplitForce, CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.IsEnabled, Is.False);
+            Assert.That(result.SuccessValue.DisabledReasons.Single(), Is.EqualTo("This force is building a village."));
         }
     }
 

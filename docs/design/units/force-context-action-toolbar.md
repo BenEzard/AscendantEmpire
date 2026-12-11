@@ -560,8 +560,8 @@ Executing a founding (CD-1) adds its own:
 | `SettlementTierRules` | 1 — no database | 6 — each foundable tier's action and structure code, the growth tiers refused, codes unique and all seeded |
 | `ConstructionRateCalculator` | 1 — no database | 16 — the anchor rate, each term's scaling, the movement cap, the floors, and work-to-turns rounding up |
 | `StructureSeedData` | 1 — no database | 11 — codes unique, every row buildable with art and sight, and the village and camp calibrations asserted as arithmetic |
-| `BuildingStructure` | 2 — in-memory | 13 — the per-turn step, each founder's own rate, completion, uneven division, no-work kinds, the tile claimed, only this player's, failures isolated |
-| `SettleForceHandler` | **3 — containerised** | 14 — what founding leaves behind, the settler consumed, orders cleared, the Primary slot razed, and every refusal |
+| `BuildingStructure` | 2 — in-memory | 13 — the per-turn step, the rate recalculated from the builder, no builder no progress, completion moving the builder into the settlement, uneven division, no-work kinds, the tile claimed, only this player's, failures isolated |
+| `SettleForceHandler` | **3 — containerised** | 14 — what founding leaves behind, the settler kept or split off as the builder, orders cleared, the Primary slot razed, the quoted turns, and every refusal |
 | `CreateSettlementDialog` | Vitest | 9 — the name required and trimmed, capped at 30, the refusal shown and dropped on edit, both tiers |
 | `ObservedStructure` | Vitest | 6 — art by code, the name label, no label without a settlement, the completion bar |
 | `structureImages` | Vitest | 4 — every seeded kind has its own distinct sprite, and an unknown or absent code has none |

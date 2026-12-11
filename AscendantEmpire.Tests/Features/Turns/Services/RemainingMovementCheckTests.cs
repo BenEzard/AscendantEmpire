@@ -69,7 +69,7 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
 
     #region Helpers
 
-    private async Task AddForceAsync(int id, long campaignMovementRemaining = 0, long battleMovementRemaining = 0, int? battleMapTileId = null)
+    private async Task AddForceAsync(int id, long campaignMovementRemaining = 0, long battleMovementRemaining = 0, int? battleMapTileId = null, int? buildingStructureInstanceId = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -85,7 +85,8 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
             InitialStrength = 100,
             HealthyCount = 100,
             CampaignMovementRemaining = campaignMovementRemaining,
-            BattleMovementRemaining = battleMovementRemaining
+            BattleMovementRemaining = battleMovementRemaining,
+            BuildingStructureInstanceId = buildingStructureInstanceId
         });
 
         await context.SaveChangesAsync();
@@ -114,6 +115,17 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
             Assert.That(action.XCoord, Is.EqualTo(3));
             Assert.That(action.YCoord, Is.EqualTo(4));
         });
+    }
+
+    [Test, Description("A Force building a settlement is left off the needs-orders list, because it has its orders until the building is done.")]
+    public async Task ShouldLeaveABuilderOffTheList()
+    {
+        await AddForceAsync(7, campaignMovementRemaining: 1_000, buildingStructureInstanceId: 40);
+        await AddForceAsync(8, campaignMovementRemaining: 1_000);
+
+        IReadOnlyList<PossibleAction> actions = await new CampaignRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);
+
+        Assert.That(actions.Select(action => action.Id), Is.EqualTo(new[] { 8 }));
     }
 
     [Test, Description("A Force in battle is measured against its battlefield allowance, since campaign movement means nothing on a Battle Map.")]

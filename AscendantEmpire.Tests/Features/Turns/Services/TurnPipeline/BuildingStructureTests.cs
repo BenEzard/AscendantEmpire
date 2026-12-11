@@ -5,11 +5,15 @@ using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndTurn;
+using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Structures;
+using AscendantEmpire.Domain.Entities.UnitDesigns;
+using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.BackendContracts.Games.GetGameContext;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
@@ -60,13 +64,21 @@ internal class BuildingStructureTests : InMemoryTestBase
     private const int _NO_WORK_STRUCTURE_ID = 13;
 
     /// <summary>
-    /// The work one Turn of the fixture's Force does, raw Scale-1,000.
+    /// The work one Turn of the fixture's builder does, raw Scale-1,000.
     /// </summary>
     /// <remarks>
-    /// An arbitrary round number: this fixture is about the arithmetic of advancing, not about the rate, which <c>ConstructionRateCalculatorTests</c> owns. Every seeded
-    /// Structure carries it as its <c>BuildPointsPerTurn</c>, so a kind's work divided by this is how many Turns it takes.
+    /// An arbitrary round number: this fixture is about the arithmetic of advancing, not about the formula, which <c>ConstructionRateCalculatorTests</c> owns. A seeded
+    /// builder of <see cref="_BUILDER_HEALTHY"/> at Power 1.0 on a full Turn does exactly this, so a kind's work divided by it is how many Turns it takes.
     /// </remarks>
     private const long _POINTS_PER_TURN = 1_000_000;
+
+    private const int _BUILDER_TEMPLATE_ID = 5;
+    private const long _BUILDER_POWER_RAW = 1_000;
+    private const long _BUILDER_MOVEMENT_POINTS = 1_000;
+    private const int _BUILDER_HEALTHY = (int)(_POINTS_PER_TURN / _BUILDER_POWER_RAW);
+
+    /// <summary>Builder ids sit clear of structure ids, so a test can name a structure's builder from the structure alone.</summary>
+    private const int _BUILDER_ID_OFFSET = 1_000;
 
     /// <summary>Some work done but not all of it, for the Structures a Turn is supposed to leave exactly as it found them.</summary>
     private const long _PART_BUILT = _POINTS_PER_TURN / 5;
@@ -84,6 +96,7 @@ internal class BuildingStructureTests : InMemoryTestBase
     private const int _TILE_Y = 4;
 
     private IStructureLifecycleWriter _lifecycleWriter = null!;
+    private IForceLifecycleWriter _forceLifecycleWriter = null!;
     private BuildingStructure _process = null!;
 
     [SetUp]
@@ -146,7 +159,20 @@ internal class BuildingStructureTests : InMemoryTestBase
             territoryReader,
             gameContextService);
 
-        _process = new BuildingStructure(DbFactory, _lifecycleWriter, gameContextService, territoryReader, territoryService, NullLogger<BuildingStructure>.Instance);
+        // Stands in for the real writer, which allocates its history sequence with raw SQL: removes the Force, which is all this process relies on.
+        _forceLifecycleWriter = Substitute.For<IForceLifecycleWriter>();
+
+        _forceLifecycleWriter
+            .DestroyAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<UnitInstance>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                call.ArgAt<AscendantEmpireContext>(0).UnitInstances.Remove(call.ArgAt<UnitInstance>(1));
+
+                return Task.FromResult(ServiceResultBase.Succeed());
+            });
+
+        _process = new BuildingStructure(
+            DbFactory, _lifecycleWriter, _forceLifecycleWriter, gameContextService, territoryReader, territoryService, NullLogger<BuildingStructure>.Instance);
     }
 
     [Test, Description("A two-turn structure gains half its build each turn, so a village founded this turn is half built when the turn ends.")]
@@ -256,15 +282,15 @@ internal class BuildingStructureTests : InMemoryTestBase
     }
 
     /// <summary>
-    /// The whole point of the points model: the same kind of Structure takes longer for a weaker founder. Two villages, one founded by a Force building at half the rate,
-    /// and the slower one is half as far along after the same Turn.
+    /// The whole point of the points model: the same kind of Structure takes longer for a weaker builder. Two villages, one built by a Force half the size, and the slower
+    /// one is half as far along after the same Turn.
     /// </summary>
-    [Test, Description("Two structures of the same kind advance at their own founders' rates, so a village founded by a smaller force is further behind after the same turn.")]
-    public async Task ShouldAdvanceEachStructureAtItsOwnFoundersRateAsync()
+    [Test, Description("Two structures of the same kind advance at their own builders' rates, so a village built by a smaller force is further behind after the same turn.")]
+    public async Task ShouldAdvanceEachStructureAtItsOwnBuildersRateAsync()
     {
         await SeedCatalogueAsync();
         await SeedStructureAsync(id: 1, structureId: _TWO_TURN_STRUCTURE_ID, buildPointsProgress: 0);
-        await SeedStructureAsync(id: 2, structureId: _TWO_TURN_STRUCTURE_ID, buildPointsProgress: 0, buildPointsPerTurn: _POINTS_PER_TURN / 2);
+        await SeedStructureAsync(id: 2, structureId: _TWO_TURN_STRUCTURE_ID, buildPointsProgress: 0, builderHealthy: _BUILDER_HEALTHY / 2);
 
         await _process.ProcessAsync(Context());
 
@@ -292,19 +318,167 @@ internal class BuildingStructureTests : InMemoryTestBase
         }
     }
 
-    /// <summary>
-    /// A Structure placed rather than founded by anybody carries no rate. The floor means it creeps rather than stalling for ever, which is a bug that would otherwise leave
-    /// a permanent hole in the map with nothing to say so.
-    /// </summary>
-    [Test, Description("A structure carrying no build rate still advances, by the one-point floor, rather than stalling unfinished for ever.")]
-    public async Task ShouldStillAdvanceAStructureWithNoRateAsync()
+    [Test, Description("A structure nobody is building makes no progress, whatever rate it carries, because the work is the builder's and a site without one is discontinued.")]
+    public async Task ShouldNotAdvanceAStructureWithNoBuilderAsync()
     {
         await SeedCatalogueAsync();
-        await SeedStructureAsync(id: 1, structureId: _TWO_TURN_STRUCTURE_ID, buildPointsProgress: 0, buildPointsPerTurn: 0);
+        await SeedStructureAsync(id: 1, structureId: _TWO_TURN_STRUCTURE_ID, buildPointsProgress: _PART_BUILT, withBuilder: false);
+
+        string summary = await _process.ProcessAsync(Context());
+
+        StructureInstance structure = await ReloadAsync(1);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(summary, Is.Empty);
+            Assert.That(structure.BuildPointsProgress, Is.EqualTo(_PART_BUILT), "Left exactly where it stopped.");
+            Assert.That(structure.CompletedOnTurnId, Is.Null);
+            await _lifecycleWriter.DidNotReceiveWithAnyArgs().ProgressAsync(default!, default!, default, default, default);
+        }
+    }
+
+    [Test, Description("The rate is worked out afresh from the builder each turn, so a builder that has lost half its people builds at half the rate it was founded with.")]
+    public async Task ShouldRecalculateTheRateFromTheBuilderAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _THREE_TURN_STRUCTURE_ID, buildPointsProgress: 0, builderHealthy: _BUILDER_HEALTHY / 2);
 
         await _process.ProcessAsync(Context());
 
-        Assert.That((await ReloadAsync(1)).BuildPointsProgress, Is.GreaterThan(0));
+        StructureInstance structure = await ReloadAsync(1);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(structure.BuildPointsProgress, Is.EqualTo(_POINTS_PER_TURN / 2), "Half the hands, half the work.");
+            Assert.That(structure.BuildPointsPerTurn, Is.EqualTo(_POINTS_PER_TURN / 2), "The stored rate follows the builder, not the founding.");
+        }
+    }
+
+    [Test, Description("A builder builds with the movement it has left, so one that spent half its turn marching does half a turn's work.")]
+    public async Task ShouldBuildWithOnlyTheMovementTheBuilderHasLeftAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _THREE_TURN_STRUCTURE_ID, buildPointsProgress: 0, builderMovementRemaining: _BUILDER_MOVEMENT_POINTS / 2);
+
+        await _process.ProcessAsync(Context());
+
+        Assert.That((await ReloadAsync(1)).BuildPointsProgress, Is.EqualTo(_POINTS_PER_TURN / 2));
+    }
+
+    [Test, Description("On completion the builder's people, wounded included, become the settlement's population, counted as they are now rather than as they were founded.")]
+    public async Task ShouldMoveTheBuilderIntoTheSettlementOnCompletionAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _ONE_TURN_STRUCTURE_ID, buildPointsProgress: 0, builderInjured: 20);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
+
+        await _process.ProcessAsync(Context());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Settlement settlement = await context.Settlements.AsNoTracking().SingleAsync(s => s.Id == 50);
+
+        Assert.That(settlement.Population, Is.EqualTo(_BUILDER_HEALTHY + 20));
+    }
+
+    [Test, Description("The builder leaves the map when its structure is finished, so its people are in the settlement and nowhere else.")]
+    public async Task ShouldRemoveTheBuilderOnCompletionAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _ONE_TURN_STRUCTURE_ID, buildPointsProgress: 0);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
+
+        await _process.ProcessAsync(Context());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await context.UnitInstances.AnyAsync(u => u.Id == BuilderIdOf(1)), Is.False);
+            await _forceLifecycleWriter.Received(1).DestroyAsync(
+                Arg.Any<AscendantEmpireContext>(), Arg.Is<UnitInstance>(u => u.Id == BuilderIdOf(1)), _PLAYER_TURN_ID, Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Test, Description("A builder named on an earlier split's audit record is still removed on completion, because its participant rows are cleared before the deletion.")]
+    public async Task ShouldClearTheBuildersOrderRowsOnCompletionAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _ONE_TURN_STRUCTURE_ID, buildPointsProgress: 0);
+
+        await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
+        {
+            seed.ForceOrders.Add(new ForceOrder
+            {
+                Id = 70,
+                GameId = _GAME_ID,
+                UnitInstanceId = 9_999,
+                OrderType = ForceOrderType.SplitForce,
+                OrderStatus = ForceOrderStatus.Completed,
+                TargetCampaignMapTileId = _TILE_ID,
+                Participants = [new ForceOrderParticipant { UnitInstanceId = BuilderIdOf(1), Role = ForceOrderParticipantRole.Result }]
+            });
+
+            await seed.SaveChangesAsync();
+        }
+
+        string summary = await _process.ProcessAsync(Context());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(summary, Is.Empty);
+            Assert.That(await context.ForceOrderParticipants.AnyAsync(p => p.UnitInstanceId == BuilderIdOf(1)), Is.False);
+            Assert.That(await context.ForceOrders.AnyAsync(o => o.Id == 70), Is.True, "Somebody else's order survives, minus the builder.");
+        }
+    }
+
+    [Test, Description("A builder that cannot be removed on completion is released rather than moved in, so its people are never counted twice nor left locked to a finished site.")]
+    public async Task ShouldReleaseTheBuilderWhenItCannotBeRemovedAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _ONE_TURN_STRUCTURE_ID, buildPointsProgress: 0);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
+
+        _forceLifecycleWriter
+            .DestroyAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<UnitInstance>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(ServiceResultBase.Fail("Refused for the test.")));
+
+        string summary = await _process.ProcessAsync(Context());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance builder = await context.UnitInstances.AsNoTracking().SingleAsync(u => u.Id == BuilderIdOf(1));
+        Settlement settlement = await context.Settlements.AsNoTracking().SingleAsync(s => s.Id == 50);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(summary, Does.Contain("Refused for the test."));
+            Assert.That(settlement.Population, Is.Zero, "Not moved in, so not counted twice.");
+            Assert.That(builder.BuildingStructureInstanceId, Is.Null, "Not locked to a site that will never be processed again.");
+        }
+    }
+
+    [Test, Description("A builder whose structure is not yet finished stays on the map and linked, and the settlement stays empty, until the work is done.")]
+    public async Task ShouldKeepTheBuilderWhileStillUnderConstructionAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _TWO_TURN_STRUCTURE_ID, buildPointsProgress: 0);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
+
+        await _process.ProcessAsync(Context());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance? builder = await context.UnitInstances.AsNoTracking().FirstOrDefaultAsync(u => u.Id == BuilderIdOf(1));
+        Settlement settlement = await context.Settlements.AsNoTracking().SingleAsync(s => s.Id == 50);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(builder?.BuildingStructureInstanceId, Is.EqualTo(1));
+            Assert.That(settlement.Population, Is.Zero);
+        }
     }
 
     [Test, Description("A finished structure's own tile becomes owned by its player, which is the design's rule that finishing a structure asserts ownership.")]
@@ -672,6 +846,25 @@ internal class BuildingStructureTests : InMemoryTestBase
             MapEditorHtmlColor = "#000000"
         };
 
+        // The builders' template: Power 1.0 and an allowance of 1.0 MP, so a builder's rate is simply its healthy count in thousands.
+        context.UnitTemplates.Add(new UnitTemplate
+        {
+            Id = _BUILDER_TEMPLATE_ID,
+            DisplayName = "Settler",
+            MapImagePath = "settler.png",
+            BodyComponentId = 1
+        });
+
+        context.CompiledUnitTemplates.Add(new CompiledUnitTemplate
+        {
+            UnitTemplateId = _BUILDER_TEMPLATE_ID,
+            DisplayName = "Settler",
+            MapImagePath = "settler.png",
+            BodyComponentId = 1,
+            Power = _BUILDER_POWER_RAW,
+            CampaignMovementPoints = _BUILDER_MOVEMENT_POINTS
+        });
+
         context.CampaignGeographies.AddRange(flat, mountainous);
         context.CampaignBiomes.AddRange(grassland, ocean, theVoid);
 
@@ -803,7 +996,11 @@ internal class BuildingStructureTests : InMemoryTestBase
         int? completedOnTurnId = null,
         int? removedOnTurnId = null,
         int? battleMapTileId = null,
-        int? campaignMapTileId = null)
+        int? campaignMapTileId = null,
+        bool withBuilder = true,
+        int builderHealthy = _BUILDER_HEALTHY,
+        int builderInjured = 0,
+        long builderMovementRemaining = _BUILDER_MOVEMENT_POINTS)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -824,7 +1021,29 @@ internal class BuildingStructureTests : InMemoryTestBase
             RemovedOnTurnId = removedOnTurnId
         });
 
+        if (withBuilder)
+        {
+            context.UnitInstances.Add(new UnitInstance
+            {
+                Id = BuilderIdOf(id),
+                GameId = _GAME_ID,
+                PlayerId = ownedByPlayerId ?? _PLAYER_ID,
+                CampaignMapTileId = campaignMapTileId ?? _TILE_ID,
+                UnitTemplateId = _BUILDER_TEMPLATE_ID,
+                InitialStrength = builderHealthy + builderInjured,
+                HealthyCount = builderHealthy,
+                InjuredCount = builderInjured,
+                CampaignMovementRemaining = builderMovementRemaining,
+                BuildingStructureInstanceId = id
+            });
+        }
+
         await context.SaveChangesAsync();
+    }
+
+    private static int BuilderIdOf(int structureInstanceId)
+    {
+        return _BUILDER_ID_OFFSET + structureInstanceId;
     }
 
     private async Task SeedSettlementAsync(int settlementId, int structureInstanceId, SettlementTier tier = SettlementTier.Village, string name = "Riverhold")
@@ -839,7 +1058,8 @@ internal class BuildingStructureTests : InMemoryTestBase
             FoundingPlayerId = _PLAYER_ID,
             Name = name,
             Tier = tier,
-            Population = 100,
+            // Nobody lives in a settlement until it is built, which is the state founding leaves it in.
+            Population = 0,
             FoundedOnRoundNumber = _ROUND_NUMBER,
             FoundedOnTurnId = 1
         });

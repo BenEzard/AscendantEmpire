@@ -652,7 +652,7 @@ describe("useForceSelection", () => {
         structureInstanceId: 91,
         name: null,
         tier: "Camp",
-        population: 100,
+        settlerCount: 100,
         xCoord: 4,
         yCoord: 1,
         completionPercent: 0,

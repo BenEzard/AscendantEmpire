@@ -10,7 +10,7 @@ public class DTSettleForceResult : ISettleForceResult
     public int StructureInstanceId { get; set; }
     public required string? Name { get; set; }
     public SettlementTier Tier { get; set; }
-    public int Population { get; set; }
+    public int SettlerCount { get; set; }
     public int XCoord { get; set; }
     public int YCoord { get; set; }
     public double CompletionPercent { get; set; }

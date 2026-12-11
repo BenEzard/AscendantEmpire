@@ -65,6 +65,7 @@ public class TurnPipelineExecutionOrderTests
         new BuildingStructure(
             Substitute.For<IDbContextFactory<AscendantEmpireContext>>(),
             Substitute.For<IStructureLifecycleWriter>(),
+            Substitute.For<IForceLifecycleWriter>(),
             Substitute.For<IGameContextService>(),
             Substitute.For<ICampaignTerritoryReader>(),
             Substitute.For<ITileTerritoryService>(),

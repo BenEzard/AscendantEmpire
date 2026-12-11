@@ -21,6 +21,7 @@ using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
@@ -293,7 +294,8 @@ internal class StepForceHandlerTests : InMemoryTestBase
         int? battleMapTileId = null,
         int x = _START_X,
         int y = _START_Y,
-        int unitInstanceId = _FORCE_ID)
+        int unitInstanceId = _FORCE_ID,
+        int? buildingStructureInstanceId = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -309,7 +311,8 @@ internal class StepForceHandlerTests : InMemoryTestBase
             InitialStrength = 100,
             HealthyCount = healthyCount,
             InjuredCount = 0,
-            CampaignMovementRemaining = campaignMovementRemaining
+            CampaignMovementRemaining = campaignMovementRemaining,
+            BuildingStructureInstanceId = buildingStructureInstanceId
         });
 
         await context.SaveChangesAsync();
@@ -549,6 +552,27 @@ internal class StepForceHandlerTests : InMemoryTestBase
         {
             Assert.That(result.HasSucceeded, Is.False);
             Assert.That(result.Errors.Single(), Does.Contain("in battle"));
+        }
+    }
+
+    [Test, Description("A force building a settlement stays on its site, so a step is refused even though the toolbar is not the only way to send one.")]
+    public async Task ShouldRefuseToStepAForceThatIsBuildingAsync()
+    {
+        await CompileTemplateAsync();
+        await AddForceAsync(buildingStructureInstanceId: 77);
+
+        ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance force = await context.UnitInstances.AsNoTracking().SingleAsync(u => u.Id == _FORCE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors.Single(), Does.Contain("building"));
+            Assert.That(force.CampaignMapTileId, Is.EqualTo(TileId(_START_X, _START_Y)), "It has not moved.");
+            Assert.That(force.CampaignMovementRemaining, Is.EqualTo(_CAMPAIGN_MOVEMENT_POINTS), "Nor paid anything.");
         }
     }
 

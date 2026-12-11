@@ -3,6 +3,7 @@ using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.ForceOrders.Classes;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Settlements.Services;
@@ -116,7 +117,7 @@ internal class SettleForceHandler(
 
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
-        // Tracked: the Force is destroyed through IForceLifecycleWriter, which needs the tracked entity. Its tile comes with it, for the coordinates on the response.
+        // Tracked: the Force is reduced or linked as the builder in place. Its tile comes with it, for the coordinates on the response.
         UnitInstance? force = await context.UnitInstances
             .Include(f => f.CampaignMap)
             .FirstOrDefaultAsync(f => f.Id == request.UnitInstanceId && f.GameId == request.GameId, cancelToken);
@@ -206,16 +207,18 @@ internal class SettleForceHandler(
     /// </summary>
     /// <remarks>
     /// <para>
-    /// One transaction over four changes, because a half-done founding is worse than none: the tile's existing Primary structure razed, the Force's standing orders cleared,
-    /// the Force destroyed or reduced, the new Structure founded, and the Settlement written.
+    /// One transaction, because a half-done founding is worse than none: the tile's existing Primary structure razed, the builder set up, the new Structure founded, and
+    /// the Settlement written.
     /// </para>
     /// <para>
-    /// The transaction is opened <b>here</b> rather than left to <c>FoundAsync</c>, which opens its own when the caller has none. Opening it first is what makes the razing
-    /// and the destruction part of the same unit of work as the founding, instead of three that can each land without the others.
+    /// The transaction is opened <b>here</b> rather than left to <c>FoundAsync</c>, which opens its own when the caller has none, so the razing and the builder are part of
+    /// the same unit of work as the founding.
     /// </para>
     /// <para>
-    /// <b>The Force does not always die.</b> A tier that splits from its founder - a camp - takes only its minimum off a Force at least twice that size and leaves the rest
-    /// standing. Every other founding consumes the Force entirely. Either way the settlers are counted once: the Settlement's population is exactly what the Force lost.
+    /// <b>The settlers stay on the map as the builder</b>, linked through <see cref="UnitInstance.BuildingStructureInstanceId"/>, until the Structure is finished; then they
+    /// become the Settlement's population and are removed - see <c>BuildingStructure</c>. Until then the Settlement holds nobody, so nobody is counted twice. A tier that
+    /// splits from its founder - a camp - takes only its minimum off a Force at least twice that size, as a new builder Force, and leaves the rest free. Every other
+    /// founding makes the whole Force the builder, with its standing orders cleared because a builder takes none.
     /// </para>
     /// </remarks>
     private async Task<ServiceResult<SettleForceResult>> FoundAsync(
@@ -234,14 +237,13 @@ internal class SettleForceHandler(
 
         // Whether the founders split off or the whole Force becomes the Settlement. The threshold is the tier's, so the rule and the amount taken stay one fact.
         bool founderSurvives = tierDefinition.WouldSurviveFounding(totalStrength);
-        int population = founderSurvives ? tierDefinition.MinimumTroops : totalStrength;
+        int settlerCount = founderSurvives ? tierDefinition.MinimumTroops : totalStrength;
 
         // The healthy among the settlers, who are the ones who will raise the camp. Taken from the healthy first, so a column does not found a camp out of its wounded
         // and keep the able-bodied; what is left over of the draft comes from the injured.
-        int settlerHealthy = Math.Min(force.HealthyCount, population);
+        int settlerHealthy = Math.Min(force.HealthyCount, settlerCount);
 
-        // How fast this settlement will go up, worked out from the settlers who stay with it. Fixed here because this is the only moment it can be: by the time
-        // construction advances at the end of the Turn, the founders are no longer a Force anybody can ask.
+        // The opening rate, for the response's estimate. BuildingStructure recalculates it from the builder at the end of every Turn.
         //
         // Scalars only off the compiled template, which is what keeps the handler's own query off the EF complex types it owns - see docs/testing.md.
         ForceConstructionProfile? constructionProfile = await context.CompiledUnitTemplates
@@ -291,6 +293,14 @@ internal class SettleForceHandler(
 
                 return ServiceResult<SettleForceResult>.Fail(razeResult.Errors.Prepend(error));
             }
+
+            // A razed site never finishes, so a Force still linked to it would be locked out of orders for good.
+            UnitInstance? displacedBuilder = await context.UnitInstances.FirstOrDefaultAsync(u => u.BuildingStructureInstanceId == displaced.Id, cancelToken);
+
+            if (displacedBuilder is not null)
+            {
+                displacedBuilder.BuildingStructureInstanceId = null;
+            }
         }
 
         if (founderSurvives)
@@ -298,21 +308,11 @@ internal class SettleForceHandler(
             // The settlers are taken off the Force rather than the Force being ended, so its standing orders are left alone: it is still here and may still have
             // somewhere to be. Written straight onto the tracked entity, the way StarvationUnderfedForceResolver writes casualties.
             force.HealthyCount -= settlerHealthy;
-            force.InjuredCount -= population - settlerHealthy;
+            force.InjuredCount -= settlerCount - settlerHealthy;
         }
         else
         {
-            await ClearStandingOrdersAsync(context, force.Id, cancelToken);
-
-            ServiceResultBase destroyResult = await forceLifecycleWriter.DestroyAsync(context, force, playerTurnId, cancelToken);
-
-            if (destroyResult.HasSucceeded == false)
-            {
-                const string error = "The force could not be consumed, so no settlement was founded.";
-                logger.LogWarning("Could not destroy Unit Instance Id {UnitInstanceId} while settling: {Errors}", force.Id, string.Join("; ", destroyResult.Errors));
-
-                return ServiceResult<SettleForceResult>.Fail(destroyResult.Errors.Prepend(error));
-            }
+            await ForceOrderClearance.ClearAsync(context, force.Id, cancelToken);
         }
 
         var structure = new StructureInstance
@@ -344,6 +344,17 @@ internal class SettleForceHandler(
             return ServiceResult<SettleForceResult>.Fail(foundResult.Errors.Prepend(error));
         }
 
+        ServiceResultBase builderResult = await SetUpBuilderAsync(context, force, structure.Id, founderSurvives, settlerCount, settlerHealthy, playerTurnId, cancelToken);
+
+        if (builderResult.HasSucceeded == false)
+        {
+            const string error = "The settlers could not be set to building, so no settlement was founded.";
+            logger.LogWarning("Could not set up the builder for a {Tier} from Unit Instance Id {UnitInstanceId}: {Errors}",
+                request.Tier, force.Id, string.Join("; ", builderResult.Errors));
+
+            return ServiceResult<SettleForceResult>.Fail(builderResult.Errors.Prepend(error));
+        }
+
         var settlement = new Settlement
         {
             GameId = request.GameId,
@@ -351,7 +362,8 @@ internal class SettleForceHandler(
             FoundingPlayerId = request.PlayerId,
             Name = name,
             Tier = request.Tier,
-            Population = population,
+            // Nobody lives here until it is built: the settlers are still the builder. BuildingStructure moves them in on completion.
+            Population = 0,
             FoundedOnRoundNumber = roundNumber,
             FoundedOnTurnId = playerTurnId
         };
@@ -409,9 +421,9 @@ internal class SettleForceHandler(
         await transaction.CommitAsync(cancelToken);
 
         logger.LogInformation(
-            "Player Id {PlayerId} founded {Tier} '{Name}' (Settlement Id {SettlementId}) on Campaign Map Tile Id {TileId} with {Population} people, {FounderOutcome} Unit Instance Id {UnitInstanceId}.",
-            request.PlayerId, request.Tier, name, settlement.Id, tileId, population,
-            founderSurvives ? "split from" : "consuming", force.Id);
+            "Player Id {PlayerId} founded {Tier} '{Name}' (Settlement Id {SettlementId}) on Campaign Map Tile Id {TileId} with {SettlerCount} settlers, {FounderOutcome} Unit Instance Id {UnitInstanceId}.",
+            request.PlayerId, request.Tier, name, settlement.Id, tileId, settlerCount,
+            founderSurvives ? "split from" : "keeping", force.Id);
 
         return ServiceResult<SettleForceResult>.Succeed(new SettleForceResult
         {
@@ -419,15 +431,14 @@ internal class SettleForceHandler(
             StructureInstanceId = structure.Id,
             Name = name,
             Tier = request.Tier,
-            Population = population,
+            SettlerCount = settlerCount,
             XCoord = force.CampaignMap.XCoord,
             YCoord = force.CampaignMap.YCoord,
             // Always 0 here, and derived rather than restated so it cannot drift from what the Structure actually carries.
             CompletionPercent = structureKind.BuildPointsRequired <= 0
                 ? 0
                 : 100d * structure.BuildPointsProgress / structureKind.BuildPointsRequired,
-            // What the construction process will actually take at this rate, not a figure off the catalogue: the same Structure founded by a smaller Force takes longer.
-            TurnsToComplete = ConstructionRateCalculator.CalculateTurnsToComplete(structureKind.BuildPointsRequired, buildPointsPerTurn)
+            TurnsToComplete = EstimateTurnsToComplete(structureKind.BuildPointsRequired, buildPointsPerTurn, constructionProfile, settlerHealthy)
         });
     }
 
@@ -438,53 +449,68 @@ internal class SettleForceHandler(
     private sealed record ForceConstructionProfile(long PowerRaw, long CampaignMovementPointsRaw);
 
     /// <summary>
-    /// Removes the standing orders that would otherwise refuse the Force's deletion.
+    /// How many Turns the construction process will take, if the builder stays as it is.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <c>units.ForceOrders</c> and <c>units.ForceOrderParticipants</c> both hold a real foreign key to <c>UnitInstance</c> with <c>NoAction</c>, so the database refuses to
-    /// delete a Force that any of them still names. Destroying a Force is a hard delete, so they have to go first.
-    /// </para>
-    /// <para>
-    /// <b>An order issued to this Force is deleted whole</b> - its movement steps, its participants and the order itself - because the Force it was issued to no longer
-    /// exists and nothing is left to carry it out. An order issued to <i>another</i> Force that merely listed this one as a participant keeps going, minus that participant:
-    /// cancelling somebody else's order because one of its members settled would be a surprise the player never asked for.
-    /// </para>
-    /// <para>
-    /// Staged on the caller's context rather than executed, so it lands inside the founding's transaction with everything else.
-    /// </para>
+    /// The founding Turn is built at the opening rate, which reflects the movement already spent; every Turn after it the builder stands still and builds at its full
+    /// rate, because <c>BuildingStructure</c> recalculates it. Casualties or starvation later on can still make it slower than quoted.
     /// </remarks>
-    private static async Task ClearStandingOrdersAsync(AscendantEmpireContext context, int unitInstanceId, CancellationToken cancelToken)
+    private static int EstimateTurnsToComplete(long buildPointsRequired, long openingRate, ForceConstructionProfile profile, int settlerHealthy)
     {
-        int[] ownOrderIds = await context.ForceOrders
-            .Where(order => order.UnitInstanceId == unitInstanceId)
-            .Select(order => order.Id)
-            .ToArrayAsync(cancelToken);
-
-        if (ownOrderIds.Length > 0)
+        if (buildPointsRequired <= openingRate)
         {
-            ForceOrderMovementStep[] steps = await context.ForceOrderMovementSteps
-                .Where(step => ownOrderIds.Contains(step.ForceOrderId))
-                .ToArrayAsync(cancelToken);
-
-            context.ForceOrderMovementSteps.RemoveRange(steps);
+            return 1;
         }
 
-        // Covers both cases in one query: every participant row of an order being deleted, and this Force's participation in anybody else's.
-        ForceOrderParticipant[] participants = await context.ForceOrderParticipants
-            .Where(participant => participant.UnitInstanceId == unitInstanceId || ownOrderIds.Contains(participant.ForceOrderId))
-            .ToArrayAsync(cancelToken);
+        long fullRate = ConstructionRateCalculator.CalculateBuildPointsPerTurn(
+            bodyPowerRaw: profile.PowerRaw,
+            healthyCount: settlerHealthy,
+            campaignMovementRemainingRaw: profile.CampaignMovementPointsRaw,
+            campaignMovementPointsRaw: profile.CampaignMovementPointsRaw);
 
-        context.ForceOrderParticipants.RemoveRange(participants);
+        return 1 + ConstructionRateCalculator.CalculateTurnsToComplete(buildPointsRequired - openingRate, fullRate);
+    }
 
-        if (ownOrderIds.Length > 0)
+    /// <summary>
+    /// Links the settlers to the Structure they will build: the founder itself, or a new Force split from it.
+    /// </summary>
+    /// <remarks>
+    /// The split-off builder takes the founder's movement, so it builds this Turn with what the founder had - the same input the opening rate was worked out from.
+    /// </remarks>
+    private async Task<ServiceResultBase> SetUpBuilderAsync(
+        AscendantEmpireContext context,
+        UnitInstance founder,
+        int structureInstanceId,
+        bool founderSurvives,
+        int settlerCount,
+        int settlerHealthy,
+        int playerTurnId,
+        CancellationToken cancelToken)
+    {
+        if (!founderSurvives)
         {
-            ForceOrder[] orders = await context.ForceOrders
-                .Where(order => ownOrderIds.Contains(order.Id))
-                .ToArrayAsync(cancelToken);
+            founder.BuildingStructureInstanceId = structureInstanceId;
 
-            context.ForceOrders.RemoveRange(orders);
+            return ServiceResultBase.Succeed();
         }
+
+        var builder = new UnitInstance
+        {
+            GameId = founder.GameId,
+            PlayerId = founder.PlayerId,
+            CampaignMapTileId = founder.CampaignMapTileId,
+            UnitTemplateId = founder.UnitTemplateId,
+            InitialStrength = settlerCount,
+            HealthyCount = settlerHealthy,
+            InjuredCount = settlerCount - settlerHealthy,
+            CampaignMovementRemaining = founder.CampaignMovementRemaining,
+            CampaignMovementReplenishedOnRound = founder.CampaignMovementReplenishedOnRound,
+            Name = null,
+            CommandId = null,
+            BuildingStructureInstanceId = structureInstanceId
+        };
+
+        return await forceLifecycleWriter.CreateAsync(context, [builder], playerTurnId, cancelToken);
     }
 
     /// <summary>
