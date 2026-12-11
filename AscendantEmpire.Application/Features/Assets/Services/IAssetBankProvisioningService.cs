@@ -9,11 +9,11 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.Assets.Services;
 
 /// <summary>
-/// Gives a newly founded Settlement the <see cref="AssetBank"/> it is born with, and a Unit the cargo bank it earns by carrying something.
+/// Gives a newly finished Settlement its <see cref="AssetBank"/>, and a Unit the cargo bank it earns by carrying something.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A Settlement with no bank holds nothing, so nothing it builds can have an acquisition cost or an upkeep. Founding and provisioning therefore belong to one
+/// A Settlement with no bank holds nothing, so nothing it builds can have an acquisition cost or an upkeep. Completion and provisioning therefore belong to one
 /// unit of work, which is why this stages onto the caller's context rather than owning a save of its own - see <see cref="ProvisionForNewSettlementAsync"/>.
 /// </para>
 /// <para>
@@ -25,12 +25,12 @@ namespace AscendantEmpire.Application.Features.Assets.Services;
 /// Meeting Place is built in one, and a camp with no bank of its own would have nowhere to put what that building produces.
 /// </para>
 /// <para>
-/// <b>A Settlement is born with its bank; a Unit is not.</b> A Settlement cannot do anything at all without one - nothing it builds could have a cost - while
+/// <b>Every finished Settlement has a bank; most Units do not.</b> A Settlement cannot do anything at all without one - nothing it builds could have a cost - while
 /// most Units never carry anything, so a bank per Unit fielded would be a row per Unit standing empty for the whole game. Cargo is therefore provisioned on
 /// first use, which is what makes <see cref="ProvisionForUnitAsync"/> a get-or-create rather than a founding.
 /// </para>
 /// <para>
-/// Only the bank a Settlement is <i>born</i> with. A Settlement's bank is its bank for the Settlement's whole life, so there is no later founding to do:
+/// Once per Settlement, when it is finished. That bank is its bank for the rest of the Settlement's life, so there is no later provisioning to do:
 /// what changes afterwards is the network it sits in, which <see cref="IAssetNetworkConnectivityService"/> owns, and who owns it, which a conquest moves
 /// through <c>AssetBank.PlayerId</c> - see <see cref="IAssetBankConquestService"/>. A camp coming to share a village's stock is a shared <c>NetworkKey</c>
 /// plus a parent designation (RS-35), never a merge of two banks.
@@ -40,12 +40,12 @@ namespace AscendantEmpire.Application.Features.Assets.Services;
 internal interface IAssetBankProvisioningService
 {
     /// <summary>
-    /// Stages the empty bank a newly founded Settlement is born with, keyed into a network of its own.
+    /// Stages a newly finished Settlement's empty bank, keyed into a network of its own.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>Works on the caller's context and does not save.</b> The Settlement may still be unsaved: the bank is joined through its navigation, so EF picks up
-    /// the generated key when both are written in the same <c>SaveChangesAsync</c>, and a founding that rolls back takes the bank with it.
+    /// the generated key when both are written in the same <c>SaveChangesAsync</c>, and a completion that rolls back takes the bank with it.
     /// </para>
     /// <para>
     /// <b>The tier is not consulted.</b> <c>docs/design/asset-banks.md</c> gives every Settlement a bank of its own, so there is no shape of Settlement this
@@ -61,7 +61,7 @@ internal interface IAssetBankProvisioningService
     /// </param>
     /// <returns>
     /// <c>InternalServerError</c> when the Settlement already has a bank, which the unique index on <c>AssetBank.SettlementId</c> would refuse anyway: a
-    /// caller provisioning twice has mistaken a re-key or a conquest for a founding.
+    /// caller provisioning twice has mistaken a re-key or a conquest for a completion.
     /// </returns>
     Task<ServiceResultBase> ProvisionForNewSettlementAsync(AscendantEmpireContext context, int playerId, Settlement settlement, CancellationToken cancelToken = default);
 

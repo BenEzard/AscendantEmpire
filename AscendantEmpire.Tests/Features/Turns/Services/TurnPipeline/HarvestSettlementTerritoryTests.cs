@@ -230,6 +230,25 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         Assert.That(_creditsHandedOver.Any(credit => credit.SettlementId == _RAZED_VILLAGE_ID), Is.False);
     }
 
+    [Test, Description("Pins that a settlement still being built harvests nothing even where tiles already carry it, since it is not a settlement yet.")]
+    public async Task ShouldHarvestNothingWhenTheSettlementIsStillUnderConstructionAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            StructureInstance structure = await context.StructureInstances.FirstAsync(row => row.Id == 101);
+            context.Entry(structure).Property(row => row.CompletedOnTurnId).CurrentValue = null;
+            await context.SaveChangesAsync();
+        }
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_creditsHandedOver.Any(credit => credit.SettlementId == _VILLAGE_ID), Is.False);
+            Assert.That(_creditsHandedOver.Any(credit => credit.SettlementId == _CAMP_ID), Is.True, "The finished camp still harvests.");
+        });
+    }
+
     [Test, Description("Pins that one settlement whose credit fails does not stop the others harvesting, so a missing bank cannot block a Round.")]
     public async Task ShouldHarvestTheOtherSettlementsWhenOneSettlementsCreditFailsAsync()
     {

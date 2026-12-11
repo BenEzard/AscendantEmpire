@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 
@@ -13,8 +14,8 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// <remarks>
 /// <para>
 /// The calculation is the design doc's first cut: <c>Floor((settlement population + camping-force population) / TechPointsPerPopulationSize)</c>. Everybody
-/// counts once - a Force that founded a village was consumed by it, and one that founded a camp had its strength decremented by exactly the population taken
-/// - so summing settlements and settler Forces together cannot double anybody.
+/// counts once - settlers are a Force while they build and the Settlement's population once it is finished, never both - so summing settlements and settler
+/// Forces together cannot double anybody.
 /// </para>
 /// <para>
 /// <b>Forces are matched on capability tags, not on a component code.</b> <c>CreateVillageStrategy</c> and <c>EstablishCampStrategy</c> already gate on
@@ -80,9 +81,9 @@ internal class GenerateResearchPoints(
         // Ownership, not founding: a captured settlement feeds its captor's research, not the research of whoever built it. Razing is stamped on the
         // Structure and the Settlement row survives it, so the removal filter is mandatory rather than defensive.
         //
-        // A settlement still under construction is counted. Its settlers left the map at founding and are already its population, so excluding it would
-        // make those people vanish from every total for the several Turns it takes to build.
+        // Finished settlements only. The people building one are still a Force on the map, and are counted as that below.
         int settlementPopulation = await db.Settlements
+            .WhereComplete()
             .Where(settlement => settlement.GameId == context.GameId)
             .Where(settlement => settlement.StructureInstance.OwnedByPlayerId == playerId)
             .Where(settlement => settlement.StructureInstance.RemovedOnTurnId == null)

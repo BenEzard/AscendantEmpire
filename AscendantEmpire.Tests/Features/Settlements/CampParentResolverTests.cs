@@ -99,6 +99,17 @@ internal class CampParentResolverTests : InMemoryTestBase
         Assert.That(parentSettlementId, Is.EqualTo(_FAR_SETTLEMENT_ID));
     }
 
+    [Test, Description("A village still being built is not a candidate however near it is, since it has no bank for a camp to deliver into.")]
+    public async Task ShouldIgnoreASettlementStillUnderConstruction()
+    {
+        await SeedCandidateAsync(_NEAR_SETTLEMENT_ID, x: 1, y: 0, complete: false);
+        await SeedCandidateAsync(_FAR_SETTLEMENT_ID, x: 5, y: 0);
+
+        int? parentSettlementId = await ResolveAsync(campX: 0, campY: 0);
+
+        Assert.That(parentSettlementId, Is.EqualTo(_FAR_SETTLEMENT_ID));
+    }
+
     [Test, Description("Another camp is not a candidate, because delivering a small store into another small store would gain the Player nothing.")]
     public async Task ShouldIgnoreAnotherCamp()
     {
@@ -143,8 +154,7 @@ internal class CampParentResolverTests : InMemoryTestBase
     /// Stages the structure the camp stands on and resolves the parent for it, asserting the call itself succeeded.
     /// </summary>
     /// <remarks>
-    /// No camp Settlement row is seeded, because the resolver never reads one: it takes the structure id and measures from that tile. That is also why the real call site
-    /// can resolve before the founding it is part of has saved anything.
+    /// No camp Settlement row is seeded, because the resolver never reads one: it takes the structure id and measures from that tile.
     /// </remarks>
     private async Task<int?> ResolveAsync(int campX, int campY, bool wrapsHorizontally = false)
     {
@@ -170,11 +180,12 @@ internal class CampParentResolverTests : InMemoryTestBase
         int y,
         SettlementTier tier = SettlementTier.Village,
         int? ownerPlayerId = null,
-        bool razed = false)
+        bool razed = false,
+        bool complete = true)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.StructureInstances.Add(BuildStructure(settlementId, x, y, ownerPlayerId ?? _PLAYER_ID, razed));
+        context.StructureInstances.Add(BuildStructure(settlementId, x, y, ownerPlayerId ?? _PLAYER_ID, razed, complete));
 
         context.Settlements.Add(new Settlement
         {
@@ -192,7 +203,7 @@ internal class CampParentResolverTests : InMemoryTestBase
         await context.SaveChangesAsync();
     }
 
-    private static StructureInstance BuildStructure(int structureInstanceId, int x, int y, int ownerPlayerId, bool razed)
+    private static StructureInstance BuildStructure(int structureInstanceId, int x, int y, int ownerPlayerId, bool razed, bool complete = true)
     {
         return new StructureInstance
         {
@@ -207,6 +218,7 @@ internal class CampParentResolverTests : InMemoryTestBase
             CreatedOnTurnId = 1,
             BuildPointsProgress = 0,
             BuildPointsPerTurn = 0,
+            CompletedOnTurnId = complete ? 1 : null,
             RemovedOnTurnId = razed ? 1 : null
         };
     }

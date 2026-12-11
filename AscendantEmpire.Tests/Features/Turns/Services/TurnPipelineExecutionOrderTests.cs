@@ -6,6 +6,7 @@ using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.Depletion.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
+using AscendantEmpire.Application.Features.Settlements.Services;
 using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPossibleActions;
@@ -69,6 +70,7 @@ public class TurnPipelineExecutionOrderTests
             Substitute.For<IGameContextService>(),
             Substitute.For<ICampaignTerritoryReader>(),
             Substitute.For<ITileTerritoryService>(),
+            Substitute.For<ISettlementCompletionService>(),
             NullLogger<BuildingStructure>.Instance),
         new DeliverCampProduction(
             Substitute.For<IDbContextFactory<AscendantEmpireContext>>(),

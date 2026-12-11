@@ -20,9 +20,8 @@ internal sealed class AssetBankProvisioningService(
 {
     public async Task<ServiceResultBase> ProvisionForNewSettlementAsync(AscendantEmpireContext context, int playerId, Settlement settlement, CancellationToken cancelToken = default)
     {
-        // Only worth asking of a Settlement that has been saved; an unsaved one has no id a bank could already carry. Guards a later caller rather than this
-        // one - the settle path provisions a Settlement it has just created - and turns what would be a unique index violation at save time into a refusal
-        // that says what the caller actually got wrong.
+        // Only worth asking of a Settlement that has been saved; an unsaved one has no id a bank could already carry. Turns what would be a unique index violation at
+        // save time into a refusal that says what the caller actually got wrong.
         if (settlement.Id != 0)
         {
             int? existingBankId = await context.AssetBanks
@@ -41,7 +40,7 @@ internal sealed class AssetBankProvisioningService(
             }
         }
 
-        // The navigation rather than the id, because the Settlement is routinely still unsaved here.
+        // The navigation rather than the id, because the Settlement may still be unsaved here.
         var bank = new AssetBank
         {
             PlayerId = playerId,
@@ -64,7 +63,7 @@ internal sealed class AssetBankProvisioningService(
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(unit);
 
-        // Unlike the Settlement path, which stages a bank for a Settlement still being founded, this one takes a Unit already standing on a tile: cargo is
+        // Unlike the Settlement path, which accepts an unsaved Settlement, this one takes a Unit already standing on a tile: cargo is
         // provisioned when something is first put into it, which cannot happen before the Unit exists.
         if (unit.Id == 0)
         {

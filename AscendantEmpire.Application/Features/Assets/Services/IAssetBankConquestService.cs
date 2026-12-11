@@ -53,7 +53,7 @@ internal interface IAssetBankConquestService
     /// The conqueror. The Player losing the bank is read off the bank rather than passed in, so a caller cannot name one who never owned it.
     /// </param>
     /// <returns>
-    /// <c>NotFound</c> for a Settlement with no bank, which is a caller naming the wrong Settlement rather than a Settlement that genuinely has none - every Settlement is born with one. A generic
+    /// <c>NotFound</c> for a Settlement with no bank, which is a caller naming the wrong Settlement or one still being built - every finished Settlement has one. A generic
     /// failure where the conqueror already owns the bank, mirroring the capture of a Structure the Player already holds: there is no conquest to make.
     /// </returns>
     Task<ServiceResultBase> TransferOnConquestAsync(AscendantEmpireContext context, int settlementId, int newOwnerPlayerId, CancellationToken cancelToken = default);

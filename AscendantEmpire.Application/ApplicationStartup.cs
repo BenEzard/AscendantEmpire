@@ -137,6 +137,7 @@ public static class ApplicationStartup
         services.AddScoped<IPlayerAssetQuantityReader, PlayerAssetQuantityReader>();
 
         services.AddScoped<ICampParentResolver, CampParentResolver>();
+        services.AddScoped<ISettlementCompletionService, SettlementCompletionService>();
 
         // Force context action pipeline. Display order comes from ForceActionType's value, so registration order here does not matter.
         services.AddScoped<IForceContextActionService, ForceContextActionService>();

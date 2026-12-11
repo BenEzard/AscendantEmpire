@@ -85,11 +85,11 @@ strategic reserve is a different *column* (`AssetBankBalance.ReservedQuantity`),
 
 **Built:**
 
-* Every settlement is born with an Asset Bank, whatever its `SettlementTier` — a 'camp' (1) included. A camp is the tier the first settlement of a game is, and the first building produces in one, so it banks for itself rather than drawing on a village it may not have.
+* Every settlement gets an Asset Bank when its construction finishes, whatever its `SettlementTier` — a 'camp' (1) included. Until then it has none, so a building site can be neither credited nor drawn on and belongs to no network. A camp is the tier the first settlement of a game is, and the first building produces in one, so it banks for itself rather than drawing on a village it may not have.
 * A settlement has exactly one Asset Bank, for its whole life. Every settlement bank has exactly one settlement, which may be of any tier.
 * A **unit** is *not* born with a bank. Most units never carry anything, so cargo is provisioned on first use and a unit with no bank is simply carrying nothing — see [Force cargo](#force-cargo).
 * A bank is born into a network of its own, and the connectivity service is the only thing that writes `NetworkKey`.
-* A `SettlementTier` of 'camp' attaches to a parent settlement when it is founded, which both puts it in that settlement's network and makes it deliver its production there each turn — see [Camp deliveries](#camp-deliveries).
+* A `SettlementTier` of 'camp' attaches to a parent settlement when its construction finishes, which both puts it in that settlement's network and makes it deliver its production there each turn — see [Camp deliveries](#camp-deliveries).
 * A settlement's `SettlementTier` grants it a generic storage pool, and a credit is cut back to what will fit in it — see [Capacity](#capacity).
 * A credit arriving at a settlement is spread across that settlement's network, favouring the emptiest banks and bounded at each one by what that settlement can hold — see [Crediting an asset](#crediting-an-asset).
 
@@ -251,18 +251,13 @@ arrive in its parent's, once a turn. The parent's stock funding the camp's const
 the camp spends out of a pool the two share because they carry one `NetworkKey`. So the camp delivers, and the
 parent only ever receives.
 
-**Who the parent is.** The nearest settlement of a tier above camp that the player still holds, by wrap-aware
-map distance; where two are equidistant, the lower `settlementId` wins. Ownership is read off the structure, so
-a village that has changed hands is not offered to its founder's camps. Another camp is never a parent, because
-delivering a small store into another small store would gain nothing.
+**Who the parent is.** The nearest finished settlement of a tier above camp that the player still holds, by wrap-aware map distance; where two are equidistant, the lower `settlementId` wins. Ownership is read off the structure, so a village that has changed hands is not offered to its founder's camps. A village still being built is not offered either, though one finished in the same turn as the camp is. Another camp is never a parent, because delivering a small store into another small store would gain nothing.
 
 > The design puts a third rule between those two: where two candidates are equidistant and one of them is where
 > the settler was created from, the camp attaches to **that** one. Nothing records which settlement a force was
 > raised at, and nothing produces forces at a settlement yet, so that middle rule is not applied.
 
-**The parent is stored, not recomputed.** `Settlement.ParentSettlementId` carries it, written once when
-the camp is founded. The settler-origin rule above is history, so a later recompute could not reproduce it and
-would quietly re-attach the camp to the other candidate.
+**The parent is stored, not recomputed.** `Settlement.ParentSettlementId` carries it, written once when the camp is finished. The settler-origin rule above is history, so a later recompute could not reproduce it and would quietly re-attach the camp to the other candidate.
 
 **A delivery runs only when the deliverer is a camp, its designated parent is not, *and* the two banks share a
 `NetworkKey`.** Sever the link and delivery simply stops: the camp keeps collecting to its own cap and loses

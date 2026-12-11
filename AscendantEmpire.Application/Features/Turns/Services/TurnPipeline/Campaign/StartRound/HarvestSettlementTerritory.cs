@@ -27,9 +27,8 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </summary>
 /// <remarks>
 /// <para>
-/// The territory is the tiles carrying the Settlement in <see cref="CampaignMap.OwnedBySettlementId"/>, so a camp draws from the single tile it stands on and
-/// a Settlement whose construction has not finished draws from nothing - <c>BuildingStructure</c> does not write the territory until it completes. See
-/// "Harvest" in <c>docs/design/settlements.md</c>.
+/// The territory is the tiles carrying the Settlement in <see cref="CampaignMap.OwnedBySettlementId"/>, so a camp draws from the single tile it stands on.
+/// A Settlement whose construction has not finished is not harvested for at all. See "Harvest" in <c>docs/design/settlements.md</c>.
 /// </para>
 /// <para>
 /// <b>Territory is managed land</b> (<see cref="ManagedLand"/>): every resource is taken at <c>MIN(owner's yield, civilians × CIVILIAN_HARVEST_RATE)</c>, every
@@ -87,6 +86,7 @@ internal class HarvestSettlementTerritory(
         // Scalars only. The owner is the Structure's owner, which is where a Settlement's ownership lives and what a conquest moves, and a Settlement whose
         // Structure has been removed was razed along with its territory.
         var settlements = await db.Settlements
+            .WhereComplete()
             .Where(settlement => settlement.GameId == context.GameId)
             .Where(settlement => settlement.StructureInstance.RemovedOnTurnId == null)
             .Select(settlement => new

@@ -167,12 +167,21 @@ alone raises no report. See
 [intelligence-and-sightings.md](intelligence-and-sightings.md#structures).
 
 Construction is otherwise free. Nothing is *spent* to raise a structure — the work is the only cost.
-A village is born with the bank such a cost would be drawn from, but no structure carries an
-acquisition cost or an upkeep for it to meet.
+No structure carries an acquisition cost or an upkeep, and a settlement has no bank to draw one from until it is finished.
 
-**The settlement exists from the moment it is founded**, and is drawn on the map with its name, where it
-has one, from then on — a progress bar on the sprite is how an unfinished one is told apart from a
-finished one. What waits for completion is the tile ownership below.
+### An unfinished settlement is not yet a settlement
+
+The settlement's row exists from the moment it is founded, and it is drawn on the map with its name, where it has one, from then on — a progress bar on the sprite is how an unfinished one is told apart from a finished one. Its name is taken from then on too. It does nothing else a settlement does until its structure is complete (`StructureInstance.CompletedOnTurnId`):
+
+- It owns no territory, so it harvests nothing and feeds no force.
+- It has no asset bank, so it is in no network and nothing can be credited to it or spent from it.
+- It is no camp's parent, and a camp has no parent of its own.
+- Its people count towards research as the force building it, not as its population.
+- Double-clicking it does not open the Settlement Manager.
+
+`BuildingStructure` changes all of that when the structure completes, in one transaction: it writes the territory, moves the builder in, and has `ISettlementCompletionService` create the bank, choose a camp's parent and recompute the player's networks. If that fails, the turn's construction is rolled back and the turn reports the failure.
+
+A query over settlements that must not see a building site uses `SettlementQueryExtensions.WhereComplete()`.
 
 ## What a player sees
 
@@ -232,10 +241,10 @@ The population eats out of the bank at the **end** of the round, not off the til
 
 ### What is harvested
 
-Every **managed** tile carrying this settlement in `CampaignMap.OwnedBySettlementId` — its own tile and whatever of its radius it was able to take — on which no Battle is being fought. A territory tile that is occupied is wild land and is not harvested, and a Disputed one is not harvested by anyone. Two consequences fall out of that without a rule of their own:
+Every **managed** tile carrying this settlement in `CampaignMap.OwnedBySettlementId` — its own tile and whatever of its radius it was able to take — on which no Battle is being fought. A territory tile that is occupied is wild land and is not harvested, and a Disputed one is not harvested by anyone. So:
 
 - A **camp** has a territory radius of 0, so it harvests the single tile it stands on.
-- An **unfinished** settlement owns no tiles at all, because `BuildingStructure` does not write the territory until construction completes, so it harvests nothing.
+- An **unfinished** settlement is not harvested for, and owns no tiles to harvest.
 
 ### The take
 
@@ -307,11 +316,7 @@ A settlement's own Forces standing on its territory eat from its bank, then its 
 
 ## Asset banks
 
-> **Partly built.** `AssetBank` and `AssetBankBalance` are mapped, in the `assets` schema and keyed on
-> the player. Founding a settlement of any tier creates its bank, empty, inside the settle transaction,
-> and an expense can be drawn from it. Nothing yet credits a balance, and nothing connects two
-> settlements, so every bank is a network of one and the connectivity half of the behaviour below is
-> still the design.
+> **Partly built.** `AssetBank` and `AssetBankBalance` are mapped, in the `assets` schema and keyed on the player. Finishing a settlement of any tier creates its bank, empty; the harvest credits it and an expense can be drawn from it. The only connection built is a camp sharing its parent's network, so the transport links below are still the design.
 
 The full rules are [asset-banks.md](asset-banks.md). What matters here is the shape:
 

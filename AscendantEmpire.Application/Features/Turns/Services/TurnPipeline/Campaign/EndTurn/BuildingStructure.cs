@@ -5,6 +5,7 @@ using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
+using AscendantEmpire.Application.Features.Settlements.Services;
 using AscendantEmpire.Application.Features.Structures.Classes;
 using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.Application.Features.Units.Services;
@@ -17,6 +18,7 @@ using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndTurn;
@@ -31,8 +33,9 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// (see <c>UnitInstance.BuildingStructureInstanceId</c>) makes no progress: it is discontinued.
 /// </para>
 /// <para>
-/// On completion the builder becomes the Settlement's population and is removed from the map.
-/// </para>
+/// On completion the builder becomes the Settlement's population and is removed from the map, and <see cref="ISettlementCompletionService"/> gives the Settlement its asset
+/// bank and its place in the owner's networks.
+///</para>
 /// <para>
 /// A village is 2,800 points, and 200 healthy humans on a full Turn make 1,400 of them: founded during Turn 4 it is at 50% at the end of Turn 4, reaches 100% at the end of
 /// Turn 5, and is complete during Turn 6. Half that Force takes twice as long. See <c>ConstructionRateCalculator</c> for the rate.
@@ -59,6 +62,7 @@ internal class BuildingStructure(
     IGameContextService gameContextService,
     ICampaignTerritoryReader campaignTerritoryReader,
     ITileTerritoryService tileTerritoryService,
+    ISettlementCompletionService settlementCompletionService,
     ILogger<BuildingStructure> logger) : IEndCampaignTurnProcess
 {
     public string ItemName => "Building Structure";
@@ -194,7 +198,28 @@ internal class BuildingStructure(
             }
         }
 
+        // Setting up a Settlement takes several saves, so they and the completion that calls for them land together. A failure rolls the whole step back, which leaves it
+        // clean to run again rather than leaving a finished Settlement with no bank.
+        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync();
+
         await db.SaveChangesAsync();
+
+        if (completedStructures.Count > 0)
+        {
+            int[] completedStructureIds = [.. completedStructures.Select(structure => structure.Id)];
+            ServiceResultBase setUpResult = await settlementCompletionService.SetUpCompletedSettlementsAsync(db, context.GameId, playerId, completedStructureIds);
+
+            if (setUpResult.HasSucceeded == false)
+            {
+                string errors = string.Join("; ", setUpResult.Errors);
+                logger.LogError("Could not set up the settlements Player Id {PlayerId} completed in Game Id {GameId}, so no construction was saved: {Errors}",
+                    playerId, context.GameId, errors);
+
+                return $"The completed settlements could not be set up, so no construction was saved: {errors}";
+            }
+        }
+
+        await transaction.CommitAsync();
 
         logger.LogInformation("Advanced construction on {Advanced} structure(s) for Player Id {PlayerId} in Game Id {GameId}; {Completed} completed, {Failed} failed.",
             advanced, playerId, context.GameId, completedStructures.Count, failures.Count);

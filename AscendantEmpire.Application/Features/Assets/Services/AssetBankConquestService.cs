@@ -38,7 +38,7 @@ internal sealed class AssetBankConquestService(
             if (bank is null)
             {
                 string error = $"Settlement Id {settlementId} has no asset bank, so there is nothing to hand over.";
-                logger.LogError("{Error} Every Settlement is born with one, so this is a capture naming a Settlement that does not exist.", error);
+                logger.LogError("Settlement Id {SettlementId} has no asset bank to hand over. Every finished Settlement has one, so it is still being built or does not exist.", settlementId);
 
                 return NotFound(error);
             }

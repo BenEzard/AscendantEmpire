@@ -98,16 +98,17 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
         Assert.That(state.UnspentDirectedPoints, Is.Zero);
     }
 
-    [Test, Description("A settlement still being built counts in full: its settlers left the map and became its people the moment it was founded, so excluding it would make them vanish for the several Turns construction takes.")]
-    public async Task ShouldCountASettlementStillUnderConstructionAsync()
+    [Test, Description("A settlement still being built counts nothing of its own: its people are the Force building it, so they are counted once, as that Force.")]
+    public async Task ShouldCountTheBuilderRatherThanASettlementStillUnderConstructionAsync()
     {
         await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, population: 300, completedOnTurnId: null);
+        await AddForceAsync(unitInstanceId: 1, healthyCount: 200);
 
         await _process.ProcessAsync(StartTurnContext());
 
         PlayerResearchState state = await ReloadStateAsync();
 
-        Assert.That(state.UnspentDirectedPoints, Is.EqualTo(3));
+        Assert.That(state.UnspentDirectedPoints, Is.EqualTo(2));
     }
 
     [Test, Description("A razed settlement counts nothing. The Settlement row survives a raze — the removal is stamped on the Structure — so without the filter its dead would go on researching for ever.")]

@@ -32,6 +32,11 @@ describe("ownedSettlementOnTile", () => {
     expect(ownedSettlementOnTile(tile([structure()], ownedBy(PLAYER_ID)), PLAYER_ID)?.settlementName).toBe("Ravenhold");
   });
 
+  /** Founding over a camp puts a site on ground the player already owns, so ownership alone does not rule one out. */
+  it("finds nothing in a settlement still being built", () => {
+    expect(ownedSettlementOnTile(tile([structure({ completionPercent: 99.9 })], ownedBy(PLAYER_ID)), PLAYER_ID)).toBeNull();
+  });
+
   /** The manager is for the player's own settlements. A rival's city is drawn on the map and named on it, but not opened. */
   it("finds nothing in a rival's settlement", () => {
     expect(ownedSettlementOnTile(tile([structure()], ownedBy(RIVAL_ID)), PLAYER_ID)).toBeNull();

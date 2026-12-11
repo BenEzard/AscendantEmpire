@@ -39,12 +39,12 @@ internal interface IAssetNetworkConnectivityService
     /// <remarks>
     /// <para>
     /// <b>A network of its own, even for a camp with a parent settlement.</b> Joining the parent's network is <see cref="RecomputeForPlayerAsync"/>'s to do, and it reads
-    /// ownership from the database, so a founding stages the bank, saves, and recomputes - the order <c>IAssetBankConquestService</c> already establishes.
+    /// ownership from the database, so finishing a Settlement stages the bank, saves, and recomputes - the order <c>IAssetBankConquestService</c> already establishes.
     /// </para>
     /// <para>
-    /// Synchronous, and takes the entity rather than an id, because the bank a founding stages has not been saved: a database recompute could not see it, and
+    /// Synchronous, and takes the entity rather than an id, because a newly staged bank has not been saved: a database recompute could not see it, and
     /// saving first so that one could would let a Settlement be committed with no key at all. Provisioning therefore calls this instead of writing the column
-    /// itself, which is what keeps the single-writer rule true at founding as well as at a re-key.
+    /// itself, which is what keeps the single-writer rule true for a new bank as well as at a re-key.
     /// </para>
     /// </remarks>
     void AssignKeyToNewBank(AssetBank bank);

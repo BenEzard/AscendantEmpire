@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
+using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.Domain.Enums.Settlements;
 
@@ -53,10 +54,11 @@ internal sealed class CampParentResolver(ILogger<CampParentResolver> logger) : I
             return ServiceResult<int?>.InternalServerError("The camp's own structure could not be read, so the camp could not be given a settlement to feed.");
         }
 
-        // Standing settlements of a tier above camp that this Player holds now. Ownership is the structure's, so a village taken from them is no longer offered; and a camp
-        // is never a parent, which is also why the camp being founded cannot come back as its own answer.
+        // Finished, standing settlements of a tier above camp that this Player holds now. Ownership is the structure's, so a village taken from them is no longer offered; and a
+        // camp is never a parent, which is also why the camp itself cannot come back as its own answer.
         List<CandidateRow> candidates = await context.Settlements
             .AsNoTracking()
+            .WhereComplete()
             .Where(candidate => candidate.GameId == gameId
                 && candidate.Tier != SettlementTier.Camp
                 && candidate.StructureInstance.OwnedByPlayerId == playerId

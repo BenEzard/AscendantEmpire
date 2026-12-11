@@ -17,6 +17,9 @@ import type { ObservedStructureTile, TileCell } from "@/features/map/components/
  * Ground the player only remembers reports no ownership at all, and that absence is left to mean nothing is owned: "we have not
  * been told" must not resolve to "it is yours".
  * </para>
+ * <para>
+ * One still being built is drawn and named on the map, but is not yet a settlement to manage.
+ * </para>
  * </remarks>
  */
 export function ownedSettlementOnTile(tile: TileCell, playerId: number | null | undefined): ObservedStructureTile | null {
@@ -24,5 +27,5 @@ export function ownedSettlementOnTile(tile: TileCell, playerId: number | null | 
     return null;
   }
 
-  return tile.structures?.find((structure) => structure.settlementName != null) ?? null;
+  return tile.structures?.find((structure) => structure.settlementName != null && structure.completionPercent >= 100) ?? null;
 }

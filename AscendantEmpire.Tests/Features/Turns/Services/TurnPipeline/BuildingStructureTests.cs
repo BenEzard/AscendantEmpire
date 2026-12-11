@@ -2,6 +2,7 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Settlements.Services;
 using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndTurn;
@@ -97,6 +98,7 @@ internal class BuildingStructureTests : InMemoryTestBase
 
     private IStructureLifecycleWriter _lifecycleWriter = null!;
     private IForceLifecycleWriter _forceLifecycleWriter = null!;
+    private ISettlementCompletionService _settlementCompletionService = null!;
     private BuildingStructure _process = null!;
 
     [SetUp]
@@ -171,8 +173,38 @@ internal class BuildingStructureTests : InMemoryTestBase
                 return Task.FromResult(ServiceResultBase.Succeed());
             });
 
+        _settlementCompletionService = Substitute.For<ISettlementCompletionService>();
+
+        _settlementCompletionService
+            .SetUpCompletedSettlementsAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(ServiceResultBase.Succeed()));
+
         _process = new BuildingStructure(
-            DbFactory, _lifecycleWriter, _forceLifecycleWriter, gameContextService, territoryReader, territoryService, NullLogger<BuildingStructure>.Instance);
+            DbFactory,
+            _lifecycleWriter,
+            _forceLifecycleWriter,
+            gameContextService,
+            territoryReader,
+            territoryService,
+            _settlementCompletionService,
+            NullLogger<BuildingStructure>.Instance);
+    }
+
+    [Test, Description("Only what was finished this turn is set up, so a village still being built gets no bank and no place in a network.")]
+    public async Task ShouldSetUpOnlyTheStructuresCompletedThisTurnAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _ONE_TURN_STRUCTURE_ID, buildPointsProgress: 0);
+        await SeedStructureAsync(id: 2, structureId: _TWO_TURN_STRUCTURE_ID, buildPointsProgress: 0);
+
+        await _process.ProcessAsync(Context());
+
+        await _settlementCompletionService.Received(1).SetUpCompletedSettlementsAsync(
+            Arg.Any<AscendantEmpireContext>(),
+            _GAME_ID,
+            _PLAYER_ID,
+            Arg.Is<IReadOnlyCollection<int>>(ids => ids.Count == 1 && ids.Contains(1)),
+            Arg.Any<CancellationToken>());
     }
 
     [Test, Description("A two-turn structure gains half its build each turn, so a village founded this turn is half built when the turn ends.")]

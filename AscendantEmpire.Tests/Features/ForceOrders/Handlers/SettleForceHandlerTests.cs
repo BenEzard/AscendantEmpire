@@ -4,11 +4,16 @@ using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.Application.Features.Game.Services;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Settlements.Services;
 using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
+using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndTurn;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.ForceOrders.SettleForce;
+using AscendantEmpire.BackendContracts.Games.GetGameContext;
 using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
@@ -19,6 +24,7 @@ using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
+using AscendantEmpire.Domain.Enums.Turns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -829,57 +835,8 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("Founding a village creates the empty asset bank it is born with, so the settlement holds something from its first turn and anything it builds can have a cost.")]
-    public async Task ShouldGiveANewVillageItsAssetBankAsync()
-    {
-        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
-        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
-
-        int settlerId = await SeedSettlerAsync();
-
-        ServiceResult<SettleForceResult> result = await HandleAsync(settlerId, SettlementTier.Village, "Riverhold");
-
-        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
-
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-
-        AssetBank bank = await context.AssetBanks.SingleAsync();
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(bank.PlayerId, Is.EqualTo(_playerId), "The bank belongs to the founding player.");
-            Assert.That(bank.SettlementId, Is.EqualTo(result.SuccessValue!.SettlementId), "And it is the new village's own store.");
-            Assert.That(bank.NetworkKey, Is.Not.EqualTo(Guid.Empty), "Keyed on the way out of the real pipeline, not only in the service in isolation.");
-            Assert.That(await context.AssetBankBalances.AnyAsync(), Is.False, "Born empty: nothing seeds a starting quantity.");
-        }
-    }
-
-    [Test, Description("Founding a camp creates the empty asset bank it is born with, because a camp is the first settlement of a game and what it builds has to have somewhere to bank.")]
-    public async Task ShouldGiveANewCampItsAssetBankAsync()
-    {
-        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
-        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
-
-        int settlerId = await SeedSettlerAsync();
-
-        ServiceResult<SettleForceResult> result = await HandleAsync(settlerId, SettlementTier.Camp);
-
-        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
-
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-
-        AssetBank bank = await context.AssetBanks.SingleAsync();
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(bank.PlayerId, Is.EqualTo(_playerId), "The bank belongs to the founding player.");
-            Assert.That(bank.SettlementId, Is.EqualTo(result.SuccessValue!.SettlementId), "And it is the new camp's own store.");
-            Assert.That(await context.AssetBankBalances.AnyAsync(), Is.False, "Born empty: nothing seeds a starting quantity.");
-        }
-    }
-
-    [Test, Description("A camp founded beside a village is designated to feed it and comes out sharing its network, which is what lets the per-Turn delivery run at all.")]
-    public async Task ShouldAttachANewCampToTheVillageItWillFeedAsync()
+    [Test, Description("Founding creates no asset bank and gives a camp no parent, so nothing can credit, spend from or deliver to a settlement that is still a building site.")]
+    public async Task ShouldFoundWithNoAssetBankOrParentAsync()
     {
         int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
         ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
@@ -897,54 +854,116 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
 
         Settlement campRow = await context.Settlements.AsNoTracking().SingleAsync(s => s.Id == camp.SuccessValue!.SettlementId);
 
-        Guid campKey = await context.AssetBanks.Where(bank => bank.SettlementId == campRow.Id).Select(bank => bank.NetworkKey).SingleAsync();
-        Guid villageKey = await context.AssetBanks.Where(bank => bank.SettlementId == village.SuccessValue!.SettlementId).Select(bank => bank.NetworkKey).SingleAsync();
-
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(campRow.ParentSettlementId, Is.EqualTo(village.SuccessValue!.SettlementId));
-            Assert.That(campKey, Is.EqualTo(villageKey), "The founding re-keys the camp into its parent's network; the designation alone would not.");
-            Assert.That(campKey, Is.Not.EqualTo(Guid.Empty));
+            Assert.That(await context.AssetBanks.AnyAsync(), Is.False);
+            Assert.That(campRow.ParentSettlementId, Is.Null, "The village beside it is not finished, and nor is the camp.");
         }
     }
 
-    [Test, Description("The first camp of a game feeds nobody, because the opening settlement is a camp with nothing above it standing to attach to.")]
-    public async Task ShouldLeaveTheFirstCampWithNoParentSettlementAsync()
+    [Test, Description("A founded village gets its bank on the turn it is finished and not before, through the real end-of-turn step and a real transaction.")]
+    public async Task ShouldGiveTheVillageItsAssetBankWhenItIsFinishedAsync()
     {
         int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
         ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
 
-        ServiceResult<SettleForceResult> result = await HandleAsync(await SeedSettlerAsync(), SettlementTier.Camp);
+        ServiceResult<SettleForceResult> village = await HandleAsync(await SeedSettlerAsync(), SettlementTier.Village, "Riverhold");
+        Assert.That(village.HasSucceeded, Is.True, () => string.Join("; ", village.Errors));
 
-        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+        string firstTurn = await EndTurnOfConstructionAsync(playerTurnId, BuildCompletionService());
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        Settlement campRow = await context.Settlements.AsNoTracking().SingleAsync(s => s.Id == result.SuccessValue!.SettlementId);
+        bool hasBankHalfBuilt = await context.AssetBanks.AnyAsync();
 
-        Assert.That(campRow.ParentSettlementId, Is.Null);
+        string secondTurn = await EndTurnOfConstructionAsync(playerTurnId, BuildCompletionService());
+
+        AssetBank bank = await context.AssetBanks.AsNoTracking().SingleAsync();
+        Settlement settlement = await context.Settlements.AsNoTracking().SingleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(firstTurn, Is.Empty);
+            Assert.That(secondTurn, Is.Empty);
+            Assert.That(hasBankHalfBuilt, Is.False);
+            Assert.That(bank.SettlementId, Is.EqualTo(village.SuccessValue!.SettlementId));
+            Assert.That(bank.PlayerId, Is.EqualTo(_playerId));
+            Assert.That(bank.NetworkKey, Is.Not.EqualTo(Guid.Empty));
+            Assert.That(settlement.Population, Is.EqualTo(_SETTLER_SIZE));
+        }
     }
 
-    [Test, Description("A camp is never designated to feed another camp, since delivering a small store into another small store would gain the player nothing.")]
-    public async Task ShouldNotAttachACampToAnotherCampAsync()
+    [Test, Description("If a finished village cannot be set up the whole step is rolled back and reported, so it is never left complete with no bank and the turn can be retried.")]
+    public async Task ShouldRollBackTheCompletionWhenTheSettlementCannotBeSetUpAsync()
     {
         int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
         ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
 
-        ServiceResult<SettleForceResult> first = await HandleAsync(await SeedSettlerAsync(), SettlementTier.Camp);
-        Assert.That(first.HasSucceeded, Is.True, () => string.Join("; ", first.Errors));
+        int settlerId = await SeedSettlerAsync();
 
-        ServiceResult<SettleForceResult> second = await HandleAsync(
-            await SeedSettlerAsync(tileId: _neighbouringTileId),
-            SettlementTier.Camp);
+        ServiceResult<SettleForceResult> village = await HandleAsync(settlerId, SettlementTier.Village, "Riverhold");
+        Assert.That(village.HasSucceeded, Is.True, () => string.Join("; ", village.Errors));
 
-        Assert.That(second.HasSucceeded, Is.True, () => string.Join("; ", second.Errors));
+        ISettlementCompletionService refusingService = Substitute.For<ISettlementCompletionService>();
+
+        refusingService
+            .SetUpCompletedSettlementsAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(ServiceResultBase.Fail("Refused for the test.")));
+
+        await EndTurnOfConstructionAsync(playerTurnId, refusingService);
+        string summary = await EndTurnOfConstructionAsync(playerTurnId, refusingService);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        Settlement secondCamp = await context.Settlements.AsNoTracking().SingleAsync(s => s.Id == second.SuccessValue!.SettlementId);
+        StructureInstance structure = await context.StructureInstances.AsNoTracking().SingleAsync(s => s.Id == village.SuccessValue!.StructureInstanceId);
 
-        Assert.That(secondCamp.ParentSettlementId, Is.Null);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(summary, Does.Contain("Refused for the test."));
+            Assert.That(structure.CompletedOnTurnId, Is.Null);
+            Assert.That(structure.BuildPointsProgress, Is.EqualTo(_VILLAGE_BUILD_POINTS / 2), "The first turn's work stands; the second's was undone.");
+            Assert.That(await context.UnitInstances.AnyAsync(u => u.Id == settlerId), Is.True, "The builder is still there to finish it.");
+        }
+    }
+
+    private static SettlementCompletionService BuildCompletionService()
+    {
+        var connectivityService = new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance);
+
+        return new SettlementCompletionService(
+            new AssetBankProvisioningService(NullLogger<AssetBankProvisioningService>.Instance, connectivityService),
+            new CampParentResolver(NullLogger<CampParentResolver>.Instance),
+            connectivityService,
+            NullLogger<SettlementCompletionService>.Instance);
+    }
+
+    /// <summary>Runs the end-of-turn construction step once, as the player ending a turn would.</summary>
+    /// <remarks>No game context is given, so no territory is asserted: that is <c>BuildingStructureTests</c>' to cover.</remarks>
+    private async Task<string> EndTurnOfConstructionAsync(int playerTurnId, ISettlementCompletionService completionService)
+    {
+        var playerTurnService = new PlayerTurnService(NullLogger<PlayerTurnService>.Instance, DbFactory);
+
+        var provisioningService = new AssetBankProvisioningService(
+            NullLogger<AssetBankProvisioningService>.Instance,
+            new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance));
+
+        IGameContextService gameContextService = Substitute.For<IGameContextService>();
+
+        gameContextService
+            .GetGameContexts(Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<CancellationToken>())
+            .Returns(ServiceResult<IReadOnlyCollection<GameContext>>.Succeed([]));
+
+        var process = new BuildingStructure(
+            DbFactory,
+            new StructureLifecycleWriter(NullLogger<StructureLifecycleWriter>.Instance, playerTurnService),
+            new ForceLifecycleWriter(NullLogger<ForceLifecycleWriter>.Instance, playerTurnService, provisioningService),
+            gameContextService,
+            Substitute.For<ICampaignTerritoryReader>(),
+            Substitute.For<ITileTerritoryService>(),
+            completionService,
+            NullLogger<BuildingStructure>.Instance);
+
+        return await process.ProcessAsync(new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, _gameId, _playerId, currentRoundNumber: 1) { PlayerTurnId = playerTurnId });
     }
 
     /// <summary>Tells the substituted turn service that the Turn in progress is this Player's.</summary>
@@ -975,10 +994,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             _campaignTurnService,
             _contextActionService,
             new ForceLifecycleWriter(NullLogger<ForceLifecycleWriter>.Instance, playerTurnService, provisioningService),
-            new StructureLifecycleWriter(NullLogger<StructureLifecycleWriter>.Instance, playerTurnService),
-            provisioningService,
-            new CampParentResolver(NullLogger<CampParentResolver>.Instance),
-            new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance));
+            new StructureLifecycleWriter(NullLogger<StructureLifecycleWriter>.Instance, playerTurnService));
 
         return await handler.Handle(new SettleForceRequest(_gameId, _playerId, unitInstanceId, tier, name), CancellationToken.None);
     }
