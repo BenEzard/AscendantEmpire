@@ -145,7 +145,7 @@ turn rather than needing an extra one to close the rounding gap.
 
 The rate is recalculated every turn, so it follows the builder: one that loses people to casualties or hunger builds slower. The movement fraction is what the builder ends the turn with. A builder never moves, so only the founding turn is reduced by the march to the spot, and every turn after it is a full one. Where a camp splits off a larger force, the rate is the **settlers who stayed**, not the column that marched on.
 
-The turn count the player is quoted at founding assumes exactly that: the founding turn at the opening rate, then full turns.
+The turn count the player is quoted assumes exactly that: the current turn with the movement the builder has left, then full turns. `ConstructionRateCalculator.EstimateTurnsToComplete` works it out, both at founding and for the progress line the [force selection bar](units/force-selection-toolbar.md#building-progress) shows while the settlement goes up.
 
 - **Nothing can reinforce a slow build.** Marching another force onto the tile does not help; a force on the tile adding its labour is a natural follow-up, not something the model does today.
 

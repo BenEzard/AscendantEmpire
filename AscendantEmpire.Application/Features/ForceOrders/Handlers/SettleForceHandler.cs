@@ -389,7 +389,12 @@ internal class SettleForceHandler(
             CompletionPercent = structureKind.BuildPointsRequired <= 0
                 ? 0
                 : 100d * structure.BuildPointsProgress / structureKind.BuildPointsRequired,
-            TurnsToComplete = EstimateTurnsToComplete(structureKind.BuildPointsRequired, buildPointsPerTurn, constructionProfile, settlerHealthy)
+            TurnsToComplete = ConstructionRateCalculator.EstimateTurnsToComplete(
+                buildPointsRemainingRaw: structureKind.BuildPointsRequired,
+                bodyPowerRaw: constructionProfile.PowerRaw,
+                healthyCount: settlerHealthy,
+                campaignMovementRemainingRaw: force.CampaignMovementRemaining,
+                campaignMovementPointsRaw: constructionProfile.CampaignMovementPointsRaw)
         });
     }
 
@@ -398,29 +403,6 @@ internal class SettleForceHandler(
     /// </summary>
     /// <remarks>Both raw Scale-1,000, as <c>ConstructionRateCalculator</c> wants them.</remarks>
     private sealed record ForceConstructionProfile(long PowerRaw, long CampaignMovementPointsRaw);
-
-    /// <summary>
-    /// How many Turns the construction process will take, if the builder stays as it is.
-    /// </summary>
-    /// <remarks>
-    /// The founding Turn is built at the opening rate, which reflects the movement already spent; every Turn after it the builder stands still and builds at its full
-    /// rate, because <c>BuildingStructure</c> recalculates it. Casualties or starvation later on can still make it slower than quoted.
-    /// </remarks>
-    private static int EstimateTurnsToComplete(long buildPointsRequired, long openingRate, ForceConstructionProfile profile, int settlerHealthy)
-    {
-        if (buildPointsRequired <= openingRate)
-        {
-            return 1;
-        }
-
-        long fullRate = ConstructionRateCalculator.CalculateBuildPointsPerTurn(
-            bodyPowerRaw: profile.PowerRaw,
-            healthyCount: settlerHealthy,
-            campaignMovementRemainingRaw: profile.CampaignMovementPointsRaw,
-            campaignMovementPointsRaw: profile.CampaignMovementPointsRaw);
-
-        return 1 + ConstructionRateCalculator.CalculateTurnsToComplete(buildPointsRequired - openingRate, fullRate);
-    }
 
     /// <summary>
     /// Links the settlers to the Structure they will build: the founder itself, or a new Force split from it.

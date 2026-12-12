@@ -220,13 +220,21 @@ The fade, the ordering and the `X / Y` figure read `hasCampaignMovementRemaining
 they are masked for Forces the player does not own, is in
 [unit-movement.md](unit-movement.md#what-the-client-is-told--built).
 
+## Building progress
+
+A Force that is building a Settlement shows its progress in place of the `X / Y MP` line: `Building Village 1,400/2,800 (1 turn)`. It reads the Force's `building` object, which carries the Structure, the tier, the progress, the total, the rate and the turns left. Build points are on the display scale, and progress is rounded down so a build never reads as finished early. `building` is `null` for a Force that is building nothing and for a builder the player does not own.
+
+The API works out the turns left, with the same `ConstructionRateCalculator.EstimateTurnsToComplete` as the founding quote: this turn with the movement the builder has left, then full turns. See [settlements.md](../settlements.md#the-rate-follows-the-builder).
+
 ## Testing
 
 | Area | Tier | Tests |
 |---|---|---|
-| `ForceSelectionToolbar` | Vitest | 17 — visibility guards, troop count, both ordering keys, selection, ctrl/⌘+click reporting, several entries pressed at once, the empty selection, fade, clickability when spent, name tooltip, no checkboxes |
+| `ForceSelectionToolbar` | Vitest | Visibility guards, troop count, movement figure, building progress, both ordering keys, selection, ctrl/⌘+click reporting, several entries pressed at once, the empty selection, fade, clickability when spent, name tooltip, no checkboxes |
 | `useForceSelection` | Vitest | 10 — own-Forces-only filtering, default selection, choosing, the whole gesture trace, emptying the selection, pinning on removal, resetting from the map, id-set identity |
 | `HasMovementRemaining` projection | SqlServer | 1 — reported for the viewer's own Force, `null` for a rival's standing on the same tile |
+| `Building` masking | SqlServer | Reported for the viewer's own builder, `null` for a rival's standing on the same tile |
+| `Building` figures | In-memory | `GetForcesByLocationHandlerTests` — display scale, live rate and turns left, `null` for a Force building nothing |
 
 Two things worth knowing when adding to these:
 

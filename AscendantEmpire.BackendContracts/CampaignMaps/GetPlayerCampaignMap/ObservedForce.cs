@@ -73,4 +73,10 @@ public record ObservedForce
     /// once the Battle releases it. Granted when the Unit is fielded and not yet replenished by anything.
     /// </remarks>
     public decimal? BattleMovementRemaining { get; init; }
+
+    /// <summary>
+    /// The Settlement this Force is building, or <c>null</c> when it is not building one or the observing player does not own it.
+    /// </summary>
+    /// <remarks>Masked because the rate gives away the Force's strength and movement. A rival still sees the Structure's own completion percentage.</remarks>
+    public ForceBuildingProgress? Building { get; init; }
 }

@@ -39,6 +39,7 @@ function force(id: number): ObservedForceTile {
     campaignMovementRemaining: 2,
     campaignMovementPoints: 2,
     battleMovementRemaining: null,
+    building: null,
   };
 }
 

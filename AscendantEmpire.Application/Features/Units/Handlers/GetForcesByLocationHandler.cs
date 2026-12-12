@@ -1,9 +1,12 @@
 ﻿using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
+using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.BackendContracts.Units.GetPlayerForces;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Settlements;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -54,35 +57,112 @@ internal class GetForcesByLocationHandler(
 
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
-        List<PlayerForce> Forces = await context.UnitInstances
-              .Where(pu => pu.GameId == request.GameId)
-              .Where(pu => pu.HealthyCount + pu.InjuredCount > 0) // Only include Forces that are alive
-              .Where(pu => request.CampaignMapTileIds.Contains(pu.CampaignMapTileId))
-              .Where(pu => request.IncludeBattleMapForces || pu.BattleMapTileId == null)
-              .Select(pu => new PlayerForce
-              {
-                  UnitInstanceId = pu.Id,
-                  RecordType = RecordType.Unit,
-                  PlayerId = pu.PlayerId,
-                  CampaignMapTileId = pu.CampaignMapTileId,
-                  BattleMapTileId = pu.BattleMapTileId,
-                  CampaignXCoord = pu.CampaignMap.XCoord,
-                  CampaignYCoord = pu.CampaignMap.YCoord,
-                  SightRange = (int)(pu.UnitTemplate.Compiled!.TotalSight / ScaledAmount.Scale),
-                  MapImagePath = pu.UnitTemplate.Compiled!.MapImagePath,
-                  HealthyTroops = pu.HealthyCount,
-                  InjuredTroops = pu.InjuredCount,
-                  InitialStrength = pu.InitialStrength,
-                  UnitTemplateId = pu.UnitTemplateId,
-                  HasCampaignMovementRemaining = pu.CampaignMovementRemaining > 0,
-                  CampaignMovementRemaining = pu.CampaignMovementRemaining / (decimal)ScaledAmount.Scale,
-                  CampaignMovementPoints = pu.UnitTemplate.Compiled!.CampaignMovementPoints / (decimal)ScaledAmount.Scale,
-                  BattleMovementRemaining = pu.BattleMovementRemaining / (decimal)ScaledAmount.Scale,
-              })
-              .ToListAsync(cancelToken);
+        var rows = await context.UnitInstances
+            .Where(pu => pu.GameId == request.GameId)
+            .Where(pu => pu.HealthyCount + pu.InjuredCount > 0) // Only include Forces that are alive
+            .Where(pu => request.CampaignMapTileIds.Contains(pu.CampaignMapTileId))
+            .Where(pu => request.IncludeBattleMapForces || pu.BattleMapTileId == null)
+            .Select(pu => new
+            {
+                Force = new PlayerForce
+                {
+                    UnitInstanceId = pu.Id,
+                    RecordType = RecordType.Unit,
+                    PlayerId = pu.PlayerId,
+                    CampaignMapTileId = pu.CampaignMapTileId,
+                    BattleMapTileId = pu.BattleMapTileId,
+                    CampaignXCoord = pu.CampaignMap.XCoord,
+                    CampaignYCoord = pu.CampaignMap.YCoord,
+                    SightRange = (int)(pu.UnitTemplate.Compiled!.TotalSight / ScaledAmount.Scale),
+                    MapImagePath = pu.UnitTemplate.Compiled!.MapImagePath,
+                    HealthyTroops = pu.HealthyCount,
+                    InjuredTroops = pu.InjuredCount,
+                    InitialStrength = pu.InitialStrength,
+                    UnitTemplateId = pu.UnitTemplateId,
+                    HasCampaignMovementRemaining = pu.CampaignMovementRemaining > 0,
+                    CampaignMovementRemaining = pu.CampaignMovementRemaining / (decimal)ScaledAmount.Scale,
+                    CampaignMovementPoints = pu.UnitTemplate.Compiled!.CampaignMovementPoints / (decimal)ScaledAmount.Scale,
+                    BattleMovementRemaining = pu.BattleMovementRemaining / (decimal)ScaledAmount.Scale,
+                },
+                Construction = pu.BuildingStructureInstance == null
+                    ? null
+                    : new ConstructionRow
+                    {
+                        StructureInstanceId = pu.BuildingStructureInstance.Id,
+                        Tier = context.Settlements
+                            .Where(settlement => settlement.StructureInstanceId == pu.BuildingStructureInstanceId)
+                            .Select(settlement => (SettlementTier?)settlement.Tier)
+                            .FirstOrDefault(),
+                        ProgressRaw = pu.BuildingStructureInstance.BuildPointsProgress,
+                        RequiredRaw = pu.BuildingStructureInstance.Structure.BuildPointsRequired,
+                        PowerRaw = pu.UnitTemplate.Compiled!.Power,
+                        HealthyCount = pu.HealthyCount,
+                        MovementRemainingRaw = pu.CampaignMovementRemaining,
+                        MovementPointsRaw = pu.UnitTemplate.Compiled!.CampaignMovementPoints
+                    }
+            })
+            .ToListAsync(cancelToken);
 
-        logger.LogInformation("Retrieved {Count} Forces for Game Id: {GameId} and Campaign Map Tile Ids: {CampaignMapTileIds}.", Forces.Count, request.GameId, string.Join(", ", request.CampaignMapTileIds));
+        foreach (var row in rows)
+        {
+            row.Force.Building = DescribeBuilding(row.Construction);
+        }
 
-        return ServiceResult<IReadOnlyCollection<PlayerForce>>.Succeed(Forces);
+        List<PlayerForce> forces = [.. rows.Select(row => row.Force)];
+
+        logger.LogInformation("Retrieved {Count} Forces for Game Id: {GameId} and Campaign Map Tile Ids: {CampaignMapTileIds}.", forces.Count, request.GameId, string.Join(", ", request.CampaignMapTileIds));
+
+        return ServiceResult<IReadOnlyCollection<PlayerForce>>.Succeed(forces);
+    }
+
+    /// <summary>
+    /// Describes the Settlement a Force is building, or null when it is building none.
+    /// </summary>
+    /// <remarks>
+    /// The rate is worked out from the Force as it stands rather than read from <c>StructureInstance.BuildPointsPerTurn</c>, which is only brought up to date at the end
+    /// of a Turn and so would still be quoting the founding Turn's part-spent movement on the Turn after it.
+    /// </remarks>
+    private static ForceBuildingProgress? DescribeBuilding(ConstructionRow? construction)
+    {
+        if (construction is not { Tier: SettlementTier tier })
+        {
+            return null;
+        }
+
+        long rateRaw = ConstructionRateCalculator.CalculateBuildPointsPerTurn(
+            bodyPowerRaw: construction.PowerRaw,
+            healthyCount: construction.HealthyCount,
+            campaignMovementRemainingRaw: construction.MovementRemainingRaw,
+            campaignMovementPointsRaw: construction.MovementPointsRaw);
+
+        return new ForceBuildingProgress
+        {
+            StructureInstanceId = construction.StructureInstanceId,
+            Tier = tier,
+            BuildPointsProgress = ScaledAmount.FromRaw(construction.ProgressRaw).ToDecimal(),
+            BuildPointsRequired = ScaledAmount.FromRaw(construction.RequiredRaw).ToDecimal(),
+            BuildPointsPerTurn = ScaledAmount.FromRaw(rateRaw).ToDecimal(),
+            TurnsToComplete = ConstructionRateCalculator.EstimateTurnsToComplete(
+                buildPointsRemainingRaw: construction.RequiredRaw - construction.ProgressRaw,
+                bodyPowerRaw: construction.PowerRaw,
+                healthyCount: construction.HealthyCount,
+                campaignMovementRemainingRaw: construction.MovementRemainingRaw,
+                campaignMovementPointsRaw: construction.MovementPointsRaw)
+        };
+    }
+
+    /// <summary>
+    /// What a builder's progress is worked out from, all raw Scale-1,000. The tier is null when the Structure is nobody's Settlement.
+    /// </summary>
+    private sealed record ConstructionRow
+    {
+        public required int StructureInstanceId { get; init; }
+        public required SettlementTier? Tier { get; init; }
+        public required long ProgressRaw { get; init; }
+        public required long RequiredRaw { get; init; }
+        public required long PowerRaw { get; init; }
+        public required int HealthyCount { get; init; }
+        public required long MovementRemainingRaw { get; init; }
+        public required long MovementPointsRaw { get; init; }
     }
 }

@@ -1,4 +1,5 @@
-﻿using AscendantEmpire.Domain.Enums;
+﻿using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
+using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Maps;
 
 namespace AscendantEmpire.BackendContracts.Units.GetPlayerForces;
@@ -67,4 +68,10 @@ public class PlayerForce
     /// the Battle releases it. Granted when the Unit is fielded and not yet replenished by anything, so today it only decreases when a Battle spends it.
     /// </remarks>
     public decimal BattleMovementRemaining { get; set; }
+
+    /// <summary>
+    /// The Settlement this Force is building, or <c>null</c> when it is not building one.
+    /// </summary>
+    /// <remarks>Set only by the by-location read, which is what the campaign map is drawn from. Unmasked here, like the movement figures.</remarks>
+    public ForceBuildingProgress? Building { get; set; }
 }

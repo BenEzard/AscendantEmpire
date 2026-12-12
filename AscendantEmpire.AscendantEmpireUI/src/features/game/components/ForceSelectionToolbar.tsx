@@ -3,6 +3,7 @@ import Tooltip from "@/components/ui/Tooltip";
 import ObservedForce from "@/features/map/components/ObservedForce";
 import { TILE_SIZE_PX } from "@/features/map/components/TileGrid";
 import type { ObservedForceTile } from "@/features/map/components/TileTypes";
+import type { ForceBuildingProgress } from "@/types/map/ForceBuildingProgress";
 import { formatMovementPoints } from "../util/formatMovementPoints";
 
 export interface ForceSelectionToolbarTile {
@@ -54,12 +55,32 @@ function describeMovement(force: ObservedForceTile): string | null {
   return `${formatMovementPoints(force.campaignMovementRemaining)} / ${formatMovementPoints(force.campaignMovementPoints)}`;
 }
 
+/** Describes the settlement a force is building, e.g. `Building Village 1,400/2,800 (1 turn)`. */
+function describeBuilding(building: ForceBuildingProgress): string {
+  // Rounded down, so a build never reads as finished before it is.
+  const progress = Math.floor(building.buildPointsProgress).toLocaleString("en-US");
+  const required = building.buildPointsRequired.toLocaleString("en-US");
+  const turns = `${building.turnsToComplete.toLocaleString("en-US")} turn${building.turnsToComplete === 1 ? "" : "s"}`;
+
+  return `Building ${building.tier} ${progress}/${required} (${turns})`;
+}
+
+/** The line under a force's strength: what it is building, or else what movement it has left. Null when we aren't told. */
+function describeStatus(force: ObservedForceTile): string | null {
+  if (force.building != null) return describeBuilding(force.building);
+
+  const movement = describeMovement(force);
+
+  return movement == null ? null : `${movement} MP`;
+}
+
 /** The accessible name for a force's button. */
 function buildForceLabel(force: ObservedForceTile): string {
   const movement = describeMovement(force);
   const movementSuffix = movement == null ? "" : `, ${movement} movement points`;
+  const statusSuffix = force.building == null ? movementSuffix : `, ${describeBuilding(force.building)}`;
 
-  return `Force #${force.id} — ${force.healthyTroops} healthy, ${force.injuredTroops} injured${movementSuffix}`;
+  return `Force #${force.id} — ${force.healthyTroops} healthy, ${force.injuredTroops} injured${statusSuffix}`;
 }
 
 /**
@@ -109,6 +130,7 @@ export default function ForceSelectionToolbar({
       {orderedForces.map((force) => {
         const isSelected = selectedForceIds?.has(force.id) ?? false;
         const isScrollTarget = isSelected && !hasMarkedSelectedEntry;
+        const status = describeStatus(force);
 
         if (isScrollTarget) {
           hasMarkedSelectedEntry = true;
@@ -161,9 +183,9 @@ export default function ForceSelectionToolbar({
                 {/* Omitted entirely when masked, rather than shown as a dash or a zero: for a force we don't own, how
                     far it can still go is something we were deliberately not told. Already in the button's accessible
                     name above, so this span is decorative. */}
-                {describeMovement(force) != null && (
-                  <span className="force-selection-toolbar__movement" aria-hidden="true">
-                    {describeMovement(force)} MP
+                {status != null && (
+                  <span className="force-selection-toolbar__status" aria-hidden="true">
+                    {status}
                   </span>
                 )}
               </button>

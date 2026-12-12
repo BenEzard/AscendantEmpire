@@ -13,8 +13,13 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.BackendContracts.Games.GetGameContext;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Settlements;
+using AscendantEmpire.Domain.Entities.Structures;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Settlements;
+using AscendantEmpire.Domain.Enums.Structures;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -319,6 +324,99 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
             Assert.That(reportedRivalForce!.HasCampaignMovementRemaining, Is.Null,
                 "A rival's remaining movement is masked — seeing a Force is not the same as knowing whether it can still act.");
         }
+    }
+
+    [Test, Description("A builder's progress is reported to its owner and masked for a rival's builder in sight, since the rate gives away its strength and movement.")]
+    public async Task ReportedForcesCarryOwnBuildingProgressAndMaskARivalsAsync()
+    {
+        int gameId = await SetupSecondGameAsync();
+
+        await using AscendantEmpireContext setup = await DbFactory.CreateDbContextAsync();
+
+        List<Player> players = await setup.Players.Where(p => p.GameId == gameId).OrderBy(p => p.Id).ToListAsync();
+        Player viewer = players[0];
+        Player rival = players[1];
+
+        UnitInstance ownBuilder = await setup.UnitInstances.Where(u => u.GameId == gameId && u.PlayerId == viewer.Id).OrderBy(u => u.Id).FirstAsync();
+        UnitInstance rivalBuilder = await setup.UnitInstances.Where(u => u.GameId == gameId && u.PlayerId == rival.Id).OrderBy(u => u.Id).FirstAsync();
+
+        var village = new Structure
+        {
+            Code = "building-progress-village",
+            Name = "Village",
+            RecordTypeId = (int)RecordType.Structure,
+            RequiresSlotType = TileSlotType.Primary,
+            AllowedPositions = PositionOnTile.WholeTile,
+            CanBeBuiltOnCampaignMap = true,
+            CanBeBuiltOnBattleMap = false,
+            DualMapBuildTrigger = false,
+            BuildPointsRequired = 2_800_000,
+            SightRange = 1,
+            SightDirection = DetectionDirection.FullRadius,
+            Asserts = StructureAssertion.Owned,
+            MapImagePath = "village.png",
+            FullImagePath = "village.png"
+        };
+
+        ownBuilder.BuildingStructureInstance = BuildSite(ownBuilder, village);
+        rivalBuilder.BuildingStructureInstance = BuildSite(rivalBuilder, village);
+
+        setup.Settlements.AddRange(
+            BuildSettlement(ownBuilder, ownBuilder.BuildingStructureInstance, "Riverhold"),
+            BuildSettlement(rivalBuilder, rivalBuilder.BuildingStructureInstance, "Rivalhold"));
+
+        // Parked on the viewer's tile so it is certainly in sight, or the masking assertion could pass vacuously.
+        setup.Entry(rivalBuilder).Property(f => f.CampaignMapTileId).CurrentValue = ownBuilder.CampaignMapTileId;
+
+        await setup.SaveChangesAsync();
+
+        ServiceResultBase.ServiceResult<IReadOnlyCollection<ObserverSight>> result =
+            await _mediator.Send(new GetPlayerCampaignMapRequest(gameId, viewer.Id));
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        List<ObservedForce> reportedForces = [.. result.SuccessValue!.SelectMany(observer => observer.SeenTiles).SelectMany(tile => tile.Forces).DistinctBy(force => force.Id)];
+
+        ForceBuildingProgress? ownBuilding = reportedForces.Single(force => force.Id == ownBuilder.Id).Building;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ownBuilding?.StructureInstanceId, Is.EqualTo(ownBuilder.BuildingStructureInstanceId));
+            Assert.That(ownBuilding?.Tier, Is.EqualTo(SettlementTier.Village));
+            Assert.That(ownBuilding?.BuildPointsProgress, Is.EqualTo(700));
+            Assert.That(ownBuilding?.BuildPointsRequired, Is.EqualTo(2_800));
+            Assert.That(reportedForces.Single(force => force.Id == rivalBuilder.Id).Building, Is.Null, "The rival's builder is in sight, but not its progress.");
+        }
+    }
+
+    private static StructureInstance BuildSite(UnitInstance builder, Structure kind)
+    {
+        return new StructureInstance
+        {
+            GameId = builder.GameId,
+            CampaignMapTileId = builder.CampaignMapTileId,
+            Structure = kind,
+            SlotType = TileSlotType.Primary,
+            Position = PositionOnTile.WholeTile,
+            OwnedByPlayerId = builder.PlayerId,
+            CreatedOnTurnId = 1,
+            BuildPointsProgress = 700_000,
+            BuildPointsPerTurn = 700_000
+        };
+    }
+
+    private static Settlement BuildSettlement(UnitInstance builder, StructureInstance site, string name)
+    {
+        return new Settlement
+        {
+            GameId = builder.GameId,
+            StructureInstance = site,
+            FoundingPlayerId = builder.PlayerId,
+            Name = name,
+            Tier = SettlementTier.Village,
+            FoundedOnRoundNumber = 1,
+            FoundedOnTurnId = 1
+        };
     }
 
     [Test, Description("Every reported unit, the viewer's own and any rival's in sight, is placed on the tile it actually occupies and credited to its real owner.")]

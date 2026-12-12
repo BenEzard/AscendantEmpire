@@ -143,4 +143,22 @@ internal class ConstructionRateCalculatorTests
     {
         Assert.That(ConstructionRateCalculator.CalculateTurnsToComplete(10, buildPointsPerTurnRaw: 0), Is.EqualTo(10));
     }
+
+    [Test, Description("Spent movement slows only the current turn, so the estimate counts down by one each turn instead of overstating a build founded after a march.")]
+    [TestCase(2_800_000, 500, 3, Description = "The founding turn on half movement: 700, then 1,400, then the last 700.")]
+    [TestCase(2_100_000, 1_000, 2, Description = "The same build a turn later, with the builder's movement back.")]
+    [TestCase(700_000, 1_000, 1, Description = "The last part turn.")]
+    [TestCase(2_800_000, 0, 3, Description = "No movement left: next to nothing now, then two full turns, the floored point covered by rounding.")]
+    [TestCase(0, 1_000, 1, Description = "Nothing left to build still takes the turn it finishes in.")]
+    public void ShouldEstimateThisTurnAtTheLiveRateAndLaterTurnsInFull(long remainingWork, long movementRemaining, int expectedTurns)
+    {
+        int turns = ConstructionRateCalculator.EstimateTurnsToComplete(
+            buildPointsRemainingRaw: remainingWork,
+            bodyPowerRaw: _POWER,
+            healthyCount: 200,
+            campaignMovementRemainingRaw: movementRemaining,
+            campaignMovementPointsRaw: _ALLOWANCE);
+
+        Assert.That(turns, Is.EqualTo(expectedTurns));
+    }
 }

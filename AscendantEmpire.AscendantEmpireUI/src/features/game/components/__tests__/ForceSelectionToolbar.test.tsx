@@ -27,6 +27,7 @@ function force(overrides: Partial<ObservedForceTile> = {}): ObservedForceTile {
     campaignMovementPoints: 2,
     // Nothing spends battle movement yet, so the bar never shows it; null is its masked value.
     battleMovementRemaining: null,
+    building: null,
     ...overrides,
   };
 }
@@ -95,7 +96,7 @@ describe("ForceSelectionToolbar", () => {
       tile: tile([force({ id: 1, campaignMovementRemaining: 1.5, campaignMovementPoints: 2 })]),
     });
 
-    const movement = screen.getByRole("button").querySelector(".force-selection-toolbar__movement");
+    const movement = screen.getByRole("button").querySelector(".force-selection-toolbar__status");
 
     // Whole numbers lose their trailing zero, so "2" rather than "2.0" — costs are authored to one decimal place.
     expect(movement?.textContent).toBe("1.5 / 2 MP");
@@ -108,7 +109,31 @@ describe("ForceSelectionToolbar", () => {
       tile: tile([force({ id: 1, campaignMovementRemaining: null, campaignMovementPoints: null })]),
     });
 
-    expect(screen.getByRole("button").querySelector(".force-selection-toolbar__movement")).toBeNull();
+    expect(screen.getByRole("button").querySelector(".force-selection-toolbar__status")).toBeNull();
+  });
+
+  it.each([
+    { tier: "Village" as const, progress: 1400, required: 2800, turns: 1, expected: "Building Village 1,400/2,800 (1 turn)" },
+    { tier: "Camp" as const, progress: 0, required: 175, turns: 2, expected: "Building Camp 0/175 (2 turns)" },
+    // Rounded down: 2,800/2,800 would claim a build that still has work left is finished.
+    { tier: "Village" as const, progress: 2799.9, required: 2800, turns: 1, expected: "Building Village 2,799/2,800 (1 turn)" },
+  ])("shows '$expected' in place of the movement figure for a builder", ({ tier, progress, required, turns, expected }) => {
+    const building = {
+      structureInstanceId: 9,
+      tier,
+      buildPointsProgress: progress,
+      buildPointsRequired: required,
+      buildPointsPerTurn: 1400,
+      turnsToComplete: turns,
+    };
+
+    renderToolbar({ tile: tile([force({ id: 1, building })]) });
+
+    const button = screen.getByRole("button");
+
+    expect(button.querySelector(".force-selection-toolbar__status")?.textContent).toBe(expected);
+    expect(button).toHaveAccessibleName(expect.stringContaining(expected));
+    expect(button).not.toHaveAccessibleName(expect.stringContaining("movement points"));
   });
 
   it("puts the movement figure in the button's accessible name, where the visible caption is decorative", () => {

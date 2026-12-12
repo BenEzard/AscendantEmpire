@@ -3,6 +3,7 @@ using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.FrontendContracts.CampaignMaps;
 
 namespace AscendantEmpire.Tests.Features.Maps.CampaignMaps;
@@ -110,5 +111,23 @@ internal class ObserverSightPresentationTests
             Assert.That(wilderness!.Status, Is.EqualTo(TileOwnershipStatus.Unclaimed));
             Assert.That(notTold, Is.Null);
         });
+    }
+
+    [Test, Description("A builder's progress reaches the client, rather than being dropped by the hand-written mapping and leaving the toolbar on its movement line.")]
+    public void ShouldCarryBuildingProgressThroughTheMapping()
+    {
+        var building = new ForceBuildingProgress
+        {
+            StructureInstanceId = 40,
+            Tier = SettlementTier.Village,
+            BuildPointsProgress = 1_400,
+            BuildPointsRequired = 2_800,
+            BuildPointsPerTurn = 1_400,
+            TurnsToComplete = 1
+        };
+
+        ObservedCampaignTile tile = TileWith(ownership: null) with { Forces = [new ObservedForce { Id = 5, Building = building }] };
+
+        Assert.That(MapOne(tile).Forces!.Single().Building, Is.EqualTo(building));
     }
 }

@@ -1,6 +1,7 @@
 import type { TileRivers } from "@/types/map/Rivers";
 import type { TileOwnership } from "@/types/map/Ownership";
 import type { BiomeType } from "@/types/map/Biome";
+import type { ForceBuildingProgress } from "@/types/map/ForceBuildingProgress";
 import type { CampaignMapGeographyType } from "@/types/map/Geography";
 
 export type ObservedStructureTile = {
@@ -35,6 +36,9 @@ export type ObservedForceTile = {
 
   // Battle movement is a separate pool; masked the same way. Nothing spends or replenishes it yet.
   battleMovementRemaining: number | null;
+
+  // The settlement this force is building. Null when it is building nothing, and for a builder we don't own.
+  building: ForceBuildingProgress | null;
 };
 
 /**

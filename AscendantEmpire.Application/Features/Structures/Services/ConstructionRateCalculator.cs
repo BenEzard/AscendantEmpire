@@ -103,6 +103,43 @@ public static class ConstructionRateCalculator
         return turns > int.MaxValue ? int.MaxValue : (int)turns;
     }
 
+    /// <summary>
+    /// How many Turns the rest of a build will take if its builder stays as it is, counting the current Turn.
+    /// </summary>
+    /// <remarks>
+    /// The current Turn is built with the movement the builder has left; every Turn after it is a full one, because a builder never moves. Casualties or hunger later on
+    /// can still make it slower than this says.
+    /// </remarks>
+    /// <param name="buildPointsRemainingRaw">The work still to do, raw Scale-1,000.</param>
+    /// <param name="bodyPowerRaw">As <see cref="CalculateBuildPointsPerTurn"/>.</param>
+    /// <param name="healthyCount">As <see cref="CalculateBuildPointsPerTurn"/>.</param>
+    /// <param name="campaignMovementRemainingRaw">As <see cref="CalculateBuildPointsPerTurn"/>.</param>
+    /// <param name="campaignMovementPointsRaw">As <see cref="CalculateBuildPointsPerTurn"/>.</param>
+    public static int EstimateTurnsToComplete(
+        long buildPointsRemainingRaw,
+        long bodyPowerRaw,
+        int healthyCount,
+        long campaignMovementRemainingRaw,
+        long campaignMovementPointsRaw)
+    {
+        long currentTurnRateRaw = CalculateBuildPointsPerTurn(bodyPowerRaw, healthyCount, campaignMovementRemainingRaw, campaignMovementPointsRaw);
+
+        if (buildPointsRemainingRaw <= currentTurnRateRaw)
+        {
+            return 1;
+        }
+
+        long fullTurnRateRaw = CalculateBuildPointsPerTurn(
+            bodyPowerRaw,
+            healthyCount,
+            campaignMovementRemainingRaw: campaignMovementPointsRaw,
+            campaignMovementPointsRaw: campaignMovementPointsRaw);
+
+        int laterTurns = CalculateTurnsToComplete(buildPointsRemainingRaw - currentTurnRateRaw, fullTurnRateRaw);
+
+        return laterTurns == int.MaxValue ? int.MaxValue : laterTurns + 1;
+    }
+
     /// <summary>Keeps a rate from reaching zero, which would be a Structure that never finishes.</summary>
     private static long ApplyFloor(long workRaw)
     {

@@ -2,6 +2,7 @@
 import { RIVER_EDGES, type RiverWidth, type TileRivers } from "@/types/map/Rivers";
 import type { TileOwnership, TileOwnershipStatus } from "@/types/map/Ownership";
 import type { BiomeType } from "@/types/map/Biome";
+import type { ForceBuildingProgress } from "@/types/map/ForceBuildingProgress";
 import type { CampaignMapGeographyType } from "@/types/map/Geography";
 
 // gameId/playerId are client-side only: they scope the React Query cache, and are deliberately NOT sent to the server.
@@ -77,6 +78,8 @@ export type ObservedForceDto = {
   campaignMovementPoints: number | null;
   // A separate pool from the campaign figures, masked the same way. Nothing spends or replenishes it yet.
   battleMovementRemaining: number | null;
+  // Null for a force that is building nothing, and for a builder we don't own.
+  building: ForceBuildingProgress | null;
 };
 
 type ObservedStructureWireDto = Partial<{
@@ -106,6 +109,7 @@ type ObservedForceWireDto = Partial<{
   campaignMovementRemaining: number | null;
   campaignMovementPoints: number | null;
   battleMovementRemaining: number | null;
+  building: ForceBuildingProgress | null;
 }>;
 
 type CampaignMapTileWireDto = Partial<{
@@ -183,6 +187,7 @@ function normalizeObservedForce(force: ObservedForceWireDto): ObservedForceDto {
     campaignMovementRemaining: force.campaignMovementRemaining ?? null,
     campaignMovementPoints: force.campaignMovementPoints ?? null,
     battleMovementRemaining: force.battleMovementRemaining ?? null,
+    building: force.building ?? null,
   };
 }
 
