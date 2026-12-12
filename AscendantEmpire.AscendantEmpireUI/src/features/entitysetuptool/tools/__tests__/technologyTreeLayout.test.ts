@@ -41,6 +41,7 @@ function tech(id: number, prerequisites: CataloguePrerequisite[] = [], overrides
     diffusionRequired: null,
     acquisitionCosts: [],
     prerequisites,
+    requirements: [],
     grants: [],
     yieldModifierGrants: [],
     officerRankGrants: [],

@@ -5,18 +5,20 @@ namespace AscendantEmpire.Application.Features.Technologies.Services;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>PlayerTechnology.Status</c> is a materialised cache of a pure function: a technology is available once all of its mandatory prerequisites are discovered
-/// and, where it has optional ones, at least one of those is too. Storing it keeps the hot end-of-turn query to a single indexed read, at the cost of needing
-/// one place that puts it right.
+/// <c>PlayerTechnology.Status</c> is a materialised cache of a pure function: a technology is available once all of its mandatory prerequisites are discovered,
+/// at least one of its optional ones is where it has any, and every one of its requirements is met. Storing it means a read need not recompute it, at the cost
+/// of needing one place that puts it right.
 /// </para>
 /// <para>
-/// Call it after any discovery, at the start of a Turn, and after any seed that touched the technology catalogue. <b>That last one is the reason this exists
-/// as a service rather than a step inside the discovery handler.</b> Seeding a new technology, or a new prerequisite edge, invalidates the stored statuses of
-/// every Player in every existing game - and leaves them with no row at all for a technology that did not exist when their game was set up. There is no path
-/// back from that except a reconcile that backfills and recomputes.
+/// Requirements count the completed Settlements the Player founded. Camps do not count; a Settlement since razed or captured still does.
 /// </para>
 /// <para>
-/// Being idempotent is what makes it safe to call freely and makes every race on it benign. Do not optimise it away into the callers.
+/// Call it at the end of every Turn and after any discovery. <b>The end-of-Turn call is what notices everything that is not a discovery</b>: a Settlement
+/// finishing, or a seed that added a technology, an edge or a requirement. A newly seeded technology leaves every Player in every existing game with no row
+/// for it at all, and only a reconcile backfills one.
+/// </para>
+/// <para>
+/// Being idempotent is what makes it safe to call freely, more than once before a save included. Do not optimise it away into the callers.
 /// </para>
 /// </remarks>
 internal interface IPlayerTechnologyAvailabilityService

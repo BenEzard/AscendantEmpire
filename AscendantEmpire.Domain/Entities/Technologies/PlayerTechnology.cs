@@ -18,10 +18,10 @@ namespace AscendantEmpire.Domain.Entities.Technologies;
 /// than a placeholder.
 /// </para>
 /// <para>
-/// <b><see cref="Status"/> is a materialised cache.</b> Locked versus Available is a pure function of the prerequisite edges and the Player's discovered set,
-/// recomputed by one owner - the availability reconcile - after any discovery, at start of turn, and after any seed that touched the catalogue. That last
-/// trigger is the one that matters: seeding a new Technology leaves every Player in every existing game with no row for it at all, so the reconcile has to
-/// backfill rows before it recomputes statuses. Because the recompute is idempotent, a race on it is harmless. Do not "optimise" it away.
+/// <b><see cref="Status"/> is a materialised cache.</b> Locked versus Available follows from the prerequisite edges and the Player's discovered set, plus the
+/// requirements and the Settlements the Player has completed. One owner - the availability reconcile - recomputes it at the end of every Turn and after any
+/// discovery. Seeding a new Technology leaves every Player in every existing game with no row for it at all, so the reconcile backfills rows before it
+/// recomputes statuses. Because the recompute is idempotent, a race on it is harmless. Do not "optimise" it away.
 /// </para>
 /// <para>
 /// Rounds, not Turns: the game clock is <c>TurnQueue.CurrentRoundNumber</c>, and there is no current turn number to compare a Turn against.

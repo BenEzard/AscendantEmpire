@@ -57,7 +57,8 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        // Biomes first: the technology upsert rejects a grant naming a biome with no base value for the resource.
+        // Terrain first: the technology upsert rejects a grant or requirement naming any that is missing.
+        context.CampaignGeographies.AddRange(SeededGeographies.BuildAll());
         context.CampaignBiomes.AddRange(
             BuildBiome(BiomeType.Arid, "Arid", forage: 30, hunt: 30),
             BuildBiome(BiomeType.Grassland, "Grassland", forage: 40, hunt: 20, fodder: 50),

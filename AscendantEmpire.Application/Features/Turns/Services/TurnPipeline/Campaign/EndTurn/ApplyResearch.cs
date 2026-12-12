@@ -16,8 +16,11 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Experience is drained first.</b> It arrives already attached to the kind of activity that earned it and can only fill the one bucket, where directed points spill into whichever bucket has headroom. 
-/// Spending first would let that spill fill the experience bucket and leave the points the Player actually earned with nowhere to go.
+/// <b>Availability is recomputed before anything else</b>, every Turn, so a Settlement finished this Turn reveals the Technologies that were waiting for it.
+/// </para>
+/// <para>
+/// <b>Experience is drained before the pool is spent.</b> It arrives already attached to the kind of activity that earned it and can only fill the one bucket, where
+/// directed points spill into whichever bucket has headroom. Spending first would let that spill fill the experience bucket and leave the points the Player actually earned with nowhere to go.
 /// </para>
 /// <para>
 /// The arithmetic lives in <see cref="ResearchBucketFill"/>, so the bucket rule can be pinned without a database. This class is the orchestration around it:
@@ -105,8 +108,12 @@ internal class ApplyResearch(
             return string.Empty;
         }
 
-        // Gathered across both paths below, so a technology both of them have news about is written once rather than twice.
+        // Gathered across every path below, so a technology more than one of them has news about is written once.
         var news = new TechnologyNews();
+
+        // Before the drain, so the experience a newly finished Settlement earned can reach the technology it revealed.
+        AvailabilityReconcileResult availability = await technologyAvailabilityService.ReconcileAsync(db, context.GameId, playerId, CancellationToken.None);
+        news.NewlyAvailableTechnologyIds.UnionWith(availability.NewlyAvailableTechnologyIds);
 
         // Before the directed spend, so experience the Player earned fills the bucket it was earned for. The other way round, directed spill would fill that
         // bucket first and the earned points would arrive to find no headroom left.
@@ -178,7 +185,7 @@ internal class ApplyResearch(
     private readonly record struct ExperienceDrainTotals(int Generated, int Spent, int Lost);
 
     /// <summary>
-    /// The technologies one end-of-Turn pass has news about, gathered across both research paths.
+    /// The technologies one end-of-Turn pass has news about, gathered from the opening reconcile and both research paths.
     /// </summary>
     /// <remarks>
     /// Sets rather than lists, because the unique index on <c>PlayerNotification</c> permits one row per type per subject per Round and a folded line must never
@@ -205,7 +212,8 @@ internal class ApplyResearch(
             db.PlayerNotifications.Add(TechnologyNotification(context, playerId, PlayerNotificationType.TechnologyDiscovered, technologyId));
         }
 
-        foreach (int technologyId in news.NewlyAvailableTechnologyIds)
+        // A technology revealed and then filled by this same pass is only announced as discovered.
+        foreach (int technologyId in news.NewlyAvailableTechnologyIds.Except(news.DiscoveredTechnologyIds))
         {
             db.PlayerNotifications.Add(TechnologyNotification(context, playerId, PlayerNotificationType.TechnologiesAvailable, technologyId));
         }
@@ -282,12 +290,12 @@ internal class ApplyResearch(
             return default;
         }
 
-        List<PlayerTechnology> candidates = await db.PlayerTechnologies
+        // Read from the tracker rather than the database, which has not seen what the reconcile just revealed or backfilled.
+        List<PlayerTechnology> candidates = [.. db.PlayerTechnologies.Local
             .Where(row => row.PlayerId == playerId
-                       && (row.Status == TechnologyStatus.Available || row.Status == TechnologyStatus.Unlocked)
-                       && row.ExperienceRequired != null
-                       && row.ExperiencePoints < row.ExperienceRequired)
-            .ToListAsync();
+                       && row.Status is TechnologyStatus.Available or TechnologyStatus.Unlocked
+                       && row.ExperienceRequired is not null
+                       && row.ExperiencePoints < row.ExperienceRequired)];
 
         ExperienceSplit split = ExperienceDistribution.Split(
             pointsByExperienceTypeId,

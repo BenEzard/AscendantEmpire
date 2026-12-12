@@ -5,12 +5,16 @@ using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
+using AscendantEmpire.Domain.Entities.Settlements;
+using AscendantEmpire.Domain.Entities.Structures;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Modifiers;
 using AscendantEmpire.Domain.Enums.Notifications;
+using AscendantEmpire.Domain.Enums.Settlements;
+using AscendantEmpire.Domain.Enums.Structures;
 using AscendantEmpire.Domain.Enums.Technologies;
 using AscendantEmpire.Domain.Enums.Turns;
 
@@ -47,6 +51,9 @@ internal class ApplyResearchTests : InMemoryTestBase
 
     /// <summary>A Technology gated behind <see cref="_PROJECT_ID"/>, so the discovery cascade has somewhere to land.</summary>
     private const int _DEPENDENT_ID = 2;
+
+    /// <summary>A Technology waiting for a Settlement rather than a discovery, added only by the tests that need it.</summary>
+    private const int _GATED_ID = 3;
 
     /// <summary>The one kind of experience the drain tests accrue, linked to whichever Technologies a test says consume it.</summary>
     private const int _EXPERIENCE_TYPE_ID = 11;
@@ -686,12 +693,6 @@ internal class ApplyResearchTests : InMemoryTestBase
         Assert.That(availableSubjectIds, Is.EquivalentTo(new[] { _DEPENDENT_ID }));
     }
 
-    /// <remarks>
-    /// The sharper case — one technology in both lists, so the player reads its name twice — cannot arise: a directed project must be
-    /// <see cref="TechnologyStatus.Unlocked"/> to be spent on, the experience path stamps Discovered before reconciling, and the reconciler skips Discovered
-    /// rows, so nothing made Available this pass can also be discovered by it. The filtered unique index on the table is the backstop if a future writer
-    /// breaks that.
-    /// </remarks>
     [Test, Description("A technology discovered this Round is never also announced as newly available, so a cascade reads as one line per technology.")]
     public async Task ShouldKeepDiscoveredAndAvailableSubjectsDisjointWhenDiscoveryCascadesAsync()
     {
@@ -734,6 +735,247 @@ internal class ApplyResearchTests : InMemoryTestBase
 
     #endregion
 
+    [Test, Description("Finishing the Settlement a technology waits for reveals it in the same Turn, and the experience that Settlement earned reaches it.")]
+    public async Task ShouldRevealAndFeedATechnologyWhenItsSettlementCompletesThisTurnAsync()
+    {
+        await AddGatedTechnologyAsync();
+        await AddJungleSettlementFinishedThisTurnAsync();
+        await AddResearchStateAsync(unspentDirectedPoints: 0, currentTechnologyId: null);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        PlayerTechnology gated = await ReloadPlayerTechnologyAsync(_GATED_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(gated.Status, Is.EqualTo(TechnologyStatus.Available));
+            Assert.That(gated.ExperiencePoints, Is.EqualTo(10));
+            Assert.That(await ReloadUnusedAsync(), Is.Empty);
+            Assert.That(
+                SubjectIdsOf(await ReloadNotificationsAsync(), PlayerNotificationType.TechnologiesAvailable),
+                Does.Contain(_GATED_ID));
+        }
+    }
+
+    [Test, Description("A discovery later in the same pass reconciles again, and the revealed technology must still be announced only once.")]
+    public async Task ShouldAnnounceARevealedTechnologyOnceAsync()
+    {
+        await AddProjectAsync(directedRequired: null, experienceRequired: 5);
+        await AddGatedTechnologyAsync();
+        await LinkExperienceTypeAsync(_PROJECT_ID);
+        await AddJungleSettlementFinishedThisTurnAsync();
+        await AddResearchStateAsync(unspentDirectedPoints: 0, currentTechnologyId: null);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        PlayerTechnology project = await ReloadProjectAsync();
+        int[] available = [.. SubjectIdsOf(await ReloadNotificationsAsync(), PlayerNotificationType.TechnologiesAvailable)];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(project.Status, Is.EqualTo(TechnologyStatus.Discovered), "Otherwise there was no second reconcile to test.");
+            Assert.That(available, Is.EquivalentTo(new[] { _GATED_ID, _DEPENDENT_ID }));
+        }
+    }
+
+    [Test, Description("A technology revealed and filled in one Turn is announced as discovered only, since telling the Player it is ready to research would be wrong.")]
+    public async Task ShouldAnnounceOnlyTheDiscoveryWhenATechnologyIsRevealedAndFilledTogetherAsync()
+    {
+        await AddGatedTechnologyAsync(experienceRequired: 10);
+        await AddJungleSettlementFinishedThisTurnAsync();
+        await AddResearchStateAsync(unspentDirectedPoints: 0, currentTechnologyId: null);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        List<PlayerNotification> written = await ReloadNotificationsAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(SubjectIdsOf(written, PlayerNotificationType.TechnologyDiscovered), Does.Contain(_GATED_ID));
+            Assert.That(SubjectIdsOf(written, PlayerNotificationType.TechnologiesAvailable), Does.Not.Contain(_GATED_ID));
+        }
+    }
+
+    [Test, Description("A technology still waiting for its Settlement absorbs nothing, so biome experience earned early is banked as unused.")]
+    public async Task ShouldBankExperienceWhenTheRequirementIsNotMetAsync()
+    {
+        await AddGatedTechnologyAsync();
+        await AddJungleTileSteppedOnThisTurnAsync();
+        await AddResearchStateAsync(unspentDirectedPoints: 0, currentTechnologyId: null);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        PlayerTechnology gated = await ReloadPlayerTechnologyAsync(_GATED_ID);
+        List<PlayerUnusedExperience> unused = await ReloadUnusedAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(gated.Status, Is.EqualTo(TechnologyStatus.Locked));
+            Assert.That(gated.ExperiencePoints, Is.Zero);
+            Assert.That(unused.Sum(row => row.Points), Is.EqualTo(1));
+        }
+    }
+
+    [Test, Description("A technology seeded mid-game is backfilled before the drain, so a discovery's own reconcile must not try to add the same row again.")]
+    public async Task ShouldNotCollideOverABackfilledRowWhenATechnologyIsDiscoveredAsync()
+    {
+        await AddProjectAsync(directedRequired: 100);
+        await AddGatedTechnologyAsync(hasPlayerRow: false);
+        await AddResearchStateAsync(unspentDirectedPoints: 100, currentTechnologyId: _PROJECT_ID);
+
+        string error = await _process.ProcessAsync(EndTurnContext());
+
+        PlayerTechnology project = await ReloadProjectAsync();
+        PlayerTechnology gated = await ReloadPlayerTechnologyAsync(_GATED_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error, Is.Empty);
+            Assert.That(project.Status, Is.EqualTo(TechnologyStatus.Discovered));
+            Assert.That(gated.Status, Is.EqualTo(TechnologyStatus.Locked));
+        }
+    }
+
+    [Test, Description("A row backfilled this Turn is not in the database yet, and must still receive the experience its Settlement earned.")]
+    public async Task ShouldFeedABackfilledTechnologyInTheSameTurnAsync()
+    {
+        await AddGatedTechnologyAsync(hasPlayerRow: false);
+        await AddJungleSettlementFinishedThisTurnAsync();
+        await AddResearchStateAsync(unspentDirectedPoints: 0, currentTechnologyId: null);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        PlayerTechnology gated = await ReloadPlayerTechnologyAsync(_GATED_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(gated.Status, Is.EqualTo(TechnologyStatus.Available));
+            Assert.That(gated.ExperiencePoints, Is.EqualTo(10));
+            Assert.That(SubjectIdsOf(await ReloadNotificationsAsync(), PlayerNotificationType.TechnologiesAvailable), Does.Not.Contain(_GATED_ID));
+        }
+    }
+
+    [Test, Description("A technology backfilled and discovered in one Turn grants its yield modifier that Turn, though its row is not saved when the grants are read.")]
+    public async Task ShouldGrantModifiersWhenABackfilledTechnologyIsDiscoveredInTheSameTurnAsync()
+    {
+        await AddGatedTechnologyAsync(experienceRequired: 10, hasPlayerRow: false);
+        await AddYieldModifierGrantAsync(TileResource.Hunt, BiomeType.Arid, percentValue: 20, technologyId: _GATED_ID);
+        await AddJungleSettlementFinishedThisTurnAsync();
+        await AddResearchStateAsync(unspentDirectedPoints: 0, currentTechnologyId: null);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        PlayerTechnology gated = await ReloadPlayerTechnologyAsync(_GATED_ID);
+        List<PlayerYieldModifier> modifiers = await ReloadModifiersAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(gated.Status, Is.EqualTo(TechnologyStatus.Discovered));
+            Assert.That(modifiers.Select(modifier => modifier.SourceId), Is.EqualTo(new[] { _GATED_ID }));
+        }
+    }
+
+    /// <summary>
+    /// A technology with no prerequisites that waits for a Settlement on Jungle and is fed only by Jungle experience.
+    /// </summary>
+    private async Task AddGatedTechnologyAsync(int experienceRequired = 50, bool hasPlayerRow = true)
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            Technology gated = CatalogueTechnology(_GATED_ID, "Gated");
+            gated.DirectedRequired = null;
+            gated.ExperienceRequired = experienceRequired;
+            gated.Requirements.Add(new TechnologyRequirement
+            {
+                Kind = TechnologyRequirementKind.SettlementCount,
+                RequiredCount = 1,
+                BiomeTypeId = BiomeType.Jungle
+            });
+
+            context.Technologies.Add(gated);
+
+            if (hasPlayerRow)
+            {
+                context.PlayerTechnologies.Add(PlayerRow(_GATED_ID, TechnologyStatus.Locked, experienceRequired: experienceRequired));
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        await AddExperienceTypeAsync(code: _JUNGLE_CODE);
+        await LinkExperienceTypeAsync(_GATED_ID);
+    }
+
+    /// <summary>
+    /// A Village of the Player's on Jungle whose Structure was finished this Turn, with the history row its experience is read from.
+    /// </summary>
+    private async Task AddJungleSettlementFinishedThisTurnAsync()
+    {
+        const int id = 8;
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.CampaignMaps.Add(new CampaignMap
+        {
+            CampaignMapId = id,
+            GameId = _GAME_ID,
+            XCoord = id,
+            YCoord = 0,
+            BiomeTypeId = BiomeType.Jungle,
+            CampaignMapGeographyTypeId = CampaignMapGeographyType.Flat,
+            Biome = null!,
+            Geography = null!,
+            Game = null!,
+            FirstVisitor = null,
+            LastVisitor = null,
+            OwnedBy = null
+        });
+
+        context.StructureInstances.Add(new StructureInstance
+        {
+            Id = id,
+            GameId = _GAME_ID,
+            CampaignMapTileId = id,
+            StructureId = 1,
+            SlotType = TileSlotType.Primary,
+            Position = PositionOnTile.WholeTile,
+            OwnedByPlayerId = _PLAYER_ID,
+            CreatedOnTurnId = _PLAYER_TURN_ID,
+            BuildPointsProgress = 0,
+            BuildPointsPerTurn = 1,
+            CompletedOnTurnId = _PLAYER_TURN_ID
+        });
+
+        context.Settlements.Add(new Settlement
+        {
+            Id = id,
+            GameId = _GAME_ID,
+            StructureInstanceId = id,
+            FoundingPlayerId = _PLAYER_ID,
+            Name = "Test Village",
+            Tier = SettlementTier.Village,
+            Population = 100,
+            FoundedOnRoundNumber = 1,
+            FoundedOnTurnId = _PLAYER_TURN_ID
+        });
+
+        context.StructureHistory.Add(new StructureHistory
+        {
+            Id = id,
+            GameId = _GAME_ID,
+            StructureInstanceId = id,
+            StructureId = 1,
+            PlayerId = _PLAYER_ID,
+            EventType = StructureHistoryEventType.Completed,
+            CompletionPercent = 100d,
+            CampaignMapTileId = id,
+            PlayerTurnId = _PLAYER_TURN_ID,
+            TurnSequence = 1
+        });
+
+        await context.SaveChangesAsync();
+    }
+
     #region Arrangement
 
     private static TurnPipelineContextData EndTurnContext() =>
@@ -773,14 +1015,16 @@ internal class ApplyResearchTests : InMemoryTestBase
             AcquisitionPaidOnRound = acquisitionPaidOnRound
         };
 
-    /// <summary>Gives the project a yield bonus, so what discovering it grants can be read off the Player afterwards.</summary>
-    private async Task AddYieldModifierGrantAsync(TileResource resource, BiomeType? biomeTypeId, int percentValue)
+    /// <summary>
+    /// Gives a technology a yield bonus, so what discovering it grants can be read off the Player afterwards.
+    /// </summary>
+    private async Task AddYieldModifierGrantAsync(TileResource resource, BiomeType? biomeTypeId, int percentValue, int technologyId = _PROJECT_ID)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         context.TechnologyYieldModifierGrants.Add(new TechnologyYieldModifierGrant
         {
-            TechnologyId = _PROJECT_ID,
+            TechnologyId = technologyId,
             Resource = resource,
             BiomeTypeId = biomeTypeId,
             FlatValue = 0,
@@ -951,15 +1195,18 @@ internal class ApplyResearchTests : InMemoryTestBase
     }
 
     /// <summary>
-    /// Makes the dependent Available with its experience bucket already full.
+    /// Makes the dependent Unlocked with its experience bucket already full.
     /// </summary>
-    /// <remarks>Available rather than Locked, so what excludes it from the split is the headroom test rather than the status test.</remarks>
+    /// <remarks>
+    /// Unlocked, so what excludes it from the split is the headroom test rather than the status test. Available would not do: its prerequisite is undiscovered, so the
+    /// reconcile would lock it again first.
+    /// </remarks>
     private async Task MakeDependentASpentRecipientAsync()
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         PlayerTechnology dependent = await context.PlayerTechnologies.SingleAsync(row => row.PlayerId == _PLAYER_ID && row.TechnologyId == _DEPENDENT_ID);
-        dependent.Status = TechnologyStatus.Available;
+        dependent.Status = TechnologyStatus.Unlocked;
         dependent.ExperienceRequired = 50;
         dependent.ExperiencePoints = 50;
 

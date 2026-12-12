@@ -1,6 +1,10 @@
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
+using AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.BackendContracts.Technologies;
+using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.System;
+using AscendantEmpire.Domain.Enums.Technologies;
 
 namespace AscendantEmpire.Tests.Features.DatabaseSeeding;
 
@@ -199,5 +203,68 @@ internal class TechnologySeedDataTests
             .Order()];
 
         Assert.That(undiscoverableCodes, Is.Empty, $"Technologies in or behind a prerequisite cycle: {string.Join(", ", undiscoverableCodes)}");
+    }
+
+    [TestCase("Arid", BiomeType.Arid, null, Description = "The Arid skills wait for Settlements on Arid.")]
+    [TestCase("Forest", BiomeType.Forest, null, Description = "The Forest skills wait for Settlements on Forest.")]
+    [TestCase("Grassland", BiomeType.Grassland, null, Description = "The Grassland skills wait for Settlements on Grassland.")]
+    [TestCase("Jungle", BiomeType.Jungle, null, Description = "The Jungle skills wait for Settlements on Jungle.")]
+    [TestCase("Woodland", BiomeType.Woodland, null, Description = "The Woodland skills wait for Settlements on Woodland.")]
+    [TestCase("Desert", BiomeType.Desert, null, Description = "The Desert skills wait for Settlements on Desert.")]
+    [TestCase("Hilly", null, CampaignMapGeographyType.Hilly, Description = "The Hilly skills wait for Settlements on Hilly ground.")]
+    [TestCase("Plain", null, CampaignMapGeographyType.Flat, Description = "The Plain skills wait for Settlements on Flat ground, which is what the map calls a plain.")]
+    public void ShouldRequireSettlementsForEachBiomeAndTerrainTechnology(string suffix, BiomeType? biome, CampaignMapGeographyType? geography)
+    {
+        string family = biome is null ? "Terrain" : "Biome";
+
+        List<(string Code, int RequiredCount)> expectations = [($"{family}Skill{suffix}", 1), ($"{family}Mastery{suffix}", 5)];
+
+        // Desert has no Expertise.
+        if (biome != BiomeType.Desert)
+        {
+            expectations.Add(($"{family}Expertise{suffix}", 3));
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            foreach ((string code, int requiredCount) in expectations)
+            {
+                UpsertTechnologyRequirementDto expected = new()
+                {
+                    Kind = TechnologyRequirementKind.SettlementCount,
+                    RequiredCount = requiredCount,
+                    BiomeTypeId = biome,
+                    CampaignMapGeographyTypeId = geography
+                };
+
+                Assert.That(_technologies.Single(technology => technology.Code == code).Requirements, Is.EqualTo(new[] { expected }), code);
+            }
+        }
+    }
+
+    [Test, Description("Every authored requirement needs at least one of what it counts, because the upsert rejects the whole batch otherwise.")]
+    public void ShouldRequireAtLeastOneOfWhateverEachRequirementCounts()
+    {
+        Assert.That(
+            _technologies.SelectMany(technology => technology.Requirements).Select(requirement => requirement.RequiredCount),
+            Is.Not.Empty.And.All.GreaterThanOrEqualTo(1));
+    }
+
+    [Test, Description("A technology with a requirement says nothing about settlements in prose, and its description is never null, since the upsert keeps the stored prompt when given null.")]
+    public void ShouldNotDescribeASettlementRuleInProse()
+    {
+        string?[] descriptions = [.. _technologies.Where(technology => technology.Requirements.Count > 0).Select(technology => technology.Description)];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(descriptions, Is.Not.Empty.And.None.Null);
+            Assert.That(descriptions, Has.None.Contains("settlement"));
+        }
+    }
+
+    [Test, Description("The seed step runs after the biomes and geographies its requirements name, or a fresh database would reject the catalogue.")]
+    public void ShouldSeedTerrainBeforeTheTechnologiesThatNameIt()
+    {
+        Assert.That(new TechnologySeedStep().DependsOn, Is.SupersetOf(new[] { SeedTarget.Biomes, SeedTarget.Geographies }));
     }
 }

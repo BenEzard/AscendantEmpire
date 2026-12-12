@@ -34,6 +34,7 @@ export function tech(id: number, overrides: Partial<CatalogueTechnology> = {}): 
     diffusionRequired: null,
     acquisitionCosts: [],
     prerequisites: [],
+    requirements: [],
     grants: [],
     yieldModifierGrants: [],
     officerRankGrants: [],

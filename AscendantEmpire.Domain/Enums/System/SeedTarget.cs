@@ -62,7 +62,7 @@ public enum SeedTarget
     ExperienceTypes = 9,
 
     /// <summary>
-    /// The <c>technology.Technology</c> catalogue, with its prerequisites, acquisition costs, grants and experience mappings.
+    /// The <c>technology.Technology</c> catalogue, with its prerequisites, requirements, acquisition costs, grants and experience mappings.
     /// </summary>
     Technologies = 10,
 

@@ -969,6 +969,89 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
 
     #endregion
 
+    [Test, Description("A requirement reaches the database with its kind, count and both filters, since a dropped filter would silently widen the rule.")]
+    public async Task ShouldStoreRequirementWhenWritten()
+    {
+        await SeedTerrainAsync();
+
+        await UpsertAsync([Gated(Requirement(3, BiomeType.Arid, CampaignMapGeographyType.Hilly))]);
+
+        TechnologyRequirement requirement = _context.TechnologyRequirements.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(requirement.Kind, Is.EqualTo(TechnologyRequirementKind.SettlementCount));
+            Assert.That(requirement.RequiredCount, Is.EqualTo(3));
+            Assert.That(requirement.BiomeTypeId, Is.EqualTo(BiomeType.Arid));
+            Assert.That(requirement.CampaignMapGeographyTypeId, Is.EqualTo(CampaignMapGeographyType.Hilly));
+        }
+    }
+
+    [Test, Description("Changing a count updates the row in place, because a delete and reinsert of the same filters can collide on the unique index.")]
+    public async Task ShouldUpdateRequirementInPlaceWhenCountChanges()
+    {
+        await SeedTerrainAsync();
+        await UpsertAsync([Gated(Requirement(1, BiomeType.Arid))]);
+        int originalId = _context.TechnologyRequirements.Single().Id;
+
+        await UpsertAsync([Gated(Requirement(3, BiomeType.Arid))]);
+
+        TechnologyRequirement requirement = _context.TechnologyRequirements.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(requirement.Id, Is.EqualTo(originalId));
+            Assert.That(requirement.RequiredCount, Is.EqualTo(3));
+        }
+    }
+
+    [Test, Description("A requirement left out of a later upsert is removed, matching how every other child collection is replaced.")]
+    public async Task ShouldRemoveRequirementsWhenOmittedFromALaterUpsert()
+    {
+        await SeedTerrainAsync();
+        await UpsertAsync([Gated(Requirement(1, BiomeType.Arid))]);
+
+        await UpsertAsync([Gated()]);
+
+        Assert.That(_context.TechnologyRequirements, Is.Empty);
+    }
+
+    [Test, Description("A count below one is rejected by name, because it would always be met and the check constraint cannot say which technology is wrong.")]
+    public async Task ShouldRejectWhenRequirementCountIsBelowOne()
+    {
+        await SeedTerrainAsync();
+
+        await AssertRejectedAsync(Gated(Requirement(0, BiomeType.Arid)), "at least 1", "Stone.Gated");
+    }
+
+    [Test, Description("A kind the enum does not define is rejected by name, because the API accepts any number and an uncountable kind would fail every end of Turn.")]
+    public async Task ShouldRejectWhenRequirementKindIsUndefined()
+    {
+        await SeedTerrainAsync();
+
+        await AssertRejectedAsync(Gated(Requirement(1, BiomeType.Arid) with { Kind = (TechnologyRequirementKind)99 }), "kind", "Stone.Gated");
+    }
+
+    [Test, Description("The same kind and filters twice is rejected by name, since the two counts would disagree.")]
+    public async Task ShouldRejectWhenRequirementRepeatsKindAndFilters()
+    {
+        await SeedTerrainAsync();
+
+        await AssertRejectedAsync(Gated(Requirement(1, BiomeType.Arid), Requirement(3, BiomeType.Arid)), "same requirement", "Stone.Gated");
+    }
+
+    [Test, Description("A biome missing from the catalogue is rejected by name rather than surfacing as a foreign key failure.")]
+    public async Task ShouldRejectWhenRequirementNamesUnknownBiome()
+    {
+        await AssertRejectedAsync(Gated(Requirement(1, BiomeType.Jungle)), "Jungle");
+    }
+
+    [Test, Description("A geography missing from the catalogue is rejected by name rather than surfacing as a foreign key failure.")]
+    public async Task ShouldRejectWhenRequirementNamesUnknownGeography()
+    {
+        await AssertRejectedAsync(Gated(Requirement(1, biome: null, CampaignMapGeographyType.Hilly)), "Hilly");
+    }
+
     #region The real seed data
 
     [Test, Description("The real seed data upserts cleanly - which also proves its prerequisite graph is acyclic, since the upsert rejects a cycle outright.")]
@@ -1023,6 +1106,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         int authoredExperienceSources = catalogue.Count(technology => technology.ExperienceTypeCodes.Count > 0);
         int authoredModifierGrants = catalogue.Sum(technology => technology.YieldModifierGrants.Count);
         int authoredRankGrants = catalogue.Sum(technology => technology.OfficerRankGrants.Count);
+        int authoredRequirements = catalogue.Sum(technology => technology.Requirements.Count);
 
         using (Assert.EnterMultipleScope())
         {
@@ -1036,6 +1120,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
                 Is.EqualTo(authoredExperienceSources));
             Assert.That(_context.TechnologyYieldModifierGrants.Count(), Is.EqualTo(authoredModifierGrants));
             Assert.That(_context.TechnologyOfficerRankGrants.Count(), Is.EqualTo(authoredRankGrants));
+            Assert.That(_context.TechnologyRequirements.Count(), Is.EqualTo(authoredRequirements));
         }
     }
 
@@ -1129,7 +1214,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
     }
 
     /// <summary>
-    /// Seeds what the real technology catalogue resolves against: its experience types by code and the real seeded biomes its yield modifier grants name.
+    /// Seeds what the real technology catalogue resolves against: its experience types by code, and the real biomes and geographies its grants and requirements name.
     /// </summary>
     /// <remarks>
     /// These are the same dependencies <c>TechnologySeedStep.DependsOn</c> declares, so a grant authored against a biome with no base for the resource fails here
@@ -1138,8 +1223,52 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
     private async Task SeedRealCatalogueDependenciesAsync()
     {
         await SeedExperienceTypesAsync();
+        await SeedTerrainAsync();
+    }
+
+    /// <summary>
+    /// Every seeded biome and geography, which grants and requirements name.
+    /// </summary>
+    private async Task SeedTerrainAsync()
+    {
         _context.CampaignBiomes.AddRange(SeededBiomes.BuildAllExcept());
+        _context.CampaignGeographies.AddRange(SeededGeographies.BuildAll());
         await _context.SaveChangesAsync();
+    }
+
+    private static UpsertTechnologyDto Gated(params UpsertTechnologyRequirementDto[] requirements)
+    {
+        return Technology("Stone.Gated", "Gated") with { Requirements = requirements };
+    }
+
+    private static UpsertTechnologyRequirementDto Requirement(int requiredCount, BiomeType? biome, CampaignMapGeographyType? geography = null)
+    {
+        return new UpsertTechnologyRequirementDto
+        {
+            Kind = TechnologyRequirementKind.SettlementCount,
+            RequiredCount = requiredCount,
+            BiomeTypeId = biome,
+            CampaignMapGeographyTypeId = geography
+        };
+    }
+
+    /// <summary>
+    /// Upserts one technology and expects a single error containing every fragment, with nothing written.
+    /// </summary>
+    private async Task AssertRejectedAsync(UpsertTechnologyDto technology, params string[] fragments)
+    {
+        ServiceResultBase result = await _handler.Handle(new UpsertTechnologiesRequest([technology]), CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(_context.Technologies, Is.Empty);
+
+            foreach (string fragment in fragments)
+            {
+                Assert.That(string.Join("; ", result.Errors), Does.Contain(fragment));
+            }
+        }
     }
 
     /// <summary>

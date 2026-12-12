@@ -104,6 +104,31 @@ internal class PlayerOfficerRankUnlockServiceTests : InMemoryTestBase
         Assert.That(unlocked, Is.EquivalentTo(new[] { (DomainType.Land, 1), (DomainType.Water, 1), (DomainType.Water, 2) }));
     }
 
+    [Test, Description("A technology row added and discovered in the caller's unsaved work still unlocks its rank, since a query alone never returns it.")]
+    public async Task ShouldUnlockTheLevelWhenTheDiscoveredRowIsNotSavedYetAsync()
+    {
+        int technologyId = await AddTechnologyAsync("Stone.Warfare1");
+        await AddGrantAsync(technologyId, DomainType.Land, 2);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.PlayerTechnologies.Add(new PlayerTechnology
+            {
+                PlayerId = _playerId,
+                TechnologyId = technologyId,
+                GameId = _GAME_ID,
+                Status = TechnologyStatus.Discovered
+            });
+
+            await _service.ReconcileAsync(context, _GAME_ID, _playerId, CancellationToken.None);
+            await context.SaveChangesAsync();
+        }
+
+        PlayerOfficerRank land2 = await GetRankAsync(DomainType.Land, 2);
+
+        Assert.That(land2.IsUnlocked, Is.True);
+    }
+
     [Test, Description("A grant on a technology the player has not discovered leaves the level locked, since the grant is the catalogue's offer rather than the player's entitlement.")]
     public async Task ShouldLeaveTheLevelLockedWhenTheGrantingTechnologyIsUndiscoveredAsync()
     {

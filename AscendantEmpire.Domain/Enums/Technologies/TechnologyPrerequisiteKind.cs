@@ -4,8 +4,8 @@ namespace AscendantEmpire.Domain.Enums.Technologies;
 /// Whether a prerequisite edge must be satisfied, or merely contributes to a choice.
 /// </summary>
 /// <remarks>
-/// A Technology becomes available once <b>all</b> of its mandatory prerequisites are discovered <b>and</b>, if it has any optional ones at all, at least one of
-/// those is discovered too. A Technology with no prerequisite rows is available from the start of the game.
+/// A Technology's prerequisites are satisfied once <b>all</b> of its mandatory ones are discovered <b>and</b>, if it has any optional ones at all, at least one
+/// of those is discovered too. A Technology with no prerequisites and no requirements is available from the start of the game.
 /// </remarks>
 public enum TechnologyPrerequisiteKind
 {

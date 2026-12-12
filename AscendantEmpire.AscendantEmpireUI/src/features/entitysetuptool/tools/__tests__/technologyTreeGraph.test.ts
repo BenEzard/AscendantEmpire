@@ -33,6 +33,7 @@ function tech(id: number, prerequisites: CataloguePrerequisite[] = []): Catalogu
     diffusionRequired: null,
     acquisitionCosts: [],
     prerequisites,
+    requirements: [],
     grants: [],
     yieldModifierGrants: [],
     officerRankGrants: [],

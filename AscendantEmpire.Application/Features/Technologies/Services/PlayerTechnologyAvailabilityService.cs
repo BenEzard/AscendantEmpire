@@ -1,5 +1,9 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Settlements.Classes;
+using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Technologies;
+using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Technologies;
 
 using Microsoft.EntityFrameworkCore;
@@ -20,11 +24,18 @@ internal sealed class PlayerTechnologyAvailabilityService(
     {
         TechnologyGraph graph = await LoadGraphAsync(context, cancellationToken);
 
-        List<PlayerTechnology> rows = await context.PlayerTechnologies
-            .Where(row => row.PlayerId == playerId)
-            .ToListAsync(cancellationToken);
+        ILookup<int, QualifyingSettlement> settlements = await LoadSettlementsAsync(
+            context.Settlements.Where(settlement => settlement.FoundingPlayerId == playerId),
+            cancellationToken);
 
-        return Reconcile(context, graph, gameId, playerId, rows);
+        await context.PlayerTechnologies
+            .Where(row => row.PlayerId == playerId)
+            .LoadAsync(cancellationToken);
+
+        // Read back from the tracker, so rows an earlier unsaved pass backfilled are not added again.
+        List<PlayerTechnology> rows = [.. context.PlayerTechnologies.Local.Where(row => row.PlayerId == playerId)];
+
+        return Reconcile(context, graph, gameId, playerId, rows, [.. settlements[playerId]]);
     }
 
     public async Task<AvailabilityReconcileResult> ReconcileGameAsync(
@@ -39,16 +50,24 @@ internal sealed class PlayerTechnologyAvailabilityService(
             .Select(player => player.Id)
             .ToArrayAsync(cancellationToken);
 
-        List<PlayerTechnology> rows = await context.PlayerTechnologies
+        ILookup<int, QualifyingSettlement> settlements = await LoadSettlementsAsync(
+            context.Settlements.Where(settlement => settlement.GameId == gameId),
+            cancellationToken);
+
+        await context.PlayerTechnologies
             .Where(row => row.GameId == gameId)
-            .ToListAsync(cancellationToken);
+            .LoadAsync(cancellationToken);
+
+        ILookup<int, PlayerTechnology> rows = context.PlayerTechnologies.Local
+            .Where(row => row.GameId == gameId)
+            .ToLookup(row => row.PlayerId);
 
         int changed = 0;
         HashSet<int> newlyAvailable = [];
 
         foreach (int playerId in playerIds)
         {
-            AvailabilityReconcileResult result = Reconcile(context, graph, gameId, playerId, [.. rows.Where(row => row.PlayerId == playerId)]);
+            AvailabilityReconcileResult result = Reconcile(context, graph, gameId, playerId, [.. rows[playerId]], [.. settlements[playerId]]);
 
             changed += result.ChangedCount;
             newlyAvailable.UnionWith(result.NewlyAvailableTechnologyIds);
@@ -65,7 +84,8 @@ internal sealed class PlayerTechnologyAvailabilityService(
         TechnologyGraph graph,
         int gameId,
         int playerId,
-        List<PlayerTechnology> rows)
+        List<PlayerTechnology> rows,
+        QualifyingSettlement[] settlements)
     {
         Dictionary<int, PlayerTechnology> byTechnologyId = rows.ToDictionary(row => row.TechnologyId);
 
@@ -127,7 +147,7 @@ internal sealed class PlayerTechnologyAvailabilityService(
                 continue;
             }
 
-            TechnologyStatus wanted = IsAvailable(graph, row.TechnologyId, discovered)
+            TechnologyStatus wanted = IsAvailable(graph, row.TechnologyId, discovered, settlements)
                 ? TechnologyStatus.Available
                 : TechnologyStatus.Locked;
 
@@ -151,13 +171,13 @@ internal sealed class PlayerTechnologyAvailabilityService(
     }
 
     /// <summary>
-    /// Whether a technology's prerequisites are satisfied by what the Player has discovered.
+    /// Whether a technology's prerequisites are satisfied by what the Player has discovered, and its requirements by the Settlements they have founded.
     /// </summary>
     /// <remarks>
     /// All mandatory edges must be met. Optional edges are a choice, so at least one must be met - but only where the technology has any at all, since
-    /// "at least one of none" would otherwise lock everything with no optional prerequisites.
+    /// "at least one of none" would otherwise lock everything with no optional prerequisites. Every requirement must be met.
     /// </remarks>
-    private static bool IsAvailable(TechnologyGraph graph, int technologyId, HashSet<int> discovered)
+    private static bool IsAvailable(TechnologyGraph graph, int technologyId, HashSet<int> discovered, QualifyingSettlement[] settlements)
     {
         if (!graph.Nodes.TryGetValue(technologyId, out TechnologyNode? node))
         {
@@ -168,11 +188,47 @@ internal sealed class PlayerTechnologyAvailabilityService(
         bool everyMandatoryMet = node.Mandatory.All(discovered.Contains);
         bool anyOptionalMet = node.Optional.Count == 0 || node.Optional.Any(discovered.Contains);
 
-        return everyMandatoryMet && anyOptionalMet;
+        return everyMandatoryMet && anyOptionalMet && node.Requirements.All(requirement => IsMet(requirement, settlements));
+    }
+
+    private static bool IsMet(RequirementRule requirement, QualifyingSettlement[] settlements)
+    {
+        return requirement.Kind switch
+        {
+            TechnologyRequirementKind.SettlementCount => settlements.Count(settlement => Matches(requirement, settlement)) >= requirement.RequiredCount,
+            _ => throw new InvalidOperationException($"Technology requirement kind {requirement.Kind} has no counter.")
+        };
+    }
+
+    private static bool Matches(RequirementRule requirement, QualifyingSettlement settlement)
+    {
+        return (requirement.BiomeTypeId is null || requirement.BiomeTypeId == settlement.BiomeTypeId)
+            && (requirement.GeographyTypeId is null || requirement.GeographyTypeId == settlement.GeographyTypeId);
     }
 
     /// <summary>
-    /// Loads the whole prerequisite graph in two queries.
+    /// Loads the Settlements that count towards a requirement, by the Player who founded them.
+    /// </summary>
+    /// <remarks>
+    /// Neither the current owner nor a razing is looked at, so an earned technology does not disappear when its Settlement is lost.
+    /// </remarks>
+    private static async Task<ILookup<int, QualifyingSettlement>> LoadSettlementsAsync(IQueryable<Settlement> settlements, CancellationToken cancellationToken)
+    {
+        List<QualifyingSettlement> qualifying = await settlements
+            .AsNoTracking()
+            .WhereComplete()
+            .Where(settlement => settlement.Tier != SettlementTier.Camp)
+            .Select(settlement => new QualifyingSettlement(
+                settlement.FoundingPlayerId,
+                settlement.StructureInstance.CampaignMap.BiomeTypeId,
+                settlement.StructureInstance.CampaignMap.CampaignMapGeographyTypeId))
+            .ToListAsync(cancellationToken);
+
+        return qualifying.ToLookup(settlement => settlement.FoundingPlayerId);
+    }
+
+    /// <summary>
+    /// Loads the whole prerequisite graph, with each technology's requirements.
     /// </summary>
     /// <remarks>
     /// The catalogue is a few hundred technologies with a handful of edges each, and every Player in the game is reconciled against the same graph, so it is
@@ -226,6 +282,27 @@ internal sealed class PlayerTechnologyAvailabilityService(
             }
         }
 
+        var requirements = await context.TechnologyRequirements
+            .AsNoTracking()
+            .Select(requirement => new
+            {
+                requirement.TechnologyId,
+                Rule = new RequirementRule(
+                    requirement.Kind,
+                    requirement.RequiredCount,
+                    requirement.BiomeTypeId,
+                    requirement.CampaignMapGeographyTypeId)
+            })
+            .ToArrayAsync(cancellationToken);
+
+        foreach (var requirement in requirements)
+        {
+            if (nodes.TryGetValue(requirement.TechnologyId, out TechnologyNode? node))
+            {
+                node.Requirements.Add(requirement.Rule);
+            }
+        }
+
         return new TechnologyGraph(nodes);
     }
 
@@ -236,5 +313,18 @@ internal sealed class PlayerTechnologyAvailabilityService(
         public List<int> Mandatory { get; } = [];
 
         public List<int> Optional { get; } = [];
+
+        public List<RequirementRule> Requirements { get; } = [];
     }
+
+    private sealed record RequirementRule(
+        TechnologyRequirementKind Kind,
+        int RequiredCount,
+        BiomeType? BiomeTypeId,
+        CampaignMapGeographyType? GeographyTypeId);
+
+    /// <summary>
+    /// A completed Settlement that is not a Camp, reduced to who founded it and the ground it stands on.
+    /// </summary>
+    private sealed record QualifyingSettlement(int FoundingPlayerId, BiomeType BiomeTypeId, CampaignMapGeographyType GeographyTypeId);
 }

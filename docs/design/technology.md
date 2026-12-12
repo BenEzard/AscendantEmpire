@@ -25,19 +25,23 @@ requirement of zero, so "does this technology need experience?" and "how much?" 
 
 A technology is in exactly one of four states, per player:
 
-- **Locked** — its prerequisites are not yet satisfied. It accumulates nothing.
-- **Available** — every prerequisite is satisfied, but the acquisition cost has not been paid. The
-  experience and diffusion buckets fill; directed research cannot begin.
-- **Unlocked** — prerequisites satisfied *and* the acquisition cost paid. All three buckets fill, and the
-  technology may be chosen as the directed research project.
+- **Locked** — its prerequisites or its requirements are not yet satisfied. It accumulates nothing.
+- **Available** — every prerequisite and requirement is satisfied, but the acquisition cost has not been paid. The experience and diffusion buckets fill; directed research cannot begin.
+- **Unlocked** — prerequisites and requirements satisfied *and* the acquisition cost paid. All three buckets fill, and the technology may be chosen as the directed research project.
 - **Discovered** — every required bucket is full. Its grants have been applied and it absorbs nothing more.
 
 The acquisition cost is **zero or more Assets with a quantity**. Most of the early tree is free, and a
 free technology moves straight from available to unlocked.
 
-A prerequisite can be **mandatory** or **optional**. To become available, **all** mandatory prerequisites
-must be discovered (if any) **and** at least one optional prerequisite (if any). A technology with no
-prerequisites is available from the first turn.
+A prerequisite can be **mandatory** or **optional**. To become available, **all** mandatory prerequisites must be discovered (if any) **and** at least one optional prerequisite (if any), **and** every requirement must be met. A technology with no prerequisites and no requirements is available from the first turn.
+
+A **requirement** is something the player must have done in the world, rather than another technology. The one kind so far is a **Settlement count**: the player has founded at least so many Settlements, optionally only those on a given biome, a given geography, or both. `Biome Skill - Arid` needs one Settlement on Arid, so it stays hidden until then, however early its prerequisite is discovered.
+
+- A Settlement counts for the player who **founded** it, so one captured by someone else still counts for its founder and never for its captor.
+- It counts once its construction is **complete**. A Settlement razed afterwards still counts.
+- **Camps never count.**
+
+Losing a Settlement therefore never takes a technology back. Only an edit to the catalogue can return an available technology to locked; an unlocked or discovered one stays as it is.
 
 ## Seven methods of technological advancement
 
@@ -156,8 +160,7 @@ Research points can also be spent training specialists. For example, a **Researc
 - **Start of turn:** check whether the current research project has completed; if so, prompt the
   player to select a new one (or auto-select a pre-chosen secondary project). Calculate research
   points generated this turn.
-- **End of turn:** distribute the experience earned during the turn, then spend remaining research points
-  on the selected/unlocked technologies (the player may have spent some during the turn).
+- **End of turn:** recompute which technologies are available, so one revealed by a Settlement completed this turn can take this turn's experience. Then distribute the experience earned during the turn, and spend remaining research points on the selected/unlocked technologies (the player may have spent some during the turn).
 
 ### Directed points generated per turn
 
@@ -210,6 +213,7 @@ renames a row rather than duplicating it.
 | `technology.Technology` | One researchable technology: code, name, icon, era, optional tree position, and the **base** requirement for each of the three buckets (null where the bucket is unused). |
 | `technology.TechnologyAcquisitionCost` | Zero or more Assets, with a quantity, that must be paid to unlock the technology. A real foreign key to `assets.Asset`; no rows means free. |
 | `technology.TechnologyPrerequisite` | The prerequisite graph. Self-referencing many-to-many, so the tree branches and merges, with a `Mandatory` / `Optional` kind per edge. |
+| `technology.TechnologyRequirement` | What a player must have done in the world before the technology becomes available: a kind, a required count, and an optional biome and geography filter. Every row must be met. Unique per technology, kind and filter pair. |
 | `technology.TechnologyGrant` | What discovering a technology unlocks or retires: `(TargetType, TargetId)` plus an `Unlock` / `Obsolete` effect. |
 | `technology.TechnologyYieldModifierGrant` | The tile yield modifiers discovering a technology grants — Forage, Hunt, Fish, Fodder, Wood, Stone and Bone — one row per resource and biome (a null biome means every biome), each with a flat and a percentage part. Projected onto `game.PlayerYieldModifier` on discovery. Separate from `TechnologyGrant` because a modifier carries parameters rather than naming a target. For how a grant reaches a Settlement's take, see "Harvest" in [settlements.md](settlements.md). |
 | `technology.ExperienceType` | The kinds of experience an action can earn, each with a code producing systems resolve their own concept against. |
@@ -245,11 +249,7 @@ where the row's existence *is* the unlock, and an availability check must not be
 Rows exist up front because the requirement figures are materialised per player, and `RANDOMISED_EQUAL`
 can only balance with the whole set in hand. Under `IDENTICAL` every player's figures match.
 
-`Status` is a **materialised cache**. Locked versus available is a pure function of the prerequisite edges
-and the player's discovered set, recomputed by one owner after any discovery, at start of turn, and after
-any seed that touched the catalogue. That last trigger matters: seeding a new technology leaves every
-player in every existing game with no row for it, so the reconcile backfills rows before recomputing
-statuses.
+`Status` is a **materialised cache**. Locked versus available follows from the prerequisite edges and the player's discovered set, plus the requirements and the Settlements the player has completed. One owner recomputes it, at the end of every turn and after any discovery. Seeding a new technology leaves every player in every existing game with no row for it, so the reconcile backfills rows before recomputing statuses.
 
 ### Per-game settings
 
@@ -267,23 +267,20 @@ their own, since they exist only to feed technologies.
 
 | Endpoint | Authorization | Purpose |
 | --- | --- | --- |
-| `GET /technology` | Any logged-in user | The whole catalogue, with each technology's costs, prerequisites, grants and experience sources. Grant targets are resolved to a code and display name server-side. |
+| `GET /technology` | Any logged-in user | The whole catalogue, with each technology's costs, prerequisites, requirements, grants and experience sources. Grant targets are resolved to a code and display name server-side. |
 | `GET /technology/research` | Any player in a game | The calling player's research position: current and next project, banked points, everything researchable now, and every technology they have discovered with the round it was discovered in. |
-| `PUT /technology` | `EntitySetupTool` | Upsert technologies and their four child collections, matched on `Code`. |
+| `PUT /technology` | `EntitySetupTool` | Upsert technologies and their child collections, matched on `Code`. |
 | `GET /technology/experience-types` | Any logged-in user | Every experience type, in display order. |
 | `PUT /technology/experience-types` | `EntitySetupTool` | Upsert experience types, matched on `Code`. |
 
 The catalogue read is player-independent while customisation is `IDENTICAL`, so a client may hold it for
 the life of a game. It serves the **catalogue's** base requirements, never a player's.
 
-A technology's four child collections are **replaced wholesale** by the upsert, not merged, so an omitted
-collection clears it. Two things the upsert checks that the database cannot: that the prerequisite graph
-stays **acyclic**, and that every grant target and cost Asset **resolves**.
+A technology's child collections, requirements included, are **replaced wholesale** by the upsert, not merged, so an omitted collection clears it. The upsert also checks what the database cannot, or would only report as a constraint failure: that the prerequisite graph stays **acyclic**, and that every grant target, cost Asset, and biome or geography a requirement names **resolves**.
 
 ## Seed data
 
-Two seed targets, `ExperienceTypes` and `Technologies`, the second depending on the first. Both run
-through the same upsert the Entity Setup Tool uses, so seeding and hand-editing cannot diverge.
+Two seed targets, `ExperienceTypes` and `Technologies`. Technologies depend on ExperienceTypes, and on the Biomes, Geographies and Assets their grants, requirements and costs name. Both run through the same upsert the Entity Setup Tool uses, so seeding and hand-editing cannot diverge.
 
 The technology catalogue lives in `TechnologySeedData.cs` and is **authored by hand** — that file is the
 source of truth, and nothing generates it. Its own remarks record the authoring conventions and what in it

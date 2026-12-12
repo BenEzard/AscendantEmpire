@@ -16,17 +16,17 @@ namespace AscendantEmpire.Domain.Enums.Technologies;
 public enum TechnologyStatus
 {
     /// <summary>
-    /// Prerequisites are not yet satisfied. Absorbs nothing at all.
+    /// Prerequisites or requirements are not yet satisfied. Absorbs nothing at all.
     /// </summary>
     Locked = 1,
 
     /// <summary>
-    /// Prerequisites satisfied, acquisition cost unpaid. Accrues experience and diffusion, but not directed research.
+    /// Prerequisites and requirements satisfied, acquisition cost unpaid. Accrues experience and diffusion, but not directed research.
     /// </summary>
     Available = 2,
 
     /// <summary>
-    /// Prerequisites satisfied and acquisition cost paid. Accrues all three buckets, and may be chosen as the directed research project.
+    /// Prerequisites and requirements satisfied, and acquisition cost paid. Accrues all three buckets, and may be chosen as the directed research project.
     /// </summary>
     Unlocked = 3,
 

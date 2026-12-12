@@ -1096,7 +1096,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeSkillArid",
                 DisplayName = "Biome Skill - Arid",
-                Description = "(on 1st settlement in the biome)",
+                Description = "",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Arid, RequiredCount = 1 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -1125,7 +1126,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeSkillForest",
                 DisplayName = "Biome Skill - Forest",
-                Description = "(on 1st settlement in the biome)",
+                Description = "",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Forest, RequiredCount = 1 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -1154,7 +1156,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeSkillGrassland",
                 DisplayName = "Biome Skill - Grassland",
-                Description = "(on 1st settlement in the biome)",
+                Description = "",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Grassland, RequiredCount = 1 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -1183,7 +1186,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeSkillJungle",
                 DisplayName = "Biome Skill - Jungle",
-                Description = "(on 1st settlement in the biome)",
+                Description = "",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Jungle, RequiredCount = 1 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -1212,7 +1216,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeSkillWoodland",
                 DisplayName = "Biome Skill - Woodland",
-                Description = "(on 1st settlement in the biome)",
+                Description = "",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Woodland, RequiredCount = 1 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -1638,7 +1643,16 @@ internal static class TechnologySeedData
             {
                 Code = "TerrainSkillHilly",
                 DisplayName = "Terrain Skill - Hilly",
-                Description = "(on 1st settlement)",
+                Description = "",
+                Requirements =
+                [
+                    new UpsertTechnologyRequirementDto
+                    {
+                        Kind = TechnologyRequirementKind.SettlementCount,
+                        CampaignMapGeographyTypeId = CampaignMapGeographyType.Hilly,
+                        RequiredCount = 1
+                    }
+                ],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 Prerequisites =
@@ -1684,7 +1698,16 @@ internal static class TechnologySeedData
             {
                 Code = "TerrainSkillPlain",
                 DisplayName = "Terrain Skill - Plain",
-                Description = "(on 1st settlement)",
+                Description = "",
+                Requirements =
+                [
+                    new UpsertTechnologyRequirementDto
+                    {
+                        Kind = TechnologyRequirementKind.SettlementCount,
+                        CampaignMapGeographyTypeId = CampaignMapGeographyType.Flat,
+                        RequiredCount = 1
+                    }
+                ],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 Prerequisites =
@@ -1890,7 +1913,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeExpertiseArid",
                 DisplayName = "Biome Expertise - Arid",
-                Description = "(on 3rd settlement in the biome)",
+                Description = "",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Arid, RequiredCount = 3 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -1904,7 +1928,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeExpertiseForest",
                 DisplayName = "Biome Expertise - Forest",
-                Description = "(on 3rd settlement in the biome) Gives: Asset Amber",
+                Description = "Gives: Asset Amber",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Forest, RequiredCount = 3 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -1918,7 +1943,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeExpertiseGrassland",
                 DisplayName = "Biome Expertise - Grassland",
-                Description = "(on 3rd settlement in the biome)",
+                Description = "",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Grassland, RequiredCount = 3 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -1932,7 +1958,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeExpertiseJungle",
                 DisplayName = "Biome Expertise - Jungle",
-                Description = "(on 3rd settlement in the biome)",
+                Description = "",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Jungle, RequiredCount = 3 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -1946,7 +1973,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeExpertiseWoodland",
                 DisplayName = "Biome Expertise - Woodland",
-                Description = "(on 3rd settlement in the biome)",
+                Description = "",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Woodland, RequiredCount = 3 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -2356,7 +2384,16 @@ internal static class TechnologySeedData
             {
                 Code = "TerrainExpertiseHilly",
                 DisplayName = "Terrain Expertise - Hilly",
-                Description = "(on 3rd settlement)",
+                Description = "",
+                Requirements =
+                [
+                    new UpsertTechnologyRequirementDto
+                    {
+                        Kind = TechnologyRequirementKind.SettlementCount,
+                        CampaignMapGeographyTypeId = CampaignMapGeographyType.Hilly,
+                        RequiredCount = 3
+                    }
+                ],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 Prerequisites =
@@ -2368,7 +2405,16 @@ internal static class TechnologySeedData
             {
                 Code = "TerrainExpertisePlain",
                 DisplayName = "Terrain Expertise - Plain",
-                Description = "(on 3rd settlement)",
+                Description = "",
+                Requirements =
+                [
+                    new UpsertTechnologyRequirementDto
+                    {
+                        Kind = TechnologyRequirementKind.SettlementCount,
+                        CampaignMapGeographyTypeId = CampaignMapGeographyType.Flat,
+                        RequiredCount = 3
+                    }
+                ],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 Prerequisites =
@@ -2475,7 +2521,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeMasteryArid",
                 DisplayName = "Biome Mastery - Arid",
-                Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
+                Description = "(attack bonus on the tile)",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Arid, RequiredCount = 5 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -2489,7 +2536,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeMasteryForest",
                 DisplayName = "Biome Mastery - Forest",
-                Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
+                Description = "(attack bonus on the tile)",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Forest, RequiredCount = 5 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -2503,7 +2551,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeMasteryGrassland",
                 DisplayName = "Biome Mastery - Grassland",
-                Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
+                Description = "(attack bonus on the tile)",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Grassland, RequiredCount = 5 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -2517,7 +2566,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeMasteryJungle",
                 DisplayName = "Biome Mastery - Jungle",
-                Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
+                Description = "(attack bonus on the tile)",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Jungle, RequiredCount = 5 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -2531,7 +2581,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeMasteryWoodland",
                 DisplayName = "Biome Mastery - Woodland",
-                Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
+                Description = "(attack bonus on the tile)",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Woodland, RequiredCount = 5 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -2545,7 +2596,8 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeSkillDesert",
                 DisplayName = "Biome Skill - Desert",
-                Description = "(on 1st settlement in the biome)",
+                Description = "",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Desert, RequiredCount = 1 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -2788,7 +2840,16 @@ internal static class TechnologySeedData
             {
                 Code = "TerrainMasteryHilly",
                 DisplayName = "Terrain Mastery - Hilly",
-                Description = "(on 5th settlement; attack bonus)",
+                Description = "(attack bonus)",
+                Requirements =
+                [
+                    new UpsertTechnologyRequirementDto
+                    {
+                        Kind = TechnologyRequirementKind.SettlementCount,
+                        CampaignMapGeographyTypeId = CampaignMapGeographyType.Hilly,
+                        RequiredCount = 5
+                    }
+                ],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 Prerequisites =
@@ -2800,7 +2861,16 @@ internal static class TechnologySeedData
             {
                 Code = "TerrainMasteryPlain",
                 DisplayName = "Terrain Mastery - Plain",
-                Description = "(on 5th settlement; attack bonus)",
+                Description = "(attack bonus)",
+                Requirements =
+                [
+                    new UpsertTechnologyRequirementDto
+                    {
+                        Kind = TechnologyRequirementKind.SettlementCount,
+                        CampaignMapGeographyTypeId = CampaignMapGeographyType.Flat,
+                        RequiredCount = 5
+                    }
+                ],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 Prerequisites =
@@ -2860,6 +2930,7 @@ internal static class TechnologySeedData
                 Code = "BiomeMasteryDesert",
                 DisplayName = "Biome Mastery - Desert",
                 Description = "(attack bonus on the tile)",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Desert, RequiredCount = 5 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,

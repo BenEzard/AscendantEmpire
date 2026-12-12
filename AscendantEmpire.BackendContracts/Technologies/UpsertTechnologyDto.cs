@@ -96,6 +96,11 @@ public record UpsertTechnologyDto
     public IReadOnlyCollection<UpsertTechnologyPrerequisiteDto> Prerequisites { get; init; } = [];
 
     /// <summary>
+    /// What the Player must have done in the world before it becomes available, on top of its prerequisites.
+    /// </summary>
+    public IReadOnlyCollection<UpsertTechnologyRequirementDto> Requirements { get; init; } = [];
+
+    /// <summary>
     /// What discovering it unlocks or retires.
     /// </summary>
     public IReadOnlyCollection<UpsertTechnologyGrantDto> Grants { get; init; } = [];

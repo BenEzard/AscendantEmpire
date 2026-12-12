@@ -16,7 +16,7 @@ namespace AscendantEmpire.Domain.Enums.Notifications;
 public enum PlayerNotificationType
 {
     /// <summary>
-    /// Technologies whose prerequisites the Player has now satisfied, so each can be taken on as a project.
+    /// Technologies whose prerequisites and requirements the Player has now satisfied, so each can be taken on as a project.
     /// </summary>
     TechnologiesAvailable = 1,
 

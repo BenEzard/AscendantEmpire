@@ -128,9 +128,12 @@ internal sealed class PlayerOfficerRankUnlockService(ILogger<PlayerOfficerRankUn
         Expression<Func<PlayerTechnology, bool>> scope,
         CancellationToken cancellationToken)
     {
-        return await context.PlayerTechnologies
+        await context.PlayerTechnologies
             .Where(scope)
-            .ToListAsync(cancellationToken);
+            .LoadAsync(cancellationToken);
+
+        // Read back from the tracker, so a row backfilled and discovered in the same unsaved work is included.
+        return [.. context.PlayerTechnologies.Local.Where(scope.Compile())];
     }
 
     private static HashSet<int> DiscoveredIn(List<PlayerTechnology> technologyRows)

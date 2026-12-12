@@ -4,8 +4,14 @@ using AscendantEmpire.Application.Features.Technologies.Handlers;
 using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.BackendContracts.Technologies;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
+using AscendantEmpire.Domain.Entities.Settlements;
+using AscendantEmpire.Domain.Entities.Structures;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Enums.Games;
+using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Settlements;
+using AscendantEmpire.Domain.Enums.Structures;
 using AscendantEmpire.Domain.Enums.Technologies;
 
 using Microsoft.EntityFrameworkCore;
@@ -375,6 +381,355 @@ internal class PlayerTechnologyAvailabilityServiceTests : InMemoryTestBase
     }
 
     #endregion
+
+    [Test, Description("A discovered prerequisite is not enough on its own, or the requirement would gate nothing.")]
+    public async Task ShouldStayLockedWhenOnlyThePrerequisiteIsMet()
+    {
+        await SeedGatedAsync(SettlementsOn(1, BiomeType.Arid));
+        await MarkDiscoveredAsync("Root");
+
+        await ReconcileAsync();
+
+        Assert.That(await StatusOfAsync("Gated"), Is.EqualTo(TechnologyStatus.Locked));
+    }
+
+    [Test, Description("A qualifying Settlement is not enough on its own, because the prerequisites still apply.")]
+    public async Task ShouldStayLockedWhenOnlyTheRequirementIsMet()
+    {
+        await SeedGatedAsync(SettlementsOn(1, BiomeType.Arid));
+        await AddSettlementAsync(BiomeType.Arid);
+
+        await ReconcileAsync();
+
+        Assert.That(await StatusOfAsync("Gated"), Is.EqualTo(TechnologyStatus.Locked));
+    }
+
+    [TestCase(true, Description = "The Settlement arriving last opens the technology and reports it as news.")]
+    [TestCase(false, Description = "The discovery arriving last opens the technology and reports it as news.")]
+    public async Task ShouldBecomeAvailableWhicheverConditionIsMetLast(bool isSettlementLast)
+    {
+        await SeedGatedAsync(SettlementsOn(1, BiomeType.Arid));
+
+        if (isSettlementLast)
+        {
+            await MarkDiscoveredAsync("Root");
+        }
+        else
+        {
+            await AddSettlementAsync(BiomeType.Arid);
+        }
+
+        await ReconcileAsync();
+        TechnologyStatus before = await StatusOfAsync("Gated");
+
+        if (isSettlementLast)
+        {
+            await AddSettlementAsync(BiomeType.Arid);
+        }
+        else
+        {
+            await MarkDiscoveredAsync("Root");
+        }
+
+        AvailabilityReconcileResult result = await ReconcileAsync();
+        int gatedId = await TechnologyIdAsync("Gated");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(before, Is.EqualTo(TechnologyStatus.Locked));
+            Assert.That(await StatusOfAsync("Gated"), Is.EqualTo(TechnologyStatus.Available));
+            Assert.That(result.NewlyAvailableTechnologyIds, Is.EquivalentTo(new[] { gatedId }));
+        }
+    }
+
+    [TestCase(BiomeType.Arid, SettlementTier.Camp, true, false, Description = "A Camp does not count.")]
+    [TestCase(BiomeType.Arid, SettlementTier.Village, false, false, Description = "An unfinished Settlement does not count.")]
+    [TestCase(BiomeType.Arid, SettlementTier.Village, true, true, Description = "A Settlement another Player founded does not count, even once captured.")]
+    [TestCase(BiomeType.Grassland, SettlementTier.Village, true, false, Description = "A Settlement on another biome does not count.")]
+    public async Task ShouldNotCountASettlementThatDoesNotQualify(BiomeType biome, SettlementTier tier, bool isComplete, bool isFoundedByAnother)
+    {
+        await SeedGatedAsync(SettlementsOn(1, BiomeType.Arid));
+        await MarkDiscoveredAsync("Root");
+
+        int founderId = isFoundedByAnother ? (await AddSecondPlayerAsync()).Id : _playerId;
+        await AddSettlementAsync(biome, tier: tier, isComplete: isComplete, foundingPlayerId: founderId, ownedByPlayerId: _playerId);
+
+        await ReconcileAsync();
+
+        Assert.That(await StatusOfAsync("Gated"), Is.EqualTo(TechnologyStatus.Locked));
+    }
+
+    [TestCase(true, Description = "A razed Settlement still counts, so an earned technology does not disappear.")]
+    [TestCase(false, Description = "A captured Settlement still counts for its founder, so an earned technology does not disappear.")]
+    public async Task ShouldCountASettlementItsFounderNoLongerHolds(bool isRazed)
+    {
+        await SeedGatedAsync(SettlementsOn(1, BiomeType.Arid));
+        await MarkDiscoveredAsync("Root");
+
+        int ownerId = isRazed ? _playerId : (await AddSecondPlayerAsync()).Id;
+        await AddSettlementAsync(BiomeType.Arid, ownedByPlayerId: ownerId, removedOnTurnId: isRazed ? 9 : null);
+
+        await ReconcileAsync();
+
+        Assert.That(await StatusOfAsync("Gated"), Is.EqualTo(TechnologyStatus.Available));
+    }
+
+    [Test, Description("A geography filter reads the Settlement's own tile, which is what the terrain skills depend on.")]
+    public async Task ShouldFilterByGeography()
+    {
+        await SeedGatedAsync(SettlementsOn(1, biome: null, CampaignMapGeographyType.Hilly));
+        await MarkDiscoveredAsync("Root");
+
+        await AddSettlementAsync(BiomeType.Arid, CampaignMapGeographyType.Flat);
+        await ReconcileAsync();
+        TechnologyStatus onFlat = await StatusOfAsync("Gated");
+
+        await AddSettlementAsync(BiomeType.Arid, CampaignMapGeographyType.Hilly);
+        await ReconcileAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(onFlat, Is.EqualTo(TechnologyStatus.Locked));
+            Assert.That(await StatusOfAsync("Gated"), Is.EqualTo(TechnologyStatus.Available));
+        }
+    }
+
+    [Test, Description("Both filters must be met by one Settlement, so two that each match a different filter do not add up to one that matches both.")]
+    public async Task ShouldNotCombineTwoSettlementsToMeetBothFilters()
+    {
+        await SeedGatedAsync(SettlementsOn(1, BiomeType.Arid, CampaignMapGeographyType.Hilly));
+        await MarkDiscoveredAsync("Root");
+
+        await AddSettlementAsync(BiomeType.Arid, CampaignMapGeographyType.Flat);
+        await AddSettlementAsync(BiomeType.Grassland, CampaignMapGeographyType.Hilly);
+        await ReconcileAsync();
+        TechnologyStatus withPartialMatches = await StatusOfAsync("Gated");
+
+        await AddSettlementAsync(BiomeType.Arid, CampaignMapGeographyType.Hilly);
+        await ReconcileAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(withPartialMatches, Is.EqualTo(TechnologyStatus.Locked));
+            Assert.That(await StatusOfAsync("Gated"), Is.EqualTo(TechnologyStatus.Available));
+        }
+    }
+
+    [Test, Description("With no filter every Settlement counts, wherever it stands.")]
+    public async Task ShouldCountAnySettlementWhenNoFilterIsSet()
+    {
+        await SeedGatedAsync(SettlementsOn(2, biome: null));
+        await MarkDiscoveredAsync("Root");
+        await AddSettlementAsync(BiomeType.Arid);
+        await AddSettlementAsync(BiomeType.Grassland, CampaignMapGeographyType.Hilly);
+
+        await ReconcileAsync();
+
+        Assert.That(await StatusOfAsync("Gated"), Is.EqualTo(TechnologyStatus.Available));
+    }
+
+    [TestCase(2, TechnologyStatus.Locked, Description = "One short of the count leaves it locked.")]
+    [TestCase(3, TechnologyStatus.Available, Description = "Exactly the count opens it.")]
+    public async Task ShouldNeedTheWholeRequiredCount(int founded, TechnologyStatus expected)
+    {
+        await SeedGatedAsync(SettlementsOn(3, BiomeType.Arid));
+        await MarkDiscoveredAsync("Root");
+
+        for (int index = 0; index < founded; index++)
+        {
+            await AddSettlementAsync(BiomeType.Arid);
+        }
+
+        await ReconcileAsync();
+
+        Assert.That(await StatusOfAsync("Gated"), Is.EqualTo(expected));
+    }
+
+    [Test, Description("Several requirements are all needed, unlike optional prerequisites where one will do.")]
+    public async Task ShouldNeedEveryRequirement()
+    {
+        await SeedGatedAsync(SettlementsOn(1, BiomeType.Arid), SettlementsOn(1, biome: null, CampaignMapGeographyType.Hilly));
+        await MarkDiscoveredAsync("Root");
+
+        await AddSettlementAsync(BiomeType.Arid, CampaignMapGeographyType.Flat);
+        await ReconcileAsync();
+        TechnologyStatus withOneMet = await StatusOfAsync("Gated");
+
+        await AddSettlementAsync(BiomeType.Grassland, CampaignMapGeographyType.Hilly);
+        await ReconcileAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(withOneMet, Is.EqualTo(TechnologyStatus.Locked));
+            Assert.That(await StatusOfAsync("Gated"), Is.EqualTo(TechnologyStatus.Available));
+        }
+    }
+
+    [Test, Description("Reconciling a whole game keeps each Player's Settlements apart, since they are all loaded together.")]
+    public async Task ShouldCountEachPlayersSettlementsSeparatelyWhenReconcilingTheGame()
+    {
+        Player second = await AddSecondPlayerAsync();
+        await SeedGatedAsync(SettlementsOn(1, BiomeType.Arid));
+        await SeedPlayerRowsAsync(second.Id);
+        await MarkDiscoveredAsync("Root");
+        (await RowAsync("Root", second.Id)).Status = TechnologyStatus.Discovered;
+        await AddSettlementAsync(BiomeType.Arid);
+
+        await _service.ReconcileGameAsync(_context, _GAME_ID, CancellationToken.None);
+        await _context.SaveChangesAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await StatusOfAsync("Gated"), Is.EqualTo(TechnologyStatus.Available));
+            Assert.That(await StatusOfAsync("Gated", second.Id), Is.EqualTo(TechnologyStatus.Locked));
+        }
+    }
+
+    [TestCase(TechnologyStatus.Unlocked, Description = "A technology already paid for is not taken away by a requirement added later.")]
+    [TestCase(TechnologyStatus.Discovered, Description = "A technology already discovered is not taken away by a requirement added later.")]
+    public async Task ShouldLeaveUnlockedAndDiscoveredAloneWhenARequirementIsNotMet(TechnologyStatus status)
+    {
+        await SeedGatedAsync(SettlementsOn(1, BiomeType.Arid));
+        await SetStatusAsync("Gated", status);
+
+        await ReconcileAsync();
+
+        Assert.That(await StatusOfAsync("Gated"), Is.EqualTo(status));
+    }
+
+    [TestCase(false, Description = "One Player: a second pass must see the rows the first one added, or it adds the same key again and throws.")]
+    [TestCase(true, Description = "A whole game: a second pass must see the rows the first one added, or it adds the same key again and throws.")]
+    public async Task ShouldNotBackfillTheSameRowTwiceWhenReconciledTwiceBeforeSaving(bool isWholeGame)
+    {
+        await SeedCatalogueAsync([Technology("First"), Technology("Second")]);
+
+        AvailabilityReconcileResult secondPass = default;
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            secondPass = isWholeGame
+                ? await _service.ReconcileGameAsync(_context, _GAME_ID, CancellationToken.None)
+                : await _service.ReconcileAsync(_context, _GAME_ID, _playerId, CancellationToken.None);
+        }
+
+        await _context.SaveChangesAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(secondPass.ChangedCount, Is.Zero);
+            Assert.That(await _context.PlayerTechnologies.CountAsync(), Is.EqualTo(await _context.Technologies.CountAsync()));
+        }
+    }
+
+    /// <summary>
+    /// Seeds <c>Root</c> and a <c>Gated</c> technology that needs it as well as the given requirements, with Locked rows for the fixture's Player.
+    /// </summary>
+    private async Task SeedGatedAsync(params UpsertTechnologyRequirementDto[] requirements)
+    {
+        _context.CampaignBiomes.AddRange(SeededBiomes.BuildAllExcept());
+        _context.CampaignGeographies.AddRange(SeededGeographies.BuildAll());
+        await _context.SaveChangesAsync();
+
+        await SeedCatalogueAsync(
+        [
+            Technology("Root"),
+            Technology("Gated") with { Prerequisites = [Mandatory("Root")], Requirements = requirements }
+        ]);
+        await SeedPlayerRowsAsync();
+    }
+
+    private static UpsertTechnologyRequirementDto SettlementsOn(int requiredCount, BiomeType? biome, CampaignMapGeographyType? geography = null)
+    {
+        return new UpsertTechnologyRequirementDto
+        {
+            Kind = TechnologyRequirementKind.SettlementCount,
+            RequiredCount = requiredCount,
+            BiomeTypeId = biome,
+            CampaignMapGeographyTypeId = geography
+        };
+    }
+
+    private async Task<Player> AddSecondPlayerAsync()
+    {
+        var second = new Player
+        {
+            GameId = _GAME_ID,
+            RulerTitle = "Chief",
+            RulerName = "Second",
+            FactionName = "Second",
+            PeopleName = "People",
+            Demonym = "Person",
+            Language = "Language",
+            RulerPortraitPath = "/portraits/01_western_king.png"
+        };
+
+        _context.Players.Add(second);
+        await _context.SaveChangesAsync();
+
+        return second;
+    }
+
+    /// <summary>
+    /// Adds a Settlement on a tile of its own, founded and held by the fixture's Player unless told otherwise.
+    /// </summary>
+    private async Task AddSettlementAsync(
+        BiomeType biome,
+        CampaignMapGeographyType geography = CampaignMapGeographyType.Flat,
+        SettlementTier tier = SettlementTier.Village,
+        bool isComplete = true,
+        int? foundingPlayerId = null,
+        int? ownedByPlayerId = null,
+        int? removedOnTurnId = null)
+    {
+        int id = await _context.Settlements.CountAsync() + 1;
+
+        _context.CampaignMaps.Add(new CampaignMap
+        {
+            CampaignMapId = id,
+            GameId = _GAME_ID,
+            XCoord = id,
+            YCoord = 0,
+            BiomeTypeId = biome,
+            CampaignMapGeographyTypeId = geography,
+            Biome = null!,
+            Geography = null!,
+            Game = null!,
+            FirstVisitor = null,
+            LastVisitor = null,
+            OwnedBy = null
+        });
+
+        _context.StructureInstances.Add(new StructureInstance
+        {
+            Id = id,
+            GameId = _GAME_ID,
+            CampaignMapTileId = id,
+            StructureId = 1,
+            SlotType = TileSlotType.Primary,
+            Position = PositionOnTile.WholeTile,
+            OwnedByPlayerId = ownedByPlayerId ?? _playerId,
+            CreatedOnTurnId = 1,
+            BuildPointsProgress = 0,
+            BuildPointsPerTurn = 1,
+            CompletedOnTurnId = isComplete ? 2 : null,
+            RemovedOnTurnId = removedOnTurnId
+        });
+
+        _context.Settlements.Add(new Settlement
+        {
+            Id = id,
+            GameId = _GAME_ID,
+            StructureInstanceId = id,
+            FoundingPlayerId = foundingPlayerId ?? _playerId,
+            Name = $"Settlement {id}",
+            Tier = tier,
+            Population = 100,
+            FoundedOnRoundNumber = 1,
+            FoundedOnTurnId = 1
+        });
+
+        await _context.SaveChangesAsync();
+    }
 
     #region Helpers
 

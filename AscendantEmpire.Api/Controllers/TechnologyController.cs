@@ -40,7 +40,7 @@ public class TechnologyController : ControllerBase
     #region Catalogue
 
     /// <summary>
-    /// Get the whole technology catalogue, with each technology's costs, prerequisites, grants and experience sources.
+    /// Get the whole technology catalogue, with each technology's costs, prerequisites, requirements, grants and experience sources.
     /// </summary>
     /// <remarks>
     /// Open to any logged-in user rather than gated behind the Entity Setup Tool: the tech tree is part of ordinary play, not just of editing. It is
@@ -87,6 +87,13 @@ public class TechnologyController : ControllerBase
                     PrerequisiteTechnologyDisplayName = prerequisite.PrerequisiteTechnologyDisplayName,
                     PrerequisiteKind = prerequisite.PrerequisiteKind
                 })],
+                Requirements = [.. technology.Requirements.Select(requirement => new DTCatalogueRequirement
+                {
+                    Kind = requirement.Kind,
+                    RequiredCount = requirement.RequiredCount,
+                    BiomeTypeId = requirement.BiomeTypeId,
+                    CampaignMapGeographyTypeId = requirement.CampaignMapGeographyTypeId
+                })],
                 Grants = [.. technology.Grants.Select(grant => new DTCatalogueGrant
                 {
                     TargetType = grant.TargetType,
@@ -118,7 +125,7 @@ public class TechnologyController : ControllerBase
     }
 
     /// <summary>
-    /// Upsert technologies, with their acquisition costs, prerequisites, grants and experience mappings.
+    /// Upsert technologies, with their acquisition costs, prerequisites, requirements, grants and experience mappings.
     /// Existing records (matched by Code) are updated; new records are inserted.
     /// </summary>
     /// <remarks>
@@ -126,7 +133,7 @@ public class TechnologyController : ControllerBase
     /// technology defined elsewhere in the same request, which is what lets one call carry a whole tree.
     /// </remarks>
     /// <response code="204">Technologies successfully upserted</response>
-    /// <response code="400">Validation error — an unresolvable grant target or cost Asset, an efficiency grant naming an unknown or made Asset, a prerequisite cycle, a duplicate code, or a technology requiring no research bucket</response>
+    /// <response code="400">Validation error — an unresolvable grant target or cost Asset, an efficiency grant naming an unknown or made Asset, a prerequisite cycle, an invalid or repeated requirement, a duplicate code, or a technology requiring no research bucket</response>
     /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
     [Authorize(Policy = nameof(PermissionType.EntitySetupTool))]
     [HttpPut]

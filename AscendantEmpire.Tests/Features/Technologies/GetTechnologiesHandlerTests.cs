@@ -353,9 +353,10 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
     [Test, Description("The real seeded catalogue reads back whole, so a shape the seed produces but the read cannot serve is caught here.")]
     public async Task ShouldReturnTheWholeSeededCatalogue()
     {
-        // The technology seed's own declared dependencies: its experience types by code and the biomes its modifier grants name.
+        // The technology seed's own declared dependencies: its experience types, and the terrain its grants and requirements name.
         await UpsertExperienceTypesAsync(ExperienceTypeSeedData.Build());
         _context.CampaignBiomes.AddRange(SeededBiomes.BuildAllExcept());
+        _context.CampaignGeographies.AddRange(SeededGeographies.BuildAll());
         await _context.SaveChangesAsync();
         await UpsertTechnologiesAsync(TechnologySeedData.Build());
 
@@ -388,6 +389,53 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
                     || technology.DiffusionRequired is not null),
                 Is.True);
         });
+    }
+
+    [Test, Description("Requirements come back with their count and both filters in a fixed order, since the tree viewer is the only place an author can see the rule.")]
+    public async Task ShouldReturnATechnologysRequirements()
+    {
+        _context.CampaignBiomes.AddRange(SeededBiomes.BuildAllExcept());
+        _context.CampaignGeographies.AddRange(SeededGeographies.BuildAll());
+        await _context.SaveChangesAsync();
+
+        await UpsertTechnologiesAsync(
+        [
+            Technology("Stone.Gated", "Gated") with
+            {
+                Requirements =
+                [
+                    new UpsertTechnologyRequirementDto
+                    {
+                        Kind = TechnologyRequirementKind.SettlementCount,
+                        RequiredCount = 3,
+                        BiomeTypeId = BiomeType.Arid,
+                        CampaignMapGeographyTypeId = CampaignMapGeographyType.Hilly
+                    },
+                    new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, RequiredCount = 5 }
+                ]
+            },
+            Technology("Stone.Open", "Open")
+        ]);
+
+        IReadOnlyCollection<CatalogueTechnology> catalogue = await GetAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                catalogue.Single(technology => technology.Code == "Stone.Gated").Requirements,
+                Is.EqualTo(new[]
+                {
+                    new CatalogueRequirement { Kind = TechnologyRequirementKind.SettlementCount, RequiredCount = 5 },
+                    new CatalogueRequirement
+                    {
+                        Kind = TechnologyRequirementKind.SettlementCount,
+                        RequiredCount = 3,
+                        BiomeTypeId = BiomeType.Arid,
+                        CampaignMapGeographyTypeId = CampaignMapGeographyType.Hilly
+                    }
+                }));
+            Assert.That(catalogue.Single(technology => technology.Code == "Stone.Open").Requirements, Is.Empty);
+        }
     }
 
     #region Helpers

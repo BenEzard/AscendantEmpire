@@ -233,6 +233,7 @@ internal class StarterTechnologyTests : GameSqlServerTestBase
             await purge.TechnologyGrants.ExecuteDeleteAsync();
             await purge.TechnologyYieldModifierGrants.ExecuteDeleteAsync();
             await purge.TechnologyOfficerRankGrants.ExecuteDeleteAsync();
+            await purge.TechnologyRequirements.ExecuteDeleteAsync();
             await purge.Technologies.ExecuteDeleteAsync();
         }
 

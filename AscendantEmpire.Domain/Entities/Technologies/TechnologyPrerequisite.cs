@@ -12,7 +12,7 @@ namespace AscendantEmpire.Domain.Entities.Technologies;
 /// </para>
 /// <para>
 /// A Technology becomes available to a Player once <b>all</b> of its <see cref="TechnologyPrerequisiteKind.Mandatory"/> edges are discovered <b>and</b>, if it
-/// has any <see cref="TechnologyPrerequisiteKind.Optional"/> edges at all, at least one of those is too.
+/// has any <see cref="TechnologyPrerequisiteKind.Optional"/> edges at all, at least one of those is too. Any <see cref="TechnologyRequirement"/> has to be met as well.
 /// </para>
 /// <para>
 /// <b>Cycles are fatal and the database cannot prevent them.</b> A cycle makes every Technology in it permanently unreachable, and the availability recompute

@@ -58,6 +58,7 @@ new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisat
 | **`IconPath`** | Left unset until artwork exists. |
 | **List position** | Ordered by cost tier, then alphabetically **by code** within the tier. Put a new entry where its code sorts in its tier. |
 | **`ExperienceRequired` / `ExperienceTypeCodes`** | Only where a technology genuinely draws on a seeded `ExperienceType`. A requirement with no source can never fill, and the tree viewer flags it. |
+| **`Requirements`** | Only where the technology waits for something in the world, such as a Settlement on a biome. See [Settlement requirements](#settlement-requirements). Never describe the rule in `Description` as well. |
 | **Acquisition costs and grants** | Leave empty. No Asset spending is modelled, and almost no grant target exists yet; the intent is carried as `Description` text instead. |
 
 ## Prerequisite semantics
@@ -76,6 +77,18 @@ moves deeper in the tree, so the depth curve says its cost should rise, but that
 rather than a mechanical one. A technology deliberately left at its original cost keeps a comment
 saying so, and that is the one case where the file's "prerequisite written before its dependent"
 ordering does not hold.
+
+## Settlement requirements
+
+A requirement holds a technology back until the Player has completed enough Settlements, on top of its prerequisites:
+
+```csharp
+Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Arid, RequiredCount = 1 }],
+```
+
+Set `BiomeTypeId`, `CampaignMapGeographyTypeId`, both or neither: a Settlement counts only if its tile matches every filter given. A technology may carry several requirements, and all of them must be met, but never two with the same kind and filters. Which Settlements count is in [design/technology.md](design/technology.md#locked-available-unlocked-discovered).
+
+When taking a rule out of a description, leave `Description = ""` rather than removing the line. The upsert keeps the stored description when it is given null.
 
 ## Validate the graph before building
 
@@ -117,7 +130,7 @@ catalogue through `GET /technology`, so the database has to have been seeded wit
 seed is an idempotent upsert matched on `Code`, so re-running it renames or rewires a row rather than
 duplicating it, and never removes one added by hand.
 
-One consequence of that worth knowing: a technology's child collections — prerequisites, costs, grants, yield modifier grants, officer rank grants and experience sources — are **replaced wholesale** by the upsert, not merged. Omitting a collection clears it.
+One consequence of that worth knowing: a technology's child collections — prerequisites, requirements, costs, grants, yield modifier grants, officer rank grants and experience sources — are **replaced wholesale** by the upsert, not merged. Omitting a collection clears it.
 
 ## Clearing the catalogue for a full reseed
 
@@ -142,6 +155,7 @@ DELETE FROM technology.TechnologyGrant;
 DELETE FROM technology.TechnologyYieldModifierGrant;
 DELETE FROM technology.TechnologyOfficerRankGrant;
 DELETE FROM technology.TechnologyPrerequisite;
+DELETE FROM technology.TechnologyRequirement;
 DELETE FROM technology.TechnologyAcquisitionCost;
 
 -- The catalogue itself, last: TechnologyPrerequisite points at it twice, once per end of each edge.

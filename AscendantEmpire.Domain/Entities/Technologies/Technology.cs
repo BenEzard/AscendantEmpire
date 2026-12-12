@@ -121,6 +121,11 @@ public sealed class Technology
     public ICollection<TechnologyPrerequisite> Dependents { get; set; } = [];
 
     /// <summary>
+    /// What the Player must have done in the world before this Technology becomes available. Empty means its prerequisites are enough.
+    /// </summary>
+    public ICollection<TechnologyRequirement> Requirements { get; set; } = [];
+
+    /// <summary>
     /// What discovering this Technology unlocks or retires.
     /// </summary>
     public ICollection<TechnologyGrant> Grants { get; set; } = [];

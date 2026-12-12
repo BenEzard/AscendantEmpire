@@ -47,6 +47,8 @@ public interface ICatalogueTechnology
 
     IReadOnlyCollection<ICataloguePrerequisite> Prerequisites { get; }
 
+    IReadOnlyCollection<ICatalogueRequirement> Requirements { get; }
+
     IReadOnlyCollection<ICatalogueGrant> Grants { get; }
 
     IReadOnlyCollection<ICatalogueYieldModifierGrant> YieldModifierGrants { get; }

@@ -229,6 +229,14 @@ public class GameSqlServerTestBase : SqlServerTestBase
             biome.BaseBoneValue = seeded.BaseBoneValue;
         }
 
+        // The geographies the catalogue's requirements name.
+        HashSet<CampaignMapGeographyType> existingGeographies = await ctx.CampaignGeographies
+            .Select(geography => geography.CampaignMapGeographyTypeId)
+            .ToHashSetAsync();
+
+        ctx.CampaignGeographies.AddRange(SeededGeographies.BuildAll()
+            .Where(geography => !existingGeographies.Contains(geography.CampaignMapGeographyTypeId)));
+
         await ctx.SaveChangesAsync();
 
         var technologyHandler = new UpsertTechnologiesHandler(NullLogger<UpsertTechnologiesHandler>.Instance, ctx);

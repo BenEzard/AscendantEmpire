@@ -9,11 +9,11 @@ namespace AscendantEmpire.BackendContracts.Technologies.GetPlayerResearch;
 /// <remarks>
 /// <para>
 /// Only <see cref="TechnologyStatus.Available"/> and <see cref="TechnologyStatus.Unlocked"/> reach this shape. Locked is excluded because its prerequisites
-/// are unmet, and Discovered because there is nothing left to research - neither is a thing a Player can choose, and a list that carried them would have to
+/// or requirements are unmet, and Discovered because there is nothing left to research - neither is a thing a Player can choose, and a list that carried them would have to
 /// be filtered again by every client.
 /// </para>
 /// <para>
-/// Self-contained on purpose. The catalogue read serves a few hundred technologies with four child collections each, and a client should not have to pull
+/// Self-contained on purpose. The catalogue read serves a few hundred technologies with several child collections each, and a client should not have to pull
 /// all of it to label the handful it can actually research, so the display fields travel with the Player's figures.
 /// </para>
 /// <para>

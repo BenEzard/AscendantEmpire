@@ -338,6 +338,11 @@ public class AscendantEmpireContext : DbContext
     public DbSet<TechnologyPrerequisite> TechnologyPrerequisites { get; set; }
 
     /// <summary>
+    /// What a Player must have done in the world before each Technology becomes available, beyond its prerequisites.
+    /// </summary>
+    public DbSet<TechnologyRequirement> TechnologyRequirements { get; set; }
+
+    /// <summary>
     /// What each Technology unlocks or retires when discovered - the source of the per-player unlock rows elsewhere.
     /// </summary>
     public DbSet<TechnologyGrant> TechnologyGrants { get; set; }
@@ -4539,6 +4544,43 @@ public class AscendantEmpireContext : DbContext
         });
 
         #endregion
+
+        modelBuilder.Entity<TechnologyRequirement>(entity =>
+        {
+            entity.ToTable("TechnologyRequirement", schema, table => table.HasCheckConstraint(
+                "CK_TechnologyRequirement_RequiredCount",
+                "[RequiredCount] >= 1"));
+
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.Kind).HasConversion<int>().IsRequired();
+
+            entity.HasOne(e => e.Technology)
+                .WithMany(e => e.Requirements)
+                .HasForeignKey(e => e.TechnologyId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TechnologyRequirement_Technology_TechnologyId");
+
+            entity.HasOne<CampaignBiome>()
+                .WithMany()
+                .HasForeignKey(e => e.BiomeTypeId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TechnologyRequirement_CampaignBiome_BiomeTypeId");
+
+            entity.HasOne<CampaignGeography>()
+                .WithMany()
+                .HasForeignKey(e => e.CampaignMapGeographyTypeId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TechnologyRequirement_CampaignGeography_CampaignMapGeographyTypeId");
+
+            // HasFilter(null) so rows with a null filter collide too - see UX_TechnologyYieldModifierGrant_Technology_Resource_Biome.
+            entity.HasIndex(e => new { e.TechnologyId, e.Kind, e.BiomeTypeId, e.CampaignMapGeographyTypeId })
+                .IsUnique()
+                .HasFilter(null)
+                .HasDatabaseName("UX_TechnologyRequirement_Technology_Kind_Biome_Geography");
+        });
 
         #region TechnologyExperienceType
         modelBuilder.Entity<TechnologyExperienceType>(entity =>

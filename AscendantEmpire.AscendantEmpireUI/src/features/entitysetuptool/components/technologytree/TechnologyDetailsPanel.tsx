@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import { ToggleSwitch } from "@/components/ui";
-import type { CatalogueTechnology, TechnologyGrantEffect, TechnologyPrerequisiteKind } from "../../api/technologyApi";
+import type {
+  CatalogueRequirement,
+  CatalogueTechnology,
+  TechnologyGrantEffect,
+  TechnologyPrerequisiteKind,
+  TechnologyRequirementKind,
+} from "../../api/technologyApi";
 import { describeOfficerRankGrant, describeYieldModifierGrant } from "@/util/technologyGrantBadges";
 import type { DroppedPrerequisiteReason, LaidOutTechnologyNode } from "../../tools/technologyTreeLayout";
 import TechnologyRequirementBuckets from "./TechnologyRequirementBuckets";
@@ -29,6 +35,20 @@ const GRANT_EFFECT_CLASSES: Record<TechnologyGrantEffect, string> = {
   Unlock: "bg-emerald-100 text-emerald-800",
   Obsolete: "bg-amber-100 text-amber-900",
 };
+
+/** What each requirement kind counts, in the singular and plural. */
+const REQUIREMENT_NOUNS: Record<TechnologyRequirementKind, { one: string; many: string }> = {
+  SettlementCount: { one: "Settlement", many: "Settlements" },
+};
+
+/** A requirement in words, such as "3 Settlements on Arid, Hilly". */
+function describeRequirement(requirement: CatalogueRequirement): string {
+  const nouns = REQUIREMENT_NOUNS[requirement.kind];
+  const counted = `${requirement.requiredCount} ${requirement.requiredCount === 1 ? nouns.one : nouns.many}`;
+  const filters = [requirement.biomeTypeId, requirement.campaignMapGeographyTypeId].filter((filter) => filter !== null);
+
+  return filters.length === 0 ? counted : `${counted} on ${filters.join(", ")}`;
+}
 
 /** A section heading, with an optional count beside it. */
 function SectionHeading({ children, count }: { children: ReactNode; count?: number }) {
@@ -136,7 +156,7 @@ export default function TechnologyDetailsPanel({
         <SectionHeading>Prerequisites</SectionHeading>
 
         {technology.prerequisites.length === 0 && droppedPrerequisites.length === 0 && (
-          <p className="text-sm text-slate-500">Available from the first turn.</p>
+          <p className="text-sm text-slate-500">{technology.requirements.length === 0 ? "Available from the first turn." : "No prerequisites."}</p>
         )}
 
         {mandatoryPrerequisites.length > 0 && (
@@ -179,6 +199,21 @@ export default function TechnologyDetailsPanel({
           </p>
         ))}
       </section>
+
+      {technology.requirements.length > 0 && (
+        <section>
+          <SectionHeading>Requirements</SectionHeading>
+          <ul className="flex flex-col gap-1">
+            {technology.requirements.map((requirement) => (
+              <li
+                key={`${requirement.kind}-${requirement.biomeTypeId ?? "any"}-${requirement.campaignMapGeographyTypeId ?? "any"}`}
+                className="text-sm text-slate-700">
+                {describeRequirement(requirement)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section>
         <SectionHeading count={dependents.length}>Leads to</SectionHeading>

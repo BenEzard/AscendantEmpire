@@ -78,6 +78,18 @@ internal class GetTechnologiesHandler(
                         PrerequisiteKind = prerequisite.PrerequisiteKind
                     })
                     .ToList(),
+                Requirements = technology.Requirements
+                    .OrderBy(requirement => requirement.Kind)
+                    .ThenBy(requirement => requirement.BiomeTypeId)
+                    .ThenBy(requirement => requirement.CampaignMapGeographyTypeId)
+                    .Select(requirement => new CatalogueRequirement
+                    {
+                        Kind = requirement.Kind,
+                        RequiredCount = requirement.RequiredCount,
+                        BiomeTypeId = requirement.BiomeTypeId,
+                        CampaignMapGeographyTypeId = requirement.CampaignMapGeographyTypeId
+                    })
+                    .ToList(),
                 ExperienceSources = technology.ExperienceTypes
                     .OrderBy(mapping => mapping.ExperienceType.SortOrder)
                     .Select(mapping => new CatalogueExperienceSource
@@ -139,6 +151,7 @@ internal class GetTechnologiesHandler(
             DiffusionRequired = technology.DiffusionRequired,
             AcquisitionCosts = technology.AcquisitionCosts,
             Prerequisites = technology.Prerequisites,
+            Requirements = technology.Requirements,
             ExperienceSources = technology.ExperienceSources,
             YieldModifierGrants = technology.YieldModifierGrants,
             OfficerRankGrants = technology.OfficerRankGrants,

@@ -1,10 +1,11 @@
 import { http } from "@/api/http";
 import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
 import type { BiomeType } from "@/types/map/Biome";
+import type { CampaignMapGeographyType } from "@/types/map/Geography";
 
 // The technology catalogue, read-only. These types mirror the AscendantEmpire.FrontendContracts.Technologies.GetTechnologies interface family member for
-// member — ITechnologyCatalogue, ICatalogueTechnology, ICataloguePrerequisite, ICatalogueAcquisitionCost, ICatalogueGrant,
-// ICatalogueYieldModifierGrant, ICatalogueOfficerRankGrant and ICatalogueExperienceSource.
+// member — ITechnologyCatalogue, ICatalogueTechnology, ICataloguePrerequisite, ICatalogueRequirement, ICatalogueAcquisitionCost,
+// ICatalogueGrant, ICatalogueYieldModifierGrant, ICatalogueOfficerRankGrant and ICatalogueExperienceSource.
 //
 // There is no upsert here on purpose. PUT /technology exists and the Entity Setup Tool permission would allow it, but the tree viewer only ever reads, and a
 // save path nothing calls is a save path nobody maintains. Authoring still happens through the database seed.
@@ -57,6 +58,19 @@ export interface CataloguePrerequisite {
   prerequisiteTechnologyCode: string;
   prerequisiteTechnologyDisplayName: string;
   prerequisiteKind: TechnologyPrerequisiteKind;
+}
+
+/** What a requirement counts. Mirrors the backend TechnologyRequirementKind enum, sent as its member name. */
+export type TechnologyRequirementKind = "SettlementCount";
+
+/** Something a player must have done in the world before a technology becomes available, on top of its prerequisites. */
+export interface CatalogueRequirement {
+  kind: TechnologyRequirementKind;
+  requiredCount: number;
+  /** Only what stands on this biome counts, or null for any. */
+  biomeTypeId: BiomeType | null;
+  /** Only what stands on this geography counts, or null for any. */
+  campaignMapGeographyTypeId: CampaignMapGeographyType | null;
 }
 
 /**
@@ -135,6 +149,7 @@ export interface CatalogueTechnology {
   diffusionRequired: number | null;
   acquisitionCosts: CatalogueAcquisitionCost[];
   prerequisites: CataloguePrerequisite[];
+  requirements: CatalogueRequirement[];
   grants: CatalogueGrant[];
   yieldModifierGrants: CatalogueYieldModifierGrant[];
   officerRankGrants: CatalogueOfficerRankGrant[];

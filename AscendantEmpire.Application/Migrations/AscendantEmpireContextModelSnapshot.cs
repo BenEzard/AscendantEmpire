@@ -3476,6 +3476,45 @@ namespace AscendantEmpire.Application.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyRequirement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BiomeTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CampaignMapGeographyTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RequiredCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TechnologyId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BiomeTypeId");
+
+                    b.HasIndex("CampaignMapGeographyTypeId");
+
+                    b.HasIndex("TechnologyId", "Kind", "BiomeTypeId", "CampaignMapGeographyTypeId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_TechnologyRequirement_Technology_Kind_Biome_Geography");
+
+                    b.ToTable("TechnologyRequirement", "technology", t =>
+                        {
+                            t.HasCheckConstraint("CK_TechnologyRequirement_RequiredCount", "[RequiredCount] >= 1");
+                        });
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyYieldModifierGrant", b =>
                 {
                     b.Property<int>("Id")
@@ -6473,6 +6512,30 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Technology");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyRequirement", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
+                        .WithMany()
+                        .HasForeignKey("BiomeTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_TechnologyRequirement_CampaignBiome_BiomeTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignGeography", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignMapGeographyTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_TechnologyRequirement_CampaignGeography_CampaignMapGeographyTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Technologies.Technology", "Technology")
+                        .WithMany("Requirements")
+                        .HasForeignKey("TechnologyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TechnologyRequirement_Technology_TechnologyId");
+
+                    b.Navigation("Technology");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyYieldModifierGrant", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
@@ -7217,6 +7280,8 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("OfficerRankGrants");
 
                     b.Navigation("Prerequisites");
+
+                    b.Navigation("Requirements");
 
                     b.Navigation("YieldModifierGrants");
                 });

@@ -33,6 +33,8 @@ public class DTCatalogueTechnology : ICatalogueTechnology
 
     public required IReadOnlyCollection<ICataloguePrerequisite> Prerequisites { get; set; }
 
+    public required IReadOnlyCollection<ICatalogueRequirement> Requirements { get; set; }
+
     public required IReadOnlyCollection<ICatalogueGrant> Grants { get; set; }
 
     public required IReadOnlyCollection<ICatalogueYieldModifierGrant> YieldModifierGrants { get; set; }

@@ -75,6 +75,11 @@ public record CatalogueTechnology
     public required IReadOnlyCollection<CataloguePrerequisite> Prerequisites { get; init; }
 
     /// <summary>
+    /// What the Player must have done in the world first, in kind, biome and then geography order.
+    /// </summary>
+    public required IReadOnlyCollection<CatalogueRequirement> Requirements { get; init; }
+
+    /// <summary>
     /// What discovering it unlocks or retires.
     /// </summary>
     public required IReadOnlyCollection<CatalogueGrant> Grants { get; init; }

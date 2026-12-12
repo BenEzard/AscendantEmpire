@@ -200,6 +200,7 @@ internal class UpsertTechnologiesHandler(
         await SyncYieldModifierGrantsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
         await SyncOfficerRankGrantsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
         await SyncExperienceTypesAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
+        await SyncRequirementsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
         await SyncPrerequisitesAsync(plan, existingTechnologies, referencedTechnologies, touchedTechnologyIds, cancellationToken);
 
         await context.SaveChangesAsync(cancellationToken);
@@ -210,11 +211,12 @@ internal class UpsertTechnologiesHandler(
         }
 
         logger.LogInformation(
-            "Upserted {TechnologyCount} technologies, {CostCount} acquisition costs, {PrerequisiteCount} prerequisites, {GrantCount} grants, "
+            "Upserted {TechnologyCount} technologies, {CostCount} acquisition costs, {PrerequisiteCount} prerequisites, {RequirementCount} requirements, {GrantCount} grants, "
             + "{ModifierGrantCount} modifier grants, {RankGrantCount} officer rank grants, {ExperienceCount} experience mappings.",
             plan.Length,
             plan.Sum(item => item.Dto.AcquisitionCosts.Count),
             plan.Sum(item => item.Dto.Prerequisites.Count),
+            plan.Sum(item => item.Dto.Requirements.Count),
             plan.Sum(item => item.Dto.Grants.Count),
             plan.Sum(item => item.Dto.YieldModifierGrants.Count),
             plan.Sum(item => item.Dto.OfficerRankGrants.Count),
@@ -382,6 +384,37 @@ internal class UpsertTechnologiesHandler(
             errors.Add($"Technology grants a modifier with neither a flat nor a percentage part: {string.Join(", ", valuelessModifierGrants)}");
         }
 
+        // The API accepts any number for an enum, and the reconcile throws on a kind it cannot count.
+        string[] undefinedRequirementKinds = [.. plan
+            .Where(item => item.Dto.Requirements.Any(requirement => !Enum.IsDefined(requirement.Kind)))
+            .Select(item => item.Dto.Code)];
+
+        if (undefinedRequirementKinds.Length > 0)
+        {
+            errors.Add($"Technology requirement has an unknown kind: {string.Join(", ", undefinedRequirementKinds)}");
+        }
+
+        // Mirrors CK_TechnologyRequirement_RequiredCount.
+        string[] countlessRequirements = [.. plan
+            .Where(item => item.Dto.Requirements.Any(requirement => requirement.RequiredCount < 1))
+            .Select(item => item.Dto.Code)];
+
+        if (countlessRequirements.Length > 0)
+        {
+            errors.Add($"Technology requirement must need at least 1 of what it counts: {string.Join(", ", countlessRequirements)}");
+        }
+
+        string[] duplicateRequirements = [.. plan
+            .Where(item => item.Dto.Requirements
+                .GroupBy(requirement => new { requirement.Kind, requirement.BiomeTypeId, requirement.CampaignMapGeographyTypeId })
+                .Any(group => group.Count() > 1))
+            .Select(item => item.Dto.Code)];
+
+        if (duplicateRequirements.Length > 0)
+        {
+            errors.Add($"Technology names the same requirement more than once: {string.Join(", ", duplicateRequirements)}");
+        }
+
         // A grant outside these bounds would be accepted and then unlock nothing, because the Player has no rank row for it to write to.
         string[] unseededRankDomains = [.. plan
             .SelectMany(item => item.Dto.OfficerRankGrants
@@ -486,6 +519,29 @@ internal class UpsertTechnologiesHandler(
                 + "No modifier can raise a null base, so the Biomes catalogue must be seeded first and the biome must have a base for that resource.");
         }
 
+        string[] unknownRequirementBiomes = [.. plan
+            .SelectMany(item => item.Dto.Requirements)
+            .Where(requirement => requirement.BiomeTypeId is not null && !lookups.RequirementBiomes.Contains(requirement.BiomeTypeId.Value))
+            .Select(requirement => requirement.BiomeTypeId!.Value.ToString())
+            .Distinct()];
+
+        if (unknownRequirementBiomes.Length > 0)
+        {
+            errors.Add($"Unknown requirement biome(s): {string.Join(", ", unknownRequirementBiomes)}. The Biomes catalogue must be seeded first.");
+        }
+
+        string[] unknownRequirementGeographies = [.. plan
+            .SelectMany(item => item.Dto.Requirements)
+            .Where(requirement => requirement.CampaignMapGeographyTypeId is not null
+                               && !lookups.RequirementGeographies.Contains(requirement.CampaignMapGeographyTypeId.Value))
+            .Select(requirement => requirement.CampaignMapGeographyTypeId!.Value.ToString())
+            .Distinct()];
+
+        if (unknownRequirementGeographies.Length > 0)
+        {
+            errors.Add($"Unknown requirement geography(s): {string.Join(", ", unknownRequirementGeographies)}. The Geographies catalogue must be seeded first.");
+        }
+
         string[] unknownExperienceTypes = [.. plan
             .SelectMany(item => item.Dto.ExperienceTypeCodes)
             .Where(code => !lookups.ExperienceTypes.ContainsKey(code))
@@ -532,6 +588,18 @@ internal class UpsertTechnologiesHandler(
             .SelectMany(item => item.Dto.YieldModifierGrants)
             .Where(grant => grant.BiomeTypeId is not null)
             .Select(grant => grant.BiomeTypeId!.Value)
+            .Distinct()];
+
+        BiomeType[] requirementBiomes = [.. plan
+            .SelectMany(item => item.Dto.Requirements)
+            .Where(requirement => requirement.BiomeTypeId is not null)
+            .Select(requirement => requirement.BiomeTypeId!.Value)
+            .Distinct()];
+
+        CampaignMapGeographyType[] requirementGeographies = [.. plan
+            .SelectMany(item => item.Dto.Requirements)
+            .Where(requirement => requirement.CampaignMapGeographyTypeId is not null)
+            .Select(requirement => requirement.CampaignMapGeographyTypeId!.Value)
             .Distinct()];
 
         var assets = assetCodes.Length == 0
@@ -585,7 +653,19 @@ internal class UpsertTechnologiesHandler(
                             biome.BaseStoneValue,
                             biome.BaseBoneValue))
                         .ToListAsync(cancellationToken))
-                    .SelectMany(BasePairsFor)]);
+                    .SelectMany(BasePairsFor)],
+            RequirementBiomes: requirementBiomes.Length == 0
+                ? []
+                : await context.CampaignBiomes
+                    .Where(biome => requirementBiomes.Contains(biome.BiomeTypeId))
+                    .Select(biome => biome.BiomeTypeId)
+                    .ToHashSetAsync(cancellationToken),
+            RequirementGeographies: requirementGeographies.Length == 0
+                ? []
+                : await context.CampaignGeographies
+                    .Where(geography => requirementGeographies.Contains(geography.CampaignMapGeographyTypeId))
+                    .Select(geography => geography.CampaignMapGeographyTypeId)
+                    .ToHashSetAsync(cancellationToken));
     }
 
     /// <summary>
@@ -856,6 +936,59 @@ internal class UpsertTechnologiesHandler(
     }
 
     /// <summary>
+    /// Replaces each requested Technology's requirements.
+    /// </summary>
+    /// <remarks>
+    /// Keyed on the unique index minus the Technology, so a changed count is updated in place rather than deleted and reinserted.
+    /// </remarks>
+    private async Task SyncRequirementsAsync(
+        TechnologyPlan[] plan,
+        Dictionary<string, Technology> technologiesByCode,
+        int[] touchedTechnologyIds,
+        CancellationToken cancellationToken)
+    {
+        List<TechnologyRequirement> stored = touchedTechnologyIds.Length == 0
+            ? []
+            : await context.TechnologyRequirements
+                .Where(requirement => touchedTechnologyIds.Contains(requirement.TechnologyId))
+                .ToListAsync(cancellationToken);
+
+        foreach (TechnologyPlan item in plan)
+        {
+            Technology technology = technologiesByCode[item.Dto.Code];
+
+            Dictionary<(TechnologyRequirementKind Kind, BiomeType? Biome, CampaignMapGeographyType? Geography), int> desired = item.Dto.Requirements
+                .ToDictionary(
+                    requirement => (requirement.Kind, requirement.BiomeTypeId, requirement.CampaignMapGeographyTypeId),
+                    requirement => requirement.RequiredCount);
+
+            Dictionary<(TechnologyRequirementKind Kind, BiomeType? Biome, CampaignMapGeographyType? Geography), TechnologyRequirement> current = stored
+                .Where(requirement => requirement.TechnologyId == technology.Id && technology.Id != 0)
+                .ToDictionary(requirement => (requirement.Kind, requirement.BiomeTypeId, requirement.CampaignMapGeographyTypeId));
+
+            context.TechnologyRequirements.RemoveRange(current.Where(entry => !desired.ContainsKey(entry.Key)).Select(entry => entry.Value));
+
+            foreach (((TechnologyRequirementKind Kind, BiomeType? Biome, CampaignMapGeographyType? Geography) key, int requiredCount) in desired)
+            {
+                if (current.TryGetValue(key, out TechnologyRequirement? existing))
+                {
+                    existing.RequiredCount = requiredCount;
+                }
+                else
+                {
+                    technology.Requirements.Add(new TechnologyRequirement
+                    {
+                        Kind = key.Kind,
+                        RequiredCount = requiredCount,
+                        BiomeTypeId = key.Biome,
+                        CampaignMapGeographyTypeId = key.Geography
+                    });
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Replaces each requested Technology's officer rank grants.
     /// </summary>
     /// <remarks>
@@ -1003,7 +1136,9 @@ internal class UpsertTechnologiesHandler(
         Dictionary<string, int> UnitTemplates,
         Dictionary<string, int> MapResourceTypes,
         Dictionary<string, int> ExperienceTypes,
-        HashSet<(BiomeType Biome, TileResource Resource)> YieldBases)
+        HashSet<(BiomeType Biome, TileResource Resource)> YieldBases,
+        HashSet<BiomeType> RequirementBiomes,
+        HashSet<CampaignMapGeographyType> RequirementGeographies)
     {
         /// <summary>
         /// Whether a biome has a base value for a resource, which is the only thing that makes a modifier grant against it capable of doing anything.

@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import type { CatalogueRequirement } from "../../../api/technologyApi";
 import { layOutTechnologyTree } from "../../../tools/technologyTreeLayout";
 import TechnologyDetailsPanel from "../TechnologyDetailsPanel";
 import { mixedCatalogue, needs, tech, yieldGrant } from "./technologyFixtures";
@@ -96,6 +97,37 @@ describe("prerequisites", () => {
     renderPanel({ droppedPrerequisites: [{ prerequisiteTechnologyCode: "T4", reason: "self" }] });
 
     expect(screen.getByText(/Lists itself/)).toBeInTheDocument();
+  });
+});
+
+describe("requirements", () => {
+  function renderWithRequirements(requirements: CatalogueRequirement[]) {
+    const catalogue = [tech(1, { requirements })];
+
+    renderPanel({ technology: catalogue[0], node: nodeFor(catalogue, 1), dependents: [] });
+  }
+
+  it.each<[string, Partial<CatalogueRequirement>]>([
+    ["1 Settlement on Arid", { biomeTypeId: "Arid" }],
+    ["3 Settlements on Flat", { requiredCount: 3, campaignMapGeographyTypeId: "Flat" }],
+    ["3 Settlements on Arid, Hilly", { requiredCount: 3, biomeTypeId: "Arid", campaignMapGeographyTypeId: "Hilly" }],
+    ["5 Settlements", { requiredCount: 5 }],
+  ])("says %s", (text, overrides) => {
+    renderWithRequirements([{ kind: "SettlementCount", requiredCount: 1, biomeTypeId: null, campaignMapGeographyTypeId: null, ...overrides }]);
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it("leaves the section out when there are none", () => {
+    renderWithRequirements([]);
+
+    expect(screen.queryByRole("heading", { name: "Requirements" })).not.toBeInTheDocument();
+  });
+
+  it("does not claim a technology with a requirement is available from the start", () => {
+    renderWithRequirements([{ kind: "SettlementCount", requiredCount: 1, biomeTypeId: "Arid", campaignMapGeographyTypeId: null }]);
+
+    expect(screen.queryByText(/Available from the first turn/)).not.toBeInTheDocument();
   });
 });
 
