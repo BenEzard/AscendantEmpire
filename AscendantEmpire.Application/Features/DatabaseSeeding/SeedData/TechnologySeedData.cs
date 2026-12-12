@@ -1210,30 +1210,6 @@ internal static class TechnologySeedData
             },
             new UpsertTechnologyDto
             {
-                Code = "BiomeSkillLake",
-                DisplayName = "Biome Skill - Lake",
-                Description = "(on 1st settlement in the biome)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "BiomeSkillMangrove",
-                DisplayName = "Biome Skill - Mangrove",
-                Description = "(on 1st settlement in the biome)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
                 Code = "BiomeSkillWoodland",
                 DisplayName = "Biome Skill - Woodland",
                 Description = "(on 1st settlement in the biome)",
@@ -1376,42 +1352,6 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "MineralsI" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "ClimateSkillModerate",
-                DisplayName = "Climate Skill - Moderate",
-                Description = "(on 1st settlement)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "ClimateSkillSubtropical",
-                DisplayName = "Climate Skill - Subtropical",
-                Description = "(on 1st settlement)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "ClimateSkillTropical",
-                DisplayName = "Climate Skill - Tropical",
-                Description = "(on 1st settlement)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
                 ]
             },
             new UpsertTechnologyDto
@@ -1964,7 +1904,7 @@ internal static class TechnologySeedData
             {
                 Code = "BiomeExpertiseForest",
                 DisplayName = "Biome Expertise - Forest",
-                Description = "(on 3rd settlement in the biome)",
+                Description = "(on 3rd settlement in the biome) Gives: Asset Amber",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -2000,30 +1940,6 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeSkillJungle" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "BiomeExpertiseLake",
-                DisplayName = "Biome Expertise - Lake",
-                Description = "(on 3rd settlement in the biome)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeSkillLake" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "BiomeExpertiseMangrove",
-                DisplayName = "Biome Expertise - Mangrove",
-                Description = "(on 3rd settlement in the biome)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeSkillMangrove" }
                 ]
             },
             new UpsertTechnologyDto
@@ -2076,42 +1992,6 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Clay" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Mining1" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "ClimateExpertiseModerate",
-                DisplayName = "Climate Expertise - Moderate",
-                Description = "(on 3rd settlement)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ClimateSkillModerate" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "ClimateExpertiseSubtropical",
-                DisplayName = "Climate Expertise - Subtropical",
-                Description = "(on 3rd settlement)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ClimateSkillSubtropical" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "ClimateExpertiseTropical",
-                DisplayName = "Climate Expertise - Tropical",
-                Description = "(on 3rd settlement)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ClimateSkillTropical" }
                 ]
             },
             new UpsertTechnologyDto
@@ -2263,26 +2143,6 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Trapping" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "ForestFamiliarity",
-                DisplayName = "Forest Familiarity",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto
-                    {
-                        PrerequisiteTechnologyCode = "ClimateSkillModerate",
-                        PrerequisiteKind = TechnologyPrerequisiteKind.Optional
-                    },
-                    new UpsertTechnologyPrerequisiteDto
-                    {
-                        PrerequisiteTechnologyCode = "ClimateSkillSubtropical",
-                        PrerequisiteKind = TechnologyPrerequisiteKind.Optional
-                    }
                 ]
             },
             new UpsertTechnologyDto
@@ -2669,30 +2529,6 @@ internal static class TechnologySeedData
             },
             new UpsertTechnologyDto
             {
-                Code = "BiomeMasteryLake",
-                DisplayName = "Biome Mastery - Lake",
-                Description = "(bonus production)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeExpertiseLake" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "BiomeMasteryMangrove",
-                DisplayName = "Biome Mastery - Mangrove",
-                Description = "(on 2nd settlement in the biome; attack bonus on the tile)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BiomeExpertiseMangrove" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
                 Code = "BiomeMasteryWoodland",
                 DisplayName = "Biome Mastery - Woodland",
                 Description = "(on 3rd settlement in the biome; attack bonus on the tile)",
@@ -2770,42 +2606,6 @@ internal static class TechnologySeedData
             },
             new UpsertTechnologyDto
             {
-                Code = "ClimateMasteryModerate",
-                DisplayName = "Climate Mastery - Moderate",
-                Description = "(on 5th settlement; attack bonus)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ClimateExpertiseModerate" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "ClimateMasterySubtropical",
-                DisplayName = "Climate Mastery - Subtropical",
-                Description = "(on 5th settlement; attack bonus)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ClimateExpertiseSubtropical" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "ClimateMasteryTropical",
-                DisplayName = "Climate Mastery - Tropical",
-                Description = "(on 5th settlement; attack bonus)",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ClimateExpertiseTropical" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
                 Code = "Domestication2",
                 DisplayName = "Domestication 2",
                 Era = TechnologyEra.Stone,
@@ -2814,18 +2614,6 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "AnimalTaming" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "MediumGameHunting" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "ForestNative",
-                DisplayName = "Forest Native",
-                Description = "Gives: Asset Amber",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ForestFamiliarity" }
                 ]
             },
             new UpsertTechnologyDto
@@ -3182,17 +2970,6 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HuntingBow" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
-                Code = "ForestMastery",
-                DisplayName = "Forest Mastery",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ForestNative" }
                 ]
             },
             new UpsertTechnologyDto

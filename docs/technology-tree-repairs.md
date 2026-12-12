@@ -20,20 +20,21 @@ readable.
 ```csharp
 new UpsertTechnologyDto
 {
-    Code = "ForestFamiliarity",
-    DisplayName = "Forest Familiarity",
+    Code = "BasicShelterConstruction",
+    DisplayName = "Basic Shelter Construction",
     Era = TechnologyEra.Stone,
-    DirectedRequired = 400,
+    DirectedRequired = 2,
     Prerequisites =
     [
         new UpsertTechnologyPrerequisiteDto
         {
-            PrerequisiteTechnologyCode = "ClimateSkillModerate",
+            PrerequisiteTechnologyCode = "GrassTools",
             PrerequisiteKind = TechnologyPrerequisiteKind.Optional
         },
+        new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Language" },
         new UpsertTechnologyPrerequisiteDto
         {
-            PrerequisiteTechnologyCode = "ClimateSkillSubtropical",
+            PrerequisiteTechnologyCode = "WoodTools",
             PrerequisiteKind = TechnologyPrerequisiteKind.Optional
         }
     ]
@@ -43,14 +44,14 @@ new UpsertTechnologyDto
 A mandatory prerequisite is the default and is written on one line, with no `PrerequisiteKind`:
 
 ```csharp
-new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "ForestFamiliarity" }
+new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
 ```
 
 ## The conventions a new entry has to match
 
 | | |
 |---|---|
-| **`Code`** | Derived from the display name: ProperCase, non-alphanumerics stripped, **no era prefix**. `"Climate Skill - Moderate"` → `ClimateSkillModerate`. It is the match key for the upsert and for every prerequisite, so **renaming a code silently orphans whatever depended on it**. |
+| **`Code`** | Derived from the display name: ProperCase, non-alphanumerics stripped, **no era prefix**. `"Biome Skill - Arid"` → `BiomeSkillArid`. It is the match key for the upsert and for every prerequisite, so **renaming a code silently orphans whatever depended on it**. |
 | **`DirectedRequired`** | `100 + depth × 100`, where depth is the longest path from a root. Tiers in use are 100 … 1100. Round numbers, not balance — but staying on the curve is what keeps the file legible. |
 | **`Era`** | `TechnologyEra.Stone` throughout. Era has one consumer, the unimplemented `RandomisedEqual` generator, so there is nothing to work out here yet. |
 | **`SortOrder`** | Left unset, derived from list position. Position therefore decides in-game ordering. |
