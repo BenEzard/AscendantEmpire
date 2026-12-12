@@ -875,6 +875,32 @@ internal class ApplyResearchTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("Discoveries by experience and by directed points in one Turn each reconcile before the save, so the second must see the first's unsaved modifier or the unique index refuses the Turn.")]
+    public async Task ShouldGrantEachModifierOnceWhenBothPathsDiscoverInTheSameTurnAsync()
+    {
+        await AddProjectAsync(directedRequired: 100);
+        await AddGatedTechnologyAsync(experienceRequired: 10);
+        await AddYieldModifierGrantAsync(TileResource.Stone, biomeTypeId: null, percentValue: 50);
+        await AddYieldModifierGrantAsync(TileResource.Hunt, BiomeType.Arid, percentValue: 20, technologyId: _GATED_ID);
+        await AddJungleSettlementFinishedThisTurnAsync();
+        await AddResearchStateAsync(unspentDirectedPoints: 100, currentTechnologyId: _PROJECT_ID);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        PlayerTechnology project = await ReloadProjectAsync();
+        PlayerTechnology gated = await ReloadPlayerTechnologyAsync(_GATED_ID);
+        List<PlayerYieldModifier> modifiers = await ReloadModifiersAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(project.DiscoveryMethod, Is.EqualTo(TechnologyDiscoveryMethod.DirectedResearch));
+            Assert.That(gated.DiscoveryMethod, Is.EqualTo(TechnologyDiscoveryMethod.Experience));
+
+            // The in-memory provider does not enforce the unique index, so a duplicate shows up as an extra row.
+            Assert.That(modifiers.Select(modifier => modifier.SourceId), Is.EquivalentTo(new[] { _PROJECT_ID, _GATED_ID }));
+        }
+    }
+
     /// <summary>
     /// A technology with no prerequisites that waits for a Settlement on Jungle and is fed only by Jungle experience.
     /// </summary>

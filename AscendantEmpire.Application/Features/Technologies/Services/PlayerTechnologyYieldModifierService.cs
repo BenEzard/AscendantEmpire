@@ -193,19 +193,23 @@ internal sealed class PlayerTechnologyYieldModifierService(
     /// Loads the Player's modifier rows tracked, since the reconcile updates and removes them.
     /// </summary>
     /// <remarks>
-    /// Rows this service has added but not yet saved are invisible here, because a query never returns an entity that exists only in the change tracker - unlike
-    /// the status change in <see cref="LoadTechnologyRowsAsync"/>, which is a pending edit to a row that does exist. <b>So call this service at most once per
-    /// Player per unit of work</b>, or the second call adds what the first already added and the unique index refuses the save.
+    /// Read back from the tracker, because a query never returns a row that has been added but not saved. A Turn that discovers by experience and by directed
+    /// research reconciles twice before its one save, and the second pass would otherwise add the first's rows again and the unique index would refuse the save.
+    /// <c>Local</c> leaves out rows already marked for deletion.
     /// </remarks>
     private static async Task<List<PlayerYieldModifier>> LoadHeldAsync(
         AscendantEmpireContext context,
         Expression<Func<PlayerYieldModifier, bool>> scope,
         CancellationToken cancellationToken)
     {
-        return await context.PlayerYieldModifiers
+        await context.PlayerYieldModifiers
             .Where(scope)
             .Where(modifier => modifier.SourceType == ModifierSourceType.Technology)
-            .ToListAsync(cancellationToken);
+            .LoadAsync(cancellationToken);
+
+        return [.. context.PlayerYieldModifiers.Local
+            .Where(scope.Compile())
+            .Where(modifier => modifier.SourceType == ModifierSourceType.Technology)];
     }
 
     private readonly record struct ModifierKey(int TechnologyId, TileResource Resource, BiomeType? BiomeTypeId);
