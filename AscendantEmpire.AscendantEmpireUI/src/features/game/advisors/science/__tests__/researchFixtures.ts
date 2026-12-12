@@ -1,5 +1,5 @@
 import type { CatalogueYieldModifierGrant } from "@/features/entitysetuptool/api/technologyApi";
-import type { PlayerResearchOverview, ResearchableTechnology, ResearchAcquisitionCost, ResearchGrant } from "../scienceApi";
+import type { DiscoveredTechnology, PlayerResearchOverview, ResearchableTechnology, ResearchAcquisitionCost, ResearchGrant } from "../scienceApi";
 
 // Shared fixtures for the Science Advisor tests. Not a test file itself — vitest only collects *.test.*.
 
@@ -69,6 +69,10 @@ export function yieldGrant(overrides: Partial<CatalogueYieldModifierGrant> = {})
   };
 }
 
+export function discovered(technologyId: number, displayName: string, discoveredOnRound: number): DiscoveredTechnology {
+  return { technologyId, displayName, discoveredOnRound };
+}
+
 /** A research position with nothing selected, carrying whichever technologies the test supplies. */
 export function overview(technologies: ResearchableTechnology[], overrides: Partial<PlayerResearchOverview> = {}): PlayerResearchOverview {
   return {
@@ -80,6 +84,7 @@ export function overview(technologies: ResearchableTechnology[], overrides: Part
     unspentDiffusionPoints: 0,
     currentRoundNumber: 1,
     researchable: technologies,
+    discovered: [],
     ...overrides,
   };
 }

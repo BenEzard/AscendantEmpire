@@ -50,4 +50,9 @@ public record PlayerResearchOverview
     /// Everything the Player could research now, in era and then sort order.
     /// </summary>
     public required IReadOnlyCollection<ResearchableTechnology> Researchable { get; init; }
+
+    /// <summary>
+    /// Everything the Player has discovered, by display name.
+    /// </summary>
+    public required IReadOnlyCollection<DiscoveredTechnology> Discovered { get; init; }
 }

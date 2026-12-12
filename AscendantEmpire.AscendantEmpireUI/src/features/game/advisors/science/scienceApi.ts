@@ -3,8 +3,8 @@
 // off it, so nothing player-scoped travels in these payloads.
 //
 // These types mirror the AscendantEmpire.FrontendContracts.Technologies.GetPlayerResearch interface family member for
-// member — IPlayerResearchOverview and IResearchableTechnology — plus ICatalogueAcquisitionCost and
-// ICatalogueExperienceSource, which the research read reuses from the GetTechnologies family rather than redeclaring.
+// member — IPlayerResearchOverview, IResearchableTechnology and IDiscoveredTechnology — plus ICatalogueAcquisitionCost
+// and ICatalogueExperienceSource, which the research read reuses from the GetTechnologies family rather than redeclaring.
 //
 // Enums round-trip as their string names (the API registers a JsonStringEnumConverter), so TechnologyStatus arrives as
 // "Available" or "Unlocked" and passes straight through without translation.
@@ -20,10 +20,10 @@ import type {
 } from "@/features/entitysetuptool/api/technologyApi";
 
 /**
- * How far the player has got with one technology, for the two statuses this endpoint serves.
+ * How far the player has got with one researchable technology.
  *
- * The full backend enum has four members. Locked and Discovered never reach here: the read returns only what the player
- * could research now, and neither of those is — one has unmet prerequisites, the other is finished. Narrowing the union
+ * The full backend enum has four members. Locked and Discovered never reach here: the researchable list holds only what
+ * the player could research now, and neither of those is — one has unmet prerequisites, the other is finished. Narrowing the union
  * rather than mirroring all four is what makes "is this researchable?" unaskable on the client, because everything in
  * hand already is.
  */
@@ -106,6 +106,14 @@ export interface ResearchableTechnology {
   isCurrentProject: boolean;
 }
 
+/** One technology the player has finished, and when. */
+export interface DiscoveredTechnology {
+  technologyId: number;
+  displayName: string;
+  /** The Round it was discovered in. Zero where it was granted at game setup. */
+  discoveredOnRound: number;
+}
+
 /** Where the calling player's research stands (mirrors IPlayerResearchOverview). */
 export interface PlayerResearchOverview {
   /** The current project, or null when none is selected — which is a real state, not a missing value. */
@@ -120,6 +128,8 @@ export interface PlayerResearchOverview {
   currentRoundNumber: number;
   /** Everything researchable now, in era and then sort order. Array order is render order. */
   researchable: ResearchableTechnology[];
+  /** Everything the player has discovered, by display name. */
+  discovered: DiscoveredTechnology[];
 }
 
 /**

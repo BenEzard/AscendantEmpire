@@ -16,7 +16,7 @@ namespace AscendantEmpire.Application.Features.Technologies.Handlers;
 public record GetPlayerResearchRequest(int GameId, int PlayerId) : IRequest<ServiceResult<PlayerResearchOverview>>;
 
 /// <summary>
-/// Returns the Player's current research settings - their current project, their banked points, and everything they could research now.
+/// Returns the Player's current research settings - their current project, their banked points, everything they could research now, and everything they have discovered.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -196,6 +196,21 @@ internal class GetPlayerResearchHandler(
             IsCurrentProject = row.TechnologyId == currentTechnologyId
         })];
 
+        List<DiscoveredTechnology> discovered = await context.PlayerTechnologies
+            .AsNoTracking()
+            .Where(row => row.PlayerId == request.PlayerId && row.GameId == request.GameId)
+            .Where(row => row.Status == TechnologyStatus.Discovered)
+            .OrderBy(row => row.Technology.DisplayName)
+            .Select(row => new DiscoveredTechnology
+            {
+                TechnologyId = row.TechnologyId,
+                DisplayName = row.Technology.DisplayName,
+
+                // CK_PlayerTechnology_StatusStamps guarantees a Discovered row carries its Round.
+                DiscoveredOnRound = row.DiscoveredOnRound!.Value
+            })
+            .ToListAsync(cancellationToken);
+
         var overview = new PlayerResearchOverview
         {
             CurrentTechnologyId = researchState.CurrentTechnologyId,
@@ -205,7 +220,8 @@ internal class GetPlayerResearchHandler(
             UnspentDirectedPoints = researchState.UnspentDirectedPoints,
             UnspentDiffusionPoints = researchState.UnspentDiffusionPoints,
             CurrentRoundNumber = currentRound.SuccessValue,
-            Researchable = researchable
+            Researchable = researchable,
+            Discovered = discovered
         };
 
         return ServiceResult<PlayerResearchOverview>.Succeed(overview);

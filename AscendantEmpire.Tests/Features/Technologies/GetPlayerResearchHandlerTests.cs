@@ -94,6 +94,42 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
         Assert.That(overview.Researchable, Is.Empty);
     }
 
+    [Test, Description("Discovered technologies come back by display name with their Round, and only they do, because the list is what the Player has finished.")]
+    public async Task ShouldReturnDiscoveredTechnologiesInDisplayNameOrder()
+    {
+        await SeedCatalogueAsync([
+            Technology("A") with { DisplayName = "Language" },
+            Technology("B") with { DisplayName = "Fire-Making" },
+            Technology("C") with { DisplayName = "Hunting" },
+            Technology("D"),
+            Technology("E")]);
+        await SeedPlayerRowsAsync();
+        await SetStatusAsync("A", TechnologyStatus.Discovered, discoveredOnRound: 7);
+        await SetStatusAsync("B", TechnologyStatus.Discovered, discoveredOnRound: 4);
+        await SetStatusAsync("C", TechnologyStatus.Available);
+        await SetStatusAsync("D", TechnologyStatus.Unlocked, acquisitionPaidOnRound: 1);
+
+        PlayerResearchOverview overview = await GetAsync();
+
+        Assert.That(
+            overview.Discovered.Select(technology => (technology.DisplayName, technology.DiscoveredOnRound)),
+            Is.EqualTo(new[] { ("Fire-Making", 4), ("Language", 7) }));
+    }
+
+    [Test, Description("Another Player's discovery is not served, because a rival's progress is not the caller's to see.")]
+    public async Task ShouldNotServeAnotherPlayersDiscoveries()
+    {
+        int otherPlayerId = await AddPlayerAsync("Rival");
+        await SeedCatalogueAsync([Technology("Shared")]);
+        await SeedPlayerRowsAsync();
+        await SeedPlayerRowsAsync(otherPlayerId);
+        await SetStatusAsync("Shared", TechnologyStatus.Discovered, discoveredOnRound: 3, playerId: otherPlayerId);
+
+        PlayerResearchOverview overview = await GetAsync();
+
+        Assert.That(overview.Discovered, Is.Empty);
+    }
+
     #endregion
 
     #region Whose figures

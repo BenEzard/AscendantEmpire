@@ -206,12 +206,13 @@ public class TechnologyController : ControllerBase
     #region Per-player research
 
     /// <summary>
-    /// Get the calling Player's research position: their current project, their banked points, and every technology they could research now.
+    /// Get the calling Player's research position: their current project, their banked points, every technology they could research now, and every
+    /// technology they have discovered.
     /// </summary>
     /// <remarks>
-    /// Only technologies at Available or Unlocked come back. Locked is excluded because its prerequisites are unmet and Discovered because there is nothing
-    /// left to research, so the list is exactly what the Player can choose between. The requirement figures are this Player's own, not the catalogue's, and
-    /// an unused bucket is null rather than zero.
+    /// The researchable list holds only technologies at Available or Unlocked, so it is exactly what the Player can choose between. Discovered technologies
+    /// come back in a list of their own, and Locked ones not at all. The requirement figures are this Player's own, not the catalogue's, and an unused
+    /// bucket is null rather than zero.
     /// </remarks>
     /// <response code="200">The Player's research position</response>
     /// <response code="403">No game entered — call /auth/enter-game first</response>
@@ -290,6 +291,12 @@ public class TechnologyController : ControllerBase
                     ExperienceTypeDisplayName = source.ExperienceTypeDisplayName
                 })],
                 IsCurrentProject = technology.IsCurrentProject
+            })],
+            Discovered = [.. contract.Discovered.Select(technology => new DTDiscoveredTechnology
+            {
+                TechnologyId = technology.TechnologyId,
+                DisplayName = technology.DisplayName,
+                DiscoveredOnRound = technology.DiscoveredOnRound
             })]
         });
     }

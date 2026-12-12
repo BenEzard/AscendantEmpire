@@ -19,4 +19,6 @@ public class DTPlayerResearchOverview : IPlayerResearchOverview
     public required int CurrentRoundNumber { get; set; }
 
     public required IReadOnlyCollection<IResearchableTechnology> Researchable { get; set; }
+
+    public required IReadOnlyCollection<IDiscoveredTechnology> Discovered { get; set; }
 }

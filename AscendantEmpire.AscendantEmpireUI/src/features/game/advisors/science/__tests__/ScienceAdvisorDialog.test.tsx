@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import ScienceAdvisorDialog from "../ScienceAdvisorDialog";
-import { overview, researchable } from "./researchFixtures";
+import { discovered, overview, researchable } from "./researchFixtures";
 
 // The dialog shell, driven through its injected research position. That prop is the seam that makes this testable at
 // all — there is no network mocking in this project, so the self-loading path is not exercised here. What is, is that
@@ -36,21 +36,21 @@ describe("with a research position", () => {
     expect(screen.getByTestId("research-card-2")).toBeInTheDocument();
   });
 
-  it("carries the cards on a tab titled Research, counting them", () => {
+  it("carries the cards on a tab titled Research Goals, counting them", () => {
     // PagedDialog prefixes every tab with its own number and renders the label, number and count as adjacent spans, so the accessible name
-    // comes out as "1Research(2)" with no separators. Anchored on the number rather than matching it, since which tab index this is belongs
+    // comes out as "1Research Goals(2)" with no separators. Anchored on the number rather than matching it, since which tab index this is belongs
     // to PagedDialog, and anchored at all so this cannot accidentally match a card's own "Research <technology>" button.
     renderDialog();
 
-    expect(screen.getByRole("button", { name: /^\d+Research\(2\)$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^\d+Research Goals\(2\)$/ })).toBeInTheDocument();
   });
 
   it("drops the count rather than showing a zero when nothing is researchable", () => {
-    // "Research (0)" would advertise a page with nothing on it; the tab still opens, and the grid explains why it is empty.
+    // "Research Goals (0)" would advertise a page with nothing on it; the tab still opens, and the grid explains why it is empty.
     renderDialog({ research: overview([]) });
 
-    expect(screen.getByRole("button", { name: /^\d+Research$/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^\d+Research\(/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^\d+Research Goals$/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^\d+Research Goals\(/ })).not.toBeInTheDocument();
     expect(screen.getByTestId("available-research-empty")).toBeInTheDocument();
   });
 
@@ -75,6 +75,32 @@ describe("with a research position", () => {
 
     expect(screen.getByTestId("science-advisor")).toHaveTextContent("1,250");
     expect(screen.getByTestId("science-advisor")).toHaveTextContent("Round 7");
+  });
+});
+
+describe("accomplishments", () => {
+  it("follows Research Goals with an uncounted Accomplishments tab that opens the table", async () => {
+    renderDialog({ research: overview([researchable(1)], { discovered: [discovered(9, "Fire-Making", 4)] }) });
+
+    const tabs = screen.getAllByRole("button", { name: /^\d+(Research Goals|Accomplishments)/ });
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["1Research Goals(1)", "2Accomplishments"]);
+
+    await userEvent.click(tabs[1]);
+
+    expect(tabs[1]).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("accomplishment-9")).toHaveTextContent("Fire-Making");
+  });
+
+  it("gives each page its own scroll area, so a long page cannot lengthen the other's scroll", () => {
+    renderDialog({ research: overview([researchable(1)], { discovered: [discovered(9, "Fire-Making", 4)] }) });
+
+    const researchPage = screen.getByTestId("science-page-research");
+    const accomplishmentsPage = screen.getByTestId("science-page-accomplishments");
+
+    expect(researchPage).toContainElement(screen.getByTestId("available-research-grid"));
+    expect(accomplishmentsPage).toContainElement(screen.getByTestId("accomplishments-table"));
+    expect(researchPage).toHaveStyle({ height: "330px" });
+    expect(accomplishmentsPage).toHaveStyle({ height: "330px" });
   });
 });
 

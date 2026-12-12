@@ -280,8 +280,8 @@ export interface AvailableResearchTableProps {
  * Presentational: data in, a callback out, no fetching and no state of its own. That is what makes it testable, since this project has no
  * network mocking — a component that loaded its own data could only be exercised through the hook.
  *
- * Every card here is researchable by definition. Locked and Discovered technologies never arrive, because the endpoint serves only what the
- * player can choose between, so there is no filtering or greying-out to do.
+ * Every card here is researchable by definition. Locked and Discovered technologies never arrive, because the researchable list holds only
+ * what the player can choose between, so there is no filtering or greying-out to do.
  */
 export default function AvailableResearchTable({ technologies, onSelect, selectingTechnologyId = null }: AvailableResearchTableProps) {
   if (technologies.length === 0) {

@@ -1,14 +1,18 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Alert, Button, PagedDialog, Spinner } from "@/components/ui";
 import { apiErrorMessages } from "@/util/apiErrors";
 import { playerResearchKey, usePlayerResearchQuery } from "@/features/game/hooks/usePlayerResearch";
+import AccomplishmentsTable from "./AccomplishmentsTable";
 import AvailableResearchTable from "./AvailableResearchTable";
-import { setResearchProject, type PlayerResearchOverview, type ResearchableTechnology } from "./scienceApi";
+import { setResearchProject, type DiscoveredTechnology, type PlayerResearchOverview, type ResearchableTechnology } from "./scienceApi";
 
 /** The researchable list stood in for while one is still loading. A module constant, so the empty case keeps a stable reference. */
 const NO_TECHNOLOGIES: ResearchableTechnology[] = [];
+
+/** The same stand-in for the discovered list. */
+const NO_DISCOVERIES: DiscoveredTechnology[] = [];
 
 /**
  * The height the section content is pinned to.
@@ -21,6 +25,29 @@ const NO_TECHNOLOGIES: ResearchableTechnology[] = [];
  * it moves when either of those changes height.
  */
 const CONTENT_HEIGHT_PX = 330;
+
+interface AdvisorPageProps {
+  testId: string;
+  isLoading: boolean;
+  hasLoadErrors: boolean;
+  children: ReactNode;
+}
+
+/** One page in its own scroll area, because PagedDialog stacks its pages and the tallest would otherwise set the scroll length of every one. */
+function AdvisorPage({ testId, isLoading, hasLoadErrors, children }: AdvisorPageProps) {
+  return (
+    <div className="overflow-x-hidden overflow-y-auto" style={{ height: CONTENT_HEIGHT_PX }} data-testid={testId}>
+      {isLoading && (
+        <div className="flex items-center justify-center gap-2 p-4 text-sm text-slate-500">
+          <Spinner />
+          Loading your research…
+        </div>
+      )}
+      {/* Blank on a load error, which the dialog header already carries. */}
+      {!isLoading && !hasLoadErrors && children}
+    </div>
+  );
+}
 
 export interface ScienceAdvisorDialogProps {
   show: boolean;
@@ -44,12 +71,12 @@ export interface ScienceAdvisorDialogProps {
  * Opened from the Advisors group of the game toolbar. Shows what the player could research now and lets them choose a project; selecting one
  * also settles a free technology's acquisition cost, which is what directed research needs before it can begin.
  *
- * A PagedDialog with a single Research section, matching the Military Advisor. The tab shows its title, so the section carries no icon (an
- * icon would replace the label), and the nav column is sized to that label rather than the default third of the dialog. Research projects or
- * specialists can be added as further sections without restructuring anything.
+ * A PagedDialog, matching the Military Advisor: Research Goals for choosing a project, Accomplishments for what has been discovered. The tabs
+ * show their titles, so the sections carry no icon (an icon would replace the label), and the nav column is sized to those labels rather than
+ * the default third of the dialog. Research projects or specialists can be added as further sections without restructuring anything.
  *
  * Where things sit: the dialog header holds what is true of the player's research whatever page is open — the current project, the banked
- * points, and any error — while the section holds the choosing itself.
+ * points, and any error — while each section holds its own page.
  */
 export default function ScienceAdvisorDialog({ show, onClose, gameId, playerId, research }: ScienceAdvisorDialogProps) {
   const queryClient = useQueryClient();
@@ -86,7 +113,8 @@ export default function ScienceAdvisorDialog({ show, onClose, gameId, playerId, 
   const onSelect = useCallback((technologyId: number) => selectProject.mutate(technologyId), [selectProject]);
 
   const currentProjectLabel =
-    overview?.currentTechnologyDisplayName ?? (overview?.currentTechnologyId == null ? "Nothing selected" : `Technology ${overview.currentTechnologyId}`);
+    overview?.currentTechnologyDisplayName ??
+    (overview?.currentTechnologyId == null ? "Nothing selected" : `Technology ${overview.currentTechnologyId}`);
 
   const researchable = overview?.researchable ?? NO_TECHNOLOGIES;
 
@@ -98,8 +126,8 @@ export default function ScienceAdvisorDialog({ show, onClose, gameId, playerId, 
       // Modal keeps the panel w-full, so it shrinks with the viewport and the grid drops to three columns and then two on its own.
       width={1400}
       height={CONTENT_HEIGHT_PX}
-      // The nav column hugs its widest label instead of taking the default third of the dialog, which one tab reading "Research (6)" would
-      // leave almost entirely empty — and would cost the card grid a column.
+      // The nav column hugs its widest label instead of taking the default third of the dialog, which two short labels would leave almost
+      // entirely empty — and would cost the card grid a column.
       sidebarWidth="content"
       panelClassName="thick-border-modal"
       onCancel={onClose}
@@ -111,8 +139,8 @@ export default function ScienceAdvisorDialog({ show, onClose, gameId, playerId, 
       }
       header={
         <div className="mb-3 flex flex-col gap-2" data-testid="science-advisor">
-          {/* Stated above the pages rather than only marked on a card, so "what am I researching?" is answerable without reading the grid —
-              and stays answerable from whatever page is open once there is more than one. */}
+          {/* Stated above the pages rather than only marked on a card, so "what am I researching?" is answerable without reading the grid,
+              and from whichever page is open. */}
           <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm">
             <span className="text-slate-600">
               Researching: <span className="font-medium text-slate-900">{currentProjectLabel}</span>
@@ -162,23 +190,25 @@ export default function ScienceAdvisorDialog({ show, onClose, gameId, playerId, 
       sections={[
         {
           key: "research",
-          label: "Research",
+          label: "Research Goals",
           // Deliberately no icon. PagedDialog puts an icon *in place of* the label and moves the label to a tooltip, so the title is only
           // visible on the tab while the section carries no icon — which is also why sidebarWidth is "content" above.
           //
-          // How many technologies the page is offering, shown as "Research (6)", so the count is readable without opening the page once
-          // there is a second page to be on.
+          // How many technologies the page is offering, shown as "Research Goals (6)", so the count is readable from the other page.
           count: researchable.length,
-          content: isLoading ? (
-            <div className="flex items-center justify-center gap-2 p-4 text-sm text-slate-500">
-              <Spinner />
-              Loading your research…
-            </div>
-          ) : loadErrors.length > 0 ? (
-            // The header already carries the error; repeating it here would say the same thing twice on one screen.
-            <></>
-          ) : (
-            <AvailableResearchTable technologies={researchable} onSelect={onSelect} selectingTechnologyId={selectingTechnologyId} />
+          content: (
+            <AdvisorPage testId="science-page-research" isLoading={isLoading} hasLoadErrors={loadErrors.length > 0}>
+              <AvailableResearchTable technologies={researchable} onSelect={onSelect} selectingTechnologyId={selectingTechnologyId} />
+            </AdvisorPage>
+          ),
+        },
+        {
+          key: "accomplishments",
+          label: "Accomplishments",
+          content: (
+            <AdvisorPage testId="science-page-accomplishments" isLoading={isLoading} hasLoadErrors={loadErrors.length > 0}>
+              <AccomplishmentsTable technologies={overview?.discovered ?? NO_DISCOVERIES} />
+            </AdvisorPage>
           ),
         },
       ]}

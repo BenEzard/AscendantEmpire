@@ -268,6 +268,7 @@ their own, since they exist only to feed technologies.
 | Endpoint | Authorization | Purpose |
 | --- | --- | --- |
 | `GET /technology` | Any logged-in user | The whole catalogue, with each technology's costs, prerequisites, grants and experience sources. Grant targets are resolved to a code and display name server-side. |
+| `GET /technology/research` | Any player in a game | The calling player's research position: current and next project, banked points, everything researchable now, and every technology they have discovered with the round it was discovered in. |
 | `PUT /technology` | `EntitySetupTool` | Upsert technologies and their four child collections, matched on `Code`. |
 | `GET /technology/experience-types` | Any logged-in user | Every experience type, in display order. |
 | `PUT /technology/experience-types` | `EntitySetupTool` | Upsert experience types, matched on `Code`. |

@@ -37,4 +37,9 @@ public interface IPlayerResearchOverview
     /// Everything the Player could research now, in era and then sort order.
     /// </summary>
     IReadOnlyCollection<IResearchableTechnology> Researchable { get; }
+
+    /// <summary>
+    /// Everything the Player has discovered, by display name.
+    /// </summary>
+    IReadOnlyCollection<IDiscoveredTechnology> Discovered { get; }
 }
