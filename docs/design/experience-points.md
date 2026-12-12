@@ -131,16 +131,7 @@ The Experience row of `ResearchHistory` records the drained total as `Generated`
 
 The passive buckets fill from **Available**; only directed research requires `Unlocked`. That is [technology.md](technology.md)'s rule and this design keeps it, so a recipient is a row that is neither Locked nor Discovered. Acquisition cost gates the deliberate line of study, not what a Player picks up by doing things.
 
-**The opening Round is generous under that rule, knowingly so.** Only four technologies consume `Exploration`, and none of them has a directed or diffusion requirement at all:
-
-| Technology | Experience required |
-| --- | --- |
-| Fire-Making | 2 |
-| Primitive Crafting 1 | 3 |
-| Natural Exploration | 5 |
-| Hunting | 5 |
-
-All four are among the six technologies [technology.md](technology.md) lists as available at the start of a game, so fifteen points discovers every one of them. A starting field of view of 37 unseen tiles pays 111, which means all four are discovered on Round 1 — Primitive Crafting 1 among them, whose +900% Wood, Stone and Bone grants lift a Settlement's material harvest tenfold — and the remaining 96 points go to `PlayerUnusedExperience`.
+**The opening Round is generous under that rule, knowingly so.** Some of the technologies available at the start of a game are fed by `Exploration` alone, with no directed or diffusion requirement, and the starting field of view is all unseen tiles, so it pays out at once. Where that payout covers a technology's requirement, the technology is discovered on Round 1 and its grants apply from then; what the recipients cannot absorb goes to `PlayerUnusedExperience`.
 
 **That is a pricing problem, not a predicate problem.** The requirement figures are placeholder stand-ins, which [technology.md](technology.md) already carries as an open question, and no acquisition costs are configured anywhere in `TechnologySeedData`. Narrowing the predicate to `Unlocked` would hide it rather than fix it, and only by accident: nothing promotes a free technology to `Unlocked` except a Player selecting it as their project, so the recipient set would collapse to that one technology and experience would stop being passive in anything but name.
 

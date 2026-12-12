@@ -254,7 +254,7 @@ A yield modifier, food or material, raises the harvest directly, up to the staff
 
 #### Materials
 
-**The material bases are what a people gets out before any technology.** Before `PrimitiveCrafting1` a Tundra tile's Stone 2 yields 2 a round. `PrimitiveCrafting1` grants +900% Wood, Stone and Bone in every biome, a tenfold lift, so the same tile then yields 20. Material grants are authored in `TechnologyYieldModifierGrant` beside the food ones and reach the player through the same reconcile; grants from several technologies sum.
+**The material bases are what a people gets out before any technology.** A tile with Stone 2 yields 2 a round to a player with no modifiers, and 20 to one holding a +900% Stone modifier. Material grants are authored in `TechnologyYieldModifierGrant` beside the food ones and reach the player through the same reconcile; grants from several technologies sum.
 
 The civilian cap applies to the yield, so a small settlement is limited by its hands: a Settlement of 1 takes at most 1 of each material a tile, however rich the land. A fractional take banks as a fraction.
 
@@ -290,7 +290,7 @@ Through `IAssetBankCreditService`, as a credit arriving at the settlement, which
 
 ### A worked example
 
-A village of 100 on nine grassland tiles — Forage 40, Hunt 70 — with one unit of any food feeding one individual for a turn:
+A village of 100 on nine grassland tiles — Forage 40, Hunt 70, Wood, Stone and Bone 4 each — whose owner has no yield modifiers, with one unit of any food feeding one individual for a turn:
 
 | | Per tile | Across nine tiles |
 | --- | --- | --- |
@@ -298,8 +298,7 @@ A village of 100 on nine grassland tiles — Forage 40, Hunt 70 — with one uni
 | Hunt harvested | 70 | 630 |
 | Food the population needs | | 100 |
 | **Food banked** | | **890** |
-| Wood, Stone and Bone harvested, before `PrimitiveCrafting1` | 2 each | 18 each |
-| Wood, Stone and Bone harvested, after `PrimitiveCrafting1` | 40 each | 360 each |
+| Wood, Stone and Bone harvested | 4 each | 36 each |
 
 The tile toolbar shows the same Forage 40, Hunt 70 on each of those tiles every round. Settlement food income is deliberately left high for a later balance pass.
 

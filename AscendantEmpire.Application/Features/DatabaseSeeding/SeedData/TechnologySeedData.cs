@@ -444,8 +444,26 @@ internal static class TechnologySeedData
                 DisplayName = "Natural Exploration",
                 Description = "Gives: Scout (from Roving Band unit)",
                 Era = TechnologyEra.Stone,
-                ExperienceRequired = 2,
-                ExperienceTypeCodes = ["Exploration"]
+                ExperienceRequired = 20,
+                ExperienceTypeCodes = ["Exploration"],
+                YieldModifierGrants =
+                [
+                    // Increate Wood, Stone and Bone yields by 100% for all tiles
+                    new UpsertTechnologyYieldModifierGrantDto 
+                    { 
+                        Resource = TileResource.Wood, 
+                        PercentValue = 100 
+                    },
+                    new UpsertTechnologyYieldModifierGrantDto {
+                        Resource = TileResource.Stone,
+                        PercentValue = 100
+                    },
+                    new UpsertTechnologyYieldModifierGrantDto 
+                    { 
+                        Resource = TileResource.Bone, 
+                        PercentValue = 100 
+                    }
+                ]
             },
             new UpsertTechnologyDto
             {
@@ -474,15 +492,8 @@ internal static class TechnologySeedData
                 Code = "PrimitiveCrafting1",
                 DisplayName = "Primitive Crafting 1",
                 Era = TechnologyEra.Stone,
-                ExperienceRequired = 2,
+                ExperienceRequired = 10,
                 ExperienceTypeCodes = ["Exploration"],
-                // Lifts every biome material yield tenfold, from a tenth of what the land holds to all of it.
-                YieldModifierGrants =
-                [
-                    new UpsertTechnologyYieldModifierGrantDto { Resource = TileResource.Wood, PercentValue = 900 },
-                    new UpsertTechnologyYieldModifierGrantDto { Resource = TileResource.Stone, PercentValue = 900 },
-                    new UpsertTechnologyYieldModifierGrantDto { Resource = TileResource.Bone, PercentValue = 900 }
-                ]
             },
             new UpsertTechnologyDto
             {
@@ -1094,7 +1105,6 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisation" }
                 ],
-                // Arid, not Desert: Biome Skill - Desert is its own Technology and carries its own grants.
                 YieldModifierGrants =
                 [
                     new UpsertTechnologyYieldModifierGrantDto
@@ -1339,7 +1349,6 @@ internal static class TechnologySeedData
             {
                 Code = "Chopper",
                 DisplayName = "Chopper",
-                Description = "Bonus: Wood-cutting",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -1347,6 +1356,14 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "StoneTools" }
+                ],
+                YieldModifierGrants =
+                [
+                    new UpsertTechnologyYieldModifierGrantDto 
+                    { 
+                        Resource = TileResource.Wood, 
+                        PercentValue = 200 
+                    }
                 ]
             },
             new UpsertTechnologyDto

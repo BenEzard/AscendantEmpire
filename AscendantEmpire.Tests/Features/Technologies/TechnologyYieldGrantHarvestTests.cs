@@ -1,6 +1,5 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
-using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
@@ -9,6 +8,7 @@ using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.Technologies;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Maps;
@@ -20,43 +20,67 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace AscendantEmpire.Tests.Features.Technologies;
 
 /// <summary>
-/// End-to-end tests that the real <c>PrimitiveCrafting1</c> seed entry lifts a Player's material yield tenfold, from the seeded tenth of what the land holds to all of it.
+/// End-to-end tests that discovering a Technology with material yield grants raises what a Settlement harvests.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The seeded technology goes through the real upsert, the discovery reconciler and the yield reader, against the real seeded Tundra biome (Stone 2), and the result
-/// through the harvest's own per-tile calculator. How the harvest walks a territory and banks the take is pinned separately in <c>HarvestSettlementTerritoryTests</c>.
+/// The Technology goes through the real upsert, the discovery reconciler and the yield reader, and the result through the harvest's own per-tile calculator.
+/// How the harvest walks a territory and banks the take is pinned separately in <c>HarvestSettlementTerritoryTests</c>.
+/// </para>
+/// <para>
+/// The Technology and the biome are authored here rather than taken from the seed data, so rebalancing the catalogue cannot fail a test of the mechanism.
 /// </para>
 /// <para>
 /// On the in-memory tier: nothing here depends on SQL behaviour.
 /// </para>
 /// </remarks>
 [TestFixture]
-internal class PrimitiveCraftingYieldTests : InMemoryTestBase
+internal class TechnologyYieldGrantHarvestTests : InMemoryTestBase
 {
     private const int _GAME_ID = 1;
     private const int _CIVILIANS = 100;
+    private const string _TECHNOLOGY_CODE = "Test.MaterialYield";
 
     private readonly PlayerTechnologyYieldModifierService _reconciler = new(NullLogger<PlayerTechnologyYieldModifierService>.Instance);
 
     private readonly PlayerYieldValueReader _reader = new();
 
     private int _playerId;
-    private int _primitiveCraftingId;
+    private int _technologyId;
 
     [SetUp]
-    public async Task SeedCatalogueAndPlayerAsync()
+    public async Task SeedTechnologyAndPlayerAsync()
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        await SeedExperienceTypesAsync(context);
+        context.CampaignBiomes.Add(new CampaignBiome
+        {
+            BiomeTypeId = BiomeType.Tundra,
+            Name = "Tundra",
+            MovementCost = 1m,
+            IsTraversable = true,
+            MapEditorHtmlColor = "#808080",
+            BaseWoodValue = ScaledAmount.FromWhole(3).RawValue,
+            BaseStoneValue = ScaledAmount.FromWhole(2).RawValue,
+            BaseBoneValue = ScaledAmount.FromWhole(4).RawValue
+        });
 
-        context.CampaignBiomes.Add(SeededBiomes.Build(BiomeType.Tundra));
-
-        UpsertTechnologyDto primitiveCrafting = TechnologySeedData.Build().Single(technology => technology.Code == "PrimitiveCrafting1");
+        var technology = new UpsertTechnologyDto
+        {
+            Code = _TECHNOLOGY_CODE,
+            DisplayName = "Material Yield",
+            Era = TechnologyEra.Stone,
+            DirectedRequired = 1,
+            YieldModifierGrants =
+            [
+                new UpsertTechnologyYieldModifierGrantDto { Resource = TileResource.Wood, PercentValue = 900 },
+                new UpsertTechnologyYieldModifierGrantDto { Resource = TileResource.Stone, PercentValue = 900 },
+                new UpsertTechnologyYieldModifierGrantDto { Resource = TileResource.Bone, PercentValue = 900 }
+            ]
+        };
 
         ServiceResultBase result = await new UpsertTechnologiesHandler(new NullLogger<UpsertTechnologiesHandler>(), context)
-            .Handle(new UpsertTechnologiesRequest([primitiveCrafting]), CancellationToken.None);
+            .Handle(new UpsertTechnologiesRequest([technology]), CancellationToken.None);
 
         Assert.That(result.HasSucceeded, Is.True, string.Join("; ", result.Errors));
 
@@ -77,32 +101,25 @@ internal class PrimitiveCraftingYieldTests : InMemoryTestBase
         await context.SaveChangesAsync();
 
         _playerId = player.Id;
-        _primitiveCraftingId = await context.Technologies.Where(technology => technology.Code == "PrimitiveCrafting1").Select(technology => technology.Id).SingleAsync();
+        _technologyId = await context.Technologies.Where(stored => stored.Code == _TECHNOLOGY_CODE).Select(stored => stored.Id).SingleAsync();
     }
 
-    [Test, Description("Before PrimitiveCrafting1 a Settlement on Tundra takes 2 Stone a Round, the barely-gathering phase the design wants.")]
-    public async Task ShouldBankTwoStoneWhenPrimitiveCrafting1IsNotDiscovered()
+    [TestCase(MaterialResource.Wood, 3, Description = "Wood is harvested at the biome's base while the granting Technology is undiscovered.")]
+    [TestCase(MaterialResource.Stone, 2, Description = "Stone is harvested at the biome's base while the granting Technology is undiscovered.")]
+    [TestCase(MaterialResource.Bone, 4, Description = "Bone is harvested at the biome's base while the granting Technology is undiscovered.")]
+    public async Task ShouldHarvestTheBaseYieldWhenTheTechnologyIsNotDiscovered(MaterialResource resource, int expectedWhole)
     {
         await SetStatusAsync(TechnologyStatus.Available);
 
-        ScaledAmount take = await TakeAfterReconcileAsync(MaterialResource.Stone);
+        ScaledAmount take = await TakeAfterReconcileAsync(resource);
 
-        Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(2)));
+        Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(expectedWhole)));
     }
 
-    [Test, Description("Discovering PrimitiveCrafting1 lifts Tundra Stone to 20, which is the acceleration the technology exists for.")]
-    public async Task ShouldBankTwentyStoneWhenPrimitiveCrafting1IsDiscovered()
-    {
-        await SetStatusAsync(TechnologyStatus.Discovered);
-
-        ScaledAmount take = await TakeAfterReconcileAsync(MaterialResource.Stone);
-
-        Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(20)));
-    }
-
-    [TestCase(MaterialResource.Wood, 30, Description = "PrimitiveCrafting1 lifts Tundra Wood from 3 to 30, as well as Stone.")]
-    [TestCase(MaterialResource.Bone, 20, Description = "PrimitiveCrafting1 lifts Tundra Bone from 2 to 20, as well as Stone.")]
-    public async Task ShouldRaiseWoodAndBoneTooWhenPrimitiveCrafting1IsDiscovered(MaterialResource resource, int expectedWhole)
+    [TestCase(MaterialResource.Wood, 30, Description = "A +900% Wood grant reaches the harvest as ten times the base once discovered.")]
+    [TestCase(MaterialResource.Stone, 20, Description = "A +900% Stone grant reaches the harvest as ten times the base once discovered.")]
+    [TestCase(MaterialResource.Bone, 40, Description = "A +900% Bone grant reaches the harvest as ten times the base once discovered.")]
+    public async Task ShouldHarvestTheRaisedYieldWhenTheTechnologyIsDiscovered(MaterialResource resource, int expectedWhole)
     {
         await SetStatusAsync(TechnologyStatus.Discovered);
 
@@ -112,7 +129,7 @@ internal class PrimitiveCraftingYieldTests : InMemoryTestBase
     }
 
     /// <summary>
-    /// Reconciles the Player, reads their yields, and works out what one Tundra tile gives a Settlement of the material.
+    /// Reconciles the Player, reads their yields, and works out what one tile gives a Settlement of the material.
     /// </summary>
     private async Task<ScaledAmount> TakeAfterReconcileAsync(MaterialResource resource)
     {
@@ -136,23 +153,15 @@ internal class PrimitiveCraftingYieldTests : InMemoryTestBase
         context.PlayerTechnologies.Add(new PlayerTechnology
         {
             PlayerId = _playerId,
-            TechnologyId = _primitiveCraftingId,
+            TechnologyId = _technologyId,
             GameId = _GAME_ID,
             Status = status,
-            ExperienceRequired = 3,
+            DirectedRequired = 1,
             DirectedPoints = 0,
             ExperiencePoints = 0,
             DiffusionPoints = 0
         });
 
         await context.SaveChangesAsync();
-    }
-
-    private static async Task SeedExperienceTypesAsync(AscendantEmpireContext context)
-    {
-        ServiceResultBase result = await new UpsertExperienceTypesHandler(new NullLogger<UpsertExperienceTypesHandler>(), context)
-            .Handle(new UpsertExperienceTypesRequest(ExperienceTypeSeedData.Build()), CancellationToken.None);
-
-        Assert.That(result.HasSucceeded, Is.True, string.Join("; ", result.Errors));
     }
 }

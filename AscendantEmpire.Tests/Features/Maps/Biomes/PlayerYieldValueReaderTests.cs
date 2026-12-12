@@ -76,7 +76,7 @@ internal class PlayerYieldValueReaderTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("A material modifier applies to the material, which is how PrimitiveCrafting1 lifts Wood, Stone and Bone tenfold.")]
+    [Test, Description("A material modifier raises its own material and no other, so +900% Stone reads as ten times the base while Wood stays put.")]
     public async Task ShouldApplyAMaterialModifierToTheMaterialAsync()
     {
         await SeedModifiersAsync(BuildModifier(_PLAYER_ID, _FIRST_SOURCE_ID, TileResource.Stone, biome: null, flatWhole: 0, percentWhole: 900));

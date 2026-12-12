@@ -56,9 +56,7 @@ prefixes, and `SCREAMING_SNAKE_CASE` reserved for module-level constants.
 
 ## Technology tree
 - When editing the technology catalogue — adding a technology, rewiring prerequisites, repricing one
-  that moved — follow [docs/technology-tree-repairs.md](docs/technology-tree-repairs.md). It covers the
-  code and cost conventions, the mandatory/optional semantics, the six roots the tree is allowed to
-  have, and the graph checks to run before building.
+  that moved — follow [docs/technology-tree-repairs.md](docs/technology-tree-repairs.md).
 
 ## Task tracking
 - Work on this project is tracked in the separate **Planner** app (`P:\Development\Planner`),

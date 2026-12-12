@@ -66,12 +66,7 @@ has any `Optional` ones at all, at least one of those is too. The optional edges
 a **single** implicit "any one of these" group — there is no way to express two separate any-of groups,
 so "either A or B, and either C or D" cannot be authored.
 
-Six technologies have no prerequisites at all and are therefore available from the first Round:
-Primitive Crafting 1, Hunting, Fire-Making, Intensive Gathering, Language and Natural Exploration.
-Every other technology in the catalogue hangs off one of them.
-`TechnologySeedDataTests.ShouldLeaveOnlyTheStartingTechnologiesWithoutPrerequisites` pins that set, so
-giving a technology its first prerequisite — or taking its last one away — is a decision the suite
-makes you make on purpose.
+A few technologies have no prerequisites at all and are therefore available from the first Round; every other technology in the catalogue hangs off one of them. `TechnologySeedDataTests.ShouldLeaveOnlyTheStartingTechnologiesWithoutPrerequisites` lists that set and pins it, so giving a technology its first prerequisite — or taking its last one away — is a decision the suite makes you make on purpose.
 
 ### Repricing a technology you have just moved
 

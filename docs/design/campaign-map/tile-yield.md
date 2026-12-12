@@ -61,7 +61,7 @@ Bone, Wood and Stone are the biome's `BaseBoneValue`, `BaseWoodValue` and `BaseS
 
 - **Never taken from wild land.** Only a Settlement's harvest collects them, so nothing is recorded against the tile and nothing regrows; the same amount is there every round, indefinitely.
 - **Modified like food.** A Player's material yield is the base with their yield modifiers for it applied, through the same reader and formula. No river or tile bonus applies.
-- **The base is a tenth of what the land holds.** It is what a people gets out before any technology; `PrimitiveCrafting1` grants +900% Wood, Stone and Bone in every biome, lifting each to the whole. A base of `0` can still be raised by a flat modifier.
+- **The base is a tenth of what the land holds.** It is what a people gets out before any technology; technologies' yield modifier grants lift it from there. A base of `0` can still be raised by a flat modifier.
 - **Bone is a biome value, not a by-product of hunting.** Hunting more yields no more bone.
 
 ## The yield
@@ -342,7 +342,7 @@ An untouched Grassland tile (Forage 40, Hunt 70, Fodder 100, Wood, Stone and Bon
 | Forage | 40 | 40 | 40 |
 | Hunt | 70 | 70 | 70 |
 | Fodder | 100 | — | 100 |
-| Wood, Stone, Bone | 4 each; 40 each after `PrimitiveCrafting1` | — | 4 each; 40 each after `PrimitiveCrafting1`'s +900% |
+| Wood, Stone, Bone | 4 each | — | 4 each |
 
 A Settlement of 30 takes 30 of each food instead. The tile is managed, so it shows the same figures next round. The Player's own Forces standing on it eat from the Settlement's bank rather than the tile.
 
@@ -665,7 +665,7 @@ Technology is the one source that grants a modifier, so two Players differ on th
 
 | Lever | Scope | State |
 | --- | --- | --- |
-| Technology modifier | Empire-wide | Built. Authored in `technology.TechnologyYieldModifierGrant`, and reconciled onto rows with `SourceType = Technology` and `SourceId` the technology's id by `IPlayerTechnologyYieldModifierService`. Biome Skill - Arid grants +20% Hunt and Forage on Arid; `PrimitiveCrafting1` grants +900% Wood, Stone and Bone in every biome. |
+| Technology modifier | Empire-wide | Built. Authored in `technology.TechnologyYieldModifierGrant`, and reconciled onto rows with `SourceType = Technology` and `SourceId` the technology's id by `IPlayerTechnologyYieldModifierService`. A grant names one resource, in one biome or in all of them. |
 | Specialist and Department modifiers | Empire-wide | Neither is modelled. |
 | Settlement-scoped modifiers | One Settlement's territory | Needs a `SettlementId` scope on `PlayerYieldModifier`. |
 | Force gathering bonuses | One Force's draw | Designed in [Depletion rules](#depletion-rules); not the same thing as a modifier, since it lowers the draw rather than raising the tile. |

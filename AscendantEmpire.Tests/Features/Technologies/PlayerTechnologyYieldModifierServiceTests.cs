@@ -135,7 +135,7 @@ internal class PlayerTechnologyYieldModifierServiceTests : InMemoryTestBase
     [Test, Description("A material grant reconciles to a material row the same way a food grant does, since one mechanism now covers every tile resource.")]
     public async Task ShouldAddMaterialRowsWhenTechnologyGrantsMaterialYield()
     {
-        int technologyId = await AddTechnologyAsync("Stone.PrimitiveCrafting1");
+        int technologyId = await AddTechnologyAsync("Stone.MaterialYield");
         await AddGrantAsync(technologyId, TileResource.Wood, biome: null, percentWhole: 900);
         await AddGrantAsync(technologyId, TileResource.Stone, biome: null, percentWhole: 900);
         await AddGrantAsync(technologyId, TileResource.Bone, biome: null, percentWhole: 900);
@@ -160,7 +160,7 @@ internal class PlayerTechnologyYieldModifierServiceTests : InMemoryTestBase
     [Test, Description("Losing a material-granting technology removes its material rows, so a Settlement's material harvest falls back to the base yield.")]
     public async Task ShouldRemoveMaterialRowsWhenTechnologyIsLost()
     {
-        int technologyId = await AddTechnologyAsync("Stone.PrimitiveCrafting1");
+        int technologyId = await AddTechnologyAsync("Stone.MaterialYield");
         await AddGrantAsync(technologyId, TileResource.Stone, biome: null, percentWhole: 900);
         await SetStatusAsync(_playerId, technologyId, TechnologyStatus.Discovered);
 

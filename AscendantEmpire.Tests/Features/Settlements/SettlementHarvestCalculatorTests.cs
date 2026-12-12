@@ -9,7 +9,7 @@ namespace AscendantEmpire.Tests.Features.Settlements;
 /// </summary>
 /// <remarks>
 /// No database - both are pure. Which tiles are harvested, and where what is taken is banked, are covered in <c>HarvestSettlementTerritoryTests</c>. The food figures are
-/// untouched Grassland: Forage 40, Hunt 70, Fodder 100. The material cases are Tundra Stone, whose seeded base is 2 and which <c>PrimitiveCrafting1</c>'s +900% lifts to 20.
+/// untouched Grassland: Forage 40, Hunt 70, Fodder 100. The material cases are Tundra Stone, with a base of 2 that a +900% modifier lifts to 20.
 /// </remarks>
 [TestFixture]
 internal class SettlementHarvestCalculatorTests
@@ -18,7 +18,7 @@ internal class SettlementHarvestCalculatorTests
 
     private static readonly ScaledAmount _TUNDRA_STONE = ScaledAmount.FromWhole(2);
 
-    private static readonly ScaledPercent _PRIMITIVE_CRAFTING_PERCENT = ScaledPercent.FromWholePercent(900);
+    private static readonly ScaledPercent _MATERIAL_MODIFIER_PERCENT = ScaledPercent.FromWholePercent(900);
 
     [TestCase(40, 40, Description = "Pins that a Settlement of 100 takes Grassland's whole Forage of 40, since managed land gives its full yield.")]
     [TestCase(70, 70, Description = "Pins that a Settlement of 100 takes Grassland's whole Hunt of 70.")]
@@ -50,18 +50,18 @@ internal class SettlementHarvestCalculatorTests
         Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(48)));
     }
 
-    [Test, Description("Pins that before PrimitiveCrafting1 a Settlement on Tundra takes the land's Stone of 2 every Round.")]
-    public void ShouldTakeTheBaseMaterialYieldBeforePrimitiveCrafting1()
+    [Test, Description("Pins that with no modifier a Settlement on Tundra takes the land's Stone of 2 every Round.")]
+    public void ShouldTakeTheBaseMaterialYieldWhenNoModifierApplies()
     {
         ScaledAmount take = SettlementHarvestCalculator.CalculateTake(_TUNDRA_STONE, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
 
         Assert.That(take, Is.EqualTo(_TUNDRA_STONE));
     }
 
-    [Test, Description("Pins that PrimitiveCrafting1's +900% reaches the Settlement through the yield, so Tundra Stone becomes 20 a Round.")]
-    public void ShouldTakeTheRaisedYieldWhenPrimitiveCrafting1HasBeenGranted()
+    [Test, Description("Pins that a +900% Stone modifier reaches the Settlement through the yield, so Tundra Stone becomes 20 a Round.")]
+    public void ShouldTakeTheRaisedYieldWhenAMaterialModifierApplies()
     {
-        ScaledAmount? yieldValue = YieldValueCalculator.CalculateEffectiveValue(_TUNDRA_STONE, ScaledAmount.Zero, _PRIMITIVE_CRAFTING_PERCENT);
+        ScaledAmount? yieldValue = YieldValueCalculator.CalculateEffectiveValue(_TUNDRA_STONE, ScaledAmount.Zero, _MATERIAL_MODIFIER_PERCENT);
 
         ScaledAmount take = SettlementHarvestCalculator.CalculateTake(yieldValue, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
 

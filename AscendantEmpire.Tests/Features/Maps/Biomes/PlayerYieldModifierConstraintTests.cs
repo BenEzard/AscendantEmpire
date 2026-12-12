@@ -107,7 +107,7 @@ internal class PlayerYieldModifierConstraintTests : SqlServerTestBase
         Assert.That(await context.PlayerYieldModifiers.CountAsync(m => m.PlayerId == _playerId), Is.EqualTo(2));
     }
 
-    [Test, Description("One source may modify several materials in every biome, as PrimitiveCrafting1 does, because the resource is part of the unique key.")]
+    [Test, Description("One source may modify several materials in every biome, because the resource is part of the unique key.")]
     public async Task ShouldAllowAllBiomesModifiersForSeveralMaterialsFromTheSameSourceAsync()
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();

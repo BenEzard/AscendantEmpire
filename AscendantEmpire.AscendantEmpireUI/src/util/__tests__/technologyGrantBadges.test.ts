@@ -48,7 +48,7 @@ describe("a yield modifier grant", () => {
     expect(describeYieldModifierGrant(yieldGrant({ biomeTypeId: null }))).toBe("Hunt +20% in every biome");
   });
 
-  it("words a material grant the same way as a food one, which is what PrimitiveCrafting1's tenfold lift reads as", () => {
+  it("words a material grant the same way as a food one", () => {
     expect(describeYieldModifierGrant(yieldGrant({ resource: "Stone", biomeTypeId: null, percentValue: 9000 }))).toBe("Stone +900% in every biome");
   });
 

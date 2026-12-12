@@ -211,7 +211,7 @@ renames a row rather than duplicating it.
 | `technology.TechnologyAcquisitionCost` | Zero or more Assets, with a quantity, that must be paid to unlock the technology. A real foreign key to `assets.Asset`; no rows means free. |
 | `technology.TechnologyPrerequisite` | The prerequisite graph. Self-referencing many-to-many, so the tree branches and merges, with a `Mandatory` / `Optional` kind per edge. |
 | `technology.TechnologyGrant` | What discovering a technology unlocks or retires: `(TargetType, TargetId)` plus an `Unlock` / `Obsolete` effect. |
-| `technology.TechnologyYieldModifierGrant` | The tile yield modifiers discovering a technology grants — Forage, Hunt, Fish, Fodder, Wood, Stone and Bone — one row per resource and biome (a null biome means every biome), each with a flat and a percentage part. Projected onto `game.PlayerYieldModifier` on discovery. Separate from `TechnologyGrant` because a modifier carries parameters rather than naming a target. `PrimitiveCrafting1` grants +900% Wood, Stone and Bone in every biome, which is what lifts a Settlement's material harvest tenfold; see "Harvest" in [settlements.md](settlements.md). |
+| `technology.TechnologyYieldModifierGrant` | The tile yield modifiers discovering a technology grants — Forage, Hunt, Fish, Fodder, Wood, Stone and Bone — one row per resource and biome (a null biome means every biome), each with a flat and a percentage part. Projected onto `game.PlayerYieldModifier` on discovery. Separate from `TechnologyGrant` because a modifier carries parameters rather than naming a target. For how a grant reaches a Settlement's take, see "Harvest" in [settlements.md](settlements.md). |
 | `technology.ExperienceType` | The kinds of experience an action can earn, each with a code producing systems resolve their own concept against. |
 | `technology.TechnologyExperienceType` | Which experience types feed which technology. A mapping only — it carries no quantity. |
 
@@ -289,12 +289,7 @@ The technology catalogue lives in `TechnologySeedData.cs` and is **authored by h
 source of truth, and nothing generates it. Its own remarks record the authoring conventions and what in it
 is still a placeholder.
 
-Every technology but six hangs off a real prerequisite, so the shape of the start of a game comes out of
-the graph rather than out of a placeholder.
-
-Six technologies are genuinely available to research at the start of a game: Primitive Crafting 1,
-Hunting, Fire-Making, Intensive Gathering, Language and Natural Exploration. Nothing is granted as already
-discovered — `GameSetupService.StarterTechnologyCodes` is deliberately empty.
+The technologies available to research at the start of a game are the ones authored without a prerequisite, so the shape of the opening comes out of the graph rather than out of a placeholder. `TechnologySeedDataTests` pins which they are. Nothing is granted as already discovered — `GameSetupService.StarterTechnologyCodes` is deliberately empty.
 
 ## Open questions
 

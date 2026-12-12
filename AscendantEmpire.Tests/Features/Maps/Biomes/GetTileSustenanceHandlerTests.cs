@@ -257,7 +257,7 @@ internal class GetTileSustenanceHandlerTests : InMemoryTestBase
         Assert.That(result.SuccessValue!.Stone, Is.Null);
     }
 
-    [Test, Description("A material yield modifier raises the figure, so PrimitiveCrafting1's +900% Wood reads as ten times the base.")]
+    [Test, Description("A material yield modifier raises the figure, so +900% Wood reads as ten times the base.")]
     public async Task ShouldApplyAMaterialModifierAsync()
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())

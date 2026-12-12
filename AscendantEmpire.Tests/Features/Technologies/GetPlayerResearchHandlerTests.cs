@@ -325,7 +325,7 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
         });
     }
 
-    [Test, Description("Material yield grants reach the game read beside food ones, ordered by resource, so a technology like PrimitiveCrafting1 shows its material bonus.")]
+    [Test, Description("Material yield grants reach the game read beside food ones, ordered by resource, so a technology that grants one shows its material bonus.")]
     public async Task ShouldReturnMaterialYieldModifierGrantsForAResearchableTechnology()
     {
         // Authored material first, so passing proves the read orders them rather than returning them as authored.

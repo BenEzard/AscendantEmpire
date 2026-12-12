@@ -286,12 +286,12 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
         });
     }
 
-    [Test, Description("A material yield grant reads back through the same collection as a food one, which is how the catalogue shows PrimitiveCrafting1's material bonus.")]
+    [Test, Description("A material yield grant reads back through the same collection as a food one, which is how the catalogue shows a material bonus.")]
     public async Task ShouldReturnMaterialYieldGrantsWhenTechnologyHasThem()
     {
         await UpsertTechnologiesAsync(
         [
-            Technology("Stone.PrimitiveCrafting", "Primitive Crafting") with
+            Technology("Stone.MaterialYield", "Material Yield") with
             {
                 YieldModifierGrants = [ModifierGrant(TileResource.Wood, biome: null, percentValue: 900)]
             }

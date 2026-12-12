@@ -124,7 +124,7 @@ internal class TechnologyYieldModifierGrantConstraintTests : SqlServerTestBase
         Assert.That(await context.TechnologyYieldModifierGrants.CountAsync(grant => grant.TechnologyId == _technologyId), Is.EqualTo(2));
     }
 
-    [Test, Description("One Technology may grant several materials in every biome, which is the shape PrimitiveCrafting1 uses.")]
+    [Test, Description("One Technology may grant several materials in every biome, because the resource is part of the unique key.")]
     public async Task ShouldAllowWhenSeveralMaterialsGrantedForAllBiomesAsync()
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
