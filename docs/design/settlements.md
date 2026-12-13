@@ -83,11 +83,22 @@ force is refused for lacking, and what is deducted when it splits.
 
 The force building a settlement is its **builder**, linked to the structure through `UnitInstance.BuildingStructureInstanceId`. That link is the whole of the "building" state, and it persists across turns:
 
-- **A builder takes no orders.** Every action on the toolbar is shown disabled with the reason, a campaign step is refused, and it is left off the needs-orders list.
+- **A builder takes no orders except to abandon the building.** Every other action on the toolbar is shown disabled with the reason, a campaign step is refused, and it is left off the needs-orders list.
 - **A builder is fed like any other force**, off the tile it stands on. A half-built settlement does nothing to help it, nor any force that accompanied it. See [campaign-map/tile-yield.md](campaign-map/tile-yield.md).
 - **On completion the builder's whole strength becomes the settlement's population** and the builder leaves the map. Watching players are told of the completed settlement, not of a destroyed force.
 
 A structure has at most one builder. A structure with none makes no progress: it is discontinued.
+
+### Abandoning one that is unfinished
+
+The player can abandon the construction from the builder's toolbar, after a confirmation. It is the first activity behind the general [Cancel Activity action](units/force-context-action-toolbar.md#the-cancel-activity-strategy-cd-18), and `SettlementConstructionActivity` holds its consequences:
+
+- **The settlement row is deleted**, which frees its name. An unfinished settlement has no bank, territory or parent to undo.
+- **The structure is soft-deleted as `Abandoned`**, which frees the tile's Primary slot while its history and sightings keep their foreign keys. A structure razed to make room for the settlement is not restored.
+- **The builder is free again**, with the movement it has left, and is back on the needs-orders list. A camp's split-off builder stays its own force.
+- **A builder that split off its founder the same turn loses its remaining movement.** Split Force costs a whole turn, and founding a camp only to abandon it would otherwise be a free way to split.
+
+Players who watched are not told of a destruction: see [intelligence-and-sightings.md](intelligence-and-sightings.md#structures).
 
 ## Construction
 

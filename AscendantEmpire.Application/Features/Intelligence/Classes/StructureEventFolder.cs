@@ -35,6 +35,11 @@ internal sealed record CoalitionStructureSighting
     public required bool RazedInView { get; init; }
 
     /// <summary>
+    /// Whether the owner was seen giving up building it. Never raises a report on its own, and makes the coalition forget the Structure.
+    /// </summary>
+    public required bool AbandonedInView { get; init; }
+
+    /// <summary>
     /// Whether a construction step that did not finish the Structure was seen. It refreshes the memory but never raises a report on its own.
     /// </summary>
     public required bool ProgressedInView { get; init; }
@@ -108,7 +113,7 @@ internal static class StructureEventFolder
     /// Works out what every coalition saw happen to one Structure.
     /// </summary>
     /// <param name="answersByProbeKey">
-    /// The witness service's answers, which must hold an entry for every event's probe key and, unless the Structure was razed, for its <see cref="StructureTimeline.EndOfTurnProbeKey"/>.
+    /// The witness service's answers, which must hold an entry for every event's probe key and, unless the Structure was removed, for its <see cref="StructureTimeline.EndOfTurnProbeKey"/>.
     /// </param>
     /// <returns>One entry per coalition that saw at least one event, in coalition id order. Empty when nobody saw anything.</returns>
     /// <exception cref="ArgumentException">A probe has no answer. The witness service answers every probe, so a missing one means the caller built the query wrongly.</exception>
@@ -134,8 +139,8 @@ internal static class StructureEventFolder
             }
         }
 
-        // Who could still see the tile as the Turn ended. A razed Structure was not there to be seen, so it is not probed and nobody sees it still standing.
-        HashSet<int> coalitionIdsSeeingItAtTheEnd = timeline.IsRazed
+        // Who could still see the tile as the Turn ended. A razed or abandoned Structure was not there to be seen, so it is not probed and nobody sees it still standing.
+        HashSet<int> coalitionIdsSeeingItAtTheEnd = timeline.IsRemoved
             ? []
             : [.. AnswerFor(timeline.EndOfTurnProbeKey, timeline, answersByProbeKey).Select(coalition => coalition.CoalitionId)];
 
@@ -154,6 +159,7 @@ internal static class StructureEventFolder
                 CompletedInView = WasSeen(seenEvents, StructureHistoryEventType.Completed),
                 CapturedInView = firstCaptureSeen is not null,
                 RazedInView = WasSeen(seenEvents, StructureHistoryEventType.Razed),
+                AbandonedInView = WasSeen(seenEvents, StructureHistoryEventType.Abandoned),
                 ProgressedInView = WasSeen(seenEvents, StructureHistoryEventType.Progressed),
                 FirstTurnSequence = seenEvents[0].Event.TurnSequence,
                 LastTurnSequence = lastSeen.TurnSequence,

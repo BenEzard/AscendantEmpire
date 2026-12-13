@@ -83,7 +83,7 @@ internal class StructureSightingFoldService(
                         TurnSequence = structureEvent.TurnSequence
                     })),
                     // And every Structure still standing, as the Turn ended, to learn who can still see it.
-                    .. timelines.Where(timeline => timeline.IsRazed == false).Select(timeline => new WitnessProbe
+                    .. timelines.Where(timeline => timeline.IsRemoved == false).Select(timeline => new WitnessProbe
                     {
                         Key = timeline.EndOfTurnProbeKey,
                         Location = timeline.Location,
@@ -103,6 +103,7 @@ internal class StructureSightingFoldService(
 
             List<PlayerReport> reports = [];
             List<PlayerKnownStructure> knownStructureSightings = [];
+            Dictionary<int, IReadOnlyList<int>> forgettingPlayerIdsByStructureInstanceId = [];
 
             foreach (StructureTimeline timeline in timelines)
             {
@@ -110,9 +111,16 @@ internal class StructureSightingFoldService(
 
                 reports.AddRange(StructureSightingRecordBuilder.BuildReports(gameId, playerTurnId, timeline, sightings));
                 knownStructureSightings.AddRange(StructureSightingRecordBuilder.BuildKnownStructures(gameId, playerTurnId, timeline, sightings));
+
+                IReadOnlyList<int> forgettingPlayerIds = StructureSightingRecordBuilder.BuildForgettingPlayerIds(sightings);
+
+                if (forgettingPlayerIds.Count > 0)
+                {
+                    forgettingPlayerIdsByStructureInstanceId[timeline.StructureInstanceId] = forgettingPlayerIds;
+                }
             }
 
-            await SaveAsync(context, gameId, playerTurnId, reports, knownStructureSightings, cancelToken);
+            await SaveAsync(context, gameId, playerTurnId, reports, knownStructureSightings, forgettingPlayerIdsByStructureInstanceId, cancelToken);
 
             logger.LogInformation(
                 "Raised {ReportCount} structure report(s) and refreshed {KnownStructureCount} known Structure(s) from {StructureCount} Structure(s) in Player Turn Id {PlayerTurnId}, Game Id {GameId}.",
@@ -151,6 +159,7 @@ internal class StructureSightingFoldService(
         int playerTurnId,
         List<PlayerReport> reports,
         List<PlayerKnownStructure> knownStructureSightings,
+        Dictionary<int, IReadOnlyList<int>> forgettingPlayerIdsByStructureInstanceId,
         CancellationToken cancelToken)
     {
         await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancelToken);
@@ -160,6 +169,14 @@ internal class StructureSightingFoldService(
             .ExecuteDeleteAsync(cancelToken);
 
         context.PlayerReports.AddRange(reports);
+
+        // No recency check: an abandoned Structure is gone for good, so no later sighting of it can be lost.
+        foreach ((int structureInstanceId, IReadOnlyList<int> forgettingPlayerIds) in forgettingPlayerIdsByStructureInstanceId)
+        {
+            await context.PlayerKnownStructures
+                .Where(known => known.GameId == gameId && known.StructureInstanceId == structureInstanceId && forgettingPlayerIds.Contains(known.PlayerId))
+                .ExecuteDeleteAsync(cancelToken);
+        }
 
         if (knownStructureSightings.Count > 0)
         {

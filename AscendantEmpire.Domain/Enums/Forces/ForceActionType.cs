@@ -98,5 +98,13 @@ public enum ForceActionType
     /// The button always opens a dialog, which plans the whole selection at once: what each Force takes off the tile, hands to another, or gives up.
     /// </para>
     /// </remarks>
-    TakeResources = 1400
+    TakeResources = 1400,
+
+    /// <summary>
+    /// Cancel whatever the selected Force is engaged in, such as building a Settlement.
+    /// </summary>
+    /// <remarks>
+    /// One action for every activity. The button is labelled for the activity, and each activity decides what cancelling it costs.
+    /// </remarks>
+    CancelActivity = 1500
 }

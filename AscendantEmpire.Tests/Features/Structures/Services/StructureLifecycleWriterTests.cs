@@ -245,6 +245,26 @@ internal class StructureLifecycleWriterTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("Abandoning is the same soft delete as razing but records its own event, so watching players are not told of a destruction.")]
+    public async Task ShouldStageAnAbandonmentAsASoftDeleteAsync()
+    {
+        await SeedStructureAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        StructureInstance structure = await LoadTrackedAsync(context);
+
+        ServiceResultBase result = await _writer.AbandonAsync(context, structure, _PLAYER_TURN_ID);
+
+        await context.SaveChangesAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+            Assert.That((await ReloadStructureAsync()).RemovedOnTurnId, Is.EqualTo(_PLAYER_TURN_ID));
+            Assert.That((await LoadHistoryAsync()).Single().EventType, Is.EqualTo(StructureHistoryEventType.Abandoned));
+        }
+    }
+
     [Test, Description("A razed Structure can no longer be changed - not razed again, captured or built - so nothing is ever recorded happening to ruins.")]
     public async Task ShouldRefuseToChangeARazedStructureAsync()
     {

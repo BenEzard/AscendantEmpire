@@ -17,6 +17,7 @@ using AscendantEmpire.Application.Features.Maps.MapGallery.Executors;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.UnitComponents.Executors;
+using AscendantEmpire.Application.Features.ForceOrders.Activities;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions.Strategies;
 using AscendantEmpire.Application.Features.ForceOrders.Movement.Strategies;
@@ -147,6 +148,10 @@ public static class ApplicationStartup
         services.AddScoped<IForceActionStrategy, EstablishCampStrategy>();
         services.AddScoped<IForceActionStrategy, BattleStrategy>();
         services.AddScoped<IForceActionStrategy, TakeResourcesStrategy>();
+        services.AddScoped<IForceActionStrategy, CancelActivityStrategy>();
+
+        // What a Force can be engaged in across Turns. Registering one is enough for the Cancel Activity button to cover it.
+        services.AddScoped<IForceActivity, SettlementConstructionActivity>();
 
         // Movement domain rules. Every DomainType needs an entry here - a domain with no strategy has no rule to be judged against, and its every move is refused.
         services.AddScoped<IMovementDomainStrategy, LandMovementStrategy>();

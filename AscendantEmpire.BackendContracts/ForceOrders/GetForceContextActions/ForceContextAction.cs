@@ -34,4 +34,9 @@ public record ForceContextAction
     /// Every reason the action is currently unavailable. Empty when <see cref="IsEnabled"/> is true.
     /// </summary>
     public IReadOnlyCollection<string> DisabledReasons { get; init; } = [];
+
+    /// <summary>
+    /// What the player must confirm before the action is taken, or null when it needs no confirmation.
+    /// </summary>
+    public string? ConfirmationMessage { get; init; }
 }

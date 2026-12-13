@@ -9,7 +9,7 @@ import { useCampaignMapBiomesQuery } from "@/hooks/useCampaignMapBiomes";
 import { useCampaignMapGeographiesQuery } from "@/hooks/useCampaignMapGeographies";
 import { useUnitDisplayInfoQuery } from "@/features/map/hooks/useUnitDisplayInfo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Spinner } from "@/components/ui";
+import { Alert, ConfirmDialog, Spinner } from "@/components/ui";
 import UnitDesigner from "@/features/unitdesign/UnitDesigner";
 import MilitaryAdvisorDialog from "@/features/game/advisors/military/MilitaryAdvisorDialog";
 import ScienceAdvisorDialog from "@/features/game/advisors/science/ScienceAdvisorDialog";
@@ -145,6 +145,11 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     closeSplitDialog,
     takeResourcesDialogOpen,
     closeTakeResourcesDialog,
+    cancelActivityPrompt,
+    cancelActivityError,
+    isCancellingActivity,
+    confirmCancelActivity,
+    closeCancelActivityDialog,
   } = useForceSelection({ gameId, playerId, openToast });
 
   // --- Movement (numpad, and hold-to-move on the map) ---
@@ -784,6 +789,19 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
             });
             closeTakeResourcesDialog();
           }}
+        />
+
+        {/* Opened from the cancel button a force gets while it is engaged in something, such as building a settlement. */}
+        <ConfirmDialog
+          open={cancelActivityPrompt != null}
+          title={cancelActivityPrompt?.label}
+          message={cancelActivityPrompt?.message}
+          confirmLabel={cancelActivityPrompt?.label}
+          cancelLabel="Go back"
+          error={cancelActivityError}
+          busy={isCancellingActivity}
+          onConfirm={confirmCancelActivity}
+          onCancel={closeCancelActivityDialog}
         />
 
         {/* The bars stack in one fixed column, so the bottom row sits under the action toolbar without either needing

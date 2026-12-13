@@ -69,20 +69,21 @@ internal class StructureTimelineTests
         }
     }
 
-    [Test, Description("A razed Structure is marked razed, and a Structure's end-of-turn probe key is negative so it can never collide with a history row id.")]
-    public void ShouldMarkRazingAndKeyTheEndOfTurnProbeApartFromRowIds()
+    [TestCase(StructureHistoryEventType.Razed, Description = "A razed Structure is marked removed, and the end-of-turn probe key is negative so it can never collide with a history row id.")]
+    [TestCase(StructureHistoryEventType.Abandoned, Description = "An abandoned Structure is off the map too, so it must not be probed as still standing.")]
+    public void ShouldMarkRemovalAndKeyTheEndOfTurnProbeApartFromRowIds(StructureHistoryEventType removingEvent)
     {
         IReadOnlyList<StructureTimeline> timelines = StructureTimeline.BuildAll(
             [
-                Row(id: 30, structureInstanceId: 5, StructureHistoryEventType.Razed, turnSequence: 3),
+                Row(id: 30, structureInstanceId: 5, removingEvent, turnSequence: 3),
                 Row(id: 31, structureInstanceId: 6, StructureHistoryEventType.Captured, turnSequence: 4)
             ],
             _GEOMETRY);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(timelines[0].IsRazed, Is.True);
-            Assert.That(timelines[1].IsRazed, Is.False);
+            Assert.That(timelines[0].IsRemoved, Is.True);
+            Assert.That(timelines[1].IsRemoved, Is.False);
             Assert.That(timelines[1].EndOfTurnProbeKey, Is.EqualTo(-7), "The complement of the Structure id, which is negative for every id and so never a row's key.");
             Assert.That(timelines[1].Events.Single().PreviousOwnerPlayerId, Is.EqualTo(3), "A capture's previous owner comes through from its row.");
         }

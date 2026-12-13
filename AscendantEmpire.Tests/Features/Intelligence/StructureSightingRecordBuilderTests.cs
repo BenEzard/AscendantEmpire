@@ -45,6 +45,7 @@ internal class StructureSightingRecordBuilderTests
             CompletedInView = completedInView,
             CapturedInView = capturedInView,
             RazedInView = razedInView,
+            AbandonedInView = false,
             ProgressedInView = progressedInView,
             FirstTurnSequence = 3,
             LastTurnSequence = 8,

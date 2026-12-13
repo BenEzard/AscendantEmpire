@@ -4,6 +4,7 @@ using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Features.ForceOrders.Classes;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
+using AscendantEmpire.BackendContracts.ForceOrders.CancelForceActivity;
 using AscendantEmpire.BackendContracts.ForceOrders.GetForceContextActions;
 using AscendantEmpire.BackendContracts.ForceOrders.MoveForces;
 using AscendantEmpire.BackendContracts.ForceOrders.SettleForce;
@@ -11,6 +12,7 @@ using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
 using AscendantEmpire.BackendContracts.ForceOrders.StepForce;
 using AscendantEmpire.BackendContracts.ForceOrders.TakeResources;
 using AscendantEmpire.FrontendContracts;
+using AscendantEmpire.FrontendContracts.ForceOrders.CancelForceActivity;
 using AscendantEmpire.FrontendContracts.ForceOrders.GetForceContextActions;
 using AscendantEmpire.FrontendContracts.ForceOrders.SettleForce;
 using AscendantEmpire.FrontendContracts.ForceOrders.SplitForce;
@@ -174,7 +176,8 @@ public class ForceOrdersController : ControllerBase
                     Label = action.Label,
                     DisplayOrder = action.DisplayOrder,
                     IsEnabled = action.IsEnabled,
-                    DisabledReasons = action.DisabledReasons
+                    DisabledReasons = action.DisabledReasons,
+                    ConfirmationMessage = action.ConfirmationMessage
                 })]
             };
         });
@@ -236,6 +239,45 @@ public class ForceOrdersController : ControllerBase
             YCoord = contract.YCoord,
             CompletionPercent = contract.CompletionPercent,
             TurnsToComplete = contract.TurnsToComplete
+        });
+    }
+
+    /// <summary>
+    /// Cancel whatever a Force is engaged in, such as building a settlement, leaving it free to act.
+    /// </summary>
+    /// <remarks>
+    /// What is lost depends on the activity, and is described by the action's confirmation message. Abandoning a settlement removes it and its Structure from the map.
+    /// </remarks>
+    /// <response code="200">The activity was cancelled. Returns the movement the Force has left and a message for the player</response>
+    /// <response code="400">Validation error, or the Force is not doing anything that can be cancelled</response>
+    /// <response code="403">The caller has not entered a game, does not own the Force, or it is not their turn</response>
+    /// <response code="404">The Force is not in this game</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpPost("cancel-activity")]
+    [ProducesResponseType(typeof(ICancelForceActivityResult), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> CancelForceActivityAsync(
+        [FromServices] IMediator mediator,
+        [FromBody] CancelForceActivityDto request,
+        CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResultBase.ServiceResult<CancelForceActivityResult> response = await mediator.Send(
+            new CancelForceActivityRequest(gameId, playerId, request.UnitInstanceId),
+            cancelToken);
+
+        return response.ToActionResult(contract => new DTCancelForceActivityResult
+        {
+            UnitInstanceId = contract.UnitInstanceId,
+            CampaignMovementRemaining = contract.CampaignMovementRemaining,
+            Message = contract.Message
         });
     }
 

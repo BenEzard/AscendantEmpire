@@ -150,6 +150,11 @@ internal sealed record ForceActionForce
     /// </summary>
     public string? BuildingStructureName { get; init; }
 
+    /// <summary>
+    /// The catalogue code of the Structure kind this Force is building, or null when it is building nothing.
+    /// </summary>
+    public string? BuildingStructureCode { get; init; }
+
     public bool IsBuilding => BuildingStructureName is not null;
 
     /// <summary>The Force's current size — every soldier still standing, hurt or not.</summary>

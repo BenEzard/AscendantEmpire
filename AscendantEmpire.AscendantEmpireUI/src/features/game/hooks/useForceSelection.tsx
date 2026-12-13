@@ -4,7 +4,9 @@ import type { ForceSelectionToolbarTile } from "../components/ForceSelectionTool
 import type { ContextActionToolbarAction } from "../components/ContextActionToolbar";
 import { getForceActionIcon, getForceActionLabel } from "../components/forceActionRegistry";
 import { useForceContextActionsQuery } from "./useForceContextActions";
-import type { ForceActionType } from "../api/forceContextActionsApi";
+import type { ForceContextAction } from "../api/forceContextActionsApi";
+import type { CancelForceActivityResult } from "../api/cancelForceActivityApi";
+import { useCancelForceActivityMutation } from "./useCancelForceActivity";
 import { isNamedTier, type FoundableSettlementTier } from "../api/settleForceApi";
 import { describeFounding, useSettleForceMutation } from "./useSettleForce";
 import type { MoveDirection, StepForceResponse } from "../api/forceMovementApi";
@@ -47,6 +49,13 @@ function getForceWithMaxHealthy(forces: ObservedForceTile[]): ObservedForceTile 
   }
 
   return strongestForce;
+}
+
+/** What the cancel-activity dialog is asking about: which force, and the backend's wording for what it is doing. */
+export interface CancelActivityPrompt {
+  forceId: number;
+  label: string;
+  message: string;
 }
 
 interface UseForceSelectionOptions {
@@ -105,6 +114,51 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
       openToast(error instanceof Error ? error.message : "The settlement could not be founded.", "danger"),
   });
 
+  const [cancelActivityPrompt, setCancelActivityPrompt] = useState<CancelActivityPrompt | null>(null);
+
+  /** Frees the force in the snapshots held here, which the map refetch does not reach. */
+  const onActivityCancelled = useCallback(
+    ({ unitInstanceId, campaignMovementRemaining, message }: CancelForceActivityResult) => {
+      const release = (force: ObservedForceTile): ObservedForceTile =>
+        force.id === unitInstanceId
+          ? { ...force, building: null, campaignMovementRemaining, hasCampaignMovementRemaining: campaignMovementRemaining > 0 }
+          : force;
+
+      setSelectedForces((current) => current.map(release));
+      setForceSelectionTile((current) => (current == null ? null : { ...current, forces: current.forces.map(release) }));
+      setCancelActivityPrompt(null);
+      openToast(message, "success");
+    },
+    [openToast],
+  );
+
+  const {
+    mutate: cancelActivity,
+    reset: resetCancelActivity,
+    isPending: isCancellingActivity,
+    error: cancelActivityFailure,
+  } = useCancelForceActivityMutation(gameId, playerId, { onSuccess: onActivityCancelled });
+
+  const cancelActivityError =
+    cancelActivityFailure == null
+      ? null
+      : cancelActivityFailure instanceof Error
+        ? cancelActivityFailure.message
+        : "The activity could not be cancelled.";
+
+  /** Closes the cancel-activity dialog, leaving the force at what it was doing. */
+  const closeCancelActivityDialog = useCallback(() => {
+    setCancelActivityPrompt(null);
+    resetCancelActivity();
+  }, [resetCancelActivity]);
+
+  /** Cancels the activity the dialog is asking about. The dialog stays open on a refusal, to show why. */
+  const confirmCancelActivity = useCallback(() => {
+    if (cancelActivityPrompt != null) {
+      cancelActivity(cancelActivityPrompt.forceId);
+    }
+  }, [cancelActivity, cancelActivityPrompt]);
+
   // Reset all force-selection state when the game closes.
   useEffect(() => {
     if (gameId == null) {
@@ -116,6 +170,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
       setSettlementDialogTier(null);
       setSplitDialogForceId(null);
       setTakeResourcesDialogOpen(false);
+      setCancelActivityPrompt(null);
     }
   }, [gameId]);
 
@@ -329,7 +384,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
    * action type to interaction lives here. Whatever the interaction is, it acts on the whole selection.
    */
   const runForceAction = useCallback(
-    (actionType: ForceActionType) => {
+    ({ actionType, label, confirmationMessage }: ForceContextAction) => {
       if (selectedForces.length === 0) return;
 
       switch (actionType) {
@@ -381,6 +436,21 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
         case "TakeResources":
           startTakeResources(selectedForceIdList);
           break;
+
+        // One force at a time, because the confirmation describes what that force will lose.
+        case "CancelActivity": {
+          if (selectedForces.length > 1) {
+            openToast(`Select a single force to cancel what it is doing — ${describeSelection()} is more than one.`, "info");
+            break;
+          }
+
+          setCancelActivityPrompt({
+            forceId: selectedForces[0].id,
+            label: getForceActionLabel(actionType, label),
+            message: confirmationMessage ?? "Any progress will be lost.",
+          });
+          break;
+        }
       }
     },
     [describeSelection, openToast, selectedForceIdList, selectedForces, settleMutation, startTakeResources],
@@ -450,7 +520,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
       displayOrder: action.displayOrder,
       isEnabled: action.isEnabled,
       disabledReasons: action.disabledReasons,
-      onClick: () => runForceAction(action.actionType),
+      onClick: () => runForceAction(action),
     }));
   }, [runForceAction, selectedForces, forceContextActions]);
 
@@ -475,5 +545,10 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
     closeSplitDialog,
     takeResourcesDialogOpen,
     closeTakeResourcesDialog,
+    cancelActivityPrompt,
+    cancelActivityError,
+    isCancellingActivity,
+    confirmCancelActivity,
+    closeCancelActivityDialog,
   };
 }

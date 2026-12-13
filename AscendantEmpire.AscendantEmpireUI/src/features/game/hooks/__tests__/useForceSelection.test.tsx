@@ -22,6 +22,10 @@ vi.mock("../../api/settleForceApi", async (importOriginal) => ({
   settleForce,
 }));
 
+const cancelForceActivity = vi.hoisted(() => vi.fn());
+
+vi.mock("../../api/cancelForceActivityApi", () => ({ cancelForceActivity }));
+
 const THIS_PLAYER_ID = 1;
 const OTHER_PLAYER_ID = 2;
 
@@ -766,6 +770,98 @@ describe("useForceSelection", () => {
 
       expect(result.current.takeResourcesDialogOpen).toBe(true);
       expect(openToast).not.toHaveBeenCalled();
+    });
+  });
+
+  /** Cancelling loses work, so it is always confirmed first, in the backend's wording for what the force is doing. */
+  describe("the cancel activity action", () => {
+    const building = { structureName: "Village" } as unknown as ObservedForceTile["building"];
+
+    beforeEach(() => {
+      cancelForceActivity.mockReset();
+    });
+
+    /** Selects the given forces, whose only available action is cancelling, and returns the hook. */
+    async function withCancelActivity(forces: ObservedForceTile[], openToast = vi.fn()) {
+      vi.mocked(getForceContextActions).mockResolvedValue([
+        {
+          actionType: "CancelActivity",
+          label: "Abandon construction",
+          displayOrder: 1500,
+          isEnabled: true,
+          disabledReasons: [],
+          confirmationMessage: "The village will be lost.",
+        },
+      ]);
+
+      const { result } = renderForceSelection(openToast);
+
+      act(() => {
+        result.current.selectForceFromTile(tile(forces));
+      });
+
+      for (const extra of forces.slice(1)) {
+        act(() => result.current.chooseForce(extra, true));
+      }
+
+      await waitFor(() => expect(result.current.contextActionToolbarActions).toHaveLength(1));
+
+      act(() => result.current.contextActionToolbarActions[0].onClick());
+
+      return result;
+    }
+
+    it("asks for confirmation before sending anything, and sends nothing when the player goes back", async () => {
+      const result = await withCancelActivity([force({ id: 7, building })]);
+
+      expect(result.current.cancelActivityPrompt).toEqual({
+        forceId: 7,
+        label: "Abandon construction",
+        message: "The village will be lost.",
+      });
+
+      act(() => result.current.closeCancelActivityDialog());
+
+      expect(result.current.cancelActivityPrompt).toBeNull();
+      expect(cancelForceActivity).not.toHaveBeenCalled();
+    });
+
+    /** The selection holds its own copy of the force, so without this the bar would go on saying it is building. */
+    it("frees the force in the selection and the bar once confirmed", async () => {
+      cancelForceActivity.mockResolvedValue({ unitInstanceId: 7, campaignMovementRemaining: 0, message: "Abandoned." });
+
+      const openToast = vi.fn();
+      const result = await withCancelActivity([force({ id: 7, building })], openToast);
+
+      await act(async () => result.current.confirmCancelActivity());
+
+      await waitFor(() => expect(result.current.cancelActivityPrompt).toBeNull());
+
+      const freed = { building: null, campaignMovementRemaining: 0, hasCampaignMovementRemaining: false };
+
+      expect(cancelForceActivity).toHaveBeenCalledWith(7);
+      expect(result.current.selectedForces[0]).toMatchObject(freed);
+      expect(result.current.forceSelectionTile?.forces[0]).toMatchObject(freed);
+      expect(openToast).toHaveBeenCalledWith("Abandoned.", "success");
+    });
+
+    it("keeps the dialog open with the reason when the server refuses", async () => {
+      cancelForceActivity.mockRejectedValue(new Error("It is not your turn."));
+
+      const result = await withCancelActivity([force({ id: 7, building })]);
+
+      await act(async () => result.current.confirmCancelActivity());
+
+      await waitFor(() => expect(result.current.cancelActivityError).toBe("It is not your turn."));
+      expect(result.current.cancelActivityPrompt).not.toBeNull();
+    });
+
+    it("turns away a selection of several forces", async () => {
+      const openToast = vi.fn();
+      const result = await withCancelActivity([force({ id: 7, building }), force({ id: 8, building })], openToast);
+
+      expect(result.current.cancelActivityPrompt).toBeNull();
+      expect(openToast).toHaveBeenCalledWith(expect.stringContaining("Select a single force"), "info");
     });
   });
 });

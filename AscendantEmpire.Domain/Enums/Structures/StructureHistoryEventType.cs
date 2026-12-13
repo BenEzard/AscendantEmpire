@@ -38,5 +38,10 @@ public enum StructureHistoryEventType
     /// <summary>
     /// The Structure was destroyed. The instance is soft-deleted, by stamping its <c>RemovedOnTurnId</c>, rather than removed.
     /// </summary>
-    Razed = 5
+    Razed = 5,
+
+    /// <summary>
+    /// The owner gave up building the Structure. Soft-deleted as a razed one is, but nothing was destroyed.
+    /// </summary>
+    Abandoned = 6
 }

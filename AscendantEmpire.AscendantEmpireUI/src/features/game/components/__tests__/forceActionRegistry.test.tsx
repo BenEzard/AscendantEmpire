@@ -8,7 +8,7 @@ import type { ForceActionType } from "../../api/forceContextActionsApi";
  * newer backend still renders rather than crashing or vanishing.
  */
 describe("forceActionRegistry", () => {
-  const knownTypes: ForceActionType[] = ["SplitForce", "CreateVillage", "EstablishCamp", "Battle", "TakeResources"];
+  const knownTypes: ForceActionType[] = ["SplitForce", "CreateVillage", "EstablishCamp", "Battle", "TakeResources", "CancelActivity"];
 
   it.each(knownTypes)("gives %s its own icon", (actionType) => {
     expect(isValidElement(getForceActionIcon(actionType))).toBe(true);
@@ -34,6 +34,11 @@ describe("forceActionRegistry", () => {
     ["TakeResources", "Manage Cargo"],
   ] as const)("prefers this build's own label for %s", (actionType, expected) => {
     expect(getForceActionLabel(actionType, "whatever the backend said")).toBe(expected);
+  });
+
+  /** What cancelling is called depends on what the force is doing, which only the backend knows. */
+  it("uses the backend's label for cancelling an activity", () => {
+    expect(getForceActionLabel("CancelActivity", "Abandon construction")).toBe("Abandon construction");
   });
 
   /**

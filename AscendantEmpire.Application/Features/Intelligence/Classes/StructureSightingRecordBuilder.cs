@@ -71,6 +71,7 @@ internal static class StructureSightingRecordBuilder
     /// </summary>
     /// <remarks>
     /// These are candidates, not the rows to save: <see cref="Supersedes"/> decides against what a Player already remembers.
+    /// A coalition that watched the Structure being abandoned gets none, and forgets it instead: see <see cref="BuildForgettingPlayerIds"/>.
     /// </remarks>
     internal static IReadOnlyList<PlayerKnownStructure> BuildKnownStructures(int gameId, int playerTurnId, StructureTimeline timeline, IEnumerable<CoalitionStructureSighting> sightings)
     {
@@ -79,7 +80,7 @@ internal static class StructureSightingRecordBuilder
 
         List<PlayerKnownStructure> knownStructures = [];
 
-        foreach (CoalitionStructureSighting sighting in sightings)
+        foreach (CoalitionStructureSighting sighting in sightings.Where(sighting => sighting.AbandonedInView == false))
         {
             foreach (int playerId in sighting.MemberPlayerIds.Order())
             {
@@ -103,6 +104,16 @@ internal static class StructureSightingRecordBuilder
         }
 
         return knownStructures;
+    }
+
+    /// <summary>
+    /// The Players who watched the Structure being abandoned, and so no longer remember it.
+    /// </summary>
+    internal static IReadOnlyList<int> BuildForgettingPlayerIds(IEnumerable<CoalitionStructureSighting> sightings)
+    {
+        ArgumentNullException.ThrowIfNull(sightings);
+
+        return [.. sightings.Where(sighting => sighting.AbandonedInView).SelectMany(sighting => sighting.MemberPlayerIds).Distinct().Order()];
     }
 
     /// <summary>

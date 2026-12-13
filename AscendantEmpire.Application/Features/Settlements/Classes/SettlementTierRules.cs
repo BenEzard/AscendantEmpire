@@ -78,6 +78,14 @@ internal static class SettlementTierRules
     }
 
     /// <summary>
+    /// Whether the tier this Structure code stands for can be founded by splitting settlers off a larger Force.
+    /// </summary>
+    public static bool SplitsFromFounder(string? structureCode)
+    {
+        return _DEFINITIONS.Values.Any(definition => definition.StructureCode == structureCode && definition.SplitsFromFounder);
+    }
+
+    /// <summary>
     /// How far out a Settlement of this tier owns ground.
     /// </summary>
     /// <remarks>

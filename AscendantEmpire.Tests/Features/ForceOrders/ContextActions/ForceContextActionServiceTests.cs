@@ -379,6 +379,60 @@ internal class ForceContextActionServiceTests
         }
     }
 
+    [Test, Description("An action marked as offered while building escapes the builder block, and carries its per-Force label and confirmation to the contract.")]
+    public async Task ShouldOfferABuilderTheActionThatCancelsItsBuildingAsync()
+    {
+        SetUpSelectionWithBuilders([_FORCE_ID], [_FORCE_ID]);
+
+        ForceContextAction action = (await GetActionsAsync(new OfferedWhileBuildingStrategy())).Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(action.IsEnabled, Is.True);
+            Assert.That(action.Label, Is.EqualTo("Cancel #5"));
+            Assert.That(action.ConfirmationMessage, Is.EqualTo("Confirm #5"));
+        }
+    }
+
+    [Test, Description("Forces that would label the action differently share its general label, and no confirmation, since either would describe only one of them.")]
+    public async Task ShouldFallBackToTheGeneralLabelWhenTheSelectionDisagreesAsync()
+    {
+        SetUpSelection(_FORCE_ID, _SECOND_FORCE_ID);
+
+        ForceContextAction action = (await GetActionsAsync(new OfferedWhileBuildingStrategy())).Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(action.Label, Is.EqualTo("Cancel"));
+            Assert.That(action.ConfirmationMessage, Is.Null);
+        }
+    }
+
+    /// <summary>A strategy a builder may still take, with wording that names the Force.</summary>
+    private sealed class OfferedWhileBuildingStrategy : IForceActionStrategy
+    {
+        public ForceActionType ActionType => ForceActionType.CancelActivity;
+
+        public string Label => "Cancel";
+
+        public bool IsOfferedWhileBuilding => true;
+
+        public ForceActionAvailability? Evaluate(ForceActionContext context)
+        {
+            return ForceActionAvailability.Available();
+        }
+
+        public string LabelFor(ForceActionContext context)
+        {
+            return $"Cancel #{context.SelectedForce.UnitInstanceId}";
+        }
+
+        public string? ConfirmationFor(ForceActionContext context)
+        {
+            return $"Confirm #{context.SelectedForce.UnitInstanceId}";
+        }
+    }
+
     /// <summary>A strategy that always returns the verdict it was handed, whichever Force it is judging.</summary>
     private sealed class StubStrategy(ForceActionType actionType, ForceActionAvailability? availability) : IForceActionStrategy
     {

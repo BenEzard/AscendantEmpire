@@ -40,4 +40,19 @@ internal interface IForceActionStrategy
     /// buttons for actions it can never have.
     /// </remarks>
     ForceActionAvailability? Evaluate(ForceActionContext context);
+
+    /// <summary>Whether a Force that is building may still take the action. Almost none may, because a builder takes no orders.</summary>
+    bool IsOfferedWhileBuilding => false;
+
+    /// <summary>The label for one particular Force, for an action that is named after what the Force is doing.</summary>
+    string LabelFor(ForceActionContext context)
+    {
+        return Label;
+    }
+
+    /// <summary>What the player must confirm before the action is taken on this Force, or null when it needs no confirmation.</summary>
+    string? ConfirmationFor(ForceActionContext context)
+    {
+        return null;
+    }
 }

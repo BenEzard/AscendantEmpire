@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { FaCircleQuestion } from "react-icons/fa6";
 import { GiCampingTent, GiCrossedSwords, GiSplitArrows, GiVillage } from "react-icons/gi";
+import { MdCancel } from "react-icons/md";
 import { RiInboxUnarchiveFill } from "react-icons/ri";
 import type { ForceActionType } from "../api/forceContextActionsApi";
 
@@ -13,7 +14,8 @@ import type { ForceActionType } from "../api/forceContextActionsApi";
  */
 interface ForceActionPresentation {
   icon: ReactNode;
-  label: string;
+  /** Omitted when the wording depends on the force, which leaves it to the backend's label. */
+  label?: string;
 }
 
 /**
@@ -37,6 +39,9 @@ const FORCE_ACTION_PRESENTATION: Partial<Record<ForceActionType, ForceActionPres
   // Offered where the tile holds a map resource this player could take from, or one of their forces there carries cargo. It
   // always opens the dialog, which takes, exchanges and gives up goods across the whole selection.
   TakeResources: { icon: <RiInboxUnarchiveFill />, label: "Manage Cargo" },
+
+  // Labelled by the backend for what the force is doing, e.g. "Abandon construction".
+  CancelActivity: { icon: <MdCancel /> },
 };
 
 /** Shown for an action type this build doesn't recognise, alongside the backend's own label. */
@@ -53,7 +58,7 @@ export function getForceActionIcon(actionType: ForceActionType): ReactNode {
 
 /**
  * The label for an action type, preferring this build's own wording and falling back to whatever the backend
- * sent for an action type it doesn't know.
+ * sent for an action type it doesn't know or has no wording for.
  */
 export function getForceActionLabel(actionType: ForceActionType, backendLabel: string): string {
   return FORCE_ACTION_PRESENTATION[actionType]?.label ?? backendLabel;

@@ -77,10 +77,12 @@ internal sealed class ForceContextActionService(
             actions.Add(new ForceContextAction
             {
                 ActionType = strategy.ActionType,
-                Label = strategy.Label,
+                Label = ResolveLabel(strategy, verdicts),
                 DisplayOrder = (int)strategy.ActionType,
                 IsEnabled = availability.IsEnabled,
-                DisabledReasons = availability.DisabledReasons
+                DisabledReasons = availability.DisabledReasons,
+                // A confirmation describes one Force, so a selection of several has none.
+                ConfirmationMessage = verdicts.Count == 1 ? strategy.ConfirmationFor(verdicts[0].Context) : null
             });
         }
 
@@ -150,18 +152,26 @@ internal sealed class ForceContextActionService(
     /// </summary>
     /// <remarks>
     /// A builder takes no orders, so every action that applies to it is blocked here once rather than in each strategy. An action that does not apply stays null and
-    /// hidden, so building adds no buttons to the toolbar.
+    /// hidden. The exception is an action marked <see cref="IForceActionStrategy.IsOfferedWhileBuilding"/>, which is how the player cancels the building.
     /// </remarks>
     private static ForceActionAvailability? EvaluateDisablingForBuilders(IForceActionStrategy strategy, ForceActionContext context)
     {
         ForceActionAvailability? verdict = strategy.Evaluate(context);
 
-        if (verdict is null || !context.SelectedForce.IsBuilding)
+        if (verdict is null || !context.SelectedForce.IsBuilding || strategy.IsOfferedWhileBuilding)
         {
             return verdict;
         }
 
         return ForceActionAvailability.Blocked([$"This force is building a {context.SelectedForce.BuildingStructureName!.ToLowerInvariant()}."]);
+    }
+
+    /// <summary>The label the Forces the action applies to agree on, or the strategy's general one when they differ.</summary>
+    private static string ResolveLabel(IForceActionStrategy strategy, IReadOnlyCollection<(ForceActionContext Context, ForceActionAvailability? Verdict)> verdicts)
+    {
+        string[] labels = [.. verdicts.Where(verdict => verdict.Verdict is not null).Select(verdict => strategy.LabelFor(verdict.Context)).Distinct()];
+
+        return labels.Length == 1 ? labels[0] : strategy.Label;
     }
 
     /// <summary>Names the selection for a log line or an error, reading naturally whether it holds one Force or several.</summary>

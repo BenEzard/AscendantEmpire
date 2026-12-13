@@ -27,4 +27,7 @@ public interface IForceContextAction
 
     /// <summary>Every reason the action is currently unavailable. Empty when <see cref="IsEnabled"/> is true.</summary>
     IReadOnlyCollection<string> DisabledReasons { get; }
+
+    /// <summary>What the player must confirm before the action is taken, or null when it needs no confirmation or several Forces are selected.</summary>
+    string? ConfirmationMessage { get; }
 }

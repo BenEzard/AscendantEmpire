@@ -10,12 +10,12 @@ import { http } from "@/api/http";
  * Which action a toolbar entry is. Mirrors the C# ForceActionType enum by member name — the API registers a
  * JsonStringEnumConverter, so these arrive as strings rather than numbers.
  */
-export type ForceActionType = "SplitForce" | "CreateVillage" | "EstablishCamp" | "Battle" | "TakeResources";
+export type ForceActionType = "SplitForce" | "CreateVillage" | "EstablishCamp" | "Battle" | "TakeResources" | "CancelActivity";
 
 /** One action offered for the selection (mirrors IForceContextAction). */
 export interface ForceContextAction {
   actionType: ForceActionType;
-  /** The backend's label. Used only as a fallback when the frontend registry doesn't know this action type. */
+  /** The backend's label. Used when the frontend registry has no wording of its own for this action type. */
   label: string;
   /** The action's fixed position in the toolbar. Ascending; stable across requests. */
   displayOrder: number;
@@ -28,6 +28,8 @@ export interface ForceContextAction {
    * came from, so the player can see which member of the selection is holding the action back.
    */
   disabledReasons: string[];
+  /** What the player must confirm first. Null when no confirmation is needed, or when several forces are selected. */
+  confirmationMessage?: string | null;
 }
 
 /**

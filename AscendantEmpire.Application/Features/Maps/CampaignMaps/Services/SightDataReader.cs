@@ -386,7 +386,7 @@ internal class SightDataReader : ISightDataReader
     }
 
     /// <summary>
-    /// The Structures the given Players lost during one Turn - razed, or captured from them - with the sequence each was first lost at.
+    /// The Structures the given Players lost during one Turn - razed, abandoned, or captured from them - with the sequence each was first lost at.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -395,7 +395,7 @@ internal class SightDataReader : ISightDataReader
     /// </para>
     /// <para>
     /// <b>Only the first loss matters.</b> During a Turn only the acting Player acts, so whoever held the Structure after its first capture was the acting Player, and is excluded anyway. The
-    /// owner before that first loss is read off the row: the previous owner of a <c>Captured</c> row, or the owner of a <c>Razed</c> one.
+    /// owner before that first loss is read off the row: the previous owner of a <c>Captured</c> row, or the owner of a <c>Razed</c> or <c>Abandoned</c> one.
     /// </para>
     /// <para>
     /// The history rows are filtered in the query and the first loss picked and filtered by owner in memory, since the owner before the loss lives in a different column for each event type.
@@ -415,7 +415,9 @@ internal class SightDataReader : ISightDataReader
             .AsNoTracking()
             .Where(row => row.GameId == gameId
                 && row.PlayerTurnId == playerTurnId
-                && (row.EventType == StructureHistoryEventType.Captured || row.EventType == StructureHistoryEventType.Razed));
+                && (row.EventType == StructureHistoryEventType.Captured
+                    || row.EventType == StructureHistoryEventType.Razed
+                    || row.EventType == StructureHistoryEventType.Abandoned));
 
         if (tileIds is not null)
         {

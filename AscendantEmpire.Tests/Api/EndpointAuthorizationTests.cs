@@ -186,6 +186,7 @@ public sealed class EndpointAuthorizationTests
         "POST /force-orders/move",
         "POST /force-orders/step",
         "POST /force-orders/settle",
+        "POST /force-orders/cancel-activity",
         "POST /force-orders/split",
         "POST /force-orders/take-resources",
         "GET /force-orders/actions",

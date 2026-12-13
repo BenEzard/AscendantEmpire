@@ -67,7 +67,7 @@ stateless. Intelligence is written down when it is witnessed, and is never taken
 ```
 Raw feeds — written as the acting player acts, each row stamped (PlayerTurn, TurnSequence)
     units.MovementHistory          position changes
-    structure.StructureHistory     founded / progressed / completed / captured / razed
+    structure.StructureHistory     founded / progressed / completed / captured / razed / abandoned
     battle.BattleHistory           commenced / joined / left / concluded
           │
           ▼
@@ -418,7 +418,9 @@ persistent case is just as real: A founds a village in B's view and it is still 
 so B *can* see it — with nothing whatever to indicate it is new. On a large map that is a change the
 player will simply miss.
 
-**Landed in F-25.** `structure.StructureHistory` records `Founded`, `Progressed`, `Completed`, `Captured` and `Razed`, each stamped with the Turn and a sequence from its counter, and written only through `IStructureLifecycleWriter` — the Structure sibling of `IForceLifecycleWriter`, keeping the same "no record, no change" rule. There is **no `Damaged` event**: a Structure has no health to lose until it gains a column for it. Razing is a soft delete, which is what lets the history and known-structure rows keep real foreign keys to the Structure.
+**Landed in F-25.** `structure.StructureHistory` records `Founded`, `Progressed`, `Completed`, `Captured`, `Razed` and `Abandoned`, each stamped with the Turn and a sequence from its counter, and written only through `IStructureLifecycleWriter` — the Structure sibling of `IForceLifecycleWriter`, keeping the same "no record, no change" rule. There is **no `Damaged` event**: a Structure has no health to lose until it gains a column for it. Razing is a soft delete, which is what lets the history and known-structure rows keep real foreign keys to the Structure.
+
+`Abandoned` is the owner giving up an unfinished Structure. It is the same soft delete, but it is not a loss: it raises no report of its own, and Players who watched it lose their known-Structure row, so no marker is left on the tile. Anyone who did not see it keeps their last sighting. A founding seen earlier the same Turn is still reported.
 
 Instead of tracks, the fold gathers **everything one coalition saw happen to one Structure in one Turn into a single sighting**, so founding a village and razing it in view is one entry in the feed rather than two. A Structure still standing is probed once more as at the end of the Turn, which is what `StillVisible` answers.
 

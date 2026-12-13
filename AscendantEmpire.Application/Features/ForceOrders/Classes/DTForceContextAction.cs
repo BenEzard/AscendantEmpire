@@ -15,4 +15,6 @@ public class DTForceContextAction : IForceContextAction
     public bool IsEnabled { get; set; }
 
     public IReadOnlyCollection<string> DisabledReasons { get; set; } = [];
+
+    public string? ConfirmationMessage { get; set; }
 }

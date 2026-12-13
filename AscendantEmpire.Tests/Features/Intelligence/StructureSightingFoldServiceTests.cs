@@ -156,6 +156,64 @@ internal class StructureSightingFoldServiceTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Watching a known site being abandoned raises no report and forgets it, so no marker is left on ground the watcher saw cleared.")]
+    public async Task ShouldForgetAStructureWatchedBeingAbandonedAsync()
+    {
+        int structureInstanceId = await SeedStructureAsync(x: 6, y: 1, _actingPlayerId, removed: true);
+
+        await SeedKnownStructureAsync(structureInstanceId);
+        await SeedHistoryAsync(structureInstanceId, (StructureHistoryEventType.Abandoned, _actingPlayerId, PreviousOwner: null, Completion: 30, Sequence: 4));
+
+        await FoldStructuresAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await context.PlayerReports.AnyAsync(r => r.GameId == _gameId), Is.False);
+            Assert.That(await context.PlayerKnownStructures.AnyAsync(k => k.GameId == _gameId), Is.False);
+        }
+    }
+
+    [Test, Description("A player who did not see the site abandoned keeps their last sighting, because nothing has told them it is gone.")]
+    public async Task ShouldKeepTheMemoryOfAStructureAbandonedOutOfViewAsync()
+    {
+        int structureInstanceId = await SeedStructureAsync(x: 0, y: 1, _actingPlayerId, removed: true);
+
+        await SeedKnownStructureAsync(structureInstanceId);
+        await SeedHistoryAsync(structureInstanceId, (StructureHistoryEventType.Abandoned, _actingPlayerId, PreviousOwner: null, Completion: 30, Sequence: 4));
+
+        await FoldStructuresAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Assert.That((await context.PlayerKnownStructures.SingleAsync(k => k.GameId == _gameId)).Status, Is.EqualTo(KnownStructureStatus.Standing));
+    }
+
+    /// <summary>Gives the watching Player an earlier sighting of the Structure, as standing.</summary>
+    private async Task SeedKnownStructureAsync(int structureInstanceId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerKnownStructures.Add(new PlayerKnownStructure
+        {
+            GameId = _gameId,
+            PlayerId = _watchingPlayerId,
+            StructureInstanceId = structureInstanceId,
+            StructureId = _watchtowerStructureId,
+            OwnerPlayerId = _actingPlayerId,
+            ObservedCompletionPercent = 30,
+            Status = KnownStructureStatus.Standing,
+            Fidelity = SightingFidelity.Detail,
+            CampaignMapTileId = await context.StructureInstances.Where(s => s.Id == structureInstanceId).Select(s => s.CampaignMapTileId).SingleAsync(),
+            LastSeenPlayerTurnId = _playerTurnId,
+            LastSeenTurnSequence = 1,
+            StillVisible = true
+        });
+
+        await context.SaveChangesAsync();
+    }
+
     [Test, Description("A village founded in view and still standing at the end is reported and remembered as standing and still in sight - the persistent case a Player would otherwise miss.")]
     public async Task ShouldReportAndRememberAStructureFoundedInViewAndStillStandingAsync()
     {

@@ -281,7 +281,35 @@ internal class StructureLifecycleWriter(
     }
 
     /// <inheritdoc />
-    public async Task<ServiceResultBase> RazeAsync(AscendantEmpireContext context, StructureInstance structure, int playerTurnId, CancellationToken cancelToken = default)
+    public Task<ServiceResultBase> RazeAsync(AscendantEmpireContext context, StructureInstance structure, int playerTurnId, CancellationToken cancelToken = default)
+    {
+        return RemoveAsync(context, structure, StructureHistoryEventType.Razed, pastParticiple: "razed", gerund: "razing", playerTurnId, cancelToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<ServiceResultBase> AbandonAsync(AscendantEmpireContext context, StructureInstance structure, int playerTurnId, CancellationToken cancelToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(structure);
+
+        if (structure.CompletedOnTurnId is not null)
+        {
+            return Refuse($"Structure Instance Id {structure.Id} is finished, so its construction cannot be abandoned.");
+        }
+
+        return await RemoveAsync(context, structure, StructureHistoryEventType.Abandoned, pastParticiple: "abandoned", gerund: "abandoning", playerTurnId, cancelToken);
+    }
+
+    /// <summary>
+    /// Soft-deletes a Structure and stages the row that says why it went.
+    /// </summary>
+    private async Task<ServiceResultBase> RemoveAsync(
+        AscendantEmpireContext context,
+        StructureInstance structure,
+        StructureHistoryEventType eventType,
+        string pastParticiple,
+        string gerund,
+        int playerTurnId,
+        CancellationToken cancelToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(structure);
@@ -290,7 +318,7 @@ internal class StructureLifecycleWriter(
         {
             EntityEntry<StructureInstance> entry = context.Entry(structure);
 
-            ServiceResultBase? refusal = RefuseUnlessStandingAndTracked(entry, "razed");
+            ServiceResultBase? refusal = RefuseUnlessStandingAndTracked(entry, pastParticiple);
             if (refusal is not null)
             {
                 return refusal;
@@ -303,7 +331,7 @@ internal class StructureLifecycleWriter(
 
             if (sequenceResult.HasSucceeded == false)
             {
-                return RefuseForMissingSequence(sequenceResult, "razing", structure.Id, playerTurnId);
+                return RefuseForMissingSequence(sequenceResult, gerund, structure.Id, playerTurnId);
             }
 
             // The soft delete. The row stays, so the history, report and known-structure rows pointing at it keep their foreign keys, and the filtered slot index lets a new Structure take the tile.
@@ -311,7 +339,7 @@ internal class StructureLifecycleWriter(
 
             context.StructureHistory.Add(BuildRow(
                 structure,
-                StructureHistoryEventType.Razed,
+                eventType,
                 ownerPlayerId: entry.Property(s => s.OwnedByPlayerId).CurrentValue,
                 previousOwnerPlayerId: null,
                 completionPercent: CompletionPercentOf(entry, buildPointsRequired),
@@ -322,10 +350,9 @@ internal class StructureLifecycleWriter(
         }
         catch (Exception ex)
         {
-            string error = $"An error occurred while razing Structure Instance Id {structure.Id}.";
-            logger.LogError(ex, "{Error}", error);
+            logger.LogError(ex, "An error occurred while {Action} Structure Instance Id {StructureInstanceId}.", gerund, structure.Id);
 
-            return ServiceResultBase.Fail(error);
+            return ServiceResultBase.Fail($"An error occurred while {gerund} Structure Instance Id {structure.Id}.");
         }
     }
 
@@ -437,7 +464,7 @@ internal class StructureLifecycleWriter(
 
         if (entry.Property(s => s.RemovedOnTurnId).CurrentValue is int removedOnTurnId)
         {
-            return Refuse($"Structure Instance Id {entry.Entity.Id} was razed during Player Turn Id {removedOnTurnId} and cannot be {pastParticiple}.");
+            return Refuse($"Structure Instance Id {entry.Entity.Id} was removed during Player Turn Id {removedOnTurnId} and cannot be {pastParticiple}.");
         }
 
         return null;

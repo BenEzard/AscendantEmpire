@@ -317,8 +317,10 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             ForceActionForce free = result!.Single(context => context.SelectedForce.UnitInstanceId == 6).SelectedForce;
 
             Assert.That(builder.BuildingStructureName, Is.EqualTo("Village"));
+            Assert.That(builder.BuildingStructureCode, Is.EqualTo("village"));
             Assert.That(builder.IsBuilding, Is.True);
             Assert.That(free.BuildingStructureName, Is.Null);
+            Assert.That(free.BuildingStructureCode, Is.Null);
             Assert.That(free.IsBuilding, Is.False);
         }
     }

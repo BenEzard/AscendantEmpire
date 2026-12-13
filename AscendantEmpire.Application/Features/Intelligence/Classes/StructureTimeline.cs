@@ -66,9 +66,9 @@ internal sealed record StructureTimeline
     public required IReadOnlyList<StructureEvent> Events { get; init; }
 
     /// <summary>
-    /// Whether the Structure was razed during the Turn. A razed Structure stands at the end of it for nobody, so it gets no end-of-turn probe.
+    /// Whether the Structure was razed or abandoned during the Turn. It then stands at the end of it for nobody, so it gets no end-of-turn probe.
     /// </summary>
-    public bool IsRazed => Events.Any(structureEvent => structureEvent.EventType == StructureHistoryEventType.Razed);
+    public bool IsRemoved => Events.Any(structureEvent => structureEvent.EventType is StructureHistoryEventType.Razed or StructureHistoryEventType.Abandoned);
 
     /// <summary>
     /// The probe key for "could this still be seen as the Turn ended": the complement of the Structure's id (<c>~id</c>, which is <c>-id - 1</c>), which can never collide with a row id.

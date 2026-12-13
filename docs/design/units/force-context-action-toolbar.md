@@ -4,8 +4,7 @@ When a Force is selected on the campaign map, the toolbar shows the actions appr
 **in its current context**. The backend decides what is possible and why; the frontend decides how it
 looks and what interaction follows.
 
-This is the design for the toolbar as a whole. It offers **Split Force**, **Create Village**,
-**Establish Camp**, **Battle** and **Manage Cargo**, and is built to take more.
+This is the design for the toolbar as a whole. It offers **Split Force**, **Create Village**, **Establish Camp**, **Battle**, **Manage Cargo** and **Cancel Activity**, and is built to take more.
 
 ## Status
 
@@ -19,6 +18,7 @@ This is the design for the toolbar as a whole. It offers **Split Force**, **Crea
 | Create Village and Establish Camp — availability, gated on capability tags | Built — see [The settlement strategies](#the-settlement-strategies--create-village-and-establish-camp-ud-56) |
 | Battle — availability, and a placeholder dialog | Built — see [The Battle strategy](#the-battle-strategy-comm-1) |
 | Manage Cargo — availability, options endpoint, write handler and dialog | Built — **F-34**, **F-42**, **F-40** and **RS-60**, see [The Manage Cargo strategy](#the-manage-cargo-strategy-f-34) |
+| Cancel Activity — availability, confirmation and the cancel endpoint | Built — **CD-18**, see [The Cancel Activity strategy](#the-cancel-activity-strategy-cd-18) |
 | Executing a split — split handler, options endpoint and parameter dialog | Built — **TM-4**, see [Executing a split](#executing-a-split-tm-4) |
 | Executing a settlement founding — the settle endpoint, the name dialog and construction | Built — **CD-1**, see [settlements.md](../settlements.md#founding-one) |
 
@@ -456,6 +456,21 @@ Deliberately **not** a `ForceOrder`: a context action resolves now, and nothing 
 today. It is also the only action here gated on whose turn it is at the write path alone — see
 [open question 1](#1-should-the-toolbar-respect-whose-turn-it-is).
 
+## The Cancel Activity strategy (CD-18)
+
+One action cancels whatever a Force is engaged in across turns. It is hidden from a Force engaged in nothing and otherwise always enabled. Building a settlement is the only activity so far.
+
+Each activity is an `IForceActivity`, which says whether it is underway, what the button is called, what the player is asked to confirm, and how to cancel itself. **A new activity is one class and one registration**: the strategy, the endpoint and the frontend need no change.
+
+It departs from the other strategies in two ways:
+
+- **It is offered to a builder.** `ForceContextActionService` disables every action for a Force that is building unless the strategy sets `IsOfferedWhileBuilding`.
+- **Its wording comes from the backend.** `LabelFor` gives the label for one Force, such as "Abandon construction", and `ConfirmationFor` gives the text of the confirmation, sent as `confirmationMessage`. A selection whose Forces disagree gets the general label, and a selection of several gets no confirmation.
+
+`POST /force-orders/cancel-activity` takes the Force alone, because the server knows what it is doing. It checks the owner and the turn, then has the activity cancel itself in one transaction. What abandoning a settlement does is in [settlements.md](../settlements.md#abandoning-one-that-is-unfinished).
+
+The client cancels for one Force at a time, since the confirmation describes what that Force will lose.
+
 ## Frontend design
 
 ### Contract
@@ -493,10 +508,7 @@ The frontend keeps **one registry keyed by `actionType`** holding the icon, the 
 interaction to run. All three are presentation concerns the backend would otherwise have to know
 about — including the fact that Split cannot simply fire a request.
 
-The backend still sends `label` as a fallback name for an action type the registry doesn't know about
-yet. Note what that fallback does and doesn't cover now the buttons are icon-only: such an action still
-gets a correct tooltip and accessible name, but no icon, so it renders as an empty button. A new action
-type is usable but not recognisable until the registry knows it.
+The backend still sends `label`, which is used for an action type the registry doesn't know about yet, and for Cancel Activity, whose wording depends on what the Force is doing. An unknown action gets a correct tooltip and accessible name but only a generic icon.
 
 ### Icon-only buttons
 

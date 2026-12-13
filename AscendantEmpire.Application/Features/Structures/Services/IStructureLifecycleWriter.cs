@@ -21,7 +21,8 @@ namespace AscendantEmpire.Application.Features.Structures.Services;
 /// Who calls this:
 /// <list type="bullet">
 ///   <item><description><c>SettleForceHandler</c>, which founds a village or camp with <see cref="FoundAsync"/> and razes whatever held the tile's Primary slot with <see cref="RazeAsync"/>;</description></item>
-///   <item><description>the <c>BuildingStructure</c> end-of-turn process, which advances and finishes construction with <see cref="ProgressAsync"/>.</description></item>
+///   <item><description>the <c>BuildingStructure</c> end-of-turn process, which advances and finishes construction with <see cref="ProgressAsync"/>;</description></item>
+///   <item><description><c>SettlementConstructionActivity</c>, which gives up an unfinished settlement with <see cref="AbandonAsync"/>.</description></item>
 /// </list>
 /// </para>
 /// <para>
@@ -105,4 +106,12 @@ public interface IStructureLifecycleWriter
     /// history, report and known-structure row keeps pointing at this one. A Structure that is already razed is refused.
     /// </remarks>
     Task<ServiceResultBase> RazeAsync(AscendantEmpireContext context, StructureInstance structure, int playerTurnId, CancellationToken cancelToken = default);
+
+    /// <summary>
+    /// Stages the owner giving up an unfinished Structure, and the <c>Abandoned</c> row that records it, on the caller's context.
+    /// </summary>
+    /// <remarks>
+    /// <b>Does not save.</b> The same soft delete as <see cref="RazeAsync"/>, but watching Players are not told of a destruction. A finished Structure is refused.
+    /// </remarks>
+    Task<ServiceResultBase> AbandonAsync(AscendantEmpireContext context, StructureInstance structure, int playerTurnId, CancellationToken cancelToken = default);
 }
