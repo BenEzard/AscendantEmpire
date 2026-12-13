@@ -581,7 +581,7 @@ internal class GameSetupService(
         }
 
         Dictionary<string, int> starterIdsByCode = catalogue
-            .Where(technology => StarterTechnologyCodes.Contains(technology.Code))
+            .Where(technology => StarterTechnologyCodes.Contains(technology.Code, StringComparer.OrdinalIgnoreCase))
             .ToDictionary(technology => technology.Code, technology => technology.Id);
 
         string[] missingStarterCodes = [.. StarterTechnologyCodes.Except(starterIdsByCode.Keys, StringComparer.OrdinalIgnoreCase)];

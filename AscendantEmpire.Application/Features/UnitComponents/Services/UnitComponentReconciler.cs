@@ -28,6 +28,11 @@ namespace AscendantEmpire.Application.Features.UnitComponents.Services;
 internal static class UnitComponentReconciler
 {
     /// <summary>
+    /// The comparer every code comparison in the unit catalogue's write paths uses, matching the collation the codes are stored and indexed under.
+    /// </summary>
+    public static readonly StringComparer CODE_COMPARER = StringComparer.OrdinalIgnoreCase;
+
+    /// <summary>
     /// Adds every include a full component graph needs, so the reconciler can replace children without
     /// tripping lazy-load or leaving an untracked collection behind.
     /// </summary>
@@ -73,7 +78,7 @@ internal static class UnitComponentReconciler
 
         return await context.Tags
             .Where(tag => distinctCodes.Contains(tag.Code))
-            .ToDictionaryAsync(tag => tag.Code, cancelToken);
+            .ToDictionaryAsync(tag => tag.Code, CODE_COMPARER, cancelToken);
     }
 
     /// <summary>
@@ -93,7 +98,7 @@ internal static class UnitComponentReconciler
 
         return await context.SupplySets
             .Where(set => distinctCodes.Contains(set.Code))
-            .ToDictionaryAsync(set => set.Code, cancelToken);
+            .ToDictionaryAsync(set => set.Code, CODE_COMPARER, cancelToken);
     }
 
     /// <summary>
@@ -113,7 +118,7 @@ internal static class UnitComponentReconciler
 
         return await context.Assets
             .Where(asset => distinctCodes.Contains(asset.Code))
-            .ToDictionaryAsync(asset => asset.Code, cancelToken);
+            .ToDictionaryAsync(asset => asset.Code, CODE_COMPARER, cancelToken);
     }
 
     // --- Validation -----------------------------------------------------------------------------
@@ -266,7 +271,7 @@ internal static class UnitComponentReconciler
         // index would reject it anyway, as an opaque SQL error rather than a usable message.
         string[] duplicateCodes = [.. bodyDto.Slots
             .Where(slot => !string.IsNullOrWhiteSpace(slot.Code))
-            .GroupBy(slot => slot.Code)
+            .GroupBy(slot => slot.Code, CODE_COMPARER)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)];
 
@@ -421,7 +426,7 @@ internal static class UnitComponentReconciler
         [
             .. weapon.Ammunition
                 .Where(option => !string.IsNullOrWhiteSpace(option.AssetCode))
-                .GroupBy(option => option.AssetCode)
+                .GroupBy(option => option.AssetCode, CODE_COMPARER)
                 .Where(group => group.Count() > 1)
                 .Select(group => group.Key)
                 .Order()
@@ -554,7 +559,7 @@ internal static class UnitComponentReconciler
     /// </summary>
     private static ICollection<UnitComponentTag> BuildTagJoins(IReadOnlyCollection<string> tagCodes, IReadOnlyDictionary<string, Tag> tagsByCode)
     {
-        return [.. tagCodes.Select(code => new UnitComponentTag { Tag = tagsByCode[code] })];
+        return [.. tagCodes.Distinct(CODE_COMPARER).Select(code => new UnitComponentTag { Tag = tagsByCode[code] })];
     }
 
     /// <summary>
@@ -654,7 +659,7 @@ internal static class UnitComponentReconciler
         List<UnitComponentSlot> removedSlots)
     {
         Dictionary<int, UnitComponentSlot> existingById = body.Slots.ToDictionary(slot => slot.Id);
-        Dictionary<string, UnitComponentSlot> existingByCode = body.Slots.ToDictionary(slot => slot.Code);
+        Dictionary<string, UnitComponentSlot> existingByCode = body.Slots.ToDictionary(slot => slot.Code, CODE_COMPARER);
         HashSet<int> keptSlotIds = [];
 
         foreach (UnitComponentSlotDto slotDto in slots)
@@ -752,8 +757,8 @@ internal static class UnitComponentReconciler
         IReadOnlyCollection<string> desiredTagCodes,
         IReadOnlyDictionary<string, Tag> tagsByCode)
     {
-        HashSet<string> desiredCodes = [.. desiredTagCodes];
-        HashSet<string> currentCodes = [.. existing.Tags.Select(join => join.Tag.Code)];
+        HashSet<string> desiredCodes = desiredTagCodes.ToHashSet(CODE_COMPARER);
+        HashSet<string> currentCodes = existing.Tags.Select(join => join.Tag.Code).ToHashSet(CODE_COMPARER);
 
         // Drop joins whose tag is no longer requested (NoAction FK => delete the row explicitly).
         List<UnitComponentTag> removedJoins = [.. existing.Tags.Where(join => !desiredCodes.Contains(join.Tag.Code))];
@@ -998,7 +1003,7 @@ internal static class UnitComponentReconciler
         List<string> errors)
     {
         string[] duplicateSuccessors = [.. links
-            .GroupBy(link => link.SuccessorCode)
+            .GroupBy(link => link.SuccessorCode, CODE_COMPARER)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)];
 
@@ -1015,7 +1020,7 @@ internal static class UnitComponentReconciler
                 continue;
             }
 
-            if (link.SuccessorCode == predecessorCode)
+            if (CODE_COMPARER.Equals(link.SuccessorCode, predecessorCode))
             {
                 errors.Add($"Component '{predecessorCode}' cannot supersede itself.");
             }

@@ -103,6 +103,35 @@ internal class UpsertExperienceTypesHandlerTests : InMemoryTestBase
         });
     }
 
+    [Test, Description("A code whose casing alone changed edits the stored row and keeps its stored casing, since a second row would be refused by the case-insensitive index.")]
+    public async Task ShouldUpdateTheStoredRowWhenOnlyTheCasingOfTheCodeChangedAsync()
+    {
+        await UpsertAsync([Type("Biome.Coastal", "Coastal")]);
+        await UpsertAsync([Type("Biome.COASTAL", "Shoreline")]);
+
+        ExperienceType stored = _context.ExperienceTypes.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored.Code, Is.EqualTo("Biome.Coastal"));
+            Assert.That(stored.DisplayName, Is.EqualTo("Shoreline"));
+        });
+    }
+
+    [Test, Description("Two codes differing only in case are refused by name, rather than passing validation and colliding on the unique index.")]
+    public async Task ShouldRejectCodesDifferingOnlyInCaseWithinOneRequestAsync()
+    {
+        ServiceResultBase result = await _handler.Handle(
+            new UpsertExperienceTypesRequest([Type("Biome.Coastal", "Coastal"), Type("Biome.COASTAL", "Shoreline")]),
+            CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Has.Some.Contains("Biome.Coastal"));
+        });
+    }
+
     [Test, Description("Two entries sharing an explicit sort order are rejected, because the catalogue's sort order is unique across the whole table.")]
     public async Task ShouldRejectDuplicateSortOrdersWithinOneRequest()
     {

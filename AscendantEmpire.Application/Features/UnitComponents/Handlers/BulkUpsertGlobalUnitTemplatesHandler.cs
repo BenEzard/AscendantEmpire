@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.UnitComponents.Classes;
+using AscendantEmpire.Application.Features.UnitComponents.Services;
 using AscendantEmpire.BackendContracts.UnitDesigns.CatalogueTransfer;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 
@@ -52,7 +53,7 @@ internal class BulkUpsertGlobalUnitTemplatesHandler(
 
         // Duplicate codes within the payload would make the upsert ambiguous — reject up front.
         string[] duplicateCodes = [.. document.Templates
-            .GroupBy(t => t.Code)
+            .GroupBy(t => t.Code, UnitComponentReconciler.CODE_COMPARER)
             .Where(g => g.Count() > 1)
             .Select(g => g.Key)];
 
@@ -95,7 +96,7 @@ internal class BulkUpsertGlobalUnitTemplatesHandler(
         Dictionary<string, UnitTemplate> existingByCode = await context.UnitTemplates
             .Where(t => t.Code != null && t.GameId == null && t.PlayerId == null && codes.Contains(t.Code))
             .Include(t => t.Components)
-            .ToDictionaryAsync(t => t.Code!, cancelToken);
+            .ToDictionaryAsync(t => t.Code!, UnitComponentReconciler.CODE_COMPARER, cancelToken);
 
         // Upsert + compile atomically: every upserted template must end up with a fresh snapshot, so a compile
         // failure part-way through must roll back the whole import. CompileUnitTemplateHandler shares this
@@ -104,7 +105,7 @@ internal class BulkUpsertGlobalUnitTemplatesHandler(
 
         // A code -> template map (existing + newly built) lets the supersession step wire links by
         // navigation, so EF assigns foreign keys even for brand-new templates on save.
-        Dictionary<string, UnitTemplate> templatesByCode = new(existingByCode);
+        Dictionary<string, UnitTemplate> templatesByCode = new(existingByCode, UnitComponentReconciler.CODE_COMPARER);
         List<string> addedCodes = [];
         List<string> updatedCodes = [];
 
@@ -216,7 +217,8 @@ internal class BulkUpsertGlobalUnitTemplatesHandler(
         List<CatalogueTemplateSupersessionDto> resolvableLinks = [.. document.TemplateSupersessions
             .Where(link => templatesByCode.ContainsKey(link.PredecessorCode) && templatesByCode.ContainsKey(link.SuccessorCode))];
 
-        foreach (IGrouping<string, CatalogueTemplateSupersessionDto> desiredForPredecessor in resolvableLinks.GroupBy(s => s.PredecessorCode))
+        foreach (IGrouping<string, CatalogueTemplateSupersessionDto> desiredForPredecessor in resolvableLinks
+            .GroupBy(s => s.PredecessorCode, UnitComponentReconciler.CODE_COMPARER))
         {
             UnitTemplate predecessor = templatesByCode[desiredForPredecessor.Key];
 

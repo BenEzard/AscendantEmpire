@@ -88,7 +88,7 @@ internal static class UnitTemplateAssembly
             ? await context.UnitComponents
                 .Include(c => c.Tags).ThenInclude(t => t.Tag)
                 .Where(c => fittedCodes.Contains(c.Code))
-                .ToDictionaryAsync(c => c.Code, cancelToken)
+                .ToDictionaryAsync(c => c.Code, UnitComponentReconciler.CODE_COMPARER, cancelToken)
             : [];
 
         List<string> missingCodes = [.. fittedCodes.Where(code => !fittedByCode.ContainsKey(code))];
@@ -114,7 +114,7 @@ internal static class UnitTemplateAssembly
 
         // Slots are addressed by their code, which is unique within the body — so which component sits in
         // which slot no longer depends on the order the slots happen to be in.
-        Dictionary<string, UnitComponentSlot> slotsByCode = baseComponent.Body!.Slots.ToDictionary(s => s.Code);
+        Dictionary<string, UnitComponentSlot> slotsByCode = baseComponent.Body!.Slots.ToDictionary(s => s.Code, UnitComponentReconciler.CODE_COMPARER);
 
         List<string> slotErrors = [];
         var fitted = new List<UnitTemplateComponent>();

@@ -27,6 +27,11 @@ internal class UpsertStructuresHandler(
     AscendantEmpireContext context
     ) : IRequestHandler<UpsertStructuresRequest, ServiceResultBase>
 {
+    /// <summary>
+    /// The comparer every code comparison in this handler uses, matching the collation the codes are stored and indexed under.
+    /// </summary>
+    private static readonly StringComparer _CODE_COMPARER = StringComparer.OrdinalIgnoreCase;
+
     public async Task<ServiceResultBase> Handle(UpsertStructuresRequest request, CancellationToken cancellationToken)
     {
         if (request.Structures.Count == 0)
@@ -47,7 +52,7 @@ internal class UpsertStructuresHandler(
         }
 
         string[] duplicateCodes = [.. request.Structures
-            .GroupBy(structure => structure.Code, StringComparer.Ordinal)
+            .GroupBy(structure => structure.Code, _CODE_COMPARER)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)];
 
@@ -74,12 +79,9 @@ internal class UpsertStructuresHandler(
             return Fail(errors);
         }
 
-        // Load the existing rows in one query
-        string[] codes = [.. request.Structures.Select(structure => structure.Code)];
-
+        // Load the whole catalogue in one query
         Dictionary<string, Structure> existing = await context.Structures
-            .Where(structure => codes.Contains(structure.Code))
-            .ToDictionaryAsync(structure => structure.Code, cancellationToken);
+            .ToDictionaryAsync(structure => structure.Code, _CODE_COMPARER, cancellationToken);
 
         // Upsert
         foreach (UpsertStructureDto dto in request.Structures)

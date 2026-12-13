@@ -52,6 +52,11 @@ internal class UpsertTechnologiesHandler(
 {
     private const int _SORT_ORDER_STEP = 10;
 
+    /// <summary>
+    /// The comparer every code comparison in this handler uses, matching the collation the codes are stored and indexed under.
+    /// </summary>
+    private static readonly StringComparer _CODE_COMPARER = StringComparer.OrdinalIgnoreCase;
+
     public async Task<ServiceResultBase> Handle(
         UpsertTechnologiesRequest request,
         CancellationToken cancellationToken)
@@ -82,7 +87,7 @@ internal class UpsertTechnologiesHandler(
 
         Dictionary<string, Technology> existingTechnologies = await context.Technologies
             .Where(technology => requestCodes.Contains(technology.Code))
-            .ToDictionaryAsync(technology => technology.Code, cancellationToken);
+            .ToDictionaryAsync(technology => technology.Code, _CODE_COMPARER, cancellationToken);
 
         // Prerequisites may name a Technology the request does not mention, so those have to be looked up too.
         string[] prerequisiteCodes = [.. plan
@@ -94,19 +99,16 @@ internal class UpsertTechnologiesHandler(
         Dictionary<string, Technology> referencedTechnologies = prerequisiteCodes.Length > 0
             ? await context.Technologies
                 .Where(technology => prerequisiteCodes.Contains(technology.Code))
-                .ToDictionaryAsync(technology => technology.Code, cancellationToken)
+                .ToDictionaryAsync(technology => technology.Code, _CODE_COMPARER, cancellationToken)
             : [];
 
         ReferenceLookups lookups = await LoadReferenceLookupsAsync(plan, cancellationToken);
 
         // --- Step 3: Resolve every reference, collecting what cannot be resolved. ---
         // A code in the request that is neither already in the database nor defined by this request has nothing to point at.
-        HashSet<string> knownTechnologyCodes =
-        [
-            .. requestCodes,
-            .. existingTechnologies.Keys,
-            .. referencedTechnologies.Keys
-        ];
+        HashSet<string> knownTechnologyCodes = new(
+            [.. requestCodes, .. existingTechnologies.Keys, .. referencedTechnologies.Keys],
+            _CODE_COMPARER);
 
         ValidateReferences(plan, knownTechnologyCodes, lookups, errors);
 
@@ -240,7 +242,7 @@ internal class UpsertTechnologiesHandler(
         }
 
         string[] duplicateCodes = [.. plan
-            .GroupBy(item => item.Dto.Code)
+            .GroupBy(item => item.Dto.Code, _CODE_COMPARER)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)];
 
@@ -332,7 +334,7 @@ internal class UpsertTechnologiesHandler(
         // Caught before the database, because a composite primary key violation names the key rather than the technology.
         string[] duplicateCosts = [.. plan
             .Where(item => item.Dto.AcquisitionCosts
-                .GroupBy(cost => cost.AssetCode)
+                .GroupBy(cost => cost.AssetCode, _CODE_COMPARER)
                 .Any(group => group.Count() > 1))
             .Select(item => item.Dto.Code)];
 
@@ -343,7 +345,7 @@ internal class UpsertTechnologiesHandler(
 
         string[] duplicatePrerequisites = [.. plan
             .Where(item => item.Dto.Prerequisites
-                .GroupBy(prerequisite => prerequisite.PrerequisiteTechnologyCode)
+                .GroupBy(prerequisite => prerequisite.PrerequisiteTechnologyCode, _CODE_COMPARER)
                 .Any(group => group.Count() > 1))
             .Select(item => item.Dto.Code)];
 
@@ -354,7 +356,7 @@ internal class UpsertTechnologiesHandler(
 
         string[] duplicateGrants = [.. plan
             .Where(item => item.Dto.Grants
-                .GroupBy(grant => new { grant.TargetType, grant.TargetCode })
+                .GroupBy(grant => new { grant.TargetType, TargetCode = grant.TargetCode.ToUpperInvariant() })
                 .Any(group => group.Count() > 1))
             .Select(item => item.Dto.Code)];
 
@@ -449,7 +451,7 @@ internal class UpsertTechnologiesHandler(
 
         string[] duplicateExperienceTypes = [.. plan
             .Where(item => item.Dto.ExperienceTypeCodes
-                .GroupBy(code => code)
+                .GroupBy(code => code, _CODE_COMPARER)
                 .Any(group => group.Count() > 1))
             .Select(item => item.Dto.Code)];
 
@@ -460,7 +462,7 @@ internal class UpsertTechnologiesHandler(
 
         // Mirrors CK_TechnologyPrerequisite_NotSelf. A self-edge is a cycle of length one, and caught here it names the technology.
         string[] selfPrerequisites = [.. plan
-            .Where(item => item.Dto.Prerequisites.Any(prerequisite => prerequisite.PrerequisiteTechnologyCode == item.Dto.Code))
+            .Where(item => item.Dto.Prerequisites.Any(prerequisite => _CODE_COMPARER.Equals(prerequisite.PrerequisiteTechnologyCode, item.Dto.Code)))
             .Select(item => item.Dto.Code)];
 
         if (selfPrerequisites.Length > 0)
@@ -610,33 +612,33 @@ internal class UpsertTechnologiesHandler(
                 .ToListAsync(cancellationToken);
 
         return new ReferenceLookups(
-            Assets: assets.ToDictionary(asset => asset.Code, asset => asset.Id),
+            Assets: assets.ToDictionary(asset => asset.Code, asset => asset.Id, _CODE_COMPARER),
             AssetMetaCategories: metaCategoryCodes.Length == 0
                 ? []
                 : await context.AssetMetaCategories
                     .Where(metaCategory => metaCategoryCodes.Contains(metaCategory.Code))
-                    .ToDictionaryAsync(metaCategory => metaCategory.Code, metaCategory => metaCategory.Id, cancellationToken),
+                    .ToDictionaryAsync(metaCategory => metaCategory.Code, metaCategory => metaCategory.Id, _CODE_COMPARER, cancellationToken),
             UnitComponents: componentCodes.Length == 0
                 ? []
                 : await context.UnitComponents
                     .Where(component => componentCodes.Contains(component.Code))
-                    .ToDictionaryAsync(component => component.Code, component => component.Id, cancellationToken),
+                    .ToDictionaryAsync(component => component.Code, component => component.Id, _CODE_COMPARER, cancellationToken),
             // UnitTemplate.Code is nullable, so a template without one simply cannot be named here.
             UnitTemplates: templateCodes.Length == 0
                 ? []
                 : await context.UnitTemplates
                     .Where(template => template.Code != null && templateCodes.Contains(template.Code))
-                    .ToDictionaryAsync(template => template.Code!, template => template.Id, cancellationToken),
+                    .ToDictionaryAsync(template => template.Code!, template => template.Id, _CODE_COMPARER, cancellationToken),
             MapResourceTypes: mapResourceTypeCodes.Length == 0
                 ? []
                 : await context.MapResourceTypes
                     .Where(mapResourceType => mapResourceTypeCodes.Contains(mapResourceType.Code))
-                    .ToDictionaryAsync(mapResourceType => mapResourceType.Code, mapResourceType => mapResourceType.Id, cancellationToken),
+                    .ToDictionaryAsync(mapResourceType => mapResourceType.Code, mapResourceType => mapResourceType.Id, _CODE_COMPARER, cancellationToken),
             ExperienceTypes: experienceTypeCodes.Length == 0
                 ? []
                 : await context.ExperienceTypes
                     .Where(experienceType => experienceTypeCodes.Contains(experienceType.Code))
-                    .ToDictionaryAsync(experienceType => experienceType.Code, experienceType => experienceType.Id, cancellationToken),
+                    .ToDictionaryAsync(experienceType => experienceType.Code, experienceType => experienceType.Id, _CODE_COMPARER, cancellationToken),
             // Which (biome, resource) pairs actually have a base, so a grant against a null one can be rejected rather than stored as a permanent no-op. A biome missing from
             // the catalogue contributes no pairs, which is the same answer: the grant cannot work.
             YieldBases: grantedBiomeTypes.Length == 0
@@ -719,7 +721,7 @@ internal class UpsertTechnologiesHandler(
     /// </remarks>
     private async Task<string[]> FindPrerequisiteCycleAsync(TechnologyPlan[] plan, CancellationToken cancellationToken)
     {
-        HashSet<string> replacedCodes = [.. plan.Select(item => item.Dto.Code)];
+        HashSet<string> replacedCodes = plan.Select(item => item.Dto.Code).ToHashSet(_CODE_COMPARER);
 
         // The whole edge table, as codes. It is small - a few hundred technologies with a handful of edges each - and the alternative is resolving ids
         // against codes twice over.
@@ -731,7 +733,7 @@ internal class UpsertTechnologiesHandler(
             })
             .ToArrayAsync(cancellationToken);
 
-        Dictionary<string, HashSet<string>> prerequisitesByCode = [];
+        Dictionary<string, HashSet<string>> prerequisitesByCode = new(_CODE_COMPARER);
 
         foreach (var edge in storedEdges.Where(edge => !replacedCodes.Contains(edge.TechnologyCode)))
         {
@@ -752,7 +754,7 @@ internal class UpsertTechnologiesHandler(
             }
         }
 
-        HashSet<string> settled = [];
+        HashSet<string> settled = new(_CODE_COMPARER);
         bool progressed = true;
 
         while (progressed)
@@ -1087,7 +1089,7 @@ internal class UpsertTechnologiesHandler(
             Technology technology = technologiesByCode[item.Dto.Code];
 
             Dictionary<string, TechnologyPrerequisiteKind> desired = item.Dto.Prerequisites
-                .ToDictionary(prerequisite => prerequisite.PrerequisiteTechnologyCode, prerequisite => prerequisite.PrerequisiteKind);
+                .ToDictionary(prerequisite => prerequisite.PrerequisiteTechnologyCode, prerequisite => prerequisite.PrerequisiteKind, _CODE_COMPARER);
 
             List<TechnologyPrerequisite> current =
                 [.. stored.Where(prerequisite => prerequisite.TechnologyId == technology.Id && technology.Id != 0)];
@@ -1098,7 +1100,7 @@ internal class UpsertTechnologiesHandler(
             foreach ((string prerequisiteCode, TechnologyPrerequisiteKind kind) in desired)
             {
                 TechnologyPrerequisite? existing =
-                    current.FirstOrDefault(prerequisite => prerequisite.PrerequisiteTechnology.Code == prerequisiteCode);
+                    current.FirstOrDefault(prerequisite => _CODE_COMPARER.Equals(prerequisite.PrerequisiteTechnology.Code, prerequisiteCode));
 
                 if (existing is null)
                 {

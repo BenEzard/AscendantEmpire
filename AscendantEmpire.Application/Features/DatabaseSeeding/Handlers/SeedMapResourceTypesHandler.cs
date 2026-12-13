@@ -39,7 +39,7 @@ internal class SeedMapResourceTypesHandler(
         Dictionary<string, int> assetIdsByCode = await context.Assets
             .AsNoTracking()
             .Where(asset => assetCodes.Contains(asset.Code))
-            .ToDictionaryAsync(asset => asset.Code, asset => asset.Id, cancellationToken);
+            .ToDictionaryAsync(asset => asset.Code, asset => asset.Id, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
         string[] missingAssetCodes = [.. assetCodes.Except(assetIdsByCode.Keys, StringComparer.OrdinalIgnoreCase)];
 

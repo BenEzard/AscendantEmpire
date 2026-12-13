@@ -47,7 +47,7 @@ internal sealed class ExperienceAllocator(ILogger<ExperienceAllocator> logger) :
         Dictionary<string, int> typeIdsByCode = await context.ExperienceTypes
             .AsNoTracking()
             .Where(experienceType => codes.Contains(experienceType.Code))
-            .ToDictionaryAsync(experienceType => experienceType.Code, experienceType => experienceType.Id, cancelToken);
+            .ToDictionaryAsync(experienceType => experienceType.Code, experienceType => experienceType.Id, StringComparer.OrdinalIgnoreCase, cancelToken);
 
         string[] unresolved = [.. codes.Where(code => typeIdsByCode.ContainsKey(code) == false)];
 

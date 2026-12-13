@@ -14,7 +14,7 @@ internal sealed class SustenanceAssetReader : ISustenanceAssetReader
 
         Dictionary<string, int> idsByCode = await context.Assets
             .Where(asset => codes.Contains(asset.Code))
-            .ToDictionaryAsync(asset => asset.Code, asset => asset.Id, cancelToken);
+            .ToDictionaryAsync(asset => asset.Code, asset => asset.Id, StringComparer.OrdinalIgnoreCase, cancelToken);
 
         return SustenanceResourceAssets.CodesByResource
             .Where(entry => idsByCode.ContainsKey(entry.Value))

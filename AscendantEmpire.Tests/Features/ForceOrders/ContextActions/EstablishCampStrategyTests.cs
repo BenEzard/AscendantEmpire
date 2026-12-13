@@ -77,6 +77,14 @@ internal class EstablishCampStrategyTests
         Assert.That(result, Is.Null);
     }
 
+    [Test, Description("A capability stored in another casing still grants the action, since a re-cased tag keeps its stored casing and the button would otherwise vanish.")]
+    public void ShouldOfferTheActionWhenTheCapabilityIsStoredInAnotherCasing()
+    {
+        ForceActionAvailability? result = _strategy.Evaluate(Context(Force(capabilityTagCodes: [CapabilityTagCodes.CREATE_EARLY_CAMP.ToUpperInvariant()])));
+
+        Assert.That(result, Is.Not.Null);
+    }
+
     [Test, Description("The two settlement actions carry separate capabilities, so equipment granting only settlement must not also unlock camping.")]
     public void ShouldHideTheActionWhenTheForceOnlyHasTheSettlementCapability()
     {

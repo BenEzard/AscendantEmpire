@@ -166,10 +166,12 @@ internal sealed record ForceActionForce
         .RawValue;
 
     /// <summary>Whether the Force's compiled template grants the named capability.</summary>
-    /// <remarks>Ordinal comparison: these are stable authored codes, not display text, so culture must play no part in matching them.</remarks>
+    /// <remarks>
+    /// Ordinal, because these are authored codes rather than display text and culture must play no part. Case-insensitive, to agree with the collation they are stored under.
+    /// </remarks>
     public bool HasCapability(string tagCode)
     {
-        return CapabilityTagCodes.Contains(tagCode, StringComparer.Ordinal);
+        return CapabilityTagCodes.Contains(tagCode, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Whether the Force is holding at least a full Turn's movement allowance.</summary>

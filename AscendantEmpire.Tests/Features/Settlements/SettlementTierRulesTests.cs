@@ -116,6 +116,12 @@ internal class SettlementTierRulesTests
         Assert.That(SettlementTierRules.For(SettlementTier.Camp)!.WouldSurviveFounding(totalStrength), Is.EqualTo(expectedToSurvive));
     }
 
+    [Test, Description("A camp stored in another casing is still recognised as splitting from its founder, since a re-cased Structure code keeps its stored casing.")]
+    public void ShouldRecogniseACampWhenItsCodeIsStoredInAnotherCasing()
+    {
+        Assert.That(SettlementTierRules.SplitsFromFounder(StructureSeedData.CAMP_CODE.ToUpperInvariant()), Is.True);
+    }
+
     [Test, Description("A village consumes whoever founds it however large they are, which is the whole difference between the two tiers' founding.")]
     public void ShouldNeverLeaveAForceStandingAfterFoundingAVillage()
     {

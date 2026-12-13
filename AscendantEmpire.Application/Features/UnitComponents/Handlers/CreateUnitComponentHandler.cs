@@ -136,6 +136,6 @@ internal class CreateUnitComponentHandler(
 
         return await context.UnitComponents
             .Where(component => successorCodes.Contains(component.Code))
-            .ToDictionaryAsync(component => component.Code, cancelToken);
+            .ToDictionaryAsync(component => component.Code, UnitComponentReconciler.CODE_COMPARER, cancelToken);
     }
 }

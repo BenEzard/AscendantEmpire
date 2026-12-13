@@ -26,6 +26,11 @@ internal class UpsertExperienceTypesHandler(
 {
     private const int _SORT_ORDER_STEP = 10;
 
+    /// <summary>
+    /// The comparer every code comparison in this handler uses, matching the collation the codes are stored and indexed under.
+    /// </summary>
+    private static readonly StringComparer _CODE_COMPARER = StringComparer.OrdinalIgnoreCase;
+
     public async Task<ServiceResultBase> Handle(
         UpsertExperienceTypesRequest request,
         CancellationToken cancellationToken)
@@ -57,7 +62,7 @@ internal class UpsertExperienceTypesHandler(
         }
 
         string[] duplicateCodes = [.. plan
-            .GroupBy(item => item.Dto.Code)
+            .GroupBy(item => item.Dto.Code, _CODE_COMPARER)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)];
 
@@ -83,12 +88,9 @@ internal class UpsertExperienceTypesHandler(
             return Fail(errors);
         }
 
-        // --- Step 3: Load the existing rows in one query. ---
-        string[] codes = [.. plan.Select(item => item.Dto.Code)];
-
+        // --- Step 3: Load the whole catalogue in one query. ---
         Dictionary<string, ExperienceType> existing = await context.ExperienceTypes
-            .Where(experienceType => codes.Contains(experienceType.Code))
-            .ToDictionaryAsync(experienceType => experienceType.Code, cancellationToken);
+            .ToDictionaryAsync(experienceType => experienceType.Code, _CODE_COMPARER, cancellationToken);
 
         // --- Step 4: Upsert. ---
         foreach (var item in plan)

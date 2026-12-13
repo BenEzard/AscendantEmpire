@@ -124,7 +124,7 @@ internal static class TagCatalogueUpserter
     public static string[] FindDuplicateCodes(IReadOnlyCollection<TagDto> tags)
     {
         return [.. tags
-            .GroupBy(tag => tag.Code)
+            .GroupBy(tag => tag.Code, UnitComponentReconciler.CODE_COMPARER)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)];
     }

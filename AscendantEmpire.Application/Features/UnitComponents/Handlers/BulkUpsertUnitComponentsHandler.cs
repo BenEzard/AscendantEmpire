@@ -56,7 +56,7 @@ internal class BulkUpsertUnitComponentsHandler(
 
         Dictionary<string, UnitComponent> existingByCode = await UnitComponentReconciler
             .WithFullGraph(context.UnitComponents.Where(c => componentCodes.Contains(c.Code)))
-            .ToDictionaryAsync(c => c.Code, cancelToken);
+            .ToDictionaryAsync(c => c.Code, UnitComponentReconciler.CODE_COMPARER, cancelToken);
 
         // All tag codes referenced anywhere in the payload, plus those defined in the Tags list.
         string[] referencedTagCodes = [.. catalogue.Components
@@ -111,7 +111,7 @@ internal class BulkUpsertUnitComponentsHandler(
         // navigation, so EF assigns the foreign keys for brand-new components on save.
         List<string> addedCodes = [];
         List<string> updatedCodes = [];
-        Dictionary<string, UnitComponent> componentsByCode = new(existingByCode);
+        Dictionary<string, UnitComponent> componentsByCode = new(existingByCode, UnitComponentReconciler.CODE_COMPARER);
 
         // Collected before the save: removing a slot deletes the fitted rows that are the only link
         // between an updated component and the templates using it.
@@ -214,7 +214,7 @@ internal class BulkUpsertUnitComponentsHandler(
 
         // Duplicate component codes within the payload.
         string[] duplicateComponentCodes = [.. catalogue.Components
-            .GroupBy(c => c.Code)
+            .GroupBy(c => c.Code, UnitComponentReconciler.CODE_COMPARER)
             .Where(g => g.Count() > 1)
             .Select(g => g.Key)];
 
@@ -253,7 +253,7 @@ internal class BulkUpsertUnitComponentsHandler(
     {
         List<string> errors = [];
 
-        HashSet<string> knownTagCodes = [.. existingTagsByCode.Keys];
+        HashSet<string> knownTagCodes = existingTagsByCode.Keys.ToHashSet(UnitComponentReconciler.CODE_COMPARER);
 
         foreach (TagDto tag in catalogue.Tags)
         {
@@ -292,7 +292,7 @@ internal class BulkUpsertUnitComponentsHandler(
     private static List<string> ValidateWeaponAmmunition(BulkUpsertUnitComponentsDto catalogue, IReadOnlyDictionary<string, Asset> assetsByCode)
     {
         List<string> errors = [];
-        HashSet<string> knownAssetCodes = [.. assetsByCode.Keys];
+        HashSet<string> knownAssetCodes = assetsByCode.Keys.ToHashSet(UnitComponentReconciler.CODE_COMPARER);
 
         foreach (UnitComponentDto component in catalogue.Components)
         {
@@ -366,9 +366,9 @@ internal class BulkUpsertUnitComponentsHandler(
 
         // Duplicate (predecessor, successor) pairs in the payload.
         string[] duplicatePairs = [.. catalogue.ComponentSupersessions
-            .GroupBy(s => (s.PredecessorCode, s.SuccessorCode))
+            .GroupBy(s => $"{s.PredecessorCode} -> {s.SuccessorCode}", UnitComponentReconciler.CODE_COMPARER)
             .Where(g => g.Count() > 1)
-            .Select(g => $"{g.Key.PredecessorCode} -> {g.Key.SuccessorCode}")];
+            .Select(g => g.Key)];
 
         if (duplicatePairs.Length > 0)
         {
@@ -383,7 +383,7 @@ internal class BulkUpsertUnitComponentsHandler(
                 continue;
             }
 
-            if (link.PredecessorCode == link.SuccessorCode)
+            if (UnitComponentReconciler.CODE_COMPARER.Equals(link.PredecessorCode, link.SuccessorCode))
             {
                 errors.Add($"Component '{link.PredecessorCode}' cannot supersede itself.");
             }
@@ -402,7 +402,7 @@ internal class BulkUpsertUnitComponentsHandler(
         // A predecessor may flag at most one of its successors as the recommended upgrade.
         string[] predecessorsWithMultipleRecommended = [.. catalogue.ComponentSupersessions
             .Where(s => s.IsRecommended)
-            .GroupBy(s => s.PredecessorCode)
+            .GroupBy(s => s.PredecessorCode, UnitComponentReconciler.CODE_COMPARER)
             .Where(g => g.Count() > 1)
             .Select(g => g.Key)];
 
@@ -423,7 +423,8 @@ internal class BulkUpsertUnitComponentsHandler(
         IReadOnlyDictionary<string, UnitComponent> componentsByCode,
         CancellationToken cancelToken)
     {
-        foreach (IGrouping<string, ComponentSupersessionDto> desiredForPredecessor in catalogue.ComponentSupersessions.GroupBy(s => s.PredecessorCode))
+        foreach (IGrouping<string, ComponentSupersessionDto> desiredForPredecessor in catalogue.ComponentSupersessions
+            .GroupBy(s => s.PredecessorCode, UnitComponentReconciler.CODE_COMPARER))
         {
             await UnitComponentReconciler.ReconcileSupersessionsForPredecessorAsync(
                 context,

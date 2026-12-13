@@ -82,7 +82,8 @@ internal static class SettlementTierRules
     /// </summary>
     public static bool SplitsFromFounder(string? structureCode)
     {
-        return _DEFINITIONS.Values.Any(definition => definition.StructureCode == structureCode && definition.SplitsFromFounder);
+        return _DEFINITIONS.Values.Any(definition =>
+            definition.SplitsFromFounder && string.Equals(definition.StructureCode, structureCode, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
