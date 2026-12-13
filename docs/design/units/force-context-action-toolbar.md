@@ -452,9 +452,7 @@ The button always opens the dialog, whatever the tile holds, since a plan is per
 
 One transaction covers the three changes: the quantity off each MapResource, the Assets out of the giving holds and into the receiving ones, and the movement off each Force that received. Givers are debited before any receiver is credited, so goods passed along do not have to fit in both holds at once.
 
-Deliberately **not** a `ForceOrder`: a context action resolves now, and nothing reads a `Gather` order
-today. It is also the only action here gated on whose turn it is at the write path alone — see
-[open question 1](#1-should-the-toolbar-respect-whose-turn-it-is).
+Deliberately **not** a `ForceOrder`: a context action resolves now, and nothing reads a `Gather` order today. Like the other actions here, it is gated on whose turn it is at the write path alone — see [open question 1](#1-should-the-toolbar-respect-whose-turn-it-is).
 
 ## The Cancel Activity strategy (CD-18)
 
@@ -614,14 +612,9 @@ Raised during implementation and deliberately left open.
 
 ### 1. Should the toolbar respect whose turn it is?
 
-Nothing in the pipeline checks the turn, so the toolbar offers actions to a player outside their own
-turn — while stepping a Force (`StepForceHandler`) does refuse out of turn. Turn enforcement belongs in the
-context, probably as a blanket rule ahead of the per-action strategies rather than repeated in each one.
+Nothing in the toolbar's pipeline checks the turn, so it offers actions to a player outside their own turn, and the write path refuses them. Turn enforcement for the toolbar belongs in the context, probably as a blanket rule ahead of the per-action strategies rather than repeated in each one.
 
-Still open, and now paid for three times: `SettleForceHandler` and `SplitForceHandler` each carry the same
-hand-written turn check as `StepForceHandler`, because the toolbar would otherwise offer a player the
-button outside their own turn and the write has to refuse it somewhere. Every further write path copies it
-again until the context carries the rule.
+Every handler that writes a Force order asks `IOwnCampaignTurnService`, which returns the player's open turn or a refusal. The handler supplies only what the player was trying to do, such as "cancel this". A new write path does the same.
 
 ### 2. Enemy Forces on the tile are excluded, pending vision rules
 

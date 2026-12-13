@@ -991,7 +991,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         var handler = new SettleForceHandler(
             NullLogger<SettleForceHandler>.Instance,
             DbFactory,
-            _campaignTurnService,
+            new OwnCampaignTurnService(NullLogger<OwnCampaignTurnService>.Instance, _campaignTurnService),
             _contextActionService,
             new ForceLifecycleWriter(NullLogger<ForceLifecycleWriter>.Instance, playerTurnService, provisioningService),
             new StructureLifecycleWriter(NullLogger<StructureLifecycleWriter>.Instance, playerTurnService));

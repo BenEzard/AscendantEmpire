@@ -119,7 +119,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
             new NullLogger<StepForceHandler>(),
             DbFactory,
             _mediator,
-            _campaignTurnService,
+            new OwnCampaignTurnService(NullLogger<OwnCampaignTurnService>.Instance, _campaignTurnService),
             AllMovementDomainStrategies(),
             new ForceLifecycleWriter(
                 NullLogger<ForceLifecycleWriter>.Instance,
@@ -601,7 +601,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
         Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.NotFound));
     }
 
-    [Test, Description("Moving during another player's turn is refused, which is the check MoveForceHandler left as a TODO.")]
+    [Test, Description("Moving during another player's turn is refused, and the Force stays where it was.")]
     public async Task ShouldRefuseAStepTakenDuringAnotherPlayersTurnAsync()
     {
         await GivenALandForceAsync();

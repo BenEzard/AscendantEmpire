@@ -777,7 +777,7 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
         var handler = new TakeResourcesHandler(
             NullLogger<TakeResourcesHandler>.Instance,
             DbFactory,
-            _campaignTurnService,
+            new OwnCampaignTurnService(NullLogger<OwnCampaignTurnService>.Instance, _campaignTurnService),
             _contextActionService,
             new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance),
             new AssetBankProvisioningService(

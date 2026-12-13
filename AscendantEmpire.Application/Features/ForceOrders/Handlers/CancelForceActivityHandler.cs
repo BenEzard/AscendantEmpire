@@ -7,7 +7,6 @@ using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.ForceOrders.CancelForceActivity;
-using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Entities.Units;
 
 using Microsoft.EntityFrameworkCore;
@@ -51,7 +50,7 @@ internal class CancelForceActivityRequestValidator : Validator<CancelForceActivi
 internal class CancelForceActivityHandler(
     ILogger<CancelForceActivityHandler> logger,
     IDbContextFactory<AscendantEmpireContext> dbFactory,
-    ICampaignTurnService campaignTurnService,
+    IOwnCampaignTurnService ownCampaignTurnService,
     IForceActionContextBuilder contextBuilder,
     IEnumerable<IForceActivity> activities
 ) : IRequestHandler<CancelForceActivityRequest, ServiceResult<CancelForceActivityResult>>
@@ -89,11 +88,11 @@ internal class CancelForceActivityHandler(
             return ServiceResult<CancelForceActivityResult>.Forbidden($"Unit Instance Id {request.UnitInstanceId} does not belong to you.");
         }
 
-        (int playerTurnId, ServiceResult<CancelForceActivityResult>? turnRefusal) = await ValidateItIsThisPlayersTurnAsync(request, cancelToken);
+        ServiceResult<OwnCampaignTurn> turnResult = await ownCampaignTurnService.GetOwnCampaignTurnAsync(request.GameId, request.PlayerId, "cancel this", cancelToken);
 
-        if (turnRefusal is not null)
+        if (turnResult.HasSucceeded == false || turnResult.SuccessValue is null)
         {
-            return turnRefusal;
+            return new ServiceResult<CancelForceActivityResult> { StatusCode = turnResult.StatusCode, Errors = turnResult.Errors };
         }
 
         ForceActionForce? selectedForce = (await contextBuilder.BuildAsync(request.GameId, request.PlayerId, [request.UnitInstanceId], cancelToken))?.Single().SelectedForce;
@@ -108,7 +107,7 @@ internal class CancelForceActivityHandler(
 
         await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancelToken);
 
-        ServiceResultBase cancelResult = await activity.CancelAsync(context, force, playerTurnId, cancelToken);
+        ServiceResultBase cancelResult = await activity.CancelAsync(context, force, turnResult.SuccessValue.PlayerTurnId, cancelToken);
 
         if (cancelResult.HasSucceeded == false)
         {
@@ -129,40 +128,5 @@ internal class CancelForceActivityHandler(
             CampaignMovementRemaining = ScaledAmount.FromRaw(force.CampaignMovementRemaining).ToDecimal(),
             Message = activity.DescribeCancelled(selectedForce)
         });
-    }
-
-    private async Task<(int PlayerTurnId, ServiceResult<CancelForceActivityResult>? Refusal)> ValidateItIsThisPlayersTurnAsync(
-        CancelForceActivityRequest request,
-        CancellationToken cancelToken)
-    {
-        ServiceResult<CurrentCampaignTurn> turnResult = await campaignTurnService.GetCurrentCampaignTurnAsync(request.GameId, cancelToken);
-
-        if (turnResult.HasSucceeded == false || turnResult.SuccessValue is null)
-        {
-            logger.LogWarning("No current campaign turn for Game Id {GameId}, so the cancellation by Player Id {PlayerId} was refused. Errors: {Errors}",
-                request.GameId, request.PlayerId, string.Join("; ", turnResult.Errors));
-
-            return (0, ServiceResult<CancelForceActivityResult>.Fail("No turn is in progress in this game, so nothing can be cancelled."));
-        }
-
-        CurrentCampaignTurn currentTurn = turnResult.SuccessValue;
-
-        if (currentTurn.PlayerId != request.PlayerId)
-        {
-            logger.LogInformation("Player Id {PlayerId} tried to cancel an activity during Player Id {CurrentPlayerId}'s turn in Game Id {GameId}.",
-                request.PlayerId, currentTurn.PlayerId, request.GameId);
-
-            return (0, ServiceResult<CancelForceActivityResult>.Forbidden($"It is {currentTurn.FactionName}'s turn, so you cannot cancel this yet."));
-        }
-
-        if (currentTurn.PlayerTurnId is not int playerTurnId)
-        {
-            logger.LogError("Game Id {GameId} has a current campaign turn for Player Id {PlayerId} but no open Player Turn to record a cancellation against.",
-                request.GameId, request.PlayerId);
-
-            return (0, ServiceResult<CancelForceActivityResult>.Fail("Your turn has not been opened properly, so the cancellation cannot be recorded."));
-        }
-
-        return (playerTurnId, null);
     }
 }

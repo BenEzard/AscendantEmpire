@@ -15,7 +15,6 @@ using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.BackendContracts.ForceOrders.StepForce;
 using AscendantEmpire.BackendContracts.Games.GetGameContext;
-using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
@@ -68,7 +67,7 @@ internal class StepForceHandler(
     ILogger<StepForceHandler> logger,
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     IMediator mediator,
-    ICampaignTurnService campaignTurnService,
+    IOwnCampaignTurnService ownCampaignTurnService,
     IEnumerable<IMovementDomainStrategy> movementDomainStrategies,
     IForceLifecycleWriter forceLifecycleWriter,
     IBattleEngagementService battleEngagementService
@@ -128,11 +127,14 @@ internal class StepForceHandler(
         }
 
         // The Turn id comes back with the verdict, because the step is recorded against it. The Round comes too, because a step that starts a Battle records the Round it began in.
-        (int playerTurnId, int roundNumber, ServiceResult<StepForceResult>? turnRefusal) = await ValidateItIsThisPlayersTurnAsync(request, cancelToken);
-        if (turnRefusal is not null)
+        ServiceResult<OwnCampaignTurn> turnResult = await ownCampaignTurnService.GetOwnCampaignTurnAsync(request.GameId, request.PlayerId, "move your forces", cancelToken);
+
+        if (turnResult.HasSucceeded == false || turnResult.SuccessValue is null)
         {
-            return turnRefusal;
+            return new ServiceResult<StepForceResult> { StatusCode = turnResult.StatusCode, Errors = turnResult.Errors };
         }
+
+        (int playerTurnId, int roundNumber) = turnResult.SuccessValue;
 
         ServiceResult<IReadOnlyCollection<GameContext>> gameInfoResult = await mediator.Send(new GetGameContextRequest(request.GameId, request.PlayerId), cancelToken);
 
@@ -390,66 +392,6 @@ internal class StepForceHandler(
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Refuses the step unless it is this player's turn, and hands back the open Turn the step will be recorded against.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// A Game with no current turn at all is refused too. That used to be let through, loudly, because game setup once left every participant <c>Pending</c> until somebody ended a turn. It no
-    /// longer does: a Game is marked in progress in the same transaction that opens its first Turn. Reaching here with no current turn is therefore a broken invariant rather than a new Game - and
-    /// the step could not be recorded in any case, with no Turn to stamp it with.
-    /// </para>
-    /// <para>
-    /// A current turn with no open <c>PlayerTurn</c> row is refused for the same reason, and logged as an error, since every Turn is opened before its start-of-turn pipeline runs.
-    /// </para>
-    /// </remarks>
-    /// <returns>
-    /// The open Turn's id and the current Round, with no refusal, when the step may proceed; otherwise the failure to answer with, alongside an id and Round that mean nothing.
-    /// </returns>
-    private async Task<(int PlayerTurnId, int RoundNumber, ServiceResult<StepForceResult>? Refusal)> ValidateItIsThisPlayersTurnAsync(StepForceRequest request, CancellationToken cancelToken)
-    {
-        ServiceResult<CurrentCampaignTurn> turnResult = await campaignTurnService.GetCurrentCampaignTurnAsync(request.GameId, cancelToken);
-
-        if (turnResult.HasSucceeded == false || turnResult.SuccessValue is null)
-        {
-            const string error = "No turn is in progress in this game, so no forces can move.";
-            logger.LogWarning(
-                "No current campaign turn for Game Id {GameId}, so the step by Player Id {PlayerId} was refused. Errors: {Errors}",
-                request.GameId,
-                request.PlayerId,
-                string.Join("; ", turnResult.Errors));
-
-            return (0, 0, ServiceResult<StepForceResult>.Fail(error));
-        }
-
-        CurrentCampaignTurn currentTurn = turnResult.SuccessValue;
-
-        if (currentTurn.PlayerId != request.PlayerId)
-        {
-            string error = $"It is {currentTurn.FactionName}'s turn, so your forces cannot move yet.";
-            logger.LogInformation(
-                "Player Id {PlayerId} tried to step a Force during Player Id {CurrentPlayerId}'s turn in Game Id {GameId}.",
-                request.PlayerId,
-                currentTurn.PlayerId,
-                request.GameId);
-
-            return (0, 0, ServiceResult<StepForceResult>.Forbidden(error));
-        }
-
-        if (currentTurn.PlayerTurnId is not int playerTurnId)
-        {
-            const string error = "Your turn has not been opened properly, so the step cannot be recorded.";
-            logger.LogError(
-                "Game Id {GameId} has a current campaign turn for Player Id {PlayerId} but no open Player Turn to record a step against.",
-                request.GameId,
-                request.PlayerId);
-
-            return (0, 0, ServiceResult<StepForceResult>.Fail(error));
-        }
-
-        return (playerTurnId, currentTurn.CurrentRoundNumber, null);
     }
 
     /// <summary>

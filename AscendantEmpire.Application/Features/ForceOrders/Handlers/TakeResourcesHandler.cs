@@ -11,7 +11,6 @@ using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.ForceOrders.TakeResources;
-using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Units;
@@ -73,7 +72,7 @@ internal class TakeResourcesRequestValidator : Validator<TakeResourcesRequest>
 internal class TakeResourcesHandler(
     ILogger<TakeResourcesHandler> logger,
     IDbContextFactory<AscendantEmpireContext> dbFactory,
-    ICampaignTurnService campaignTurnService,
+    IOwnCampaignTurnService ownCampaignTurnService,
     IForceContextActionService contextActionService,
     ITakeableMapResourceReader takeableMapResourceReader,
     IAssetBankProvisioningService assetBankProvisioningService,
@@ -141,11 +140,11 @@ internal class TakeResourcesHandler(
             return ServiceResult<TakeResourcesResult>.Fail(error);
         }
 
-        ServiceResult<TakeResourcesResult>? turnRefusal = await ValidateItIsThisPlayersTurnAsync(request, cancelToken);
+        ServiceResult<OwnCampaignTurn> turnResult = await ownCampaignTurnService.GetOwnCampaignTurnAsync(request.GameId, request.PlayerId, "manage cargo", cancelToken);
 
-        if (turnRefusal is not null)
+        if (turnResult.HasSucceeded == false)
         {
-            return turnRefusal;
+            return new ServiceResult<TakeResourcesResult> { StatusCode = turnResult.StatusCode, Errors = turnResult.Errors };
         }
 
         int tileId = forces[0].CampaignMapTileId;
@@ -742,42 +741,6 @@ internal class TakeResourcesHandler(
     private static ForceCarryingCapacity CarryingOf(IReadOnlyDictionary<int, ForceCarryingCapacity> capacityByForceId, int forceId)
     {
         return capacityByForceId.TryGetValue(forceId, out ForceCarryingCapacity? carrying) ? carrying : ForceCarryingCapacity.None;
-    }
-
-    /// <summary>
-    /// Refuses the order unless it is this Player's Turn.
-    /// </summary>
-    /// <remarks>
-    /// The same gate <c>StepForceHandler</c>, <c>SettleForceHandler</c> and <c>SplitForceHandler</c> each apply, and for the same reason: the toolbar does
-    /// not check whose Turn it is, so the write path has to. See open question 1 in <c>docs/design/units/force-context-action-toolbar.md</c>.
-    /// </remarks>
-    private async Task<ServiceResult<TakeResourcesResult>?> ValidateItIsThisPlayersTurnAsync(
-        TakeResourcesRequest request,
-        CancellationToken cancelToken)
-    {
-        ServiceResult<CurrentCampaignTurn> turnResult = await campaignTurnService.GetCurrentCampaignTurnAsync(request.GameId, cancelToken);
-
-        if (turnResult.HasSucceeded == false || turnResult.SuccessValue is null)
-        {
-            const string error = "No turn is in progress in this game, so nothing can be taken.";
-            logger.LogWarning("No current campaign turn for Game Id {GameId}, so the take-resources order by Player Id {PlayerId} was refused. Errors: {Errors}",
-                request.GameId, request.PlayerId, string.Join("; ", turnResult.Errors));
-
-            return ServiceResult<TakeResourcesResult>.Fail(error);
-        }
-
-        CurrentCampaignTurn currentTurn = turnResult.SuccessValue;
-
-        if (currentTurn.PlayerId != request.PlayerId)
-        {
-            string error = $"It is {currentTurn.FactionName}'s turn, so you cannot manage cargo yet.";
-            logger.LogInformation("Player Id {PlayerId} tried to take resources during Player Id {CurrentPlayerId}'s turn in Game Id {GameId}.",
-                request.PlayerId, currentTurn.PlayerId, request.GameId);
-
-            return ServiceResult<TakeResourcesResult>.Forbidden(error);
-        }
-
-        return null;
     }
 
     /// <summary>What the catalogue says about one Asset the order touches.</summary>

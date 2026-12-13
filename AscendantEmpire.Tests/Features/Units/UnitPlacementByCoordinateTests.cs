@@ -10,6 +10,7 @@ using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Handlers;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.ForceOrders.MoveForces;
+using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Units;
 
@@ -51,13 +52,12 @@ internal class UnitPlacementByCoordinateTests : GameSqlServerTestBase
     private const int _SETTLER_SPAWN_SIZE = 50;
 
     private IMediator _mediator = null!;
+    private ICampaignTurnService _campaignTurnService = null!;
 
     [SetUp]
     public void SetUpMediator()
     {
-        // MoveForceHandler takes the turn service as a dependency. These tests are rejected on the
-        // destination coordinate before it is consulted, but DI still has to construct the handler.
-        ICampaignTurnService campaignTurnService = Substitute.For<ICampaignTurnService>();
+        _campaignTurnService = Substitute.For<ICampaignTurnService>();
 
         // The spawn handler places its Unit through the lifecycle writer. The substituted turn service reports no open Turn, so the writer records nothing and never allocates a sequence.
         // GetGameContextHandler delegates its query to IGameContextService, which AddMediator does not register, so that goes in by hand. So do the two the
@@ -66,7 +66,8 @@ internal class UnitPlacementByCoordinateTests : GameSqlServerTestBase
             .AddSingleton(DbFactory)
             .AddScoped(_ => DbFactory.CreateDbContext())
             .AddScoped<IGameContextService, GameContextService>()
-            .AddSingleton(campaignTurnService)
+            .AddSingleton(_campaignTurnService)
+            .AddScoped<IOwnCampaignTurnService, OwnCampaignTurnService>()
             .AddScoped<IPlayerTurnService, PlayerTurnService>()
             .AddScoped<IAssetNetworkConnectivityService, AssetNetworkConnectivityService>()
             .AddScoped<IAssetBankProvisioningService, AssetBankProvisioningService>()
@@ -211,5 +212,38 @@ internal class UnitPlacementByCoordinateTests : GameSqlServerTestBase
             YCoord: _MAP_HEIGHT + 4));
 
         Assert.That(result.HasSucceeded, Is.False, "An off-map destination is not a legal move target.");
+    }
+
+    [Test, Description("A move to a legal tile is still refused during another Player's Turn, since nothing before the handler checks whose Turn it is.")]
+    public async Task MoveIsForbiddenDuringAnotherPlayersTurnAsync()
+    {
+        int gameId = await SetupSecondGameAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Player player = await FirstPlayerAsync(context, gameId);
+        UnitInstance unit = await context.UnitInstances.Where(t => t.GameId == gameId && t.PlayerId == player.Id).FirstAsync();
+
+        _campaignTurnService.GetCurrentCampaignTurnAsync(gameId, Arg.Any<CancellationToken>())
+            .Returns(ServiceResultBase.ServiceResult<CurrentCampaignTurn>.Succeed(new CurrentCampaignTurn
+            {
+                PlayerId = player.Id + 1,
+                PlayerTurnId = 1,
+                CurrentRoundNumber = 1,
+                FactionName = "Them"
+            }));
+
+        ServiceResultBase.ServiceResult<MoveForceResult> result = await _mediator.Send(new MoveForceRequest(
+            GameId: gameId,
+            PlayerId: player.Id,
+            UnitInstanceId: unit.Id,
+            XCoord: 0,
+            YCoord: 0));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Forbidden));
+            Assert.That(result.Errors, Is.EqualTo(new[] { "It is Them's turn, so you cannot move your forces yet." }));
+        }
     }
 }

@@ -9,7 +9,6 @@ using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.ForceOrders.SettleForce;
-using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Structures;
@@ -71,7 +70,7 @@ internal class SettleForceRequestValidator : Validator<SettleForceRequest>
 internal class SettleForceHandler(
     ILogger<SettleForceHandler> logger,
     IDbContextFactory<AscendantEmpireContext> dbFactory,
-    ICampaignTurnService campaignTurnService,
+    IOwnCampaignTurnService ownCampaignTurnService,
     IForceContextActionService contextActionService,
     IForceLifecycleWriter forceLifecycleWriter,
     IStructureLifecycleWriter structureLifecycleWriter
@@ -134,12 +133,14 @@ internal class SettleForceHandler(
             return ServiceResult<SettleForceResult>.Forbidden(error);
         }
 
-        (int playerTurnId, int roundNumber, ServiceResult<SettleForceResult>? turnRefusal) = await ValidateItIsThisPlayersTurnAsync(request, cancelToken);
+        ServiceResult<OwnCampaignTurn> turnResult = await ownCampaignTurnService.GetOwnCampaignTurnAsync(request.GameId, request.PlayerId, "found a settlement", cancelToken);
 
-        if (turnRefusal is not null)
+        if (turnResult.HasSucceeded == false || turnResult.SuccessValue is null)
         {
-            return turnRefusal;
+            return new ServiceResult<SettleForceResult> { StatusCode = turnResult.StatusCode, Errors = turnResult.Errors };
         }
+
+        (int playerTurnId, int roundNumber) = turnResult.SuccessValue;
 
         // The rules themselves, re-run.
         ServiceResult<ForceActionAvailability> availabilityResult = await contextActionService.EvaluateActionAsync(
@@ -444,50 +445,5 @@ internal class SettleForceHandler(
         };
 
         return await forceLifecycleWriter.CreateAsync(context, [builder], playerTurnId, cancelToken);
-    }
-
-    /// <summary>
-    /// Refuses the order unless it is this Player's Turn, and hands back the Turn and Round to stamp the founding with.
-    /// </summary>
-    /// <remarks>
-    /// The same gate <c>StepForceHandler</c> applies, and for the same reason: the toolbar does not check whose Turn it is, so the write path has to. See open question 1 in
-    /// <c>docs/design/units/force-context-action-toolbar.md</c>.
-    /// </remarks>
-    private async Task<(int PlayerTurnId, int RoundNumber, ServiceResult<SettleForceResult>? Refusal)> ValidateItIsThisPlayersTurnAsync(
-        SettleForceRequest request,
-        CancellationToken cancelToken)
-    {
-        ServiceResult<CurrentCampaignTurn> turnResult = await campaignTurnService.GetCurrentCampaignTurnAsync(request.GameId, cancelToken);
-
-        if (turnResult.HasSucceeded == false || turnResult.SuccessValue is null)
-        {
-            const string error = "No turn is in progress in this game, so nothing can be founded.";
-            logger.LogWarning("No current campaign turn for Game Id {GameId}, so the settle order by Player Id {PlayerId} was refused. Errors: {Errors}",
-                request.GameId, request.PlayerId, string.Join("; ", turnResult.Errors));
-
-            return (0, 0, ServiceResult<SettleForceResult>.Fail(error));
-        }
-
-        CurrentCampaignTurn currentTurn = turnResult.SuccessValue;
-
-        if (currentTurn.PlayerId != request.PlayerId)
-        {
-            string error = $"It is {currentTurn.FactionName}'s turn, so you cannot found a settlement yet.";
-            logger.LogInformation("Player Id {PlayerId} tried to settle during Player Id {CurrentPlayerId}'s turn in Game Id {GameId}.",
-                request.PlayerId, currentTurn.PlayerId, request.GameId);
-
-            return (0, 0, ServiceResult<SettleForceResult>.Forbidden(error));
-        }
-
-        if (currentTurn.PlayerTurnId is not int playerTurnId)
-        {
-            const string error = "Your turn has not been opened properly, so the founding cannot be recorded.";
-            logger.LogError("Game Id {GameId} has a current campaign turn for Player Id {PlayerId} but no open Player Turn to record a founding against.",
-                request.GameId, request.PlayerId);
-
-            return (0, 0, ServiceResult<SettleForceResult>.Fail(error));
-        }
-
-        return (playerTurnId, currentTurn.CurrentRoundNumber, null);
     }
 }

@@ -7,8 +7,6 @@ using AscendantEmpire.Application.Features.Turns.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.BackendContracts.Games.GetGameContext;
 using AscendantEmpire.BackendContracts.ForceOrders.MoveForces;
-using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
-using AscendantEmpire.BackendContracts.Turns.GetPlayerTurn;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Units;
 
@@ -57,7 +55,7 @@ internal class MoveForceHandler(
     ILogger<MoveForceHandler> logger,
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     IMediator mediator,
-    ICampaignTurnService campaignTurnService//,
+    IOwnCampaignTurnService ownCampaignTurnService//,
     //IPathFinder pathFinder
 ) : IRequestHandler<MoveForceRequest, ServiceResult<MoveForceResult>>
 {
@@ -111,20 +109,14 @@ internal class MoveForceHandler(
 
         int targetCampaignMapTileId = targetTile.CampaignMapId;
 
-        // TODO Check who's turn it is
-        ServiceResult<CurrentCampaignTurn> turnResult = await campaignTurnService.GetCurrentCampaignTurnAsync(request.GameId, cancelToken);
+        ServiceResult<OwnCampaignTurn> turnResult = await ownCampaignTurnService.GetOwnCampaignTurnAsync(request.GameId, request.PlayerId, "move your forces", cancelToken);
 
-        if (turnResult.HasSucceeded == false || turnResult.SuccessValue is null)
+        if (turnResult.HasSucceeded == false)
         {
-            const string error = "Error getting turn info while trying to move Forces";
-            logger.LogWarning(error);
-            return ServiceResult<MoveForceResult>.Fail(turnResult.Errors.Prepend(error));
+            return new ServiceResult<MoveForceResult> { StatusCode = turnResult.StatusCode, Errors = turnResult.Errors };
         }
 
-        //List<RosterEntry> rosterEntriesForPlayer = [.. turnResult.SuccessValue.Where(re => re.CurrentTurnPlayerId == request.PlayerId)];
-
-
-        //ServiceResultBase secondaryValidationResult = ValidateObjects(request, Force, targetCampaignMapTileId, rosterEntriesForPlayer);
+        //ServiceResultBase secondaryValidationResult = ValidateObjects(request, Force, targetCampaignMapTileId);
         //if (!secondaryValidationResult.HasSucceeded || Force is null)
         //{
         //    logger.LogWarning("Secondary validation failed for {Request}. Errors: {Errors}", request, string.Join("; ", secondaryValidationResult.Errors));
@@ -242,10 +234,9 @@ internal class MoveForceHandler(
     /// <item>Force instance is not currently in battle</item>
     /// <item>Force instance is not already on the target campaign map tile</item>
     /// <item>Force instance has remaining movement points</item>
-    /// <item>It is currently the Player's turn</item>
     /// </list>
     /// </remarks>
-    private ServiceResultBase ValidateObjects(MoveForceRequest request, UnitInstance? force, int targetCampaignMapTileId, IReadOnlyCollection<RosterEntry> rosterEntries)
+    private ServiceResultBase ValidateObjects(MoveForceRequest request, UnitInstance? force, int targetCampaignMapTileId)
     {
         if (force is null)
         {
@@ -288,13 +279,6 @@ internal class MoveForceHandler(
         {
             string error = $"Unit Instance Id {request.UnitInstanceId} has no remaining movement points and cannot move.";
             logger.LogWarning("Unit Instance Id {UnitInstanceId} has no remaining movement points and cannot move.", request.UnitInstanceId);
-            return Fail(error);
-        }
-
-        if (rosterEntries.Any())
-        {
-            string error = $"It is not currently Player Id {request.PlayerId}'s turn and they cannot move forces.";
-            logger.LogWarning("It is not currently Player Id {PlayerId}'s turn and they cannot move forces.", request.PlayerId);
             return Fail(error);
         }
 

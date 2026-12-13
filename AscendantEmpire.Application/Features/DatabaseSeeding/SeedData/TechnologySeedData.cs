@@ -2984,7 +2984,8 @@ internal static class TechnologySeedData
             {
                 Code = "PolarSkill",
                 DisplayName = "Polar Skill",
-                Description = "(Tundra level 1; on 1st settlement in Tundra)",
+                Description = "Reduction of negative effects of cold",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Tundra, RequiredCount = 1 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 Prerequisites =
@@ -2997,7 +2998,8 @@ internal static class TechnologySeedData
             {
                 Code = "PolarExperience",
                 DisplayName = "Polar Experience",
-                Description = "(Tundra level 2; on 3rd settlement in Tundra)",
+                Description = "Reduction of negative effects of cold",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Tundra, RequiredCount = 3 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 Prerequisites =
@@ -3201,6 +3203,7 @@ internal static class TechnologySeedData
                 Code = "PolarExpertise",
                 DisplayName = "Polar Expertise",
                 Description = "(Tundra level3, Ice level 1; on 1st settlement on Ice)",
+                Requirements = [new UpsertTechnologyRequirementDto { Kind = TechnologyRequirementKind.SettlementCount, BiomeTypeId = BiomeType.Ice, RequiredCount = 1 }],
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 Prerequisites =

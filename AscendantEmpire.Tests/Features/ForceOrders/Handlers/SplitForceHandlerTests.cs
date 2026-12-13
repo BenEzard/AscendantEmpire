@@ -133,7 +133,7 @@ internal class SplitForceHandlerTests : GameSqlServerTestBase
         var handler = new SplitForceHandler(
             NullLogger<SplitForceHandler>.Instance,
             DbFactory,
-            _campaignTurnService,
+            new OwnCampaignTurnService(NullLogger<OwnCampaignTurnService>.Instance, _campaignTurnService),
             _contextActionService,
             new ForceLifecycleWriter(
                 NullLogger<ForceLifecycleWriter>.Instance,

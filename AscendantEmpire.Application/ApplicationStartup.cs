@@ -68,6 +68,7 @@ public static class ApplicationStartup
         services.AddScoped<ICampaignTurnService, CampaignTurnService>();
         services.AddScoped<ICampaignRoundService, CampaignRoundService>();
         services.AddScoped<ICampaignTurnAccessService, CampaignTurnAccessService>();
+        services.AddScoped<IOwnCampaignTurnService, OwnCampaignTurnService>();
         services.AddScoped<IPlayerTurnService, PlayerTurnService>();
 
         // Lifecycle writers: the single writer for each of a Force's, a Structure's and a Battle's existence and position.

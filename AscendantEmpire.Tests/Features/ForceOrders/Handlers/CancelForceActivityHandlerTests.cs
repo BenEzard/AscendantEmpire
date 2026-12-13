@@ -282,7 +282,7 @@ internal class CancelForceActivityHandlerTests : GameSqlServerTestBase
         var handler = new CancelForceActivityHandler(
             NullLogger<CancelForceActivityHandler>.Instance,
             DbFactory,
-            _campaignTurnService,
+            new OwnCampaignTurnService(NullLogger<OwnCampaignTurnService>.Instance, _campaignTurnService),
             contextBuilder,
             [new SettlementConstructionActivity(_structureLifecycleWriter)]);
 
@@ -304,7 +304,7 @@ internal class CancelForceActivityHandlerTests : GameSqlServerTestBase
         var handler = new SettleForceHandler(
             NullLogger<SettleForceHandler>.Instance,
             DbFactory,
-            _campaignTurnService,
+            new OwnCampaignTurnService(NullLogger<OwnCampaignTurnService>.Instance, _campaignTurnService),
             contextActionService,
             new ForceLifecycleWriter(NullLogger<ForceLifecycleWriter>.Instance, BuildPlayerTurnService(), provisioningService),
             _structureLifecycleWriter);

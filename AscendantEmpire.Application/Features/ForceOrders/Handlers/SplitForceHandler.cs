@@ -7,7 +7,6 @@ using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
-using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Forces;
 
@@ -80,7 +79,7 @@ internal class SplitForceRequestValidator : Validator<SplitForceRequest>
 internal class SplitForceHandler(
     ILogger<SplitForceHandler> logger,
     IDbContextFactory<AscendantEmpireContext> dbFactory,
-    ICampaignTurnService campaignTurnService,
+    IOwnCampaignTurnService ownCampaignTurnService,
     IForceContextActionService contextActionService,
     IForceLifecycleWriter forceLifecycleWriter
 ) : IRequestHandler<SplitForceRequest, ServiceResult<SplitForceResult>>
@@ -128,12 +127,14 @@ internal class SplitForceHandler(
             return ServiceResult<SplitForceResult>.Forbidden(error);
         }
 
-        (int playerTurnId, int roundNumber, ServiceResult<SplitForceResult>? turnRefusal) = await ValidateItIsThisPlayersTurnAsync(request, cancelToken);
+        ServiceResult<OwnCampaignTurn> turnResult = await ownCampaignTurnService.GetOwnCampaignTurnAsync(request.GameId, request.PlayerId, "split a force", cancelToken);
 
-        if (turnRefusal is not null)
+        if (turnResult.HasSucceeded == false || turnResult.SuccessValue is null)
         {
-            return turnRefusal;
+            return new ServiceResult<SplitForceResult> { StatusCode = turnResult.StatusCode, Errors = turnResult.Errors };
         }
+
+        (int playerTurnId, int roundNumber) = turnResult.SuccessValue;
 
         // The rules themselves, re-run against freshly loaded state rather than trusting the toolbar that rendered the button.
         ServiceResult<ForceActionAvailability> availabilityResult = await contextActionService.EvaluateActionAsync(
@@ -298,50 +299,5 @@ internal class SplitForceHandler(
         }
 
         return groups;
-    }
-
-    /// <summary>
-    /// Confirms the caller has an open Turn of their own to split during, and hands back the Turn and round to stamp the records with.
-    /// </summary>
-    /// <remarks>
-    /// The same gate <c>StepForceHandler</c> and <c>SettleForceHandler</c> apply, and for the same reason: the toolbar does not check whose Turn it is, so
-    /// the write path has to. <b>This is the third copy of this check</b> — see open question 1 in <c>docs/design/units/force-context-action-toolbar.md</c>.
-    /// </remarks>
-    private async Task<(int PlayerTurnId, int RoundNumber, ServiceResult<SplitForceResult>? Refusal)> ValidateItIsThisPlayersTurnAsync(
-        SplitForceRequest request,
-        CancellationToken cancelToken)
-    {
-        ServiceResult<CurrentCampaignTurn> turnResult = await campaignTurnService.GetCurrentCampaignTurnAsync(request.GameId, cancelToken);
-
-        if (turnResult.HasSucceeded == false || turnResult.SuccessValue is null)
-        {
-            const string error = "No turn is in progress in this game, so nothing can be split.";
-            logger.LogWarning("No current campaign turn for Game Id {GameId}, so the split order by Player Id {PlayerId} was refused. Errors: {Errors}",
-                request.GameId, request.PlayerId, string.Join("; ", turnResult.Errors));
-
-            return (0, 0, ServiceResult<SplitForceResult>.Fail(error));
-        }
-
-        CurrentCampaignTurn currentTurn = turnResult.SuccessValue;
-
-        if (currentTurn.PlayerId != request.PlayerId)
-        {
-            string error = $"It is {currentTurn.FactionName}'s turn, so you cannot split a force yet.";
-            logger.LogInformation("Player Id {PlayerId} tried to split during Player Id {CurrentPlayerId}'s turn in Game Id {GameId}.",
-                request.PlayerId, currentTurn.PlayerId, request.GameId);
-
-            return (0, 0, ServiceResult<SplitForceResult>.Forbidden(error));
-        }
-
-        if (currentTurn.PlayerTurnId is not int playerTurnId)
-        {
-            const string error = "Your turn has not been opened properly, so the split cannot be recorded.";
-            logger.LogError("Game Id {GameId} has a current campaign turn for Player Id {PlayerId} but no open Player Turn to record a split against.",
-                request.GameId, request.PlayerId);
-
-            return (0, 0, ServiceResult<SplitForceResult>.Fail(error));
-        }
-
-        return (playerTurnId, currentTurn.CurrentRoundNumber, null);
     }
 }

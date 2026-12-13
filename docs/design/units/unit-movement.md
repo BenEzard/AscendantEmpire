@@ -359,10 +359,7 @@ turn queue is created (COMM-3). See [battlefield-maps.md](../battlefield-maps.md
 
 ### Multi-turn move orders
 
-**Not built.** `POST /force-orders/move` (`MoveForceHandler`) resolves the destination tile and then returns
-success without doing anything. `PathFinder` — a Dijkstra search over the eight-way grid with wrapping and
-per-edge boundary costs — is not registered in DI and has no production caller. `units.ForceOrders` and
-`units.ForceOrderMovementSteps` hold the tables such an order would use.
+**Not built.** `POST /force-orders/move` (`MoveForceHandler`) resolves the destination tile, refuses a move outside the player's own turn, and then returns success without doing anything. `PathFinder` — a Dijkstra search over the eight-way grid with wrapping and per-edge boundary costs — is not registered in DI and has no production caller. `units.ForceOrders` and `units.ForceOrderMovementSteps` hold the tables such an order would use.
 
 **Design.** Players may plan moves in advance while it is not their turn; when their turn starts, if no adverse
 changes are detected, the pre-programmed moves are actioned automatically. See
