@@ -64,6 +64,7 @@ internal class ForceSightingFoldService(
 
             List<PlayerReport> reports = [];
             List<PlayerKnownForce> knownForceSightings = [];
+            Dictionary<int, IReadOnlyList<int>> forgettingPlayerIdsByUnitInstanceId = [];
 
             // One witness query per owner. A Force's owner is never told they were seen by themselves, so each owner's coalition is excluded along with the acting Player's. Today every row in a
             // Turn belongs to the acting Player and this is one query; it becomes several once combat can destroy another Player's Forces during someone else's Turn.
@@ -107,10 +108,17 @@ internal class ForceSightingFoldService(
 
                     reports.AddRange(SightingRecordBuilder.BuildReports(gameId, playerTurnId, path, coalitionTracks, healthyTroops));
                     knownForceSightings.AddRange(SightingRecordBuilder.BuildKnownForces(gameId, playerTurnId, path, coalitionTracks, healthyTroops));
+
+                    IReadOnlyList<int> forgettingPlayerIds = SightingRecordBuilder.BuildForgottenForces(coalitionTracks);
+
+                    if (forgettingPlayerIds.Count > 0)
+                    {
+                        forgettingPlayerIdsByUnitInstanceId[path.UnitInstanceId] = forgettingPlayerIds;
+                    }
                 }
             }
 
-            await SaveAsync(context, gameId, playerTurnId, reports, knownForceSightings, cancelToken);
+            await SaveAsync(context, gameId, playerTurnId, reports, knownForceSightings, forgettingPlayerIdsByUnitInstanceId, cancelToken);
 
             logger.LogInformation(
                 "Raised {ReportCount} sighting report(s) and refreshed {KnownForceCount} known Force(s) from {ForceCount} Force(s) in Player Turn Id {PlayerTurnId}, Game Id {GameId}.",
@@ -153,6 +161,7 @@ internal class ForceSightingFoldService(
         int playerTurnId,
         List<PlayerReport> reports,
         List<PlayerKnownForce> knownForceSightings,
+        Dictionary<int, IReadOnlyList<int>> forgettingPlayerIdsByUnitInstanceId,
         CancellationToken cancelToken)
     {
         await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancelToken);
@@ -170,6 +179,14 @@ internal class ForceSightingFoldService(
 
         // Each report brings its path tiles with it, through the navigation, so they are inserted once the report has its id.
         context.PlayerReports.AddRange(reports);
+
+        // No recency check: an absorbed Force no longer exists, so no later sighting of it can be lost.
+        foreach ((int unitInstanceId, IReadOnlyList<int> forgettingPlayerIds) in forgettingPlayerIdsByUnitInstanceId)
+        {
+            await context.PlayerKnownForces
+                .Where(known => known.GameId == gameId && known.UnitInstanceId == unitInstanceId && forgettingPlayerIds.Contains(known.PlayerId))
+                .ExecuteDeleteAsync(cancelToken);
+        }
 
         if (knownForceSightings.Count > 0)
         {

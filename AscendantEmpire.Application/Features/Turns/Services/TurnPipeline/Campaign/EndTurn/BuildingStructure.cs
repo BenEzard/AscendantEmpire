@@ -284,16 +284,16 @@ internal class BuildingStructure(
     /// </remarks>
     private async Task<string?> MoveBuilderIntoSettlementAsync(AscendantEmpireContext db, StructureInstance structure, UnitInstance builder, int playerTurnId)
     {
-        ServiceResultBase destroyResult = await forceLifecycleWriter.DestroyAsync(db, builder, playerTurnId);
+        ServiceResultBase absorbResult = await forceLifecycleWriter.AbsorbAsync(db, builder, playerTurnId);
 
-        if (destroyResult.HasSucceeded == false)
+        if (absorbResult.HasSucceeded == false)
         {
             builder.BuildingStructureInstanceId = null;
 
             logger.LogWarning("Could not remove builder Unit Instance Id {UnitInstanceId} of completed Structure Instance Id {StructureInstanceId}, so it was released: {Errors}",
-                builder.Id, structure.Id, string.Join("; ", destroyResult.Errors));
+                builder.Id, structure.Id, string.Join("; ", absorbResult.Errors));
 
-            return $"Builder {builder.Id}: {string.Join("; ", destroyResult.Errors)}";
+            return $"Builder {builder.Id}: {string.Join("; ", absorbResult.Errors)}";
         }
 
         await ForceOrderClearance.ClearAsync(db, builder.Id, CancellationToken.None);

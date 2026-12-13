@@ -165,7 +165,7 @@ internal class BuildingStructureTests : InMemoryTestBase
         _forceLifecycleWriter = Substitute.For<IForceLifecycleWriter>();
 
         _forceLifecycleWriter
-            .DestroyAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<UnitInstance>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .AbsorbAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<UnitInstance>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(call =>
             {
                 call.ArgAt<AscendantEmpireContext>(0).UnitInstances.Remove(call.ArgAt<UnitInstance>(1));
@@ -427,7 +427,7 @@ internal class BuildingStructureTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(await context.UnitInstances.AnyAsync(u => u.Id == BuilderIdOf(1)), Is.False);
-            await _forceLifecycleWriter.Received(1).DestroyAsync(
+            await _forceLifecycleWriter.Received(1).AbsorbAsync(
                 Arg.Any<AscendantEmpireContext>(), Arg.Is<UnitInstance>(u => u.Id == BuilderIdOf(1)), _PLAYER_TURN_ID, Arg.Any<CancellationToken>());
         }
     }
@@ -474,7 +474,7 @@ internal class BuildingStructureTests : InMemoryTestBase
         await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
 
         _forceLifecycleWriter
-            .DestroyAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<UnitInstance>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .AbsorbAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<UnitInstance>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(ServiceResultBase.Fail("Refused for the test.")));
 
         string summary = await _process.ProcessAsync(Context());

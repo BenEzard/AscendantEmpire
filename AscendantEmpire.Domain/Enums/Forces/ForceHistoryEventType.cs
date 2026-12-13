@@ -21,5 +21,13 @@ public enum ForceHistoryEventType
     /// <summary>
     /// The Force ceased to exist on the row's tile.
     /// </summary>
-    Destroyed = 3
+    Destroyed = 3,
+
+    /// <summary>
+    /// The Force left the map on the row's tile because the Structure it was building there was finished.
+    /// </summary>
+    /// <remarks>
+    /// Not a loss, so watchers are told of the completed Structure and never of this.
+    /// </remarks>
+    Absorbed = 4
 }

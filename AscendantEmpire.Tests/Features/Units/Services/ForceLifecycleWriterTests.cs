@@ -238,6 +238,31 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("An absorbed builder is deleted like a destroyed Force, but its row says Absorbed, which is what keeps it from being reported as a loss.")]
+    public async Task ShouldRecordAnAbsorbedRowAndDeleteTheForceAsync()
+    {
+        await SeedForceAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        UnitInstance force = await context.UnitInstances.SingleAsync(f => f.Id == _FORCE_ID);
+
+        ServiceResultBase result = await _writer.AbsorbAsync(context, force, _PLAYER_TURN_ID);
+
+        await context.SaveChangesAsync();
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+        MovementHistory row = (await LoadHistoryAsync()).Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+            Assert.That(await verify.UnitInstances.AnyAsync(f => f.Id == _FORCE_ID), Is.False);
+            Assert.That(row.EventType, Is.EqualTo(ForceHistoryEventType.Absorbed));
+            Assert.That(row.UnitInstanceId, Is.EqualTo(_FORCE_ID));
+            Assert.That(row.CampaignMapTileId, Is.EqualTo(_START_TILE_ID));
+        }
+    }
+
     [Test, Description("A destruction that cannot be recorded stages nothing, so the Force survives rather than vanishing from the intelligence record.")]
     public async Task ShouldKeepTheForceWhenItsDestructionCannotBeRecordedAsync()
     {

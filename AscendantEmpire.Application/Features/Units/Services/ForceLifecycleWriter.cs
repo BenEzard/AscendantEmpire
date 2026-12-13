@@ -154,7 +154,30 @@ internal class ForceLifecycleWriter(
     }
 
     /// <inheritdoc />
-    public async Task<ServiceResultBase> DestroyAsync(AscendantEmpireContext context, UnitInstance force, int playerTurnId, CancellationToken cancelToken = default)
+    public Task<ServiceResultBase> DestroyAsync(AscendantEmpireContext context, UnitInstance force, int playerTurnId, CancellationToken cancelToken = default)
+    {
+        return RemoveAsync(context, force, playerTurnId, ForceHistoryEventType.Destroyed, pastParticiple: "destroyed", action: "destruction", cancelToken);
+    }
+
+    /// <inheritdoc />
+    public Task<ServiceResultBase> AbsorbAsync(AscendantEmpireContext context, UnitInstance force, int playerTurnId, CancellationToken cancelToken = default)
+    {
+        return RemoveAsync(context, force, playerTurnId, ForceHistoryEventType.Absorbed, pastParticiple: "absorbed", action: "absorption", cancelToken);
+    }
+
+    /// <summary>
+    /// Stages a Force's deletion and the row that says why it is gone.
+    /// </summary>
+    /// <param name="pastParticiple">How the removal reads in a refusal - "destroyed", "absorbed".</param>
+    /// <param name="action">The removal as a noun - "destruction", "absorption".</param>
+    private async Task<ServiceResultBase> RemoveAsync(
+        AscendantEmpireContext context,
+        UnitInstance force,
+        int playerTurnId,
+        ForceHistoryEventType eventType,
+        string pastParticiple,
+        string action,
+        CancellationToken cancelToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(force);
@@ -163,7 +186,7 @@ internal class ForceLifecycleWriter(
         {
             EntityEntry<UnitInstance> entry = context.Entry(force);
 
-            ServiceResultBase? trackingRefusal = RefuseUnlessTrackedAsExisting(entry, "destroyed");
+            ServiceResultBase? trackingRefusal = RefuseUnlessTrackedAsExisting(entry, pastParticiple);
             if (trackingRefusal is not null)
             {
                 return trackingRefusal;
@@ -173,13 +196,13 @@ internal class ForceLifecycleWriter(
 
             if (sequenceResult.HasSucceeded == false)
             {
-                return RefuseForMissingSequence(sequenceResult, "destruction", force.Id, playerTurnId);
+                return RefuseForMissingSequence(sequenceResult, action, force.Id, playerTurnId);
             }
 
             // The row is built before the Force is removed, while every value it copies is still to hand. It keeps the Force's id after the delete, since that column is not a foreign key.
             context.MovementHistory.Add(BuildRow(
                 force,
-                ForceHistoryEventType.Destroyed,
+                eventType,
                 fromTileId: null,
                 tileId: entry.Property(f => f.CampaignMapTileId).CurrentValue,
                 playerTurnId: playerTurnId,
@@ -191,7 +214,7 @@ internal class ForceLifecycleWriter(
 
             if (cargoResult.HasSucceeded == false)
             {
-                string cargoError = $"Unit Instance Id {force.Id}'s cargo could not be disposed of, so it has not been destroyed.";
+                string cargoError = $"Unit Instance Id {force.Id}'s cargo could not be disposed of, so it has not been {pastParticiple}.";
                 logger.LogError("{Error} Errors: {Errors}", cargoError, string.Join("; ", cargoResult.Errors));
 
                 return ServiceResultBase.Fail(cargoResult.Errors.Prepend(cargoError));
@@ -203,10 +226,9 @@ internal class ForceLifecycleWriter(
         }
         catch (Exception ex)
         {
-            string error = $"An error occurred while destroying Unit Instance Id {force.Id}.";
-            logger.LogError(ex, "{Error}", error);
+            logger.LogError(ex, "An error occurred during the {Action} of Unit Instance Id {UnitInstanceId}.", action, force.Id);
 
-            return ServiceResultBase.Fail(error);
+            return ServiceResultBase.Fail($"An error occurred during the {action} of Unit Instance Id {force.Id}.");
         }
     }
 

@@ -171,6 +171,66 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("A builder absorbed into its finished Structure raises no report and is forgotten by those who watched, because the completion is the news and not a loss.")]
+    public async Task ShouldRaiseNothingAndForgetTheForceWhenItIsAbsorbedInViewAsync()
+    {
+        await SeedKnownSettlerAsync(_watchingPlayerId, lastSeenTileId: TileId(6, 1));
+        await SeedHistoryAsync(_settlerId, (ForceHistoryEventType.Absorbed, From: null, To: (6, 1), Sequence: 1));
+
+        await FoldAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await context.PlayerReports.AnyAsync(r => r.GameId == _gameId), Is.False);
+            Assert.That(await context.PlayerKnownForces.AnyAsync(k => k.GameId == _gameId), Is.False);
+        }
+    }
+
+    [Test, Description("A builder seen marching in the Turn it is absorbed still has its march reported, without being called destroyed.")]
+    public async Task ShouldReportOnlyTheMarchWhenAForceMovesAndIsThenAbsorbedInViewAsync()
+    {
+        await SeedHistoryAsync(
+            _settlerId,
+            (ForceHistoryEventType.Moved, From: (6, 0), To: (6, 1), Sequence: 1),
+            (ForceHistoryEventType.Absorbed, From: null, To: (6, 1), Sequence: 2));
+
+        await FoldAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        PlayerReport report = await context.PlayerReports.Include(r => r.PathTiles).SingleAsync(r => r.GameId == _gameId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.PathTiles.OrderBy(t => t.Ordinal).Select(t => t.CampaignMapTileId), Is.EqualTo(new[] { TileId(6, 0), TileId(6, 1) }));
+            Assert.That(report.DestroyedInView, Is.False);
+            Assert.That(report.StillVisible, Is.False, "It is no longer on the map to be seen.");
+            Assert.That(await context.PlayerKnownForces.AnyAsync(k => k.GameId == _gameId), Is.False);
+        }
+    }
+
+    [Test, Description("A Player who did not see the builder absorbed keeps their last sighting of it, because nothing told them it had gone.")]
+    public async Task ShouldKeepTheKnownForceWhenItIsAbsorbedOutOfViewAsync()
+    {
+        await SeedKnownSettlerAsync(_watchingPlayerId, lastSeenTileId: TileId(5, 1));
+        await SeedHistoryAsync(_settlerId, (ForceHistoryEventType.Absorbed, From: null, To: (1, 1), Sequence: 1));
+
+        await FoldAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        PlayerKnownForce knownForce = await context.PlayerKnownForces.SingleAsync(k => k.GameId == _gameId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(knownForce.LastSeenCampaignMapTileId, Is.EqualTo(TileId(5, 1)));
+            Assert.That(knownForce.Status, Is.EqualTo(KnownForceStatus.Sighted));
+            Assert.That(await context.PlayerReports.AnyAsync(r => r.GameId == _gameId), Is.False);
+        }
+    }
+
     [Test, Description("An older sighting never overwrites a newer memory of the same Force, so a Player's knowledge is never rolled backwards.")]
     public async Task ShouldNotOverwriteANewerKnownForceWithAnOlderSightingAsync()
     {
@@ -294,6 +354,28 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
             (ForceHistoryEventType.Moved, From: (5, 1), To: (6, 1), Sequence: 3),
             (ForceHistoryEventType.Moved, From: (6, 1), To: (5, 1), Sequence: 4),
             (ForceHistoryEventType.Moved, From: (5, 1), To: (4, 1), Sequence: 5));
+    }
+
+    /// <summary>Gives a Player an earlier sighting of the acting Player's Settler.</summary>
+    private async Task SeedKnownSettlerAsync(int playerId, int lastSeenTileId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerKnownForces.Add(new PlayerKnownForce
+        {
+            GameId = _gameId,
+            PlayerId = playerId,
+            UnitInstanceId = _settlerId,
+            OwnerPlayerId = _actingPlayerId,
+            UnitTemplateId = _settlerTemplateId,
+            Status = KnownForceStatus.Sighted,
+            Fidelity = SightingFidelity.Detail,
+            LastSeenCampaignMapTileId = lastSeenTileId,
+            LastSeenPlayerTurnId = _playerTurnId,
+            LastSeenTurnSequence = 0
+        });
+
+        await context.SaveChangesAsync();
     }
 
     /// <summary>Writes history rows for one settler-template Force against the open Turn.</summary>

@@ -48,13 +48,23 @@ internal sealed record ForceTrack
     public required MoveDirection? ExitDirection { get; init; }
 
     /// <summary>
-    /// Whether the run reaches the Force's last step and that step is not its destruction.
+    /// Whether the run reaches the Force's last step and that step did not take it off the map.
     /// </summary>
     public required bool StillVisible { get; init; }
 
     public required bool AppearedInView { get; init; }
 
     public required bool DestroyedInView { get; init; }
+
+    /// <summary>
+    /// Whether the run ends with the Force becoming part of the Structure it finished building.
+    /// </summary>
+    public required bool AbsorbedInView { get; init; }
+
+    /// <summary>
+    /// Whether the absorption is all that was seen. The finished Structure is reported in its own right, so such a track is not news.
+    /// </summary>
+    public bool IsOnlyAbsorption => AbsorbedInView && FirstTurnSequence == LastTurnSequence;
 
     /// <summary>
     /// The most any of the coalition's witnesses made out at any step of the run.

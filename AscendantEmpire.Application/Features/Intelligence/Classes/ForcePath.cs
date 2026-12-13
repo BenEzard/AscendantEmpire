@@ -29,6 +29,11 @@ internal enum ForceStepKind
     /// The Force ceased to exist on the step's tile.
     /// </summary>
     Destroyed,
+
+    /// <summary>
+    /// The Force became part of the Structure it finished building on the step's tile.
+    /// </summary>
+    Absorbed,
 }
 
 /// <summary>
@@ -170,6 +175,7 @@ internal sealed record ForcePath
             ForceHistoryEventType.Created => ForceStepKind.Created,
             ForceHistoryEventType.Moved => ForceStepKind.Moved,
             ForceHistoryEventType.Destroyed => ForceStepKind.Destroyed,
+            ForceHistoryEventType.Absorbed => ForceStepKind.Absorbed,
             _ => throw new ArgumentOutOfRangeException(nameof(eventType), eventType, "There is no step kind for this history event type.")
         };
     }

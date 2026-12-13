@@ -144,9 +144,10 @@ internal static class ForceTrackFolder
             FirstTurnSequence = firstStep.TurnSequence,
             LastTurnSequence = lastStep.TurnSequence,
             ExitDirection = exitDirection,
-            StillVisible = stepAfterRun is null && lastStep.Kind != ForceStepKind.Destroyed,
+            StillVisible = stepAfterRun is null && lastStep.Kind is not (ForceStepKind.Destroyed or ForceStepKind.Absorbed),
             AppearedInView = firstStep.Kind == ForceStepKind.Created,
             DestroyedInView = lastStep.Kind == ForceStepKind.Destroyed,
+            AbsorbedInView = lastStep.Kind == ForceStepKind.Absorbed,
             Fidelity = run.Max(stepIndex => seenSteps[stepIndex].BestFidelity),
             // The witness service lists witnesses nearest first.
             FirstWitness = seenSteps[run[0]].Witnesses.First()

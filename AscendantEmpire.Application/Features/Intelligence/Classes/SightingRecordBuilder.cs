@@ -20,6 +20,9 @@ internal static class SightingRecordBuilder
     /// <summary>
     /// Builds a report for every track, for every member of the coalition that saw it.
     /// </summary>
+    /// <remarks>
+    /// A track that is nothing but a builder's absorption raises none: the Structure's completion is the news. One that also saw the builder move or appear still reports that.
+    /// </remarks>
     /// <param name="healthyTroops">The Force's unwounded soldiers now, or null when it no longer exists.</param>
     internal static IReadOnlyList<PlayerReport> BuildReports(int gameId, int playerTurnId, ForcePath path, IEnumerable<CoalitionForceTracks> coalitionTracks, int? healthyTroops)
     {
@@ -32,7 +35,7 @@ internal static class SightingRecordBuilder
         {
             foreach (int recipientPlayerId in coalition.MemberPlayerIds.Order())
             {
-                foreach (ForceTrack track in coalition.Tracks)
+                foreach (ForceTrack track in coalition.Tracks.Where(track => track.IsOnlyAbsorption == false))
                 {
                     reports.Add(new PlayerReport
                     {
@@ -72,6 +75,7 @@ internal static class SightingRecordBuilder
     /// </summary>
     /// <remarks>
     /// These are candidates, not the rows to save. A Player may already know about the Force from a later sighting - a re-run of an older Turn, say - and <see cref="Supersedes"/> decides.
+    /// A coalition that watched the Force being absorbed gets none, and forgets it instead: see <see cref="BuildForgottenForces"/>.
     /// </remarks>
     /// <param name="healthyTroops">The Force's unwounded soldiers now, or null when it no longer exists.</param>
     internal static IReadOnlyList<PlayerKnownForce> BuildKnownForces(int gameId, int playerTurnId, ForcePath path, IEnumerable<CoalitionForceTracks> coalitionTracks, int? healthyTroops)
@@ -81,7 +85,7 @@ internal static class SightingRecordBuilder
 
         List<PlayerKnownForce> knownForces = [];
 
-        foreach (CoalitionForceTracks coalition in coalitionTracks)
+        foreach (CoalitionForceTracks coalition in coalitionTracks.Where(coalition => coalition.LatestTrack.AbsorbedInView == false))
         {
             ForceTrack latestTrack = coalition.LatestTrack;
 
@@ -108,6 +112,19 @@ internal static class SightingRecordBuilder
         }
 
         return knownForces;
+    }
+
+    /// <summary>
+    /// The Players who watched the Force being absorbed into its Structure, and so no longer remember it as a Force.
+    /// </summary>
+    /// <remarks>
+    /// The one case where a known Force is deleted: what they knew of it is now the Structure standing there.
+    /// </remarks>
+    internal static IReadOnlyList<int> BuildForgottenForces(IEnumerable<CoalitionForceTracks> coalitionTracks)
+    {
+        ArgumentNullException.ThrowIfNull(coalitionTracks);
+
+        return [.. coalitionTracks.Where(coalition => coalition.LatestTrack.AbsorbedInView).SelectMany(coalition => coalition.MemberPlayerIds).Distinct().Order()];
     }
 
     /// <summary>

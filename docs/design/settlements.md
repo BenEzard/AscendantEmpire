@@ -85,7 +85,7 @@ The force building a settlement is its **builder**, linked to the structure thro
 
 - **A builder takes no orders.** Every action on the toolbar is shown disabled with the reason, a campaign step is refused, and it is left off the needs-orders list.
 - **A builder is fed like any other force**, off the tile it stands on. A half-built settlement does nothing to help it, nor any force that accompanied it. See [campaign-map/tile-yield.md](campaign-map/tile-yield.md).
-- **On completion the builder's whole strength becomes the settlement's population** and the builder leaves the map.
+- **On completion the builder's whole strength becomes the settlement's population** and the builder leaves the map. Watching players are told of the completed settlement, not of a destroyed force.
 
 A structure has at most one builder. A structure with none makes no progress: it is discontinued.
 

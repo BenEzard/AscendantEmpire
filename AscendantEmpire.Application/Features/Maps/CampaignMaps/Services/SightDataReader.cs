@@ -455,15 +455,18 @@ internal class SightDataReader : ISightDataReader
     }
 
     /// <summary>
-    /// The <c>Destroyed</c> history rows of the given Players' Units during one Turn.
+    /// The history rows that took the given Players' Units off the map during one Turn.
     /// </summary>
+    /// <remarks>
+    /// An <c>Absorbed</c> builder counts alongside a <c>Destroyed</c> Unit: it watched until it was gone, whatever the reason.
+    /// </remarks>
     private static IQueryable<MovementHistory> DestroyedThisTurn(AscendantEmpireContext context, int gameId, int[] playerIds, int playerTurnId)
     {
         return context.MovementHistory
             .AsNoTracking()
             .Where(row => row.GameId == gameId
                 && row.PlayerTurnId == playerTurnId
-                && row.EventType == ForceHistoryEventType.Destroyed
+                && (row.EventType == ForceHistoryEventType.Destroyed || row.EventType == ForceHistoryEventType.Absorbed)
                 && playerIds.Contains(row.PlayerId));
     }
 

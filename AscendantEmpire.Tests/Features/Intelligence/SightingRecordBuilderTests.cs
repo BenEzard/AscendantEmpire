@@ -38,6 +38,7 @@ internal class SightingRecordBuilderTests
             StillVisible = false,
             AppearedInView = false,
             DestroyedInView = destroyedInView,
+            AbsorbedInView = false,
             Fidelity = fidelity,
             FirstWitness = new Witness { ObserverId = 10, RecordType = RecordType.Structure, OwnerPlayerId = 2, Location = new Coord(0, 0), Distance = 2, Fidelity = fidelity }
         };
