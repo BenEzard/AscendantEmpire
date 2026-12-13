@@ -34,8 +34,8 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </para>
 /// <para>
 /// On completion the builder becomes the Settlement's population and is removed from the map, and <see cref="ISettlementCompletionService"/> gives the Settlement its asset
-/// bank and its place in the owner's networks.
-///</para>
+/// bank, its place in the owner's networks and whatever the builder was carrying.
+/// </para>
 /// <para>
 /// A village is 2,800 points, and 200 healthy humans on a full Turn make 1,400 of them: founded during Turn 4 it is at 50% at the end of Turn 4, reaches 100% at the end of
 /// Turn 5, and is complete during Turn 6. Half that Force takes twice as long. See <c>ConstructionRateCalculator</c> for the rate.
@@ -188,14 +188,23 @@ internal class BuildingStructure(
 
         await AssertTerritoryForCompletedStructuresAsync(db, context.GameId, completedStructures);
 
+        List<BuilderCargo> builderCargo = [];
+
         foreach ((StructureInstance structure, UnitInstance builder) in completedBuilds)
         {
+            // Read first, because removing the builder removes its cargo bank.
+            List<BuilderCargo> cargo = await ReadCargoAsync(db, structure.Id, builder.Id);
             string? failure = await MoveBuilderIntoSettlementAsync(db, structure, builder, playerTurnId);
 
             if (failure is not null)
             {
+                // A builder that was released instead still holds its cargo.
                 failures.Add(failure);
+
+                continue;
             }
+
+            builderCargo.AddRange(cargo);
         }
 
         // Setting up a Settlement takes several saves, so they and the completion that calls for them land together. A failure rolls the whole step back, which leaves it
@@ -207,7 +216,7 @@ internal class BuildingStructure(
         if (completedStructures.Count > 0)
         {
             int[] completedStructureIds = [.. completedStructures.Select(structure => structure.Id)];
-            ServiceResultBase setUpResult = await settlementCompletionService.SetUpCompletedSettlementsAsync(db, context.GameId, playerId, completedStructureIds);
+            ServiceResultBase setUpResult = await settlementCompletionService.SetUpCompletedSettlementsAsync(db, context.GameId, playerId, completedStructureIds, builderCargo);
 
             if (setUpResult.HasSucceeded == false)
             {
@@ -265,6 +274,18 @@ internal class BuildingStructure(
         db.Entry(structure).Property(s => s.BuildPointsPerTurn).CurrentValue = rate;
 
         return rate;
+    }
+
+    /// <summary>
+    /// What a builder is carrying, or nothing where it has no cargo bank.
+    /// </summary>
+    private static async Task<List<BuilderCargo>> ReadCargoAsync(AscendantEmpireContext db, int structureInstanceId, int builderId)
+    {
+        return await db.AssetBankBalances
+            .AsNoTracking()
+            .Where(balance => balance.Bank.UnitInstanceId == builderId)
+            .Select(balance => new BuilderCargo(structureInstanceId, balance.AssetId, balance.Quantity))
+            .ToListAsync();
     }
 
     /// <summary>

@@ -208,8 +208,7 @@ internal class ForceLifecycleWriter(
                 playerTurnId: playerTurnId,
                 turnSequence: sequenceResult.SuccessValue.First));
 
-            // Whatever the Force was carrying is destroyed with its carriers: there is no store on a campaign tile to leave it in. The bank's foreign key to
-            // the Unit would refuse the delete below in any case, so this is not an option a caller gets to skip.
+            // The cargo bank goes with its carriers: its foreign key to the Unit would refuse the delete below.
             ServiceResultBase cargoResult = await assetBankProvisioningService.RemoveForUnitAsync(context, force.Id, cancelToken);
 
             if (cargoResult.HasSucceeded == false)

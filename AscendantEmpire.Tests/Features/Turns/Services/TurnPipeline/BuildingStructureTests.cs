@@ -2,11 +2,13 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Settlements.Services;
 using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndTurn;
 using AscendantEmpire.Application.Features.Units.Services;
+using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Settlements;
@@ -14,6 +16,7 @@ using AscendantEmpire.Domain.Entities.Structures;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.BackendContracts.Games.GetGameContext;
+using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Settlements;
@@ -176,7 +179,7 @@ internal class BuildingStructureTests : InMemoryTestBase
         _settlementCompletionService = Substitute.For<ISettlementCompletionService>();
 
         _settlementCompletionService
-            .SetUpCompletedSettlementsAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .SetUpCompletedSettlementsAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<IReadOnlyCollection<BuilderCargo>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(ServiceResultBase.Succeed()));
 
         _process = new BuildingStructure(
@@ -204,6 +207,49 @@ internal class BuildingStructureTests : InMemoryTestBase
             _GAME_ID,
             _PLAYER_ID,
             Arg.Is<IReadOnlyCollection<int>>(ids => ids.Count == 1 && ids.Contains(1)),
+            Arg.Any<IReadOnlyCollection<BuilderCargo>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [TestCase(true, Description = "An absorbed builder's cargo is handed on to be banked, because its own bank is removed with it.")]
+    [TestCase(false, Description = "A builder that could not be removed keeps its cargo, so handing it on as well would duplicate it.")]
+    public async Task ShouldHandOnTheCargoOfAnAbsorbedBuilderOnlyAsync(bool isAbsorbed)
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _ONE_TURN_STRUCTURE_ID, buildPointsProgress: 0);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
+
+        await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
+        {
+            seed.AssetBanks.Add(new AssetBank
+            {
+                PlayerId = _PLAYER_ID,
+                Kind = AssetBankKind.Unit,
+                UnitInstanceId = BuilderIdOf(1),
+                NetworkKey = Guid.NewGuid(),
+                Balances = [new AssetBankBalance { AssetId = 30, Quantity = 4_500 }]
+            });
+
+            await seed.SaveChangesAsync();
+        }
+
+        if (!isAbsorbed)
+        {
+            _forceLifecycleWriter
+                .AbsorbAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<UnitInstance>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+                .Returns(Task.FromResult(ServiceResultBase.Fail("Refused for the test.")));
+        }
+
+        await _process.ProcessAsync(Context());
+
+        BuilderCargo[] expected = isAbsorbed ? [new BuilderCargo(StructureInstanceId: 1, AssetId: 30, RawQuantity: 4_500)] : [];
+
+        await _settlementCompletionService.Received(1).SetUpCompletedSettlementsAsync(
+            Arg.Any<AscendantEmpireContext>(),
+            _GAME_ID,
+            _PLAYER_ID,
+            Arg.Any<IReadOnlyCollection<int>>(),
+            Arg.Is<IReadOnlyCollection<BuilderCargo>>(cargo => cargo.SequenceEqual(expected)),
             Arg.Any<CancellationToken>());
     }
 

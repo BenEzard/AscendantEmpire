@@ -6,6 +6,7 @@ using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Settlements.Services;
 using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
@@ -20,6 +21,7 @@ using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Structures;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Settlements;
@@ -893,6 +895,46 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("What the settlers carry ends up in the finished village's bank and their own bank is gone, through the real foreign keys and transaction.")]
+    public async Task ShouldMoveTheSettlersCargoIntoTheFinishedVillageAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        int settlerId = await SeedSettlerAsync();
+
+        ServiceResult<SettleForceResult> village = await HandleAsync(settlerId, SettlementTier.Village, "Riverhold");
+        Assert.That(village.HasSucceeded, Is.True, () => string.Join("; ", village.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int assetId = await context.Assets.Where(asset => asset.StorageScope == AssetStorageScope.SettlementBank).OrderBy(asset => asset.Id).Select(asset => asset.Id).FirstAsync();
+
+        context.AssetBanks.Add(new AssetBank
+        {
+            PlayerId = _playerId,
+            Kind = AssetBankKind.Unit,
+            UnitInstanceId = settlerId,
+            NetworkKey = Guid.NewGuid(),
+            Balances = [new AssetBankBalance { AssetId = assetId, Quantity = 4_500 }]
+        });
+
+        await context.SaveChangesAsync();
+
+        string firstTurn = await EndTurnOfConstructionAsync(playerTurnId, BuildCompletionService());
+        string secondTurn = await EndTurnOfConstructionAsync(playerTurnId, BuildCompletionService());
+
+        AssetBank bank = await context.AssetBanks.AsNoTracking().Include(b => b.Balances).SingleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(firstTurn, Is.Empty);
+            Assert.That(secondTurn, Is.Empty);
+            Assert.That(bank.SettlementId, Is.EqualTo(village.SuccessValue!.SettlementId), "Only the village's bank is left.");
+            Assert.That(bank.Balances.Select(balance => (balance.AssetId, balance.Quantity)), Is.EqualTo(new[] { (assetId, 4_500L) }));
+        }
+    }
+
     [Test, Description("If a finished village cannot be set up the whole step is rolled back and reported, so it is never left complete with no bank and the turn can be retried.")]
     public async Task ShouldRollBackTheCompletionWhenTheSettlementCannotBeSetUpAsync()
     {
@@ -907,7 +949,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         ISettlementCompletionService refusingService = Substitute.For<ISettlementCompletionService>();
 
         refusingService
-            .SetUpCompletedSettlementsAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .SetUpCompletedSettlementsAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<IReadOnlyCollection<BuilderCargo>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(ServiceResultBase.Fail("Refused for the test.")));
 
         await EndTurnOfConstructionAsync(playerTurnId, refusingService);
@@ -934,6 +976,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             new AssetBankProvisioningService(NullLogger<AssetBankProvisioningService>.Instance, connectivityService),
             new CampParentResolver(NullLogger<CampParentResolver>.Instance),
             connectivityService,
+            new AssetBankCreditService(new AssetBankCapacityService(NullLogger<AssetBankCapacityService>.Instance), NullLogger<AssetBankCreditService>.Instance),
             NullLogger<SettlementCompletionService>.Instance);
     }
 

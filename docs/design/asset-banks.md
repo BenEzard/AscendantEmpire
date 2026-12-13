@@ -170,9 +170,9 @@ the key.
 **Ownership moves the same way a settlement's does**, through `AssetBank.PlayerId`, so capturing a loaded
 force hands over what it was carrying without a balance row moving.
 
-**A destroyed unit's cargo is destroyed with it.** There is no store on a campaign tile to leave a load in,
-and the bank's foreign key to the unit would refuse the delete, so `IForceLifecycleWriter.DestroyAsync`
-clears the bank and its balances in the same unit of work.
+**A destroyed unit's cargo is destroyed with it.** There is no store on a campaign tile to leave a load in, and the bank's foreign key to the unit would refuse the delete, so `IForceLifecycleWriter.DestroyAsync` clears the bank and its balances in the same unit of work.
+
+**A builder's cargo goes to the settlement it built.** `BuildingStructure` reads the load before the builder is absorbed, and `ISettlementCompletionService` credits it through `IAssetBankCreditService` in the same transaction. It fills the new settlement's own bank first, rather than being levelled across the network as production is. What does not fit is then offered to the rest of the network, and what fits nowhere is lost. A builder whose structure is nobody's settlement loses its cargo, because there is no bank to put it in.
 
 **Capacity binds the credit path.** A Force carries its healthy individuals times the per-individual `CarryingCapacity` of the design they were built from, and `Asset.CarryingWeight` prices what fills it — both **RS-41**, with `ForceCarryingCapacityCalculator` summing a load and `IForceCarryingCapacityReader` reading the capacity. A credit that would weigh more than is free is **refused rather than clamped**, so a caller that over-asked is told instead of being quietly given less than its own arithmetic promised. That is as against a settlement bank, which binds on the same path but against its tier pool and levels the spread rather than refusing. A unit bank is also a **network of one**: the design pools a
 Command's units' banks under a shared key, but nothing in the codebase forms a Command — no code writes

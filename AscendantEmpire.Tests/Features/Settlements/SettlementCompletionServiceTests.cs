@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Settlements.Services;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
@@ -33,6 +34,8 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
     private const int _VILLAGE_ID = 10;
     private const int _CAMP_ID = 20;
 
+    private const int _ASSET_ID = 30;
+
     private SettlementCompletionService _service = null!;
 
     [SetUp]
@@ -44,9 +47,21 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
             new AssetBankProvisioningService(NullLogger<AssetBankProvisioningService>.Instance, connectivityService),
             new CampParentResolver(NullLogger<CampParentResolver>.Instance),
             connectivityService,
+            new AssetBankCreditService(new AssetBankCapacityService(NullLogger<AssetBankCapacityService>.Instance), NullLogger<AssetBankCreditService>.Instance),
             NullLogger<SettlementCompletionService>.Instance);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.Assets.Add(new Asset
+        {
+            Id = _ASSET_ID,
+            Code = "Test.Grain",
+            DisplayName = "Grain",
+            IconPath = "grain.png",
+            IsGradedAsset = false,
+            SortOrder = 10,
+            StorageClassId = 1
+        });
 
         context.GameIndex.Add(new GameIndex
         {
@@ -163,13 +178,104 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
         Assert.That(await context.AssetBanks.AnyAsync(), Is.False);
     }
 
-    private async Task SetUpAsync(params int[] structureInstanceIds)
+    [Test, Description("A builder's cargo stays in the settlement it built while there is room, rather than being levelled into the emptier banks around it as production is.")]
+    public async Task ShouldBankTheBuildersCargoInItsOwnSettlementAsync()
+    {
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+        await SetUpAsync(_VILLAGE_ID);
+        await SeedSettlementAsync(_CAMP_ID, SettlementTier.Camp, x: 1);
+
+        await SetUpWithCargoAsync(CargoOf(_CAMP_ID, RawCampPool() / 2), _CAMP_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await ReadHeldAsync(_CAMP_ID), Is.EqualTo(RawCampPool() / 2));
+            Assert.That(await ReadHeldAsync(_VILLAGE_ID), Is.Zero);
+        }
+    }
+
+    [Test, Description("Cargo the new settlement has no room for goes to the network it joins, so a full camp does not destroy what its parent could store.")]
+    public async Task ShouldSendCargoThatDoesNotFitToTheNetworkAsync()
+    {
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+        await SetUpAsync(_VILLAGE_ID);
+        await SeedSettlementAsync(_CAMP_ID, SettlementTier.Camp, x: 1);
+
+        await SetUpWithCargoAsync(CargoOf(_CAMP_ID, RawCampPool() + 500), _CAMP_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await ReadHeldAsync(_CAMP_ID), Is.EqualTo(RawCampPool()));
+            Assert.That(await ReadHeldAsync(_VILLAGE_ID), Is.EqualTo(500));
+        }
+    }
+
+    [Test, Description("Cargo with nowhere to go is lost without failing the completion, because an overfull camp must not stop a turn's construction.")]
+    public async Task ShouldLoseCargoThatFitsNowhereAsync()
+    {
+        await SeedSettlementAsync(_CAMP_ID, SettlementTier.Camp, x: 1);
+
+        await SetUpWithCargoAsync(CargoOf(_CAMP_ID, RawCampPool() + 500), _CAMP_ID);
+
+        Assert.That(await ReadHeldAsync(_CAMP_ID), Is.EqualTo(RawCampPool()));
+    }
+
+    [Test, Description("Two settlements finished together each keep their own builder's cargo, so neither load is credited to the wrong bank.")]
+    public async Task ShouldKeepEachBuildersCargoApartAsync()
+    {
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+        await SeedSettlementAsync(_CAMP_ID, SettlementTier.Camp, x: 1);
+
+        await SetUpWithCargoAsync([.. CargoOf(_VILLAGE_ID, 3_000), .. CargoOf(_CAMP_ID, 1_000)], _VILLAGE_ID, _CAMP_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await ReadHeldAsync(_VILLAGE_ID), Is.EqualTo(3_000));
+            Assert.That(await ReadHeldAsync(_CAMP_ID), Is.EqualTo(1_000));
+        }
+    }
+
+    [Test, Description("Cargo from the builder of a structure that is nobody's settlement is ignored rather than banked in a settlement finished beside it.")]
+    public async Task ShouldIgnoreCargoForAStructureThatIsNobodysSettlementAsync()
+    {
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+
+        await SetUpWithCargoAsync(CargoOf(555, 1_000), _VILLAGE_ID, 555);
+
+        Assert.That(await ReadHeldAsync(_VILLAGE_ID), Is.Zero);
+    }
+
+    private Task SetUpAsync(params int[] structureInstanceIds)
+    {
+        return SetUpWithCargoAsync([], structureInstanceIds);
+    }
+
+    private async Task SetUpWithCargoAsync(IReadOnlyCollection<BuilderCargo> cargo, params int[] structureInstanceIds)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        ServiceResultBase result = await _service.SetUpCompletedSettlementsAsync(context, _GAME_ID, _PLAYER_ID, structureInstanceIds);
+        ServiceResultBase result = await _service.SetUpCompletedSettlementsAsync(context, _GAME_ID, _PLAYER_ID, structureInstanceIds, cargo);
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+    }
+
+    private static BuilderCargo[] CargoOf(int structureInstanceId, long rawQuantity)
+    {
+        return [new BuilderCargo(structureInstanceId, _ASSET_ID, rawQuantity)];
+    }
+
+    private static long RawCampPool()
+    {
+        SettlementStorageRules.TryGetGenericPoolCapacity(SettlementTier.Camp, out long rawCapacity);
+
+        return rawCapacity;
+    }
+
+    private async Task<long> ReadHeldAsync(int settlementId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.AssetBankBalances.Where(balance => balance.Bank.SettlementId == settlementId).SumAsync(balance => balance.Quantity);
     }
 
     private async Task AssertCampFeedsVillageAsync()

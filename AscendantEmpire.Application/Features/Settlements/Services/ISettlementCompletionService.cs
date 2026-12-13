@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Settlements.Classes;
 
 namespace AscendantEmpire.Application.Features.Settlements.Services;
 
@@ -24,13 +25,18 @@ internal interface ISettlementCompletionService
     /// A camp may attach to a village completed in the same call, because all of them are saved before any parent is resolved. A Structure that is nobody's Settlement is
     /// ignored, and a Settlement that already has a bank keeps it.
     /// </para>
+    /// <para>
+    /// A builder's cargo fills its own Settlement's bank first. What does not fit goes to the rest of that Settlement's network, and what fits nowhere is lost.
+    /// </para>
     /// </remarks>
     /// <param name="playerId">The Player who owns the Structures, and so the banks.</param>
+    /// <param name="builderCargo">What the builders were carrying. Cargo for a Structure that is nobody's Settlement is ignored, since there is no bank to put it in.</param>
     /// <returns>A failure leaves the work half saved, so the caller must roll its transaction back.</returns>
     Task<ServiceResultBase> SetUpCompletedSettlementsAsync(
         AscendantEmpireContext context,
         int gameId,
         int playerId,
         IReadOnlyCollection<int> completedStructureInstanceIds,
+        IReadOnlyCollection<BuilderCargo> builderCargo,
         CancellationToken cancelToken = default);
 }

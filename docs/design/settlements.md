@@ -86,6 +86,7 @@ The force building a settlement is its **builder**, linked to the structure thro
 - **A builder takes no orders except to abandon the building.** Every other action on the toolbar is shown disabled with the reason, a campaign step is refused, and it is left off the needs-orders list.
 - **A builder is fed like any other force**, off the tile it stands on. A half-built settlement does nothing to help it, nor any force that accompanied it. See [campaign-map/tile-yield.md](campaign-map/tile-yield.md).
 - **On completion the builder's whole strength becomes the settlement's population** and the builder leaves the map. Watching players are told of the completed settlement, not of a destroyed force.
+- **Whatever the builder was carrying goes into the settlement's bank**, then into the rest of its network where the bank has no room. See [asset-banks.md](asset-banks.md#force-cargo).
 
 A structure has at most one builder. A structure with none makes no progress: it is discontinued.
 
@@ -190,7 +191,7 @@ The settlement's row exists from the moment it is founded, and it is drawn on th
 - Its people count towards research as the force building it, not as its population.
 - Double-clicking it does not open the Settlement Manager.
 
-`BuildingStructure` changes all of that when the structure completes, in one transaction: it writes the territory, moves the builder in, and has `ISettlementCompletionService` create the bank, choose a camp's parent and recompute the player's networks. If that fails, the turn's construction is rolled back and the turn reports the failure.
+`BuildingStructure` changes all of that when the structure completes, in one transaction: it writes the territory, moves the builder in, and has `ISettlementCompletionService` create the bank, choose a camp's parent, recompute the player's networks and bank the builder's cargo. If that fails, the turn's construction is rolled back and the turn reports the failure.
 
 A query over settlements that must not see a building site uses `SettlementQueryExtensions.WhereComplete()`.
 
@@ -326,7 +327,7 @@ A settlement's own Forces standing on its territory eat from its bank, then its 
 
 ## Asset banks
 
-> **Partly built.** `AssetBank` and `AssetBankBalance` are mapped, in the `assets` schema and keyed on the player. Finishing a settlement of any tier creates its bank, empty; the harvest credits it and an expense can be drawn from it. The only connection built is a camp sharing its parent's network, so the transport links below are still the design.
+> **Partly built.** `AssetBank` and `AssetBankBalance` are mapped, in the `assets` schema and keyed on the player. Finishing a settlement of any tier creates its bank, holding only what its builder was carrying; the harvest credits it and an expense can be drawn from it. The only connection built is a camp sharing its parent's network, so the transport links below are still the design.
 
 The full rules are [asset-banks.md](asset-banks.md). What matters here is the shape:
 

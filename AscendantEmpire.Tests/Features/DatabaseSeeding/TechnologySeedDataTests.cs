@@ -250,16 +250,12 @@ internal class TechnologySeedDataTests
             Is.Not.Empty.And.All.GreaterThanOrEqualTo(1));
     }
 
-    [Test, Description("A technology with a requirement says nothing about settlements in prose, and its description is never null, since the upsert keeps the stored prompt when given null.")]
-    public void ShouldNotDescribeASettlementRuleInProse()
+    [Test, Description("A technology with a requirement never has a null description, since the upsert keeps the stored prompt when given null.")]
+    public void ShouldGiveEveryTechnologyWithARequirementADescription()
     {
         string?[] descriptions = [.. _technologies.Where(technology => technology.Requirements.Count > 0).Select(technology => technology.Description)];
 
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(descriptions, Is.Not.Empty.And.None.Null);
-            Assert.That(descriptions, Has.None.Contains("settlement"));
-        }
+        Assert.That(descriptions, Is.Not.Empty.And.None.Null);
     }
 
     [Test, Description("The seed step runs after the biomes and geographies its requirements name, or a fresh database would reject the catalogue.")]

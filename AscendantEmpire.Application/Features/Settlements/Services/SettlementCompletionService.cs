@@ -1,7 +1,11 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Settlements.Classes;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Settlements;
+using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Settlements;
 
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +20,7 @@ internal sealed class SettlementCompletionService(
     IAssetBankProvisioningService assetBankProvisioningService,
     ICampParentResolver campParentResolver,
     IAssetNetworkConnectivityService connectivityService,
+    IAssetBankCreditService creditService,
     ILogger<SettlementCompletionService> logger) : ISettlementCompletionService
 {
     public async Task<ServiceResultBase> SetUpCompletedSettlementsAsync(
@@ -23,10 +28,12 @@ internal sealed class SettlementCompletionService(
         int gameId,
         int playerId,
         IReadOnlyCollection<int> completedStructureInstanceIds,
+        IReadOnlyCollection<BuilderCargo> builderCargo,
         CancellationToken cancelToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(completedStructureInstanceIds);
+        ArgumentNullException.ThrowIfNull(builderCargo);
 
         // Tracked, because a camp's parent is written onto it.
         List<Settlement> settlements = await context.Settlements
@@ -91,7 +98,101 @@ internal sealed class SettlementCompletionService(
 
         await context.SaveChangesAsync(cancelToken);
 
+        ServiceResultBase cargoResult = await BankBuilderCargoAsync(context, playerId, settlements, builderCargo, cancelToken);
+
+        if (cargoResult.HasSucceeded == false)
+        {
+            logger.LogError("Could not bank the builders' cargo for Player Id {PlayerId} after completing {Count} settlement(s): {Errors}",
+                playerId, settlements.Count, string.Join("; ", cargoResult.Errors));
+
+            return cargoResult;
+        }
+
         logger.LogInformation("Set up {Count} completed settlement(s) for Player Id {PlayerId} in Game Id {GameId}.", settlements.Count, playerId, gameId);
+
+        return Succeed();
+    }
+
+    /// <summary>
+    /// Credits each builder's cargo to the Settlement it built, then offers what did not fit to the rest of that Settlement's network.
+    /// </summary>
+    /// <remarks>
+    /// Two credits, because one would level the cargo across the network even where the new bank has room for all of it. The first is saved before the second, which reads
+    /// the room left from the database.
+    /// </remarks>
+    private async Task<ServiceResultBase> BankBuilderCargoAsync(
+        AscendantEmpireContext context,
+        int playerId,
+        IReadOnlyCollection<Settlement> settlements,
+        IReadOnlyCollection<BuilderCargo> builderCargo,
+        CancellationToken cancelToken)
+    {
+        Dictionary<int, int> settlementIdByStructureId = settlements.ToDictionary(settlement => settlement.StructureInstanceId, settlement => settlement.Id);
+
+        BuilderCargo[] bankable =
+        [
+            .. builderCargo
+                .Where(cargo => cargo.RawQuantity > 0 && settlementIdByStructureId.ContainsKey(cargo.StructureInstanceId))
+                .OrderBy(cargo => cargo.StructureInstanceId)
+                .ThenBy(cargo => cargo.AssetId)
+        ];
+
+        if (bankable.Length == 0)
+        {
+            return Succeed();
+        }
+
+        var banks = await context.AssetBanks
+            .AsNoTracking()
+            .Where(bank => bank.PlayerId == playerId && bank.Kind == AssetBankKind.Settlement)
+            .Select(bank => new { bank.Id, bank.SettlementId })
+            .ToListAsync(cancelToken);
+
+        var ownBankCredits = new List<AssetCredit>(bankable.Length);
+
+        foreach (BuilderCargo cargo in bankable)
+        {
+            int settlementId = settlementIdByStructureId[cargo.StructureInstanceId];
+            int[] otherBankIds = [.. banks.Where(bank => bank.SettlementId != settlementId).Select(bank => bank.Id)];
+
+            ownBankCredits.Add(AssetCredit.AtSettlement(playerId, settlementId, cargo.AssetId, ScaledAmount.FromRaw(cargo.RawQuantity), otherBankIds));
+        }
+
+        ServiceResult<IReadOnlyList<AssetCreditPlacement>> ownBankResult = await creditService.CreditAsync(context, ownBankCredits, cancelToken);
+
+        if (ownBankResult.HasSucceeded == false)
+        {
+            return ownBankResult;
+        }
+
+        await context.SaveChangesAsync(cancelToken);
+
+        AssetCredit[] overflowCredits =
+        [
+            .. ownBankResult.SuccessValue!
+                .Where(placement => placement.RawUnplaced > 0)
+                .Select(placement => AssetCredit.AtSettlement(playerId, placement.Credit.SettlementId, placement.Credit.AssetId, ScaledAmount.FromRaw(placement.RawUnplaced)))
+        ];
+
+        if (overflowCredits.Length == 0)
+        {
+            return Succeed();
+        }
+
+        ServiceResult<IReadOnlyList<AssetCreditPlacement>> overflowResult = await creditService.CreditAsync(context, overflowCredits, cancelToken);
+
+        if (overflowResult.HasSucceeded == false)
+        {
+            return overflowResult;
+        }
+
+        await context.SaveChangesAsync(cancelToken);
+
+        foreach (AssetCreditPlacement lost in overflowResult.SuccessValue!.Where(placement => placement.RawUnplaced > 0))
+        {
+            logger.LogInformation("Lost {RawUnplaced} (scaled) of Asset Id {AssetId} carried by the builder of Settlement Id {SettlementId}, for want of storage.",
+                lost.RawUnplaced, lost.Credit.AssetId, lost.Credit.SettlementId);
+        }
 
         return Succeed();
     }

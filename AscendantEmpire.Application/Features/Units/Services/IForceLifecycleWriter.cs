@@ -87,6 +87,7 @@ public interface IForceLifecycleWriter
     /// </summary>
     /// <remarks>
     /// Identical to <see cref="DestroyAsync"/> but for the row it writes, which is what keeps the builder's disappearance from being reported to watchers as a destruction.
+    /// The cargo bank goes too, so a caller passing the load on has to read it first.
     /// </remarks>
     /// <param name="playerTurnId">The open Turn the Structure was finished during, which the row is stamped with.</param>
     Task<ServiceResultBase> AbsorbAsync(AscendantEmpireContext context, UnitInstance force, int playerTurnId, CancellationToken cancelToken = default);
