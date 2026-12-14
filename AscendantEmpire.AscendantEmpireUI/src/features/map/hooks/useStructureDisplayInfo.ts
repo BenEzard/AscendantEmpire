@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { getStructureDisplayInfo } from "@/features/map/api/structureDisplayApi";
+import { getStructureDisplayInfo, type StructureDisplayInfoDto } from "@/features/map/api/structureDisplayApi";
 
 export const structureDisplayInfoKey = ["structureDisplayInfo"] as const;
 
-/** What one call to /structures/display yields, keyed by structure id. */
+/** What one call to /structures/display yields. */
 export interface StructureDisplayLookup {
   nameByStructureId: Map<number, string>;
   /**
@@ -13,6 +13,8 @@ export interface StructureDisplayLookup {
    * but a remembered one carries an id alone, so the marker has to come back here to find out which sprite to draw.
    */
   codeByStructureId: Map<number, string>;
+  /** Each kind by its catalogue code, for working out what a new structure would replace. */
+  kindByCode: Map<string, StructureDisplayInfoDto>;
 }
 
 /**
@@ -33,6 +35,7 @@ export function useStructureDisplayInfoQuery(enabled: boolean) {
       return {
         nameByStructureId: new Map(structureDisplayInfo.filter((info) => info.name).map((info) => [info.structureId, info.name])),
         codeByStructureId: new Map(structureDisplayInfo.filter((info) => info.code).map((info) => [info.structureId, info.code])),
+        kindByCode: new Map(structureDisplayInfo.filter((info) => info.code).map((info) => [info.code, info])),
       };
     },
   });

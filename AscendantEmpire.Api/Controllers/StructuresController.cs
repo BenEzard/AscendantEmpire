@@ -44,7 +44,8 @@ public class StructuresController : ControllerBase
                     StructureId = structure.StructureId,
                     Code = structure.Code,
                     Name = structure.Name,
-                    MapImagePath = structure.MapImagePath
+                    MapImagePath = structure.MapImagePath,
+                    RequiresSlotType = structure.RequiresSlotType
                 })
             ]
         });

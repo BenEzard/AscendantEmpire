@@ -41,8 +41,7 @@ the terrain, the movement — are in
 
 What founding does, in one transaction:
 
-- razes whatever already held the tile's **Primary slot**, which keeps that structure's history and
-  reports its loss to anyone watching. There is no confirmation yet: it is replaced silently.
+- razes whatever already held the tile's **Primary slot**, which keeps that structure's history and reports its loss to anyone watching. The client asks first, for a camp as well as a village: pressing the button shows the standing structure and the one replacing it, and nothing is sent unless the player agrees. The check is the client's alone, so the endpoint itself replaces without asking;
 - **sets the settlers to building it** — the founding force itself, or a party split off it; see [What the founding costs](#what-the-founding-costs) below;
 - founds the settlement's structure at 0%, with its opening build rate;
 - writes the settlement — its name, its tier, the round it was founded in and the player who founded it — with a population of 0 until it is built.

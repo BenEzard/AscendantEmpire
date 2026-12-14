@@ -268,8 +268,7 @@ internal class SettleForceHandler(
 
         await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancelToken);
 
-        // A tile holds at most one Primary structure, and the settlement wants that slot. Replacing it silently is the agreed behaviour for now; a confirmation before
-        // destroying somebody's watch tower is a follow-up.
+        // A tile holds at most one Primary structure, and the settlement wants that slot. The client asks the player to confirm before sending the order.
         //
         // Razing rather than deleting, so the displaced structure keeps its history and is reported to anyone who watched it go.
         StructureInstance? displaced = await context.StructureInstances

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import type { CampaignMapTilesResponse } from "@/features/map/api/playerCampaignMapApi";
+import type { StructureDisplayInfoDto } from "@/features/map/api/structureDisplayApi";
 import type { ObservedForceTile, TileCell } from "@/features/map/components/TileTypes";
+import { playerCampaignTilesKey } from "@/features/map/hooks/useCampaignMapTiles";
+import { structureDisplayInfoKey, type StructureDisplayLookup } from "@/features/map/hooks/useStructureDisplayInfo";
+import { findReplacedStructure } from "@/features/map/util/findReplacedStructure";
 import type { ForceSelectionToolbarTile } from "../components/ForceSelectionToolbar";
 import type { ContextActionToolbarAction } from "../components/ContextActionToolbar";
 import { getForceActionIcon, getForceActionLabel } from "../components/forceActionRegistry";
@@ -7,7 +13,7 @@ import { useForceContextActionsQuery } from "./useForceContextActions";
 import type { ForceContextAction } from "../api/forceContextActionsApi";
 import type { CancelForceActivityResult } from "../api/cancelForceActivityApi";
 import { useCancelForceActivityMutation } from "./useCancelForceActivity";
-import { isNamedTier, type FoundableSettlementTier } from "../api/settleForceApi";
+import { isNamedTier, STRUCTURE_CODE_BY_TIER, type FoundableSettlementTier } from "../api/settleForceApi";
 import { describeFounding, useSettleForceMutation } from "./useSettleForce";
 import type { MoveDirection, StepForceResponse } from "../api/forceMovementApi";
 import { directionBetween } from "@/features/map/util/mapDirections";
@@ -58,6 +64,14 @@ export interface CancelActivityPrompt {
   message: string;
 }
 
+/** What the replace-structure dialog is asking about, and the founding to carry on with if the player agrees. */
+export interface ReplaceStructurePrompt {
+  unitInstanceId: number;
+  tier: FoundableSettlementTier;
+  current: StructureDisplayInfoDto;
+  proposed: StructureDisplayInfoDto;
+}
+
 interface UseForceSelectionOptions {
   gameId: number | undefined;
   playerId: number | undefined;
@@ -70,6 +84,8 @@ interface UseForceSelectionOptions {
  * for the selection.
  */
 export function useForceSelection({ gameId, playerId, openToast }: UseForceSelectionOptions) {
+  const queryClient = useQueryClient();
+
   // A list rather than a single force: the selection bar is a multi-select (ctrl/⌘+click). Ordered by the
   // click that added each one, which is what makes "the force just clicked" a meaningful notion below.
   const [selectedForces, setSelectedForces] = useState<ObservedForceTile[]>([]);
@@ -94,6 +110,9 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
   //
   // Only ever a named tier. A camp carries no name, so there is nothing to open a dialog for and its button founds outright.
   const [settlementDialogTier, setSettlementDialogTier] = useState<FoundableSettlementTier | null>(null);
+
+  // Set while the player is being asked whether a new settlement may replace what stands on the tile. Null closes the dialog.
+  const [replaceStructurePrompt, setReplaceStructurePrompt] = useState<ReplaceStructurePrompt | null>(null);
 
   // The force the split dialog is carving up, or null while it is closed. Held here for the same reason as the two dialogs
   // above: a toolbar action opens it, and turning actions into interactions is this hook's job.
@@ -168,6 +187,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
       setForceSelectionTile(null);
       setBattleDialogForceId(null);
       setSettlementDialogTier(null);
+      setReplaceStructurePrompt(null);
       setSplitDialogForceId(null);
       setTakeResourcesDialogOpen(false);
       setCancelActivityPrompt(null);
@@ -377,6 +397,43 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
     }
   }, []);
 
+  /** Founds a settlement, once nothing stands in its way: a named tier asks for its name first, an unnamed one is founded outright. */
+  const startFounding = useCallback(
+    (unitInstanceId: number, tier: FoundableSettlementTier) => {
+      if (isNamedTier(tier)) {
+        setSettlementDialogTier(tier);
+        return;
+      }
+
+      settleMutation.mutate({ unitInstanceId, tier });
+    },
+    [settleMutation],
+  );
+
+  /** What founding this tier would do to the structures on the force's tile, read from the map and catalogue already cached. */
+  const checkReplacement = useCallback(
+    (unitInstanceId: number, tier: FoundableSettlementTier) => {
+      const origin = tileByForceId[unitInstanceId];
+      const tiles = queryClient.getQueryData<CampaignMapTilesResponse>(playerCampaignTilesKey(gameId, playerId))?.tiles;
+      const standingOn = tiles?.find((tile) => tile.xCoord === origin?.x && tile.yCoord === origin?.y);
+      const kindByCode = queryClient.getQueryData<StructureDisplayLookup>(structureDisplayInfoKey)?.kindByCode;
+
+      return findReplacedStructure(standingOn?.structures ?? [], STRUCTURE_CODE_BY_TIER[tier], kindByCode);
+    },
+    [gameId, playerId, queryClient, tileByForceId],
+  );
+
+  /** Closes the replace-structure dialog, leaving what stands on the tile alone. */
+  const closeReplaceStructureDialog = useCallback(() => setReplaceStructurePrompt(null), []);
+
+  /** Carries on with the founding the replace-structure dialog interrupted. */
+  const confirmReplaceStructure = useCallback(() => {
+    if (replaceStructurePrompt != null) {
+      setReplaceStructurePrompt(null);
+      startFounding(replaceStructurePrompt.unitInstanceId, replaceStructurePrompt.tier);
+    }
+  }, [replaceStructurePrompt, startFounding]);
+
   /**
    * Starts the interaction behind a backend-driven action.
    *
@@ -406,7 +463,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
         // One settler, one settlement: a selection of several is turned away rather than pooled, because a settlement takes
         // one name and one population and a second force has nowhere to go.
         //
-        // A named tier then opens the dialog to ask for the name; an unnamed one has nothing to ask, so it founds outright.
+        // Either tier asks first when it would replace a structure already on the tile, since the loss is permanent.
         case "CreateVillage":
         case "EstablishCamp": {
           if (selectedForces.length > 1) {
@@ -416,12 +473,20 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
 
           const tier: FoundableSettlementTier = actionType === "CreateVillage" ? "Village" : "Camp";
 
-          if (isNamedTier(tier)) {
-            setSettlementDialogTier(tier);
+          const unitInstanceId = selectedForces[0].id;
+          const replacement = checkReplacement(unitInstanceId, tier);
+
+          if (replacement.kind === "unknown") {
+            openToast("Could not check what this would replace. Try again in a moment.", "info");
             break;
           }
 
-          settleMutation.mutate({ unitInstanceId: selectedForces[0].id, tier });
+          if (replacement.kind === "replaces") {
+            setReplaceStructurePrompt({ unitInstanceId, tier, current: replacement.current, proposed: replacement.proposed });
+            break;
+          }
+
+          startFounding(unitInstanceId, tier);
           break;
         }
 
@@ -453,7 +518,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
         }
       }
     },
-    [describeSelection, openToast, selectedForceIdList, selectedForces, settleMutation, startTakeResources],
+    [checkReplacement, describeSelection, openToast, selectedForceIdList, selectedForces, startFounding, startTakeResources],
   );
 
   /**
@@ -541,6 +606,9 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
     closeBattleDialog,
     settlementDialogTier,
     closeSettlementDialog,
+    replaceStructurePrompt,
+    confirmReplaceStructure,
+    closeReplaceStructureDialog,
     splitDialogForceId,
     closeSplitDialog,
     takeResourcesDialogOpen,

@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { CampaignMapTilesResponse } from "@/features/map/api/playerCampaignMapApi";
+import type { StructureDisplayInfoDto } from "@/features/map/api/structureDisplayApi";
 import type { ObservedForceTile, TileCell } from "@/features/map/components/TileTypes";
+import { playerCampaignTilesKey } from "@/features/map/hooks/useCampaignMapTiles";
+import { structureDisplayInfoKey, type StructureDisplayLookup } from "@/features/map/hooks/useStructureDisplayInfo";
 import type { ToastVariant } from "@/hooks/useToast";
 import { getForceContextActions } from "../../api/forceContextActionsApi";
 import type { StepForceResponse } from "../../api/forceMovementApi";
@@ -107,8 +111,63 @@ function stepResult({
   };
 }
 
-function renderForceSelection(openToast: (message: string, variant?: ToastVariant) => void = vi.fn()) {
-  return renderHook(() => useForceSelection({ gameId: 1, playerId: THIS_PLAYER_ID, openToast }), { wrapper });
+function renderForceSelection(openToast: (message: string, variant?: ToastVariant) => void = vi.fn(), queryClient?: QueryClient) {
+  return renderHook(() => useForceSelection({ gameId: 1, playerId: THIS_PLAYER_ID, openToast }), {
+    wrapper:
+      queryClient == null
+        ? wrapper
+        : ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+  });
+}
+
+const watchTowerKind: StructureDisplayInfoDto = {
+  structureId: 2,
+  code: "wooden-watch-tower",
+  name: "Wooden Watch Tower",
+  mapImagePath: "",
+  slots: ["Primary"],
+};
+
+const structureKinds: StructureDisplayInfoDto[] = [
+  { structureId: 1, code: "village", name: "Village", mapImagePath: "", slots: ["Primary"] },
+  watchTowerKind,
+  { structureId: 3, code: "palisade", name: "Palisade", mapImagePath: "", slots: ["Secondary"] },
+  { structureId: 4, code: "camp", name: "Camp", mapImagePath: "", slots: ["Primary"] },
+];
+
+/** A cache holding the map with one structure on the tile the tests select, and the structure catalogue unless told it has not loaded. */
+function cacheWithStructure(structureCode: string, isCatalogueLoaded = true): QueryClient {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  const tiles: CampaignMapTilesResponse = {
+    tiles: [
+      {
+        xCoord: 3,
+        yCoord: 4,
+        biomeTypeId: "Coastal",
+        campaignMapGeographyTypeId: "Flat",
+        isExplored: true,
+        structures: [
+          { id: 50, ownerPlayerId: THIS_PLAYER_ID, structureId: 2, structureCode, settlementName: null, positionOnTile: 0, completionPercent: 100 },
+        ],
+        forces: [],
+      },
+    ],
+  };
+
+  queryClient.setQueryData(playerCampaignTilesKey(1, THIS_PLAYER_ID), tiles);
+
+  if (isCatalogueLoaded) {
+    const lookup: StructureDisplayLookup = {
+      nameByStructureId: new Map(),
+      codeByStructureId: new Map(),
+      kindByCode: new Map(structureKinds.map((structureKind) => [structureKind.code, structureKind])),
+    };
+
+    queryClient.setQueryData(structureDisplayInfoKey, lookup);
+  }
+
+  return queryClient;
 }
 
 /** The selection as ids, in selection order — what nearly every assertion below is about. */
@@ -618,12 +677,17 @@ describe("useForceSelection", () => {
     });
 
     /** Selects one force whose only available action is the one given, and returns the hook. */
-    async function withSettlementAction(actionType: "CreateVillage" | "EstablishCamp", label: string, openToast = vi.fn()) {
+    async function withSettlementAction(
+      actionType: "CreateVillage" | "EstablishCamp",
+      label: string,
+      openToast = vi.fn(),
+      queryClient?: QueryClient,
+    ) {
       vi.mocked(getForceContextActions).mockResolvedValueOnce([
         { actionType, label, displayOrder: 1100, isEnabled: true, disabledReasons: [] },
       ]);
 
-      const { result } = renderForceSelection(openToast);
+      const { result } = renderForceSelection(openToast, queryClient);
 
       act(() => {
         result.current.selectForceFromTile(tile([force({ id: 7 })]));
@@ -635,6 +699,70 @@ describe("useForceSelection", () => {
 
       return result;
     }
+
+    it("asks before a village replaces a structure, then goes on to name it", async () => {
+      const result = await withSettlementAction("CreateVillage", "Create Village", vi.fn(), cacheWithStructure("wooden-watch-tower"));
+
+      act(() => result.current.contextActionToolbarActions[0].onClick());
+
+      expect(result.current.replaceStructurePrompt).toMatchObject({ current: watchTowerKind, proposed: { code: "village" } });
+      expect(result.current.settlementDialogTier).toBeNull();
+
+      act(() => result.current.confirmReplaceStructure());
+
+      expect(result.current.replaceStructurePrompt).toBeNull();
+      expect(result.current.settlementDialogTier).toBe("Village");
+    });
+
+    /** A camp has no dialog of its own, so this prompt is the only thing between the button and the loss. */
+    it("asks before a camp replaces a structure, and founds it only once confirmed", async () => {
+      settleForce.mockRejectedValue(new Error("Not under test."));
+
+      const result = await withSettlementAction("EstablishCamp", "Establish Camp", vi.fn(), cacheWithStructure("wooden-watch-tower"));
+
+      await act(async () => result.current.contextActionToolbarActions[0].onClick());
+
+      expect(result.current.replaceStructurePrompt).toMatchObject({ current: watchTowerKind, proposed: { code: "camp" } });
+      expect(settleForce).not.toHaveBeenCalled();
+
+      await act(async () => result.current.confirmReplaceStructure());
+
+      await waitFor(() => expect(settleForce).toHaveBeenCalledWith({ unitInstanceId: 7, tier: "Camp" }));
+    });
+
+    it.each([
+      ["CreateVillage", "Create Village"],
+      ["EstablishCamp", "Establish Camp"],
+    ] as const)("founds nothing when the player declines the replacement (%s)", async (actionType, label) => {
+      const result = await withSettlementAction(actionType, label, vi.fn(), cacheWithStructure("wooden-watch-tower"));
+
+      await act(async () => result.current.contextActionToolbarActions[0].onClick());
+      await act(async () => result.current.closeReplaceStructureDialog());
+
+      expect(result.current.replaceStructurePrompt).toBeNull();
+      expect(result.current.settlementDialogTier).toBeNull();
+      expect(settleForce).not.toHaveBeenCalled();
+    });
+
+    it("does not ask about a structure in another slot, which the settlement leaves standing", async () => {
+      const result = await withSettlementAction("CreateVillage", "Create Village", vi.fn(), cacheWithStructure("palisade"));
+
+      act(() => result.current.contextActionToolbarActions[0].onClick());
+
+      expect(result.current.replaceStructurePrompt).toBeNull();
+      expect(result.current.settlementDialogTier).toBe("Village");
+    });
+
+    /** Going ahead would skip the warning, which is the one thing it must not do. */
+    it("founds nothing while it cannot tell what would be replaced, and says so", async () => {
+      const openToast = vi.fn();
+      const result = await withSettlementAction("EstablishCamp", "Establish Camp", openToast, cacheWithStructure("wooden-watch-tower", false));
+
+      await act(async () => result.current.contextActionToolbarActions[0].onClick());
+
+      expect(settleForce).not.toHaveBeenCalled();
+      expect(openToast).toHaveBeenCalledWith(expect.stringContaining("Could not check"), "info");
+    });
 
     it("opens the settlement dialog at the Village tier, and closes it again", async () => {
       const result = await withSettlementAction("CreateVillage", "Create Village");

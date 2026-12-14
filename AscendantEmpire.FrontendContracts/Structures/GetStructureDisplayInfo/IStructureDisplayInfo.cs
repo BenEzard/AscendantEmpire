@@ -1,3 +1,5 @@
+using AscendantEmpire.Domain.Enums.Structures;
+
 namespace AscendantEmpire.FrontendContracts.Structures.GetStructureDisplayInfo;
 
 /// <summary>
@@ -26,4 +28,9 @@ public interface IStructureDisplayInfo
     public string Name { get; }
 
     public string MapImagePath { get; }
+
+    /// <summary>
+    /// The tile slot this kind takes. A Structure replaces whatever already holds its slot, so the client uses this to warn before that happens.
+    /// </summary>
+    public TileSlotType RequiresSlotType { get; }
 }

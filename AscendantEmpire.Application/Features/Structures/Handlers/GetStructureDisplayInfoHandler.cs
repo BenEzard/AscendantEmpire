@@ -43,7 +43,8 @@ internal class GetStructureDisplayInfoHandler(
                 StructureId = structure.Id,
                 Code = structure.Code,
                 Name = structure.Name,
-                MapImagePath = structure.MapImagePath
+                MapImagePath = structure.MapImagePath,
+                RequiresSlotType = structure.RequiresSlotType
             })
             .ToListAsync(cancelToken);
 

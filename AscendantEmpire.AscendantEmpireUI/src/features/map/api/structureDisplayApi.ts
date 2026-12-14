@@ -12,20 +12,31 @@ export interface StructureDisplayInfoDto {
   /** The kind's name — "Watchtower", "Village". Not a name for any individual structure of that kind. */
   name: string;
   mapImagePath: string;
+  /** The tile slots this kind takes. Empty when the API did not say. */
+  slots: TileSlot[];
 }
 
-type StructureDisplayInfoWireDto = Partial<StructureDisplayInfoDto>;
+/** Mirrors the single-slot members of the C# TileSlotType enum by name. */
+export type TileSlot = "Primary" | "Secondary" | "Transportation" | "Environmental";
+
+const TILE_SLOTS: readonly TileSlot[] = ["Primary", "Secondary", "Transportation", "Environmental"];
+
+// TileSlotType is a flags enum, so a kind taking several slots arrives as one string: "Primary, Secondary".
+type StructureDisplayInfoWireDto = Partial<Omit<StructureDisplayInfoDto, "slots"> & { requiresSlotType: string }>;
 
 type StructureDisplayResponseWireDto = Partial<{
   structureDisplayInfo: StructureDisplayInfoWireDto[];
 }>;
 
 function normalizeStructureDisplayInfo(info: StructureDisplayInfoWireDto): StructureDisplayInfoDto {
+  const slotNames = (info.requiresSlotType ?? "").split(",").map((slotName) => slotName.trim());
+
   return {
     structureId: info.structureId ?? 0,
     code: info.code ?? "",
     name: info.name ?? "",
     mapImagePath: info.mapImagePath ?? "",
+    slots: TILE_SLOTS.filter((slot) => slotNames.includes(slot)),
   };
 }
 

@@ -15,6 +15,7 @@ import MilitaryAdvisorDialog from "@/features/game/advisors/military/MilitaryAdv
 import ScienceAdvisorDialog from "@/features/game/advisors/science/ScienceAdvisorDialog";
 import BattleDialog from "./BattleDialog";
 import CreateSettlementDialog from "./CreateSettlementDialog";
+import ReplaceStructureDialog from "./ReplaceStructureDialog";
 import SettlementManagerDialog from "./SettlementManagerDialog";
 import { ownedSettlementOnTile } from "./ownedSettlementOnTile";
 import SplitForceDialog from "./splitForce/SplitForceDialog";
@@ -141,6 +142,9 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     closeBattleDialog,
     settlementDialogTier,
     closeSettlementDialog,
+    replaceStructurePrompt,
+    confirmReplaceStructure,
+    closeReplaceStructureDialog,
     splitDialogForceId,
     closeSplitDialog,
     takeResourcesDialogOpen,
@@ -739,6 +743,14 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
 
         {/* Opened from a force's Battle button on the context action toolbar. */}
         <BattleDialog show={battleDialogForceId != null} forceId={battleDialogForceId} onClose={closeBattleDialog} />
+
+        {/* Opened when founding a camp or village would replace a structure already on the tile, before anything else is asked. */}
+        <ReplaceStructureDialog
+          current={replaceStructurePrompt?.current ?? null}
+          proposed={replaceStructurePrompt?.proposed ?? null}
+          onConfirm={confirmReplaceStructure}
+          onCancel={closeReplaceStructureDialog}
+        />
 
         {/* Opened from the Create Village button, and from any other tier the player names. Only ever offered for a
             single-force selection, so the settler is selectedForces[0] — a settlement takes one name, and a second force has

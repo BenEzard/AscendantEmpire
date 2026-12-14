@@ -18,6 +18,12 @@ export function isNamedTier(tier: FoundableSettlementTier): boolean {
   return tier === "Village";
 }
 
+/** The structure catalogue code each tier is built as, mirroring `SettlementTierRules`. */
+export const STRUCTURE_CODE_BY_TIER: Record<FoundableSettlementTier, string> = {
+  Camp: "camp",
+  Village: "village",
+};
+
 export interface SettleForceRequest {
   unitInstanceId: number;
   tier: FoundableSettlementTier;

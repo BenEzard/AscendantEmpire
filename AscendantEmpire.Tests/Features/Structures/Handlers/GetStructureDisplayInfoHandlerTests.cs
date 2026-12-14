@@ -42,14 +42,33 @@ internal class GetStructureDisplayInfoHandlerTests : InMemoryTestBase
         }
     }
 
-    private static Structure NewStructureType(int id, string name, bool canBeBuiltOnCampaignMap)
+    [Test, Description("Each kind comes back with its own slot, since the client warns about a replacement only when two kinds share one.")]
+    public async Task ShouldReturnTheSlotEachStructureKindTakesAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.Set<Structure>().AddRange(
+                NewStructureType(1, "Village", canBeBuiltOnCampaignMap: true),
+                NewStructureType(2, "Palisade", canBeBuiltOnCampaignMap: true, requiresSlotType: TileSlotType.Secondary));
+            await context.SaveChangesAsync();
+        }
+
+        var handler = new GetStructureDisplayInfoHandler(DbFactory);
+
+        ServiceResult<IReadOnlyCollection<StructureDisplayInfo>> result = await handler.Handle(new GetStructureDisplayInfoRequest(), CancellationToken.None);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+        Assert.That(result.SuccessValue!.Select(info => info.RequiresSlotType), Is.EqualTo(new[] { TileSlotType.Primary, TileSlotType.Secondary }));
+    }
+
+    private static Structure NewStructureType(int id, string name, bool canBeBuiltOnCampaignMap, TileSlotType requiresSlotType = TileSlotType.Primary)
     {
         return new Structure
         {
             Id = id,
             Code = name.ToLowerInvariant(),
             Name = name,
-            RequiresSlotType = TileSlotType.Primary,
+            RequiresSlotType = requiresSlotType,
             AllowedPositions = PositionOnTile.WholeTile,
             CanBeBuiltOnCampaignMap = canBeBuiltOnCampaignMap,
             CanBeBuiltOnBattleMap = canBeBuiltOnCampaignMap == false,
