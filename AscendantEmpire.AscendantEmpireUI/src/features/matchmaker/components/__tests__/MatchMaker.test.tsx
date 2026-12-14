@@ -73,10 +73,10 @@ function slot(overrides: Partial<MatchMakingSlot> & Pick<MatchMakingSlot, "playe
   };
 }
 
-function lobby(slots: MatchMakingSlot[]): MatchMakingGamesResponse {
-  // Not started: these lobbies are still filling, and nothing here goes near the Play button that flag gates.
+/** A lobby that is still filling, unless a test says the game is under way. */
+function lobby(slots: MatchMakingSlot[], { hasStarted = false, isYourTurn = false } = {}): MatchMakingGamesResponse {
   return {
-    games: [{ gameId: GAME_ID, gameName: "First Blood", numberOfPlayers: slots.length, mapWidth: 64, mapHeight: 64, hasStarted: false, slots }],
+    games: [{ gameId: GAME_ID, gameName: "First Blood", numberOfPlayers: slots.length, mapWidth: 64, mapHeight: 64, hasStarted, isYourTurn, slots }],
   };
 }
 
@@ -220,6 +220,32 @@ describe("a seat the caller already holds", () => {
 
     expect(screen.getByText("Taken")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Claim" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the Play now button", () => {
+  const ourSeat = slot({ playerId: OWNED_PLAYER_ID, isClaimed: true, isClaimedByCurrentUser: true });
+  const theirSeat = slot({ playerId: 71, isClaimed: true });
+
+  it("is offered once, on our own seat, when it is our turn", async () => {
+    renderLobby(lobby([ourSeat, theirSeat], { hasStarted: true, isYourTurn: true }));
+    await waitForLobby();
+
+    const rows = screen.getAllByRole("listitem");
+
+    expect(within(rows[0]).getByRole("button", { name: "Play now" })).toBeEnabled();
+    expect(within(rows[1]).queryByRole("button", { name: "Play now" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["it is somebody else's turn", true],
+    ["the game has not started", false],
+  ])("is absent when %s", async (_reason, hasStarted) => {
+    renderLobby(lobby([ourSeat, theirSeat], { hasStarted, isYourTurn: false }));
+    await waitForLobby();
+
+    expect(screen.getByText("Your slot")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Play now" })).not.toBeInTheDocument();
   });
 });
 

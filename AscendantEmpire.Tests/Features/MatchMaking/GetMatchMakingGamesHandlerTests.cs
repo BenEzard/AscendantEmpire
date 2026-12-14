@@ -4,8 +4,10 @@ using AscendantEmpire.Application.Features.MatchMaking.Handlers;
 using AscendantEmpire.BackendContracts.MatchMaking;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
+using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Turns;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -229,6 +231,53 @@ internal class GetMatchMakingGamesHandlerTests : InMemoryTestBase
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
 
         Assert.That(result.SuccessValue!.Single().HasStarted, Is.EqualTo(expectedHasStarted));
+    }
+
+    [TestCase(1, TurnQueueType.Campaign, false, true, GamePlayStatus.InProgress, true, Description = "The caller is taking the campaign turn, so the game is theirs to play now.")]
+    [TestCase(2, TurnQueueType.Campaign, false, true, GamePlayStatus.InProgress, false, Description = "Another player's campaign turn must not be reported as the caller's.")]
+    [TestCase(1, TurnQueueType.Battle, false, true, GamePlayStatus.InProgress, false, Description = "A battle lane runs on a different clock, so a turn in one is not a campaign turn.")]
+    [TestCase(1, TurnQueueType.Campaign, true, true, GamePlayStatus.InProgress, false, Description = "A completed lane's last taking-turn row is history rather than a live turn.")]
+    [TestCase(1, TurnQueueType.Campaign, false, false, GamePlayStatus.InProgress, false, Description = "A participant who has dropped out of the lane is out of the rotation whatever their status.")]
+    [TestCase(1, TurnQueueType.Campaign, false, true, GamePlayStatus.AwaitingPlayers, false, Description = "A game that has not started cannot be entered, so it is never the caller's turn in it.")]
+    public async Task ListingReportsWhetherItIsTheCallersTurnAsync(
+        int turnPlayerId, TurnQueueType queueType, bool isLaneCompleted, bool isActiveInLane, GamePlayStatus playStatus, bool expectedIsYourTurn)
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            GameIndex game = await context.GameIndex.FindAsync(_GAME_ID) ?? throw new InvalidOperationException("The game is missing.");
+            game.PlayStatus = playStatus;
+
+            context.TurnQueues.Add(new TurnQueue
+            {
+                Id = 1,
+                GameId = _GAME_ID,
+                QueueType = queueType,
+                BattleId = queueType == TurnQueueType.Battle ? 77 : null,
+                CurrentRoundNumber = 1,
+                IsCompleted = isLaneCompleted,
+                CreatedAt = DateTimeOffset.UtcNow,
+                UpdatedAt = DateTimeOffset.UtcNow,
+            });
+
+            context.TurnQueueParticipants.Add(new TurnQueueParticipant
+            {
+                Id = 1,
+                TurnQueueId = 1,
+                PlayerId = turnPlayerId,
+                TurnOrder = 1,
+                Status = TurnQueueParticipantStatus.TakingTurn,
+                IsActiveInLane = isActiveInLane,
+            });
+
+            await context.SaveChangesAsync();
+        }
+
+        ServiceResultBase.ServiceResult<IReadOnlyCollection<MatchMakingGame>> result =
+            await _handler.Handle(new GetMatchMakingGamesRequest(_USER_ID), CancellationToken.None);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        Assert.That(result.SuccessValue!.Single().IsYourTurn, Is.EqualTo(expectedIsYourTurn));
     }
 
     [Test, Description("Each slot carries its faction colour, which is what the lobby draws its colour chips from.")]

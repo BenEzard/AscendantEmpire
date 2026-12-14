@@ -213,8 +213,7 @@ function GameCard({ game, busyPlayerId, onClaim, onPlay, onEdit }: GameCardProps
         <h2 className="text-lg font-semibold text-slate-800">{game.gameName}</h2>
         <span className="text-xs text-slate-500">
           {game.mapWidth}×{game.mapHeight} • {claimedCount}/{game.slots.length} slots taken
-          {/* Says out loud why the Play buttons below are disabled, rather than leaving it to the tooltip alone. A full
-              lobby is not a started game, so name which of the two waits it is actually in. */}
+          {/* A full lobby is not a started game, so name which of the two waits it is actually in. */}
           {!game.hasStarted && (undefinedCount > 0 ? ` • ${undefinedCount} still setting up` : " • waiting to start")}
         </span>
       </div>
@@ -225,7 +224,7 @@ function GameCard({ game, busyPlayerId, onClaim, onPlay, onEdit }: GameCardProps
             key={slot.playerId}
             slot={slot}
             userHasSlotHere={userHasSlotHere}
-            hasStarted={game.hasStarted}
+            isYourTurn={game.isYourTurn}
             isBusy={busyPlayerId === slot.playerId}
             onClaim={() => onClaim(slot.playerId)}
             onPlay={() => onPlay(slot.playerId)}
@@ -240,16 +239,14 @@ function GameCard({ game, busyPlayerId, onClaim, onPlay, onEdit }: GameCardProps
 interface SlotRowProps {
   slot: MatchMakingSlot;
   userHasSlotHere: boolean;
-  // A game only starts once every slot is claimed *and* every one of those players has set their ruler up, so until
-  // then there is nothing to enter.
-  hasStarted: boolean;
+  isYourTurn: boolean;
   isBusy: boolean;
   onClaim: () => void;
   onPlay: () => void;
   onEdit: () => void;
 }
 
-function SlotRow({ slot, userHasSlotHere, hasStarted, isBusy, onClaim, onPlay, onEdit }: SlotRowProps) {
+function SlotRow({ slot, userHasSlotHere, isYourTurn, isBusy, onClaim, onPlay, onEdit }: SlotRowProps) {
   return (
     <li className="flex items-center justify-between gap-3 py-2">
       <span className="flex items-center gap-2 text-sm text-slate-700">
@@ -263,25 +260,18 @@ function SlotRow({ slot, userHasSlotHere, hasStarted, isBusy, onClaim, onPlay, o
       </span>
 
       {slot.isClaimedByCurrentUser ? (
-        // The user's own seat: badge it, offer the way back into setup, and offer to jump straight in.
+        // The user's own seat: badge it, offer the way back into setup, and on their turn offer to jump straight in.
         <div className="flex items-center gap-2">
           <Badge label="Your slot" textColor="#fff" backgroundColor="var(--bs-success)" />
           {/* Without this, cancelling the setup dialog would strand the player as "Nobody Player 3". */}
           <Button variant="outline-secondary" className="px-3 py-1 text-xs" onClick={onEdit} disabled={isBusy}>
             Edit
           </Button>
-          {/* The API refuses entry to a game that hasn't started, so don't offer a button that could only fail. */}
-          <Tooltip content={hasStarted ? undefined : "The game starts once every player has claimed a slot and set their ruler up"}>
-            <span>
-              <Button
-                variant="primary"
-                className="px-3 py-1 text-xs"
-                onClick={onPlay}
-                disabled={isBusy || hasStarted === false}>
-                {isBusy ? <Spinner size="sm" /> : "Play now"}
-              </Button>
-            </span>
-          </Tooltip>
+          {isYourTurn && (
+            <Button variant="primary" className="px-3 py-1 text-xs" onClick={onPlay} disabled={isBusy}>
+              {isBusy ? <Spinner size="sm" /> : "Play now"}
+            </Button>
+          )}
         </div>
       ) : slot.isClaimed ? (
         // Someone else holds it — shown as unavailable without revealing who. A seat taken by somebody who has not been

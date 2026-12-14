@@ -18,13 +18,14 @@ public record MatchMakingGame
     public int MapHeight { get; init; }
 
     /// <summary>
-    /// Whether play has begun, which it does the moment the last free slot is claimed.
+    /// Whether play has begun, which it does once every slot is claimed and every player has defined themselves.
     /// </summary>
-    /// <remarks>
-    /// A game that has not started cannot be entered - the API refuses it - so the client uses this to keep the Play button out of reach
-    /// while the lobby is still filling, rather than offering a button that can only fail.
-    /// </remarks>
     public bool HasStarted { get; init; }
+
+    /// <summary>
+    /// Whether the game is under way and its campaign turn is currently the requesting user's, which is when the client offers Play.
+    /// </summary>
+    public bool IsYourTurn { get; init; }
 
     public required IReadOnlyCollection<MatchMakingSlot> Slots { get; init; }
 }

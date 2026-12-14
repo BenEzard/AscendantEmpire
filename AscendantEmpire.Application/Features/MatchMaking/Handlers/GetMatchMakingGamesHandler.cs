@@ -3,6 +3,7 @@ using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.BackendContracts.MatchMaking;
 using AscendantEmpire.Domain.Enums.Games;
+using AscendantEmpire.Domain.Enums.Turns;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -15,7 +16,8 @@ namespace AscendantEmpire.Application.Features.MatchMaking.Handlers;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <paramref name="UserId"/> comes from the caller's bearer token, not the request body. It is only used to mark which slots the caller already controls; it does not filter the results.
+/// <paramref name="UserId"/> comes from the caller's bearer token, not the request body. It marks which slots the caller already controls
+/// and which games are waiting on their turn; it does not filter the results.
 /// </para>
 /// <para>
 /// A game reports two separate waits, because filling a lobby takes two steps: <c>IsClaimed</c> says whether a seat is taken, and <c>IsDefined</c>
@@ -45,21 +47,19 @@ internal sealed class GetMatchMakingGamesHandler(
         // Games that have finished setup, whether they are still filling up or already under way.
         // Started games have to stay in this list.
         // Every active slot is returned (claimed and unclaimed) so the UI can show taken vs free seats.
-        var rows = await (
-            from gi in context.GameIndex.AsNoTracking()
-            where gi.CreationStatus == GameCreationStatus.SetupComplete
-               && (gi.PlayStatus == GamePlayStatus.AwaitingPlayers || gi.PlayStatus == GamePlayStatus.InProgress)
-            join p in context.Players.AsNoTracking()
-                on gi.Id equals p.GameId
-            where p.Status == PlayerStatus.Active
-            select new
+        var rows = await context.Players
+            .AsNoTracking()
+            .Where(p => p.Status == PlayerStatus.Active)
+            .Where(p => p.Game.CreationStatus == GameCreationStatus.SetupComplete)
+            .Where(p => p.Game.PlayStatus == GamePlayStatus.AwaitingPlayers || p.Game.PlayStatus == GamePlayStatus.InProgress)
+            .Select(p => new
             {
-                GameId = gi.Id,
-                gi.GameName,
-                gi.NumberOfPlayers,
-                gi.MapWidth,
-                gi.MapHeight,
-                gi.PlayStatus,
+                p.GameId,
+                p.Game.GameName,
+                p.Game.NumberOfPlayers,
+                p.Game.MapWidth,
+                p.Game.MapHeight,
+                p.Game.PlayStatus,
 
                 PlayerId = p.Id,
                 p.RulerTitle,
@@ -70,9 +70,19 @@ internal sealed class GetMatchMakingGamesHandler(
 
                 // The "has this player completed setup?" signal - see Player.RulerGender. Needed here because a full
                 // lobby is no longer a started game: the last definition to land is what starts play.
-                p.RulerGender
-            }
-        ).ToListAsync(cancelToken);
+                p.RulerGender,
+
+                // The same predicate CampaignTurnService.GetCurrentCampaignTurnAsync uses, inlined to keep the listing to one round trip.
+                IsTakingCampaignTurn = context.TurnQueueParticipants
+                    .Where(tqp => tqp.PlayerId == p.Id)
+                    .Where(tqp => tqp.TurnQueue.GameId == p.GameId)
+                    .Where(tqp => tqp.TurnQueue.QueueType == TurnQueueType.Campaign)
+                    .Where(tqp => tqp.TurnQueue.BattleId == null)
+                    .Where(tqp => tqp.TurnQueue.IsCompleted == false)
+                    .Where(tqp => tqp.IsActiveInLane)
+                    .Any(tqp => tqp.Status == TurnQueueParticipantStatus.TakingTurn)
+            })
+            .ToListAsync(cancelToken);
 
         // Group the flat rows into "game -> slots", deriving the claim flags per slot.
         List<MatchMakingGame> games = [.. rows
@@ -92,9 +102,9 @@ internal sealed class GetMatchMakingGamesHandler(
                 NumberOfPlayers = g.Key.NumberOfPlayers,
                 MapWidth = g.Key.MapWidth,
                 MapHeight = g.Key.MapHeight,
-                // Play can only be entered once the game is under way, so the UI knows to offer the Play button rather than have it fail. A full lobby
-                // is not enough: the game starts when the last player defines themselves, which IsDefined below is what shows.
+                // A full lobby is not a started game: it starts when the last player defines themselves, which IsDefined below is what shows.
                 HasStarted = g.Key.PlayStatus == GamePlayStatus.InProgress,
+                IsYourTurn = g.Key.PlayStatus == GamePlayStatus.InProgress && g.Any(s => s.UserId == request.UserId && s.IsTakingCampaignTurn),
                 Slots = [.. g
                     .Select(s => new MatchMakingSlot
                     {

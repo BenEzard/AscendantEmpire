@@ -119,6 +119,7 @@ returned so the UI can show taken vs free seats.
       "mapWidth": 64,
       "mapHeight": 64,
       "hasStarted": false,
+      "isYourTurn": false,
       "slots": [
         { "playerId": 70, "rulerTitle": "King", "rulerName": "Player 1", "factionName": "Faction 1",
           "factionColour": "#0069a8",
@@ -147,6 +148,7 @@ returned so the UI can show taken vs free seats.
   UI says "*n* still setting up" rather than only that the game has not started.
 - `hasStarted` — `PlayStatus == InProgress`, the only state `POST /auth/enter-game` accepts. It can
   be `false` on a lobby that is full, which is why `isDefined` exists.
+- `isYourTurn` — the game is under way and the requesting account's player is taking its campaign turn. `false` between turns. The UI shows **Play now** only when this is `true`.
 - `factionColour` — the colour the slot's player picked, or `null` while nobody has. `rulerGender`
   is deliberately **not** here: nothing renders it, and it is the one identity value that isn't
   obviously public. `isDefined` carries the only thing the lobby needs from it.
@@ -365,8 +367,7 @@ tool's internals for a layout primitive is the wrong dependency direction.
 1. Open `/matchmaker/`. With no token, `AuthGate` shows the existing login / register form.
 2. Once logged in, `MatchMaker` lists joinable games. Each slot shows a dot in its faction colour
    (hollow while nobody has picked one) and is one of:
-   - **Your slot** — badge + **Edit** + **Play now**. **Play now** is disabled until the game has
-     started, with a tooltip saying what it is waiting for.
+   - **Your slot** — badge + **Edit**, plus **Play now** only while it is your campaign turn. The listing does not poll, so **Refresh** is what brings the button up when the turn comes round.
    - **Taken** — a muted badge (no name shown), or **Setting up** when that player has not been
      through the dialog yet, since that seat is what the whole game is waiting on.
    - **Free** — a **Claim** button (disabled if you already hold a slot in that game).

@@ -31,4 +31,9 @@ public interface IMatchMakingGame
     /// still not started. <see cref="IMatchMakingSlot.IsDefined"/> is what tells those two waits apart.
     /// </remarks>
     bool HasStarted { get; }
+
+    /// <summary>
+    /// True when the game is under way and its campaign turn is currently the requesting user's. False between turns.
+    /// </summary>
+    bool IsYourTurn { get; }
 }

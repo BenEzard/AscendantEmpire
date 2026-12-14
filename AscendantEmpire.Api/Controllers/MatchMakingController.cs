@@ -58,6 +58,7 @@ public class MatchMakingController : ControllerBase
                 MapWidth = g.MapWidth,
                 MapHeight = g.MapHeight,
                 HasStarted = g.HasStarted,
+                IsYourTurn = g.IsYourTurn,
                 Slots = [.. g.Slots.Select(s => new DTMatchMakingSlot
                 {
                     PlayerId = s.PlayerId,

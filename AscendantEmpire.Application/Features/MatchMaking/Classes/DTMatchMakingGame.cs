@@ -25,5 +25,8 @@ public class DTMatchMakingGame : IMatchMakingGame
     /// <inheritdoc />
     public bool HasStarted { get; set; }
 
+    /// <inheritdoc />
+    public bool IsYourTurn { get; set; }
+
     IReadOnlyCollection<IMatchMakingSlot> IMatchMakingGame.Slots => Slots;
 }
