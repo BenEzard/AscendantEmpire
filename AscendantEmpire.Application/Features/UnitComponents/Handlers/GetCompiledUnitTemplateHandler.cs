@@ -9,10 +9,13 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.UnitComponents.Handlers;
 
 /// <summary>
-/// Returns the compiled snapshot of a saved template. Deliberately <b>not</b> unlock-filtered,
-/// so it can render the player's own designs as well as enemy designs containing components the viewer never unlocked.
+/// Returns the compiled snapshot of a global template, or of a custom template belonging to the given Game.
 /// </summary>
-public record GetCompiledUnitTemplateRequest(int UnitTemplateId) : IRequest<ServiceResult<CompiledUnitTemplateView>>;
+/// <remarks>
+/// Deliberately <b>not</b> unlock-filtered, so it can render the player's own designs as well as enemy designs containing components the viewer never unlocked. A custom template from
+/// another Game answers not-found, the same as an id that does not exist.
+/// </remarks>
+public record GetCompiledUnitTemplateRequest(int GameId, int UnitTemplateId) : IRequest<ServiceResult<CompiledUnitTemplateView>>;
 
 internal class GetCompiledUnitTemplateHandler(
     IDbContextFactory<AscendantEmpireContext> dbFactory
@@ -29,6 +32,7 @@ internal class GetCompiledUnitTemplateHandler(
 
         CompiledUnitTemplateView? view = await context.CompiledUnitTemplates
             .Where(c => c.UnitTemplateId == request.UnitTemplateId)
+            .Where(c => c.UnitTemplate.GameId == null || c.UnitTemplate.GameId == request.GameId)
             .Select(c => new CompiledUnitTemplateView
             {
                 UnitTemplateId = c.UnitTemplateId,

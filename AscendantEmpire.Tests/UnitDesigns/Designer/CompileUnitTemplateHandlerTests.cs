@@ -2,7 +2,9 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.UnitComponents.Handlers;
 using AscendantEmpire.BackendContracts.UnitDesigns.GetCompiledUnitTemplate;
+using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
+using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
@@ -141,6 +143,58 @@ internal class CompileUnitTemplateHandlerTests : SqlServerTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         var handler = new CompileUnitTemplateHandler(new NullLogger<CompileUnitTemplateHandler>(), context);
         return await handler.Handle(new CompileUnitTemplateRequest(_templateId, compiledOnTurn), CancellationToken.None);
+    }
+
+    private async Task<ServiceResult<CompiledUnitTemplateView>> ReadCompiledAsync(int gameId)
+    {
+        var handler = new GetCompiledUnitTemplateHandler(DbFactory);
+        return await handler.Handle(new GetCompiledUnitTemplateRequest(gameId, _templateId), CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Turns the seeded global template into a custom one owned by a Player in a new Game, and returns that Game's id.
+    /// </summary>
+    private async Task<int> AssignTemplateToNewGameAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var game = new GameIndex
+        {
+            GameName = "Test Game",
+            CampaignMapIndexId = 0,
+            NumberOfPlayers = 1,
+            CreationStatus = GameCreationStatus.SetupInProgress,
+            PlayStatus = GamePlayStatus.SetupInProgress,
+            CreatedAt = DateTimeOffset.UtcNow,
+            GenerationSeed = 0,
+            BattleMapSize = 50,
+        };
+        context.GameIndex.Add(game);
+        await context.SaveChangesAsync();
+
+        var player = new Player
+        {
+            GameId = game.Id,
+            UserId = null,
+            RulerTitle = "King",
+            RulerName = "Tester",
+            FactionName = "Testers",
+            PeopleName = "People",
+            Demonym = "Person",
+            Language = "Language",
+            RulerPortraitPath = "/portraits/01_western_king.png",
+            Status = PlayerStatus.Active,
+        };
+        context.Players.Add(player);
+        await context.SaveChangesAsync();
+
+        UnitTemplate template = await context.UnitTemplates.SingleAsync(t => t.Id == _templateId);
+        template.Code = null;
+        template.GameId = game.Id;
+        template.PlayerId = player.Id;
+        await context.SaveChangesAsync();
+
+        return game.Id;
     }
 
     [Test, Description("Compiling aggregates body + fitted stats into typed columns, and captures resolved components and capabilities.")]
@@ -290,9 +344,8 @@ internal class CompileUnitTemplateHandlerTests : SqlServerTestBase
         await CompileAsync(compiledOnTurn: 1);
 
         // No PlayerUnlockedComponent rows were ever seeded, yet the compiled read still returns everything.
-        var handler = new GetCompiledUnitTemplateHandler(DbFactory);
-        ServiceResult<CompiledUnitTemplateView> result =
-            await handler.Handle(new GetCompiledUnitTemplateRequest(_templateId), CancellationToken.None);
+        // The template is global, so any Game may read it.
+        ServiceResult<CompiledUnitTemplateView> result = await ReadCompiledAsync(gameId: 1);
 
         using (Assert.EnterMultipleScope())
         {
@@ -302,6 +355,24 @@ internal class CompileUnitTemplateHandlerTests : SqlServerTestBase
             Assert.That(view.Components.Any(c => c.UnitComponentId == _equipmentComponentId), Is.True,
                 "A component no player unlocked still appears in the compiled (enemy-viewable) snapshot.");
             Assert.That(view.Capabilities.Any(c => c.TagCode == "settler"), Is.True);
+        }
+    }
+
+    [Test, Description("A custom design is readable from its own Game but not-found from any other, so stepping through ids cannot reveal designs from Games the caller is not in.")]
+    public async Task CompiledReadHidesCustomTemplatesFromOtherGamesAsync()
+    {
+        await SeedAsync();
+        await CompileAsync(compiledOnTurn: 1);
+        int owningGameId = await AssignTemplateToNewGameAsync();
+
+        ServiceResult<CompiledUnitTemplateView> fromOwningGame = await ReadCompiledAsync(owningGameId);
+        ServiceResult<CompiledUnitTemplateView> fromOtherGame = await ReadCompiledAsync(owningGameId + 1);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(fromOwningGame.StatusCode, Is.EqualTo(ServiceResultStatus.Success));
+            Assert.That(fromOtherGame.StatusCode, Is.EqualTo(ServiceResultStatus.NotFound));
+            Assert.That(fromOtherGame.SuccessValue, Is.Null);
         }
     }
 

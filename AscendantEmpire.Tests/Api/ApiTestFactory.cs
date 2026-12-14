@@ -36,7 +36,7 @@ public sealed class ApiTestFactory : WebApplicationFactory<AscendantEmpire.Api.P
     /// <c>builder.Build()</c>, and the factory's configuration callbacks do not run until after that point. <c>WebApplication.CreateBuilder</c> reads
     /// environment variables up front, so this is what arrives in time.
     /// </remarks>
-    private static readonly Dictionary<string, string> RequiredStartupSettings = new()
+    private static readonly Dictionary<string, string> _requiredStartupSettings = new()
     {
         // Anything but "Development" keeps the Swagger branch out of the pipeline, so the endpoint table a test enumerates is the one production runs.
         ["ASPNETCORE_ENVIRONMENT"] = "Testing",
@@ -61,15 +61,16 @@ public sealed class ApiTestFactory : WebApplicationFactory<AscendantEmpire.Api.P
     /// <summary>
     /// The identity baked into test tokens. Arbitrary — nothing resolves these against a database, because authorization decides before any handler runs.
     /// </summary>
-    private const int TestUserId = 1;
-    private const int TestSessionId = 1;
-    private const int TestGameId = 1;
-    private const int TestPlayerId = 1;
+    private const int _TEST_USER_ID = 1;
+    private const string _TEST_USERNAME = "endpoint-authorization-tests";
+    private const int _TEST_SESSION_ID = 1;
+    private const int _TEST_GAME_ID = 1;
+    private const int _TEST_PLAYER_ID = 1;
 
     public ApiTestFactory()
     {
         // Set before the host is created, and left in place for the rest of the run: the values are inert, and re-applying them per instance is harmless.
-        foreach (KeyValuePair<string, string> setting in RequiredStartupSettings)
+        foreach (KeyValuePair<string, string> setting in _requiredStartupSettings)
         {
             Environment.SetEnvironmentVariable(setting.Key, setting.Value);
         }
@@ -127,9 +128,25 @@ public sealed class ApiTestFactory : WebApplicationFactory<AscendantEmpire.Api.P
     {
         ITokenService tokenService = Services.GetRequiredService<ITokenService>();
 
-        GameContext context = new(TestUserId, "endpoint-authorization-tests", TestGameId, TestPlayerId, permissions);
-        string token = tokenService.CreateGameToken(context, TestSessionId);
+        GameContext context = new(_TEST_USER_ID, _TEST_USERNAME, _TEST_GAME_ID, _TEST_PLAYER_ID, permissions);
 
+        return CreateClientWithToken(tokenService.CreateGameToken(context, _TEST_SESSION_ID));
+    }
+
+    /// <summary>
+    /// Creates a client logged in as a user who has not entered a game, and who holds no permissions.
+    /// </summary>
+    public HttpClient CreateClientWithoutGame()
+    {
+        ITokenService tokenService = Services.GetRequiredService<ITokenService>();
+
+        AuthenticatedUser user = new(_TEST_USER_ID, _TEST_USERNAME, []);
+
+        return CreateClientWithToken(tokenService.CreateUserToken(user, _TEST_SESSION_ID));
+    }
+
+    private HttpClient CreateClientWithToken(string token)
+    {
         HttpClient client = CreateAnonymousClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 

@@ -4,11 +4,13 @@ using FluentAssertions;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
 
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace AscendantEmpire.Tests.Api;
@@ -44,7 +46,7 @@ public sealed class EndpointAuthorizationTests
     /// detail, so an anonymous caller learns only whether the API is up — which it can tell by calling the API.
     /// </para>
     /// </remarks>
-    private static readonly string[] AnonymousEndpoints =
+    private static readonly string[] _anonymousEndpoints =
     [
         "POST /auth/login",
         "POST /auth/microsoft",
@@ -63,7 +65,7 @@ public sealed class EndpointAuthorizationTests
     /// This table is the specification; the <c>[Authorize(Policy = ...)]</c> attributes on the controllers are the implementation, and
     /// <see cref="PermissionGatedEndpoints_Return403_ForATokenMissingThatPermission"/> proves the two agree.
     /// </remarks>
-    private static readonly Dictionary<string, PermissionType> PermissionGatedEndpoints = new()
+    private static readonly Dictionary<string, PermissionType> _permissionGatedEndpoints = new()
     {
         // Player capabilities.
         ["POST /games/setup"] = PermissionType.CreateGame,
@@ -134,7 +136,7 @@ public sealed class EndpointAuthorizationTests
     /// map gallery search and preview, for instance, are used by the game page's new-game dialog, so gating them behind the map editor permission would
     /// break game creation for everyone else.
     /// </remarks>
-    private static readonly string[] AuthenticatedOnlyEndpoints =
+    private static readonly string[] _authenticatedOnlyEndpoints =
     [
         "POST /auth/enter-game",
         "POST /auth/logout",
@@ -221,23 +223,63 @@ public sealed class EndpointAuthorizationTests
     ];
 
     /// <summary>
+    /// Authenticated-only endpoints that answer without a game having been entered, each with the reason it needs none.
+    /// </summary>
+    /// <remarks>
+    /// Every entry is a claim that the response holds nothing belonging to a particular game, or that access is checked against the token's user id instead. An endpoint that looks up a
+    /// game's row by id does not belong here, whatever the id is called.
+    /// </remarks>
+    private static readonly Dictionary<string, string> _endpointsNeedingNoGame = new()
+    {
+        ["POST /auth/enter-game"] = "issues the game token, so the caller cannot hold one yet",
+        ["POST /auth/logout"] = "ends the session named by the token, whether or not a game was entered",
+
+        ["GET /games/mine"] = "the caller's own games, filtered by the token's user id",
+        ["GET /games/settings"] = "the defaults offered when creating a game",
+        ["GET /match-making/games"] = "the lobby, read before a game is entered",
+        ["GET /match-making/games/{gameId}/my-player"] = "the lobby, with the player slot resolved from the token's user id",
+
+        ["GET /system/status"] = "a background job's progress, polled by setup screens outside any game",
+
+        ["GET /map-gallery/search"] = "gallery maps are templates shared by every game",
+        ["GET /map-gallery/{id}/campaign-map"] = "gallery maps are templates shared by every game",
+        ["GET /map-gallery/{id}/tiles"] = "gallery maps are templates shared by every game",
+        ["GET /map-gallery/{id}/start-positions"] = "gallery maps are templates shared by every game",
+        ["GET /map-gallery/{id}/preview"] = "gallery maps are templates shared by every game",
+        ["GET /map-gallery/{id}/map-resources"] = "gallery maps are templates shared by every game",
+
+        ["GET /assets"] = "catalogue data shared by every game",
+        ["GET /biomes/campaign-map"] = "catalogue data shared by every game",
+        ["GET /geography/campaign-map"] = "catalogue data shared by every game",
+        ["GET /map-resources/catalogue"] = "catalogue data shared by every game",
+        ["GET /structures/display"] = "catalogue data shared by every game",
+        ["GET /supply-sets"] = "catalogue data shared by every game",
+        ["GET /technology"] = "catalogue data shared by every game",
+        ["GET /technology/experience-types"] = "catalogue data shared by every game",
+        ["GET /unit-design-catalogue"] = "catalogue data shared by every game",
+        ["GET /unit-design-catalogue/{code}"] = "catalogue data shared by every game",
+        ["GET /unit-design-tags"] = "catalogue data shared by every game",
+        ["GET /unit-design-tags/types"] = "catalogue data shared by every game",
+    };
+
+    /// <summary>
     /// Matches a route parameter and captures its name, so <c>{templateId:int}</c> and <c>{id?}</c> both reduce to the bare name.
     /// </summary>
-    private static readonly Regex RouteParameterPattern = new(@"\{([^:?}]+)[^}]*\}", RegexOptions.Compiled);
+    private static readonly Regex _routeParameterPattern = new(@"\{([^:?}]+)[^}]*\}", RegexOptions.Compiled);
 
-    private ApiTestFactory apiFactory = null!;
+    private ApiTestFactory _apiFactory = null!;
 
     [OneTimeSetUp]
     public void CreateFactory()
     {
         // One host for the whole fixture: booting the API is the expensive part, and none of these tests mutate its state.
-        apiFactory = new ApiTestFactory();
+        _apiFactory = new ApiTestFactory();
     }
 
     [OneTimeTearDown]
     public void DisposeFactory()
     {
-        apiFactory.Dispose();
+        _apiFactory.Dispose();
     }
 
     /// <summary>
@@ -250,7 +292,7 @@ public sealed class EndpointAuthorizationTests
     [Test, Description("The fallback policy must exist and deny anonymous callers; it leaves no trace on endpoint metadata.")]
     public async Task FallbackPolicy_RequiresAnAuthenticatedUser()
     {
-        IAuthorizationPolicyProvider policyProvider = apiFactory.Services.GetRequiredService<IAuthorizationPolicyProvider>();
+        IAuthorizationPolicyProvider policyProvider = _apiFactory.Services.GetRequiredService<IAuthorizationPolicyProvider>();
 
         AuthorizationPolicy? fallbackPolicy = await policyProvider.GetFallbackPolicyAsync();
 
@@ -269,7 +311,7 @@ public sealed class EndpointAuthorizationTests
     [Test, Description("Every permission has a policy under its own name; a missing one is a runtime 500 the compiler cannot catch.")]
     public async Task EveryPermission_HasAPolicyRegisteredUnderItsOwnName()
     {
-        IAuthorizationPolicyProvider policyProvider = apiFactory.Services.GetRequiredService<IAuthorizationPolicyProvider>();
+        IAuthorizationPolicyProvider policyProvider = _apiFactory.Services.GetRequiredService<IAuthorizationPolicyProvider>();
 
         foreach (PermissionType permission in Enum.GetValues<PermissionType>())
         {
@@ -293,9 +335,9 @@ public sealed class EndpointAuthorizationTests
 
         string[] classifiedEndpoints =
         [
-            .. AnonymousEndpoints
-                .Concat(AuthenticatedOnlyEndpoints)
-                .Concat(PermissionGatedEndpoints.Keys)
+            .. _anonymousEndpoints
+                .Concat(_authenticatedOnlyEndpoints)
+                .Concat(_permissionGatedEndpoints.Keys)
                 .OrderBy(description => description, StringComparer.Ordinal)
         ];
 
@@ -316,13 +358,13 @@ public sealed class EndpointAuthorizationTests
     [Test, Description("Every protected endpoint answers a tokenless request with 401, proving the pipeline is ordered correctly.")]
     public async Task EveryProtectedEndpoint_ReturnsUnauthorized_WithoutAToken()
     {
-        using HttpClient anonymousClient = apiFactory.CreateAnonymousClient();
+        using HttpClient anonymousClient = _apiFactory.CreateAnonymousClient();
 
         List<string> reachableWithoutAToken = [];
 
         foreach ((RouteEndpoint endpoint, string httpMethod, string description) in GetClassifiableEndpoints())
         {
-            if (AnonymousEndpoints.Contains(description))
+            if (_anonymousEndpoints.Contains(description))
             {
                 continue;
             }
@@ -354,9 +396,9 @@ public sealed class EndpointAuthorizationTests
     [Test, Description("Anonymous endpoints stay reachable without a token; gating login would lock every user out permanently.")]
     public async Task AnonymousEndpoints_AreStillReachable_WithoutAToken()
     {
-        using HttpClient anonymousClient = apiFactory.CreateAnonymousClient();
+        using HttpClient anonymousClient = _apiFactory.CreateAnonymousClient();
 
-        foreach (string endpointDescription in AnonymousEndpoints)
+        foreach (string endpointDescription in _anonymousEndpoints)
         {
             string[] parts = endpointDescription.Split(' ');
 
@@ -388,14 +430,14 @@ public sealed class EndpointAuthorizationTests
 
         foreach ((RouteEndpoint endpoint, string httpMethod, string description) in GetClassifiableEndpoints())
         {
-            if (PermissionGatedEndpoints.TryGetValue(description, out PermissionType requiredPermission) == false)
+            if (_permissionGatedEndpoints.TryGetValue(description, out PermissionType requiredPermission) == false)
             {
                 continue;
             }
 
             PermissionType[] everyOtherPermission = [.. Enum.GetValues<PermissionType>().Where(permission => permission != requiredPermission)];
 
-            using HttpClient client = apiFactory.CreateClientWithPermissions(everyOtherPermission);
+            using HttpClient client = _apiFactory.CreateClientWithPermissions(everyOtherPermission);
 
             HttpStatusCode? status = await SendAsync(client, httpMethod, endpoint.RoutePattern);
 
@@ -422,13 +464,13 @@ public sealed class EndpointAuthorizationTests
     [Test, Description("An authenticated-only endpoint accepts a permissionless token, catching one quietly gated behind a permission.")]
     public async Task AuthenticatedOnlyEndpoints_AreReachable_WithATokenHoldingNoPermissions()
     {
-        using HttpClient client = apiFactory.CreateClientWithPermissions();
+        using HttpClient client = _apiFactory.CreateClientWithPermissions();
 
         List<string> unexpectedlyGated = [];
 
         foreach ((RouteEndpoint endpoint, string httpMethod, string description) in GetClassifiableEndpoints())
         {
-            if (AuthenticatedOnlyEndpoints.Contains(description) == false)
+            if (_authenticatedOnlyEndpoints.Contains(description) == false)
             {
                 continue;
             }
@@ -445,6 +487,79 @@ public sealed class EndpointAuthorizationTests
             "these endpoints are specified as available to any logged-in user, but rejected one:{0}{1}{0}",
             Environment.NewLine,
             string.Join(Environment.NewLine, unexpectedlyGated));
+    }
+
+    /// <summary>
+    /// Every authenticated-only endpoint refuses a caller who has not entered a game, unless it is listed as needing none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="EndpointIdentityBindingTests"/> only recognises an identity by its name, so an action taking some other id and never asking which game the caller is in passes it. This
+    /// asks the endpoint instead: a user token carries no game, so anything other than the refusal from <c>TryGetGameContext</c> means the action did not check.
+    /// </para>
+    /// <para>
+    /// It proves the check is made, not that the handler then filters by the game it is given; that is for the handler's own tests. Permission-gated endpoints are outside it.
+    /// </para>
+    /// </remarks>
+    [Test, Description("An endpoint must ask which game the caller is in or be listed as needing none, catching one that looks up a game's row by id alone.")]
+    public async Task AuthenticatedOnlyEndpoints_RefuseACallerWithNoGame_UnlessListedAsNeedingNone()
+    {
+        // Model validation would otherwise answer 400 to the empty body before the action could check for a game.
+        using ApiTestFactory factory = new()
+        {
+            ConfigureAdditionalTestServices = services => services.PostConfigure<ApiBehaviorOptions>(options => options.SuppressModelStateInvalidFilter = true),
+        };
+
+        using HttpClient client = factory.CreateClientWithoutGame();
+
+        List<string> misclassified = [.. _endpointsNeedingNoGame.Keys
+            .Except(_authenticatedOnlyEndpoints)
+            .Select(description => $"{description} is listed as needing no game but is not an authenticated-only endpoint")];
+
+        foreach ((RouteEndpoint endpoint, string httpMethod, string description) in GetClassifiableEndpoints())
+        {
+            if (_authenticatedOnlyEndpoints.Contains(description) == false)
+            {
+                continue;
+            }
+
+            bool refusedForWantOfAGame = await IsRefusedForWantOfAGameAsync(client, httpMethod, endpoint.RoutePattern);
+            bool needsNoGame = _endpointsNeedingNoGame.ContainsKey(description);
+
+            if (refusedForWantOfAGame == false && needsNoGame == false)
+            {
+                misclassified.Add($"{description} did not check that the caller had entered a game");
+            }
+
+            if (refusedForWantOfAGame && needsNoGame)
+            {
+                misclassified.Add($"{description} is listed as needing no game but refused a caller without one, so the entry can be removed");
+            }
+        }
+
+        misclassified.Should().BeEmpty(
+            "each endpoint must call TryGetGameContext or be listed with the reason it needs no game, but these disagree:{0}{1}{0}",
+            Environment.NewLine,
+            string.Join(Environment.NewLine, misclassified));
+    }
+
+    /// <summary>
+    /// Whether an endpoint answers with the "no game entered" refusal, rather than any other status or any other 403.
+    /// </summary>
+    private static async Task<bool> IsRefusedForWantOfAGameAsync(HttpClient client, string httpMethod, RoutePattern routePattern)
+    {
+        using HttpRequestMessage request = new(new HttpMethod(httpMethod), BuildRequestUri(routePattern));
+
+        if (httpMethod is not "GET")
+        {
+            // A JSON content type is needed to get past the 415 a bodyless request would be answered with.
+            request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+        }
+
+        using HttpResponseMessage response = await client.SendAsync(request);
+        string body = await response.Content.ReadAsStringAsync();
+
+        return response.StatusCode == HttpStatusCode.Forbidden && body.Contains("No game entered", StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -502,7 +617,7 @@ public sealed class EndpointAuthorizationTests
     /// </summary>
     private IEnumerable<RouteEndpoint> GetRouteEndpoints()
     {
-        EndpointDataSource endpointDataSource = apiFactory.Services.GetRequiredService<EndpointDataSource>();
+        EndpointDataSource endpointDataSource = _apiFactory.Services.GetRequiredService<EndpointDataSource>();
 
         return endpointDataSource.Endpoints.OfType<RouteEndpoint>();
     }
@@ -536,7 +651,7 @@ public sealed class EndpointAuthorizationTests
     /// </remarks>
     private static string NormaliseRoute(string? rawText)
     {
-        string route = RouteParameterPattern.Replace(rawText ?? string.Empty, "{$1}");
+        string route = _routeParameterPattern.Replace(rawText ?? string.Empty, "{$1}");
 
         return "/" + route.TrimStart('/');
     }
@@ -550,7 +665,7 @@ public sealed class EndpointAuthorizationTests
     /// </remarks>
     private static string BuildRequestUri(RoutePattern routePattern)
     {
-        string route = RouteParameterPattern.Replace(routePattern.RawText ?? string.Empty, "1");
+        string route = _routeParameterPattern.Replace(routePattern.RawText ?? string.Empty, "1");
 
         return "/" + route.TrimStart('/');
     }

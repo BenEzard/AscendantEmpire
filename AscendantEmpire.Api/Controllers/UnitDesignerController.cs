@@ -28,7 +28,7 @@ namespace AscendantEmpire.Api.Controllers;
 /// Identity is never taken from the request. Every action that needs a game and player reads them from the caller's game token via <c>TryGetGameContext</c>, which answers 403 when no game has been entered; ids carried in a route or body would let a caller read or write another player's designs.
 /// </para>
 /// <para>
-/// The compiled-snapshot read is the single exception, and deliberately so: it takes no game context because it is not unlock-filtered, serving enemy designs as readily as the caller's own.
+/// The compiled-snapshot read is scoped to the caller's game but not to the caller: it is deliberately not unlock-filtered, serving enemy designs from that game as readily as the caller's own.
 /// </para>
 /// </remarks>
 [ApiController]
@@ -205,14 +205,16 @@ public class UnitDesignerController : ControllerBase
     /// Get the compiled snapshot of a saved template (aggregated stats, resolved components and capabilities).
     /// </summary>
     /// <remarks>
-    /// Not unlock-filtered, and the only action here that reads no game context: the snapshot may contain components the caller never unlocked, so it serves both the player's own designs and enemy designs.
+    /// The game is read from the caller's game token, not the request. Global templates and any custom template in that game are served. Not unlock-filtered: the snapshot may contain components the caller never unlocked, so it serves both the player's own designs and enemy designs.
     /// </remarks>
     /// <response code="200">The compiled design snapshot</response>
-    /// <response code="404">No compiled snapshot exists for the template</response>
+    /// <response code="403">No game entered (the token has no game context)</response>
+    /// <response code="404">No compiled snapshot exists for the template, or it is a custom template from another game</response>
     /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
     [Authorize]
     [HttpGet("templates/{templateId:int}/compiled")]
     [ProducesResponseType(typeof(CompiledUnitTemplateView), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
     [ProducesResponseType(typeof(IApiErrorResult), 404)]
     [ProducesResponseType(typeof(IApiErrorResult), 500)]
     public async Task<IActionResult> GetCompiledUnitTemplateAsync(
@@ -220,8 +222,12 @@ public class UnitDesignerController : ControllerBase
         int templateId,
         CancellationToken cancelToken)
     {
-        ServiceResult<CompiledUnitTemplateView> response =
-            await mediator.Send(new GetCompiledUnitTemplateRequest(templateId), cancelToken);
+        if (!this.TryGetGameContext(out int gameId, out int _, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResult<CompiledUnitTemplateView> response = await mediator.Send(new GetCompiledUnitTemplateRequest(gameId, templateId), cancelToken);
 
         return response.ToActionResult();
     }
