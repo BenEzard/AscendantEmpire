@@ -53,7 +53,7 @@ public static class ServiceResultExtensions
     /// <summary>
     /// Extension for results with data, providing a function to map the data contract to a frontend contract
     /// </summary>
-    public static IActionResult ToActionResult<TDataContract, TFrontendContract>(this ServiceResult<TDataContract> serviceResult, Func<TDataContract, TFrontendContract> contactMapping)
+    public static IActionResult ToActionResult<TDataContract, TFrontendContract>(this ServiceResult<TDataContract> serviceResult, Func<TDataContract, TFrontendContract> contractMapping)
     {
         IActionResult result;
 
@@ -62,13 +62,13 @@ public static class ServiceResultExtensions
             case ServiceResultStatus.Success:
             case ServiceResultStatus.Created:
             case ServiceResultStatus.SuccessNoContent:
-                result = new ObjectResult(contactMapping(serviceResult.SuccessValue))
+                result = new ObjectResult(contractMapping(serviceResult.SuccessValue))
                 {
                     StatusCode = (int)serviceResult.StatusCode
                 };
                 break;
             case ServiceResultStatus.PartialSuccess:
-                result = new ObjectResult(contactMapping(serviceResult.SuccessValue))
+                result = new ObjectResult(contractMapping(serviceResult.SuccessValue))
                 {
                     StatusCode = (int)serviceResult.StatusCode
                 };
