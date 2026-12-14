@@ -103,7 +103,7 @@ internal class RefreshSessionService(
     /// Separated from <see cref="RotateAsync"/> so that a concurrency conflict can be answered by running the whole pass again against a fresh context,
     /// rather than retrying a write over a stale entity.
     /// </remarks>
-    /// <returns>Null when the token is unknown, revoked, expired, or has been detected as reuse.</returns>
+    /// <returns>Null when the token is unknown, revoked, expired, or has been detected as reuse, or when its user is missing or inactive.</returns>
     private async Task<RefreshedSession?> AttemptRotationAsync(string hash, CancellationToken cancelToken)
     {
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
@@ -161,10 +161,17 @@ internal class RefreshSessionService(
         }
 
         // The username is needed to mint the new access token; read it from the proven user record.
-        string username = await context.Users
+        var account = await context.Users
             .Where(u => u.Id == session.UserId)
-            .Select(u => u.Username)
-            .FirstAsync(cancelToken);
+            .Select(u => new { u.Username, u.InactiveReasonType })
+            .FirstOrDefaultAsync(cancelToken);
+
+        // Deactivation revokes sessions too, but one issued while that was happening would miss the revocation.
+        if (account is null || account.InactiveReasonType != InactiveReasonType.Active)
+        {
+            logger.LogInformation("Refresh rejected: user {UserId} on session {SessionId} is missing or inactive.", session.UserId, session.Id);
+            return null;
+        }
 
         // Re-read the grants on every rotation rather than carrying them over from the expiring token.
         // This is what bounds how long a revoked permission keeps working: one access-token lifetime.
@@ -180,7 +187,7 @@ internal class RefreshSessionService(
 
         await context.SaveChangesAsync(cancelToken);
 
-        return new RefreshedSession(session.Id, session.UserId, username, session.GameId, session.PlayerId, newRawToken, permissions);
+        return new RefreshedSession(session.Id, session.UserId, account.Username,session.GameId, session.PlayerId, newRawToken, permissions);
     }
 
     /// <summary>

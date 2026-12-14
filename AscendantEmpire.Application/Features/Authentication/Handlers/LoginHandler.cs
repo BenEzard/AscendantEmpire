@@ -71,6 +71,13 @@ internal class LoginHandler(
             return ServiceResult<AuthenticatedUser>.Forbidden(InvalidCredentialsMessage);
         }
 
+        // Only after the password is proven, so a guesser never learns that the username exists.
+        if (user.InactiveReasonType != InactiveReasonType.Active)
+        {
+            logger.LogInformation("Login refused: user {Username} (Id {UserId}) is {InactiveReasonType}.", user.Username, user.Id, user.InactiveReasonType);
+            return ServiceResult<AuthenticatedUser>.Forbidden(AccountRules.ACCOUNT_UNAVAILABLE_MESSAGE);
+        }
+
         // If the hasher says the stored hash uses outdated parameters, transparently upgrade it.
         if (verification == PasswordVerificationResult.SuccessRehashNeeded)
         {

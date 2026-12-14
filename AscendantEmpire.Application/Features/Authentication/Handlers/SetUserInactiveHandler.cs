@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Authentication.Services;
 using AscendantEmpire.Domain.Entities.Identity;
 using AscendantEmpire.Domain.Enums.Authentication;
 
@@ -33,7 +34,8 @@ internal class SetUserInactiveRequestValidator : Validator<SetUserInactiveReques
 
 internal class SetUserInactiveHandler(
     ILogger<SetUserInactiveHandler> logger,
-    IDbContextFactory<AscendantEmpireContext> dbFactory
+    IDbContextFactory<AscendantEmpireContext> dbFactory,
+    IRefreshSessionService refreshSessions
 ) : IRequestHandler<SetUserInactiveRequest, ServiceResultBase>
 {
     public async Task<ServiceResultBase> Handle(SetUserInactiveRequest request, CancellationToken cancelToken)
@@ -65,6 +67,11 @@ internal class SetUserInactiveHandler(
             : DateTimeOffset.UtcNow;
 
         await context.SaveChangesAsync(cancelToken);
+
+        if (request.InactiveReasonType != InactiveReasonType.Active)
+        {
+            await refreshSessions.RevokeByUserAsync(request.UserId, cancelToken);
+        }
 
         return ServiceResultBase.SuccessNoContent();
     }

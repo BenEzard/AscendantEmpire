@@ -47,6 +47,9 @@ public class AuthController : ControllerBase
     /// <summary>
     /// Update an auth user's inactivity state.
     /// </summary>
+    /// <remarks>
+    /// Any state but Active revokes the user's sessions and stops them signing in, refreshing or entering a game. An access token they already hold works until it expires.
+    /// </remarks>
     /// <response code="204">User inactivity state updated.</response>
     /// <response code="400">Validation error</response>
     /// <response code="401">Missing or invalid token</response>
@@ -133,7 +136,7 @@ public class AuthController : ControllerBase
     /// </summary>
     /// <response code="200">Logged in; returns access + refresh tokens.</response>
     /// <response code="400">Validation error</response>
-    /// <response code="403">Invalid username or password</response>
+    /// <response code="403">Invalid username or password, or the account is inactive</response>
     /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
     [AllowAnonymous]
     [HttpPost("login")]
@@ -164,7 +167,7 @@ public class AuthController : ControllerBase
     /// <response code="200">Entered game; returns a game token.</response>
     /// <response code="400">Validation error</response>
     /// <response code="401">Missing or invalid token</response>
-    /// <response code="403">The user is not a player in that game</response>
+    /// <response code="403">The user is not a player in that game, or their account is inactive</response>
     /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
     [Authorize]
     [HttpPost("enter-game")]
@@ -217,7 +220,7 @@ public class AuthController : ControllerBase
     /// </summary>
     /// <remarks>The new access token is scoped to whatever game the session is currently in.</remarks>
     /// <response code="200">Token refreshed; returns access + refresh tokens.</response>
-    /// <response code="401">The refresh token is unknown, revoked or expired.</response>
+    /// <response code="401">The refresh token is unknown, revoked or expired, or its user is inactive.</response>
     [AllowAnonymous]
     [HttpPost("refresh")]
     [ProducesResponseType(typeof(IAuthTokenResult), 200)]

@@ -32,7 +32,7 @@ public interface IRefreshSessionService
     /// point: a replayed token used to be indistinguishable from an unknown one.
     /// </para>
     /// </remarks>
-    /// <returns>Null when the token is unknown, revoked, expired, or was detected as reuse.</returns>
+    /// <returns>Null when the token is unknown, revoked, expired, or was detected as reuse, or when its user is missing or inactive.</returns>
     Task<RefreshedSession?> RotateAsync(string rawRefreshToken, CancellationToken cancelToken);
 
     /// <summary>

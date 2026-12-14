@@ -180,6 +180,28 @@ internal class RefreshSessionServiceTests : InMemoryTestBase
         Assert.That(refreshed, Is.Null);
     }
 
+    [TestCase(InactiveReasonType.PreActivation, Description = "A PreActivation account cannot refresh a session that is itself still active.")]
+    [TestCase(InactiveReasonType.Quit, Description = "A Quit account cannot refresh a session that is itself still active.")]
+    [TestCase(InactiveReasonType.Banned, Description = "A Banned account cannot refresh a session that is itself still active.")]
+    [TestCase(InactiveReasonType.Deleted, Description = "A Deleted account cannot refresh a session that is itself still active.")]
+    public async Task Rotate_ShouldReturnNullForInactiveUserAsync(InactiveReasonType inactiveReasonType)
+    {
+        User user = await SeedUserAsync("cliff", inactiveReasonType);
+        IssuedSession issued = await _service.IssueAsync(user.Id, null, null, FutureExpiry, CancellationToken.None);
+
+        RefreshedSession? refreshed = await _service.RotateAsync(issued.RefreshToken, CancellationToken.None);
+        Assert.That(refreshed, Is.Null);
+    }
+
+    [Test, Description("A session whose user row is missing is refused like any other dead session, rather than throwing.")]
+    public async Task Rotate_ShouldReturnNullWhenTheUserIsMissingAsync()
+    {
+        IssuedSession issued = await _service.IssueAsync(userId: 999, null, null, FutureExpiry, CancellationToken.None);
+
+        RefreshedSession? refreshed = await _service.RotateAsync(issued.RefreshToken, CancellationToken.None);
+        Assert.That(refreshed, Is.Null);
+    }
+
     [Test, Description("After entering a game, a rotate returns the stored game context so a game-scoped token can be minted.")]
     public async Task Rotate_ShouldCarryGameContextAfterUpdateAsync()
     {
@@ -442,7 +464,7 @@ internal class RefreshSessionServiceTests : InMemoryTestBase
         return await context.RefreshSessions.SingleAsync(s => s.Id == sessionId);
     }
 
-    private async Task<User> SeedUserAsync(string username)
+    private async Task<User> SeedUserAsync(string username, InactiveReasonType inactiveReasonType = InactiveReasonType.Active)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -451,6 +473,7 @@ internal class RefreshSessionServiceTests : InMemoryTestBase
             Username = username,
             PasswordHash = "hash",
             CreatedAt = DateTimeOffset.UtcNow,
+            InactiveReasonType = inactiveReasonType,
         };
 
         context.Users.Add(user);

@@ -1,6 +1,9 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Authentication.Classes;
 using AscendantEmpire.Application.Features.Authentication.Handlers;
+using AscendantEmpire.Application.Features.Authentication.Services;
+using AscendantEmpire.Application.Options;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Identity;
 using AscendantEmpire.Domain.Enums.Authentication;
@@ -8,13 +11,12 @@ using AscendantEmpire.Domain.Enums.Games;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using System.ComponentModel;
 
 using DescriptionAttribute = NUnit.Framework.DescriptionAttribute;
+using MsOptions = Microsoft.Extensions.Options.Options;
 
 namespace AscendantEmpire.Tests.Handlers.Authentication;
 
@@ -23,43 +25,24 @@ namespace AscendantEmpire.Tests.Handlers.Authentication;
 /// handlers don't rely on SQL-Server-only features (the duplicate-username check is done in
 /// code, not via the unique index), so the fast in-memory provider is sufficient.
 /// </summary>
-internal class AuthenticationHandlerTests
+internal class AuthenticationHandlerTests : InMemoryTestBase
 {
-    private static readonly ServiceProvider EfServiceProvider = new ServiceCollection()
-        .AddEntityFrameworkInMemoryDatabase()
-        .BuildServiceProvider();
-
-    private static readonly InMemoryDatabaseRoot DbRoot = new();
-    private static readonly DbContextOptions<AscendantEmpireContext> DbOptions = new DbContextOptionsBuilder<AscendantEmpireContext>()
-        .UseInMemoryDatabase(nameof(AuthenticationHandlerTests), DbRoot)
-        .UseInternalServiceProvider(EfServiceProvider)
-        .Options;
-
-    private IDbContextFactory<AscendantEmpireContext> _dbFactory = null!;
     private IPasswordHasher<User> _passwordHasher = null!;
+    private RefreshSessionService _refreshSessions = null!;
 
     [SetUp]
-    public async Task Setup()
+    public void Setup()
     {
-        await using (var setupContext = new AscendantEmpireContext(DbOptions))
-        {
-            await setupContext.Database.EnsureDeletedAsync();
-            await setupContext.Database.EnsureCreatedAsync();
-        }
-
-        _dbFactory = new TestDbContextFactory<AscendantEmpireContext>(DbOptions);
         _passwordHasher = new PasswordHasher<User>();
+        _refreshSessions = new RefreshSessionService(NullLogger<RefreshSessionService>.Instance, DbFactory, MsOptions.Create(new RefreshSessionSettings()));
     }
-
-    [OneTimeTearDown]
-    public void OneTimeTearDown() => EfServiceProvider.Dispose();
 
     #region Register
 
     [Test, Description("Registering an available username creates a user whose password is stored hashed, not in plaintext.")]
     public async Task Register_ShouldCreateUserWithHashedPasswordAsync()
     {
-        var handler = new RegisterUserHandler(NullLogger<RegisterUserHandler>.Instance, _dbFactory, _passwordHasher);
+        var handler = new RegisterUserHandler(NullLogger<RegisterUserHandler>.Instance, DbFactory, _passwordHasher);
 
         var result = await handler.Handle(new RegisterUserRequest("alice", "password123", null), CancellationToken.None);
 
@@ -70,7 +53,7 @@ internal class AuthenticationHandlerTests
             Assert.That(result.SuccessValue!.Username, Is.EqualTo("alice"));
         }
 
-        await using var context = new AscendantEmpireContext(DbOptions);
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         User stored = await context.Users.SingleAsync(u => u.Username == "alice");
 
         using (Assert.EnterMultipleScope())
@@ -90,7 +73,7 @@ internal class AuthenticationHandlerTests
         User activeUser = await SeedUserAsync("alice", "password123");
         User inactiveUser = await SeedUserAsync("banned-user", "password123", inactiveAt, InactiveReasonType.Banned, "banned@example.com");
 
-        var handler = new GetUsersHandler(_dbFactory);
+        var handler = new GetUsersHandler(DbFactory);
 
         var result = await handler.Handle(new GetUsersRequest(), CancellationToken.None);
 
@@ -122,7 +105,7 @@ internal class AuthenticationHandlerTests
     {
         User user = await SeedUserAsync("quitter", "password123");
 
-        var handler = new SetUserInactiveHandler(NullLogger<SetUserInactiveHandler>.Instance, _dbFactory);
+        var handler = new SetUserInactiveHandler(NullLogger<SetUserInactiveHandler>.Instance, DbFactory, _refreshSessions);
 
         var result = await handler.Handle(new SetUserInactiveRequest(user.Id, InactiveReasonType.Quit), CancellationToken.None);
 
@@ -132,7 +115,7 @@ internal class AuthenticationHandlerTests
             Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.SuccessNoContent));
         }
 
-        await using var context = new AscendantEmpireContext(DbOptions);
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         User stored = await context.Users.SingleAsync(u => u.Id == user.Id);
 
         using (Assert.EnterMultipleScope())
@@ -148,7 +131,7 @@ internal class AuthenticationHandlerTests
         DateTimeOffset inactiveAt = new(2026, 6, 27, 12, 0, 0, TimeSpan.Zero);
         User user = await SeedUserAsync("reactivate-me", "password123", inactiveAt, InactiveReasonType.Banned);
 
-        var handler = new SetUserInactiveHandler(NullLogger<SetUserInactiveHandler>.Instance, _dbFactory);
+        var handler = new SetUserInactiveHandler(NullLogger<SetUserInactiveHandler>.Instance, DbFactory, _refreshSessions);
 
         var result = await handler.Handle(new SetUserInactiveRequest(user.Id, InactiveReasonType.Active), CancellationToken.None);
 
@@ -158,7 +141,7 @@ internal class AuthenticationHandlerTests
             Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.SuccessNoContent));
         }
 
-        await using var context = new AscendantEmpireContext(DbOptions);
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         User stored = await context.Users.SingleAsync(u => u.Id == user.Id);
 
         using (Assert.EnterMultipleScope())
@@ -168,10 +151,50 @@ internal class AuthenticationHandlerTests
         }
     }
 
+    [Test, Description("Making a user inactive revokes every session they hold and nobody else's, so the block reaches people already signed in.")]
+    public async Task SetUserInactive_ShouldRevokeOnlyThatUsersSessionsAsync()
+    {
+        User banned = await SeedUserAsync("banned", "password123");
+        User bystander = await SeedUserAsync("bystander", "password123");
+        DateTimeOffset expiresAt = DateTimeOffset.UtcNow.AddDays(14);
+
+        IssuedSession firstSession = await _refreshSessions.IssueAsync(banned.Id, null, null, expiresAt, CancellationToken.None);
+        IssuedSession secondSession = await _refreshSessions.IssueAsync(banned.Id, null, null, expiresAt, CancellationToken.None);
+        IssuedSession bystanderSession = await _refreshSessions.IssueAsync(bystander.Id, null, null, expiresAt, CancellationToken.None);
+
+        var handler = new SetUserInactiveHandler(NullLogger<SetUserInactiveHandler>.Instance, DbFactory, _refreshSessions);
+
+        await handler.Handle(new SetUserInactiveRequest(banned.Id, InactiveReasonType.Banned), CancellationToken.None);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        Dictionary<int, RefreshRevocationReason?> reasons = await context.RefreshSessions.ToDictionaryAsync(s => s.Id, s => s.RevokedReason);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reasons[firstSession.SessionId], Is.EqualTo(RefreshRevocationReason.UserDeactivated));
+            Assert.That(reasons[secondSession.SessionId], Is.EqualTo(RefreshRevocationReason.UserDeactivated));
+            Assert.That(reasons[bystanderSession.SessionId], Is.Null);
+        }
+    }
+
+    [Test, Description("Setting a user to Active leaves their sessions alone, so re-saving an active account does not sign them out.")]
+    public async Task SetUserInactive_ShouldKeepSessionsWhenSetToActiveAsync()
+    {
+        User user = await SeedUserAsync("still-active", "password123");
+        IssuedSession issued = await _refreshSessions.IssueAsync(user.Id, null, null, DateTimeOffset.UtcNow.AddDays(14), CancellationToken.None);
+
+        var handler = new SetUserInactiveHandler(NullLogger<SetUserInactiveHandler>.Instance, DbFactory, _refreshSessions);
+
+        await handler.Handle(new SetUserInactiveRequest(user.Id, InactiveReasonType.Active), CancellationToken.None);
+
+        RefreshedSession? refreshed = await _refreshSessions.RotateAsync(issued.RefreshToken, CancellationToken.None);
+        Assert.That(refreshed, Is.Not.Null);
+    }
+
     [Test, Description("Setting inactivity for an unknown user returns NotFound.")]
     public async Task SetUserInactive_ShouldReturnNotFoundForUnknownUserAsync()
     {
-        var handler = new SetUserInactiveHandler(NullLogger<SetUserInactiveHandler>.Instance, _dbFactory);
+        var handler = new SetUserInactiveHandler(NullLogger<SetUserInactiveHandler>.Instance, DbFactory, _refreshSessions);
 
         var result = await handler.Handle(new SetUserInactiveRequest(999, InactiveReasonType.Deleted), CancellationToken.None);
 
@@ -187,7 +210,7 @@ internal class AuthenticationHandlerTests
     {
         await SeedUserAsync("bob", "secretpass");
 
-        var handler = new RegisterUserHandler(NullLogger<RegisterUserHandler>.Instance, _dbFactory, _passwordHasher);
+        var handler = new RegisterUserHandler(NullLogger<RegisterUserHandler>.Instance, DbFactory, _passwordHasher);
 
         var result = await handler.Handle(new RegisterUserRequest("bob", "differentpass", null), CancellationToken.None);
 
@@ -205,7 +228,7 @@ internal class AuthenticationHandlerTests
     {
         User user = await SeedUserAsync("carol", "correct-horse");
 
-        var handler = new LoginHandler(NullLogger<LoginHandler>.Instance, _dbFactory, _passwordHasher);
+        var handler = new LoginHandler(NullLogger<LoginHandler>.Instance, DbFactory, _passwordHasher);
 
         var result = await handler.Handle(new LoginRequest("carol", "correct-horse"), CancellationToken.None);
 
@@ -222,7 +245,7 @@ internal class AuthenticationHandlerTests
     {
         await SeedUserAsync("dave", "the-right-one");
 
-        var handler = new LoginHandler(NullLogger<LoginHandler>.Instance, _dbFactory, _passwordHasher);
+        var handler = new LoginHandler(NullLogger<LoginHandler>.Instance, DbFactory, _passwordHasher);
 
         var result = await handler.Handle(new LoginRequest("dave", "the-wrong-one"), CancellationToken.None);
 
@@ -233,10 +256,42 @@ internal class AuthenticationHandlerTests
         }
     }
 
+    [TestCase(InactiveReasonType.PreActivation, Description = "The right password does not sign in a PreActivation account, and the answer does not name its state.")]
+    [TestCase(InactiveReasonType.Quit, Description = "The right password does not sign in a Quit account, and the answer does not name its state.")]
+    [TestCase(InactiveReasonType.Banned, Description = "The right password does not sign in a Banned account, and the answer does not name its state.")]
+    [TestCase(InactiveReasonType.Deleted, Description = "The right password does not sign in a Deleted account, and the answer does not name its state.")]
+    public async Task Login_ShouldRefuseInactiveUserAsync(InactiveReasonType inactiveReasonType)
+    {
+        await SeedUserAsync("inactive", "correct-horse", DateTimeOffset.UtcNow, inactiveReasonType);
+
+        var handler = new LoginHandler(NullLogger<LoginHandler>.Instance, DbFactory, _passwordHasher);
+
+        var result = await handler.Handle(new LoginRequest("inactive", "correct-horse"), CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Forbidden));
+            Assert.That(result.Errors, Is.EqualTo(new[] { AccountRules.ACCOUNT_UNAVAILABLE_MESSAGE }));
+        }
+    }
+
+    [Test, Description("A wrong password on an inactive account gets the ordinary answer, so a guesser cannot learn that the username exists.")]
+    public async Task Login_ShouldNotRevealInactiveUserToAWrongPasswordAsync()
+    {
+        await SeedUserAsync("inactive", "the-right-one", DateTimeOffset.UtcNow, InactiveReasonType.Banned);
+
+        var handler = new LoginHandler(NullLogger<LoginHandler>.Instance, DbFactory, _passwordHasher);
+
+        var result = await handler.Handle(new LoginRequest("inactive", "the-wrong-one"), CancellationToken.None);
+
+        Assert.That(result.Errors, Is.EqualTo(new[] { "Invalid username or password." }));
+    }
+
     [Test, Description("Logging in as an unknown user is forbidden (and indistinguishable from a wrong password).")]
     public async Task Login_ShouldFailForUnknownUserAsync()
     {
-        var handler = new LoginHandler(NullLogger<LoginHandler>.Instance, _dbFactory, _passwordHasher);
+        var handler = new LoginHandler(NullLogger<LoginHandler>.Instance, DbFactory, _passwordHasher);
 
         var result = await handler.Handle(new LoginRequest("nobody", "whatever"), CancellationToken.None);
 
@@ -254,7 +309,7 @@ internal class AuthenticationHandlerTests
         string user = "microsoft-only";
         await SeedUserAsync(user, password: null);
 
-        var handler = new LoginHandler(NullLogger<LoginHandler>.Instance, _dbFactory, _passwordHasher);
+        var handler = new LoginHandler(NullLogger<LoginHandler>.Instance, DbFactory, _passwordHasher);
 
         var result = await handler.Handle(new LoginRequest(user, "any-password"), CancellationToken.None);
 
@@ -275,7 +330,7 @@ internal class AuthenticationHandlerTests
         await SeedGameAsync(gameId: 7);
         Player player = await SeedPlayerAsync(playerId: 70, gameId: 7, userId: user.Id);
 
-        var handler = new EnterGameHandler(NullLogger<EnterGameHandler>.Instance, _dbFactory);
+        var handler = new EnterGameHandler(NullLogger<EnterGameHandler>.Instance, DbFactory);
 
         var result = await handler.Handle(new EnterGameRequest(user.Id, 7), CancellationToken.None);
 
@@ -289,6 +344,24 @@ internal class AuthenticationHandlerTests
         }
     }
 
+    [Test, Description("An inactive user cannot enter a game, since each entry mints a fresh access token and would let them outlive the block.")]
+    public async Task EnterGame_ShouldForbidInactiveUserAsync()
+    {
+        User user = await SeedUserAsync("gina", "passphrase3", DateTimeOffset.UtcNow, InactiveReasonType.Banned);
+        await SeedGameAsync(gameId: 9);
+        await SeedPlayerAsync(playerId: 90, gameId: 9, userId: user.Id);
+
+        var handler = new EnterGameHandler(NullLogger<EnterGameHandler>.Instance, DbFactory);
+
+        var result = await handler.Handle(new EnterGameRequest(user.Id, 9), CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Forbidden));
+        }
+    }
+
     [Test, Description("Entering a game the user has no player in is forbidden.")]
     public async Task EnterGame_ShouldForbidWhenUserHasNoPlayerAsync()
     {
@@ -297,7 +370,7 @@ internal class AuthenticationHandlerTests
         // A player exists in the game, but it belongs to someone else (UserId null).
         await SeedPlayerAsync(playerId: 80, gameId: 8, userId: null);
 
-        var handler = new EnterGameHandler(NullLogger<EnterGameHandler>.Instance, _dbFactory);
+        var handler = new EnterGameHandler(NullLogger<EnterGameHandler>.Instance, DbFactory);
 
         var result = await handler.Handle(new EnterGameRequest(user.Id, 8), CancellationToken.None);
 
@@ -317,7 +390,7 @@ internal class AuthenticationHandlerTests
         InactiveReasonType inactiveReasonType = InactiveReasonType.Active,
         string? email = null)
     {
-        await using var context = new AscendantEmpireContext(DbOptions);
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         User user = new()
         {
@@ -341,7 +414,7 @@ internal class AuthenticationHandlerTests
 
     private async Task SeedGameAsync(int gameId)
     {
-        await using var context = new AscendantEmpireContext(DbOptions);
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         context.GameIndex.Add(new GameIndex
         {
@@ -359,7 +432,7 @@ internal class AuthenticationHandlerTests
 
     private async Task<Player> SeedPlayerAsync(int playerId, int gameId, int? userId)
     {
-        await using var context = new AscendantEmpireContext(DbOptions);
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         Player player = new()
         {

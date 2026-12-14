@@ -74,16 +74,26 @@ internal class EnterGameHandler(
         // RulerName is a reasonable display label; the username is what the token cares about.
         // We re-read the username from the user record the token already proved, so we don't
         // need to trust anything from the request body.
-        string username = await context.Users
+        var account = await context.Users
             .Where(u => u.Id == request.UserId)
-            .Select(u => u.Username)
+            .Select(u => new { u.Username, u.InactiveReasonType })
             .FirstAsync(cancelToken);
+
+        // Entering a game mints a fresh access token without a refresh, so an unchecked inactive user could keep re-entering to stay signed in.
+        if (account.InactiveReasonType != InactiveReasonType.Active)
+        {
+            logger.LogInformation("User {UserId} was refused entry to game {GameId}: the account is {InactiveReasonType}.",
+                request.UserId,
+                request.GameId,
+                account.InactiveReasonType);
+            return ServiceResult<GameContext>.Forbidden(AccountRules.ACCOUNT_UNAVAILABLE_MESSAGE);
+        }
 
         logger.LogInformation("User {UserId} entered game {GameId} as player {PlayerId}.", request.UserId, request.GameId, player.Id);
 
         // Permissions belong to the account, so the game token carries the same set the user token did.
         IReadOnlyCollection<PermissionType> permissions = await context.GetUserPermissionsAsync(request.UserId, cancelToken);
 
-        return ServiceResult<GameContext>.Succeed(new GameContext(request.UserId, username, request.GameId, player.Id, permissions));
+        return ServiceResult<GameContext>.Succeed(new GameContext(request.UserId, account.Username,request.GameId, player.Id, permissions));
     }
 }

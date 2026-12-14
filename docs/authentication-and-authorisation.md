@@ -92,6 +92,7 @@ Creates an account and returns a **user token**.
 ### `POST /auth/login`  *(anonymous)*
 Verifies credentials and returns a **user token**. Same response shape as register.
 - `403 Forbidden` with a generic *"Invalid username or password."* for a wrong password, an unknown user, and an account that has no password because it only signs in with Microsoft, so the API doesn't reveal which usernames exist or how they sign in.
+- `403 Forbidden` with *"This account can't be signed in to."* when the password is right but the account is inactive. See [Inactive accounts](#inactive-accounts).
 
 ### `POST /auth/microsoft`  *(anonymous)*
 Exchanges a Microsoft access token for a **user token**. See [Microsoft sign-in](#microsoft-sign-in) for the whole flow.
@@ -127,8 +128,16 @@ Resolves the caller's player in the given game and returns a **game token**.
 { "token": "eyJ...", "username": "alice", "gameId": 7, "playerId": 70 }
 ```
 - The `userId` comes from the **token**, never the request body.
-- `403 Forbidden` if the user controls no player in that game.
+- `403 Forbidden` if the user controls no player in that game, or their account is inactive.
 - `401 Unauthorized` if the token is missing/expired/invalid.
+
+---
+
+## Inactive accounts
+
+An account whose `InactiveReasonType` is anything but `Active` can't obtain an access token by any route: password login, Microsoft sign-in, refresh and entering a game all refuse it. Making a user inactive also revokes their open sessions, and reactivating them doesn't restore those, so they log in again.
+
+An access token issued beforehand isn't checked against the account, so it keeps working until it expires (`Jwt:AccessTokenMinutes`).
 
 ---
 
