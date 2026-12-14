@@ -50,7 +50,10 @@ export function useSliderCollection(): SliderCollectionContextValue | null {
 export function rebalance(state: CollectionState, changedId: string, requestedValue: number): CollectionState {
   const { order, entries } = state;
 
-  const lockedTotal = order.filter((id) => entries[id]?.lockState !== "unlocked").reduce((sum, id) => sum + (entries[id]?.value ?? 0), 0);
+  // The changed slider is left out: an "unlockable" one can move, so its old value must not use up its own room.
+  const lockedTotal = order
+    .filter((id) => id !== changedId && entries[id]?.lockState !== "unlocked")
+    .reduce((sum, id) => sum + (entries[id]?.value ?? 0), 0);
 
   const otherUnlockedIds = order.filter((id) => id !== changedId && entries[id]?.lockState === "unlocked");
   const otherUnlockedTotal = otherUnlockedIds.reduce((sum, id) => sum + (entries[id]?.value ?? 0), 0);

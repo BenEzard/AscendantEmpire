@@ -2,6 +2,8 @@ import type { LockedState } from "./Slider";
 import Tooltip from "../Tooltip";
 
 interface SliderLockButtonProps {
+  /** The slider's own label, so each lock button in a collection has a distinct name. */
+  sliderLabel: string;
   state: LockedState;
   onClick: () => void;
 }
@@ -34,9 +36,9 @@ function LockIcon({ state }: { state: LockedState }) {
   );
 }
 
-export default function SliderLockButton({ state, onClick }: SliderLockButtonProps) {
+export default function SliderLockButton({ sliderLabel, state, onClick }: SliderLockButtonProps) {
   const isSystemLocked = state === "systemlocked";
-  const isLocked = state !== "unlocked";
+  const actionName = state === "unlocked" ? `Lock ${sliderLabel}` : `Unlock ${sliderLabel}`;
 
   return (
     <div className="flex items-center justify-center">
@@ -45,7 +47,7 @@ export default function SliderLockButton({ state, onClick }: SliderLockButtonPro
           type="button"
           onClick={onClick}
           className={`flex items-center justify-center ${isSystemLocked ? "cursor-default" : "cursor-pointer hover:opacity-75"}`}
-          aria-label={isLocked ? "Unlock slider" : "Lock slider"}>
+          aria-label={isSystemLocked ? `${sliderLabel} permanently locked` : actionName}>
           <LockIcon state={state} />
         </button>
       </Tooltip>

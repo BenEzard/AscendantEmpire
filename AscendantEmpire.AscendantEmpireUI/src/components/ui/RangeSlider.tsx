@@ -6,7 +6,7 @@
 // (trackMin / trackMax) plus the step. Every knob move emits the whole { min, max } pair via onChange.
 // The pair is always kept ordered — the Min knob can't be dragged past the Max knob, and vice-versa.
 
-import { useId, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { useId, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 
 export interface RangeSliderProps {
   /** Label shown to the left of the slider. Defaults to "Range". */
@@ -52,10 +52,17 @@ export default function RangeSlider({
 }: RangeSliderProps) {
   // The track element, measured live during a drag to convert a pointer X into a value.
   const trackRef = useRef<HTMLDivElement>(null);
+  const minKnobRef = useRef<HTMLButtonElement>(null);
+  const maxKnobRef = useRef<HTMLButtonElement>(null);
+  // Some browsers fire the click that ends a knob drag on the track, so a click only counts if its press began there too.
+  const pressBeganOnTrackRef = useRef(false);
   const labelId = useId();
 
   // Guard against a divide-by-zero when the bounds are equal (degenerate, but possible via props).
   const span = Math.max(trackMax - trackMin, 1);
+
+  // PageUp/PageDown move a tenth of the track, as a native range input does, but never less than one step.
+  const pageStep = Math.max(step, span / 10);
 
   // Snap a raw value onto the step grid (measured from trackMin) and clamp it into the track bounds.
   const snap = (raw: number) => {
@@ -119,7 +126,27 @@ export default function RangeSlider({
     }
   };
 
-  // Keyboard support: arrows nudge by one step, Home/End jump to the track bounds.
+  const isOnKnob = (target: EventTarget) => target instanceof Element && target.closest("button") !== null;
+
+  const handleTrackPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    pressBeganOnTrackRef.current = !isOnKnob(event.target);
+  };
+
+  // The no-drag path WCAG 2.5.7 asks for: a click on the track brings the nearest knob to it.
+  const handleTrackClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (disabled || !pressBeganOnTrackRef.current || isOnKnob(event.target)) {
+      return;
+    }
+    const value = valueFromClientX(event.clientX);
+    const distanceToMin = Math.abs(value - minValue);
+    const distanceToMax = Math.abs(value - maxValue);
+    // When the knobs sit together, the side clicked decides which one moves.
+    const movesMin = distanceToMin < distanceToMax || (distanceToMin === distanceToMax && value < minValue);
+    commit(movesMin ? "min" : "max", value);
+    (movesMin ? minKnobRef : maxKnobRef).current?.focus();
+  };
+
+  // Keyboard support: arrows nudge by one step, PageUp/PageDown by a page, Home/End jump to the track bounds.
   const handleKeyDown = (thumb: Thumb) => (event: KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) {
       return;
@@ -130,6 +157,10 @@ export default function RangeSlider({
       next = snap(current + step);
     } else if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
       next = snap(current - step);
+    } else if (event.key === "PageUp") {
+      next = snap(current + pageStep);
+    } else if (event.key === "PageDown") {
+      next = snap(current - pageStep);
     } else if (event.key === "Home") {
       next = trackMin;
     } else if (event.key === "End") {
@@ -158,7 +189,12 @@ export default function RangeSlider({
         {/* The track band. Tall enough to stack: Min caption / Min knob / line / Max knob / Max caption.
             overflow-hidden is a safety net so a knob/caption near an edge can never push the page wider
             (no horizontal scrollbar); TRACK_INSET is sized so nothing actually needs clipping. */}
-        <div ref={trackRef} className="relative h-16 select-none overflow-hidden" aria-labelledby={labelId}>
+        <div
+          ref={trackRef}
+          className={`relative h-16 select-none overflow-hidden ${disabled ? "" : "cursor-pointer"}`}
+          aria-labelledby={labelId}
+          onPointerDown={handleTrackPointerDown}
+          onClick={handleTrackClick}>
           {/* Base line, inset on both ends so it aligns with the knobs' travel range. */}
           <div className="absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-slate-300" style={{ left: TRACK_INSET, right: TRACK_INSET }} />
 
@@ -177,6 +213,7 @@ export default function RangeSlider({
 
           {/* Min knob — sits above the line. */}
           <button
+            ref={minKnobRef}
             type="button"
             role="slider"
             aria-label={`${label} minimum`}
@@ -196,6 +233,7 @@ export default function RangeSlider({
 
           {/* Max knob — sits below the line. */}
           <button
+            ref={maxKnobRef}
             type="button"
             role="slider"
             aria-label={`${label} maximum`}
