@@ -69,36 +69,40 @@ namespace AscendantEmpire.Api
                 options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
             });
 
-            // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
-            builder.Services.AddEndpointsApiExplorer();
-            builder.Services.AddSwaggerGen(c =>
+            // Development only, matching the UseSwagger branch further down.
+            if (builder.Environment.IsDevelopment())
             {
-                var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
-                var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
-                c.IncludeXmlComments(xmlPath);
-
-                // Add a "Authorize" button to Swagger UI so a bearer token can be pasted in and
-                // sent on protected endpoints while testing.
-                c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+                // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+                builder.Services.AddEndpointsApiExplorer();
+                builder.Services.AddSwaggerGen(c =>
                 {
-                    Name = "Authorization",
-                    Type = SecuritySchemeType.Http,
-                    Scheme = "bearer",
-                    BearerFormat = "JWT",
-                    In = ParameterLocation.Header,
-                    Description = "Paste the JWT (without the 'Bearer ' prefix) returned by /auth/login.",
-                });
+                    var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
+                    var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+                    c.IncludeXmlComments(xmlPath);
 
-                // Swashbuckle 10 takes a factory so the requirement can reference the document.
-                c.AddSecurityRequirement(doc => new OpenApiSecurityRequirement
-                {
+                    // Add a "Authorize" button to Swagger UI so a bearer token can be pasted in and
+                    // sent on protected endpoints while testing.
+                    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
                     {
-                        // In Microsoft.OpenApi v2 a scheme is referenced by id via this reference type.
-                        new OpenApiSecuritySchemeReference("Bearer", doc, null),
-                        new List<string>()
-                    }
+                        Name = "Authorization",
+                        Type = SecuritySchemeType.Http,
+                        Scheme = "bearer",
+                        BearerFormat = "JWT",
+                        In = ParameterLocation.Header,
+                        Description = "Paste the JWT (without the 'Bearer ' prefix) returned by /auth/login.",
+                    });
+
+                    // Swashbuckle 10 takes a factory so the requirement can reference the document.
+                    c.AddSecurityRequirement(doc => new OpenApiSecurityRequirement
+                    {
+                        {
+                            // In Microsoft.OpenApi v2 a scheme is referenced by id via this reference type.
+                            new OpenApiSecuritySchemeReference("Bearer", doc, null),
+                            new List<string>()
+                        }
+                    });
                 });
-            });
+            }
 
             // Add CORS policy to allow requests from the React app (note line further down to set it up). The origins come from the "Cors" section rather
             // than a literal: which host the frontend is served from belongs to the deployment, so pinning one here made every new environment a code
