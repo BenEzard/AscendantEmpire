@@ -10,6 +10,7 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Domain.Enums.Authentication;
 
 using Serilog;
+using Serilog.Events;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -250,9 +251,12 @@ namespace AscendantEmpire.Api
 
             // Configure the HTTP request pipeline.
 
-            // First, so it wraps every middleware below it as well as the endpoints themselves. Keeping UseCors inside it is what lets the browser read an
-            // error response at all: the CORS middleware applies its headers from an OnStarting callback, and that callback survives the Response.Clear() the
-            // exception handling middleware performs before it hands over.
+            // Outside the exception handler, so a failed request is logged with the status the client received.
+            app.UseSerilogRequestLogging(options => options.GetLevel = GetRequestLogLevel);
+
+            // Ahead of everything but request logging, so it wraps every middleware below it as well as the endpoints themselves. Keeping UseCors inside it
+            // is what lets the browser read an error response at all: the CORS middleware applies its headers from an OnStarting callback, and that callback
+            // survives the Response.Clear() the exception handling middleware performs before it hands over.
             //
             // The options object is not optional. UseExceptionHandler() throws at startup unless ExceptionHandler, ExceptionHandlingPath or a registered
             // IProblemDetailsService is present, and registered IExceptionHandler services do not satisfy that check. Naming our own fallback rather than
@@ -310,6 +314,27 @@ namespace AscendantEmpire.Api
             app.MapControllers();
 
             app.Run();
+        }
+
+        /// <summary>
+        /// Chooses the level a completed request is logged at.
+        /// </summary>
+        /// <remarks>
+        /// Successful health probes drop to Verbose, below every configured minimum, so polling does not fill the log. A failing probe is still an error.
+        /// </remarks>
+        private static LogEventLevel GetRequestLogLevel(HttpContext httpContext, double elapsedMilliseconds, Exception? exception)
+        {
+            if (exception != null || httpContext.Response.StatusCode >= StatusCodes.Status500InternalServerError)
+            {
+                return LogEventLevel.Error;
+            }
+
+            if (httpContext.Request.Path.StartsWithSegments("/health"))
+            {
+                return LogEventLevel.Verbose;
+            }
+
+            return LogEventLevel.Information;
         }
     }
 
