@@ -70,69 +70,52 @@ public class CampaignTurnService(
 
             return ServiceResult<CurrentCampaignTurn>.Fail(error);
         }
-        catch (Exception ex)
-        {
-            const string error = "An error occurred while getting current campaign turn details.";
-            logger.LogError(ex, error);
-
-            return ServiceResult<CurrentCampaignTurn>.Fail([error, ex.Message]);
-        }
     }
 
     /// <inheritdoc />
     public async Task<ServiceResult<CurrentCampaignTurn>> GetNextCampaignTurnAsync(int gameId, int turnOrderOfLastPlayer, CancellationToken cancellationToken = default)
     {
-        try
+        if (gameId <= 0)
         {
-            if (gameId <= 0)
-            {
-                logger.LogWarning("Game Id must be greater than 0. Provided Game Id: {GameId}", gameId);
+            logger.LogWarning("Game Id must be greater than 0. Provided Game Id: {GameId}", gameId);
 
-                return ServiceResult<CurrentCampaignTurn>.Fail("Game Id must be greater than 0.");
-            }
-
-            await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancellationToken);
-
-            CurrentCampaignTurn? currentTurn = await context.TurnQueueParticipants
-                .Where(p => p.TurnQueue.GameId == gameId)
-                .Where(p => p.TurnQueue.QueueType == TurnQueueType.Campaign)
-                .Where(p => p.TurnQueue.BattleId == null)
-                .Where(p => p.TurnQueue.IsCompleted == false)
-                .Where(p => p.IsActiveInLane)
-                .Where(p => p.Status == TurnQueueParticipantStatus.Pending)
-                .Where(p => p.TurnOrder > turnOrderOfLastPlayer)
-                .OrderBy(p => p.TurnOrder)
-                .Select(p => new CurrentCampaignTurn
-                {
-                    GameId = gameId,
-                    TurnQueueParticipantId = p.Id,
-                    TurnQueueId = p.TurnQueueId,
-                    PlayerId = p.PlayerId,
-                    TurnOrder = p.TurnOrder,
-                    IsLastTurnInRound = p.TurnOrder == p.TurnQueue.TurnQueueParticipants
-                        .Where(x => x.IsActiveInLane)
-                        .Max(x => x.TurnOrder),
-                    CurrentRoundNumber = p.TurnQueue.CurrentRoundNumber,
-                    FactionName = p.Player.FactionName
-                })
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (currentTurn is null)
-            {
-                logger.LogWarning("No next Campaign Turn Queue or current Player was found for Game Id: {GameId}", gameId);
-
-                return ServiceResult<CurrentCampaignTurn>.NotFound($"No next Campaign Turn Queue or current player was found for Game Id {gameId}.");
-            }
-
-            return ServiceResult<CurrentCampaignTurn>.Succeed(currentTurn);
+            return ServiceResult<CurrentCampaignTurn>.Fail("Game Id must be greater than 0.");
         }
-        catch (Exception ex)
+
+        await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancellationToken);
+
+        CurrentCampaignTurn? currentTurn = await context.TurnQueueParticipants
+            .Where(p => p.TurnQueue.GameId == gameId)
+            .Where(p => p.TurnQueue.QueueType == TurnQueueType.Campaign)
+            .Where(p => p.TurnQueue.BattleId == null)
+            .Where(p => p.TurnQueue.IsCompleted == false)
+            .Where(p => p.IsActiveInLane)
+            .Where(p => p.Status == TurnQueueParticipantStatus.Pending)
+            .Where(p => p.TurnOrder > turnOrderOfLastPlayer)
+            .OrderBy(p => p.TurnOrder)
+            .Select(p => new CurrentCampaignTurn
+            {
+                GameId = gameId,
+                TurnQueueParticipantId = p.Id,
+                TurnQueueId = p.TurnQueueId,
+                PlayerId = p.PlayerId,
+                TurnOrder = p.TurnOrder,
+                IsLastTurnInRound = p.TurnOrder == p.TurnQueue.TurnQueueParticipants
+                    .Where(x => x.IsActiveInLane)
+                    .Max(x => x.TurnOrder),
+                CurrentRoundNumber = p.TurnQueue.CurrentRoundNumber,
+                FactionName = p.Player.FactionName
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (currentTurn is null)
         {
-            const string error = "An error occurred while getting next campaign turn details.";
-            logger.LogError(ex, error);
+            logger.LogWarning("No next Campaign Turn Queue or current Player was found for Game Id: {GameId}", gameId);
 
-            return ServiceResult<CurrentCampaignTurn>.Fail([error, ex.Message]);
+            return ServiceResult<CurrentCampaignTurn>.NotFound($"No next Campaign Turn Queue or current player was found for Game Id {gameId}.");
         }
+
+        return ServiceResult<CurrentCampaignTurn>.Succeed(currentTurn);
     }
 
     /// <inheritdoc />
@@ -146,53 +129,43 @@ public class CampaignTurnService(
     /// <inheritdoc />
     public async Task<ServiceResult<CurrentCampaignTurn>> GetFirstCampaignTurnAsync(AscendantEmpireContext context, int gameId, CancellationToken cancellationToken = default)
     {
-        try
+        if (gameId <= 0)
         {
-            if (gameId <= 0)
-            {
-                logger.LogWarning("Game Id must be greater than 0. Provided Game Id: {GameId}", gameId);
+            logger.LogWarning("Game Id must be greater than 0. Provided Game Id: {GameId}", gameId);
 
-                return ServiceResult<CurrentCampaignTurn>.Fail("Game Id must be greater than 0.");
-            }
-
-            CurrentCampaignTurn? currentTurn = await context.TurnQueueParticipants
-                .Where(p => p.TurnQueue.GameId == gameId)
-                .Where(p => p.TurnQueue.QueueType == TurnQueueType.Campaign)
-                .Where(p => p.TurnQueue.BattleId == null)
-                .Where(p => p.TurnQueue.IsCompleted == false)
-                .Where(p => p.IsActiveInLane)
-                .Where(p => p.Status == TurnQueueParticipantStatus.Pending)
-                .OrderBy(p => p.TurnOrder)
-                .Select(p => new CurrentCampaignTurn
-                {
-                    GameId = gameId,
-                    TurnQueueParticipantId = p.Id,
-                    TurnQueueId = p.TurnQueueId,
-                    PlayerId = p.PlayerId,
-                    TurnOrder = p.TurnOrder,
-                    IsLastTurnInRound = p.TurnOrder == p.TurnQueue.TurnQueueParticipants
-                        .Where(x => x.IsActiveInLane)
-                        .Max(x => x.TurnOrder),
-                    CurrentRoundNumber = p.TurnQueue.CurrentRoundNumber,
-                    FactionName = p.Player.FactionName
-                })
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (currentTurn is null)
-            {
-                logger.LogWarning("No active Campaign Turn Queue player was found for Game Id: {GameId}", gameId);
-                return ServiceResult<CurrentCampaignTurn>.NotFound($"No active Campaign Turn Queue player was found for Game Id {gameId}.");
-            }
-
-            return ServiceResult<CurrentCampaignTurn>.Succeed(currentTurn);
+            return ServiceResult<CurrentCampaignTurn>.Fail("Game Id must be greater than 0.");
         }
-        catch (Exception ex)
+
+        CurrentCampaignTurn? currentTurn = await context.TurnQueueParticipants
+            .Where(p => p.TurnQueue.GameId == gameId)
+            .Where(p => p.TurnQueue.QueueType == TurnQueueType.Campaign)
+            .Where(p => p.TurnQueue.BattleId == null)
+            .Where(p => p.TurnQueue.IsCompleted == false)
+            .Where(p => p.IsActiveInLane)
+            .Where(p => p.Status == TurnQueueParticipantStatus.Pending)
+            .OrderBy(p => p.TurnOrder)
+            .Select(p => new CurrentCampaignTurn
+            {
+                GameId = gameId,
+                TurnQueueParticipantId = p.Id,
+                TurnQueueId = p.TurnQueueId,
+                PlayerId = p.PlayerId,
+                TurnOrder = p.TurnOrder,
+                IsLastTurnInRound = p.TurnOrder == p.TurnQueue.TurnQueueParticipants
+                    .Where(x => x.IsActiveInLane)
+                    .Max(x => x.TurnOrder),
+                CurrentRoundNumber = p.TurnQueue.CurrentRoundNumber,
+                FactionName = p.Player.FactionName
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (currentTurn is null)
         {
-            const string error = "An error occurred while getting the first campaign turn details.";
-            logger.LogError(ex, "{Error} Game Id: {GameId}", error, gameId);
-
-            return ServiceResult<CurrentCampaignTurn>.Fail([error, ex.Message]);
+            logger.LogWarning("No active Campaign Turn Queue player was found for Game Id: {GameId}", gameId);
+            return ServiceResult<CurrentCampaignTurn>.NotFound($"No active Campaign Turn Queue player was found for Game Id {gameId}.");
         }
+
+        return ServiceResult<CurrentCampaignTurn>.Succeed(currentTurn);
     }
 
     /// <inheritdoc />

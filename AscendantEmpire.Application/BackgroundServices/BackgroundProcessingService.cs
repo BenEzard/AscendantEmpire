@@ -1,3 +1,4 @@
+using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Domain.Entities.BackgroundProcessing;
 using AscendantEmpire.Domain.Enums.Processing;
@@ -66,12 +67,14 @@ public sealed class BackgroundProcessingService(IBackgroundProcessingChannel cha
         {
             // The executor is expected to record its own failures, but if it throws before doing so
             // (or the throw is unexpected) we mark the record Failed here as a backstop.
-            logger.LogError(ex, "Executor for {ProcessType} threw for ProcessingId {ProcessingId}.", 
-                processing.ProcessType, processingId);
+            string correlationId = UnexpectedError.CreateCorrelationId();
+
+            logger.LogError(ex, "Executor for {ProcessType} threw for ProcessingId {ProcessingId}. Correlation id {CorrelationId}.",
+                processing.ProcessType, processingId, correlationId);
 
             processing.Status = ProcessingStatus.Failed;
             processing.CompletedAt = DateTime.UtcNow;
-            processing.ErrorMessage = ex.Message;
+            processing.ErrorMessage = ProcessFailedException.GetRecordedError(ex, correlationId);
 
             try
             {

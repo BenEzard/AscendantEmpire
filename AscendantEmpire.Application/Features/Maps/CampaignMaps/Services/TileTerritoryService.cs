@@ -22,27 +22,17 @@ internal class TileTerritoryService(
     /// <inheritdoc />
     public async Task<ServiceResult<TerritoryChanges>> ResolveGameTerritoryAsync(int gameId, CancellationToken cancelToken = default)
     {
-        try
+        await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
+
+        ServiceResult<TerritoryChanges> result = await ResolveGameTerritoryAsync(context, gameId, cancelToken);
+
+        if (result.HasSucceeded && result.SuccessValue?.IsEmpty == false)
         {
-            await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
-
-            ServiceResult<TerritoryChanges> result = await ResolveGameTerritoryAsync(context, gameId, cancelToken);
-
-            if (result.HasSucceeded && result.SuccessValue?.IsEmpty == false)
-            {
-                // Ours to save, because this overload opened the context.
-                await context.SaveChangesAsync(cancelToken);
-            }
-
-            return result;
+            // Ours to save, because this overload opened the context.
+            await context.SaveChangesAsync(cancelToken);
         }
-        catch (Exception ex)
-        {
-            const string error = "An error occurred while resolving a Game's tile territory.";
-            logger.LogError(ex, "{Error} Game Id {GameId}.", error, gameId);
 
-            return ServiceResult<TerritoryChanges>.Fail(error + " Exception: " + ex.Message);
-        }
+        return result;
     }
 
     /// <inheritdoc />
@@ -50,54 +40,44 @@ internal class TileTerritoryService(
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        try
+        ServiceResult<IReadOnlyCollection<GameContext>> gameContexts = await gameContextService.GetGameContexts(gameId, playerId: null, cancelToken);
+
+        if (gameContexts.HasSucceeded == false)
         {
-            ServiceResult<IReadOnlyCollection<GameContext>> gameContexts = await gameContextService.GetGameContexts(gameId, playerId: null, cancelToken);
-
-            if (gameContexts.HasSucceeded == false)
-            {
-                return ServiceResult<TerritoryChanges>.Fail(gameContexts.Errors);
-            }
-
-            GameContext? game = gameContexts.SuccessValue?.FirstOrDefault();
-
-            if (game is null)
-            {
-                // Not an error: a Game that is not in progress has no territory to resolve, which is the same answer as nothing having changed.
-                return ServiceResult<TerritoryChanges>.Succeed(TerritoryChanges.Empty);
-            }
-
-            CampaignMapGeometry geometry = CampaignMapGeometry.From(game);
-
-            IReadOnlyCollection<TerritoryTile> tiles = await campaignTerritoryReader.GetTerritoryAsync(context, gameId, cancelToken);
-
-            if (tiles.Count == 0)
-            {
-                return ServiceResult<TerritoryChanges>.Succeed(TerritoryChanges.Empty);
-            }
-
-            IReadOnlyCollection<int> playerIds = await campaignTerritoryReader.GetPlayerIdsInTurnOrderAsync(context, gameId, cancelToken);
-
-            TerritoryChanges changes = TileTerritory.Resolve(TerritoryMap.Create(geometry, tiles), playerIds);
-
-            if (changes.IsEmpty)
-            {
-                return ServiceResult<TerritoryChanges>.Succeed(changes);
-            }
-
-            ServiceResultBase applied = await ApplyAsync(context, gameId, changes, cancelToken);
-
-            return applied.HasSucceeded
-                ? ServiceResult<TerritoryChanges>.Succeed(changes)
-                : ServiceResult<TerritoryChanges>.Fail(applied.Errors);
+            return ServiceResult<TerritoryChanges>.Fail(gameContexts.Errors);
         }
-        catch (Exception ex)
+
+        GameContext? game = gameContexts.SuccessValue?.FirstOrDefault();
+
+        if (game is null)
         {
-            const string error = "An error occurred while resolving a Game's tile territory.";
-            logger.LogError(ex, "{Error} Game Id {GameId}.", error, gameId);
-
-            return ServiceResult<TerritoryChanges>.Fail(error + " Exception: " + ex.Message);
+            // Not an error: a Game that is not in progress has no territory to resolve, which is the same answer as nothing having changed.
+            return ServiceResult<TerritoryChanges>.Succeed(TerritoryChanges.Empty);
         }
+
+        CampaignMapGeometry geometry = CampaignMapGeometry.From(game);
+
+        IReadOnlyCollection<TerritoryTile> tiles = await campaignTerritoryReader.GetTerritoryAsync(context, gameId, cancelToken);
+
+        if (tiles.Count == 0)
+        {
+            return ServiceResult<TerritoryChanges>.Succeed(TerritoryChanges.Empty);
+        }
+
+        IReadOnlyCollection<int> playerIds = await campaignTerritoryReader.GetPlayerIdsInTurnOrderAsync(context, gameId, cancelToken);
+
+        TerritoryChanges changes = TileTerritory.Resolve(TerritoryMap.Create(geometry, tiles), playerIds);
+
+        if (changes.IsEmpty)
+        {
+            return ServiceResult<TerritoryChanges>.Succeed(changes);
+        }
+
+        ServiceResultBase applied = await ApplyAsync(context, gameId, changes, cancelToken);
+
+        return applied.HasSucceeded
+            ? ServiceResult<TerritoryChanges>.Succeed(changes)
+            : ServiceResult<TerritoryChanges>.Fail(applied.Errors);
     }
 
     /// <inheritdoc />
@@ -121,10 +101,11 @@ internal class TileTerritoryService(
         }
         catch (Exception ex)
         {
+            // Returned rather than let go, because a completing Structure logs a failure here and carries on with the Turn.
             const string error = "An error occurred while writing a Game's tile territory.";
             logger.LogError(ex, "{Error} Game Id {GameId}.", error, gameId);
 
-            return Fail(error + " Exception: " + ex.Message);
+            return Fail(error);
         }
     }
 

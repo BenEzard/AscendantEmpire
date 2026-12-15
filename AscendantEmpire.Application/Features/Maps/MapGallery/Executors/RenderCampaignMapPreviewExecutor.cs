@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using AscendantEmpire.Application.BackgroundServices;
+using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.MapGeneration;
 using AscendantEmpire.Application.Options;
@@ -104,11 +105,12 @@ internal sealed class RenderCampaignMapPreviewExecutor(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Map preview render failed for ProcessingId {ProcessingId}.", processingId);
+            string correlationId = UnexpectedError.CreateCorrelationId();
+            logger.LogError(ex, "Map preview render failed for ProcessingId {ProcessingId}. Correlation id {CorrelationId}.", processingId, correlationId);
 
             processing.Status = ProcessingStatus.Failed;
             processing.CompletedAt = DateTime.UtcNow;
-            processing.ErrorMessage = ex.Message;
+            processing.ErrorMessage = ProcessFailedException.GetRecordedError(ex, correlationId);
 
             // Use a non-cancellable token so the failure is persisted even during shutdown.
             await context.SaveChangesAsync(CancellationToken.None);

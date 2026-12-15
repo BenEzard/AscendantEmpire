@@ -34,15 +34,6 @@ public sealed class ExceptionHandlingBehaviour<TRequest, TResponse>(
     where TRequest : notnull
     where TResponse : ServiceResultBase, new()
 {
-    /// <summary>
-    /// How many characters of a generated GUID make up a correlation id.
-    /// </summary>
-    /// <remarks>
-    /// Short enough to read off a screen and quote in a bug report, and still four billion values wide — far beyond anything one rolling log file will hold,
-    /// which is all the uniqueness this has to provide. The id only has to find one exception among thirty days of entries.
-    /// </remarks>
-    private const int _CORRELATION_ID_LENGTH = 8;
-
     /// <inheritdoc />
     public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
     {
@@ -59,7 +50,7 @@ public sealed class ExceptionHandlingBehaviour<TRequest, TResponse>(
         }
         catch (Exception exception)
         {
-            string correlationId = Guid.NewGuid().ToString("N")[.._CORRELATION_ID_LENGTH];
+            string correlationId = UnexpectedError.CreateCorrelationId();
 
             // The id goes in the message template, not only in the structured state: the Serilog output template this application configures renders
             // {Message:lj} and {Exception} and nothing else, so an id attached only as a property would never reach the log file it has to be found in.
@@ -69,8 +60,7 @@ public sealed class ExceptionHandlingBehaviour<TRequest, TResponse>(
                 typeof(TRequest).Name,
                 correlationId);
 
-            // Worded exactly as GlobalExceptionHandler words it, so the user is told the same thing whichever of the two nets caught the exception.
-            List<string> errors = [$"An unexpected error occurred. Quote reference {correlationId} when reporting it."];
+            List<string> errors = [UnexpectedError.GetMessage(correlationId)];
 
             if (environment.IsDevelopment())
             {

@@ -123,11 +123,13 @@ internal sealed class GenerateCampaignMapExecutor(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex,
-                "Campaign map generation failed for CampaignMapGalleryIndex {IndexId} (ProcessingId {ProcessingId}).",
-                indexId, processingId);
+            string correlationId = UnexpectedError.CreateCorrelationId();
 
-            await FailAsync(processing, index, "Error during creation", [ex.Message], cancellationToken);
+            logger.LogError(ex,
+                "Campaign map generation failed for CampaignMapGalleryIndex {IndexId} (ProcessingId {ProcessingId}). Correlation id {CorrelationId}.",
+                indexId, processingId, correlationId);
+
+            await FailAsync(processing, index, "Error during creation", [ProcessFailedException.GetRecordedError(ex, correlationId)], cancellationToken);
         }
     }
 

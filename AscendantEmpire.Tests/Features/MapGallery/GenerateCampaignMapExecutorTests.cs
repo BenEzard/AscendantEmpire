@@ -87,7 +87,7 @@ internal sealed class GenerateCampaignMapExecutorTests : SqlServerTestBase
         }
     }
 
-    [Test, Description("An unsupported engine fails cleanly: Processing -> Failed, index -> InError with an error message.")]
+    [Test, Description("An unsupported engine fails cleanly: Processing -> Failed, index -> InError, both carrying a reference to quote.")]
     public async Task UnsupportedEngine_MarksFailed_Async()
     {
         // An out-of-range engine value triggers the executor's switch default (throw -> FailAsync).
@@ -108,10 +108,10 @@ internal sealed class GenerateCampaignMapExecutorTests : SqlServerTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(persistedProcessing.Status, Is.EqualTo(ProcessingStatus.Failed), "Processing should be Failed.");
-            Assert.That(persistedProcessing.ErrorMessage, Is.Not.Null.And.Not.Empty, "Processing should carry an error message.");
+            Assert.That(persistedProcessing.ErrorMessage, Does.Contain("Quote reference").And.Not.Contain("creation engine"), "Processing should carry a reference, not the exception's message.");
 
             Assert.That(persistedIndex.CreationStatus, Is.EqualTo(MapCreationStatus.InError), "Index should be InError.");
-            Assert.That(persistedIndex.ErrorMessage, Is.Not.Null.And.Not.Empty, "Index should carry an error message.");
+            Assert.That(persistedIndex.ErrorMessage, Is.EqualTo(persistedProcessing.ErrorMessage), "The gallery shows the index's copy, so it must be just as discreet.");
         }
     }
 

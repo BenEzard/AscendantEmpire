@@ -34,6 +34,8 @@ internal sealed class CatalogueImportExecutor(
     ILogger<CatalogueImportExecutor> logger
 ) : IProcessExecutor
 {
+    private const string _UNREADABLE_FILE_ERROR = "The uploaded file is not a readable catalogue export.";
+
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
         // The export writes PascalCase property names and numeric enums; be lenient on casing when reading back.
@@ -57,7 +59,7 @@ internal sealed class CatalogueImportExecutor(
 
         try
         {
-            using ZipArchive archive = ZipFile.OpenRead(zipPath);
+            using ZipArchive archive = OpenArchive(zipPath);
 
             // --- Components first (templates reference component codes) -------------------
             BulkUpsertUnitComponentsResult? componentResult = null;
@@ -70,7 +72,7 @@ internal sealed class CatalogueImportExecutor(
 
                 if (!result.HasSucceeded)
                 {
-                    throw new InvalidOperationException($"Component import failed: {string.Join("; ", result.Errors)}");
+                    throw new ProcessFailedException($"Component import failed: {string.Join("; ", result.Errors)}");
                 }
 
                 componentResult = result.SuccessValue;
@@ -89,7 +91,7 @@ internal sealed class CatalogueImportExecutor(
 
                 if (!result.HasSucceeded)
                 {
-                    throw new InvalidOperationException($"Template import failed: {string.Join("; ", result.Errors)}");
+                    throw new ProcessFailedException($"Template import failed: {string.Join("; ", result.Errors)}");
                 }
 
                 templateResult = result.SuccessValue;
@@ -108,11 +110,12 @@ internal sealed class CatalogueImportExecutor(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Catalogue import failed for ProcessingId {ProcessingId}.", processingId);
+            string correlationId = UnexpectedError.CreateCorrelationId();
+            logger.LogError(ex, "Catalogue import failed for ProcessingId {ProcessingId}. Correlation id {CorrelationId}.", processingId, correlationId);
 
             processing.Status = ProcessingStatus.Failed;
             processing.CompletedAt = DateTime.UtcNow;
-            processing.ErrorMessage = ex.Message;
+            processing.ErrorMessage = ProcessFailedException.GetRecordedError(ex, correlationId);
 
             // Use a non-cancellable token so the failure is persisted even during shutdown.
             await context.SaveChangesAsync(CancellationToken.None);
@@ -121,6 +124,18 @@ internal sealed class CatalogueImportExecutor(
         {
             // The staged upload is no longer needed once the job has finished (success or failure).
             TryDeleteStagedZip(zipPath);
+        }
+    }
+
+    private static ZipArchive OpenArchive(string zipPath)
+    {
+        try
+        {
+            return ZipFile.OpenRead(zipPath);
+        }
+        catch (InvalidDataException ex)
+        {
+            throw new ProcessFailedException(_UNREADABLE_FILE_ERROR, ex);
         }
     }
 
@@ -136,12 +151,21 @@ internal sealed class CatalogueImportExecutor(
             return null;
         }
 
-        using Stream entryStream = entry.Open();
-        T? document = JsonSerializer.Deserialize<T>(entryStream, _jsonOptions);
+        T? document;
+
+        try
+        {
+            using Stream entryStream = entry.Open();
+            document = JsonSerializer.Deserialize<T>(entryStream, _jsonOptions);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException)
+        {
+            throw new ProcessFailedException(_UNREADABLE_FILE_ERROR, ex);
+        }
 
         if (document is null)
         {
-            throw new InvalidOperationException($"The import zip's '{entryName}' could not be parsed.");
+            throw new ProcessFailedException($"The import zip's '{entryName}' could not be parsed.");
         }
 
         return document;

@@ -75,7 +75,7 @@ internal class BackgroundProcessingServiceTests
         await provider.DisposeAsync();
     }
 
-    [Test, Description("A throwing executor is backstopped: the processing record is marked Failed with the error message.")]
+    [Test, Description("A throwing executor is backstopped: the processing record is marked Failed with a reference to quote, not the exception's message.")]
     public async Task ThrowingExecutorMarksRecordFailedAsync()
     {
         // Arrange — the executor throws instead of recording its own status.
@@ -105,7 +105,7 @@ internal class BackgroundProcessingServiceTests
         {
             Assert.That(persisted, Is.Not.Null, "The processing record should have been marked Failed by the dispatcher backstop.");
             Assert.That(persisted!.Status, Is.EqualTo(ProcessingStatus.Failed));
-            Assert.That(persisted.ErrorMessage, Is.EqualTo(ErrorText));
+            Assert.That(persisted.ErrorMessage, Does.Contain("Quote reference").And.Not.Contain(ErrorText));
             Assert.That(persisted.CompletedAt, Is.Not.Null);
         }
 

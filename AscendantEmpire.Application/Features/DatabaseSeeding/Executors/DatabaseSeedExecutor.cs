@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.BackgroundServices;
+using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.DatabaseSeeding.Classes;
@@ -88,11 +89,12 @@ internal sealed class DatabaseSeedExecutor(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Database seed failed for ProcessingId {ProcessingId}.", processingId);
+            string correlationId = UnexpectedError.CreateCorrelationId();
+            logger.LogError(ex, "Database seed failed for ProcessingId {ProcessingId}. Correlation id {CorrelationId}.", processingId, correlationId);
 
             processing.Status = ProcessingStatus.Failed;
             processing.CompletedAt = DateTime.UtcNow;
-            processing.ErrorMessage = ex.Message;
+            processing.ErrorMessage = ProcessFailedException.GetRecordedError(ex, correlationId);
 
             // Use a non-cancellable token so the failure is persisted even during shutdown.
             await context.SaveChangesAsync(CancellationToken.None);

@@ -34,10 +34,12 @@ internal class TurnServicePipeline<TPipelineProcessInterface>(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Possible action check '{ItemName}' threw an exception for PlayerId {PlayerId}, GameId {GameId}.",
-                    processItem.ItemName, context.PlayerId, context.GameId);
+                string correlationId = UnexpectedError.CreateCorrelationId();
 
-                return InternalServerError($"An unexpected error occurred while processing '{processItem.ItemName} (Exception: {ex}).");
+                logger.LogError(ex, "Pipeline step '{ItemName}' threw an exception for PlayerId {PlayerId}, GameId {GameId}. Correlation id {CorrelationId}.",
+                    processItem.ItemName, context.PlayerId, context.GameId, correlationId);
+
+                return InternalServerError(UnexpectedError.GetMessage(correlationId));
             }
         }
         logger.LogWarning("Successfully processed {Type} pipeline: {Count} items.", context.PipelineType, orderedPipelineItems.Length);

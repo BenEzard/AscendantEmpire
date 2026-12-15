@@ -116,11 +116,12 @@ internal sealed class MapImportExecutor(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Map import failed for ProcessingId {ProcessingId}.", processingId);
+            string correlationId = UnexpectedError.CreateCorrelationId();
+            logger.LogError(ex, "Map import failed for ProcessingId {ProcessingId}. Correlation id {CorrelationId}.", processingId, correlationId);
 
             processing.Status = ProcessingStatus.Failed;
             processing.CompletedAt = DateTime.UtcNow;
-            processing.ErrorMessage = ex.Message;
+            processing.ErrorMessage = ProcessFailedException.GetRecordedError(ex, correlationId);
 
             // Use a non-cancellable token so the failure is persisted even during shutdown.
             await context.SaveChangesAsync(CancellationToken.None);
@@ -141,7 +142,7 @@ internal sealed class MapImportExecutor(
 
         if (parsed == false || found < Version.Parse(MapExportDocument.MINIMUM_SUPPORTED_FORMAT_VERSION))
         {
-            throw new InvalidOperationException(
+            throw new ProcessFailedException(
                 $"This map archive is format version '{document.FormatVersion}', and the importer needs "
                 + $"{MapExportDocument.MINIMUM_SUPPORTED_FORMAT_VERSION} or later. Re-export the map from a current build and import that instead.");
         }
@@ -152,23 +153,30 @@ internal sealed class MapImportExecutor(
     /// </summary>
     private static MapExportDocument ReadDocument(string zipPath)
     {
-        using ZipArchive archive = ZipFile.OpenRead(zipPath);
-
-        ZipArchiveEntry? entry = archive.GetEntry("export.json");
-        if (entry is null)
+        try
         {
-            throw new InvalidOperationException("The import zip does not contain an 'export.json' entry.");
+            using ZipArchive archive = ZipFile.OpenRead(zipPath);
+
+            ZipArchiveEntry? entry = archive.GetEntry("export.json");
+            if (entry is null)
+            {
+                throw new ProcessFailedException("The import zip does not contain an 'export.json' entry.");
+            }
+
+            using Stream entryStream = entry.Open();
+            MapExportDocument? document = JsonSerializer.Deserialize<MapExportDocument>(entryStream, _jsonOptions);
+
+            if (document is null)
+            {
+                throw new ProcessFailedException("The import zip's 'export.json' could not be parsed.");
+            }
+
+            return document;
         }
-
-        using Stream entryStream = entry.Open();
-        MapExportDocument? document = JsonSerializer.Deserialize<MapExportDocument>(entryStream, _jsonOptions);
-
-        if (document is null)
+        catch (Exception ex) when (ex is InvalidDataException or JsonException)
         {
-            throw new InvalidOperationException("The import zip's 'export.json' could not be parsed.");
+            throw new ProcessFailedException("The uploaded file is not a readable map export.", ex);
         }
-
-        return document;
     }
 
     /// <summary>
@@ -228,7 +236,7 @@ internal sealed class MapImportExecutor(
     /// inserts would leave the new biomes committed.
     /// </para>
     /// </remarks>
-    /// <exception cref="InvalidOperationException">A biome or geography the archive would insert breaks a catalogue rule.</exception>
+    /// <exception cref="ProcessFailedException">A biome or geography the archive would insert breaks a catalogue rule.</exception>
     private static void RejectInvalidReferenceData(IReadOnlyCollection<MapExportBiome> biomes, IReadOnlyCollection<MapExportGeography> geographies)
     {
         ServiceResultBase biomeValidation = CampaignMapBiomeValidator.ValidateBiomes([.. biomes.Select(ToBiomeDto)]);
@@ -241,7 +249,7 @@ internal sealed class MapImportExecutor(
             return;
         }
 
-        throw new InvalidOperationException(
+        throw new ProcessFailedException(
             $"The imported map's biomes and geographies are not valid, so nothing was imported. {string.Join(" ", errors)}");
     }
 
@@ -412,7 +420,7 @@ internal sealed class MapImportExecutor(
     /// leaves the index behind but no tiles, which the failed Processing record already accounts for.
     /// </para>
     /// </remarks>
-    /// <exception cref="InvalidOperationException">The document's rivers break an authoring rule.</exception>
+    /// <exception cref="ProcessFailedException">The document's rivers break an authoring rule.</exception>
     private async Task ValidateRiversAsync(MapExportDocument document, CampaignMapGalleryIndex newIndex, CancellationToken cancellationToken)
     {
         Dictionary<RiverEdgeKey, RiverWidth> riverEdges = [];
@@ -462,7 +470,7 @@ internal sealed class MapImportExecutor(
         {
             string detail = string.Join(" ", violations.Select(violation => $"{violation.Edge}: {violation.Reason}"));
 
-            throw new InvalidOperationException($"The imported map's rivers are not valid. {detail}");
+            throw new ProcessFailedException($"The imported map's rivers are not valid. {detail}");
         }
     }
 

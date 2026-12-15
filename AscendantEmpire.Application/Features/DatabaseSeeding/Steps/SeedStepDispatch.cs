@@ -1,3 +1,4 @@
+using AscendantEmpire.Application.BackgroundServices;
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 
@@ -9,7 +10,7 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 /// <remarks>
 /// <para>
 /// Every step fails the same way so the executor has one thing to catch: a handler that answers with a failed <see cref="ServiceResultBase"/> becomes an
-/// <see cref="InvalidOperationException"/> naming the step and listing the handler's errors, which the executor records against the Processing row.
+/// <see cref="ProcessFailedException"/> naming the step and listing the handler's errors, which the executor records against the Processing row.
 /// </para>
 /// <para>
 /// Generic over the response because a handler is resolved against the response type the caller supplies, not the request's runtime type: a request
@@ -27,7 +28,7 @@ internal static class SeedStepDispatch
     /// <param name="stepName">The step's name, used in the exception message so a failure says which step went wrong.</param>
     /// <param name="request">The upsert request to send.</param>
     /// <param name="cancellationToken">Cancels the work in flight.</param>
-    /// <exception cref="InvalidOperationException">The handler returned a failure result.</exception>
+    /// <exception cref="ProcessFailedException">The handler returned a failure result.</exception>
     public static async Task SendAsync<TResponse>(
         IMediator mediator,
         string stepName,
@@ -39,7 +40,7 @@ internal static class SeedStepDispatch
 
         if (result.HasSucceeded == false)
         {
-            throw new InvalidOperationException($"Seeding {stepName} failed: {string.Join("; ", result.Errors)}");
+            throw new ProcessFailedException($"Seeding {stepName} failed: {string.Join("; ", result.Errors)}");
         }
     }
 }

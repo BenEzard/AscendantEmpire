@@ -70,6 +70,6 @@ internal interface ISeedStep
     /// <param name="mediator">Dispatches the step's upsert request.</param>
     /// <param name="cancellationToken">Cancels the work in flight.</param>
     /// <returns>A short phrase naming what was written, for the completion summary.</returns>
-    /// <exception cref="InvalidOperationException">The step's handler returned a failure result.</exception>
+    /// <exception cref="BackgroundServices.ProcessFailedException">The step's handler returned a failure result.</exception>
     Task<string> ExecuteAsync(IMediator mediator, CancellationToken cancellationToken);
 }
