@@ -23,6 +23,7 @@ export interface TerritoryPageProps {
   playerId: number | undefined;
   settlementId: number | null;
   factionColourByPlayerId?: ReadonlyMap<number, string>;
+  factionNameByPlayerId?: ReadonlyMap<number, string>;
 }
 
 type TerritorySection = "resources" | "expansion";
@@ -38,7 +39,7 @@ const NO_PICKS: readonly string[] = [];
  *
  * Fetches the territory and everything the grid joins onto it. Hovering a tile in the grid highlights its row in the table.
  */
-export default function TerritoryPage({ gameId, playerId, settlementId, factionColourByPlayerId }: TerritoryPageProps) {
+export default function TerritoryPage({ gameId, playerId, settlementId, factionColourByPlayerId, factionNameByPlayerId }: TerritoryPageProps) {
   const enabled = gameId != null && playerId != null && settlementId != null;
 
   const territory = useSettlementTerritoryQuery(gameId, playerId, settlementId, enabled);
@@ -103,6 +104,7 @@ export default function TerritoryPage({ gameId, playerId, settlementId, factionC
           unitImageSrcByUnitTemplateId={unitDisplay?.imageSrcByUnitTemplateId}
           playerId={playerId ?? null}
           factionColourByPlayerId={factionColourByPlayerId}
+          factionNameByPlayerId={factionNameByPlayerId}
           onTileHover={(tile) => setHoveredTileKey(tile == null ? null : tileKeyOf(tile))}
           showTileTooltips={openSection === "resources"}
           onTileClick={isExpansionOpen ? toggleExpansionPick : undefined}

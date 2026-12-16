@@ -22,7 +22,8 @@ internal class SettlementFoundingRulesTests
         long campaignMovementRemaining = _FULL_CAMPAIGN_MOVEMENT,
         bool tileIsWater = false,
         bool tileGeographyIsTraversable = true,
-        string tileGeographyName = "Flat")
+        string tileGeographyName = "Flat",
+        int? tileOwnedByPlayerId = null)
     {
         return new ForceActionForce
         {
@@ -39,6 +40,8 @@ internal class SettlementFoundingRulesTests
             TileIsWater = tileIsWater,
             TileGeographyIsTraversable = tileGeographyIsTraversable,
             TileGeographyName = tileGeographyName,
+            TileOwnedByPlayerId = tileOwnedByPlayerId,
+            TileOwnerFactionName = tileOwnedByPlayerId is null ? null : "The Northmarch",
             IsInBattle = false
         };
     }
@@ -86,6 +89,20 @@ internal class SettlementFoundingRulesTests
         ForceActionForce force = Force(tileGeographyIsTraversable: true, tileGeographyName: "Hilly");
 
         Assert.That(Collect(force), Is.Empty);
+    }
+
+    [Test, Description("A settlement cannot be planted inside a rival's owned territory, so a Force standing on another player's ground is refused, naming the faction that owns it.")]
+    public void ShouldBlockWhenTheTileIsOwnedByAnotherPlayer()
+    {
+        List<string> reasons = Collect(Force(tileOwnedByPlayerId: 2));
+
+        Assert.That(reasons, Is.EqualTo(["Settler is on territory owned by The Northmarch, where a camp cannot be founded."]));
+    }
+
+    [Test, Description("Only a rival's ground is closed, so a Force standing on its own player's territory may still settle there.")]
+    public void ShouldAllowWhenTheTileIsOwnedByTheForcesOwnPlayer()
+    {
+        Assert.That(Collect(Force(tileOwnedByPlayerId: 1)), Is.Empty);
     }
 
     [Test, Description("Founding costs movement, so a Force that has spent its whole allowance must wait for the next turn.")]
@@ -140,12 +157,14 @@ internal class SettlementFoundingRulesTests
             campaignMovementRemaining: 0,
             tileIsWater: true,
             tileGeographyIsTraversable: false,
-            tileGeographyName: "Mountainous"));
+            tileGeographyName: "Mountainous",
+            tileOwnedByPlayerId: 2));
 
         Assert.That(reasons, Is.EqualTo(
         [
             "Settler is on water, and a camp must be founded on land.",
             "Settler is in Mountainous terrain, which cannot be settled.",
+            "Settler is on territory owned by The Northmarch, where a camp cannot be founded.",
             "Settler has no campaign movement left this turn.",
             "Settler has 1 troops, and a camp needs at least 25."
         ]));

@@ -803,6 +803,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
           gameId={gameId ?? undefined}
           playerId={playerId ?? undefined}
           factionColourByPlayerId={factionColourByPlayerId}
+          factionNameByPlayerId={factionNameByPlayerId}
           onClose={closeSettlementManager}
         />
 

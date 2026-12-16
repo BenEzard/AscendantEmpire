@@ -164,6 +164,8 @@ internal sealed class ForceActionContextBuilder(
                     // so this stays an INNER JOIN and no tile can drop out of the projection by having no geography row.
                     TileGeographyIsTraversable = force.CampaignMap.Geography.IsTraversable,
                     TileGeographyName = force.CampaignMap.Geography.Name,
+                    TileOwnedByPlayerId = force.CampaignMap.OwnedByPlayerId,
+                    TileOwnerFactionName = force.CampaignMap.OwnedBy == null ? null : force.CampaignMap.OwnedBy.FactionName,
                     // A Force on a battle map tile is in battle - the same test the campaign step refuses it on.
                     IsInBattle = force.BattleMapTileId != null,
                     BuildingStructureName = force.BuildingStructureInstance == null ? null : force.BuildingStructureInstance.Structure.Name,

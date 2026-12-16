@@ -26,6 +26,8 @@ export interface SettlementManagerDialogProps {
   playerId: number | undefined;
   /** What the territory boundary and other players' holdings are drawn in. */
   factionColourByPlayerId?: ReadonlyMap<number, string>;
+  /** What other players' holdings are called in tile tooltips. */
+  factionNameByPlayerId?: ReadonlyMap<number, string>;
   onClose: () => void;
 }
 
@@ -71,6 +73,7 @@ export default function SettlementManagerDialog({
   gameId,
   playerId,
   factionColourByPlayerId,
+  factionNameByPlayerId,
   onClose,
 }: SettlementManagerDialogProps) {
   const titlePrefix = settlementTier == null ? "Settlement Manager" : SETTLEMENT_TIER_LABELS[settlementTier];
@@ -105,7 +108,13 @@ export default function SettlementManagerDialog({
           icon: <TabIcon fileName="territory.svg" />,
           content: (
             <SettlementPage heading="Territory">
-              <TerritoryPage gameId={gameId} playerId={playerId} settlementId={show ? settlementId : null} factionColourByPlayerId={factionColourByPlayerId} />
+              <TerritoryPage
+                gameId={gameId}
+                playerId={playerId}
+                settlementId={show ? settlementId : null}
+                factionColourByPlayerId={factionColourByPlayerId}
+                factionNameByPlayerId={factionNameByPlayerId}
+              />
             </SettlementPage>
           ),
         },

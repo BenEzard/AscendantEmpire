@@ -42,6 +42,11 @@ internal static class SettlementFoundingRules
             reasons.Add($"{force.DisplayName} is in {force.TileGeographyName} terrain, which cannot be settled.");
         }
 
+        if (force.TileOwnedByPlayerId is int ownerId && ownerId != force.PlayerId)
+        {
+            reasons.Add($"{force.DisplayName} is on territory owned by {force.TileOwnerFactionName}, where a {settlementNoun} cannot be founded.");
+        }
+
         // Any movement left will do; this is not one of the actions that demands a whole untouched turn. Note the value can legitimately be
         // negative — a Force holding any movement at all may enter a tile and pays its whole cost — so a Force in movement debt is refused here, as it should be.
         if (force.CampaignMovementRemaining <= 0)

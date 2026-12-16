@@ -148,6 +148,13 @@ internal sealed record ForceActionForce
     /// <summary>The geography's display name, used to explain a refusal in terms the player recognises.</summary>
     public required string TileGeographyName { get; init; }
 
+    /// <summary>The Player who owns the tile the Force stands on, or null when nobody does.</summary>
+    /// <remarks>Ownership only: a tile another Player merely claims is still open to settle.</remarks>
+    public int? TileOwnedByPlayerId { get; init; }
+
+    /// <summary>The faction name of the tile's owner, or null when nobody owns it, to name them in a refusal.</summary>
+    public string? TileOwnerFactionName { get; init; }
+
     /// <summary>Whether the Force is fighting in a Battle, which is to say standing on a battle map tile.</summary>
     /// <remarks>
     /// Read off the Force's battle map tile rather than by looking for an open Battle on its campaign tile, because the tile is what every other part of the game treats as "in battle" - it is

@@ -207,6 +207,27 @@ describe("TerritoryGrid", () => {
     expect(screen.getAllByTestId("territory-rival-hatch")).toHaveLength(1);
   });
 
+  it("names the faction that owns a rival's tile in its tooltip", async () => {
+    render(
+      <TerritoryGrid
+        territory={{ settlementId: 1, originX: 10, originY: 10, tiles: [tile(0, 0, { isTerritory: false, isObserved: true, ownerPlayerId: 3 })] }}
+        biomes={[GRASSLAND]}
+        geographies={[]}
+        playerId={2}
+        factionNameByPlayerId={new Map([[3, "The Northmarch"]])}
+      />,
+    );
+
+    expect(await hoverText("0,0")).toContain("Owned by The Northmarch");
+  });
+
+  /** The players list may not have loaded yet, and the tooltip still has to say the ground is someone else's. */
+  it("falls back to another player when the owner's faction name is unknown", async () => {
+    renderGrid([tile(0, 0, { isTerritory: false, isObserved: true, ownerPlayerId: 3 })]);
+
+    expect(await hoverText("0,0")).toContain("Owned by another player");
+  });
+
   /** Under the dimming, a ring tile darkens to the line's own shade and the grid vanishes outside the boundary. */
   it("draws each tile's outline over the ring's dimming", () => {
     renderGrid([tile(0, 0, { isTerritory: false })]);

@@ -419,6 +419,44 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("The founding rules refuse a rival's owned ground and name them, so the tile owner's id and faction name have to be projected onto the Force, and null where nobody owns it.")]
+    public async Task ShouldProjectTheTilesOwnerWhenTheForceIsLoadedAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.Players.Add(new Player
+            {
+                Id = _OTHER_PLAYER_ID,
+                GameId = _GAME_ID,
+                RulerTitle = "King",
+                RulerName = "Aldric",
+                FactionName = "The Northmarch",
+                RulerPortraitPath = string.Empty,
+                PeopleName = "Northmen",
+                Demonym = "Northern",
+                Language = "Common"
+            });
+
+            CampaignMap ownedTile = await context.CampaignMaps.SingleAsync(t => t.CampaignMapId == _OTHER_TILE_ID);
+            ownedTile.OwnedByPlayerId = _OTHER_PLAYER_ID;
+            await context.SaveChangesAsync();
+
+            await AddForceAsync(context, unitInstanceId: 5);
+            await AddForceAsync(context, unitInstanceId: 6, campaignMapTileId: _OTHER_TILE_ID);
+        }
+
+        ForceActionContext? onUnowned = await BuildSingleAsync(5);
+        ForceActionContext? onOwned = await BuildSingleAsync(6);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(onUnowned!.SelectedForce.TileOwnedByPlayerId, Is.Null);
+            Assert.That(onUnowned.SelectedForce.TileOwnerFactionName, Is.Null);
+            Assert.That(onOwned!.SelectedForce.TileOwnedByPlayerId, Is.EqualTo(_OTHER_PLAYER_ID));
+            Assert.That(onOwned.SelectedForce.TileOwnerFactionName, Is.EqualTo("The Northmarch"), "The refusal names the owner, so the faction name comes off the owning player's row.");
+        }
+    }
+
     [Test, Description("An unnamed force falls back to its template's name, so player-facing reasons never show a blank.")]
     public async Task ShouldFallBackToTheTemplateNameWhenTheForceIsUnnamedAsync()
     {
