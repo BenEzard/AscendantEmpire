@@ -96,6 +96,12 @@ internal sealed class TerritoryWorkingSet
         return _ownerByCoord.GetValueOrDefault(coord);
     }
 
+    /// <summary>The Settlement the tile is owned through as the pass has it now.</summary>
+    internal int? GetSettlement((int X, int Y) coord)
+    {
+        return _settlementByCoord.GetValueOrDefault(coord);
+    }
+
     /// <summary>Every Player claiming the tile as the pass has it now.</summary>
     internal IReadOnlyCollection<int> GetClaimants((int X, int Y) coord)
     {

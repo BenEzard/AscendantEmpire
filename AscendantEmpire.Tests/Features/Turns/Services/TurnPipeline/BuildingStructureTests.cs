@@ -740,8 +740,43 @@ internal class BuildingStructureTests : InMemoryTestBase
             Assert.That(failure, Is.Empty);
             Assert.That((await ReloadTileAsync()).OwnedByPlayerId, Is.EqualTo(_PLAYER_ID));
             Assert.That((await ReloadTileAtAsync(_TILE_X + 2, _TILE_Y)).OwnedByPlayerId, Is.EqualTo(_PLAYER_ID));
-            Assert.That((await ReloadTileAtAsync(_TILE_X + 1, _TILE_Y)).OwnedByPlayerId, Is.EqualTo(_PLAYER_ID), "The shared column belongs to whichever claimed it first.");
+            Assert.That((await ReloadTileAtAsync(_TILE_X + 1, _TILE_Y)).OwnedByPlayerId, Is.EqualTo(_PLAYER_ID));
+            Assert.That((await ReloadTileAtAsync(_TILE_X + 1, _TILE_Y)).OwnedBySettlementId, Is.EqualTo(50), "The shared column belongs to whichever settlement took it first.");
         }
+    }
+
+    [Test, Description("A village planted beside one of its owner's own villages wraps around it, forfeiting the overlap rather than taking ground from its neighbour.")]
+    public async Task ShouldForfeitGroundAlreadyHeldByTheOwnersOtherSettlementAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedSettlementAsync(settlementId: 49, structureInstanceId: 9, SettlementTier.Village, name: "Oldhold");
+        await PaintTileAsync(_TILE_X - 1, _TILE_Y, ownedByPlayerId: _PLAYER_ID, ownedBySettlementId: 49);
+        await PaintTileAsync(_TILE_X - 1, _TILE_Y + 1, ownedByPlayerId: _PLAYER_ID, ownedBySettlementId: 49);
+        await SeedStructureAsync(id: 1, structureId: _ONE_TURN_STRUCTURE_ID, buildPointsProgress: 0);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1, SettlementTier.Village);
+
+        await _process.ProcessAsync(Context());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await ReloadTileAtAsync(_TILE_X - 1, _TILE_Y)).OwnedBySettlementId, Is.EqualTo(49), "The older village keeps its ground.");
+            Assert.That((await ReloadTileAtAsync(_TILE_X - 1, _TILE_Y + 1)).OwnedBySettlementId, Is.EqualTo(49));
+            Assert.That((await ReloadTileAtAsync(_TILE_X + 1, _TILE_Y)).OwnedBySettlementId, Is.EqualTo(50), "The new village still takes the free ground around it.");
+            Assert.That((await ReloadTileAsync()).OwnedBySettlementId, Is.EqualTo(50));
+        }
+    }
+
+    [Test, Description("Owned land carrying no settlement is taken into a completing village, because forfeiture only protects another settlement's ground.")]
+    public async Task ShouldTakeOwnedGroundThatCarriesNoSettlementAsync()
+    {
+        await SeedCatalogueAsync();
+        await PaintTileAsync(_TILE_X - 1, _TILE_Y, ownedByPlayerId: _PLAYER_ID);
+        await SeedStructureAsync(id: 1, structureId: _ONE_TURN_STRUCTURE_ID, buildPointsProgress: 0);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1, SettlementTier.Village);
+
+        await _process.ProcessAsync(Context());
+
+        Assert.That((await ReloadTileAtAsync(_TILE_X - 1, _TILE_Y)).OwnedBySettlementId, Is.EqualTo(50));
     }
 
     [Test, Description("A structure still under construction claims nothing, so a half-built village gives its owner no ground until it is finished.")]
@@ -985,11 +1020,17 @@ internal class BuildingStructureTests : InMemoryTestBase
         BiomeType? biomeType = null,
         CampaignMapGeographyType? geographyType = null,
         int? ownedByPlayerId = null,
-        int? occupiedByPlayerId = null)
+        int? occupiedByPlayerId = null,
+        int? ownedBySettlementId = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         CampaignMap tile = await context.CampaignMaps.SingleAsync(t => t.CampaignMapId == IdOf(x, y));
+
+        if (ownedBySettlementId is int settlement)
+        {
+            tile.OwnedBySettlementId = settlement;
+        }
 
         if (biomeType is BiomeType biome)
         {

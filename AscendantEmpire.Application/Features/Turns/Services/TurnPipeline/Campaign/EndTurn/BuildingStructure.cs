@@ -440,8 +440,14 @@ internal class BuildingStructure(
     /// Turns every completed Structure's assertion into one accumulated diff.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Run through a <see cref="TerritoryWorkingSet"/> rather than assembled by hand, so the assertions see each other: where two Settlements' territory overlaps, the
     /// second reads what the first already took and passes over it, and "ownership trumps claim" happens in the same place it happens for the per-Round pass.
+    /// </para>
+    /// <para>
+    /// <b>A tile already owned through another Settlement is forfeited</b>, the owner's own Settlements included, so a village planted too close wraps around its
+    /// neighbour rather than taking ground from it. Owned land carrying no Settlement is still taken into the new one.
+    /// </para>
     /// </remarks>
     private static TerritoryChanges BuildAssertionChanges(
         CampaignMapGeometry geometry,
@@ -470,7 +476,9 @@ internal class BuildingStructure(
 
                 if (structure.Structure.Asserts == StructureAssertion.Owned)
                 {
-                    if (TerritoryClaimability.CanOwn(tile, working.GetOwner(key), playerId))
+                    bool heldByAnotherSettlement = working.GetSettlement(key) is int heldBy && heldBy != settlementId;
+
+                    if (heldByAnotherSettlement == false && TerritoryClaimability.CanOwn(tile, working.GetOwner(key), playerId))
                     {
                         // The Settlement rides on every tile of its territory, not just the one the Structure stands on, which is what lets a Settlement-scoped modifier reach them.
                         working.AssertOwnership(key, playerId, settlementId);
