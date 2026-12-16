@@ -134,7 +134,7 @@ export default function TakeResourcesDialog({ show, tileAssets, forces, isLoadin
       <p className="mb-2 text-sm text-slate-600">
         Drag resources between Forces to redistribute. Adjust quantities carried by editing the number. Forces taking resources will use their
         remaining movement points. A tilde marks an estimate, so a patch may hold less than it looks. Anything a Force gives up that no other Force
-        takes is discarded.
+        takes is left on the tile, or stored in your settlement if this is its territory.
       </p>
 
       {errorMessage != null ? (
@@ -215,15 +215,30 @@ function AvailablePanel({ available, isDropActive, onDragStart, onDragEnd, onDra
         )}
       </div>
 
-      <div
-        role="group"
-        aria-label="Drop"
-        data-testid="drop-zone"
-        className={[
-          "mt-2 rounded-md border-2 border-dashed py-3 text-center text-sm",
-          isDropActive ? "border-sky-600 bg-sky-50 text-sky-700" : "border-slate-300 text-slate-500",
-        ].join(" ")}>
-        Drop
+      <div className="mt-2 flex gap-2">
+        {/* No handlers of its own: the panel around it already takes a drop as a return to Available. */}
+        <div
+          role="group"
+          aria-label="Drop"
+          data-testid="drop-zone"
+          className={[
+            "flex-1 rounded-md border-2 border-dashed py-3 text-center text-sm",
+            isDropActive ? "border-sky-600 bg-sky-50 text-sky-700" : "border-slate-300 text-slate-500",
+          ].join(" ")}>
+          Drop
+        </div>
+
+        {/* Stops the drag reaching the panel and never accepts it, so a release here changes nothing until destroying is built. */}
+        <div
+          role="group"
+          aria-label="Destroy"
+          aria-disabled="true"
+          data-testid="destroy-zone"
+          className="flex-1 rounded-md border-2 border-dashed border-slate-200 py-3 text-center text-sm text-slate-300"
+          onDragOver={(event) => event.stopPropagation()}
+          onDrop={(event) => event.stopPropagation()}>
+          Destroy
+        </div>
       </div>
     </div>
   );

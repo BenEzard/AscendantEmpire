@@ -13,7 +13,7 @@ namespace AscendantEmpire.FrontendContracts.ForceOrders.TakeResources;
 /// <para>
 /// <b>A destination, not a list of movements.</b> The dialog works in final state - this Force finishes holding that - so the order says the same, and the
 /// server works out the rest: a Force holding less than it did funds the Forces holding more, whatever is still wanted comes off the tile, and anything left
-/// over is discarded. Sending the movements instead would make the client decide who hands to whom, which is a decision it has no reason to own and the
+/// over is dropped on the tile. Sending the movements instead would make the client decide who hands to whom, which is a decision it has no reason to own and the
 /// server would have to re-derive anyway in order to divide a patch that turned out short.
 /// </para>
 /// </remarks>

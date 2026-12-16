@@ -13,7 +13,11 @@ public class DTTakeResourcesResult : ITakeResourcesResult
 
     public IReadOnlyCollection<ITakeResourcesResourceOutcome> Resources { get; set; } = [];
 
-    public IReadOnlyCollection<ITakeResourcesAssetLine> Discarded { get; set; } = [];
+    public IReadOnlyCollection<ITakeResourcesAssetLine> Dropped { get; set; } = [];
+
+    public IReadOnlyCollection<ITakeResourcesAssetLine> Banked { get; set; } = [];
+
+    public IReadOnlyCollection<ITakeResourcesAssetLine> Returned { get; set; } = [];
 }
 
 /// <inheritdoc cref="ITakeResourcesForceOutcome"/>

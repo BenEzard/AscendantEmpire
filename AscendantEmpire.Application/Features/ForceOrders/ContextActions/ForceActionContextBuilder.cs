@@ -3,6 +3,8 @@ using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Classes;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -12,7 +14,8 @@ namespace AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 internal sealed class ForceActionContextBuilder(
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     ITakeableMapResourceReader takeableMapResourceReader,
-    IForceCarryingCapacityReader forceCarryingCapacityReader) : IForceActionContextBuilder
+    IForceCarryingCapacityReader forceCarryingCapacityReader,
+    ITileAssetReader tileAssetReader) : IForceActionContextBuilder
 {
     public async Task<IReadOnlyCollection<ForceActionContext>?> BuildAsync(
         int gameId,
@@ -62,6 +65,9 @@ internal sealed class ForceActionContextBuilder(
         IReadOnlyDictionary<int, IReadOnlyCollection<TakeableMapResource>> takeableByTileId =
             await takeableMapResourceReader.GetForTilesAsync(context, gameId, playerId, occupiedTileIds, cancelToken);
 
+        IReadOnlyDictionary<int, IReadOnlyCollection<TileAssetPile>> pilesByTileId =
+            await tileAssetReader.GetForTilesAsync(context, gameId, occupiedTileIds, cancelToken);
+
         // What each of them can still carry. A per-Force aggregate over its hold priced through the Asset catalogue cannot be derived from anything the
         // queries above return, so it is read on its own - scalars only, which is what keeps this builder off the heavier test tier.
         IReadOnlyDictionary<int, ForceCarryingCapacity> capacityByForceId = await forceCarryingCapacityReader.GetForForcesAsync(
@@ -69,7 +75,7 @@ internal sealed class ForceActionContextBuilder(
             [.. forcesOnOccupiedTiles.Select(force => force.UnitInstanceId)],
             cancelToken);
 
-        // Four queries, whatever the size of the selection. That fixed cost is the promise the pure-strategy design rests on: the toolbar's price is
+        // A fixed number of queries, whatever the size of the selection. That fixed cost is the promise the pure-strategy design rests on: the toolbar's price is
         // set by the pipeline, not by how many Forces the player selected or how many action types exist.
         Dictionary<int, List<ForceActionForce>> forcesByTileId = forcesOnOccupiedTiles
             .Select(force => WithCarrying(force, capacityByForceId))
@@ -96,7 +102,8 @@ internal sealed class ForceActionContextBuilder(
                         OtherSelectedForcesOnTile = [.. otherForcesOnTile.Where(other => requestedForceIds.Contains(other.UnitInstanceId))],
                         TakeableMapResourcesOnTile = takeableByTileId.TryGetValue(force.CampaignMapTileId, out IReadOnlyCollection<TakeableMapResource>? takeable)
                             ? takeable
-                            : []
+                            : [],
+                        TileAssetsOnTile = pilesByTileId.TryGetValue(force.CampaignMapTileId, out IReadOnlyCollection<TileAssetPile>? piles) ? piles : []
                     };
                 })
         ];

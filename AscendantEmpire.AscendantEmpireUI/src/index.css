@@ -84,6 +84,16 @@ body {
   z-index: 1;
 }
 
+.tile-assets {
+  position: absolute;
+  left: 1px;
+  bottom: 1px;
+  display: flex;
+  gap: 1px;
+  pointer-events: none;
+  z-index: 1;
+}
+
 .tile-structure-image {
   position: absolute;
   inset: 8%;

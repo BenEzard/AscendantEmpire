@@ -43,7 +43,8 @@ internal class ForceActionAggregatorTests
                 IsInBattle = false
             },
             OtherForcesOnTile = [],
-            TakeableMapResourcesOnTile = []
+            TakeableMapResourcesOnTile = [],
+            TileAssetsOnTile = []
         };
 
         return (context, availability);

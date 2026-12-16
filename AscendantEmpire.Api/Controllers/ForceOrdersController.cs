@@ -473,11 +473,12 @@ public class ForceOrdersController : ControllerBase
     /// <remarks>
     /// <para>
     /// The payoff behind the Manage Cargo toolbar action. The body says what each Force should finish holding, and the server works out the rest: a Force holding less
-    /// than it did funds the Forces holding more, whatever is still wanted comes off the tile, and whatever is left over is discarded.
+    /// than it did funds the Forces holding more, whatever is still wanted comes off the tile's piles and then its MapResources, and whatever is left over is dropped -
+    /// banked in the player's own Settlement's territory, returned to a MapResource yielding only that Asset, or left on the tile as a pile.
     /// </para>
     /// <para>
     /// A short patch is divided in ascending Force id — first come, first served — so a plan built against a flattering estimate leaves the later Forces short, and each
-    /// is told what it did not get. Picking up or receiving costs a Force its whole turn; giving and discarding are free, and a Force that came away with nothing pays
+    /// is told what it did not get. Picking up or receiving costs a Force its whole turn; giving and dropping are free, and a Force that came away with nothing pays
     /// nothing.
     /// </para>
     /// <para>
@@ -485,7 +486,7 @@ public class ForceOrdersController : ControllerBase
     /// loaded state, for the Forces about to receive something, so a refusal's message is the strategy's own wording and is written to be shown to the player as it stands.
     /// </para>
     /// </remarks>
-    /// <response code="200">The order was carried out. Returns what each Force came away with, what it cost the tile, and what was discarded</response>
+    /// <response code="200">The order was carried out. Returns what each Force came away with, what it cost the tile, and where what was dropped went</response>
     /// <response code="400">Validation error, or the order was refused — a hold is overloaded, the forces are not on one tile, or they cannot take right now</response>
     /// <response code="403">The caller has not entered a game, does not own one of the Forces, or it is not their turn</response>
     /// <response code="404">One or more of the Forces is not in this game</response>
@@ -540,7 +541,9 @@ public class ForceOrdersController : ControllerBase
                 UnitsTaken = resource.UnitsTaken,
                 IsExhausted = resource.IsExhausted
             })],
-            Discarded = [.. contract.Discarded.Select(ToAssetLine)]
+            Dropped = [.. contract.Dropped.Select(ToAssetLine)],
+            Banked = [.. contract.Banked.Select(ToAssetLine)],
+            Returned = [.. contract.Returned.Select(ToAssetLine)]
         });
     }
 

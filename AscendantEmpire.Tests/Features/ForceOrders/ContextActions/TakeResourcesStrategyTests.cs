@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions.Strategies;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Classes;
 using AscendantEmpire.Domain.Enums.Forces;
 
 namespace AscendantEmpire.Tests.Features.ForceOrders.ContextActions;
@@ -80,7 +81,7 @@ internal class TakeResourcesStrategyTests
 
     private static ForceActionContext Context(ForceActionForce force, params TakeableMapResource[] takeable)
     {
-        return new ForceActionContext { SelectedForce = force, OtherForcesOnTile = [], TakeableMapResourcesOnTile = takeable };
+        return new ForceActionContext { SelectedForce = force, OtherForcesOnTile = [], TakeableMapResourcesOnTile = takeable, TileAssetsOnTile = [] };
     }
 
     private static ForceActionContext ContextWithTileMate(ForceActionForce force, ForceActionForce tileMate, bool tileMateIsSelected)
@@ -90,7 +91,8 @@ internal class TakeResourcesStrategyTests
             SelectedForce = force,
             OtherForcesOnTile = [tileMate],
             OtherSelectedForcesOnTile = tileMateIsSelected ? [tileMate] : [],
-            TakeableMapResourcesOnTile = []
+            TakeableMapResourcesOnTile = [],
+            TileAssetsOnTile = []
         };
     }
 
@@ -167,6 +169,23 @@ internal class TakeResourcesStrategyTests
     public void ShouldOfferTheActionToACargoCarryingForceOnABareTile()
     {
         ForceActionAvailability? result = _strategy.Evaluate(Context(Force(carriedWeightRaw: 1_000)));
+
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.IsEnabled, Is.True);
+    }
+
+    [Test, Description("A pile someone dropped is something to pick up, so an empty Force on a tile with nothing else is offered the action.")]
+    public void ShouldOfferTheActionToAnEmptyForceOnATileWithOnlyAPile()
+    {
+        var context = new ForceActionContext
+        {
+            SelectedForce = Force(),
+            OtherForcesOnTile = [],
+            TakeableMapResourcesOnTile = [],
+            TileAssetsOnTile = [new TileAssetPile(CampaignMapId: 112, AssetId: 7, AssetDisplayName: "Berries", AssetIconPath: "/assets/berries.png", QuantityRaw: 5_000, CarryingWeightRaw: 1_000)]
+        };
+
+        ForceActionAvailability? result = _strategy.Evaluate(context);
 
         Assert.That(result, Is.Not.Null);
         Assert.That(result!.IsEnabled, Is.True);

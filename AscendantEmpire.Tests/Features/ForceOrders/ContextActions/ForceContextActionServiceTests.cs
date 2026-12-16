@@ -75,7 +75,8 @@ internal class ForceContextActionServiceTests
                 BuildingStructureName = buildingStructureName
             },
             OtherForcesOnTile = [],
-            TakeableMapResourcesOnTile = []
+            TakeableMapResourcesOnTile = [],
+            TileAssetsOnTile = []
         };
     }
 

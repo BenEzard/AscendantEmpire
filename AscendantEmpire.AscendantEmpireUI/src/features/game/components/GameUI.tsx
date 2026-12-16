@@ -3,7 +3,7 @@ import CurrentTurnRulerIndicator from "@/features/game/components/CurrentTurnRul
 import AssetManagerDialog from "@/features/game/assets/manager/AssetManagerDialog";
 import { usePlayerCampaignMapTilesQuery } from "@/features/map/hooks/useCampaignMapTiles";
 import TileGrid, { TILE_SIZE_PX } from "@/features/map/components/TileGrid";
-import type { TileCell } from "@/features/map/components/TileTypes";
+import type { TileAssetMarker, TileCell } from "@/features/map/components/TileTypes";
 import { buildTiles2d, type TileCellSourceMap } from "@/features/map/util/buildTiles2d";
 import { useCampaignMapBiomesQuery } from "@/hooks/useCampaignMapBiomes";
 import { useCampaignMapGeographiesQuery } from "@/hooks/useCampaignMapGeographies";
@@ -54,6 +54,7 @@ import AssetPanel from "./AssetPanel";
 import { describeRiverStep } from "./describeRiverStep";
 import { useKnownForcesQuery, useKnownStructuresQuery, useSightingReportsQuery } from "@/features/intelligence/hooks/useIntelligenceQueries";
 import { usePlayerMapResourcesQuery } from "@/features/map/hooks/usePlayerMapResources";
+import { usePlayerTileAssetsQuery } from "@/features/map/hooks/usePlayerTileAssets";
 import { groupMapResourcesByTile } from "@/features/map/util/mapResourceMarkers";
 import { groupKnownForcesByUnobservedTile } from "@/features/intelligence/knownForceMarkers";
 import { groupKnownStructuresByUnobservedTile } from "@/features/intelligence/knownStructureMarkers";
@@ -287,6 +288,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const { data: knownForces } = useKnownForcesQuery(gameId, playerId, tilesEnabled);
   const { data: knownStructures } = useKnownStructuresQuery(gameId, playerId, tilesEnabled);
   const { data: playerMapResources } = usePlayerMapResourcesQuery(gameId, playerId, tilesEnabled);
+  const { data: playerTileAssets } = usePlayerTileAssetsQuery(gameId, playerId, tilesEnabled);
   const { data: currentCampaignTurn } = useCurrentCampaignTurnQuery(gameId, tilesEnabled);
   const { data: gamePlayers } = useGamePlayersQuery(gameId, tilesEnabled);
   const { data: structureDisplayLookup } = useStructureDisplayInfoQuery(tilesEnabled);
@@ -386,6 +388,21 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   // observer.
   const mapResourcesByTileKey = useMemo(() => groupMapResourcesByTile(playerMapResources ?? []), [playerMapResources]);
 
+  // One stable array per tile per read, so a memoised tile re-renders only when its piles do.
+  const tileAssetsByTileKey = useMemo(() => {
+    const byTileKey = new Map<string, TileAssetMarker[]>();
+
+    for (const pile of playerTileAssets ?? []) {
+      const key = `${pile.x},${pile.y}`;
+      const markers = byTileKey.get(key) ?? [];
+
+      markers.push({ assetId: pile.assetId, name: pile.displayName, iconPath: pile.iconPath, quantity: pile.quantity });
+      byTileKey.set(key, markers);
+    }
+
+    return byTileKey;
+  }, [playerTileAssets]);
+
   // What the tile toolbar draws. Looked up from the current grid on every rebuild rather than captured at click time, so a
   // tile explored under the bar (a force stepping next to it, say) shows its real terrain rather than the placeholder.
   const tileToolbarTile = useMemo<TileToolbarTile | null>(() => {
@@ -450,6 +467,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
 
   // Grouped further up, because the tile toolbar reads it too.
   const getMapResources = useCallback((tile: TileCell) => mapResourcesByTileKey.get(`${tile.x},${tile.y}`), [mapResourcesByTileKey]);
+  const getTileAssets = useCallback((tile: TileCell) => tileAssetsByTileKey.get(`${tile.x},${tile.y}`), [tileAssetsByTileKey]);
 
   // --- Map panning (used by the notifications panel) ---
   const panMapTo = useCallback((x: number, y: number) => {
@@ -894,6 +912,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
                       factionColourByPlayerId={factionColourByPlayerId}
                       getKnownForces={getKnownForces}
                       getMapResources={getMapResources}
+                      getTileAssets={getTileAssets}
                       getKnownStructures={getKnownStructures}
                       currentRoundNumber={currentRoundNumber}
                       structureCodeByStructureId={structureCodeByStructureId}

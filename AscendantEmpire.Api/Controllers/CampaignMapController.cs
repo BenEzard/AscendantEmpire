@@ -9,14 +9,18 @@ using AscendantEmpire.Application.Features.Maps.Depletion.Classes;
 using AscendantEmpire.Application.Features.Maps.Depletion.Handlers;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Handlers;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Classes;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Handlers;
 using AscendantEmpire.BackendContracts.Biomes;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.BackendContracts.MapResources.GetPlayerMapResources;
+using AscendantEmpire.BackendContracts.TileAssets.GetPlayerTileAssets;
 using AscendantEmpire.FrontendContracts;
 using AscendantEmpire.FrontendContracts.Biomes.GetTileSupportLevels;
 using AscendantEmpire.FrontendContracts.Biomes.GetTileSustenance;
 using AscendantEmpire.FrontendContracts.CampaignMaps;
 using AscendantEmpire.FrontendContracts.MapResources.GetPlayerMapResources;
+using AscendantEmpire.FrontendContracts.TileAssets.GetPlayerTileAssets;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -256,6 +260,53 @@ public class CampaignMapController : ControllerBase
                 IconPath = type.IconPath
             })],
             Assets = [.. contract.Assets.Select(asset => new DTPlayerMapResourceAsset
+            {
+                Id = asset.Id,
+                DisplayName = asset.DisplayName,
+                IconPath = asset.IconPath
+            })]
+        });
+    }
+
+    /// <summary>
+    /// Get the piles of dropped Assets the Player knows of on the Campaign Map.
+    /// </summary>
+    /// <remarks>
+    /// Fetched once for the whole map so drawing a tile is a lookup. A pile on a tile in sight is reported as it is, and the Player remembers it; a pile on any
+    /// other tile is reported as the Player last saw it, and one they never saw is not reported at all. <c>isObserved</c> says which. Each pile names its Asset
+    /// by id; <c>assets</c> beside it says what each is called and what to draw for it.
+    /// </remarks>
+    /// <response code="200">The piles known to the Player</response>
+    /// <response code="400">Validation error</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">Game not found</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpGet("player/tile-assets")]
+    [ProducesResponseType(typeof(IPlayerTileAssets), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetPlayerTileAssetsAsync([FromServices] IMediator mediator, CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResult<PlayerTileAssets> response = await mediator.Send(new GetPlayerTileAssetsRequest(gameId, playerId), cancelToken);
+
+        return response.ToActionResult(contract => new DTPlayerTileAssets
+        {
+            Piles = [.. contract.Piles.Select(pile => new DTPlayerTileAssetEntry
+            {
+                X = pile.X,
+                Y = pile.Y,
+                AssetId = pile.AssetId,
+                Quantity = pile.Quantity,
+                IsObserved = pile.IsObserved
+            })],
+            Assets = [.. contract.Assets.Select(asset => new DTPlayerTileAssetDescription
             {
                 Id = asset.Id,
                 DisplayName = asset.DisplayName,

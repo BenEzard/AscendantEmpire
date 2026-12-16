@@ -4,6 +4,7 @@ using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
@@ -54,7 +55,8 @@ internal class GetSplitForceOptionsHandlerTests : InMemoryTestBase
             new ForceActionContextBuilder(
                 DbFactory,
                 new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance),
-                new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader())));
+                new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()),
+                new TileAssetReader()));
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 

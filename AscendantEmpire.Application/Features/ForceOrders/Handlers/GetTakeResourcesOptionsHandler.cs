@@ -7,6 +7,7 @@ using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions.Strategies;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.ForceOrders.TakeResources;
 
@@ -120,11 +121,11 @@ internal class GetTakeResourcesOptionsHandler(
             await forceCargoReader.GetForForcesAsync(context, forceIds, cancelToken);
 
         // Every selected Force stands on the one tile, so any context's view of it is the same view.
-        IReadOnlyCollection<TakeableMapResource> takeable = contexts.First().TakeableMapResourcesOnTile;
+        ForceActionContext tileView = contexts.First();
 
         return ServiceResult<TakeResourcesOptions>.Succeed(new TakeResourcesOptions
         {
-            TileAssets = DescribeTileAssets(takeable, gameSeed, request.PlayerId),
+            TileAssets = DescribeTileAssets(tileView.TakeableMapResourcesOnTile, tileView.TileAssetsOnTile, gameSeed, request.PlayerId),
             Forces =
             [
                 .. contexts.Select(selected => Describe(
@@ -136,7 +137,7 @@ internal class GetTakeResourcesOptionsHandler(
     }
 
     /// <summary>
-    /// What is lying on the tile, pooled per Asset across every MapResource there that yields it.
+    /// What is lying on the tile, pooled per Asset across every pile and every MapResource there that yields it.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -147,13 +148,20 @@ internal class GetTakeResourcesOptionsHandler(
     /// A type authored with no fuzzy range has no estimate to give, so its own quantity is reported and the line says it is not an estimate. Every seeded
     /// type carries a range, so that is a catalogue gap rather than a game state.
     /// </para>
+    /// <para>A pile is goods already counted, so it adds its exact amount and never makes a line an estimate.</para>
     /// </remarks>
     private static IReadOnlyCollection<TakeResourcesTileAsset> DescribeTileAssets(
         IReadOnlyCollection<TakeableMapResource> takeable,
+        IReadOnlyCollection<TileAssetPile> piles,
         long gameSeed,
         int playerId)
     {
         var pooled = new Dictionary<int, PooledTileAsset>();
+
+        foreach (TileAssetPile pile in piles)
+        {
+            pooled[pile.AssetId] = new PooledTileAsset(pile.AssetDisplayName, pile.AssetIconPath, pile.QuantityRaw, pile.CarryingWeightRaw, IsEstimate: false);
+        }
 
         foreach (TakeableMapResource resource in takeable)
         {

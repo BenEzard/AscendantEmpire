@@ -151,6 +151,7 @@ public sealed class EndpointAuthorizationTests
         "GET /campaign-map/player/tiles/{x}/{y}/sustenance",
         "GET /campaign-map/player/tiles/support",
         "GET /campaign-map/player/map-resources",
+        "GET /campaign-map/player/tile-assets",
 
         "GET /games/mine",
         "GET /games/settings",

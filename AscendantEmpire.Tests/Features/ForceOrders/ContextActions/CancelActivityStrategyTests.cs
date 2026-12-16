@@ -45,7 +45,8 @@ internal class CancelActivityStrategyTests
                 BuildingStructureCode = buildingCode
             },
             OtherForcesOnTile = [],
-            TakeableMapResourcesOnTile = []
+            TakeableMapResourcesOnTile = [],
+            TileAssetsOnTile = []
         };
     }
 

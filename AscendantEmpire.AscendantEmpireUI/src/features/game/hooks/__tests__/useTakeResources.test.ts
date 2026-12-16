@@ -6,7 +6,7 @@ function line(assetId: number, assetDisplayName: string, amount: number) {
 }
 
 function result(overrides: Partial<TakeResourcesResult> = {}): TakeResourcesResult {
-  return { xCoord: 1, yCoord: 1, forces: [], resources: [], discarded: [], ...overrides };
+  return { xCoord: 1, yCoord: 1, forces: [], resources: [], dropped: [], banked: [], returned: [], ...overrides };
 }
 
 describe("describeTake", () => {
@@ -35,11 +35,29 @@ describe("describeTake", () => {
     expect(message).toBe("Loaded 20 Berries. There was not enough for 5 Berries.");
   });
 
-  /** Goods a force gives up that nobody takes are destroyed until dropping is built, which is not something to pass over in silence. */
-  it("reports what was discarded", () => {
-    const message = describeTake(result({ discarded: [line(8, "Rocks", 3)] }));
+  /** A pile is something anyone can pick up, so the player is told where their goods were left. */
+  it("reports what was left on the tile", () => {
+    const message = describeTake(result({ dropped: [line(8, "Rocks", 3)] }));
 
-    expect(message).toBe("Nothing was loaded. Discarded 3 Rocks.");
+    expect(message).toBe("Nothing was loaded. Left 3 Rocks on the tile.");
+  });
+
+  it("reports what went into the settlement's stores", () => {
+    const message = describeTake(result({ banked: [line(8, "Rocks", 3)] }));
+
+    expect(message).toBe("Nothing was loaded. Stored 3 Rocks in your settlement.");
+  });
+
+  it("reports what went back into the land", () => {
+    const message = describeTake(result({ returned: [line(7, "Berries", 4)] }));
+
+    expect(message).toBe("Nothing was loaded. Returned 4 Berries to the land.");
+  });
+
+  it("reports a drop that went three ways in pile, store, land order", () => {
+    const message = describeTake(result({ dropped: [line(8, "Rocks", 1)], banked: [line(9, "Wood", 2)], returned: [line(7, "Berries", 3)] }));
+
+    expect(message).toBe("Nothing was loaded. Left 1 Rocks on the tile. Stored 2 Wood in your settlement. Returned 3 Berries to the land.");
   });
 
   it("names an emptied resource, since its button will be gone on the next look", () => {

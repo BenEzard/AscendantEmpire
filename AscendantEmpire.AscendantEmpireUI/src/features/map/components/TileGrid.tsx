@@ -1,6 +1,6 @@
 import React from "react";
 import type { Geography } from "@/types/map/Geography";
-import type { TileCell, TileMapResourceMarker } from "./TileTypes";
+import type { TileAssetMarker, TileCell, TileMapResourceMarker } from "./TileTypes";
 import Tile from "./Tile";
 import RiverOverlay from "./RiverOverlay";
 import OwnershipOverlay from "./OwnershipOverlay";
@@ -48,6 +48,8 @@ export interface TileGridProps {
    * which is what a grid with no discoveries behind it — the map editor's — wants.
    */
   getMapResources?: (tile: TileCell) => readonly TileMapResourceMarker[] | undefined;
+  /** The piles of dropped assets the player knows of on a tile. The same stability rule as `getKnownForces` applies. */
+  getTileAssets?: (tile: TileCell) => readonly TileAssetMarker[] | undefined;
   /** The round being played now, which markers fade against. */
   currentRoundNumber?: number | null;
   /**
@@ -106,6 +108,7 @@ const TileGrid = React.memo(function TileGrid({
   getKnownForces,
   getKnownStructures,
   getMapResources,
+  getTileAssets,
   currentRoundNumber,
   structureCodeByStructureId,
   onTileClick,
@@ -206,6 +209,7 @@ const TileGrid = React.memo(function TileGrid({
                 knownForces={getKnownForces?.(t)}
                 knownStructures={getKnownStructures?.(t)}
                 mapResources={getMapResources?.(t)}
+                tileAssets={getTileAssets?.(t)}
                 currentRoundNumber={currentRoundNumber}
                 structureCodeByStructureId={structureCodeByStructureId}
                 onClick={tileClickHandler}

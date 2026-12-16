@@ -22,14 +22,14 @@ public interface ITakeResourcesForceOutcome
     /// </summary>
     /// <remarks>
     /// True for a Force that ended up with more of something than it started with, whether that came off the tile or out of another Force's hold. Handing
-    /// goods over and discarding them are free, so a Force that only gave is left with its movement.
+    /// goods over and dropping them are free, so a Force that only gave is left with its movement.
     /// </remarks>
     bool SpentTurn { get; }
 
     /// <summary>What arrived in the hold, the tile and the other Forces counted together.</summary>
     IReadOnlyCollection<ITakeResourcesAssetLine> Gained { get; }
 
-    /// <summary>What left the hold, whether it went to another Force or was discarded.</summary>
+    /// <summary>What left the hold, whether it went to another Force or was dropped.</summary>
     IReadOnlyCollection<ITakeResourcesAssetLine> GaveAway { get; }
 
     /// <summary>

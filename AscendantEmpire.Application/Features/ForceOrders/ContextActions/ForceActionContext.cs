@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
@@ -52,6 +53,15 @@ internal sealed record ForceActionContext
     /// <para>Empty on a tile holding nothing takeable, which is most of them.</para>
     /// </remarks>
     public required IReadOnlyCollection<TakeableMapResource> TakeableMapResourcesOnTile { get; init; }
+
+    /// <summary>
+    /// The piles of dropped Assets lying on the Force's tile.
+    /// </summary>
+    /// <remarks>
+    /// The truth, not the Player's memory: a Force standing on the tile sees it. On the context for the same reasons as
+    /// <see cref="TakeableMapResourcesOnTile"/>, and empty on most tiles.
+    /// </remarks>
+    public required IReadOnlyCollection<TileAssetPile> TileAssetsOnTile { get; init; }
 }
 
 /// <summary>

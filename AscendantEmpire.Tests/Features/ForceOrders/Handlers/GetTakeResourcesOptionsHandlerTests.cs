@@ -4,6 +4,7 @@ using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.ForceOrders.TakeResources;
 using AscendantEmpire.Domain.Entities.Assets;
@@ -75,7 +76,8 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
             new ForceActionContextBuilder(
                 DbFactory,
                 new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance),
-                new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader())),
+                new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()),
+                new TileAssetReader()),
             new ForceCargoReader());
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -125,6 +127,52 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
             Assert.That(asset.Quantity, Is.EqualTo(240), "At 1.0 per unit the Asset on offer is the quantity itself.");
             Assert.That(asset.CarryingWeight, Is.EqualTo(1m));
             Assert.That(asset.IsEstimate, Is.False, "This type carries no fuzzy range, so there is nothing to fuzz.");
+        }
+    }
+
+    [Test, Description("A pile is goods already gathered and counted, so it is offered at its true quantity and not as an estimate.")]
+    public async Task ShouldOfferAPileExactlyAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddPileAsync(context, _berriesAssetId, quantityWhole: 12);
+            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
+        }
+
+        ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        TakeResourcesTileAsset asset = result.SuccessValue!.TileAssets.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(asset.AssetId, Is.EqualTo(_berriesAssetId));
+            Assert.That(asset.AssetDisplayName, Is.EqualTo("Berries"));
+            Assert.That(asset.Quantity, Is.EqualTo(12));
+            Assert.That(asset.CarryingWeight, Is.EqualTo(1m));
+            Assert.That(asset.IsEstimate, Is.False);
+        }
+    }
+
+    [Test, Description("A pile and an estimated patch of the same Asset are one line to the player, and the line is an estimate because part of it is.")]
+    public async Task ShouldPoolAPileWithAnEstimatedPatchOfTheSameAssetAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddPatchAsync(context, "berries", "Berry Patch", quantityWhole: 100, [(_berriesAssetId, _ONE_PER_UNIT)], estimationFuzzyFactor: 0.5m);
+            await AddPileAsync(context, _berriesAssetId, quantityWhole: 1_000);
+            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
+        }
+
+        ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
+
+        TakeResourcesTileAsset asset = result.SuccessValue!.TileAssets.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(asset.IsEstimate, Is.True);
+            Assert.That(asset.Quantity, Is.InRange(1_050, 1_150), "The whole pile plus the patch's estimate, which is half either way of a hundred.");
         }
     }
 
@@ -553,6 +601,14 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
         await context.SaveChangesAsync();
 
         return asset.Id;
+    }
+
+    /// <summary>A pile lying on the shared tile.</summary>
+    private static async Task AddPileAsync(AscendantEmpireContext context, int assetId, int quantityWhole)
+    {
+        context.TileAssets.Add(new TileAsset { GameId = _GAME_ID, CampaignMapId = _TILE_ID, AssetId = assetId, Quantity = ScaledAmount.FromWhole(quantityWhole).RawValue, DroppedOnRound = 1 });
+
+        await context.SaveChangesAsync();
     }
 
     /// <summary>A discovered MapResource on the shared tile, with its type and yields behind it.</summary>

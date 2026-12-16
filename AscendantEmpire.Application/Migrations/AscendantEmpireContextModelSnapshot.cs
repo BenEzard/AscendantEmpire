@@ -1412,6 +1412,48 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerKnownStructure", "game");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerKnownTileAsset", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CampaignMapId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Quantity")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("CampaignMapId");
+
+                    b.HasIndex("GameId")
+                        .HasDatabaseName("IX_PlayerKnownTileAsset_GameId");
+
+                    b.HasIndex("PlayerId", "CampaignMapId", "AssetId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlayerKnownTileAsset_Player_Tile_Asset");
+
+                    b.ToTable("PlayerKnownTileAsset", "game", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlayerKnownTileAsset_QuantityWholePositive", "[Quantity] > 0 AND [Quantity] % 1000 = 0");
+                        });
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerMapResourceModifier", b =>
                 {
                     b.Property<int>("Id")
@@ -1889,6 +1931,46 @@ namespace AscendantEmpire.Application.Migrations
                         .HasDatabaseName("IX_CampaignStructureInstances_Game_Owner_RemovedOn");
 
                     b.ToTable("StructureInstances", "game");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.TileAsset", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CampaignMapId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DroppedOnRound")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Quantity")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("GameId")
+                        .HasDatabaseName("IX_TileAsset_GameId");
+
+                    b.HasIndex("CampaignMapId", "AssetId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_TileAsset_Tile_Asset");
+
+                    b.ToTable("TileAsset", "game", t =>
+                        {
+                            t.HasCheckConstraint("CK_TileAsset_QuantityWholePositive", "[Quantity] > 0 AND [Quantity] % 1000 = 0");
+                        });
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Identity.RefreshSession", b =>
@@ -5636,6 +5718,37 @@ namespace AscendantEmpire.Application.Migrations
                         .HasConstraintName("FK_PlayerKnownStructure_StructureInstances_StructureInstanceId");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerKnownTileAsset", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerKnownTileAsset_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.CampaignMap", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignMapId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerKnownTileAsset_CampaignMap_CampaignMapId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerKnownTileAsset_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerKnownTileAsset_Player_PlayerId");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerMapResourceModifier", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
@@ -5911,6 +6024,30 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("OwnedBy");
 
                     b.Navigation("Structure");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.TileAsset", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TileAsset_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.CampaignMap", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignMapId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TileAsset_CampaignMap_CampaignMapId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TileAsset_GameIndex_GameId");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Identity.RefreshSession", b =>

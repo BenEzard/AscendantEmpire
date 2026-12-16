@@ -328,6 +328,36 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Dropped Asset piles and every Player's memory of them go with their game, and before the tiles, Players and Assets they name.")]
+    public async Task ShouldRemoveTheGamesTileAssetsAndTheirMemoryWhenItIsDeletedAsync()
+    {
+        int doomedGameId = await SetupGameAsync("Doomed");
+        int survivorGameId = await SetupGameAsync("Survivor");
+
+        MapResourceTestCatalogue catalogue;
+
+        await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
+        {
+            catalogue = await MapResourceTestSeed.SeedCatalogueAsync(seed);
+        }
+
+        await SeedTileAssetsAsync(doomedGameId, catalogue.AssetId);
+        await SeedTileAssetsAsync(survivorGameId, catalogue.AssetId);
+
+        Processing job = await ExecuteDeleteAsync(doomedGameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
+            Assert.That(await context.TileAssets.AnyAsync(t => t.GameId == doomedGameId), Is.False);
+            Assert.That(await context.PlayerKnownTileAssets.AnyAsync(k => k.GameId == doomedGameId), Is.False);
+            Assert.That(await context.TileAssets.AnyAsync(t => t.GameId == survivorGameId), Is.True, "Only the deleted game's piles go.");
+            Assert.That(await context.PlayerKnownTileAssets.AnyAsync(k => k.GameId == survivorGameId), Is.True, "Only the deleted game's memory goes.");
+        }
+    }
+
     [Test, Description("The job is marked complete rather than being left in progress, because the page polls that status to know when to refresh the list.")]
     public async Task ShouldMarkTheJobCompleteWhenThePurgeSucceedsAsync()
     {
@@ -1200,6 +1230,22 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             HuntTaken = 33_333,
             FedOnRound = 1
         });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Leaves a pile on the game's first tile, and its first player's memory of it.
+    /// </summary>
+    private async Task SeedTileAssetsAsync(int gameId, int assetId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int playerId = await context.Players.Where(p => p.GameId == gameId).OrderBy(p => p.Id).Select(p => p.Id).FirstAsync();
+        int tileId = await context.CampaignMaps.Where(t => t.GameId == gameId).OrderBy(t => t.CampaignMapId).Select(t => t.CampaignMapId).FirstAsync();
+
+        context.TileAssets.Add(new TileAsset { GameId = gameId, CampaignMapId = tileId, AssetId = assetId, Quantity = 10_000, DroppedOnRound = 1 });
+        context.PlayerKnownTileAssets.Add(new PlayerKnownTileAsset { GameId = gameId, PlayerId = playerId, CampaignMapId = tileId, AssetId = assetId, Quantity = 10_000 });
 
         await context.SaveChangesAsync();
     }

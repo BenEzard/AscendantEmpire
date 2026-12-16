@@ -27,11 +27,18 @@ public interface ITakeResourcesResult
     IReadOnlyCollection<ITakeResourcesResourceOutcome> Resources { get; }
 
     /// <summary>
-    /// What left the selection's holds and went nowhere, summed across every Force.
+    /// What left the selection's holds, went to no other Force, and now lies loose on the tile for anyone to pick up.
     /// </summary>
-    /// <remarks>
-    /// A stand-in until dropping is built (F-39), which will leave a pile on the tile to be picked up again. Until then goods the player takes out of a hold
-    /// and gives to nobody are destroyed, and are reported here so they are not destroyed silently.
-    /// </remarks>
-    IReadOnlyCollection<ITakeResourcesAssetLine> Discarded { get; }
+    /// <remarks>Whole units: the fraction of a unit a pile cannot hold is discarded and reported nowhere.</remarks>
+    IReadOnlyCollection<ITakeResourcesAssetLine> Dropped { get; }
+
+    /// <summary>
+    /// What was dropped in the player's own Settlement's territory and went into its network's banks instead of onto the ground.
+    /// </summary>
+    IReadOnlyCollection<ITakeResourcesAssetLine> Banked { get; }
+
+    /// <summary>
+    /// What was dropped beside a MapResource that yields only that Asset, and went back into it.
+    /// </summary>
+    IReadOnlyCollection<ITakeResourcesAssetLine> Returned { get; }
 }
