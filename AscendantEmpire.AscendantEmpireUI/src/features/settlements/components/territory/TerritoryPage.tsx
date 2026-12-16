@@ -2,14 +2,17 @@ import { useMemo, useState } from "react";
 
 import { CollapsibleSection } from "@/components/ui";
 import { useKnownStructuresQuery } from "@/features/intelligence/hooks/useIntelligenceQueries";
+import { usePlayerCampaignMapTilesQuery } from "@/features/map/hooks/useCampaignMapTiles";
 import { usePlayerMapResourcesQuery } from "@/features/map/hooks/usePlayerMapResources";
 import { useStructureDisplayInfoQuery } from "@/features/map/hooks/useStructureDisplayInfo";
+import { useUnitDisplayInfoQuery } from "@/features/map/hooks/useUnitDisplayInfo";
 import { useSettlementTerritoryQuery } from "@/features/settlements/hooks/useSettlementTerritory";
 import { useCampaignMapBiomesQuery } from "@/hooks/useCampaignMapBiomes";
 import { useCampaignMapGeographiesQuery } from "@/hooks/useCampaignMapGeographies";
 
 import TerritoryGrid from "./TerritoryGrid";
 import TerritoryResourceTable from "./TerritoryResourceTable";
+import { enemyForcesByTileKey } from "./enemyForces";
 import { buildResourceTable, tileKeyOf } from "./resourceTableModel";
 
 export interface TerritoryPageProps {
@@ -34,11 +37,14 @@ export default function TerritoryPage({ gameId, playerId, settlementId, factionC
   const { data: mapResources } = usePlayerMapResourcesQuery(gameId, playerId, enabled);
   const { data: knownStructures } = useKnownStructuresQuery(gameId, playerId, enabled);
   const { data: structureDisplay } = useStructureDisplayInfoQuery(enabled);
+  const { data: mapTiles } = usePlayerCampaignMapTilesQuery(gameId, playerId, enabled);
+  const { data: unitDisplay } = useUnitDisplayInfoQuery(gameId, enabled);
 
   const [hoveredTileKey, setHoveredTileKey] = useState<string | null>(null);
+  const enemyForceByTileKey = useMemo(() => enemyForcesByTileKey(mapTiles?.tiles ?? [], playerId ?? null), [mapTiles, playerId]);
   const resourceTable = useMemo(
-    () => (territory.data == null ? null : buildResourceTable(territory.data.tiles, mapResources ?? [])),
-    [territory.data, mapResources],
+    () => (territory.data == null ? null : buildResourceTable(territory.data.tiles, mapResources ?? [], new Set(enemyForceByTileKey.keys()))),
+    [territory.data, mapResources, enemyForceByTileKey],
   );
 
   if (!enabled) {
@@ -63,6 +69,8 @@ export default function TerritoryPage({ gameId, playerId, settlementId, factionC
           mapResources={mapResources}
           knownStructures={knownStructures}
           structureCodeByStructureId={structureDisplay?.codeByStructureId}
+          enemyForceByTileKey={enemyForceByTileKey}
+          unitImageSrcByUnitTemplateId={unitDisplay?.imageSrcByUnitTemplateId}
           playerId={playerId ?? null}
           factionColourByPlayerId={factionColourByPlayerId}
           onTileHover={(tile) => setHoveredTileKey(tile == null ? null : tileKeyOf(tile))}

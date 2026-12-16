@@ -22,6 +22,8 @@ export interface ResourceRow {
   tileKey: string;
   x: number;
   y: number;
+  /** Another player's force stands on the tile, so it cannot be harvested. */
+  isOccupied: boolean;
   cells: ReadonlyMap<string, ResourceCell>;
 }
 
@@ -31,7 +33,7 @@ export interface ResourceTable {
   totals: ReadonlyMap<string, ResourceCell>;
 }
 
-export function tileKeyOf(tile: Pick<TerritoryTile, "x" | "y">): string {
+export function tileKeyOf(tile: { x: number; y: number }): string {
   return `${tile.x},${tile.y}`;
 }
 
@@ -60,10 +62,15 @@ function addCell(cells: Map<string, ResourceCell>, key: string, value: number, i
  * <remarks>
  * Columns are the union across the rows rather than each row's own, so a figure always sits under the same header; a tile without a resource leaves that cell
  * empty. A distribution is broken into its assets, as the tile toolbar breaks it, since its own figure is held in them. A resource whose size the player cannot
- * make out still has its column, with no figure, rather than a 0 that would read as stripped bare.
+ * make out still has its column, with no figure, rather than a 0 that would read as stripped bare. An occupied tile keeps its row but is left out of the total,
+ * since the settlement cannot harvest it.
  * </remarks>
  */
-export function buildResourceTable(tiles: readonly TerritoryTile[], mapResources: readonly PlayerMapResource[]): ResourceTable {
+export function buildResourceTable(
+  tiles: readonly TerritoryTile[],
+  mapResources: readonly PlayerMapResource[],
+  enemyTileKeys: ReadonlySet<string> = new Set(),
+): ResourceTable {
   const territory = tiles.filter((tile) => tile.isTerritory).sort((a, b) => a.offsetY - b.offsetY || a.offsetX - b.offsetX);
 
   const resourcesByTileKey = new Map<string, PlayerMapResource[]>();
@@ -113,7 +120,7 @@ export function buildResourceTable(tiles: readonly TerritoryTile[], mapResources
       }
     }
 
-    return { tileKey: tileKeyOf(tile), x: tile.x, y: tile.y, cells };
+    return { tileKey: tileKeyOf(tile), x: tile.x, y: tile.y, isOccupied: tile.isOccupied || enemyTileKeys.has(tileKeyOf(tile)), cells };
   });
 
   const columns: ResourceColumn[] = [
@@ -123,7 +130,7 @@ export function buildResourceTable(tiles: readonly TerritoryTile[], mapResources
 
   const totals = new Map<string, ResourceCell>();
 
-  for (const row of rows) {
+  for (const row of rows.filter((row) => !row.isOccupied)) {
     for (const [key, cell] of row.cells) {
       addCell(totals, key, cell.value, cell.isEstimated);
     }

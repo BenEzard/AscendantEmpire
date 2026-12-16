@@ -97,4 +97,26 @@ describe("buildResourceTable", () => {
 
     expect(table.totals.get("yield:forage")).toEqual({ value: 500, isEstimated: true });
   });
+
+  /** An occupied tile cannot be harvested, so it is shown but adds nothing to what the settlement gets. */
+  it("keeps an occupied tile's row, flagged, but leaves it out of the total", () => {
+    const table = buildResourceTable(
+      [tile(0, 0, { yields: { ...NO_YIELDS, forage: 400 } }), tile(1, 0, { isOccupied: true, yields: { ...NO_YIELDS, forage: 100 } })],
+      [],
+    );
+
+    expect(table.rows.map((row) => row.isOccupied)).toEqual([false, true]);
+    expect(table.totals.get("yield:forage")).toEqual({ value: 400, isEstimated: false });
+  });
+
+  it("counts a tile with an enemy force on it as occupied", () => {
+    const table = buildResourceTable(
+      [tile(0, 0, { yields: { ...NO_YIELDS, forage: 400 } }), tile(1, 0, { yields: { ...NO_YIELDS, forage: 100 } })],
+      [],
+      new Set(["11,10"]),
+    );
+
+    expect(table.rows.map((row) => row.isOccupied)).toEqual([false, true]);
+    expect(table.totals.get("yield:forage")).toEqual({ value: 400, isEstimated: false });
+  });
 });

@@ -5,6 +5,8 @@ import MapResourceIcon from "@/components/map/MapResourceIcon";
 import RiverStrokeLayer from "@/components/map/RiverStrokeLayer";
 import Tooltip from "@/components/ui/Tooltip";
 import type { KnownStructure } from "@/features/intelligence/api/intelligenceApi";
+import type { ObservedForceDto } from "@/features/map/api/playerCampaignMapApi";
+import ForceHealthBar from "@/features/map/components/ForceHealthBar";
 import { iconMap } from "@/features/map/components/mapEditorIcons";
 import type { PlayerMapResource } from "@/features/map/api/playerMapResourceApi";
 import { structureImageSrc } from "@/features/map/util/structureImages";
@@ -43,6 +45,9 @@ export interface TerritoryGridProps {
   /** Every structure the player remembers. Drawn only on explored ring tiles out of sight, where nothing live contradicts them. */
   knownStructures?: readonly KnownStructure[];
   structureCodeByStructureId?: ReadonlyMap<number, string>;
+  /** Other players' forces in sight, by their tile's `"x,y"`. One on a territory tile occupies it. */
+  enemyForceByTileKey?: ReadonlyMap<string, ObservedForceDto>;
+  unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   playerId: number | null;
   factionColourByPlayerId?: ReadonlyMap<number, string>;
   tileSizePx?: number;
@@ -75,6 +80,8 @@ export default function TerritoryGrid({
   mapResources = [],
   knownStructures = [],
   structureCodeByStructureId,
+  enemyForceByTileKey,
+  unitImageSrcByUnitTemplateId,
   playerId,
   factionColourByPlayerId,
   tileSizePx = TERRITORY_TILE_SIZE_PX,
@@ -124,10 +131,15 @@ export default function TerritoryGrid({
 
   return (
     <div className="relative" style={{ width: widthPx, height: heightPx }} data-testid="territory-grid">
-      {territory.tiles.map((tile) => (
+      {territory.tiles.map((tile) => {
+        const enemyForce = enemyForceByTileKey?.get(`${tile.x},${tile.y}`);
+
+        return (
         <TerritoryTileBox
           key={`${tile.offsetX},${tile.offsetY}`}
           tile={tile}
+          isOccupied={tile.isOccupied || (tile.isTerritory && enemyForce != null)}
+          enemyForce={enemyForce}
           left={layout.cellOf(tile).column * tileSizePx}
           top={layout.cellOf(tile).row * tileSizePx}
           sizePx={tileSizePx}
@@ -136,11 +148,13 @@ export default function TerritoryGrid({
           mapResources={tile.isExplored ? mapResourcesByCoord.get(`${tile.x},${tile.y}`) : undefined}
           knownStructures={tile.isExplored && !tile.isObserved && !tile.isTerritory ? knownStructuresByCoord.get(`${tile.x},${tile.y}`) : undefined}
           structureCodeByStructureId={structureCodeByStructureId}
+          enemyUnitImageSrc={enemyForce != null ? unitImageSrcByUnitTemplateId?.get(enemyForce.unitTemplateId) : undefined}
           playerId={playerId}
           holderColour={tile.ownerPlayerId != null ? factionColourByPlayerId?.get(tile.ownerPlayerId) : undefined}
           onHover={onTileHover}
         />
-      ))}
+        );
+      })}
       <RiverStrokeLayer strokes={riverStrokes} widthPx={widthPx} heightPx={heightPx} testId="territory-rivers" />
       <BorderStrokeLayer strokes={boundaryStrokes} widthPx={widthPx} heightPx={heightPx} testId="territory-boundary" />
     </div>
@@ -149,6 +163,8 @@ export default function TerritoryGrid({
 
 interface TerritoryTileBoxProps {
   tile: TerritoryTile;
+  isOccupied: boolean;
+  enemyForce: ObservedForceDto | undefined;
   left: number;
   top: number;
   sizePx: number;
@@ -157,6 +173,8 @@ interface TerritoryTileBoxProps {
   mapResources: readonly PlayerMapResource[] | undefined;
   knownStructures: readonly KnownStructure[] | undefined;
   structureCodeByStructureId: ReadonlyMap<number, string> | undefined;
+  /** The unit art of another player's force standing on the tile in sight, if any. */
+  enemyUnitImageSrc: string | undefined;
   playerId: number | null;
   holderColour: string | undefined;
   onHover: ((tile: TerritoryTile | null) => void) | undefined;
@@ -164,6 +182,8 @@ interface TerritoryTileBoxProps {
 
 function TerritoryTileBox({
   tile,
+  isOccupied,
+  enemyForce,
   left,
   top,
   sizePx,
@@ -172,6 +192,7 @@ function TerritoryTileBox({
   mapResources,
   knownStructures,
   structureCodeByStructureId,
+  enemyUnitImageSrc,
   playerId,
   holderColour,
   onHover,
@@ -194,7 +215,8 @@ function TerritoryTileBox({
         [biome?.name, geography?.name].filter(Boolean).join(", "),
         !tile.isObserved && !tile.isTerritory ? "Out of sight" : null,
         isRivals ? "Held by another player" : null,
-        tile.isOccupied ? "Occupied: not harvested" : null,
+        isOccupied ? "Occupied: not harvested" : null,
+        enemyForce != null ? "Enemy force" : null,
         ...tile.structures.map((structure) => structure.settlementName ?? structure.structureCode),
         rememberedCode != null ? `Last seen: ${rememberedCode}` : null,
         (mapResources ?? []).length > 0
@@ -226,6 +248,7 @@ function TerritoryTileBox({
           aria-hidden
         />
       ) : null}
+      {isOccupied ? <div className="absolute inset-0 bg-red-600/35" data-testid="territory-occupied-wash" aria-hidden /> : null}
       {tile.isExplored ? (
         <div className="relative flex h-full w-full flex-col p-1">
           {GeographyIcon != null ? <GeographyIcon aria-hidden className="h-3 w-3" /> : null}
@@ -245,6 +268,20 @@ function TerritoryTileBox({
             <MapResourceIcon key={resource.slot} iconPath={resource.iconPath} size={Math.round(sizePx * 0.36)} />
           ))}
         </span>
+      ) : null}
+      {enemyForce != null && enemyUnitImageSrc != null ? (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-0.5" style={{ width: Math.round(sizePx * 0.6) }} data-testid="territory-enemy-force">
+            <ForceHealthBar healthy={enemyForce.healthyTroops} injured={enemyForce.injuredTroops} initialStrength={enemyForce.initialStrength} />
+            <img
+              src={enemyUnitImageSrc}
+              alt=""
+              className="object-contain"
+              style={{ width: Math.round(sizePx * 0.6), height: Math.round(sizePx * 0.6) }}
+              data-testid="territory-enemy-unit"
+            />
+          </div>
+        </div>
       ) : null}
       </Tooltip>
       {/* Over the dimming rather than under it, which would darken the tile to the line's own shade; dark and light together so it reads on any biome. */}

@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import type { ObservedForceDto } from "@/features/map/api/playerCampaignMapApi";
 import type { PlayerMapResource } from "@/features/map/api/playerMapResourceApi";
 import type { SettlementTerritory, TerritoryTile } from "@/features/settlements/api/settlementTerritoryApi";
 import type { Biome } from "@/types/map/Biome";
@@ -123,6 +124,43 @@ describe("TerritoryGrid", () => {
   });
 
   /** Another player's ground in the ring is what the player cannot simply take, so it is marked. */
+  it("washes an occupied tile red and leaves others clear", () => {
+    renderGrid([tile(0, 0, { isOccupied: true }), tile(1, 0)]);
+
+    expect(tileAt("0,0").querySelector("[data-testid='territory-occupied-wash']")).not.toBeNull();
+    expect(tileAt("1,0").querySelector("[data-testid='territory-occupied-wash']")).toBeNull();
+  });
+
+  /** Nothing yet writes the tile's own occupation, so an enemy standing on territory is what marks it occupied; on the ring it is only drawn. */
+  it("draws an enemy force with its health bar on its tile, and washes a territory tile it stands on red", () => {
+    const enemy = { unitTemplateId: 5, healthyTroops: 6, injuredTroops: 2, initialStrength: 10 } as ObservedForceDto;
+    const territory: SettlementTerritory = {
+      settlementId: 1,
+      originX: 10,
+      originY: 10,
+      tiles: [tile(0, 0), tile(1, 0, { isTerritory: false }), tile(2, 0)],
+    };
+
+    render(
+      <TerritoryGrid
+        territory={territory}
+        biomes={[GRASSLAND]}
+        geographies={[]}
+        enemyForceByTileKey={new Map([["10,10", enemy], ["11,10", enemy]])}
+        unitImageSrcByUnitTemplateId={new Map([[5, "/spear.png"]])}
+        playerId={2}
+        tileSizePx={50}
+      />,
+    );
+
+    expect(tileAt("0,0").querySelector("[data-testid='territory-enemy-unit']")).toHaveAttribute("src", "/spear.png");
+    expect(tileAt("0,0").querySelector(".observed-force__health-fill--healthy")).toHaveStyle({ width: "60%" });
+    expect(tileAt("0,0").querySelector("[data-testid='territory-occupied-wash']")).not.toBeNull();
+    expect(tileAt("1,0").querySelector("[data-testid='territory-enemy-unit']")).not.toBeNull();
+    expect(tileAt("1,0").querySelector("[data-testid='territory-occupied-wash']")).toBeNull();
+    expect(tileAt("2,0").querySelector("[data-testid='territory-enemy-unit']")).toBeNull();
+  });
+
   it("hatches a tile held by another player", () => {
     renderGrid([tile(0, 0), tile(1, 0, { isTerritory: false, isObserved: true, ownerPlayerId: 3 })]);
 

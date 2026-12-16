@@ -2,7 +2,7 @@ import AssetIconImage from "@/components/assets/AssetIconImage";
 import Tooltip from "@/components/ui/Tooltip";
 import { formatCompactAmount, formatEstimatedAmount } from "@/util/number";
 
-import type { ResourceCell, ResourceColumn, ResourceTable } from "./resourceTableModel";
+import type { ResourceCell, ResourceColumn, ResourceRow, ResourceTable } from "./resourceTableModel";
 
 const HEADER_ICON_PX = 20;
 
@@ -10,6 +10,15 @@ export interface TerritoryResourceTableProps {
   table: ResourceTable;
   /** The row to highlight, by its tile's `"x,y"`: the tile the mouse is over in the grid. */
   highlightedTileKey: string | null;
+}
+
+/** An occupied row keeps its red fill even under the mouse, so the occupation is never masked by the hover highlight. */
+function rowBackground(row: ResourceRow, highlightedTileKey: string | null): string {
+  if (row.isOccupied) {
+    return "bg-red-300";
+  }
+
+  return row.tileKey === highlightedTileKey ? "bg-amber-100" : "";
 }
 
 function formatCell(cell: ResourceCell | undefined): string {
@@ -62,8 +71,9 @@ export default function TerritoryResourceTable({ table, highlightedTileKey }: Te
         {table.rows.map((row) => (
           <tr
             key={row.tileKey}
-            className={`border-b border-slate-100 ${row.tileKey === highlightedTileKey ? "bg-amber-100" : ""}`}
+            className={`border-b border-slate-100 ${rowBackground(row, highlightedTileKey)}`}
             data-tile-key={row.tileKey}
+            data-occupied={row.isOccupied ? "true" : undefined}
             aria-current={row.tileKey === highlightedTileKey ? "true" : undefined}
             aria-label={`Tile (${row.x}, ${row.y})`}>
             {table.columns.map((column) => (

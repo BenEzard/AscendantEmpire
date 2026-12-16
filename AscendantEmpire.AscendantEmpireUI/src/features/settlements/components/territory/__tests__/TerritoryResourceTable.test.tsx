@@ -10,8 +10,9 @@ const TABLE: ResourceTable = {
     { key: "yield:wood", name: "Wood", icon: { kind: "image", src: "/wood.png" } },
   ],
   rows: [
-    { tileKey: "10,10", x: 10, y: 10, cells: new Map([["yield:forage", { value: 3_400, isEstimated: false }]]) },
-    { tileKey: "11,10", x: 11, y: 10, cells: new Map([["yield:wood", { value: 4, isEstimated: true }]]) },
+    { tileKey: "10,10", x: 10, y: 10, isOccupied: false, cells: new Map([["yield:forage", { value: 3_400, isEstimated: false }]]) },
+    { tileKey: "11,10", x: 11, y: 10, isOccupied: false, cells: new Map([["yield:wood", { value: 4, isEstimated: true }]]) },
+    { tileKey: "12,10", x: 12, y: 10, isOccupied: true, cells: new Map([["yield:wood", { value: 7, isEstimated: false }]]) },
   ],
   totals: new Map([
     ["yield:forage", { value: 3_400, isEstimated: false }],
@@ -64,5 +65,14 @@ describe("TerritoryResourceTable", () => {
 
     expect(rowFor("11,10")).toHaveClass("bg-amber-100");
     expect(rowFor("10,10")).not.toHaveClass("bg-amber-100");
+  });
+
+  /** An enemy on the tile is the thing to see, so the hover highlight never covers it. */
+  it("shades an occupied row red, even while the mouse is over its tile", () => {
+    render(<TerritoryResourceTable table={TABLE} highlightedTileKey="12,10" />);
+
+    expect(rowFor("12,10")).toHaveClass("bg-red-300");
+    expect(rowFor("12,10")).not.toHaveClass("bg-amber-100");
+    expect(rowFor("10,10")).not.toHaveClass("bg-red-300");
   });
 });
