@@ -6,13 +6,16 @@ import { usePlayerCampaignMapTilesQuery } from "@/features/map/hooks/useCampaign
 import { usePlayerMapResourcesQuery } from "@/features/map/hooks/usePlayerMapResources";
 import { useStructureDisplayInfoQuery } from "@/features/map/hooks/useStructureDisplayInfo";
 import { useUnitDisplayInfoQuery } from "@/features/map/hooks/useUnitDisplayInfo";
+import type { TerritoryTile } from "@/features/settlements/api/settlementTerritoryApi";
 import { useSettlementTerritoryQuery } from "@/features/settlements/hooks/useSettlementTerritory";
 import { useCampaignMapBiomesQuery } from "@/hooks/useCampaignMapBiomes";
 import { useCampaignMapGeographiesQuery } from "@/hooks/useCampaignMapGeographies";
 
+import TerritoryExpansionTable from "./TerritoryExpansionTable";
 import TerritoryGrid from "./TerritoryGrid";
 import TerritoryResourceTable from "./TerritoryResourceTable";
 import { enemyForcesByTileKey } from "./enemyForces";
+import { buildExpansionOrder, togglePick } from "./expansionOrder";
 import { buildResourceTable, tileKeyOf } from "./resourceTableModel";
 
 export interface TerritoryPageProps {
@@ -22,9 +25,16 @@ export interface TerritoryPageProps {
   factionColourByPlayerId?: ReadonlyMap<number, string>;
 }
 
+type TerritorySection = "resources" | "expansion";
+
+const NO_PICKS: readonly string[] = [];
+
 /**
- * The Settlement Manager's Territory page: the grid against the page's left edge, and beside it a collapsible Resources section tabling what each territory
- * tile yields.
+ * The Settlement Manager's Territory page: the grid against the page's left edge, and beside it the collapsible Resources section tabling what each territory
+ * tile yields, with an Expansion Plans section under it.
+ *
+ * Only one section is open at a time: opening one folds the other away. Resources starts open. Tile tooltips show only beside Resources; with Expansion Plans open
+ * the grid instead shows each tile's coordinates and takes clicks to number the settlement's tiles in the order it would expand into them.
  *
  * Fetches the territory and everything the grid joins onto it. Hovering a tile in the grid highlights its row in the table.
  */
@@ -41,7 +51,27 @@ export default function TerritoryPage({ gameId, playerId, settlementId, factionC
   const { data: unitDisplay } = useUnitDisplayInfoQuery(gameId, enabled);
 
   const [hoveredTileKey, setHoveredTileKey] = useState<string | null>(null);
+  const [openSection, setOpenSection] = useState<TerritorySection | null>("resources");
   const enemyForceByTileKey = useMemo(() => enemyForcesByTileKey(mapTiles?.tiles ?? [], playerId ?? null), [mapTiles, playerId]);
+
+  // Kept with the settlement they were made for, so showing another settlement starts its order afresh.
+  const [expansionPicks, setExpansionPicks] = useState<{ settlementId: number | null; picks: readonly string[] }>({ settlementId, picks: [] });
+  const picks = expansionPicks.settlementId === settlementId ? expansionPicks.picks : NO_PICKS;
+  const expansionOrder = useMemo(
+    () => (territory.data == null ? [] : buildExpansionOrder(territory.data.tiles, picks, new Set(enemyForceByTileKey.keys()))),
+    [territory.data, picks, enemyForceByTileKey],
+  );
+  const numberByTileKey = useMemo(() => new Map(expansionOrder.map((pick) => [pick.tileKey, pick.number])), [expansionOrder]);
+  const isExpansionOpen = openSection === "expansion";
+
+  function toggleSection(section: TerritorySection) {
+    setOpenSection((open) => (open === section ? null : section));
+  }
+
+  function toggleExpansionPick(tile: TerritoryTile) {
+    setExpansionPicks({ settlementId, picks: togglePick(picks, tile) });
+  }
+
   const resourceTable = useMemo(
     () => (territory.data == null ? null : buildResourceTable(territory.data.tiles, mapResources ?? [], new Set(enemyForceByTileKey.keys()))),
     [territory.data, mapResources, enemyForceByTileKey],
@@ -74,13 +104,22 @@ export default function TerritoryPage({ gameId, playerId, settlementId, factionC
           playerId={playerId ?? null}
           factionColourByPlayerId={factionColourByPlayerId}
           onTileHover={(tile) => setHoveredTileKey(tile == null ? null : tileKeyOf(tile))}
+          showTileTooltips={openSection === "resources"}
+          onTileClick={isExpansionOpen ? toggleExpansionPick : undefined}
+          tileNumberByTileKey={isExpansionOpen ? numberByTileKey : undefined}
+          showCoordinates={isExpansionOpen}
         />
       </div>
-      {resourceTable != null ? (
-        <CollapsibleSection title="Resources" className="min-w-0 flex-1 overflow-auto">
-          <TerritoryResourceTable table={resourceTable} highlightedTileKey={hoveredTileKey} />
+      <div className="flex min-w-0 flex-1 flex-col overflow-auto [&>section+section]:border-t-0">
+        {resourceTable != null ? (
+          <CollapsibleSection title="Resources" isOpen={openSection === "resources"} onToggle={() => toggleSection("resources")}>
+            <TerritoryResourceTable table={resourceTable} highlightedTileKey={hoveredTileKey} />
+          </CollapsibleSection>
+        ) : null}
+        <CollapsibleSection title="Expansion Plans" isOpen={isExpansionOpen} onToggle={() => toggleSection("expansion")}>
+          <TerritoryExpansionTable order={expansionOrder} />
         </CollapsibleSection>
-      ) : null}
+      </div>
     </div>
   );
 }

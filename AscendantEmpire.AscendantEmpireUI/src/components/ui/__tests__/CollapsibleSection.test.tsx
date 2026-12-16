@@ -33,4 +33,18 @@ describe("CollapsibleSection", () => {
 
     expect(screen.queryByText("Table here")).not.toBeInTheDocument();
   });
+
+  it("when controlled, follows isOpen and reports clicks instead of toggling itself", async () => {
+    const onToggle = vi.fn();
+    render(
+      <CollapsibleSection title="Resources" isOpen={false} onToggle={onToggle}>
+        Table here
+      </CollapsibleSection>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Resources" }));
+
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Table here")).not.toBeInTheDocument();
+  });
 });

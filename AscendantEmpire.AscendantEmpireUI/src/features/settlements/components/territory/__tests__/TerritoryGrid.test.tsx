@@ -72,6 +72,46 @@ describe("TerritoryGrid", () => {
     expect(await hoverText("0,0")).toContain("Grassland");
   });
 
+  /** The page turns them off while the Resources section is folded away, so the hover text only shows beside the table it explains. */
+  it("raises no tooltip when tile tooltips are turned off", async () => {
+    render(<TerritoryGrid territory={{ settlementId: 1, originX: 10, originY: 10, tiles: [tile(0, 0)] }} biomes={[GRASSLAND]} geographies={[]} playerId={2} showTileTooltips={false} />);
+
+    await userEvent.hover(tileAt("0,0").firstElementChild!);
+
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  /** The ring is not the settlement's to number, and its own tile always holds 1, so only its other tiles report a click. */
+  it("reports clicks only on the settlement's territory tiles other than its own", async () => {
+    const onTileClick = vi.fn();
+    const tiles = [tile(0, 0), tile(1, 0), tile(2, 0, { isTerritory: false })];
+    render(<TerritoryGrid territory={{ settlementId: 1, originX: 10, originY: 10, tiles }} biomes={[GRASSLAND]} geographies={[]} playerId={2} onTileClick={onTileClick} />);
+
+    await userEvent.click(tileAt("0,0"));
+    await userEvent.click(tileAt("1,0"));
+    await userEvent.click(tileAt("2,0"));
+
+    expect(onTileClick.mock.calls.map(([clicked]) => `${clicked.x},${clicked.y}`)).toEqual(["11,10"]);
+  });
+
+  it("draws a tile's number in its middle and its coordinates when asked", () => {
+    const tiles = [tile(0, 0), tile(1, 0)];
+    render(
+      <TerritoryGrid
+        territory={{ settlementId: 1, originX: 10, originY: 10, tiles }}
+        biomes={[GRASSLAND]}
+        geographies={[]}
+        playerId={2}
+        tileNumberByTileKey={new Map([["10,10", 1]])}
+        showCoordinates
+      />,
+    );
+
+    expect(tileAt("0,0").querySelector("[data-testid='territory-tile-number']")?.textContent).toBe("1");
+    expect(tileAt("1,0").querySelector("[data-testid='territory-tile-number']")).toBeNull();
+    expect(tileAt("1,0").querySelector("[data-testid='territory-tile-coordinates']")?.textContent).toBe("11, 10");
+  });
+
   /** The boundary already says which tiles are the settlement's, so the hover text does not repeat it. */
   it("leaves whether a tile is territory out of its hover text", async () => {
     renderGrid([tile(0, 0), tile(1, 0, { isTerritory: false, isObserved: true })]);

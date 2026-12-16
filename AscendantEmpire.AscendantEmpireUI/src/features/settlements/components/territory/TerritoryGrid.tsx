@@ -16,6 +16,7 @@ import type { Geography } from "@/types/map/Geography";
 import { pickTextColorOnBg } from "@/util/color";
 import { formatCompactAmount, formatEstimatedAmount } from "@/util/number";
 
+import { isPickableTile } from "./expansionOrder";
 import { layoutTerritory, territoryBoundaryStrokes, territoryRiverStrokes } from "./territoryLayout";
 
 export const TERRITORY_TILE_SIZE_PX = 88;
@@ -53,6 +54,14 @@ export interface TerritoryGridProps {
   tileSizePx?: number;
   /** Told the tile the mouse moves onto, and null as it leaves one. */
   onTileHover?: (tile: TerritoryTile | null) => void;
+  /** Whether hovering a tile shows its description. On unless said otherwise. */
+  showTileTooltips?: boolean;
+  /** Told the tile clicked. Set only when the grid should take clicks, and then only the settlement's territory takes them, bar the settlement's own tile. */
+  onTileClick?: (tile: TerritoryTile) => void;
+  /** A number to draw in the middle of a tile, by the tile's `"x,y"`. */
+  tileNumberByTileKey?: ReadonlyMap<string, number>;
+  /** Whether each tile shows its world coordinates in its bottom-left corner. */
+  showCoordinates?: boolean;
 }
 
 /** The yields a tile has, as one line of its hover text, tilded when they are estimated. Null when it has none. */
@@ -86,6 +95,10 @@ export default function TerritoryGrid({
   factionColourByPlayerId,
   tileSizePx = TERRITORY_TILE_SIZE_PX,
   onTileHover,
+  showTileTooltips = true,
+  onTileClick,
+  tileNumberByTileKey,
+  showCoordinates = false,
 }: TerritoryGridProps) {
   const layout = useMemo(() => layoutTerritory(territory.tiles), [territory.tiles]);
 
@@ -152,6 +165,10 @@ export default function TerritoryGrid({
           playerId={playerId}
           holderColour={tile.ownerPlayerId != null ? factionColourByPlayerId?.get(tile.ownerPlayerId) : undefined}
           onHover={onTileHover}
+          showTooltip={showTileTooltips}
+          onClick={onTileClick != null && isPickableTile(tile) ? onTileClick : undefined}
+          number={tileNumberByTileKey?.get(`${tile.x},${tile.y}`)}
+          showCoordinates={showCoordinates}
         />
         );
       })}
@@ -178,6 +195,10 @@ interface TerritoryTileBoxProps {
   playerId: number | null;
   holderColour: string | undefined;
   onHover: ((tile: TerritoryTile | null) => void) | undefined;
+  showTooltip: boolean;
+  onClick: ((tile: TerritoryTile) => void) | undefined;
+  number: number | undefined;
+  showCoordinates: boolean;
 }
 
 function TerritoryTileBox({
@@ -196,6 +217,10 @@ function TerritoryTileBox({
   playerId,
   holderColour,
   onHover,
+  showTooltip,
+  onClick,
+  number,
+  showCoordinates,
 }: TerritoryTileBoxProps) {
   const background = tile.isExplored ? (biome?.mapEditorHtmlColor ?? UNEXPLORED_COLOUR) : UNEXPLORED_COLOUR;
   const textColour = pickTextColorOnBg(background);
@@ -229,15 +254,17 @@ function TerritoryTileBox({
 
   return (
     <div
-      className="absolute overflow-hidden"
+      className={`absolute overflow-hidden ${onClick != null ? "cursor-pointer" : ""}`}
       style={{ left, top, width: sizePx, height: sizePx, background, color: textColour }}
+      onClick={onClick != null ? () => onClick(tile) : undefined}
+      data-number={number}
       data-testid="territory-tile"
       data-offset={`${tile.offsetX},${tile.offsetY}`}
       data-territory={tile.isTerritory}
       data-explored={tile.isExplored}
       onMouseEnter={() => onHover?.(tile)}
       onMouseLeave={() => onHover?.(null)}>
-      <Tooltip content={title} className="absolute inset-0">
+      <Tooltip content={showTooltip ? title : undefined} className="absolute inset-0">
       {/* Ring tiles are dimmed so the territory reads first, and dimmed further where out of sight. */}
       {!tile.isTerritory ? <div className={`absolute inset-0 ${tile.isObserved ? "bg-black/20" : "bg-black/40"}`} aria-hidden /> : null}
       {isRivals ? (
@@ -284,6 +311,16 @@ function TerritoryTileBox({
         </div>
       ) : null}
       </Tooltip>
+      {number != null ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" data-testid="territory-tile-number">
+          <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-black/70 px-1.5 text-base font-bold text-white">{number}</span>
+        </div>
+      ) : null}
+      {showCoordinates ? (
+        <span className="pointer-events-none absolute bottom-px left-px z-[2] rounded-sm bg-black/60 px-0.5 text-[9px] leading-tight text-white" data-testid="territory-tile-coordinates">
+          {tile.x}, {tile.y}
+        </span>
+      ) : null}
       {/* Over the dimming rather than under it, which would darken the tile to the line's own shade; dark and light together so it reads on any biome. */}
       <div
         className="pointer-events-none absolute inset-0 border border-black/30 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.15)]"
