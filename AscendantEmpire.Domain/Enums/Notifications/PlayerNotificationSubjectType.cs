@@ -12,5 +12,10 @@ public enum PlayerNotificationSubjectType
     /// <summary>
     /// A row of the technology catalogue.
     /// </summary>
-    Technology = 1
+    Technology = 1,
+
+    /// <summary>
+    /// A Settlement, named as its founder called it.
+    /// </summary>
+    Settlement = 2
 }

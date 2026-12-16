@@ -24,10 +24,10 @@ public enum ForceHistoryEventType
     Destroyed = 3,
 
     /// <summary>
-    /// The Force left the map on the row's tile because the Structure it was building there was finished.
+    /// The Force left the map on the row's tile because the Settlement it was building there was finished, or because it gave up building it.
     /// </summary>
     /// <remarks>
-    /// Not a loss, so watchers are told of the completed Structure and never of this.
+    /// Not a loss in battle, so watchers are never told of this: a completion is reported as the completed Structure, and an abandonment is not reported as a destruction.
     /// </remarks>
     Absorbed = 4
 }

@@ -14,6 +14,7 @@ using AscendantEmpire.BackendContracts.Games.GetGameContext;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
 
@@ -35,6 +36,10 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// <para>
 /// On completion the builder becomes the Settlement's population and is removed from the map, and <see cref="ISettlementCompletionService"/> gives the Settlement its asset
 /// bank, its place in the owner's networks and whatever the builder was carrying.
+/// </para>
+/// <para>
+/// A Settlement's builder that would need more than ten Turns to finish what is left - starved or wounded down to too few hands - abandons the work instead: it is absorbed with
+/// whatever it carries, the owner is notified, and the Structure is left discontinued at the progress it reached.
 /// </para>
 /// <para>
 /// A village is 2,800 points, and 200 healthy humans on a full Turn make 1,400 of them: founded during Turn 4 it is at 50% at the end of Turn 4, reaches 100% at the end of
@@ -65,6 +70,11 @@ internal class BuildingStructure(
     ISettlementCompletionService settlementCompletionService,
     ILogger<BuildingStructure> logger) : IEndCampaignTurnProcess
 {
+    /// <summary>
+    /// The longest a builder will keep at a Settlement. One that would need longer to finish, starved or wounded down to too few hands, abandons it.
+    /// </summary>
+    private const int _MAX_TURNS_TO_COMPLETE = 10;
+
     public string ItemName => "Building Structure";
 
     public int ExecutionOrder => (int)EndCampaignTurnProcessOrder.BuildingStructure;
@@ -142,11 +152,35 @@ internal class BuildingStructure(
         List<StructureInstance> completedStructures = [];
         List<(StructureInstance Structure, UnitInstance Builder)> completedBuilds = [];
 
+        // Only a Settlement's builder gives up on a slow build.
+        Dictionary<int, int> settlementIdsByStructureId = await db.Settlements
+            .AsNoTracking()
+            .Where(settlement => structureIds.Contains(settlement.StructureInstanceId))
+            .ToDictionaryAsync(settlement => settlement.StructureInstanceId, settlement => settlement.Id);
+
+        int abandoned = 0;
+
         foreach (StructureInstance structure in underConstruction)
         {
             // Nobody is building it, so it is discontinued and stays where it stopped.
             if (!buildersByStructureId.TryGetValue(structure.Id, out UnitInstance? builder))
             {
+                continue;
+            }
+
+            if (settlementIdsByStructureId.TryGetValue(structure.Id, out int settlementId) && IsTooSlowToFinish(structure, builder, profilesByTemplateId))
+            {
+                string? abandonFailure = await AbandonConstructionAsync(db, context, structure, settlementId, builder, playerTurnId);
+
+                if (abandonFailure is not null)
+                {
+                    failures.Add(abandonFailure);
+                }
+                else
+                {
+                    abandoned++;
+                }
+
                 continue;
             }
 
@@ -230,8 +264,8 @@ internal class BuildingStructure(
 
         await transaction.CommitAsync();
 
-        logger.LogInformation("Advanced construction on {Advanced} structure(s) for Player Id {PlayerId} in Game Id {GameId}; {Completed} completed, {Failed} failed.",
-            advanced, playerId, context.GameId, completedStructures.Count, failures.Count);
+        logger.LogInformation("Advanced construction on {Advanced} structure(s) for Player Id {PlayerId} in Game Id {GameId}; {Completed} completed, {Abandoned} abandoned, {Failed} failed.",
+            advanced, playerId, context.GameId, completedStructures.Count, abandoned, failures.Count);
 
         if (failures.Count > 0)
         {
@@ -274,6 +308,86 @@ internal class BuildingStructure(
         db.Entry(structure).Property(s => s.BuildPointsPerTurn).CurrentValue = rate;
 
         return rate;
+    }
+
+    /// <summary>
+    /// Whether the builder, as it stands now, would need more than <see cref="_MAX_TURNS_TO_COMPLETE"/> Turns to finish what is left.
+    /// </summary>
+    /// <remarks>
+    /// Estimated the way the toolbar estimates it: this Turn at the movement the builder has left, every later Turn a full one. A builder whose compiled template is
+    /// missing cannot be estimated, so it is left building rather than abandoned on a guess.
+    /// </remarks>
+    private static bool IsTooSlowToFinish(
+        StructureInstance structure,
+        UnitInstance builder,
+        IReadOnlyDictionary<int, (long PowerRaw, long CampaignMovementPointsRaw)> profilesByTemplateId)
+    {
+        long buildPointsRemaining = structure.Structure.BuildPointsRequired - structure.BuildPointsProgress;
+
+        if (buildPointsRemaining <= 0 || !profilesByTemplateId.TryGetValue(builder.UnitTemplateId, out (long PowerRaw, long CampaignMovementPointsRaw) profile))
+        {
+            return false;
+        }
+
+        int turnsToComplete = ConstructionRateCalculator.EstimateTurnsToComplete(
+            buildPointsRemainingRaw: buildPointsRemaining,
+            bodyPowerRaw: profile.PowerRaw,
+            healthyCount: builder.HealthyCount,
+            campaignMovementRemainingRaw: builder.CampaignMovementRemaining,
+            campaignMovementPointsRaw: profile.CampaignMovementPointsRaw);
+
+        return turnsToComplete > _MAX_TURNS_TO_COMPLETE;
+    }
+
+    /// <summary>
+    /// Removes a Settlement's builder that has given up, leaving its Structure discontinued where it stopped, and tells the owner.
+    /// </summary>
+    /// <returns>Null on success, otherwise the failure to report.</returns>
+    /// <remarks>
+    /// <para>
+    /// Absorbed rather than destroyed, so watchers are not told of a force lost on top of the abandonment; its cargo bank goes with it. The Structure and its Settlement are left as they are, earning nothing
+    /// this Turn, so the site reads as discontinued and stays there to be taken up again.
+    /// </para>
+    /// <para>
+    /// A builder that cannot be removed is left building, and is weighed again next Turn.
+    /// </para>
+    /// </remarks>
+    private async Task<string?> AbandonConstructionAsync(
+        AscendantEmpireContext db,
+        TurnPipelineContextData context,
+        StructureInstance structure,
+        int settlementId,
+        UnitInstance builder,
+        int playerTurnId)
+    {
+        ServiceResultBase absorbResult = await forceLifecycleWriter.AbsorbAsync(db, builder, playerTurnId);
+
+        if (absorbResult.HasSucceeded == false)
+        {
+            logger.LogWarning("Could not remove builder Unit Instance Id {UnitInstanceId}, which was abandoning Structure Instance Id {StructureInstanceId}: {Errors}",
+                builder.Id, structure.Id, string.Join("; ", absorbResult.Errors));
+
+            return $"Builder {builder.Id}: {string.Join("; ", absorbResult.Errors)}";
+        }
+
+        builder.BuildingStructureInstanceId = null;
+
+        await ForceOrderClearance.ClearAsync(db, builder.Id, CancellationToken.None);
+
+        db.PlayerNotifications.Add(new PlayerNotification
+        {
+            GameId = context.GameId,
+            PlayerId = structure.OwnedByPlayerId,
+            RoundNumber = context.CurrentRoundNumber,
+            NotificationType = PlayerNotificationType.SettlementConstructionAbandoned,
+            SubjectType = PlayerNotificationSubjectType.Settlement,
+            SubjectId = settlementId
+        });
+
+        logger.LogInformation("Builder Unit Instance Id {UnitInstanceId} abandoned Structure Instance Id {StructureInstanceId} at {BuildPointsProgress} build points.",
+            builder.Id, structure.Id, structure.BuildPointsProgress);
+
+        return null;
     }
 
     /// <summary>

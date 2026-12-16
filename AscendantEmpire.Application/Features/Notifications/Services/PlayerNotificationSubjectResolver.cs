@@ -54,6 +54,25 @@ internal static class PlayerNotificationSubjectResolver
             }
         }
 
+        int[] settlementIds = [.. subjects
+            .Where(subject => subject.SubjectType == PlayerNotificationSubjectType.Settlement)
+            .Select(subject => subject.SubjectId)
+            .Distinct()];
+
+        if (settlementIds.Length > 0)
+        {
+            var settlements = await context.Settlements
+                .AsNoTracking()
+                .Where(settlement => settlementIds.Contains(settlement.Id) && settlement.Name != null)
+                .Select(settlement => new { settlement.Id, settlement.Name })
+                .ToArrayAsync(cancellationToken);
+
+            foreach (var settlement in settlements)
+            {
+                namesBySubject[(PlayerNotificationSubjectType.Settlement, settlement.Id)] = settlement.Name!;
+            }
+        }
+
         return namesBySubject;
     }
 }

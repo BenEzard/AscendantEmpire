@@ -5,7 +5,7 @@ import { http } from "@/api/http";
  *
  * The `PlayerNotificationType` enum's member names — the API serialises enums as strings. Also the key a later per-player opt-out will filter on.
  */
-export type PlayerNotificationType = "TechnologiesAvailable" | "TechnologyDiscovered";
+export type PlayerNotificationType = "TechnologiesAvailable" | "TechnologyDiscovered" | "SettlementConstructionAbandoned";
 
 /** The area a notification belongs to, which decides the group it appears in. The `InformationCategory` enum's member names. */
 export type InformationCategory = "Military" | "Technology" | "Diplomacy" | "DomesticManagement";

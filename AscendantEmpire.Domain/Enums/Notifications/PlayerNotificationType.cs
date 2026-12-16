@@ -23,5 +23,10 @@ public enum PlayerNotificationType
     /// <summary>
     /// Technologies the Player finished researching.
     /// </summary>
-    TechnologyDiscovered = 2
+    TechnologyDiscovered = 2,
+
+    /// <summary>
+    /// A Settlement's builder had too few hands left to finish it in reasonable time, so it abandoned the work and is gone.
+    /// </summary>
+    SettlementConstructionAbandoned = 3
 }

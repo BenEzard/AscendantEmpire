@@ -89,6 +89,14 @@ The force building a settlement is its **builder**, linked to the structure thro
 
 A structure has at most one builder. A structure with none makes no progress: it is discontinued.
 
+### A builder that would take too long gives up
+
+At the end of each of the owner's turns, before any work is added, `BuildingStructure` estimates how many turns the builder needs to finish what is left, the same way the toolbar does. **More than 10, and the builder abandons the work** — typically because starvation or wounds have left it too few healthy hands. The limit applies to settlements only; a structure that is not a settlement's keeps its builder however long it takes:
+
+- **The builder leaves the map**, with whatever it was carrying. It is absorbed rather than destroyed, so watching players are not told of a force lost.
+- **The structure and its settlement stay**, discontinued at the progress they reached and earning nothing that turn.
+- **The owner is notified** that the settlers building the settlement have abandoned the work.
+
 ### Abandoning one that is unfinished
 
 The player can abandon the construction from the builder's toolbar, after a confirmation. It is the first activity behind the general [Cancel Activity action](units/force-context-action-toolbar.md#the-cancel-activity-strategy-cd-18), and `SettlementConstructionActivity` holds its consequences:

@@ -58,5 +58,13 @@ internal sealed record PlayerNotificationTypeMeta(
                 Folds: true,
                 SingularFrame: "New Technology is available for research: {0}",
                 PluralFrame: "New Technologies are available for research: {0}"),
+
+            // Not folding: each abandoned site is its own piece of news.
+            [PlayerNotificationType.SettlementConstructionAbandoned] = new(
+                InformationCategory.DomesticManagement,
+                DisplayOrder: 30,
+                Folds: false,
+                SingularFrame: "The founding of settlement '{0}' has been abandoned.",
+                PluralFrame: "The founding of settlement '{0}' has been abandoned."),
         };
 }

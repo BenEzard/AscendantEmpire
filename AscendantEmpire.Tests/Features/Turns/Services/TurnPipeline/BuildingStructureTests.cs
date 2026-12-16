@@ -19,6 +19,7 @@ using AscendantEmpire.BackendContracts.Games.GetGameContext;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
 using AscendantEmpire.Domain.Enums.Turns;
@@ -559,6 +560,129 @@ internal class BuildingStructureTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("A builder too weak to finish within ten turns abandons the work: it is absorbed, not destroyed, so watchers are not told of a loss, and the site stays discontinued where it stopped.")]
+    public async Task ShouldAbandonConstructionWhenTheBuilderNeedsMoreThanTenTurnsAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _THREE_TURN_STRUCTURE_ID, buildPointsProgress: _PART_BUILT, builderHealthy: _BUILDER_HEALTHY / 4);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
+
+        string summary = await _process.ProcessAsync(Context());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        StructureInstance structure = await ReloadAsync(1);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(summary, Is.Empty);
+            Assert.That(await context.UnitInstances.AnyAsync(u => u.Id == BuilderIdOf(1)), Is.False, "The builder is gone.");
+            Assert.That(structure.BuildPointsProgress, Is.EqualTo(_PART_BUILT), "Left exactly where it stopped.");
+            Assert.That(structure.CompletedOnTurnId, Is.Null);
+            Assert.That(structure.RemovedOnTurnId, Is.Null, "The site stays on the map.");
+            Assert.That(await context.Settlements.AnyAsync(s => s.Id == 50), Is.True, "The settlement stays with its site.");
+            await _lifecycleWriter.DidNotReceiveWithAnyArgs().ProgressAsync(default!, default!, default, default, default);
+            await _forceLifecycleWriter.Received(1).AbsorbAsync(
+                Arg.Any<AscendantEmpireContext>(), Arg.Is<UnitInstance>(u => u.Id == BuilderIdOf(1)), _PLAYER_TURN_ID, Arg.Any<CancellationToken>());
+            await _forceLifecycleWriter.DidNotReceiveWithAnyArgs().DestroyAsync(default!, default!, default, default);
+        }
+    }
+
+    [Test, Description("The owner is told when settlers abandon a settlement, naming it, in the round the abandonment happened.")]
+    public async Task ShouldNotifyTheOwnerWhenConstructionIsAbandonedAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _THREE_TURN_STRUCTURE_ID, buildPointsProgress: 0, builderHealthy: _BUILDER_HEALTHY / 4);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
+
+        await _process.ProcessAsync(Context());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        PlayerNotification notification = await context.PlayerNotifications.AsNoTracking().SingleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(notification.PlayerId, Is.EqualTo(_PLAYER_ID));
+            Assert.That(notification.RoundNumber, Is.EqualTo(_ROUND_NUMBER));
+            Assert.That(notification.NotificationType, Is.EqualTo(PlayerNotificationType.SettlementConstructionAbandoned));
+            Assert.That(notification.SubjectType, Is.EqualTo(PlayerNotificationSubjectType.Settlement));
+            Assert.That(notification.SubjectId, Is.EqualTo(50));
+        }
+    }
+
+    [Test, Description("The ten-turn limit is a settlement's only, so a slow builder of any other structure keeps at it.")]
+    public async Task ShouldKeepBuildingWhenTheSlowStructureIsNotASettlementAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _THREE_TURN_STRUCTURE_ID, buildPointsProgress: 0, builderHealthy: _BUILDER_HEALTHY / 4);
+
+        await _process.ProcessAsync(Context());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await context.UnitInstances.AnyAsync(u => u.Id == BuilderIdOf(1) && u.BuildingStructureInstanceId == 1), Is.True);
+            Assert.That((await ReloadAsync(1)).BuildPointsProgress, Is.EqualTo(_POINTS_PER_TURN / 4));
+            await _forceLifecycleWriter.DidNotReceiveWithAnyArgs().AbsorbAsync(default!, default!, default, default);
+        }
+    }
+
+    [Test, Description("A settlement's builder that needs exactly ten turns keeps building, because only more than ten is too long.")]
+    public async Task ShouldKeepBuildingWhenTheBuilderNeedsExactlyTenTurnsAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _THREE_TURN_STRUCTURE_ID, buildPointsProgress: 0, builderHealthy: _BUILDER_HEALTHY * 3 / 10);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
+
+        await _process.ProcessAsync(Context());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await context.UnitInstances.AnyAsync(u => u.Id == BuilderIdOf(1) && u.BuildingStructureInstanceId == 1), Is.True);
+            Assert.That((await ReloadAsync(1)).BuildPointsProgress, Is.EqualTo(_POINTS_PER_TURN * 3 / 10));
+            await _forceLifecycleWriter.DidNotReceiveWithAnyArgs().AbsorbAsync(default!, default!, default, default);
+        }
+    }
+
+    [Test, Description("The estimate counts only the work still left, so a weak builder near the end of a long build carries on rather than giving up.")]
+    public async Task ShouldKeepBuildingWhenLittleWorkIsLeftAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _THREE_TURN_STRUCTURE_ID, buildPointsProgress: _POINTS_PER_TURN * 2, builderHealthy: _BUILDER_HEALTHY / 4);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
+
+        await _process.ProcessAsync(Context());
+
+        Assert.That((await ReloadAsync(1)).BuildPointsProgress, Is.EqualTo(_POINTS_PER_TURN * 2 + _POINTS_PER_TURN / 4));
+    }
+
+    [Test, Description("A builder that cannot be removed is left building and the failure reported, so nobody is told of an abandonment that did not happen.")]
+    public async Task ShouldLeaveTheBuilderWhenItCannotBeRemovedOnAbandonmentAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _THREE_TURN_STRUCTURE_ID, buildPointsProgress: 0, builderHealthy: _BUILDER_HEALTHY / 4);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
+
+        _forceLifecycleWriter
+            .AbsorbAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<UnitInstance>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(ServiceResultBase.Fail("Refused for the test.")));
+
+        string summary = await _process.ProcessAsync(Context());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(summary, Does.Contain("Refused for the test."));
+            Assert.That(await context.UnitInstances.AnyAsync(u => u.Id == BuilderIdOf(1) && u.BuildingStructureInstanceId == 1), Is.True);
+            Assert.That(await context.PlayerNotifications.AnyAsync(), Is.False);
+        }
+    }
+
     [Test, Description("A finished structure's own tile becomes owned by its player, which is the design's rule that finishing a structure asserts ownership.")]
     public async Task ShouldClaimTheTileWhenAStructureCompletesAsync()
     {
@@ -880,8 +1004,6 @@ internal class BuildingStructureTests : InMemoryTestBase
             Assert.That((await ReloadAsync(1)).BuildPointsProgress, Is.Zero, "Nothing was advanced.");
         }
     }
-
-    // ── fixture helpers ───────────────────────────────────────────────────────
 
     private static TurnPipelineContextData Context()
     {

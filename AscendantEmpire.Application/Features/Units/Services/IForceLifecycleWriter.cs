@@ -83,12 +83,12 @@ public interface IForceLifecycleWriter
     Task<ServiceResultBase> DestroyAsync(AscendantEmpireContext context, UnitInstance force, int playerTurnId, CancellationToken cancelToken = default);
 
     /// <summary>
-    /// Stages the deletion of a builder whose Structure is finished, and the <c>Absorbed</c> row that records it, on the caller's context.
+    /// Stages the deletion of a builder whose Structure is finished or abandoned, and the <c>Absorbed</c> row that records it, on the caller's context.
     /// </summary>
     /// <remarks>
     /// Identical to <see cref="DestroyAsync"/> but for the row it writes, which is what keeps the builder's disappearance from being reported to watchers as a destruction.
     /// The cargo bank goes too, so a caller passing the load on has to read it first.
     /// </remarks>
-    /// <param name="playerTurnId">The open Turn the Structure was finished during, which the row is stamped with.</param>
+    /// <param name="playerTurnId">The open Turn the Structure was finished or abandoned during, which the row is stamped with.</param>
     Task<ServiceResultBase> AbsorbAsync(AscendantEmpireContext context, UnitInstance force, int playerTurnId, CancellationToken cancelToken = default);
 }

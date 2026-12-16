@@ -4,10 +4,13 @@ using AscendantEmpire.Application.Features.Notifications.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.BackendContracts.Notifications.GetPlayerNotifications;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Notifications;
+using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Technologies;
+using AscendantEmpire.Domain.Enums.Turns;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -152,6 +155,46 @@ internal class GetPlayerNotificationsHandlerTests : InMemoryTestBase
         {
             Assert.That(notification.XCoord, Is.Null);
             Assert.That(notification.YCoord, Is.Null);
+        }
+    }
+
+    [Test, Description("An abandoned construction reads with the settlement's own name, under domestic management, so the player knows which site was left.")]
+    public async Task ShouldNameTheSettlementWhenItsConstructionWasAbandonedAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.Settlements.Add(new Settlement
+            {
+                Id = 30,
+                GameId = _GAME_ID,
+                StructureInstanceId = 1,
+                FoundingPlayerId = _playerId,
+                Name = "Riverhold",
+                Tier = SettlementTier.Village,
+                Population = 0,
+                FoundedOnRoundNumber = 1,
+                FoundedOnTurnId = 1
+            });
+
+            context.PlayerNotifications.Add(new PlayerNotification
+            {
+                GameId = _GAME_ID,
+                PlayerId = _playerId,
+                RoundNumber = _CURRENT_ROUND_NUMBER - 1,
+                NotificationType = PlayerNotificationType.SettlementConstructionAbandoned,
+                SubjectType = PlayerNotificationSubjectType.Settlement,
+                SubjectId = 30
+            });
+
+            await context.SaveChangesAsync();
+        }
+
+        PlayerNotificationItem notification = (await ReadAsync(_playerId)).Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(notification.Message, Is.EqualTo("The founding of settlement 'Riverhold' has been abandoned."));
+            Assert.That(notification.Category, Is.EqualTo(InformationCategory.DomesticManagement));
         }
     }
 
