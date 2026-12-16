@@ -267,12 +267,14 @@ describe("TileGrid rivers", () => {
     expect(large).toBeGreaterThan(medium);
   });
 
-  it("puts every stroke on the boundary between two tiles, never across a tile", () => {
+  it("starts and ends every stroke on tile corners, so a river follows the boundary between tiles", () => {
     const { container } = render(<TileGrid {...RIVER_PROPS} />);
 
-    // An edge is either horizontal or vertical, and lies on a multiple of the tile size — which is what "between tiles" means in pixels.
-    for (const line of container.querySelectorAll("[data-river-edge]")) {
-      const [x1, y1, x2, y2] = ["x1", "y1", "x2", "y2"].map((attribute) => Number(line.getAttribute(attribute)));
+    // The curve bows off the boundary in between, but its ends lie on one horizontal or vertical edge on multiples of the tile size.
+    for (const path of container.querySelectorAll("[data-river-edge]")) {
+      const numbers = path.getAttribute("d")!.match(/-?\d+(\.\d+)?/g)!.map(Number);
+      const [x1, y1] = numbers;
+      const [x2, y2] = numbers.slice(-2);
 
       expect(x1 === x2 || y1 === y2).toBe(true);
       expect([x1, y1, x2, y2].every((coordinate) => coordinate % TILE_SIZE_PX === 0)).toBe(true);

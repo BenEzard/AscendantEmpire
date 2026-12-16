@@ -1,7 +1,7 @@
 import React from "react";
 import type { TileCell } from "../types/TileTypes";
 import RiverStrokeLayer, { type RiverStroke } from "@/components/map/RiverStrokeLayer";
-import { RIVER_STROKE_PX } from "@/components/map/riverStrokes";
+import { RIVER_STROKE_PX, canonicalRiverEdgeId } from "@/components/map/riverStrokes";
 import { edgeLinePx, type TileEdgeRef } from "../tools/riverEdgePicking";
 
 export interface RiverOverlayProps {
@@ -42,11 +42,13 @@ const RiverOverlay = React.memo(function RiverOverlay({ tiles2d, width, height, 
         const bottom = top + tileSizePx;
 
         if (tile.southRiver !== "None") {
-          collected.push({ key: `${tile.x},${tile.y},south`, x1: left, y1: bottom, x2: right, y2: bottom, width: tile.southRiver });
+          const edgeId = canonicalRiverEdgeId(tile.x, tile.y, "south");
+          collected.push({ key: edgeId, edgeId, x1: left, y1: bottom, x2: right, y2: bottom, width: tile.southRiver });
         }
 
         if (tile.eastRiver !== "None") {
-          collected.push({ key: `${tile.x},${tile.y},east`, x1: right, y1: top, x2: right, y2: bottom, width: tile.eastRiver });
+          const edgeId = canonicalRiverEdgeId(tile.x, tile.y, "east");
+          collected.push({ key: edgeId, edgeId, x1: right, y1: top, x2: right, y2: bottom, width: tile.eastRiver });
         }
       }
     }

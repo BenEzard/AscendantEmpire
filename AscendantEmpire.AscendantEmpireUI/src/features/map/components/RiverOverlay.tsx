@@ -1,6 +1,7 @@
 import React from "react";
 import type { TileCell } from "./TileTypes";
 import RiverStrokeLayer, { type RiverStroke } from "@/components/map/RiverStrokeLayer";
+import { canonicalRiverEdgeId } from "@/components/map/riverStrokes";
 
 export interface RiverOverlayProps {
   /** The grid, row-major (`tiles2d[y][x]`), as TileGrid holds it. */
@@ -43,11 +44,13 @@ const RiverOverlay = React.memo(function RiverOverlay({ tiles2d, width, height, 
 
         // The two edges this tile always draws, matching the server's storage: a tile owns its South and East.
         if (rivers.south !== "None") {
-          collected.push({ key: `${tile.x},${tile.y},south`, x1: left, y1: bottom, x2: right, y2: bottom, width: rivers.south });
+          const edgeId = canonicalRiverEdgeId(tile.x, tile.y, "south");
+          collected.push({ key: edgeId, edgeId, x1: left, y1: bottom, x2: right, y2: bottom, width: rivers.south });
         }
 
         if (rivers.east !== "None") {
-          collected.push({ key: `${tile.x},${tile.y},east`, x1: right, y1: top, x2: right, y2: bottom, width: rivers.east });
+          const edgeId = canonicalRiverEdgeId(tile.x, tile.y, "east");
+          collected.push({ key: edgeId, edgeId, x1: right, y1: top, x2: right, y2: bottom, width: rivers.east });
         }
 
         // The other two are the neighbours' South and East. Drawn here only when that neighbour will not draw them itself, which is
@@ -56,11 +59,13 @@ const RiverOverlay = React.memo(function RiverOverlay({ tiles2d, width, height, 
         const toLeft = row[tile.x - 1];
 
         if (rivers.north !== "None" && above?.rivers == null) {
-          collected.push({ key: `${tile.x},${tile.y},north`, x1: left, y1: top, x2: right, y2: top, width: rivers.north });
+          const edgeId = canonicalRiverEdgeId(tile.x, tile.y, "north");
+          collected.push({ key: `${tile.x},${tile.y},north`, edgeId, x1: left, y1: top, x2: right, y2: top, width: rivers.north });
         }
 
         if (rivers.west !== "None" && toLeft?.rivers == null) {
-          collected.push({ key: `${tile.x},${tile.y},west`, x1: left, y1: top, x2: left, y2: bottom, width: rivers.west });
+          const edgeId = canonicalRiverEdgeId(tile.x, tile.y, "west");
+          collected.push({ key: `${tile.x},${tile.y},west`, edgeId, x1: left, y1: top, x2: left, y2: bottom, width: rivers.west });
         }
       }
     }

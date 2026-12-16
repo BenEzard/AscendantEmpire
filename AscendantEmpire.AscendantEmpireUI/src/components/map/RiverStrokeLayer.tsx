@@ -1,10 +1,12 @@
 import React from "react";
-import { RIVER_STROKE_PX, type DrawableRiverWidth } from "./riverStrokes";
+import { RIVER_STROKE_PX, riverEdgePath, type DrawableRiverWidth } from "./riverStrokes";
 
 /** One river edge, already in grid pixels. */
 export interface RiverStroke {
   /** Unique within the layer. Both callers use `"x,y,side"`, since each edge is emitted exactly once. */
   key: string;
+  /** The edge's name whichever tile reports it, from `canonicalRiverEdgeId`. Seeds the curve, so it must not depend on fog. */
+  edgeId: string;
   x1: number;
   y1: number;
   x2: number;
@@ -44,6 +46,11 @@ export interface RiverStrokeLayerProps {
  * Nothing here is interactive, and the layer never swallows a click: whatever is underneath it still receives every pointer event.
  */
 const RiverStrokeLayer = React.memo(function RiverStrokeLayer({ strokes, widthPx, heightPx, children, testId = "river-overlay" }: RiverStrokeLayerProps) {
+  const paths = React.useMemo(
+    () => strokes.map((stroke) => riverEdgePath(stroke.edgeId, stroke.x1, stroke.y1, stroke.x2, stroke.y2)),
+    [strokes],
+  );
+
   if (strokes.length === 0 && children == null) {
     return null;
   }
@@ -59,19 +66,16 @@ const RiverStrokeLayer = React.memo(function RiverStrokeLayer({ strokes, widthPx
       data-testid={testId}>
       {/* A pale casing under every stroke, so a river reads against dark water and pale ice alike — biome colours run the whole
           range, and no single blue is legible over all of them on its own. */}
-      <g data-testid="river-casings" stroke="var(--campaign-river-casing)" strokeLinecap="square" fill="none">
-        {strokes.map((stroke) => (
-          <line key={stroke.key} x1={stroke.x1} y1={stroke.y1} x2={stroke.x2} y2={stroke.y2} strokeWidth={RIVER_STROKE_PX[stroke.width] + CASING_EXTRA_PX} />
+      <g data-testid="river-casings" stroke="var(--campaign-river-casing)" strokeLinecap="round" fill="none">
+        {strokes.map((stroke, index) => (
+          <path key={stroke.key} d={paths[index]} strokeWidth={RIVER_STROKE_PX[stroke.width] + CASING_EXTRA_PX} />
         ))}
       </g>
-      <g data-testid="river-strokes" stroke="var(--campaign-river)" strokeLinecap="square" fill="none">
-        {strokes.map((stroke) => (
-          <line
+      <g data-testid="river-strokes" stroke="var(--campaign-river)" strokeLinecap="round" fill="none">
+        {strokes.map((stroke, index) => (
+          <path
             key={stroke.key}
-            x1={stroke.x1}
-            y1={stroke.y1}
-            x2={stroke.x2}
-            y2={stroke.y2}
+            d={paths[index]}
             strokeWidth={RIVER_STROKE_PX[stroke.width]}
             data-river-edge={stroke.key}
             data-river-width={stroke.width}
