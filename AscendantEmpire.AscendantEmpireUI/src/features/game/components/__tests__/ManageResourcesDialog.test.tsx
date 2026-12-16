@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import TakeResourcesDialog from "../TakeResourcesDialog";
+import ManageResourcesDialog from "../ManageResourcesDialog";
 import type { AssetStack, TakeResourcesForce, TileAssetStack } from "../takeResourcesCargo";
 
 // Both weigh one, so every capacity figure below reads as a count of units and the cases stay about the dialog rather than the arithmetic.
@@ -32,7 +32,7 @@ function force(overrides: Partial<TakeResourcesForce> = {}): TakeResourcesForce 
 }
 
 function renderDialog(forces: TakeResourcesForce[], onConfirm = vi.fn()) {
-  render(<TakeResourcesDialog show tileAssets={TILE_ASSETS} forces={forces} onClose={vi.fn()} onConfirm={onConfirm} />);
+  render(<ManageResourcesDialog show tileAssets={TILE_ASSETS} forces={forces} onClose={vi.fn()} onConfirm={onConfirm} />);
 
   return onConfirm;
 }
@@ -47,7 +47,7 @@ function drag(asset: HTMLElement, target: HTMLElement) {
 const availablePanel = () => screen.getByRole("group", { name: "Available" });
 const forcePanel = (name: string) => screen.getByRole("group", { name });
 
-describe("TakeResourcesDialog", () => {
+describe("ManageResourcesDialog", () => {
   it("shows the tile's Assets with estimates marked", () => {
     renderDialog([force()]);
 
@@ -98,6 +98,14 @@ describe("TakeResourcesDialog", () => {
     drag(within(forcePanel("Spearmen")).getByLabelText("Fish"), availablePanel());
 
     expect(within(availablePanel()).getByText("50")).toBeInTheDocument();
+  });
+
+  /** The server banks a drop on the player's own settlement territory, so the target says where the goods are really going. */
+  it("labels the drop target Deposit when a drop here goes into the player's settlement", () => {
+    render(<ManageResourcesDialog show tileAssets={TILE_ASSETS} forces={[force()]} dropsIntoSettlement onClose={vi.fn()} onConfirm={vi.fn()} />);
+
+    expect(screen.getByTestId("drop-zone")).toHaveTextContent("Deposit");
+    expect(screen.queryByText("Drop")).not.toBeInTheDocument();
   });
 
   /** Destroying is not built yet, so its target is shown beside Drop but says it is unavailable. */

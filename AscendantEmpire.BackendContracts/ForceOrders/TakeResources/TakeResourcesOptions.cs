@@ -7,6 +7,9 @@ public record TakeResourcesOptions
 {
     public required IReadOnlyCollection<TakeResourcesTileAsset> TileAssets { get; init; }
     public required IReadOnlyCollection<TakeResourcesForceState> Forces { get; init; }
+
+    /// <summary>Whether what the selection drops here goes into the player's own Settlement's store before the ground.</summary>
+    public required bool DropsIntoSettlement { get; init; }
 }
 
 /// <summary>

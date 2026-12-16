@@ -28,4 +28,7 @@ public interface ITakeResourcesOptions
 
     /// <summary>The selected Forces, in ascending Force id - which is also the order a short patch is divided in.</summary>
     IReadOnlyCollection<ITakeResourcesForceState> Forces { get; }
+
+    /// <summary>Whether what the selection drops here goes into the player's own Settlement's store before the ground, which the dialog labels Deposit.</summary>
+    bool DropsIntoSettlement { get; }
 }

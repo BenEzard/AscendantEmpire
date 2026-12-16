@@ -20,10 +20,10 @@ import ReplaceStructureDialog from "./ReplaceStructureDialog";
 import SettlementManagerDialog from "./SettlementManagerDialog";
 import { ownedSettlementOnTile } from "./ownedSettlementOnTile";
 import SplitForceDialog from "./splitForce/SplitForceDialog";
-import TakeResourcesDialog from "./TakeResourcesDialog";
+import ManageResourcesDialog from "./ManageResourcesDialog";
 import { describeFounding } from "@/features/game/hooks/useSettleForce";
 import { describeSplit } from "@/features/game/hooks/useSplitForce";
-import { useTakeResourcesDialogData } from "@/features/game/hooks/useTakeResourcesDialogData";
+import { useManageResourcesDialogData } from "@/features/game/hooks/useManageResourcesDialogData";
 import { describeTake, useTakeResourcesMutation } from "@/features/game/hooks/useTakeResources";
 import OpenGameDialog from "./OpenGameDialog";
 import VisionSettingsOffcanvas from "./VisionSettingsOffcanvas";
@@ -148,8 +148,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     closeReplaceStructureDialog,
     splitDialogForceId,
     closeSplitDialog,
-    takeResourcesDialogOpen,
-    closeTakeResourcesDialog,
+    manageResourcesDialogOpen,
+    closeManageResourcesDialog,
     cancelActivityPrompt,
     cancelActivityError,
     isCancellingActivity,
@@ -273,7 +273,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const unitNameByUnitTemplateId = unitDisplayLookup?.nameByUnitTemplateId;
   // Read only while the dialog is open: what a patch holds falls as anyone takes from it, so the figures the player drags
   // against are fetched when they are about to act on them rather than kept warm behind every selection.
-  const takeResourcesData = useTakeResourcesDialogData(takeResourcesDialogOpen ? selectedForceIdList : null, unitImageSrcByUnitTemplateId);
+  const manageResourcesData = useManageResourcesDialogData(manageResourcesDialogOpen ? selectedForceIdList : null, unitImageSrcByUnitTemplateId);
 
   const takeResources = useTakeResourcesMutation(gameId ?? undefined, playerId ?? undefined, {
     onSuccess: (result) => openToast(describeTake(result), "success"),
@@ -823,13 +823,14 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
             should finish holding — and the server works out who hands to whom and what comes off the tile. It closes on
             Confirm and reports itself in a toast, since the outcome may differ from the plan: the quantities the player
             dragged against are their own estimates of the patches. */}
-        <TakeResourcesDialog
-          show={takeResourcesDialogOpen}
-          tileAssets={takeResourcesData.tileAssets}
-          forces={takeResourcesData.forces}
-          isLoading={takeResourcesData.isLoading}
-          errorMessage={takeResourcesData.errorMessage}
-          onClose={closeTakeResourcesDialog}
+        <ManageResourcesDialog
+          show={manageResourcesDialogOpen}
+          tileAssets={manageResourcesData.tileAssets}
+          forces={manageResourcesData.forces}
+          dropsIntoSettlement={manageResourcesData.dropsIntoSettlement}
+          isLoading={manageResourcesData.isLoading}
+          errorMessage={manageResourcesData.errorMessage}
+          onClose={closeManageResourcesDialog}
           onConfirm={(plan) => {
             takeResources.mutate({
               forces: plan.forces.map((force) => ({
@@ -837,7 +838,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
                 carrying: force.carrying.map((stack) => ({ assetId: stack.assetId, quantity: stack.quantity })),
               })),
             });
-            closeTakeResourcesDialog();
+            closeManageResourcesDialog();
           }}
         />
 

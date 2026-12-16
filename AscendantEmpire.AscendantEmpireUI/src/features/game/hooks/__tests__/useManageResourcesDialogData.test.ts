@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import type { TakeResourcesOptions } from "../../api/takeResourcesApi";
-import { useTakeResourcesDialogData } from "../useTakeResourcesDialogData";
+import { useManageResourcesDialogData } from "../useManageResourcesDialogData";
 
 // The query itself is React Query's business. What this file pins is the translation into the dialog's own vocabulary, so the
 // read is stubbed and only its shape matters.
@@ -9,14 +9,14 @@ const useTakeResourcesOptionsQuery = vi.hoisted(() => vi.fn());
 vi.mock("../useTakeResources", () => ({ useTakeResourcesOptionsQuery }));
 
 function options(overrides: Partial<TakeResourcesOptions> = {}): TakeResourcesOptions {
-  return { tileAssets: [], forces: [], ...overrides };
+  return { tileAssets: [], forces: [], dropsIntoSettlement: false, ...overrides };
 }
 
 function stub(data: TakeResourcesOptions | undefined, extra: { isPending?: boolean; isFetching?: boolean; error?: unknown } = {}) {
   useTakeResourcesOptionsQuery.mockReturnValue({ data, isPending: false, isFetching: false, error: null, ...extra });
 }
 
-describe("useTakeResourcesDialogData", () => {
+describe("useManageResourcesDialogData", () => {
   it("renames the wire's asset fields to the dialog's own", () => {
     stub(
       options({
@@ -26,7 +26,7 @@ describe("useTakeResourcesDialogData", () => {
       }),
     );
 
-    const { result } = renderHook(() => useTakeResourcesDialogData([4], undefined));
+    const { result } = renderHook(() => useManageResourcesDialogData([4], undefined));
 
     expect(result.current.tileAssets[0]).toEqual({
       assetId: 7,
@@ -61,7 +61,7 @@ describe("useTakeResourcesDialogData", () => {
       }),
     );
 
-    const { result } = renderHook(() => useTakeResourcesDialogData([4], new Map([[2, "/units/settler.png"]])));
+    const { result } = renderHook(() => useManageResourcesDialogData([4], new Map([[2, "/units/settler.png"]])));
 
     expect(result.current.forces[0]).toEqual({
       forceId: 4,
@@ -83,7 +83,7 @@ describe("useTakeResourcesDialogData", () => {
   it("counts a refetch as loading", () => {
     stub(options(), { isFetching: true });
 
-    const { result } = renderHook(() => useTakeResourcesDialogData([4], undefined));
+    const { result } = renderHook(() => useManageResourcesDialogData([4], undefined));
 
     expect(result.current.isLoading).toBe(true);
   });
@@ -91,15 +91,23 @@ describe("useTakeResourcesDialogData", () => {
   it("reports nothing as loading while the dialog is closed", () => {
     stub(undefined, { isPending: true });
 
-    const { result } = renderHook(() => useTakeResourcesDialogData(null, undefined));
+    const { result } = renderHook(() => useManageResourcesDialogData(null, undefined));
 
     expect(result.current.isLoading).toBe(false);
+  });
+
+  it("passes on whether a drop here goes into the player's settlement", () => {
+    stub(options({ dropsIntoSettlement: true }));
+
+    const { result } = renderHook(() => useManageResourcesDialogData([4], undefined));
+
+    expect(result.current.dropsIntoSettlement).toBe(true);
   });
 
   it("passes a refusal's own wording through", () => {
     stub(undefined, { error: new Error("Those forces are not in this game.") });
 
-    const { result } = renderHook(() => useTakeResourcesDialogData([4], undefined));
+    const { result } = renderHook(() => useManageResourcesDialogData([4], undefined));
 
     expect(result.current.errorMessage).toBe("Those forces are not in this game.");
   });

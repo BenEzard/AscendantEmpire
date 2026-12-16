@@ -8,6 +8,8 @@ public class DTTakeResourcesOptions : ITakeResourcesOptions
     public IReadOnlyCollection<ITakeResourcesTileAsset> TileAssets { get; set; } = [];
 
     public IReadOnlyCollection<ITakeResourcesForceState> Forces { get; set; } = [];
+
+    public bool DropsIntoSettlement { get; set; }
 }
 
 /// <inheritdoc cref="ITakeResourcesAssetStack"/>

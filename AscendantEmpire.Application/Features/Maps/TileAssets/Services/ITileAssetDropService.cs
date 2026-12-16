@@ -20,4 +20,10 @@ namespace AscendantEmpire.Application.Features.Maps.TileAssets.Services;
 internal interface ITileAssetDropService
 {
     Task<ServiceResult<TileAssetDropOutcome>> DropAsync(AscendantEmpireContext context, TileAssetDrop drop, CancellationToken cancelToken = default);
+
+    /// <summary>
+    /// Whether a drop by this player on territory of <paramref name="settlementId"/> is offered to that Settlement's store before the ground.
+    /// </summary>
+    /// <remarks>The same test <see cref="DropAsync"/> makes, so a dialog labelling its drop target by it agrees with the drop about where it goes first.</remarks>
+    Task<bool> BanksIntoSettlementAsync(AscendantEmpireContext context, int gameId, int playerId, int? settlementId, CancellationToken cancelToken = default);
 }

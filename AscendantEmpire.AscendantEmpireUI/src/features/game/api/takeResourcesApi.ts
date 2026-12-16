@@ -59,6 +59,8 @@ export interface TakeResourcesOptions {
   tileAssets: TakeResourcesTileAsset[];
   /** In ascending force id — which is also the order a short patch is divided in. */
   forces: TakeResourcesForceState[];
+  /** Whether what the selection drops here goes into the player's own settlement's store before the ground. */
+  dropsIntoSettlement: boolean;
 }
 
 /** One asset in a force's plan, and how much of it the force should finish holding. */

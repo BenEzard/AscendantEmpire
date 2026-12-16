@@ -122,7 +122,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
   const [splitDialogForceId, setSplitDialogForceId] = useState<number | null>(null);
 
   // A flag rather than an id, because the dialog covers the whole selection, which the hook already has.
-  const [takeResourcesDialogOpen, setTakeResourcesDialogOpen] = useState(false);
+  const [manageResourcesDialogOpen, setManageResourcesDialogOpen] = useState(false);
 
   // The unnamed tiers found from here rather than through the dialog, so this hook runs the order for them.
   const settleMutation = useSettleForceMutation(gameId, playerId, {
@@ -191,7 +191,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
       setSettlementDialogTier(null);
       setReplaceStructurePrompt(null);
       setSplitDialogForceId(null);
-      setTakeResourcesDialogOpen(false);
+      setManageResourcesDialogOpen(false);
       setCancelActivityPrompt(null);
     }
   }
@@ -206,7 +206,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
   const closeSplitDialog = useCallback(() => setSplitDialogForceId(null), []);
 
   /** Closes the Manage Cargo dialog, discarding the moves made in it. */
-  const closeTakeResourcesDialog = useCallback(() => setTakeResourcesDialogOpen(false), []);
+  const closeManageResourcesDialog = useCallback(() => setManageResourcesDialogOpen(false), []);
 
   // Memoised because both the bar and every map tile take it, and Tile is memoised — a fresh Set each render
   // would defeat that and re-render the whole grid on any unrelated state change.
@@ -395,7 +395,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
   /** Always opens the dialog: the one action covers taking, dropping and exchanging, so there is no case with nothing to decide. */
   const startTakeResources = useCallback((forceIds: readonly number[]) => {
     if (forceIds.length > 0) {
-      setTakeResourcesDialogOpen(true);
+      setManageResourcesDialogOpen(true);
     }
   }, []);
 
@@ -613,8 +613,8 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
     closeReplaceStructureDialog,
     splitDialogForceId,
     closeSplitDialog,
-    takeResourcesDialogOpen,
-    closeTakeResourcesDialog,
+    manageResourcesDialogOpen,
+    closeManageResourcesDialog,
     cancelActivityPrompt,
     cancelActivityError,
     isCancellingActivity,

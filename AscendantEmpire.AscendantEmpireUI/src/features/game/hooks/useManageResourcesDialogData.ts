@@ -10,12 +10,13 @@ import { useTakeResourcesOptionsQuery } from "./useTakeResources";
  * comes from the server, so the plan the player builds is one the order can actually honour. The map's own view of the forces
  * is deliberately not mixed in: two sources for a capacity is two answers.
  */
-export function useTakeResourcesDialogData(
+export function useManageResourcesDialogData(
   forceIds: readonly number[] | null,
   imageSrcByUnitTemplateId: ReadonlyMap<number, string> | undefined,
 ): {
   tileAssets: readonly TileAssetStack[];
   forces: readonly TakeResourcesForce[];
+  dropsIntoSettlement: boolean;
   isLoading: boolean;
   errorMessage: string | undefined;
 } {
@@ -47,6 +48,7 @@ export function useTakeResourcesDialogData(
   return {
     tileAssets,
     forces,
+    dropsIntoSettlement: data?.dropsIntoSettlement ?? false,
     // A refetch counts as loading here because the dialog is rebuilt from whatever arrives, and showing the old tile against
     // the new holds would be a plan priced against two different moments.
     isLoading: forceIds != null && (isPending || isFetching),

@@ -440,6 +440,7 @@ public class ForceOrdersController : ControllerBase
 
         return response.ToActionResult(contract => new DTTakeResourcesOptions
         {
+            DropsIntoSettlement = contract.DropsIntoSettlement,
             TileAssets = [.. contract.TileAssets.Select(ITakeResourcesTileAsset (asset) => new DTTakeResourcesTileAsset
             {
                 AssetId = asset.AssetId,

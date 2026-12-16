@@ -31,7 +31,7 @@ const ASSET_TILE_SIZE_CLASS = "h-16 w-16 shrink-0";
 const FORCE_IMAGE_SIZE = 48;
 const CARGO_FILL_COLOR: Color = { value: "#0284c7", description: "Carried" };
 
-export interface TakeResourcesDialogProps {
+export interface ManageResourcesDialogProps {
   show: boolean;
 
   /** Every Asset the tile offers, with the player's own figure for each. */
@@ -39,6 +39,9 @@ export interface TakeResourcesDialogProps {
 
   /** The selected Forces on the tile. */
   forces: readonly TakeResourcesForce[];
+
+  /** Whether what is given up here goes into the player's own Settlement's store, which turns the Drop target into Deposit. */
+  dropsIntoSettlement?: boolean;
 
   /** Whether the tile and the holds are still being read, which is what the dialog opens on. */
   isLoading?: boolean;
@@ -61,7 +64,16 @@ interface DragSource {
  *
  * Nothing costs anything until Confirm: the plan says which Forces finish holding more than they started with, and those spend their turn.
  */
-export default function TakeResourcesDialog({ show, tileAssets, forces, isLoading, errorMessage, onClose, onConfirm }: TakeResourcesDialogProps) {
+export default function ManageResourcesDialog({
+  show,
+  tileAssets,
+  forces,
+  dropsIntoSettlement = false,
+  isLoading,
+  errorMessage,
+  onClose,
+  onConfirm,
+}: ManageResourcesDialogProps) {
   const [cargo, setCargo] = useState<CargoState>(() => createCargoState(tileAssets, forces));
   const [dragSource, setDragSource] = useState<DragSource | null>(null);
 
@@ -145,6 +157,7 @@ export default function TakeResourcesDialog({ show, tileAssets, forces, isLoadin
         <div className="flex h-[26rem] rounded-md border border-slate-200">
           <AvailablePanel
             available={cargo.available}
+            dropLabel={dropsIntoSettlement ? "Deposit" : "Drop"}
             isDropActive={dragSource?.from.kind === "force"}
             onDragStart={(event, assetId) => startDrag(event, { kind: "available" }, assetId)}
             onDragEnd={() => setDragSource(null)}
@@ -190,10 +203,11 @@ interface DropHandlers {
 
 interface AvailablePanelProps extends DropHandlers {
   available: readonly TileAssetStack[];
+  dropLabel: string;
   isDropActive: boolean;
 }
 
-function AvailablePanel({ available, isDropActive, onDragStart, onDragEnd, onDragOver, onDrop }: AvailablePanelProps) {
+function AvailablePanel({ available, dropLabel, isDropActive, onDragStart, onDragEnd, onDragOver, onDrop }: AvailablePanelProps) {
   return (
     <div
       role="group"
@@ -219,13 +233,13 @@ function AvailablePanel({ available, isDropActive, onDragStart, onDragEnd, onDra
         {/* No handlers of its own: the panel around it already takes a drop as a return to Available. */}
         <div
           role="group"
-          aria-label="Drop"
+          aria-label={dropLabel}
           data-testid="drop-zone"
           className={[
             "flex-1 rounded-md border-2 border-dashed py-3 text-center text-sm",
             isDropActive ? "border-sky-600 bg-sky-50 text-sky-700" : "border-slate-300 text-slate-500",
           ].join(" ")}>
-          Drop
+          {dropLabel}
         </div>
 
         {/* Stops the drag reaching the panel and never accepts it, so a release here changes nothing until destroying is built. */}

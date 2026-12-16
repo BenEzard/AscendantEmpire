@@ -11,15 +11,21 @@ using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
+using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Settlements;
+using AscendantEmpire.Domain.Enums.Structures;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+
+using NSubstitute;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
 
@@ -53,6 +59,10 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
     private const int _TAG_ID = 9;
     private const long _CAMPAIGN_MOVEMENT_POINTS = 1_000;
 
+    private const int _OWN_VILLAGE_ID = 31;
+    private const int _OWN_UNFINISHED_VILLAGE_ID = 32;
+    private const int _OTHER_PLAYERS_VILLAGE_ID = 33;
+
     /// <summary>1.0 of the Asset per unit of the MapResource, so what the tile offers reads as the quantity itself.</summary>
     private const long _ONE_PER_UNIT = 1_000;
 
@@ -78,7 +88,8 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
                 new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance),
                 new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()),
                 new TileAssetReader()),
-            new ForceCargoReader());
+            new ForceCargoReader(),
+            new TileAssetDropService(NullLogger<TileAssetDropService>.Instance, Substitute.For<IAssetBankCreditService>()));
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -356,6 +367,29 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
         Assert.That(result.SuccessValue!.Forces.Select(force => force.UnitInstanceId), Is.EqualTo(new[] { 4, 9 }).AsCollection);
     }
 
+    [Test, Description("The dialog labels its drop target Deposit or Drop by this flag, so it must follow the drop service's own test for a store that takes a drop.")]
+    [TestCase(null, false, Description = "Unowned land: a drop lies on the ground.")]
+    [TestCase(_OWN_VILLAGE_ID, true, Description = "The player's own finished settlement takes the drop into its store.")]
+    [TestCase(_OWN_UNFINISHED_VILLAGE_ID, false, Description = "A settlement still being built has no store.")]
+    [TestCase(_OTHER_PLAYERS_VILLAGE_ID, false, Description = "Another player's territory is not the dropper's store.")]
+    public async Task ShouldSayWhetherADropGoesIntoASettlementAsync(int? ownedBySettlementId, bool expected)
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddSettlementsAsync(context);
+
+            CampaignMap tile = await context.CampaignMaps.SingleAsync(row => row.CampaignMapId == _TILE_ID);
+            tile.OwnedBySettlementId = ownedBySettlementId;
+            await context.SaveChangesAsync();
+
+            await AddForceAsync(context, unitInstanceId: 5, healthyCount: 10);
+        }
+
+        ServiceResult<TakeResourcesOptions> result = await HandleAsync([5]);
+
+        Assert.That(result.SuccessValue!.DropsIntoSettlement, Is.EqualTo(expected));
+    }
+
     [Test, Description("Another player's Force is refused exactly as a missing one, or the response would let ids be probed for what a rival is fielding.")]
     public async Task ShouldRefuseAnotherPlayersForceAsync()
     {
@@ -601,6 +635,52 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
         await context.SaveChangesAsync();
 
         return asset.Id;
+    }
+
+    /// <summary>The player's own finished and unfinished settlements and a rival's finished one, any of which a test can make the shared tile's owner.</summary>
+    private static async Task AddSettlementsAsync(AscendantEmpireContext context)
+    {
+        context.StructureInstances.AddRange(
+            BuildStructure(id: 101, _PLAYER_ID, completedOnTurnId: 2),
+            BuildStructure(id: 102, _PLAYER_ID, completedOnTurnId: null),
+            BuildStructure(id: 103, _OTHER_PLAYER_ID, completedOnTurnId: 2));
+
+        context.Settlements.AddRange(
+            BuildSettlement(_OWN_VILLAGE_ID, structureInstanceId: 101, _PLAYER_ID),
+            BuildSettlement(_OWN_UNFINISHED_VILLAGE_ID, structureInstanceId: 102, _PLAYER_ID),
+            BuildSettlement(_OTHER_PLAYERS_VILLAGE_ID, structureInstanceId: 103, _OTHER_PLAYER_ID));
+
+        await context.SaveChangesAsync();
+
+        static StructureInstance BuildStructure(int id, int ownedByPlayerId, int? completedOnTurnId)
+        {
+            return new StructureInstance
+            {
+                Id = id,
+                GameId = _GAME_ID,
+                CampaignMapTileId = _TILE_ID,
+                StructureId = 1,
+                SlotType = TileSlotType.Primary,
+                OwnedByPlayerId = ownedByPlayerId,
+                CreatedOnTurnId = 1,
+                CompletedOnTurnId = completedOnTurnId
+            };
+        }
+
+        static Settlement BuildSettlement(int id, int structureInstanceId, int foundingPlayerId)
+        {
+            return new Settlement
+            {
+                Id = id,
+                GameId = _GAME_ID,
+                StructureInstanceId = structureInstanceId,
+                FoundingPlayerId = foundingPlayerId,
+                Tier = SettlementTier.Village,
+                Population = 100,
+                FoundedOnRoundNumber = 1,
+                FoundedOnTurnId = 1
+            };
+        }
     }
 
     /// <summary>A pile lying on the shared tile.</summary>

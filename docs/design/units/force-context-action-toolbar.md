@@ -591,7 +591,7 @@ Taking resources (F-34) adds its own:
 | `GetTakeResourcesOptionsHandler` | 2 — in-memory | 11 — the promised gain and its rate, capped at the quantity, the selection pooled, two resources in slot order, every refusal |
 | `TakeResourcesHandler` | **3 — containerised** | 25 — the patch charged, the hold created and reused, each yield credited, the shares in id order, a Force that gets nothing left alone, only receivers judged against the whole order, and every refusal |
 | `takeResourcesApi` | Vitest | 5 — the repeated `id=` form, the body, and the figures off the wire |
-| `TakeResourcesDialog` | Vitest | 10 — the list and what each gives, no amounts, the pick sent, nothing decided for the player, the refusal shown |
+| `ManageResourcesDialog` | Vitest | 10 — the list and what each gives, no amounts, the pick sent, nothing decided for the player, the refusal shown |
 
 `TakeResourcesHandler` is on the containerised tier because the take runs in an explicit transaction and
 the two rules that keep a Force from ending up with two holds — `CK_AssetBank_KindTargetXor` and

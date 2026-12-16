@@ -8,6 +8,7 @@ using AscendantEmpire.Application.Features.ForceOrders.ContextActions.Strategies
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Maps.TileAssets.Classes;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.ForceOrders.TakeResources;
 
@@ -55,7 +56,8 @@ internal class GetTakeResourcesOptionsHandler(
     ILogger<GetTakeResourcesOptionsHandler> logger,
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     IForceActionContextBuilder contextBuilder,
-    IForceCargoReader forceCargoReader
+    IForceCargoReader forceCargoReader,
+    ITileAssetDropService tileAssetDropService
 ) : IRequestHandler<GetTakeResourcesOptionsRequest, ServiceResult<TakeResourcesOptions>>
 {
     public async Task<ServiceResult<TakeResourcesOptions>> Handle(GetTakeResourcesOptionsRequest request, CancellationToken cancelToken)
@@ -123,8 +125,16 @@ internal class GetTakeResourcesOptionsHandler(
         // Every selected Force stands on the one tile, so any context's view of it is the same view.
         ForceActionContext tileView = contexts.First();
 
+        int? ownedBySettlementId = await context.CampaignMaps
+            .Where(tile => tile.CampaignMapId == tileView.SelectedForce.CampaignMapTileId && tile.GameId == request.GameId)
+            .Select(tile => tile.OwnedBySettlementId)
+            .SingleOrDefaultAsync(cancelToken);
+
+        bool dropsIntoSettlement = await tileAssetDropService.BanksIntoSettlementAsync(context, request.GameId, request.PlayerId, ownedBySettlementId, cancelToken);
+
         return ServiceResult<TakeResourcesOptions>.Succeed(new TakeResourcesOptions
         {
+            DropsIntoSettlement = dropsIntoSettlement,
             TileAssets = DescribeTileAssets(tileView.TakeableMapResourcesOnTile, tileView.TileAssetsOnTile, gameSeed, request.PlayerId),
             Forces =
             [

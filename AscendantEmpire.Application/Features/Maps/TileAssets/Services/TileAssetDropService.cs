@@ -49,6 +49,24 @@ internal sealed class TileAssetDropService(
         return ServiceResult<TileAssetDropOutcome>.Succeed(new TileAssetDropOutcome(banked, returned, piled));
     }
 
+    public async Task<bool> BanksIntoSettlementAsync(AscendantEmpireContext context, int gameId, int playerId, int? settlementId, CancellationToken cancelToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        if (settlementId is not int id)
+        {
+            return false;
+        }
+
+        return await context.Settlements
+            .WhereComplete()
+            .AnyAsync(settlement => settlement.Id == id
+                && settlement.GameId == gameId
+                && settlement.StructureInstance.RemovedOnTurnId == null
+                && settlement.StructureInstance.OwnedByPlayerId == playerId,
+                cancelToken);
+    }
+
     /// <summary>
     /// Credits what it can to the dropper's own Settlement, lowering <paramref name="leftByAssetId"/> by what was placed.
     /// </summary>
@@ -65,15 +83,7 @@ internal sealed class TileAssetDropService(
             return banked;
         }
 
-        bool isOwnStandingSettlement = await context.Settlements
-            .WhereComplete()
-            .AnyAsync(settlement => settlement.Id == settlementId
-                && settlement.GameId == drop.GameId
-                && settlement.StructureInstance.RemovedOnTurnId == null
-                && settlement.StructureInstance.OwnedByPlayerId == drop.PlayerId,
-                cancelToken);
-
-        if (!isOwnStandingSettlement)
+        if (!await BanksIntoSettlementAsync(context, drop.GameId, drop.PlayerId, settlementId, cancelToken))
         {
             return banked;
         }

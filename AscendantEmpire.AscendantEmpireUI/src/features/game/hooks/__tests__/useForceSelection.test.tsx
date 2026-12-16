@@ -877,15 +877,15 @@ describe("useForceSelection", () => {
     it("opens the dialog, and closes it again", async () => {
       const result = await withTakeResources([force({ id: 7 })]);
 
-      expect(result.current.takeResourcesDialogOpen).toBe(false);
+      expect(result.current.manageResourcesDialogOpen).toBe(false);
 
       act(() => result.current.contextActionToolbarActions[0].onClick());
 
-      expect(result.current.takeResourcesDialogOpen).toBe(true);
+      expect(result.current.manageResourcesDialogOpen).toBe(true);
 
-      act(() => result.current.closeTakeResourcesDialog());
+      act(() => result.current.closeManageResourcesDialog());
 
-      expect(result.current.takeResourcesDialogOpen).toBe(false);
+      expect(result.current.manageResourcesDialogOpen).toBe(false);
     });
 
     it("opens the dialog for a selection of several forces, with no single-force guard", async () => {
@@ -896,7 +896,7 @@ describe("useForceSelection", () => {
 
       act(() => result.current.contextActionToolbarActions[0].onClick());
 
-      expect(result.current.takeResourcesDialogOpen).toBe(true);
+      expect(result.current.manageResourcesDialogOpen).toBe(true);
       expect(openToast).not.toHaveBeenCalled();
     });
   });
