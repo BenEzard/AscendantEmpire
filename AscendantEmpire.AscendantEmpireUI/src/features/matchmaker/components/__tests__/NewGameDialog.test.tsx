@@ -6,7 +6,7 @@
 // asserting anything about URL shapes — gameSettingsApi is where those live. The map picker is stubbed for the same
 // reason: choosing a map is its business, and the dialog only cares whether one has been chosen.
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -87,7 +87,7 @@ const createButton = () => screen.getByRole("button", { name: "Create" });
 const gameNameInput = () => screen.getByRole("textbox", { name: "Game Name" });
 const seedInput = () => screen.getByRole("textbox", { name: "Seed" });
 const battleMapSizeSlider = () => screen.getByRole("slider", { name: "Battle Map Size" }) as HTMLInputElement;
-const startingResourcesSelect = () => screen.getByRole("combobox", { name: "Starting Resources" }) as HTMLSelectElement;
+const startingResourcesSlider = () => screen.getByRole("slider", { name: "Starting Resources" }) as HTMLInputElement;
 
 // The nav buttons, whose accessible name is the page number followed by the label.
 const generalTab = () => screen.getByRole("button", { name: /^\d+\s*General\b/ });
@@ -211,16 +211,25 @@ describe("the starting resources control", () => {
     await settingsLoaded();
 
     // Found without changing pages, which is what pins it to the General page.
-    expect(startingResourcesSelect().value).toBe("None");
+    expect(startingResourcesSlider().value).toBe("0");
+    expect(startingResourcesSlider()).toHaveAttribute("aria-valuetext", "None");
   });
 
-  it("offers every level the API defines, in the order they escalate", async () => {
+  it("offers every level the API defines, in the order they escalate, naming each as the knob reaches it", async () => {
     renderDialog();
     await settingsLoaded();
 
-    const offered = Array.from(startingResourcesSelect().options).map((option) => option.value);
+    const slider = startingResourcesSlider();
+    expect(slider).toHaveAttribute("min", "0");
+    expect(slider).toHaveAttribute("max", "3");
 
-    expect(offered).toEqual(["None", "Low", "Medium", "High"]);
+    const named: string[] = [];
+    for (const position of ["0", "1", "2", "3"]) {
+      fireEvent.change(slider, { target: { value: position } });
+      named.push(screen.getByText(/^(None|Low|Medium|High)$/).textContent ?? "");
+    }
+
+    expect(named).toEqual(["None", "Low", "Medium", "High"]);
   });
 
   it("sends the level the player picked", async () => {
@@ -229,7 +238,7 @@ describe("the starting resources control", () => {
     await settingsLoaded();
 
     await completeTheForm(user);
-    await user.selectOptions(startingResourcesSelect(), "High");
+    fireEvent.change(startingResourcesSlider(), { target: { value: "3" } });
     await user.click(createButton());
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());

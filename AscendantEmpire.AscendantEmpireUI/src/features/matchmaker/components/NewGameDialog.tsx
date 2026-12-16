@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Alert, Button, FieldRow, PagedDialog, WholeNumberSlider, errorClass, inputClass } from "@/components/ui";
+import { Alert, Button, FieldRow, PagedDialog, WholeNumberSlider, errorClass } from "@/components/ui";
 import { http } from "@/api/http";
 import { useFocusOnOpen } from "@/hooks/useFocusOnOpen";
 import { useValidatedCommit } from "@/hooks/useValidatedCommit";
@@ -18,7 +18,7 @@ type SectionKey = "general" | "map";
 /** The StartingResources member names, which is how the API serialises the enum. */
 type StartingResources = "None" | "Low" | "Medium" | "High";
 
-/** In the order they escalate, which is the order the dropdown offers them. */
+/** In the order they escalate, which is the order the slider runs from left to right. */
 const STARTING_RESOURCES_LEVELS: readonly StartingResources[] = ["None", "Low", "Medium", "High"];
 
 interface SetupGameRequest {
@@ -258,18 +258,22 @@ export default function NewGameDialog({ show, onClose, onCreateSuccess }: NewGam
                 />
               </FieldRow>
 
+              {/* The knob runs over the level indices; the readout and aria-valuetext give the name, since the index means nothing to the player. */}
               <FieldRow label="Starting Resources">
-                <select
-                  className={inputClass}
-                  value={startingResources}
-                  aria-label="Starting Resources"
-                  onChange={(e) => setStartingResources(e.target.value as StartingResources)}>
-                  {STARTING_RESOURCES_LEVELS.map((level) => (
-                    <option key={level} value={level}>
-                      {level}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min={0}
+                    max={STARTING_RESOURCES_LEVELS.length - 1}
+                    step={1}
+                    className="w-full"
+                    value={STARTING_RESOURCES_LEVELS.indexOf(startingResources)}
+                    aria-label="Starting Resources"
+                    aria-valuetext={startingResources}
+                    onChange={(e) => setStartingResources(STARTING_RESOURCES_LEVELS[Number(e.target.value)])}
+                  />
+                  <span className="w-20 shrink-0 text-right text-sm text-slate-700">{startingResources}</span>
+                </div>
               </FieldRow>
             </div>
           ),
