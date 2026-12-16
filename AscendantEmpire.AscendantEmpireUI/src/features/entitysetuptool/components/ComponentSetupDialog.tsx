@@ -60,7 +60,7 @@ export default function ComponentSetupDialog({ open, onCancel, initialComponent,
 
   // Bumped on every open. Used as the section `key` so the per-type editors remount and re-seed their
   // working-row state *after* the model reset below has landed (this orchestrator itself stays mounted
-  // while closed, so the reset arrives via effect — the key guarantees children mount against it).
+  // while closed, so the key is what guarantees children mount against the reset model).
   const [openInstance, setOpenInstance] = useState(0);
 
   // PagedDialog itself never unmounts (Modal just renders null while closed), so its own active-section
@@ -85,15 +85,32 @@ export default function ComponentSetupDialog({ open, onCancel, initialComponent,
   const [assetsLoading, setAssetsLoading] = useState(false);
   const [assetsError, setAssetsError] = useState<string | null>(null);
 
-  useEffect(() => {
+  // Re-seed on open (and on a new starting component while open), and mark the catalogues as loading. Adjusted during render rather than
+  // in an effect so the dialog never paints a frame with the previous session's model. Starts from closed so a dialog mounted open seeds too.
+  const [seenOpen, setSeenOpen] = useState(false);
+  const [seenInitialComponent, setSeenInitialComponent] = useState(initialComponent);
+  if (open !== seenOpen || initialComponent !== seenInitialComponent) {
+    const opening = open && !seenOpen;
+    setSeenOpen(open);
+    setSeenInitialComponent(initialComponent);
+
     if (open) {
       setComponent(initialComponent ?? createEmptyComponent());
       setOpenInstance((instance) => instance + 1);
       setActiveSection("general");
     }
-  }, [open, initialComponent]);
 
-  // Load the tag catalogue whenever the dialog opens. Kept separate from the reset effect above so the
+    if (opening) {
+      setTagsLoading(true);
+      setTagsError(null);
+      setSupplySetsLoading(true);
+      setSupplySetsError(null);
+      setAssetsLoading(true);
+      setAssetsError(null);
+    }
+  }
+
+  // Load the tag catalogue whenever the dialog opens. Kept separate from the reset above so the
   // async result never races the model reset. A failure surfaces in the combo box (non-fatal).
   useEffect(() => {
     if (!open) {
@@ -101,8 +118,6 @@ export default function ComponentSetupDialog({ open, onCancel, initialComponent,
     }
 
     let cancelled = false;
-    setTagsLoading(true);
-    setTagsError(null);
     getTags()
       .then((tags) => {
         if (!cancelled) {
@@ -134,8 +149,6 @@ export default function ComponentSetupDialog({ open, onCancel, initialComponent,
     }
 
     let cancelled = false;
-    setSupplySetsLoading(true);
-    setSupplySetsError(null);
     getSupplySets()
       .then((sets) => {
         if (!cancelled) {
@@ -166,8 +179,6 @@ export default function ComponentSetupDialog({ open, onCancel, initialComponent,
     }
 
     let cancelled = false;
-    setAssetsLoading(true);
-    setAssetsError(null);
     getAssetOptions()
       .then((assets) => {
         if (!cancelled) {

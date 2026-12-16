@@ -297,7 +297,7 @@ internal class StructureLifecycleWriterPersistenceTests : GameSqlServerTestBase
             TurnSequence = 2
         });
 
-        DbUpdateException? exception = Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+        DbUpdateException? exception = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
 
         Assert.That(exception!.InnerException?.Message, Does.Contain("CK_StructureHistory_PreviousOwnerOnlyWhenCaptured"));
     }

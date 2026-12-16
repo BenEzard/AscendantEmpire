@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import ComponentCard from "./ComponentCard";
 import ComponentProperty from "./ComponentProperty";
 import { SlClose } from "react-icons/sl";
@@ -44,10 +44,15 @@ export default function ComponentSelectionWindow({
       .filter((c) => !isBaseSlot || domain === "All" || c.body?.movementDomain === domain);
   }, [components, query, domain, isBaseSlot]);
 
-  useEffect(() => {
-    if (!open) return;
-    setActiveSelectedCode(selectedCode ?? null);
-  }, [open, selectedCode]);
+  // Re-seeded on open, and when the slot's selection changes under an open window. Adjusted during render; starts from closed so a window
+  // mounted open seeds too.
+  const [seenSelection, setSeenSelection] = useState({ open: false, selectedCode });
+  if (open !== seenSelection.open || selectedCode !== seenSelection.selectedCode) {
+    setSeenSelection({ open, selectedCode });
+    if (open) {
+      setActiveSelectedCode(selectedCode ?? null);
+    }
+  }
 
   const currentSlotSelectionName = useMemo(() => {
     if (selectedCode == null) return null;

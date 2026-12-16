@@ -11,12 +11,13 @@ import {
   type OrganisationTier,
 } from "./militaryApi";
 import type { MilitaryPageHandle } from "./militaryPage";
-import MilitaryOrganisationTable, {
+import MilitaryOrganisationTable from "./MilitaryOrganisationTable";
+import {
   type MilitaryOrganisationRow,
   defaultTierName,
   makeClearedMilitaryOrganisationRow,
   MILITARY_ORGANISATION_ROW_COUNT,
-} from "./MilitaryOrganisationTable";
+} from "./militaryOrganisationRows";
 
 /** A blank tier table (all rows cleared) — the starting point before a structure is loaded. */
 function makeEmptyRows(): MilitaryOrganisationRow[] {

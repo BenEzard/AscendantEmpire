@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 
-import MilitaryOrganisationTable, { type MilitaryOrganisationRow } from "../MilitaryOrganisationTable";
+import MilitaryOrganisationTable from "../MilitaryOrganisationTable";
+import type { MilitaryOrganisationRow } from "../militaryOrganisationRows";
 
 const TITLES = ["Lieutenant", "Captain"];
 

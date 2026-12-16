@@ -32,13 +32,13 @@ export default function TechnologyTreeCanvas({
   emphasisedEdgeKeys,
   dimUnrelated,
   onSelect,
-  viewport,
+  viewport: { containerRef, svgRef, handleKeyDown, viewBox, isPanning, pointerHandlers, didPan },
 }: TechnologyTreeCanvasProps) {
   const columnSummary = layout.layerSizes.map((size, column) => `column ${column}: ${size}`).join(", ");
 
   // Clicking the background clears the selection — but not when the pointer was dragging the canvas, or every pan would end by deselecting.
   const handleBackgroundClick = () => {
-    if (viewport.didPan()) {
+    if (didPan()) {
       return;
     }
 
@@ -47,20 +47,20 @@ export default function TechnologyTreeCanvas({
 
   return (
     <div
-      ref={viewport.containerRef}
+      ref={containerRef}
       tabIndex={0}
-      onKeyDown={viewport.handleKeyDown}
+      onKeyDown={handleKeyDown}
       className="h-full w-full overflow-hidden bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400"
       data-testid="technology-tree-canvas">
       <svg
-        ref={viewport.svgRef}
+        ref={svgRef}
         width="100%"
         height="100%"
-        viewBox={viewport.viewBox}
+        viewBox={viewBox}
         role="img"
         aria-label={`Technology tree: ${layout.nodes.length} technologies, ${layout.edges.length} prerequisite links across ${layout.layerCount} columns.`}
-        className={viewport.isPanning ? "cursor-grabbing" : "cursor-grab"}
-        {...viewport.pointerHandlers}>
+        className={isPanning ? "cursor-grabbing" : "cursor-grab"}
+        {...pointerHandlers}>
         <desc>{`Technologies per column — ${columnSummary}.`}</desc>
 
         <defs>

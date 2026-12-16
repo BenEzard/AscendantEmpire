@@ -96,7 +96,7 @@ internal class CommandForceOrderTargetTests : GameSqlServerTestBase
 
         context.ForceOrders.Add(BuildOrder(gameId, unitInstanceId: unit.Id, commandId: null));
 
-        Assert.DoesNotThrowAsync(async () => await context.SaveChangesAsync());
+        await Assert.DoesNotThrowAsync(async () => await context.SaveChangesAsync());
     }
 
     [Test, Description("An order to a Command saves with no Unit named, because a Command moves as one rather than fanning out.")]
@@ -110,7 +110,7 @@ internal class CommandForceOrderTargetTests : GameSqlServerTestBase
 
         context.ForceOrders.Add(BuildOrder(gameId, unitInstanceId: null, commandId: command.Id));
 
-        Assert.DoesNotThrowAsync(async () => await context.SaveChangesAsync());
+        await Assert.DoesNotThrowAsync(async () => await context.SaveChangesAsync());
     }
 
     [Test, Description("Naming both a Unit and a Command is ambiguous, so the database refuses it rather than letting one be picked.")]
@@ -125,7 +125,7 @@ internal class CommandForceOrderTargetTests : GameSqlServerTestBase
 
         context.ForceOrders.Add(BuildOrder(gameId, unitInstanceId: unit.Id, commandId: command.Id));
 
-        DbUpdateException? exception = Assert.ThrowsAsync<DbUpdateException>(async () => await context.SaveChangesAsync());
+        DbUpdateException? exception = await Assert.ThrowsAsync<DbUpdateException>(async () => await context.SaveChangesAsync());
 
         Assert.That(exception!.GetBaseException().Message, Does.Contain(_CHECK_CONSTRAINT_NAME));
     }
@@ -139,7 +139,7 @@ internal class CommandForceOrderTargetTests : GameSqlServerTestBase
 
         context.ForceOrders.Add(BuildOrder(gameId, unitInstanceId: null, commandId: null));
 
-        DbUpdateException? exception = Assert.ThrowsAsync<DbUpdateException>(async () => await context.SaveChangesAsync());
+        DbUpdateException? exception = await Assert.ThrowsAsync<DbUpdateException>(async () => await context.SaveChangesAsync());
 
         Assert.That(exception!.GetBaseException().Message, Does.Contain(_CHECK_CONSTRAINT_NAME));
     }

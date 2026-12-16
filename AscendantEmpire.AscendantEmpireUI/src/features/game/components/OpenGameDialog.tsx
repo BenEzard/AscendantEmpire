@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, Modal, Spinner, Tooltip } from "@/components/ui";
 import type { MyGamesResponse } from "../types/MyGamesResponse";
@@ -39,14 +39,15 @@ export default function OpenGameDialog({ show, onClose, onOpenGame }: OpenGameDi
 
   const games = useMemo<MyGame[]>(() => data?.games ?? [], [data]);
 
-  useEffect(() => {
-    if (!show) {
-      return;
+  // Start each opening fresh. Adjusted during render; starts from closed so a dialog mounted open resets too.
+  const [seenShow, setSeenShow] = useState(false);
+  if (show !== seenShow) {
+    setSeenShow(show);
+    if (show) {
+      setFilter("");
+      setSelectedGameId(null);
     }
-
-    setFilter("");
-    setSelectedGameId(null);
-  }, [show]);
+  }
 
   const filteredGames = useMemo(() => {
     const f = filter.trim().toLowerCase();

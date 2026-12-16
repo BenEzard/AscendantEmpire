@@ -22,7 +22,7 @@ import BrushPreview from "@/features/mapgallery/components/BrushPreview";
 import type { BrushKind } from "@/features/mapgallery/tools/brush";
 import { iconMap } from "@/features/mapgallery/components/mapEditorIcons";
 import type { ActiveDialog, ActiveTool } from "@/features/mapgallery/types/MapGalleryEditorTypes";
-import type { DrawableRiverWidth } from "@/components/map/RiverStrokeLayer";
+import type { DrawableRiverWidth } from "@/components/map/riverStrokes";
 import { IoInformationCircle } from "react-icons/io5";
 import type { BiomeType } from "@/types/map/Biome";
 import type { CampaignMapGeographyType } from "@/types/map/Geography";

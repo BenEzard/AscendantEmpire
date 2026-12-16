@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Button, Modal, Spinner, dialogTitle } from "@/components/ui";
 import type { SplitForceResult } from "@/features/game/api/splitForceApi";
 import { useSplitForceMutation, useSplitForceOptionsQuery } from "@/features/game/hooks/useSplitForce";
@@ -65,11 +65,13 @@ export default function SplitForceDialog({ show, gameId, playerId, forceId, unit
   const [composition, setComposition] = useState<SplitComposition>(() => createSplitComposition(atoms.length));
 
   // Start from an undivided Force each time the dialog opens, and whenever the Force behind it changes shape. A
-  // part-finished split from a previous opening would be actively misleading.
-  useEffect(() => {
+  // part-finished split from a previous opening would be actively misleading. Adjusted during render so the stale split never paints.
+  const [seenShape, setSeenShape] = useState({ show, forceId, atomCount: atoms.length });
+  if (seenShape.show !== show || seenShape.forceId !== forceId || seenShape.atomCount !== atoms.length) {
+    setSeenShape({ show, forceId, atomCount: atoms.length });
     setComposition(createSplitComposition(atoms.length));
     setErrorMessage(null);
-  }, [show, forceId, atoms.length]);
+  }
 
   const groups = useMemo(() => buildSplitGroups(composition, atoms, injuredCount), [composition, atoms, injuredCount]);
 

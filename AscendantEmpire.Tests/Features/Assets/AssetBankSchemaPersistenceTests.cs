@@ -80,7 +80,7 @@ internal class AssetBankSchemaPersistenceTests : GameSqlServerTestBase
 
         context.AssetBanks.Add(BuildBank(AssetBankKind.Settlement, settlementId: null, unitInstanceId: _unitInstanceId));
 
-        AssertRefusedByTheXorConstraint(context);
+        await AssertRefusedByTheXorConstraintAsync(context);
     }
 
     [Test, Description("A bank claiming to be a Unit's while naming a Settlement is refused, which is the same mistake the other way about and would hide a stockpile from every total.")]
@@ -90,7 +90,7 @@ internal class AssetBankSchemaPersistenceTests : GameSqlServerTestBase
 
         context.AssetBanks.Add(BuildBank(AssetBankKind.Unit, settlementId: _ANY_SETTLEMENT_ID, unitInstanceId: null));
 
-        AssertRefusedByTheXorConstraint(context);
+        await AssertRefusedByTheXorConstraintAsync(context);
     }
 
     [Test, Description("A bank naming both a Settlement and a Unit is refused, because one bank is one thing's store and no reader could say whose.")]
@@ -100,7 +100,7 @@ internal class AssetBankSchemaPersistenceTests : GameSqlServerTestBase
 
         context.AssetBanks.Add(BuildBank(AssetBankKind.Unit, settlementId: _ANY_SETTLEMENT_ID, unitInstanceId: _unitInstanceId));
 
-        AssertRefusedByTheXorConstraint(context);
+        await AssertRefusedByTheXorConstraintAsync(context);
     }
 
     [Test, Description("A bank naming neither is refused, so a row cannot exist as nobody's store while still being owned and still holding balances.")]
@@ -110,7 +110,7 @@ internal class AssetBankSchemaPersistenceTests : GameSqlServerTestBase
 
         context.AssetBanks.Add(BuildBank(AssetBankKind.Unit, settlementId: null, unitInstanceId: null));
 
-        AssertRefusedByTheXorConstraint(context);
+        await AssertRefusedByTheXorConstraintAsync(context);
     }
 
     #endregion
@@ -127,7 +127,7 @@ internal class AssetBankSchemaPersistenceTests : GameSqlServerTestBase
 
         context.AssetBanks.Add(BuildBank(AssetBankKind.Unit, settlementId: null, unitInstanceId: _unitInstanceId));
 
-        DbUpdateException? exception = Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+        DbUpdateException? exception = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
 
         Assert.That(exception!.InnerException?.Message, Does.Contain("UX_AssetBank_UnitInstance"));
     }
@@ -164,9 +164,9 @@ internal class AssetBankSchemaPersistenceTests : GameSqlServerTestBase
         };
     }
 
-    private static void AssertRefusedByTheXorConstraint(AscendantEmpireContext context)
+    private static async Task AssertRefusedByTheXorConstraintAsync(AscendantEmpireContext context)
     {
-        DbUpdateException? exception = Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+        DbUpdateException? exception = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
 
         Assert.That(exception!.InnerException?.Message, Does.Contain("CK_AssetBank_KindTargetXor"));
     }

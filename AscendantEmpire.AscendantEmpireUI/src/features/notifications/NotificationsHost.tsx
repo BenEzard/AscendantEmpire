@@ -19,19 +19,26 @@ export default function NotificationsHost({ toolbarBottomPx, onPanTo, onOpenDial
 
   const visible = totalCount > 0;
 
-  // If everything is handled/removed, the panel should not remain visible.
-  useEffect(() => {
-    if (totalCount === 0) setPanelOpen(false);
-  }, [totalCount]);
+  // If everything is handled/removed, the panel should not remain visible. Adjusted during render rather than in an effect.
+  const [seenTotalCount, setSeenTotalCount] = useState(totalCount);
+  if (totalCount !== seenTotalCount) {
+    setSeenTotalCount(totalCount);
+    if (totalCount === 0) {
+      setPanelOpen(false);
+    }
+  }
 
   // Default expand all groups when panel opens for the first time.
-  useEffect(() => {
-    if (!panelOpen) return;
-    setExpandedGroups((prev) => {
-      if (prev.size > 0) return prev;
-      return new Set(groups.map((g) => g.type));
-    });
-  }, [groups, panelOpen]);
+  const [seenExpansionInputs, setSeenExpansionInputs] = useState({ groups, panelOpen });
+  if (groups !== seenExpansionInputs.groups || panelOpen !== seenExpansionInputs.panelOpen) {
+    setSeenExpansionInputs({ groups, panelOpen });
+    if (panelOpen) {
+      setExpandedGroups((prev) => {
+        if (prev.size > 0) return prev;
+        return new Set(groups.map((g) => g.type));
+      });
+    }
+  }
 
   useEffect(() => {
     onPanelOpenChange?.(panelOpen);

@@ -112,7 +112,8 @@ export default function RangeSlider({
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
-  const handlePointerMove = (thumb: Thumb) => (event: PointerEvent<HTMLButtonElement>) => {
+  // Not curried: a handler built during render that reads trackRef would count as reading a ref during render.
+  const handlePointerMove = (thumb: Thumb, event: PointerEvent<HTMLButtonElement>) => {
     // Only react while this knob holds the pointer capture (i.e. an active drag).
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
       return;
@@ -152,7 +153,7 @@ export default function RangeSlider({
       return;
     }
     const current = thumb === "min" ? minValue : maxValue;
-    let next = current;
+    let next: number;
     if (event.key === "ArrowRight" || event.key === "ArrowUp") {
       next = snap(current + step);
     } else if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
@@ -225,7 +226,7 @@ export default function RangeSlider({
             className={knobClass}
             style={{ left: offsetFor(minValue), top: 22 }}
             onPointerDown={handlePointerDown()}
-            onPointerMove={handlePointerMove("min")}
+            onPointerMove={(event) => handlePointerMove("min", event)}
             onPointerUp={handlePointerUp}
             onKeyDown={handleKeyDown("min")}>
             {minValue}
@@ -245,7 +246,7 @@ export default function RangeSlider({
             className={knobClass}
             style={{ left: offsetFor(maxValue), top: 42 }}
             onPointerDown={handlePointerDown()}
-            onPointerMove={handlePointerMove("max")}
+            onPointerMove={(event) => handlePointerMove("max", event)}
             onPointerUp={handlePointerUp}
             onKeyDown={handleKeyDown("max")}>
             {maxValue}

@@ -48,10 +48,17 @@ export default function HamburgerMenu({ groups, header, title = "Menu", tooltip 
   // Flat list of all enabled items for keyboard navigation.
   const navigableItems = useMemo(() => groups.flatMap((g) => g.items).filter((item) => !item.disabled), [groups]);
 
-  // Reset focused index whenever the menu opens/closes.
-  useEffect(() => {
+  // Reset focused index whenever the menu closes.
+  const [seenOpen, setSeenOpen] = useState(open);
+  if (open !== seenOpen) {
+    setSeenOpen(open);
     if (!open) {
       setFocusedIndex(-1);
+    }
+  }
+
+  useEffect(() => {
+    if (!open) {
       return;
     }
 

@@ -15,18 +15,24 @@ export default function SelectCampaignMapPreview({ selectedMapId, selectedMapNam
   const [status, setStatus] = useState<PreviewStatus>(selectedMapId == null ? "idle" : "loading");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
+  // A new map or mode starts loading (or goes idle) in the same render, so the old image never shows against the new request.
+  const [seenRequest, setSeenRequest] = useState({ selectedMapId, mode });
+  if (seenRequest.selectedMapId !== selectedMapId || seenRequest.mode !== mode) {
+    setSeenRequest({ selectedMapId, mode });
+    setStatus(selectedMapId == null ? "idle" : "loading");
+    if (selectedMapId == null) {
+      setPreviewUrl(null);
+    }
+  }
+
   // The preview endpoint needs a bearer token, which an <img src> cannot send, so the image is fetched
   // through the shared client and shown from an object URL instead. The cleanup both aborts an in-flight
   // request — so switching maps quickly can't leave a stale image winning the race — and revokes the URL,
   // which the browser would otherwise hold in memory for the lifetime of the page.
   useEffect(() => {
     if (selectedMapId == null) {
-      setStatus("idle");
-      setPreviewUrl(null);
       return;
     }
-
-    setStatus("loading");
 
     const abortController = new AbortController();
     let objectUrl: string | null = null;

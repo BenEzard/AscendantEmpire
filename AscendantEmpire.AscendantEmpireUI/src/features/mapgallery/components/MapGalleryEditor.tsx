@@ -1,5 +1,5 @@
 import ToolBar from "@/components/ui/toolbar/Toolbar";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Alert, Button, Modal, Spinner } from "@/components/ui";
 import NewCampaignMapDialog from "./NewCampaignMapDialog";
 import OpenCampaignMapDialog from "./OpenCampaignMapDialog";
@@ -35,7 +35,7 @@ import { useCampaignMapStartPositionsQuery, usePutCampaignMapStartPositionsMutat
 import MapPropertiesDialog from "./MapPropertiesDialog";
 import { useUpdateCampaignMapRiversMutation } from "../hooks/useUpdateCampaignMapRivers";
 import { currentWidthOf, toCanonicalEdge, type MapEdgeGeometry, type TileEdgeRef } from "../tools/riverEdgePicking";
-import type { DrawableRiverWidth } from "@/components/map/RiverStrokeLayer";
+import type { DrawableRiverWidth } from "@/components/map/riverStrokes";
 
 /** One shared empty list, so "this tile holds nothing" keeps the same identity between renders. */
 const EMPTY_PLACEMENTS: GalleryMapResource[] = [];
@@ -90,16 +90,14 @@ function MapGalleryEditor() {
   // Which map is open + the in-flight generation, with tile-cache lifecycle.
   const { openMapIndex, setOpenMapIndex, generation, setGeneration, openMap, closeMap } = useMapEditorSession();
 
-  // Tools are only available when a map is open.
-  useEffect(() => {
-    if (openMapIndex == null) {
-      setActiveTool(null);
-      return;
-    }
-
-    // Default tool when enabling tools.
-    setActiveTool((t) => t ?? "inspect");
-  }, [openMapIndex]);
+  // Tools are only available when a map is open; opening one arms the default tool. Adjusted during render, not in an effect, so the toolbar never
+  // paints a frame with the old tool.
+  // Starts from no map, so a session that mounts with one already open still arms the default tool.
+  const [toolMapIndex, setToolMapIndex] = useState<CampaignMapGalleryIndex | null>(null);
+  if (openMapIndex !== toolMapIndex) {
+    setToolMapIndex(openMapIndex);
+    setActiveTool((tool) => (openMapIndex == null ? null : (tool ?? "inspect")));
+  }
 
   const mapDims = useMemo(
     () => (openMapIndex ? { width: Math.max(0, openMapIndex.width), height: Math.max(0, openMapIndex.height) } : null),
@@ -136,11 +134,13 @@ function MapGalleryEditor() {
   }, []);
 
   // Dropped as soon as the tool is put away, so the marker cannot be left sitting on the map by a tool change.
-  useEffect(() => {
+  const [hoverTool, setHoverTool] = useState(activeTool);
+  if (activeTool !== hoverTool) {
+    setHoverTool(activeTool);
     if (activeTool !== "river") {
       setHoveredRiverEdge(null);
     }
-  }, [activeTool]);
+  }
 
   // Stable array reference for TileGrid so its React.memo isn't defeated each render.
   const geographiesList = useMemo(() => geographies ?? [], [geographies]);

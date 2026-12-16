@@ -81,15 +81,12 @@ export function useAssetPanels({ gameId, playerId, enabled }: UseAssetPanelsArgs
    * The API withholds a meta-category whose panel would be empty, so the one the Player has open can be taken away under them mid-game. Clearing
    * the memo alone would leave the code behind, and a later refetch that restored the meta-category would re-open the panel nobody asked for — at
    * the coordinates `useAnchoredOverlay` captured before the button moved, since neither of its inputs would have changed. Guarded on `data` so the
-   * window before the first load, and the one after the query key changes, cannot close a panel that was legitimately opened.
+   * window before the first load, and the one after the query key changes, cannot close a panel that was legitimately opened. Done during render, so
+   * the stale code never outlives the render that lost it.
    */
-  useEffect(() => {
-    if (data == null || openMetaCategoryCode == null || openMetaCategory != null) {
-      return;
-    }
-
+  if (data != null && openMetaCategoryCode != null && openMetaCategory == null) {
     setOpenMetaCategoryCode(null);
-  }, [data, openMetaCategoryCode, openMetaCategory]);
+  }
 
   // Only the open panel is mapped, and only when the tree's identity changes: react-query's structural sharing holds it across a refetch that
   // returned the same data.

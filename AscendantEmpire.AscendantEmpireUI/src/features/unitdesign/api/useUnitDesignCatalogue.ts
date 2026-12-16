@@ -28,6 +28,16 @@ export function useUnitDesignCatalogue(enabled: boolean = true): UnitDesignCatal
   const [loading, setLoading] = useState<boolean>(enabled);
   const [error, setError] = useState<string | null>(null);
 
+  // Becoming enabled starts a load, so the flag is raised in the same render; the state starts out loading for a hook mounted enabled.
+  const [seenEnabled, setSeenEnabled] = useState(enabled);
+  if (enabled !== seenEnabled) {
+    setSeenEnabled(enabled);
+    if (enabled) {
+      setLoading(true);
+      setError(null);
+    }
+  }
+
   useEffect(() => {
     if (!enabled) {
       return;
@@ -35,9 +45,6 @@ export function useUnitDesignCatalogue(enabled: boolean = true): UnitDesignCatal
 
     // Guards against setting state after unmount (the load is a multi-request async chain).
     let cancelled = false;
-
-    setLoading(true);
-    setError(null);
 
     (async () => {
       try {

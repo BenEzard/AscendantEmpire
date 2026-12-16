@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CiExport } from "react-icons/ci";
 import { HiMiniPlus, HiTrash } from "react-icons/hi2";
@@ -69,16 +69,20 @@ export default function MapResourceTypeManagerDialog({ show, biomes, geographies
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
   // Re-seeded only when the dialog opens (and after a save), never on a background refetch, which would throw away unsaved edits.
+  // Adjusted during render; starts from closed and unloaded so a dialog mounted open over a cached catalogue seeds too.
   const catalogueLoaded = catalogueQuery.data !== undefined;
-  useEffect(() => {
-    if (!show || !catalogueLoaded) return;
-
-    const fresh = toDraft(catalogueQuery.data);
-    setDraft(fresh);
-    setSelectedIndex(fresh.types.length > 0 ? 0 : null);
-    setActiveSection(fresh.types.length > 0 ? "general" : "categories");
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately only on open / first load, see above.
-  }, [show, catalogueLoaded]);
+  const [seenShow, setSeenShow] = useState(false);
+  const [seenCatalogueLoaded, setSeenCatalogueLoaded] = useState(false);
+  if (show !== seenShow || catalogueLoaded !== seenCatalogueLoaded) {
+    setSeenShow(show);
+    setSeenCatalogueLoaded(catalogueLoaded);
+    if (show && catalogueQuery.data !== undefined) {
+      const fresh = toDraft(catalogueQuery.data);
+      setDraft(fresh);
+      setSelectedIndex(fresh.types.length > 0 ? 0 : null);
+      setActiveSection(fresh.types.length > 0 ? "general" : "categories");
+    }
+  }
 
   const selectedType = selectedIndex != null ? (draft.types[selectedIndex] ?? null) : null;
   const kind = selectedType ? kindOf(selectedType) : null;

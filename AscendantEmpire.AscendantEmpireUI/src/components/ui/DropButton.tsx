@@ -79,9 +79,17 @@ export default function DropButton({
 
   const navigableItems = useMemo(() => items.filter((i) => !i.disabled), [items]);
 
-  useEffect(() => {
+  // A closed menu has no focused item.
+  const [seenOpen, setSeenOpen] = useState(open);
+  if (open !== seenOpen) {
+    setSeenOpen(open);
     if (!open) {
       setFocusedIndex(-1);
+    }
+  }
+
+  useEffect(() => {
+    if (!open) {
       return;
     }
 

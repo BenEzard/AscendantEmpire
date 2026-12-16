@@ -89,7 +89,7 @@ export default function MatchMaker() {
     setBusyPlayerId(playerId);
     try {
       await enterGame(gameId);
-      window.location.href = "/game/";
+      window.location.assign("/game/");
     } catch (err) {
       setToast({ message: err instanceof Error ? err.message : "Couldn't enter the game.", variant: "danger" });
       setBusyPlayerId(null);

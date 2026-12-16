@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { TileCell } from "@/features/mapgallery/types/TileTypes";
 import { buildBrushCoordinates, clampBrushRadius, type BrushKind } from "@/features/mapgallery/tools/brush";
 import type { ActiveTool } from "@/features/mapgallery/types/MapGalleryEditorTypes";
@@ -31,21 +31,28 @@ export function useBrushTool(opts: UseBrushToolOptions) {
 
   const clampRadius = useCallback((kind: BrushKind, value: number) => clampBrushRadius(kind, value, mapDims), [mapDims]);
 
-  // If the user opens a smaller map, ensure stored radii are still valid.
-  useEffect(() => {
+  // If the user opens a smaller map, ensure stored radii are still valid. Adjusted during render; starts from no dimensions at all so the
+  // first render clamps too.
+  const [clampedForDims, setClampedForDims] = useState<typeof mapDims | undefined>(undefined);
+  if (mapDims !== clampedForDims) {
+    setClampedForDims(mapDims);
     setBrushRadii((prev) => {
       const next: Record<BrushKind, number> = { ...prev };
       (Object.keys(next) as BrushKind[]).forEach((k) => {
-        next[k] = clampRadius(k, next[k] ?? 0);
+        next[k] = clampBrushRadius(k, next[k] ?? 0, mapDims);
       });
       return next;
     });
-  }, [clampRadius]);
+  }
 
   // Hover preview only makes sense while painting.
-  useEffect(() => {
-    if (activeTool !== "paint") setHoveredTile(null);
-  }, [activeTool]);
+  const [hoverTool, setHoverTool] = useState(activeTool);
+  if (activeTool !== hoverTool) {
+    setHoverTool(activeTool);
+    if (activeTool !== "paint") {
+      setHoveredTile(null);
+    }
+  }
 
   const buildBrushCoords = useCallback(
     (origin: TileCell) =>

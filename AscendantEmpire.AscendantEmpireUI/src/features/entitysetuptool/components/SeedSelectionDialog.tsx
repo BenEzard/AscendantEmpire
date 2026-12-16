@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { FaChevronDown, FaChevronRight } from "react-icons/fa6";
 import { Alert, Button, HintIcon, Modal, Spinner } from "@/components/ui";
 
@@ -64,12 +64,15 @@ export default function SeedSelectionDialog({ open, targets, loading = false, er
   // Reset both the ticks and the expand state on every open.
   const { clear } = selection;
 
-  useEffect(() => {
+  // Adjusted during render rather than in an effect, so a reopened dialog never paints last session's ticks. Starts from closed so a dialog mounted open resets too.
+  const [seenOpen, setSeenOpen] = useState(false);
+  if (open !== seenOpen) {
+    setSeenOpen(open);
     if (open) {
       clear();
       setCollapsedGroups(new Set());
     }
-  }, [open, clear]);
+  }
 
   const toggleGroup = (group: SeedTargetGroup) => {
     setCollapsedGroups((previous) => {

@@ -137,36 +137,50 @@ export default function UnitDesigner({
 
   // Fetches the combo box's template list. Called on mount and again after every successful save, so a
   // second save in the same session sees the template the first one just wrote — without the refresh, an
-  // overwrite of a design created moments ago would look like a brand-new name.
-  const reloadTemplates = useCallback(async () => {
+  // overwrite of a design created moments ago would look like a brand-new name. Only the settled request touches state, so the mount effect
+  // can start it; whoever starts it marks the list as loading first.
+  const requestTemplates = useCallback(() => {
     const sequence = ++templateLoadSequence.current;
 
+    return (developerMode ? getGlobalTemplates() : getPlayerTemplates()).then(
+      (result) => {
+        if (sequence === templateLoadSequence.current) {
+          setTemplates(result);
+          setTemplatesLoading(false);
+        }
+      },
+      (err: unknown) => {
+        if (sequence === templateLoadSequence.current) {
+          setTemplatesError(err instanceof Error ? err.message : "Failed to load templates.");
+          setTemplatesLoading(false);
+        }
+      },
+    );
+  }, [developerMode]);
+
+  const reloadTemplates = useCallback(() => {
     setTemplatesLoading(true);
     setTemplatesError(null);
+    return requestTemplates();
+  }, [requestTemplates]);
 
-    try {
-      const result = await (developerMode ? getGlobalTemplates() : getPlayerTemplates());
-      if (sequence === templateLoadSequence.current) {
-        setTemplates(result);
-      }
-    } catch (err) {
-      if (sequence === templateLoadSequence.current) {
-        setTemplatesError(err instanceof Error ? err.message : "Failed to load templates.");
-      }
-    } finally {
-      if (sequence === templateLoadSequence.current) {
-        setTemplatesLoading(false);
-      }
+  // The list starts loading whenever the designer becomes editable or switches catalogue; the state starts out loading for the first one.
+  const [seenTemplateSource, setSeenTemplateSource] = useState({ editable, developerMode });
+  if (editable !== seenTemplateSource.editable || developerMode !== seenTemplateSource.developerMode) {
+    setSeenTemplateSource({ editable, developerMode });
+    if (editable) {
+      setTemplatesLoading(true);
+      setTemplatesError(null);
     }
-  }, [developerMode]);
+  }
 
   useEffect(() => {
     if (!editable) {
       return;
     }
 
-    void reloadTemplates();
-  }, [editable, reloadTemplates]);
+    void requestTemplates();
+  }, [editable, requestTemplates]);
 
   // The area available for the design canvas — used only to size the placeholder square when no base
   // image is chosen yet, and to cap how large a chosen image renders.
@@ -195,16 +209,13 @@ export default function UnitDesigner({
   // reference across renders, matching baseComponent's own identity.
   const baseSlots = useMemo(() => baseComponent?.body?.slots ?? [], [baseComponent]);
 
-  // Keep the slot-assignment array length in step with the current base's slot count.
-  useEffect(() => {
-    setSlotComponentCodes((prev) => {
-      if (prev.length === baseSlots.length) {
-        return prev;
-      }
-      const next = baseSlots.map((_, index) => prev[index] ?? null);
-      return next;
-    });
-  }, [baseSlots]);
+  // Keep the slot-assignment array length in step with the current base's slot count. Adjusted during render, so no frame pairs a base with
+  // the wrong number of slot assignments; starts from no slots at all so the first render aligns too.
+  const [alignedSlots, setAlignedSlots] = useState<typeof baseSlots | null>(null);
+  if (baseSlots !== alignedSlots) {
+    setAlignedSlots(baseSlots);
+    setSlotComponentCodes((prev) => (prev.length === baseSlots.length ? prev : baseSlots.map((_, index) => prev[index] ?? null)));
+  }
 
   // Measure the available canvas area, used to size the no-image placeholder and cap a chosen image.
   useEffect(() => {

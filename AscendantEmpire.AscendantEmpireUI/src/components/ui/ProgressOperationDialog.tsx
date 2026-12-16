@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { Alert, Button, Modal, ProgressBar } from "@/components/ui";
 
 /** How long a completed operation stays on screen before the dialog closes itself. */
@@ -45,17 +45,16 @@ export default function ProgressOperationDialog({
   const isComplete = status === "done" || (status === "active" && clamped >= 100);
 
   // Callers commonly pass an inline arrow for onClose, which is a new function on every poll tick.
-  // Holding it in a ref keeps it out of the timer effect's dependencies, so a re-render mid-countdown
-  // cannot restart the timer and strand the dialog open.
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  // Reading it through an effect event keeps it out of the timer effect's dependencies, so a re-render
+  // mid-countdown cannot restart the timer and strand the dialog open.
+  const closeOnCompletion = useEffectEvent(() => onClose());
 
   useEffect(() => {
     if (!open || !isComplete) {
       return;
     }
 
-    const timer = window.setTimeout(() => onCloseRef.current(), AUTO_CLOSE_DELAY_MS);
+    const timer = window.setTimeout(() => closeOnCompletion(), AUTO_CLOSE_DELAY_MS);
 
     // Clears on unmount, on close, and if the operation somehow leaves the completed state.
     return () => window.clearTimeout(timer);

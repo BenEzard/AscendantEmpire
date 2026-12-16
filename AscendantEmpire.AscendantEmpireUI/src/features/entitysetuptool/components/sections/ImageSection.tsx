@@ -40,12 +40,10 @@ export default function ImageSection({ component, onChange }: ImageSectionProps)
   // Only bodies expose slots, so they live on the body extension (empty for every other component type).
   const slots = component.body?.slots ?? [];
 
-  // Whether the browser failed to load `designerImagePath` as an image. Reset whenever the path itself
-  // changes, so a freshly-typed path is given a chance to load before we hide the preview.
-  const [loadFailed, setLoadFailed] = useState(false);
-  useEffect(() => {
-    setLoadFailed(false);
-  }, [designerImagePath]);
+  // Whether the browser failed to load `designerImagePath` as an image. Held as the path that failed, so a
+  // freshly-typed path is given a chance to load before we hide the preview.
+  const [failedImagePath, setFailedImagePath] = useState<string | null>(null);
+  const loadFailed = failedImagePath != null && failedImagePath === designerImagePath;
 
   // The rendered image element and its on-screen size, tracked so markers can be positioned against it.
   // Measured after load (and kept fresh via a ResizeObserver) because the image renders at natural size.
@@ -160,7 +158,7 @@ export default function ImageSection({ component, onChange }: ImageSectionProps)
               className="block max-w-none"
               draggable={false}
               onLoad={measureImage}
-              onError={() => setLoadFailed(true)}
+              onError={() => setFailedImagePath(designerImagePath ?? null)}
             />
             {slots.map((slot, index) => {
               if (!isPlaced(slot)) return null;

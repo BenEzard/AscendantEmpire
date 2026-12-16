@@ -133,21 +133,30 @@ export default function System() {
     }
   }, []);
 
-  // Loads (or reloads) the full games list. Called when opening the Games view and again once a delete
-  // finishes, so the deleted game drops out of the table.
-  const loadGames = useCallback(async () => {
+  // Fetches the games list into the table. Only the settled request touches state, so an effect can start it; whoever calls this marks
+  // the list as loading first.
+  const requestGames = useCallback(
+    () =>
+      getGames().then(
+        (fetched) => {
+          setGames(fetched);
+          setGamesLoading(false);
+        },
+        (err: unknown) => {
+          console.error("Failed to load games.", err);
+          setGamesError("Failed to load games. See the console for details.");
+          setGamesLoading(false);
+        },
+      ),
+    [],
+  );
+
+  // Loads (or reloads) the full games list when opening the Games view.
+  const loadGames = useCallback(() => {
     setGamesLoading(true);
     setGamesError(null);
-    try {
-      const fetched = await getGames();
-      setGames(fetched);
-    } catch (err) {
-      console.error("Failed to load games.", err);
-      setGamesError("Failed to load games. See the console for details.");
-    } finally {
-      setGamesLoading(false);
-    }
-  }, []);
+    return requestGames();
+  }, [requestGames]);
 
   // Opens the Users view and kicks off a load.
   const handleOpenUsers = useCallback(() => {
@@ -162,12 +171,22 @@ export default function System() {
   }, [loadGames]);
 
   // Refresh the list the moment the purge reports complete, so the row disappears without waiting for the
-  // developer to close the progress dialog.
-  useEffect(() => {
-    if (gameDelete.deletePhase.phase === "done") {
-      loadGames();
+  // developer to close the progress dialog. The list is marked loading during render, and fetched from the effect.
+  const deletePhase = gameDelete.deletePhase.phase;
+  const [seenDeletePhase, setSeenDeletePhase] = useState(deletePhase);
+  if (deletePhase !== seenDeletePhase) {
+    setSeenDeletePhase(deletePhase);
+    if (deletePhase === "done") {
+      setGamesLoading(true);
+      setGamesError(null);
     }
-  }, [gameDelete.deletePhase.phase, loadGames]);
+  }
+
+  useEffect(() => {
+    if (deletePhase === "done") {
+      void requestGames();
+    }
+  }, [deletePhase, requestGames]);
 
   // Applies a new reason to a user. Destructive reasons (Banned/Deleted) confirm first; everything
   // else applies immediately. On success we re-fetch so the table mirrors the server exactly.

@@ -42,10 +42,18 @@ export default function Toast({ open, message, variant = "success", onClose, aut
 
   const [disableAutoHideBecauseLong, setDisableAutoHideBecauseLong] = useState(false);
 
+  // A closed toast forgets its measurement, so the next message is judged on its own length.
+  const [seenOpen, setSeenOpen] = useState(open);
+  if (open !== seenOpen) {
+    setSeenOpen(open);
+    if (!open) {
+      setDisableAutoHideBecauseLong(false);
+    }
+  }
+
   // Measure the rendered content when it opens or when message changes.
   useLayoutEffect(() => {
     if (!open) {
-      setDisableAutoHideBecauseLong(false);
       return;
     }
 

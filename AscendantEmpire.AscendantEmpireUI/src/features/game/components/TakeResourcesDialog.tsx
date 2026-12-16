@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button, Modal } from "@/components/ui";
 import AssetIconImage from "@/components/assets/AssetIconImage";
 import CapacityBar from "@/components/ui/CapacityBar";
@@ -65,12 +65,16 @@ export default function TakeResourcesDialog({ show, tileAssets, forces, isLoadin
   const [cargo, setCargo] = useState<CargoState>(() => createCargoState(tileAssets, forces));
   const [dragSource, setDragSource] = useState<DragSource | null>(null);
 
-  useEffect(() => {
+  // Re-seeded on open, and when the tile or Forces change under an open dialog. Adjusted during render; starts from closed so a dialog
+  // mounted open seeds too.
+  const [seenInputs, setSeenInputs] = useState({ show: false, tileAssets, forces });
+  if (seenInputs.show !== show || seenInputs.tileAssets !== tileAssets || seenInputs.forces !== forces) {
+    setSeenInputs({ show, tileAssets, forces });
     if (show) {
       setCargo(createCargoState(tileAssets, forces));
       setDragSource(null);
     }
-  }, [show, tileAssets, forces]);
+  }
 
   const startDrag = (event: DragEvent, from: CargoLocation, assetId: number) => {
     // Firefox starts no drag without data, though the source itself is held in state.
@@ -381,9 +385,11 @@ interface CargoQuantityFieldProps {
 function CargoQuantityField({ stack, forceName, onReduce }: CargoQuantityFieldProps) {
   const [draft, setDraft] = useState(String(stack.quantity));
 
-  useEffect(() => {
+  const [seenQuantity, setSeenQuantity] = useState(stack.quantity);
+  if (stack.quantity !== seenQuantity) {
+    setSeenQuantity(stack.quantity);
     setDraft(String(stack.quantity));
-  }, [stack.quantity]);
+  }
 
   const commit = () => {
     const parsed = Number(draft);

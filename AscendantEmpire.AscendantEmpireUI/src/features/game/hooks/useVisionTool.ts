@@ -32,18 +32,24 @@ export function useVisionTool({ gameId, playerId, openToast }: UseVisionToolOpti
   const visionMutateRef = useRef<null | ((payload: LoadPlayerCampaignMapRequest) => void)>(null);
   const prevActiveToolRef = useRef<VisionActiveTool>(null);
 
-  // Reset vision state when the game closes.
-  useEffect(() => {
+  // Reset vision state when the game closes. Adjusted during render rather than in an effect.
+  const [seenGameId, setSeenGameId] = useState(gameId);
+  if (gameId !== seenGameId) {
+    setSeenGameId(gameId);
     if (gameId == null) {
       setActiveTool(null);
       setSelectedTile(null);
     }
-  }, [gameId]);
+  }
 
   // Tile selection should ONLY exist while Vision is active.
-  useEffect(() => {
-    if (activeTool !== "vision") setSelectedTile(null);
-  }, [activeTool]);
+  const [seenActiveTool, setSeenActiveTool] = useState(activeTool);
+  if (activeTool !== seenActiveTool) {
+    setSeenActiveTool(activeTool);
+    if (activeTool !== "vision") {
+      setSelectedTile(null);
+    }
+  }
 
   const toggleVisionTool = useCallback(() => {
     setActiveTool((t) => (t === "vision" ? null : "vision"));

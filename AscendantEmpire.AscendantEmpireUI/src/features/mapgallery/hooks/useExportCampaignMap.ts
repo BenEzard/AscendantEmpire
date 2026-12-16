@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { getMapExportDownload, postInitiateMapExport } from "../api/exportCampaignMapApi";
 import { useProcessStatus } from "@/features/processing/hooks/useProcessStatus";
@@ -25,13 +25,37 @@ export interface UseExportCampaignMapResult {
 
 const IDLE: ExportPhase = { phase: "idle" };
 
+/** Fetches the finished export and hands it to the browser as a download, resolving to the phase that leaves the export in. */
+async function downloadExport(mapId: number, processId: number): Promise<ExportPhase> {
+  try {
+    const { blob, fileName } = await getMapExportDownload(mapId, processId);
+    const url = URL.createObjectURL(blob);
+    try {
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      return { phase: "done" };
+    } finally {
+      // Always release the object URL, even if appending/clicking the anchor throws,
+      // so the blob isn't retained in memory.
+      URL.revokeObjectURL(url);
+    }
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to download export.";
+    return { phase: "error", message };
+  }
+}
+
 export function useExportCampaignMap(): UseExportCampaignMapResult {
   const [exportPhase, setExportPhase] = useState<ExportPhase>(IDLE);
   // Held in local state so it persists through the download phase (when polling has stopped).
   const [progressPercent, setProgressPercent] = useState(0);
 
-  // Keep the map gallery ID stable across async callbacks without causing re-renders.
-  const mapGalleryIdRef = useRef<number | null>(null);
+  // The map being exported, which the download needs once polling has finished.
+  const [mapGalleryId, setMapGalleryId] = useState<number | null>(null);
 
   // --- POST /map-gallery/{id}/export ---
   const initiateMutation = useMutation({
@@ -49,69 +73,43 @@ export function useExportCampaignMap(): UseExportCampaignMapResult {
   const pollingProcessId = exportPhase.phase === "polling" ? exportPhase.processId : null;
   const poll = useProcessStatus(pollingProcessId);
 
-  // Mirror polling progress into local state so it survives the download phase.
-  useEffect(() => {
-    if (exportPhase.phase === "polling") {
+  // --- Mirror polling progress so it survives the download phase, and react to the generic poll reaching a terminal state ---
+  // Adjusted during render rather than in an effect, so the phase never lags the poll by a frame. The download itself is a side effect, so it
+  // starts from the effect below once the phase says so.
+  if (exportPhase.phase === "polling") {
+    if (progressPercent !== poll.progressPercent) {
       setProgressPercent(poll.progressPercent);
     }
-  }, [poll.progressPercent, exportPhase.phase]);
 
-  // --- Trigger file download ---
-  const triggerDownload = useCallback(async (mapId: number, processId: number) => {
-    try {
-      const { blob, fileName } = await getMapExportDownload(mapId, processId);
-      const url = URL.createObjectURL(blob);
-      try {
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = fileName;
-        document.body.appendChild(anchor);
-        anchor.click();
-        document.body.removeChild(anchor);
-        setExportPhase({ phase: "done" });
-      } finally {
-        // Always release the object URL, even if appending/clicking the anchor throws,
-        // so the blob isn't retained in memory.
-        URL.revokeObjectURL(url);
-      }
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to download export.";
-      setExportPhase({ phase: "error", message });
-    }
-  }, []);
-
-  // --- React to the generic poll reaching a terminal state ---
-  useEffect(() => {
-    if (exportPhase.phase !== "polling") {
-      return;
-    }
-
-    if (poll.phase === "done") {
-      const mapId = mapGalleryIdRef.current;
-      if (mapId === null) {
-        return;
-      }
+    if (poll.phase === "done" && mapGalleryId !== null) {
       setExportPhase({ phase: "downloading", processId: exportPhase.processId });
-      void triggerDownload(mapId, exportPhase.processId);
     } else if (poll.phase === "error") {
       setExportPhase({
         phase: "error",
         message: poll.errorMessage ?? "Export failed on the server.",
       });
     }
-  }, [poll.phase, poll.errorMessage, exportPhase, triggerDownload]);
+  }
 
-  const startExport = useCallback((mapGalleryId: number) => {
-    mapGalleryIdRef.current = mapGalleryId;
+  // --- Fetch the file once the export has finished ---
+  const downloadingProcessId = exportPhase.phase === "downloading" ? exportPhase.processId : null;
+  useEffect(() => {
+    if (downloadingProcessId !== null && mapGalleryId !== null) {
+      void downloadExport(mapGalleryId, downloadingProcessId).then(setExportPhase);
+    }
+  }, [downloadingProcessId, mapGalleryId]);
+
+  const startExport = useCallback((id: number) => {
+    setMapGalleryId(id);
     setProgressPercent(0);
     setExportPhase({ phase: "starting" });
-    initiateMutation.mutate(mapGalleryId);
+    initiateMutation.mutate(id);
   }, [initiateMutation]);
 
   const resetExport = useCallback(() => {
     setExportPhase(IDLE);
     setProgressPercent(0);
-    mapGalleryIdRef.current = null;
+    setMapGalleryId(null);
   }, []);
 
   const isActive = exportPhase.phase !== "idle";

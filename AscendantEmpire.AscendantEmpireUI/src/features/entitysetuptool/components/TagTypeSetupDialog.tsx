@@ -6,7 +6,7 @@
 // Editing is done in place on a local draft array seeded from `initialTagTypes` on every open; the
 // parent persists the draft via `onCommit`.
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Alert, Button, ColorPicker, PagedDialog, dialogTitle, type UsedColor } from "@/components/ui";
 import { useValidatedCommit } from "@/hooks/useValidatedCommit";
@@ -35,13 +35,18 @@ export default function TagTypeSetupDialog({ open, onCancel, initialTagTypes, on
   const [selectedId, setSelectedId] = useState<TagType | null>(null);
 
   // Re-seed the draft and default the selection to the first row each time the dialog opens, so a
-  // previous edit session never leaks in. (useValidatedCommit resets the revealed-errors flag on open.)
-  useEffect(() => {
+  // previous edit session never leaks in. (useValidatedCommit resets the revealed-errors flag on open.) Adjusted during render; starts
+  // from closed so a dialog mounted open seeds too.
+  const [seenOpen, setSeenOpen] = useState(false);
+  const [seenInitialTagTypes, setSeenInitialTagTypes] = useState(initialTagTypes);
+  if (open !== seenOpen || initialTagTypes !== seenInitialTagTypes) {
+    setSeenOpen(open);
+    setSeenInitialTagTypes(initialTagTypes);
     if (open) {
       setDraft(initialTagTypes);
       setSelectedId(initialTagTypes[0]?.tagTypeId ?? null);
     }
-  }, [open, initialTagTypes]);
+  }
 
   const selected = useMemo(() => draft.find((t) => t.tagTypeId === selectedId) ?? null, [draft, selectedId]);
 

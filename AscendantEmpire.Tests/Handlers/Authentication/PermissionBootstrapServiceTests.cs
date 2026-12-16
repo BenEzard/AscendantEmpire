@@ -161,7 +161,7 @@ internal class PermissionBootstrapResilienceTests
             Options.Create(new BootstrapSettings { AdminUsername = "the-administrator" }),
             failingFactory);
 
-        Assert.DoesNotThrowAsync(async () => await service.StartAsync(CancellationToken.None));
+        await Assert.DoesNotThrowAsync(async () => await service.StartAsync(CancellationToken.None));
 
         // Swallowed, but not silently: the failure has to be visible to whoever is wondering why nobody can log in.
         Assert.That(logger.LastException, Is.Not.Null);

@@ -1,6 +1,7 @@
 import React from "react";
 import type { TileCell } from "../types/TileTypes";
-import RiverStrokeLayer, { RIVER_STROKE_PX, type RiverStroke } from "@/components/map/RiverStrokeLayer";
+import RiverStrokeLayer, { type RiverStroke } from "@/components/map/RiverStrokeLayer";
+import { RIVER_STROKE_PX } from "@/components/map/riverStrokes";
 import { edgeLinePx, type TileEdgeRef } from "../tools/riverEdgePicking";
 
 export interface RiverOverlayProps {

@@ -4,7 +4,8 @@ import { Button } from "@/components/ui";
 import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
 import { getOfficerRanks, saveOfficerRanks, type OfficerRank, type SaveOfficerRank } from "./militaryApi";
 import type { MilitaryPageHandle } from "./militaryPage";
-import OfficerClassTable, { type OfficerRow, makeClearedOfficerRow, OFFICER_ROW_COUNT } from "./OfficerClassTable";
+import OfficerClassTable from "./OfficerClassTable";
+import { type OfficerRow, makeClearedOfficerRow, OFFICER_ROW_COUNT } from "./officerRows";
 
 /**
  * The movement domains the officer-class ladders are configured for, in display order. These mirror the

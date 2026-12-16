@@ -14,7 +14,7 @@
 // agnostic about the axis being navigated — `locate` is just a callback, so one caller switches the
 // visible page and another changes the selected row.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 export interface UseValidatedCommitOptions {
   /** Whether the dialog is open. The revealed-errors flag resets each time it opens. */
@@ -44,12 +44,14 @@ export interface ValidatedCommit {
 export function useValidatedCommit({ open, isValid, locate, onValid }: UseValidatedCommitOptions): ValidatedCommit {
   const [submitted, setSubmitted] = useState(false);
 
-  // Start quiet again on each open, so a previous session's errors never greet a fresh form.
-  useEffect(() => {
+  // Start quiet again on each open, so a previous session's errors never greet a fresh form. Adjusted during render, so not even one frame shows them.
+  const [seenOpen, setSeenOpen] = useState(open);
+  if (open !== seenOpen) {
+    setSeenOpen(open);
     if (open) {
       setSubmitted(false);
     }
-  }, [open]);
+  }
 
   // Not memoised on purpose: it closes over this render's `isValid` / `onValid`, which is exactly the
   // behaviour wanted for an event handler passed straight to a button.

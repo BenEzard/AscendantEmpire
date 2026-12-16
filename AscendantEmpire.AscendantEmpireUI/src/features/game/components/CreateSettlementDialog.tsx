@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert, Button, Modal, errorClass } from "@/components/ui";
 import type { FoundableSettlementTier, SettleForceResult } from "@/features/game/api/settleForceApi";
 import { useSettleForceMutation } from "@/features/game/hooks/useSettleForce";
@@ -51,13 +51,15 @@ export default function CreateSettlementDialog({
   const nameInputRef = useFocusOnOpen<HTMLInputElement>(show);
 
   // Cleared on open rather than on close, so a refusal stays readable while the dialog is shutting and a reopened dialog never
-  // starts with the last attempt's name or error still in it.
-  useEffect(() => {
+  // starts with the last attempt's name or error still in it. Adjusted during render; starts from closed so a dialog mounted open clears too.
+  const [seenShow, setSeenShow] = useState(false);
+  if (show !== seenShow) {
+    setSeenShow(show);
     if (show) {
       setName("");
       setErrorMessage(null);
     }
-  }, [show]);
+  }
 
   const tierLabel = tier == null ? "settlement" : TIER_LABELS[tier];
 

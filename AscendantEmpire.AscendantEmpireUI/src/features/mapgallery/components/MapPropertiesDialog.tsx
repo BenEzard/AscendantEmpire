@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert, Button, Modal } from "@/components/ui";
 import { useCampaignMapStartPositionsQuery } from "@/features/mapgallery/hooks/useCampaignMapStartPositions";
 import { useUpdateMapPropertiesMutation } from "@/features/mapgallery/hooks/useUpdateMapPropertiesMutation";
@@ -27,15 +27,19 @@ export default function MapPropertiesDialog({ show, mapIndex, onClose, onSaveSuc
   const [nameError, setNameError] = useState("");
   const [serverErrors, setServerErrors] = useState<string[]>([]);
 
-  // Reset form fields each time the dialog opens.
-  useEffect(() => {
+  // Reset form fields each time the dialog opens. Adjusted during render; starts from closed so a dialog mounted open seeds too.
+  const [seenShow, setSeenShow] = useState(false);
+  const [seenMapIndex, setSeenMapIndex] = useState(mapIndex);
+  if (show !== seenShow || mapIndex !== seenMapIndex) {
+    setSeenShow(show);
+    setSeenMapIndex(mapIndex);
     if (show && mapIndex != null) {
       setMapName(mapIndex.mapName);
       setDescription(mapIndex.description ?? "");
       setNameError("");
       setServerErrors([]);
     }
-  }, [show, mapIndex]);
+  }
 
   // Load the start positions count for the info label.
   const { data: startPositionsResponse } = useCampaignMapStartPositionsQuery(mapIndex?.campaignMapGalleryIndexId ?? null, show && mapIndex != null);

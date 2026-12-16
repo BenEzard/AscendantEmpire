@@ -113,25 +113,25 @@ internal class MediatorTests
     }
 
     [Test, Description("A request with no handler fails loudly and names itself, rather than returning null for a caller to trip over later.")]
-    public void ShouldThrowWhenNoHandlerIsRegisteredForTheRequest()
+    public async Task ShouldThrowWhenNoHandlerIsRegisteredForTheRequestAsync()
     {
         using ServiceProvider provider = BuildProvider(_ => { });
 
         IMediator mediator = provider.GetRequiredService<IMediator>();
 
-        InvalidOperationException? exception = Assert.ThrowsAsync<InvalidOperationException>(() => mediator.Send(new UnhandledRequest()));
+        InvalidOperationException? exception = await Assert.ThrowsAsync<InvalidOperationException>(() => mediator.Send(new UnhandledRequest()));
 
         Assert.That(exception!.Message, Does.Contain(nameof(UnhandledRequest)));
     }
 
     [Test, Description("A null request is refused at the call rather than surfacing as a null reference from somewhere inside the pipeline.")]
-    public void ShouldThrowWhenTheRequestIsNull()
+    public async Task ShouldThrowWhenTheRequestIsNullAsync()
     {
         using ServiceProvider provider = BuildProvider(_ => { });
 
         IMediator mediator = provider.GetRequiredService<IMediator>();
 
-        Assert.ThrowsAsync<ArgumentNullException>(() => mediator.Send<ServiceResult<int>>(null!));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => mediator.Send<ServiceResult<int>>(null!));
     }
 
     [Test, Description("Behaviours nest in registration order with the first registered outermost, so a validation step added first really does run first.")]

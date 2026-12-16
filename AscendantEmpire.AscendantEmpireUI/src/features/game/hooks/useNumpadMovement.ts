@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import type { MoveDirection } from "../api/forceMovementApi";
 
 const INPUT_TAGS = ["INPUT", "TEXTAREA", "SELECT"];
@@ -41,45 +41,38 @@ export function useNumpadMovement({
   onStep: (direction: MoveDirection) => void;
   onUnsupportedSelection: () => void;
 }) {
-  // Held in refs so the listener always reads the current selection without being torn down and re-registered on every render —
-  // the same reason useDialogKeyboardShortcuts keeps its active section in one.
-  const selectedForceCountRef = useRef(selectedForceCount);
-  selectedForceCountRef.current = selectedForceCount;
+  // An effect event, so the listener always reads the current selection without being torn down and re-registered on every render —
+  // the same reason useDialogKeyboardShortcuts reads its active section through one.
+  const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    // A modified numpad press is someone else's shortcut, not a move.
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
 
-  const onStepRef = useRef(onStep);
-  onStepRef.current = onStep;
+    const direction = DIRECTION_BY_KEY_CODE[event.code];
+    if (direction == null) return;
 
-  const onUnsupportedSelectionRef = useRef(onUnsupportedSelection);
-  onUnsupportedSelectionRef.current = onUnsupportedSelection;
+    // Typing a number into a field is not an order to march.
+    const target = event.target;
+    if (target instanceof HTMLElement) {
+      if (target.isContentEditable || INPUT_TAGS.includes(target.tagName)) return;
+    }
+
+    if (selectedForceCount === 0) return;
+
+    // Claim the key only once we know we are acting on it, so an unhandled press still reaches the browser.
+    event.preventDefault();
+
+    if (selectedForceCount > 1) {
+      onUnsupportedSelection();
+      return;
+    }
+
+    onStep(direction);
+  });
 
   useEffect(() => {
     if (!enabled) return;
 
-    const handler = (event: KeyboardEvent) => {
-      // A modified numpad press is someone else's shortcut, not a move.
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-
-      const direction = DIRECTION_BY_KEY_CODE[event.code];
-      if (direction == null) return;
-
-      // Typing a number into a field is not an order to march.
-      const target = event.target;
-      if (target instanceof HTMLElement) {
-        if (target.isContentEditable || INPUT_TAGS.includes(target.tagName)) return;
-      }
-
-      if (selectedForceCountRef.current === 0) return;
-
-      // Claim the key only once we know we are acting on it, so an unhandled press still reaches the browser.
-      event.preventDefault();
-
-      if (selectedForceCountRef.current > 1) {
-        onUnsupportedSelectionRef.current();
-        return;
-      }
-
-      onStepRef.current(direction);
-    };
+    const handler = (event: KeyboardEvent) => handleKeyDown(event);
 
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);

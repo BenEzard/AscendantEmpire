@@ -1,7 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import OfficerClassTable, { type OfficerRow } from "../OfficerClassTable";
+import OfficerClassTable from "../OfficerClassTable";
+import type { OfficerRow } from "../officerRows";
 
 const TITLES = ["Lieutenant", "Captain", "Major", "Colonel", "Major General", "General"];
 

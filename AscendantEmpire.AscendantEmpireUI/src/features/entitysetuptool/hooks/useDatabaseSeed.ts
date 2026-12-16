@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { postInitiateDatabaseSeed, type SeedTarget } from "../api/seedApi";
 import { useProcessStatus } from "@/features/processing/hooks/useProcessStatus";
@@ -46,29 +46,25 @@ export function useDatabaseSeed(): UseDatabaseSeedResult {
   const pollingProcessId = seedPhase.phase === "polling" ? seedPhase.processId : null;
   const poll = useProcessStatus(pollingProcessId);
 
-  // Mirror polling progress into local state.
-  useEffect(() => {
-    if (seedPhase.phase === "polling") {
-      setProgressPercent(poll.progressPercent);
-    }
-  }, [poll.progressPercent, seedPhase.phase]);
-
-  // --- React to the generic poll reaching a terminal state ---
-  useEffect(() => {
-    if (seedPhase.phase !== "polling") {
-      return;
-    }
-
+  // --- Mirror polling progress, and react to the generic poll reaching a terminal state ---
+  // Adjusted during render rather than in an effect, so the phase never lags the poll by a frame.
+  if (seedPhase.phase === "polling") {
     if (poll.phase === "done") {
       setProgressPercent(100);
       setSeedPhase({ phase: "done" });
-    } else if (poll.phase === "error") {
-      setSeedPhase({
-        phase: "error",
-        message: poll.errorMessage ?? "Seed failed on the server.",
-      });
+    } else {
+      if (progressPercent !== poll.progressPercent) {
+        setProgressPercent(poll.progressPercent);
+      }
+
+      if (poll.phase === "error") {
+        setSeedPhase({
+          phase: "error",
+          message: poll.errorMessage ?? "Seed failed on the server.",
+        });
+      }
     }
-  }, [poll.phase, poll.errorMessage, seedPhase.phase]);
+  }
 
   const startSeed = useCallback(
     (targets: SeedTarget[]) => {

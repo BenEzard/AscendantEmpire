@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { GiCrown } from "react-icons/gi";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -221,12 +221,26 @@ export default function DefinePlayerDialog({ open, gameId, onCancel, onSaved }: 
   // The field is not rendered until the definition loads; on a locked game it is disabled, and the focus is left to Modal.
   const rulerNameInputRef = useFocusOnOpen<HTMLInputElement>(open, activeSection === "ruler" && !definitionQuery.isLoading);
 
-  // Re-seed whenever the dialog opens (or the fetched definition lands), so a previous session never leaks in.
-  useEffect(() => {
-    if (!open) {
-      return;
+  // Re-seed whenever the dialog opens (or the fetched definition lands), so a previous session never leaks in. Adjusted during render; starts
+  // from closed so a dialog mounted open seeds too.
+  const [seenOpen, setSeenOpen] = useState(false);
+  const [seenDefinition, setSeenDefinition] = useState(definition);
+  if (open !== seenOpen || definition !== seenDefinition) {
+    const opening = open && !seenOpen;
+    setSeenOpen(open);
+    setSeenDefinition(definition);
+
+    // Kept apart from the re-seed below, which also runs when a refetch lands and would otherwise restart the cycle mid-opening.
+    if (opening) {
+      setNextAutoFillIndex(0);
     }
 
+    if (open) {
+      reseed(definition);
+    }
+  }
+
+  function reseed(definition: PlayerDefinition | undefined) {
     setActiveSection("ruler");
     setConflicts({});
 
@@ -261,14 +275,7 @@ export default function DefinePlayerDialog({ open, gameId, onCancel, onSaved }: 
       demonym: neverDefined ? "" : definition.demonym,
       language: neverDefined ? "" : definition.language,
     });
-  }, [open, definition]);
-
-  // Kept apart from the re-seed above, which also runs when a refetch lands and would otherwise restart the cycle mid-opening.
-  useEffect(() => {
-    if (open) {
-      setNextAutoFillIndex(0);
-    }
-  }, [open]);
+  }
 
   const applyAutoFill = () => {
     setDraft(resolvePlayerAutoFillPreset(PLAYER_AUTO_FILL_PRESETS[nextAutoFillIndex]));

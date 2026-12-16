@@ -7,7 +7,7 @@
 // The dialog is create-focused for now ("Add Tag"); editing an existing tag (the stubbed "Search Tag"
 // flow) can pass `initialTag` later without changing the form.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Alert, Button, CodeField, PagedDialog, dialogTitle } from "@/components/ui";
 import { useValidatedCommit } from "@/hooks/useValidatedCommit";
@@ -54,13 +54,18 @@ export default function TagSetupDialog({ open, onCancel, initialTag, tagTypes, o
   const [activeSection, setActiveSection] = useState<TagSection>("general");
 
   // Re-seed the form each time the dialog opens so a previous edit never leaks into a new "Add", and
-  // return to the first page. (useValidatedCommit resets the revealed-errors flag on open itself.)
-  useEffect(() => {
+  // return to the first page. (useValidatedCommit resets the revealed-errors flag on open itself.) Adjusted during render so the
+  // previous session's form never paints; starts from closed so a dialog mounted open seeds too.
+  const [seenOpen, setSeenOpen] = useState(false);
+  const [seenInitialTag, setSeenInitialTag] = useState(initialTag);
+  if (open !== seenOpen || initialTag !== seenInitialTag) {
+    setSeenOpen(open);
+    setSeenInitialTag(initialTag);
     if (open) {
       setTag(initialTag ?? createEmptyTag());
       setActiveSection("general");
     }
-  }, [open, initialTag]);
+  }
 
   // Required-field validation; the rules themselves live on the model, in Tag.ts.
   const fieldErrors = validateTag(tag);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Modal, Button, Alert } from "@/components/ui";
 
 /**
@@ -35,12 +35,14 @@ export default function ExportSelectionDialog({
 }: ExportSelectionDialogProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  // Re-seed to empty on every open.
-  useEffect(() => {
+  // Re-seed to empty on every open. Adjusted during render; starts from closed so a dialog mounted open resets too.
+  const [seenOpen, setSeenOpen] = useState(false);
+  if (open !== seenOpen) {
+    setSeenOpen(open);
     if (open) {
       setSelected(new Set());
     }
-  }, [open]);
+  }
 
   const handleToggle = (id: string) => {
     setSelected((prev) => {

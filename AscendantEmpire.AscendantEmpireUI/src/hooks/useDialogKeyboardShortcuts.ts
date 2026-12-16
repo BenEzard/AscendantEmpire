@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 const INPUT_TAGS = ["INPUT", "TEXTAREA", "SELECT"];
 
@@ -17,10 +17,9 @@ export function useDialogKeyboardShortcuts<K extends string>({
   activeSection?: K;
   onSectionChange?: (key: K) => void;
 }) {
-  // Keep a ref so the keydown handler always sees the latest activeSection
+  // An effect event, so the keydown handler always sees the latest activeSection
   // without needing to be re-registered every time it changes.
-  const activeSectionRef = useRef(activeSection);
-  activeSectionRef.current = activeSection;
+  const currentActiveSection = useEffectEvent(() => activeSection);
 
   useEffect(() => {
     if (!open) return;
@@ -45,7 +44,7 @@ export function useDialogKeyboardShortcuts<K extends string>({
         }
         if (e.key === "ArrowUp" || e.key === "ArrowDown") {
           e.preventDefault();
-          const currentIndex = sections.findIndex((s) => s.key === activeSectionRef.current);
+          const currentIndex = sections.findIndex((s) => s.key === currentActiveSection());
           const step = e.key === "ArrowDown" ? 1 : -1;
           // Walk in the chosen direction to the next enabled section, skipping disabled ones.
           for (let next = currentIndex + step; next >= 0 && next < sections.length; next += step) {

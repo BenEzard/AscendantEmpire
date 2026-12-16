@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { CampaignMapTilesResponse } from "@/features/map/api/playerCampaignMapApi";
 import type { StructureDisplayInfoDto } from "@/features/map/api/structureDisplayApi";
@@ -178,8 +178,10 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
     }
   }, [cancelActivity, cancelActivityPrompt]);
 
-  // Reset all force-selection state when the game closes.
-  useEffect(() => {
+  // Reset all force-selection state when the game closes. Adjusted during render, so nothing from the closed game paints again.
+  const [seenGameId, setSeenGameId] = useState(gameId);
+  if (gameId !== seenGameId) {
+    setSeenGameId(gameId);
     if (gameId == null) {
       setSelectedForces([]);
       setVisibleForceIdsByTile({});
@@ -192,7 +194,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
       setTakeResourcesDialogOpen(false);
       setCancelActivityPrompt(null);
     }
-  }, [gameId]);
+  }
 
   /** Closes the Battle dialog. */
   const closeBattleDialog = useCallback(() => setBattleDialogForceId(null), []);

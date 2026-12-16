@@ -56,45 +56,45 @@ internal class ServiceExceptionDisclosureTests
         => new(NullLogger<TileTerritoryService>.Instance, _failingFactory, Substitute.For<ICampaignTerritoryReader>(), gameContextService);
 
     [Test, Description("The current turn is served straight from this service by GET /turn/campaign, so its message would reach the browser.")]
-    public void ShouldLetAFailureReadingTheCurrentTurnGo()
+    public async Task ShouldLetAFailureReadingTheCurrentTurnGoAsync()
     {
-        Assert.ThrowsAsync<TimeoutException>(() => BuildTurnService().GetCurrentCampaignTurnAsync(_GAME_ID));
+        await Assert.ThrowsAsync<TimeoutException>(() => BuildTurnService().GetCurrentCampaignTurnAsync(_GAME_ID));
     }
 
     [Test, Description("A failure finding who plays next is left to the mediator pipeline rather than described in the result.")]
-    public void ShouldLetAFailureReadingTheNextTurnGo()
+    public async Task ShouldLetAFailureReadingTheNextTurnGoAsync()
     {
-        Assert.ThrowsAsync<TimeoutException>(() => BuildTurnService().GetNextCampaignTurnAsync(_GAME_ID, turnOrderOfLastPlayer: 1));
+        await Assert.ThrowsAsync<TimeoutException>(() => BuildTurnService().GetNextCampaignTurnAsync(_GAME_ID, turnOrderOfLastPlayer: 1));
     }
 
     [Test, Description("A failure finding who leads the Round is left to the round service, which catches it and says nothing about the cause.")]
-    public void ShouldLetAFailureReadingTheFirstTurnGo()
+    public async Task ShouldLetAFailureReadingTheFirstTurnGoAsync()
     {
-        Assert.ThrowsAsync<ObjectDisposedException>(() => BuildTurnService().GetFirstCampaignTurnAsync(_disposedContext, _GAME_ID));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => BuildTurnService().GetFirstCampaignTurnAsync(_disposedContext, _GAME_ID));
     }
 
     [Test, Description("A failure loading a Player's Observers is left to the mediator pipeline, because the map handlers return this service's errors to the client.")]
-    public void ShouldLetAFailureReadingAPlayersFieldOfViewGo()
+    public async Task ShouldLetAFailureReadingAPlayersFieldOfViewGoAsync()
     {
         FieldOfViewService service = BuildFieldOfViewService(Substitute.For<ISightDataReader>());
 
-        Assert.ThrowsAsync<TimeoutException>(() => service.GetPlayerFieldOfViewAsync(_GAME_ID, playerId: 2, _GEOMETRY));
+        await Assert.ThrowsAsync<TimeoutException>(() => service.GetPlayerFieldOfViewAsync(_GAME_ID, playerId: 2, _GEOMETRY));
     }
 
     [Test, Description("A failure reading terrain is left to the mediator pipeline, because the map handlers return this service's errors to the client.")]
-    public void ShouldLetAFailureReadingTerrainGo()
+    public async Task ShouldLetAFailureReadingTerrainGoAsync()
     {
         ISightDataReader reader = Substitute.For<ISightDataReader>();
         reader.GetTerrainAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<IEnumerable<int>>(), Arg.Any<CancellationToken>()).ThrowsAsync(new TimeoutException());
 
         FieldOfViewService service = BuildFieldOfViewService(reader);
 
-        Assert.ThrowsAsync<TimeoutException>(() => service.GetFieldOfViewAsync(_disposedContext, _GAME_ID, _GEOMETRY, [Features.Maps.CampaignMaps.SightTestData.Unit(1, 2, 5, 4, 1)]));
+        await Assert.ThrowsAsync<TimeoutException>(() => service.GetFieldOfViewAsync(_disposedContext, _GAME_ID, _GEOMETRY, [Features.Maps.CampaignMaps.SightTestData.Unit(1, 2, 5, 4, 1)]));
     }
 
     [TestCase(false, Description = "A failure opening the database is left to the sighting folds, which catch it and say nothing about the cause.")]
     [TestCase(true, Description = "A failure on a caller's own context is left to the sighting folds in the same way.")]
-    public void ShouldLetAFailureLookingForWitnessesGo(bool useCallersContext)
+    public async Task ShouldLetAFailureLookingForWitnessesGoAsync(bool useCallersContext)
     {
         ICoalitionResolver coalitionResolver = Substitute.For<ICoalitionResolver>();
         coalitionResolver.ResolveAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).ThrowsAsync(new TimeoutException());
@@ -114,19 +114,19 @@ internal class ServiceExceptionDisclosureTests
             Probes = [new WitnessProbe { Key = 1, Location = new Coord(1, 1), TurnSequence = 1 }]
         };
 
-        Assert.ThrowsAsync<TimeoutException>(() => useCallersContext ? service.FindWitnessesAsync(_disposedContext, query) : service.FindWitnessesAsync(query));
+        await Assert.ThrowsAsync<TimeoutException>(() => useCallersContext ? service.FindWitnessesAsync(_disposedContext, query) : service.FindWitnessesAsync(query));
     }
 
     [TestCase(false, Description = "A failure opening the database is left to the turn pipeline, which still stops the Round ending.")]
     [TestCase(true, Description = "A failure on a caller's own context is left to the turn pipeline in the same way.")]
-    public void ShouldLetAFailureResolvingTerritoryGo(bool useCallersContext)
+    public async Task ShouldLetAFailureResolvingTerritoryGoAsync(bool useCallersContext)
     {
         IGameContextService gameContextService = Substitute.For<IGameContextService>();
         gameContextService.GetGameContexts(Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<CancellationToken>()).ThrowsAsync(new TimeoutException());
 
         TileTerritoryService service = BuildTerritoryService(gameContextService);
 
-        Assert.ThrowsAsync<TimeoutException>(() => useCallersContext ? service.ResolveGameTerritoryAsync(_disposedContext, _GAME_ID) : service.ResolveGameTerritoryAsync(_GAME_ID));
+        await Assert.ThrowsAsync<TimeoutException>(() => useCallersContext ? service.ResolveGameTerritoryAsync(_disposedContext, _GAME_ID) : service.ResolveGameTerritoryAsync(_GAME_ID));
     }
 
     [Test, Description("Writing territory still answers with a failed result, because a completing Structure logs it and carries on, but the result does not say why.")]
@@ -140,10 +140,10 @@ internal class ServiceExceptionDisclosureTests
     }
 
     [Test, Description("A failure reading a gallery map is left to game setup, which catches it and says nothing about the cause.")]
-    public void ShouldLetAFailureReadingGalleryMapPropertiesGo()
+    public async Task ShouldLetAFailureReadingGalleryMapPropertiesGoAsync()
     {
         CampaignMapGalleryService service = new(NullLogger<CampaignMapGalleryService>.Instance, _failingFactory);
 
-        Assert.ThrowsAsync<TimeoutException>(() => service.GetCampaignMapGalleryProperties(1, CancellationToken.None));
+        await Assert.ThrowsAsync<TimeoutException>(() => service.GetCampaignMapGalleryProperties(1, CancellationToken.None));
     }
 }

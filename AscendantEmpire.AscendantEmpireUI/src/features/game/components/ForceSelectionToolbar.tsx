@@ -122,19 +122,15 @@ export default function ForceSelectionToolbar({
     (a, b) => Number(b.hasCampaignMovementRemaining) - Number(a.hasCampaignMovementRemaining) || a.id - b.id,
   );
 
-  // Tracked while mapping so the scroll ref lands on the first selected entry without a second pass over the list.
-  let hasMarkedSelectedEntry = false;
+  // The scroll ref lands on the first selected entry in display order.
+  const scrollTargetForceId = orderedForces.find((force) => selectedForceIds?.has(force.id))?.id;
 
   return (
     <div className="force-selection-toolbar" aria-label="Force selection toolbar">
       {orderedForces.map((force) => {
         const isSelected = selectedForceIds?.has(force.id) ?? false;
-        const isScrollTarget = isSelected && !hasMarkedSelectedEntry;
+        const isScrollTarget = force.id === scrollTargetForceId;
         const status = describeStatus(force);
-
-        if (isScrollTarget) {
-          hasMarkedSelectedEntry = true;
-        }
 
         return (
           <div

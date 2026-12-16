@@ -47,7 +47,7 @@ export function useProcessStatus(processId: number | null): UseProcessStatusResu
     refetchIntervalInBackground: true,
   });
 
-  let phase: ProcessPhase = "idle";
+  let phase: ProcessPhase;
   let errorMessage: string | null = null;
 
   if (processId === null) {

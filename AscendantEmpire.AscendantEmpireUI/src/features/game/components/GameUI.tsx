@@ -8,7 +8,7 @@ import { buildTiles2d, type TileCellSourceMap } from "@/features/map/util/buildT
 import { useCampaignMapBiomesQuery } from "@/hooks/useCampaignMapBiomes";
 import { useCampaignMapGeographiesQuery } from "@/hooks/useCampaignMapGeographies";
 import { useUnitDisplayInfoQuery } from "@/features/map/hooks/useUnitDisplayInfo";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Alert, ConfirmDialog, Spinner } from "@/components/ui";
 import UnitDesigner from "@/features/unitdesign/UnitDesigner";
 import MilitaryAdvisorDialog from "@/features/game/advisors/military/MilitaryAdvisorDialog";
@@ -336,23 +336,31 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   // most recently — both write to the one cache. Empty out of turn, and empty while the first read is in flight.
   const endTurnActions = possibleActions?.possibleActions ?? NO_POSSIBLE_ACTIONS;
 
-  // Carries the last build's DTO-to-cell pairs across rebuilds so unchanged tiles keep their object identity. A ref rather
-  // than state: it is a memoisation detail of the line below and must never itself cause a render.
-  const tileCellSourcesRef = useRef<TileCellSourceMap>(new Map());
+  // The grid, and the DTO-to-cell pairs it was built from, carried across rebuilds so unchanged tiles keep their object identity.
+  // Rebuilt during render when either input changes, so the grid is never a frame behind them.
+  type TileBuild = {
+    gameSelection: typeof gameSelection;
+    tilesResponse: typeof tilesResponse;
+    grid: TileCell[][] | null;
+    sourceByKey: TileCellSourceMap;
+  };
 
-  const tiles2d = useMemo(() => {
-    if (!gameSelection || !tilesResponse) return null;
+  const buildTileGrid = (previousSources: TileCellSourceMap): TileBuild => {
+    if (!gameSelection || !tilesResponse) {
+      return { gameSelection, tilesResponse, grid: null, sourceByKey: previousSources };
+    }
 
-    const { grid, sourceByKey } = buildTiles2d(
-      gameSelection.width,
-      gameSelection.height,
-      tilesResponse.tiles,
-      tileCellSourcesRef.current,
-    );
-    tileCellSourcesRef.current = sourceByKey;
+    const { grid, sourceByKey } = buildTiles2d(gameSelection.width, gameSelection.height, tilesResponse.tiles, previousSources);
+    return { gameSelection, tilesResponse, grid, sourceByKey };
+  };
 
-    return grid;
-  }, [gameSelection, tilesResponse]);
+  const [tileBuild, setTileBuild] = useState<TileBuild>(() => buildTileGrid(new Map()));
+  let currentTileBuild = tileBuild;
+  if (tileBuild.gameSelection !== gameSelection || tileBuild.tilesResponse !== tilesResponse) {
+    currentTileBuild = buildTileGrid(tileBuild.sourceByKey);
+    setTileBuild(currentTileBuild);
+  }
+  const tiles2d = currentTileBuild.grid;
 
   // The live half of the fog, derived from the observers the tiles cache is holding. Both the map load and a force step write
   // them there, so the map is never left showing whichever of the two spoke last.
@@ -556,7 +564,9 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   // are disabled without an open game, so an already-open dialog would otherwise be left showing stale,
   // unreopenable state. Watching `gameSelection` rather than hooking `closeGame` covers any future path
   // that clears it.
-  useEffect(() => {
+  const [dismissedForSelection, setDismissedForSelection] = useState(gameSelection);
+  if (gameSelection !== dismissedForSelection) {
+    setDismissedForSelection(gameSelection);
     if (gameSelection == null) {
       setShowMilitaryAdvisor(false);
       setShowScienceAdvisor(false);
@@ -567,7 +577,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
       // Nor does a settlement from the game just closed.
       setManagedSettlementName(null);
     }
-  }, [gameSelection]);
+  }
 
   // --- End turn ---
   const endTurn = useEndTurnMutation(gameId, playerId, {

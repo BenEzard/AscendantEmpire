@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Alert, Button, FieldRow, PagedDialog, WholeNumberSlider, errorClass, inputClass } from "@/components/ui";
 import { http } from "@/api/http";
@@ -86,31 +86,30 @@ export default function NewGameDialog({ show, onClose, onCreateSuccess }: NewGam
   // A reopen can start on the Map page until the reset below lands, so the focus waits for General to be visible.
   const gameNameInputRef = useFocusOnOpen<HTMLInputElement>(show, activeSection === "general");
 
-  useEffect(() => {
-    if (!show) {
-      return;
+  // Adjusted during render; starts from closed so a dialog mounted open resets too.
+  const [seenShow, setSeenShow] = useState(false);
+  if (show !== seenShow) {
+    setSeenShow(show);
+    if (show) {
+      setActiveSection("general");
+      setGameName("");
+      setNumberOfPlayers(null);
+      setBattleMapSize(null);
+      setGenerationSeed("");
+      setStartingResources("None");
+      setMapFilter("");
+      setSelectedMapId(null);
+      setErrorMessage(null);
     }
-    setActiveSection("general");
-    setGameName("");
-    setNumberOfPlayers(null);
-    setBattleMapSize(null);
-    setGenerationSeed("");
-    setStartingResources("None");
-    setMapFilter("");
-    setSelectedMapId(null);
-    setErrorMessage(null);
-  }, [show]);
+  }
 
   // Seeded the moment the settings arrive, separately from the reset above: the dialog can be opened before the request resolves, and reopening it
-  // has to start from the server's own starting values again rather than from the last run's choices. The `?? ` keeps a choice already made in this
-  // run — a cached settings object arriving in the same commit as the reset must not stamp over it twice.
-  useEffect(() => {
-    if (!show || settings == null) {
-      return;
-    }
+  // has to start from the server's own starting values again rather than from the last run's choices. Only an empty value is filled, so a choice
+  // already made in this run is never stamped over.
+  if (show && settings != null && (numberOfPlayers == null || battleMapSize == null)) {
     setNumberOfPlayers((current) => current ?? settings.minimumPlayersPerGame);
     setBattleMapSize((current) => current ?? settings.battleMapSettings.defaultBattleMapSize);
-  }, [show, settings]);
+  }
 
   const fieldErrors = validate({ gameName, selectedMapId, generationSeed });
 

@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button, FieldRow, PagedDialog, Toast, ToastViewport, ToggleSwitch } from "@/components/ui";
 import { http } from "@/api/http";
 
@@ -202,14 +202,16 @@ export default function NewCampaignMapDialog({ show, onClose, onSaveSuccess }: N
   const [showErrorToast, setShowErrorToast] = useState(false);
   const [errorItems, setErrorItems] = useState<string[]>([]);
 
-  // Reset form each time the dialog opens.
-  useEffect(() => {
+  // Reset form each time the dialog opens. Adjusted during render; starts from closed so a dialog mounted open resets too.
+  const [seenShow, setSeenShow] = useState(false);
+  if (show !== seenShow) {
+    setSeenShow(show);
     if (show) {
       setForm({ ...defaultForm, perlin: { ...defaultForm.perlin }, blank: { ...defaultForm.blank } });
       setErrors({});
       setShowErrorToast(false);
     }
-  }, [show]);
+  }
 
   // ── Typed state setters ────────────────────────────────────────────────────
 

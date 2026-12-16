@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 
 import { useProcessStatus } from "@/features/processing/hooks/useProcessStatus";
@@ -59,30 +59,26 @@ export function useGameDelete(): UseGameDeleteResult {
   const pollingProcessId = deletePhase.phase === "polling" ? deletePhase.processId : null;
   const poll = useProcessStatus(pollingProcessId);
 
-  // Mirror polling progress into local state so it survives the terminal phases.
-  useEffect(() => {
-    if (deletePhase.phase === "polling") {
-      setProgressPercent(poll.progressPercent);
-    }
-  }, [poll.progressPercent, deletePhase.phase]);
-
-  // --- React to the generic poll reaching a terminal state ---
-  useEffect(() => {
-    if (deletePhase.phase !== "polling") {
-      return;
-    }
-
+  // --- Mirror polling progress so it survives the terminal phases, and react to the generic poll reaching one ---
+  // Adjusted during render rather than in an effect, so the phase never lags the poll by a frame.
+  if (deletePhase.phase === "polling") {
     if (poll.phase === "done") {
       setProgressPercent(100);
       setDeletePhase({ phase: "done", gameId: deletePhase.gameId });
-    } else if (poll.phase === "error") {
-      setDeletePhase({
-        phase: "error",
-        gameId: deletePhase.gameId,
-        message: poll.errorMessage ?? "The deletion failed on the server.",
-      });
+    } else {
+      if (progressPercent !== poll.progressPercent) {
+        setProgressPercent(poll.progressPercent);
+      }
+
+      if (poll.phase === "error") {
+        setDeletePhase({
+          phase: "error",
+          gameId: deletePhase.gameId,
+          message: poll.errorMessage ?? "The deletion failed on the server.",
+        });
+      }
     }
-  }, [poll.phase, poll.errorMessage, deletePhase]);
+  }
 
   const startDelete = useCallback((gameId: number) => {
     setProgressPercent(0);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { postInitiateCatalogueImport } from "../api/catalogueTransferApi";
 import { useProcessStatus } from "@/features/processing/hooks/useProcessStatus";
@@ -46,29 +46,25 @@ export function useCatalogueImport(): UseCatalogueImportResult {
   const pollingProcessId = importPhase.phase === "polling" ? importPhase.processId : null;
   const poll = useProcessStatus(pollingProcessId);
 
-  // Mirror polling progress into local state.
-  useEffect(() => {
-    if (importPhase.phase === "polling") {
-      setProgressPercent(poll.progressPercent);
-    }
-  }, [poll.progressPercent, importPhase.phase]);
-
-  // --- React to the generic poll reaching a terminal state ---
-  useEffect(() => {
-    if (importPhase.phase !== "polling") {
-      return;
-    }
-
+  // --- Mirror polling progress, and react to the generic poll reaching a terminal state ---
+  // Adjusted during render rather than in an effect, so the phase never lags the poll by a frame.
+  if (importPhase.phase === "polling") {
     if (poll.phase === "done") {
       setProgressPercent(100);
       setImportPhase({ phase: "done" });
-    } else if (poll.phase === "error") {
-      setImportPhase({
-        phase: "error",
-        message: poll.errorMessage ?? "Import failed on the server.",
-      });
+    } else {
+      if (progressPercent !== poll.progressPercent) {
+        setProgressPercent(poll.progressPercent);
+      }
+
+      if (poll.phase === "error") {
+        setImportPhase({
+          phase: "error",
+          message: poll.errorMessage ?? "Import failed on the server.",
+        });
+      }
     }
-  }, [poll.phase, poll.errorMessage, importPhase.phase]);
+  }
 
   const startImport = useCallback((file: File) => {
     setProgressPercent(0);

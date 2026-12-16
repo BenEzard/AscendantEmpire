@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Modal } from "@/components/ui";
 import { CiExport, CiImport } from "react-icons/ci";
 import ExportProgressDialog from "./ExportProgressDialog";
@@ -39,24 +39,29 @@ export default function OpenCampaignMapDialog({ show, onClose, onSaveSuccess, on
   const { exportPhase, progressPercent, startExport, resetExport, isActive } = useExportCampaignMap();
   const { importPhase, progressPercent: importProgressPercent, startImport, resetImport, isActive: isImportActive } = useImportCampaignMap();
 
-  // Reset selection/filter each time the dialog opens; cancel any in-flight export/import when it closes.
-  useEffect(() => {
-    if (!show) {
+  // Reset selection/filter each time the dialog opens; cancel any in-flight export/import when it closes. Adjusted during render; starts from
+  // closed so a dialog mounted open resets too.
+  const [seenShow, setSeenShow] = useState(false);
+  if (show !== seenShow) {
+    setSeenShow(show);
+    if (show) {
+      setFilter("");
+      setSelectedId(null);
+      setSelectedMap(null);
+    } else {
       resetExport();
       resetImport();
-      return;
     }
-    setFilter("");
-    setSelectedId(null);
-    setSelectedMap(null);
-  }, [show, resetExport, resetImport]);
+  }
 
   // Once an import finishes, refresh the list so the new map appears, then return to idle.
-  useEffect(() => {
+  const [seenImportPhase, setSeenImportPhase] = useState(importPhase.phase);
+  if (importPhase.phase !== seenImportPhase) {
+    setSeenImportPhase(importPhase.phase);
     if (importPhase.phase === "done") {
       setReloadNonce((value) => value + 1);
     }
-  }, [importPhase.phase]);
+  }
 
   const handleOpen = () => {
     if (!selectedMap) return;

@@ -9,7 +9,7 @@
 //     pencil affordance turns orange to flag that the code was hand-edited.
 //   • Clicking the pencil discards the manual value and re-derives the code from the current `source`.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { FaPencil } from "react-icons/fa6";
 
 import Tooltip from "./Tooltip";
@@ -37,11 +37,12 @@ export default function CodeField({ value, onChange, source, placeholder, classN
   // the pencil). Seeded from the initial props so an existing custom code opens already flagged manual.
   const [isManuallyEdited, setIsManuallyEdited] = useState(() => value !== "" && value !== toCodeSlug(source));
 
-  // Latest value/onChange, read inside the source-sync effect without making it re-run on every render.
-  const valueRef = useRef(value);
-  valueRef.current = value;
-  const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  // Reads the latest value/onChange without making the source-sync effect re-run on every render.
+  const syncToSource = useEffectEvent((derived: string) => {
+    if (derived !== value) {
+      onChange(derived);
+    }
+  });
 
   // Keep the code in step with the source field until the user takes manual control. Runs only when the
   // source (or the manual flag) changes; on mount the derived value already matches, so nothing fires.
@@ -50,10 +51,7 @@ export default function CodeField({ value, onChange, source, placeholder, classN
       return;
     }
 
-    const derived = toCodeSlug(source);
-    if (derived !== valueRef.current) {
-      onChangeRef.current(derived);
-    }
+    syncToSource(toCodeSlug(source));
   }, [source, isManuallyEdited]);
 
   // Manual typing: sanitise live (lowercase + hyphens, no trim) and flag the code as hand-edited.

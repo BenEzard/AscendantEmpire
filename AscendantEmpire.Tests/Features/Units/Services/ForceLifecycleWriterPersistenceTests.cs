@@ -216,7 +216,7 @@ internal class ForceLifecycleWriterPersistenceTests : GameSqlServerTestBase
             TurnSequence = 1
         });
 
-        DbUpdateException? exception = Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+        DbUpdateException? exception = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
 
         Assert.That(exception!.InnerException?.Message, Does.Contain("CK_MovementHistory_FromTileOnlyWhenMoved"));
     }

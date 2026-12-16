@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button, Modal } from "@/components/ui";
 import type { MapResourceType } from "@/types/map/MapResource";
 import type { BiomeType } from "@/types/map/Biome";
@@ -54,8 +54,10 @@ export default function MapResourcePlacementDialog({
 
   // Seeded per placement, keeping any edit already in progress: the placements refetch after every write, and a refetch must not discard what is
   // being typed in the other section. A closed dialog is handed no placements, so closing clears the drafts and a cancelled edit cannot linger
-  // into the next tile.
-  useEffect(() => {
+  // into the next tile. Re-seeded during render when the placements change; starts from none so the first render seeds too.
+  const [seenPlacements, setSeenPlacements] = useState<typeof placements | null>(null);
+  if (placements !== seenPlacements) {
+    setSeenPlacements(placements);
     setDrafts((previous) => {
       const next = new Map<number, GalleryMapResourceSpecifics>();
 
@@ -74,7 +76,7 @@ export default function MapResourcePlacementDialog({
 
       return unchanged ? previous : next;
     });
-  }, [placements]);
+  }
 
   // Only the values the kind actually uses are sent; the rest go as null, as a placement left to the game to decide does.
   const specificsFor = (placement: GalleryMapResource): GalleryMapResourceSpecifics => {

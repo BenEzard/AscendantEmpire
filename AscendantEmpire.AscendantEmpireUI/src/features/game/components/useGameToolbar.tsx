@@ -9,6 +9,7 @@ import { HamburgerMenu } from "@/components/ui";
 import { useAccountMenu } from "@/features/auth/hooks/useAccountMenu";
 import type { PlayerAssetMetaCategory } from "@/features/game/api/playerAssetsApi";
 import { buildAssetToolbarButtons } from "./assetToolbarButtons";
+import { SHOW_DEV_HOT_SEAT_BUTTONS } from "./devHotSeat";
 
 interface UseGameToolbarArgs {
   gameOpen: boolean;
@@ -37,14 +38,6 @@ interface UseGameToolbarArgs {
   /** Remove in F-18. True while a developer switch is in flight, so neither button can be pressed twice. */
   devSwitchInProgress: boolean;
 }
-
-/**
- * Remove in F-18. Whether the temporary developer hot-seat buttons are offered at all.
- *
- * They call an endpoint that only exists when the API runs in Development, so showing them in a production build would offer two buttons that could do
- * nothing but 404.
- */
-const SHOW_DEV_HOT_SEAT_BUTTONS = import.meta.env.DEV;
 
 /** Builds the game screen's toolbar groups (Game menu, Dev Tools, Assets, Structures, Advisors). */
 export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Modal, Button, Alert, dialogTitle } from "@/components/ui";
 
 import { PERMISSIONS, PERMISSION_DESCRIPTIONS, PERMISSION_LABELS, type PermissionType } from "../types/Permission";
@@ -26,12 +26,16 @@ export interface UserPermissionsDialogProps {
 export default function UserPermissionsDialog({ open, user, onCancel, onCommit, error, saving = false }: UserPermissionsDialogProps) {
   const [selected, setSelected] = useState<Set<PermissionType>>(new Set());
 
-  // Re-seed from the user being edited on every open.
-  useEffect(() => {
+  // Re-seed from the user being edited on every open. Adjusted during render; starts from closed so a dialog mounted open seeds too.
+  const [seenOpen, setSeenOpen] = useState(false);
+  const [seenUser, setSeenUser] = useState(user);
+  if (open !== seenOpen || user !== seenUser) {
+    setSeenOpen(open);
+    setSeenUser(user);
     if (open) {
       setSelected(new Set(user?.permissions ?? []));
     }
-  }, [open, user]);
+  }
 
   const handleToggle = (permission: PermissionType) => {
     setSelected((previous) => {

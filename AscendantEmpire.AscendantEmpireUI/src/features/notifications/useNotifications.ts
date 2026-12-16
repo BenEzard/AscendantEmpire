@@ -1,4 +1,4 @@
-import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, createElement, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { PossibleAction } from "@/features/game/api/turnApi";
 import type { SightingReport } from "@/features/intelligence/api/intelligenceApi";
 import type { SightingDescriptionContext } from "@/features/intelligence/describeSightingReport";
@@ -57,10 +57,12 @@ function useNotificationsState(
   // reported again. Without this an item waved away once would stay invisible for the rest of the game.
   //
   // Only the end-turn dismissals, though. A sighting the player has read and dismissed is a statement about that report, which has not changed just because
-  // they pressed End Turn again, and it would be irritating to have it come back.
-  useEffect(() => {
+  // they pressed End Turn again, and it would be irritating to have it come back. Adjusted during render, so a stale dismissal never hides a fresh item.
+  const [seenEndTurnActions, setSeenEndTurnActions] = useState(endTurnActions);
+  if (endTurnActions !== seenEndTurnActions) {
+    setSeenEndTurnActions(endTurnActions);
     setDismissedIds((prev) => new Set([...prev].filter((id) => !id.startsWith(END_TURN_ITEM_ID_PREFIX))));
-  }, [endTurnActions]);
+  }
 
   const removeItem = useCallback((id: string) => {
     setDismissedIds((prev) => new Set(prev).add(id));
