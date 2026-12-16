@@ -9,7 +9,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
    alias: {
-     "@": path.resolve(__dirname, "src"),
+     "@": path.resolve(import.meta.dirname, "src"),
    },
  },
 
@@ -30,13 +30,13 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        authredirect: path.resolve(__dirname, "auth-redirect/index.html"),
-        landing: path.resolve(__dirname, "index.html"),
-        game: path.resolve(__dirname, "game/index.html"),
-        mapeditor: path.resolve(__dirname, "mapeditor/index.html"),
-        matchmaker: path.resolve(__dirname, "matchmaker/index.html"),
-        system: path.resolve(__dirname, "system/index.html"),
-        entitysetuptool: path.resolve(__dirname, "entitysetuptool/index.html"),
+        authredirect: path.resolve(import.meta.dirname, "auth-redirect/index.html"),
+        landing: path.resolve(import.meta.dirname, "index.html"),
+        game: path.resolve(import.meta.dirname, "game/index.html"),
+        mapeditor: path.resolve(import.meta.dirname, "mapeditor/index.html"),
+        matchmaker: path.resolve(import.meta.dirname, "matchmaker/index.html"),
+        system: path.resolve(import.meta.dirname, "system/index.html"),
+        entitysetuptool: path.resolve(import.meta.dirname, "entitysetuptool/index.html"),
       },
     },
   },
