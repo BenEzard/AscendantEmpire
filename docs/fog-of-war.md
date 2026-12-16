@@ -172,6 +172,7 @@ document is describing.
 ## Known gaps
 
 * **The stamp is still a side effect of the *read*, not of movement.** A tile is stamped the next time its owner opens the map, not when a unit walks past. The witness service extraction (F-23) moved the sight rules out of the read but deliberately left the stamp behind: relocating it onto the movement path changes when ground becomes explored, and is its own piece of work. See [intelligence-and-sightings.md](design/intelligence-and-sightings.md).
+* **Pile memory is refreshed only by the tile-assets read.** `GET /campaign-map/player/tile-assets` replaces a Player's `PlayerKnownTileAsset` rows for every tile in live sight with what is there now; every other tile answers from those rows. A tile seen only between two of those reads, mid-move, is not remembered until F-28 records sight as it happens.
 * **`Vision cleared` is asymmetric.** The dev tool's clear wipes the player's map server-side and the
   refetch brings back a fully unexplored board. That is the intent, but it is a developer action and
   has no in-game equivalent.

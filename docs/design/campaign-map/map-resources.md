@@ -109,6 +109,8 @@ Taking differs from feeding in the ways the Player's involvement implies:
 - a yield the Player leaves out of the plan is dropped the same way, since the units are charged for the Asset that was asked for and whatever else they held is not extracted;
 - it covers **any** MapResource, not only food — anything whose Asset a bank can hold.
 
+The way back is dropping: an Asset a Force puts down that its Player's settlement network does not take goes back into the first MapResource on the tile, in slot order, whose type's only catalogue yield is that Asset, at that yield's rate. A multi-yield patch never takes a drop back, even when the dropping Player's switches leave only one of its yields on, and neither does one with no `Quantity` of its own; what is not returned lies on the tile as a pile (see [the Manage Cargo strategy](../units/force-context-action-toolbar.md#the-manage-cargo-strategy-f-34)).
+
 Like feeding, it reads an instance's own `Quantity`, so a Distribution or a stratified type is not
 takeable: both keep their amounts in child rows, and the paths that work them are their own
 ([Extraction](#extraction) for a Distribution).

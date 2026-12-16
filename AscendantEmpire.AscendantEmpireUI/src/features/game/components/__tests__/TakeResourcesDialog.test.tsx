@@ -100,6 +100,29 @@ describe("TakeResourcesDialog", () => {
     expect(within(availablePanel()).getByText("50")).toBeInTheDocument();
   });
 
+  /** Destroying is not built yet, so its target is shown beside Drop but says it is unavailable. */
+  it("shows Drop and a disabled Destroy side by side", () => {
+    renderDialog([force()]);
+
+    const drop = screen.getByTestId("drop-zone");
+    const destroy = screen.getByTestId("destroy-zone");
+
+    expect(drop).toHaveTextContent("Drop");
+    expect(destroy).toHaveTextContent("Destroy");
+    expect(destroy).toHaveAttribute("aria-disabled", "true");
+    expect(drop.parentElement).toBe(destroy.parentElement);
+  });
+
+  /** Destroy sits inside the Available panel, so a drag released on it must not fall through to the panel's own Drop. */
+  it("leaves a Force's cargo where it was when dragged onto Destroy", () => {
+    renderDialog([force({ carrying: [{ ...FISH, quantity: 10 }] })]);
+
+    drag(within(forcePanel("Spearmen")).getByLabelText("Fish"), screen.getByTestId("destroy-zone"));
+
+    expect(screen.getByLabelText("Fish carried by Spearmen")).toHaveValue(10);
+    expect(within(availablePanel()).getByText("40")).toBeInTheDocument();
+  });
+
   it("moves cargo between Forces", () => {
     renderDialog([force({ carrying: [{ ...FISH, quantity: 10 }] }), force({ forceId: 2, displayName: "Bowmen" })]);
 

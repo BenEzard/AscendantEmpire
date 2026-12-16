@@ -8,6 +8,8 @@ using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions.Strategies;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Classes;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.ForceOrders.TakeResources;
@@ -25,7 +27,7 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.ForceOrders.Handlers;
 
 /// <summary>
-/// A request to redistribute what the Forces on a tile are carrying: off the MapResources under their feet, between each other, or out of their holds.
+/// A request to redistribute what the Forces on a tile are carrying: off the piles and MapResources under their feet, between each other, or out of their holds.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,7 +36,11 @@ namespace AscendantEmpire.Application.Features.ForceOrders.Handlers;
 /// </para>
 /// <para>
 /// <b>The plan is a destination, not a list of movements.</b> Each Force says what it should finish holding, and the handler works out the rest: a Force
-/// holding less than it did funds the Forces holding more, whatever is still wanted comes off the tile, and whatever is left over is discarded.
+/// holding less than it did funds the Forces holding more, whatever is still wanted comes off the tile, and whatever is left over is dropped there.
+/// </para>
+/// <para>
+/// <b>The drop is derived, never sent.</b> A hold can carry a fraction of a unit that the dialog shows rounded down, so a client-sent drop could never match
+/// what is actually left over. See <see cref="ITileAssetDropService"/> for where it goes.
 /// </para>
 /// </remarks>
 public record TakeResourcesRequest(
@@ -77,7 +83,9 @@ internal class TakeResourcesHandler(
     ITakeableMapResourceReader takeableMapResourceReader,
     IAssetBankProvisioningService assetBankProvisioningService,
     IAssetBankCargoService assetBankCargoService,
-    IForceCarryingCapacityReader forceCarryingCapacityReader
+    IForceCarryingCapacityReader forceCarryingCapacityReader,
+    ITileAssetReader tileAssetReader,
+    ITileAssetDropService tileAssetDropService
 ) : IRequestHandler<TakeResourcesRequest, ServiceResult<TakeResourcesResult>>
 {
     public async Task<ServiceResult<TakeResourcesResult>> Handle(TakeResourcesRequest request, CancellationToken cancelToken)
@@ -158,21 +166,30 @@ internal class TakeResourcesHandler(
             ? onTile
             : [];
 
-        return await ApplyPlanAsync(context, request, forces, takeable, cancelToken);
+        // Read again for the same reason: another Force may have picked a pile up since the dialog opened.
+        IReadOnlyDictionary<int, IReadOnlyCollection<TileAssetPile>> pilesByTileId =
+            await tileAssetReader.GetForTilesAsync(context, request.GameId, [tileId], cancelToken);
+
+        IReadOnlyCollection<TileAssetPile> piles = pilesByTileId.TryGetValue(tileId, out IReadOnlyCollection<TileAssetPile>? lying) ? lying : [];
+
+        return await ApplyPlanAsync(context, request, turnResult.SuccessValue!, forces, takeable, piles, cancelToken);
     }
 
     /// <summary>
     /// Works out what the plan actually means, refuses it if it cannot stand, and writes it.
     /// </summary>
     /// <remarks>
-    /// One transaction over four kinds of change, because a half-done order is worse than none: the quantities off the MapResources, the Assets out of the
-    /// holds that are giving, the Assets into the holds that are receiving, and the movement off every Force that ended up with more than it started with.
+    /// One transaction over every kind of change, because a half-done order is worse than none: the quantities off the piles and MapResources, the Assets out
+    /// of the holds that are giving, the Assets into the holds that are receiving, the drop, and the movement off every Force that ended up with more than it
+    /// started with.
     /// </remarks>
     private async Task<ServiceResult<TakeResourcesResult>> ApplyPlanAsync(
         AscendantEmpireContext context,
         TakeResourcesRequest request,
+        OwnCampaignTurn turn,
         List<UnitInstance> forces,
         IReadOnlyCollection<TakeableMapResource> takeable,
+        IReadOnlyCollection<TileAssetPile> piles,
         CancellationToken cancelToken)
     {
         int[] forceIds = [.. forces.Select(force => force.Id)];
@@ -245,7 +262,8 @@ internal class TakeResourcesHandler(
             involvedAssetIds,
             heldRawByForceAsset,
             plannedRawByForceAsset,
-            takeable);
+            takeable,
+            piles);
 
         // The take rules, re-run against freshly built context, for exactly the Forces that are about to end up with more than they started with - which is
         // what the button's own rules are about. Giving goods away and discarding them cost nothing, so a Force doing only that is not judged by them.
@@ -290,6 +308,36 @@ internal class TakeResourcesHandler(
             takeable,
             cancelToken);
 
+        await ChargePilesAsync(context, forces[0].CampaignMapTileId, movements, cancelToken);
+
+        TileAssetDropOutcome dropOutcome = new(new Dictionary<int, long>(), new Dictionary<int, long>(), new Dictionary<int, long>());
+
+        if (movements.DroppedRawByAssetId.Count > 0)
+        {
+            ServiceResult<TileAssetDropOutcome> dropResult = await tileAssetDropService.DropAsync(
+                context,
+                new TileAssetDrop(
+                    request.GameId,
+                    request.PlayerId,
+                    forces[0].CampaignMapTileId,
+                    forces[0].CampaignMap.OwnedBySettlementId,
+                    turn.RoundNumber,
+                    takeable,
+                    movements.DroppedRawByAssetId),
+                cancelToken);
+
+            if (dropResult.HasSucceeded == false || dropResult.SuccessValue is null)
+            {
+                const string error = "The order could not be carried out, so nothing was moved.";
+                logger.LogWarning("Could not put down what a take-resources order by Player Id {PlayerId} dropped: {Errors}",
+                    request.PlayerId, string.Join("; ", dropResult.Errors));
+
+                return ServiceResult<TakeResourcesResult>.Fail(dropResult.Errors.Prepend(error));
+            }
+
+            dropOutcome = dropResult.SuccessValue;
+        }
+
         // Loading up is the Force's whole turn, the way a split is. A Force the patch had nothing left for pays nothing: it did nothing.
         foreach (UnitInstance force in forces.Where(force => movements.HasArrivals(force.Id)))
         {
@@ -309,7 +357,9 @@ internal class TakeResourcesHandler(
             YCoord = forces[0].CampaignMap.YCoord,
             Forces = DescribeForces(forces, movements, displayNameByForceId, assetsById),
             Resources = charged,
-            Discarded = ToAssetLines(movements.DiscardedRawByAssetId, assetsById)
+            Dropped = ToAssetLines(dropOutcome.PiledRawByAssetId, assetsById),
+            Banked = ToAssetLines(dropOutcome.BankedRawByAssetId, assetsById),
+            Returned = ToAssetLines(dropOutcome.ReturnedRawByAssetId, assetsById)
         });
     }
 
@@ -418,17 +468,16 @@ internal class TakeResourcesHandler(
     }
 
     /// <summary>
-    /// Turns the plan into what actually moves: who hands over what, who receives it, what has to come off the tile, and what goes nowhere.
+    /// Turns the plan into what actually moves: who hands over what, who receives it, what has to come off the tile, and what is dropped.
     /// </summary>
     /// <remarks>
     /// <para>
     /// Per Asset, the Forces holding less than they planned fund the Forces holding more, in ascending Force id - so the same plan always settles the same
     /// way. Only what the selection cannot supply between them is asked of the tile, which is what stops an order charging a patch for goods that were
-    /// merely moved from one hold to another.
+    /// merely moved from one hold to another. The tile's piles are asked before its MapResources.
     /// </para>
     /// <para>
-    /// What a giver hands over that nobody wanted is discarded. Until dropping leaves a pile on the tile (F-39) that destroys it, which is why the result
-    /// reports it rather than passing over it.
+    /// What a giver hands over that nobody wanted is dropped, and the drop service decides where it lands.
     /// </para>
     /// </remarks>
     private static TakeResourcesMovements PlanMovements(
@@ -436,13 +485,14 @@ internal class TakeResourcesHandler(
         IReadOnlyCollection<int> involvedAssetIds,
         IReadOnlyDictionary<(int ForceId, int AssetId), long> heldRawByForceAsset,
         IReadOnlyDictionary<(int ForceId, int AssetId), long> plannedRawByForceAsset,
-        IReadOnlyCollection<TakeableMapResource> takeable)
+        IReadOnlyCollection<TakeableMapResource> takeable,
+        IReadOnlyCollection<TileAssetPile> piles)
     {
         int[] ascendingForceIds = [.. forceIds.Order()];
         var departures = new Dictionary<(int ForceId, int AssetId), long>();
         var arrivals = new Dictionary<(int ForceId, int AssetId), long>();
         var demands = new List<TakeResourcesDemand>();
-        var discarded = new Dictionary<int, long>();
+        var dropped = new Dictionary<int, long>();
 
         foreach (int assetId in involvedAssetIds)
         {
@@ -476,8 +526,18 @@ internal class TakeResourcesHandler(
 
             if (givePool > 0)
             {
-                discarded[assetId] = givePool;
+                dropped[assetId] = givePool;
             }
+        }
+
+        TakeResourcesPileAllocation pileAllocation = TakeResourcesRules.AllocateFromPiles(
+            piles.ToDictionary(pile => pile.AssetId, pile => pile.QuantityRaw),
+            demands);
+
+        foreach (TakeResourcesGrant grant in pileAllocation.Grants)
+        {
+            (int, int) key = (grant.UnitInstanceId, grant.AssetId);
+            arrivals[key] = arrivals.GetValueOrDefault(key) + grant.GrantedRaw;
         }
 
         TakeResourcesSupply[] supplies =
@@ -489,7 +549,7 @@ internal class TakeResourcesHandler(
                 resource.Yields.ToDictionary(yield => yield.AssetId, yield => yield.AmountPerUnit)))
         ];
 
-        TakeResourcesAllocation allocation = TakeResourcesRules.Allocate(supplies, demands);
+        TakeResourcesAllocation allocation = TakeResourcesRules.Allocate(supplies, pileAllocation.Remaining);
 
         foreach (TakeResourcesGrant grant in allocation.Grants.Where(grant => grant.GrantedRaw > 0))
         {
@@ -501,7 +561,7 @@ internal class TakeResourcesHandler(
             .Where(grant => grant.ShortfallRaw > 0)
             .ToDictionary(grant => (grant.UnitInstanceId, grant.AssetId), grant => grant.ShortfallRaw);
 
-        return new TakeResourcesMovements(departures, arrivals, shortfalls, discarded, allocation.Charges);
+        return new TakeResourcesMovements(departures, arrivals, shortfalls, dropped, pileAllocation.TakenRawByAssetId, allocation.Charges);
     }
 
     /// <summary>
@@ -686,6 +746,40 @@ internal class TakeResourcesHandler(
     }
 
     /// <summary>
+    /// Lowers every pile the order drew on, removing any it emptied.
+    /// </summary>
+    /// <remarks>
+    /// Floored at zero for the reason <see cref="ChargeInstancesAsync"/> is: the draw was worked out against a quantity read a moment ago.
+    /// </remarks>
+    private static async Task ChargePilesAsync(
+        AscendantEmpireContext context,
+        int tileId,
+        TakeResourcesMovements movements,
+        CancellationToken cancelToken)
+    {
+        if (movements.PileTakenRawByAssetId.Count == 0)
+        {
+            return;
+        }
+
+        int[] assetIds = [.. movements.PileTakenRawByAssetId.Keys];
+
+        List<TileAsset> piles = await context.TileAssets
+            .Where(pile => pile.CampaignMapId == tileId && assetIds.Contains(pile.AssetId))
+            .ToListAsync(cancelToken);
+
+        foreach (TileAsset pile in piles)
+        {
+            pile.Quantity = Math.Max(0, pile.Quantity - movements.PileTakenRawByAssetId[pile.AssetId]);
+
+            if (pile.Quantity == 0)
+            {
+                context.TileAssets.Remove(pile);
+            }
+        }
+    }
+
+    /// <summary>
     /// What each Force came away with, in ascending Force id.
     /// </summary>
     private static IReadOnlyCollection<TakeResourcesForceOutcome> DescribeForces(
@@ -756,7 +850,8 @@ internal sealed record TakeResourcesMovements(
     IReadOnlyDictionary<(int ForceId, int AssetId), long> Departures,
     IReadOnlyDictionary<(int ForceId, int AssetId), long> Arrivals,
     IReadOnlyDictionary<(int ForceId, int AssetId), long> Shortfalls,
-    IReadOnlyDictionary<int, long> DiscardedRawByAssetId,
+    IReadOnlyDictionary<int, long> DroppedRawByAssetId,
+    IReadOnlyDictionary<int, long> PileTakenRawByAssetId,
     IReadOnlyList<TakeResourcesCharge> Charges)
 {
     /// <summary>Whether the Force ends up with more of something than it started with, which is what costs it its turn.</summary>

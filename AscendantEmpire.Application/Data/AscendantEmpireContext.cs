@@ -201,6 +201,16 @@ public class AscendantEmpireContext : DbContext
     public DbSet<PlayerKnownMapResource> PlayerKnownMapResources { get; set; }
 
     /// <summary>
+    /// Piles of Assets dropped loose on campaign tiles, one row per tile and Asset.
+    /// </summary>
+    public DbSet<TileAsset> TileAssets { get; set; }
+
+    /// <summary>
+    /// Each Player's snapshot of the piles they last saw, per tile and Asset.
+    /// </summary>
+    public DbSet<PlayerKnownTileAsset> PlayerKnownTileAssets { get; set; }
+
+    /// <summary>
     /// The modifiers each Player holds to their MapResourceType values, one row per source, type, target, Biome and Geography.
     /// </summary>
     public DbSet<PlayerMapResourceModifier> PlayerMapResourceModifiers { get; set; }
@@ -2201,6 +2211,86 @@ public class AscendantEmpireContext : DbContext
         });
 
         #endregion
+
+        // A pile of one Asset dropped loose on a tile. Whole units only, so nothing can be left on a tile too small to show or pick up.
+        modelBuilder.Entity<TileAsset>(entity =>
+        {
+            entity.ToTable("TileAsset", schema, table => table.HasCheckConstraint(
+                "CK_TileAsset_QuantityWholePositive",
+                "[Quantity] > 0 AND [Quantity] % 1000 = 0"));
+
+            entity.HasKey(e => e.Id);
+
+            entity.HasOne<GameIndex>()
+                .WithMany()
+                .HasForeignKey(e => e.GameId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TileAsset_GameIndex_GameId");
+
+            entity.HasOne<CampaignMap>()
+                .WithMany()
+                .HasForeignKey(e => e.CampaignMapId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TileAsset_CampaignMap_CampaignMapId");
+
+            entity.HasOne<Asset>()
+                .WithMany()
+                .HasForeignKey(e => e.AssetId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TileAsset_Asset_AssetId");
+
+            // One pile per Asset on a tile, which is what makes a second drop a top-up. The tile comes first because it is also every reader's lookup.
+            entity.HasIndex(e => new { e.CampaignMapId, e.AssetId })
+                .IsUnique()
+                .HasDatabaseName("UX_TileAsset_Tile_Asset");
+
+            // The game delete's filter.
+            entity.HasIndex(e => e.GameId)
+                .HasDatabaseName("IX_TileAsset_GameId");
+        });
+
+        // A Player's snapshot of the piles on a tile, replaced whenever they see it live.
+        modelBuilder.Entity<PlayerKnownTileAsset>(entity =>
+        {
+            entity.ToTable("PlayerKnownTileAsset", schema, table => table.HasCheckConstraint(
+                "CK_PlayerKnownTileAsset_QuantityWholePositive",
+                "[Quantity] > 0 AND [Quantity] % 1000 = 0"));
+
+            entity.HasKey(e => e.Id);
+
+            entity.HasOne<GameIndex>()
+                .WithMany()
+                .HasForeignKey(e => e.GameId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerKnownTileAsset_GameIndex_GameId");
+
+            entity.HasOne<Player>()
+                .WithMany()
+                .HasForeignKey(e => e.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerKnownTileAsset_Player_PlayerId");
+
+            entity.HasOne<CampaignMap>()
+                .WithMany()
+                .HasForeignKey(e => e.CampaignMapId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerKnownTileAsset_CampaignMap_CampaignMapId");
+
+            entity.HasOne<Asset>()
+                .WithMany()
+                .HasForeignKey(e => e.AssetId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerKnownTileAsset_Asset_AssetId");
+
+            // One remembered pile per Asset on a tile. The Player comes first because it is also the read's lookup: everything a Player remembers.
+            entity.HasIndex(e => new { e.PlayerId, e.CampaignMapId, e.AssetId })
+                .IsUnique()
+                .HasDatabaseName("UX_PlayerKnownTileAsset_Player_Tile_Asset");
+
+            // The game delete's filter.
+            entity.HasIndex(e => e.GameId)
+                .HasDatabaseName("IX_PlayerKnownTileAsset_GameId");
+        });
 
         #region PlayerMapResourceModifier
         // One modifier to a Player's value for a MapResourceType. The same shape as PlayerYieldModifier, plus a Geography.

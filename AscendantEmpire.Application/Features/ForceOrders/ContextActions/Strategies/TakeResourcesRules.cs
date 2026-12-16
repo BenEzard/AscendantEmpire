@@ -140,6 +140,54 @@ internal static class TakeResourcesRules
 
         return new TakeResourcesAllocation(grants, charges);
     }
+
+    /// <summary>
+    /// Meets what the Forces want off the tile from its dropped piles, and passes on what the piles could not.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Run before <see cref="Allocate"/>, so a pile is drawn down before any MapResource: a pile is goods already gathered, and it expires where a patch does not.
+    /// The same order as there - Asset, then ascending Force id - so the same plan always settles the same way.
+    /// </para>
+    /// <para>
+    /// No shortfall is reported here. What a pile cannot meet is in <see cref="TakeResourcesPileAllocation.Remaining"/>, and the patches report it if they cannot
+    /// meet it either.
+    /// </para>
+    /// </remarks>
+    /// <param name="pileRawByAssetId">What lies loose on the tile, per Asset. Whole units, as a pile always is.</param>
+    public static TakeResourcesPileAllocation AllocateFromPiles(
+        IReadOnlyDictionary<int, long> pileRawByAssetId,
+        IReadOnlyCollection<TakeResourcesDemand> demands)
+    {
+        ArgumentNullException.ThrowIfNull(pileRawByAssetId);
+        ArgumentNullException.ThrowIfNull(demands);
+
+        Dictionary<int, long> leftByAssetId = pileRawByAssetId.ToDictionary(entry => entry.Key, entry => Math.Max(0, entry.Value));
+        List<TakeResourcesGrant> grants = [];
+        List<TakeResourcesDemand> remaining = [];
+        var takenByAssetId = new Dictionary<int, long>();
+
+        foreach (TakeResourcesDemand demand in demands.OrderBy(demand => demand.AssetId).ThenBy(demand => demand.UnitInstanceId))
+        {
+            long wanted = Math.Max(0, demand.AmountRaw);
+            long left = leftByAssetId.GetValueOrDefault(demand.AssetId);
+            long grantedRaw = ScaledAmount.FromRaw(Math.Min(wanted, left)).FloorToWhole().RawValue;
+
+            if (grantedRaw > 0)
+            {
+                leftByAssetId[demand.AssetId] = left - grantedRaw;
+                takenByAssetId[demand.AssetId] = takenByAssetId.GetValueOrDefault(demand.AssetId) + grantedRaw;
+                grants.Add(new TakeResourcesGrant(demand.UnitInstanceId, demand.AssetId, grantedRaw, 0));
+            }
+
+            if (wanted - grantedRaw > 0)
+            {
+                remaining.Add(demand with { AmountRaw = wanted - grantedRaw });
+            }
+        }
+
+        return new TakeResourcesPileAllocation(grants, takenByAssetId, remaining);
+    }
 }
 
 /// <summary>
@@ -162,6 +210,12 @@ internal sealed record TakeResourcesGrant(int UnitInstanceId, int AssetId, long 
 
 /// <summary>What one MapResource instance is charged, in units of itself, raw fixed-point.</summary>
 internal sealed record TakeResourcesCharge(int MapResourceInstanceId, long UnitsRaw);
+
+/// <summary>What the tile's piles gave each Force, what that took off each pile, and the demands still to be met from the patches, all raw fixed-point.</summary>
+internal sealed record TakeResourcesPileAllocation(
+    IReadOnlyList<TakeResourcesGrant> Grants,
+    IReadOnlyDictionary<int, long> TakenRawByAssetId,
+    IReadOnlyList<TakeResourcesDemand> Remaining);
 
 /// <summary>The whole division: what every Force gets, and what every instance pays for it.</summary>
 internal sealed record TakeResourcesAllocation(

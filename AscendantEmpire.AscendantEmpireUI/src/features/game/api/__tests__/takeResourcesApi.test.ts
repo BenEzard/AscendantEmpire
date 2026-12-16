@@ -85,7 +85,7 @@ describe("getTakeResourcesOptions", () => {
 describe("takeResources", () => {
   /** The game and player come from the game token, and the tile and the patches are the server's business, so the body is the plan alone. */
   it("posts the plan as each force's intended hold", async () => {
-    post.mockResolvedValue({ data: { xCoord: 1, yCoord: 1, forces: [], resources: [], discarded: [] } });
+    post.mockResolvedValue({ data: { xCoord: 1, yCoord: 1, forces: [], resources: [], dropped: [], banked: [], returned: [] } });
 
     const request = {
       forces: [
@@ -99,7 +99,7 @@ describe("takeResources", () => {
     expect(post).toHaveBeenCalledWith("/force-orders/take-resources", request);
   });
 
-  it("returns what each force came away with, what it cost the tile, and what was discarded", async () => {
+  it("returns what each force came away with, what it cost the tile, and where what was dropped went", async () => {
     post.mockResolvedValue({
       data: {
         xCoord: 3,
@@ -116,7 +116,9 @@ describe("takeResources", () => {
           { unitInstanceId: 9, displayName: "Scout", spentTurn: false, gained: [], gaveAway: [], shortfall: [] },
         ],
         resources: [{ mapResourceInstanceId: 41, displayName: "Berry Patch", unitsTaken: 35, isExhausted: true }],
-        discarded: [{ assetId: 8, assetDisplayName: "Rocks", amount: 2 }],
+        dropped: [{ assetId: 8, assetDisplayName: "Rocks", amount: 2 }],
+        banked: [{ assetId: 9, assetDisplayName: "Wood", amount: 4 }],
+        returned: [],
       },
     });
 
@@ -124,6 +126,7 @@ describe("takeResources", () => {
 
     expect(result.forces[0].shortfall[0].amount).toBe(5);
     expect(result.resources[0].isExhausted).toBe(true);
-    expect(result.discarded[0].assetDisplayName).toBe("Rocks");
+    expect(result.dropped[0].assetDisplayName).toBe("Rocks");
+    expect(result.banked[0].amount).toBe(4);
   });
 });

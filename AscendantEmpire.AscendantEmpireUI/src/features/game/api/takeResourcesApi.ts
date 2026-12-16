@@ -78,7 +78,7 @@ export interface TakeResourcesRequest {
    * A plan per force — a destination, not a list of movements.
    *
    * The server works out the rest: a force holding less than it did funds the forces holding more, whatever is still wanted
-   * comes off the tile, and whatever is left over is discarded. A selected force the plan leaves out is not in the order.
+   * comes off the tile, and whatever is left over is dropped there. A selected force the plan leaves out is not in the order.
    */
   forces: TakeResourcesForcePlan[];
 }
@@ -99,7 +99,7 @@ export interface TakeResourcesForceOutcome {
   spentTurn: boolean;
   /** What arrived, the tile and the other forces counted together. */
   gained: TakeResourcesAssetLine[];
-  /** What left, whether it went to another force or was discarded. */
+  /** What left, whether it went to another force or was dropped. */
   gaveAway: TakeResourcesAssetLine[];
   /** What the force was promised and did not get, because the patch held less than the estimate suggested. */
   shortfall: TakeResourcesAssetLine[];
@@ -124,12 +124,15 @@ export interface TakeResourcesResult {
   /** Every map resource charged. Empty where the plan only moved goods between forces. */
   resources: TakeResourcesResourceOutcome[];
   /**
-   * What left the selection's holds and went nowhere, summed across every force.
+   * What left the selection's holds, went to no other force, and now lies on the tile for anyone to pick up.
    *
-   * A stand-in until dropping is built (F-39), which will leave a pile on the tile to be picked up again. Until then goods
-   * taken out of a hold and given to nobody are destroyed.
+   * Whole units: the fraction of a unit a pile cannot hold is lost.
    */
-  discarded: TakeResourcesAssetLine[];
+  dropped: TakeResourcesAssetLine[];
+  /** What was dropped in the player's own settlement's territory and went into its stores instead. */
+  banked: TakeResourcesAssetLine[];
+  /** What was dropped beside a map resource yielding only that asset, and went back into it. */
+  returned: TakeResourcesAssetLine[];
 }
 
 /**
@@ -150,7 +153,7 @@ export async function getTakeResourcesOptions(forceIds: readonly number[]): Prom
 }
 
 /**
- * Carry out a plan: pick up off the tile, hand goods between forces, and discard what nobody wanted.
+ * Carry out a plan: pick up off the tile, hand goods between forces, and drop what nobody wanted.
  *
  * A refusal is a 400 whose message is written to be shown to the player as it stands — a hold is overloaded, the forces have
  * already moved. The caller shows it rather than rewording it.

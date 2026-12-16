@@ -1,10 +1,12 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.ForceOrders.TakeResources;
@@ -12,10 +14,15 @@ using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
+using AscendantEmpire.Domain.Entities.Settlements;
+using AscendantEmpire.Domain.Entities.Structures;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.MapResources;
+using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Settlements;
+using AscendantEmpire.Domain.Enums.Structures;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -76,6 +83,7 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
 
     private IForceContextActionService _contextActionService = null!;
     private ICampaignTurnService _campaignTurnService = null!;
+    private IAssetBankCreditService _creditService = null!;
 
     [SetUp]
     public async Task SetUpGameAsync()
@@ -125,6 +133,15 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
         TheRulesSayYes();
 
         _campaignTurnService = Substitute.For<ICampaignTurnService>();
+
+        // Every credit placed in full. Where a drop is routed is what these tests prove; how a bank spreads it is AssetBankCreditServiceTests'.
+        _creditService = Substitute.For<IAssetBankCreditService>();
+        _creditService
+            .CreditAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<IReadOnlyList<AssetCredit>>(), Arg.Any<CancellationToken>())
+            .Returns(call => ServiceResult<IReadOnlyList<AssetCreditPlacement>>.Succeed(
+            [
+                .. call.ArgAt<IReadOnlyList<AssetCredit>>(1).Select(credit => new AssetCreditPlacement(credit, StorageClassId: 1, RawPlaced: credit.Amount.RawValue, RawUnplaced: 0))
+            ]));
     }
 
     [Test, Description("The whole of a pickup in one pass: the patch is charged, the hold is created and credited, and the Force has paid its turn for it.")]
@@ -277,12 +294,166 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
             Assert.That(giver.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT), "Handing goods over is free.");
             Assert.That(receiver.CampaignMovementRemaining, Is.Zero, "Receiving in an exchange costs the whole turn, the same as picking up.");
             Assert.That(result.SuccessValue!.Resources, Is.Empty);
-            Assert.That(result.SuccessValue.Discarded, Is.Empty);
+            Assert.That(result.SuccessValue.Dropped, Is.Empty);
         }
     }
 
-    [Test, Description("Goods a Force gives up that no other Force takes are destroyed until dropping is built, and reported so they are not destroyed silently.")]
-    public async Task ShouldDiscardWhatNoForceTakesAsync()
+    [Test, Description("Goods a Force gives up that no other Force takes lie on the tile for anyone to pick up, and putting them down is free.")]
+    public async Task ShouldLeaveWhatNoForceTakesOnTheTileAsync()
+    {
+        ItIsThisPlayersTurn(await OpenFirstPlayerTurnAsync(_gameId));
+
+        int forceId = await SeedForceAsync(healthyCount: 10);
+
+        await SeedHoldAsync(forceId, quantityWhole: 20);
+
+        ServiceResult<TakeResourcesResult> result = await HandleAsync(Plan(forceId));
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        TileAsset pile = await context.TileAssets.SingleAsync();
+        UnitInstance force = await context.UnitInstances.SingleAsync(unit => unit.Id == forceId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(pile.CampaignMapId, Is.EqualTo(_tileId));
+            Assert.That(pile.AssetId, Is.EqualTo(_berriesAssetId));
+            Assert.That(pile.Quantity, Is.EqualTo(Raw(20)));
+            Assert.That(pile.DroppedOnRound, Is.EqualTo(1));
+            Assert.That(await context.AssetBankBalances.AnyAsync(), Is.False);
+            Assert.That(force.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT), "Dropping is free.");
+            Assert.That(result.SuccessValue!.Dropped.Single().Amount, Is.EqualTo(20));
+        }
+    }
+
+    [Test, Description("Picking up from a pile is picking up, so it charges the pile and costs the Force its turn.")]
+    public async Task ShouldTakeFromAPileAndSpendTheTurnAsync()
+    {
+        ItIsThisPlayersTurn(await OpenFirstPlayerTurnAsync(_gameId));
+
+        await SeedPileAsync(quantityWhole: 10);
+        int forceId = await SeedForceAsync(healthyCount: 10);
+
+        ServiceResult<TakeResourcesResult> result = await HandleAsync(Plan(forceId, Berries(6)));
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await context.TileAssets.SingleAsync()).Quantity, Is.EqualTo(Raw(4)));
+            Assert.That((await CarriedByForceIdAsync(context))[forceId], Is.EqualTo(Raw(6)));
+            Assert.That((await context.UnitInstances.SingleAsync(unit => unit.Id == forceId)).CampaignMovementRemaining, Is.Zero);
+            Assert.That(result.SuccessValue!.Forces.Single().Gained.Single().Amount, Is.EqualTo(6));
+            Assert.That(result.SuccessValue.Resources, Is.Empty, "No MapResource was drawn on.");
+        }
+    }
+
+    [Test, Description("A pile is drawn down before any patch, since it is goods already gathered and it expires where a patch does not.")]
+    public async Task ShouldDrawThePileBeforeThePatchAsync()
+    {
+        ItIsThisPlayersTurn(await OpenFirstPlayerTurnAsync(_gameId));
+
+        int instanceId = await SeedPatchAsync(quantityWhole: PlentifulQuantity);
+        await SeedPileAsync(quantityWhole: 3);
+        int forceId = await SeedForceAsync(healthyCount: 10);
+
+        ServiceResult<TakeResourcesResult> result = await HandleAsync(Plan(forceId, Berries(5)));
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await context.TileAssets.AnyAsync(), Is.False, "An emptied pile is removed rather than left at zero.");
+            Assert.That((await context.MapResourceInstances.SingleAsync(instance => instance.Id == instanceId)).Quantity, Is.EqualTo(Raw(PlentifulQuantity - 2)));
+            Assert.That((await CarriedByForceIdAsync(context))[forceId], Is.EqualTo(Raw(5)));
+        }
+    }
+
+    [Test, Description("One order draws on the other Forces' holds first, then the pile, then the patch, and drops nothing when it is all taken.")]
+    public async Task ShouldSettleTheGivePoolThenThePileThenThePatchAsync()
+    {
+        ItIsThisPlayersTurn(await OpenFirstPlayerTurnAsync(_gameId));
+
+        int instanceId = await SeedPatchAsync(quantityWhole: PlentifulQuantity);
+        await SeedPileAsync(quantityWhole: 3);
+
+        int giverId = await SeedForceAsync(healthyCount: 10);
+        int receiverId = await SeedForceAsync(healthyCount: 10);
+
+        await SeedHoldAsync(giverId, quantityWhole: 4);
+
+        ServiceResult<TakeResourcesResult> result = await HandleAsync(Plan(giverId), Plan(receiverId, Berries(10)));
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await CarriedByForceIdAsync(context))[receiverId], Is.EqualTo(Raw(10)));
+            Assert.That(await context.TileAssets.AnyAsync(), Is.False);
+            Assert.That((await context.MapResourceInstances.SingleAsync(instance => instance.Id == instanceId)).Quantity, Is.EqualTo(Raw(PlentifulQuantity - 3)));
+            Assert.That(result.SuccessValue!.Dropped, Is.Empty);
+            Assert.That(result.SuccessValue.Returned, Is.Empty);
+        }
+    }
+
+    [Test, Description("A pile holds whole units, so cargo carried in fractions leaves its whole units on the tile and the fraction is discarded.")]
+    public async Task ShouldPileOnlyTheWholeUnitsOfFractionalCargoAsync()
+    {
+        ItIsThisPlayersTurn(await OpenFirstPlayerTurnAsync(_gameId));
+
+        int forceId = await SeedForceAsync(healthyCount: 10);
+
+        await SeedHoldAsync(forceId, quantityWhole: 10, extraRaw: ScaledAmount.Scale / 2);
+
+        ServiceResult<TakeResourcesResult> result = await HandleAsync(Plan(forceId));
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await context.AssetBankBalances.AnyAsync(), Is.False, "The hold is emptied, fraction and all.");
+            Assert.That((await context.TileAssets.SingleAsync()).Quantity, Is.EqualTo(Raw(10)));
+            Assert.That(result.SuccessValue!.Dropped.Single().Amount, Is.EqualTo(10));
+        }
+    }
+
+    [Test, Description("Dropping in the player's own settlement's territory stores the goods rather than leaving them on the ground, and the result says so.")]
+    public async Task ShouldBankADropInOwnTerritoryAsync()
+    {
+        ItIsThisPlayersTurn(await OpenFirstPlayerTurnAsync(_gameId));
+
+        await SeedOwnSettlementOnTileAsync();
+
+        int forceId = await SeedForceAsync(healthyCount: 10);
+
+        await SeedHoldAsync(forceId, quantityWhole: 20);
+
+        ServiceResult<TakeResourcesResult> result = await HandleAsync(Plan(forceId));
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.Banked.Single().Amount, Is.EqualTo(20));
+            Assert.That(result.SuccessValue.Dropped, Is.Empty);
+            Assert.That(await context.TileAssets.AnyAsync(), Is.False);
+        }
+    }
+
+    [Test, Description("Berries put down beside the berry patch go back into it, so the land is not credited with a loose pile it already grows.")]
+    public async Task ShouldReturnDroppedBerriesToTheBerryPatchAsync()
     {
         ItIsThisPlayersTurn(await OpenFirstPlayerTurnAsync(_gameId));
 
@@ -304,12 +475,14 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(await context.AssetBankBalances.AnyAsync(), Is.False, "An emptied balance is deleted rather than left as a zero.");
-            Assert.That((await context.MapResourceInstances.SingleAsync(instance => instance.Id == instanceId)).Quantity, Is.EqualTo(Raw(PlentifulQuantity)),
-                "Discarded goods go nowhere, so the tile is not credited with them either.");
-            Assert.That(force.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT), "Discarding is free.");
+            Assert.That((await context.MapResourceInstances.SingleAsync(instance => instance.Id == instanceId)).Quantity, Is.EqualTo(Raw(PlentifulQuantity + 20)),
+                "One Berry per unit, so twenty Berries are twenty units back in the patch.");
+            Assert.That(await context.TileAssets.AnyAsync(), Is.False);
+            Assert.That(force.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT), "Dropping is free.");
             Assert.That(outcome.SpentTurn, Is.False);
             Assert.That(outcome.GaveAway.Single().Amount, Is.EqualTo(20));
-            Assert.That(result.SuccessValue.Discarded.Single().Amount, Is.EqualTo(20));
+            Assert.That(result.SuccessValue.Returned.Single().Amount, Is.EqualTo(20));
+            Assert.That(result.SuccessValue.Dropped, Is.Empty);
         }
     }
 
@@ -497,7 +670,7 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
-            Assert.That(result.SuccessValue!.Discarded.Single().Amount, Is.EqualTo(20));
+            Assert.That(result.SuccessValue!.Returned.Single().Amount, Is.EqualTo(20), "A berry patch stands on the tile, so the berries go back into it.");
         }
     }
 
@@ -784,7 +957,9 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
                 NullLogger<AssetBankProvisioningService>.Instance,
                 new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance)),
             new AssetBankCargoService(NullLogger<AssetBankCargoService>.Instance),
-            new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()));
+            new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()),
+            new TileAssetReader(),
+            new TileAssetDropService(NullLogger<TileAssetDropService>.Instance, _creditService));
 
         return await handler.Handle(new TakeResourcesRequest(_gameId, _playerId, plans), CancellationToken.None);
     }
@@ -971,8 +1146,85 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
         return asset.Id;
     }
 
+    /// <summary>A pile of Berries lying loose on the fixture's tile.</summary>
+    private async Task SeedPileAsync(int quantityWhole)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.TileAssets.Add(new TileAsset { GameId = _gameId, CampaignMapId = _tileId, AssetId = _berriesAssetId, Quantity = Raw(quantityWhole), DroppedOnRound = 1 });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Makes the fixture's tile the territory of a finished Settlement the acting player owns.
+    /// </summary>
+    /// <remarks>No bank is seeded: the credit service is substituted to place everything, since what a bank does with a credit is its own fixture's business.</remarks>
+    private async Task SeedOwnSettlementOnTileAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var hall = new Structure
+        {
+            Code = "settlement_hall",
+            Name = "Settlement Hall",
+            RequiresSlotType = TileSlotType.Primary,
+            AllowedPositions = PositionOnTile.WholeTile,
+            CanBeBuiltOnCampaignMap = true,
+            CanBeBuiltOnBattleMap = false,
+            DualMapBuildTrigger = false,
+            BuildPointsRequired = 100,
+            SightRange = 2,
+            SightDirection = DetectionDirection.FullRadius,
+            Asserts = StructureAssertion.Owned,
+            MapImagePath = "hall.png",
+            FullImagePath = "hall-full.png"
+        };
+
+        context.Structures.Add(hall);
+        await context.SaveChangesAsync();
+
+        var structure = new StructureInstance
+        {
+            GameId = _gameId,
+            CampaignMapTileId = _tileId,
+            StructureId = hall.Id,
+            SlotType = TileSlotType.Primary,
+            Position = PositionOnTile.WholeTile,
+            OwnedByPlayerId = _playerId,
+            CreatedOnTurnId = 0,
+            CompletedOnTurnId = 0,
+            BuildPointsProgress = 100,
+            BuildPointsPerTurn = 10
+        };
+
+        context.StructureInstances.Add(structure);
+        await context.SaveChangesAsync();
+
+        var settlement = new Settlement
+        {
+            GameId = _gameId,
+            StructureInstanceId = structure.Id,
+            FoundingPlayerId = _playerId,
+            Name = "Home",
+            Tier = SettlementTier.Village,
+            Population = 20,
+            FoundedOnRoundNumber = 1,
+            FoundedOnTurnId = 0
+        };
+
+        context.Settlements.Add(settlement);
+        await context.SaveChangesAsync();
+
+        CampaignMap tile = await context.CampaignMaps.SingleAsync(candidate => candidate.CampaignMapId == _tileId);
+        tile.OwnedByPlayerId = _playerId;
+        tile.OwnedBySettlementId = settlement.Id;
+
+        await context.SaveChangesAsync();
+    }
+
     /// <summary>Gives a Force a hold already carrying an Asset, Berries unless told otherwise, so a plan has something to move out of it.</summary>
-    private async Task SeedHoldAsync(int forceId, int quantityWhole, int? assetId = null)
+    private async Task SeedHoldAsync(int forceId, int quantityWhole, int? assetId = null, long extraRaw = 0)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -990,7 +1242,7 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
         {
             AssetBankId = bank.Id,
             AssetId = assetId ?? _berriesAssetId,
-            Quantity = Raw(quantityWhole)
+            Quantity = Raw(quantityWhole) + extraRaw
         });
 
         await context.SaveChangesAsync();

@@ -36,10 +36,13 @@ internal sealed class TakeResourcesStrategy : IForceActionStrategy
             return null;
         }
 
-        // Structural too, and the reason the button is not simply greyed out everywhere: most tiles hold nothing takeable and no one carrying anything, and a
+        // Structural too, and the reason the button is not simply greyed out everywhere: most tiles hold nothing takeable, no pile and no one carrying anything, and a
         // toolbar that explained that on every one of them would be a wall of disabled buttons. Cargo anywhere in the selection counts, because an empty Force
         // is exactly the one goods are handed to; cargo on an unselected tile-mate does not, since the dialog only plans the selection.
-        if (context.TakeableMapResourcesOnTile.Count == 0 && !IsCarryingCargo(force) && !context.OtherSelectedForcesOnTile.Any(IsCarryingCargo))
+        if (context.TakeableMapResourcesOnTile.Count == 0
+            && context.TileAssetsOnTile.Count == 0
+            && !IsCarryingCargo(force)
+            && !context.OtherSelectedForcesOnTile.Any(IsCarryingCargo))
         {
             return null;
         }

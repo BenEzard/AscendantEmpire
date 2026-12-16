@@ -16,6 +16,7 @@ using AscendantEmpire.Application.Features.Maps.Depletion.Services;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Executors;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
 using AscendantEmpire.Application.Features.UnitComponents.Executors;
 using AscendantEmpire.Application.Features.ForceOrders.Activities;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
@@ -119,6 +120,8 @@ public static class ApplicationStartup
         services.AddScoped<IMapResourceRegenerationReader, MapResourceRegenerationReader>();
         services.AddScoped<IMapResourceRegenerationWriter, MapResourceRegenerationWriter>();
         services.AddScoped<ITakeableMapResourceReader, TakeableMapResourceReader>();
+        services.AddScoped<ITileAssetReader, TileAssetReader>();
+        services.AddScoped<ITileAssetDropService, TileAssetDropService>();
 
         // Asset banks.
         services.AddScoped<IAssetBankReader, AssetBankReader>();

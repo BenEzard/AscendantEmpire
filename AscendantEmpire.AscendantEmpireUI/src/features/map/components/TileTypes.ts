@@ -58,6 +58,16 @@ export type TileMapResourceAssetAmount = {
   estimatedAmount: number;
 };
 
+/** A pile of one dropped asset on a tile, as the player knows it: live while the tile is watched, remembered otherwise. */
+export type TileAssetMarker = {
+  assetId: number;
+  name: string;
+  /** The asset's catalogue image; an empty path falls back to a generic glyph. */
+  iconPath: string;
+  /** Whole units. */
+  quantity: number;
+};
+
 /**
  * A MapResource the player has discovered on a tile, as the tile draws it.
  *

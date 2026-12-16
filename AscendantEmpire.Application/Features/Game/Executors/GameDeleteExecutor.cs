@@ -90,6 +90,8 @@ internal sealed class GameDeleteExecutor(
         "[military].[PlayerOfficerRank]",
         "[game].[PlayerYieldModifier]",
         "[game].[PlayerKnownMapResource]",
+        "[game].[PlayerKnownTileAsset]",
+        "[game].[TileAsset]",
         "[game].[PlayerMapResourceSwitch]",
         "[game].[PlayerMapResourceModifier]",
         "[game].[MapResourceInstance]",
@@ -420,6 +422,15 @@ internal sealed class GameDeleteExecutor(
             // MapResourceTypes, Assets, Biomes and Geographies they name are catalogue data and survive. All carry their own GameId, so need no scoping through a parent.
             ("player known map resources", () => purge.PlayerKnownMapResources
                 .Where(k => k.GameId == gameId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
+            // Piles and the players' memory of them name the tiles, and the memory names the players, so both go before either. The Assets they name are catalogue data.
+            ("player known tile assets", () => purge.PlayerKnownTileAssets
+                .Where(k => k.GameId == gameId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
+            ("tile assets", () => purge.TileAssets
+                .Where(t => t.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),
 
             ("player map resource switches", () => purge.PlayerMapResourceSwitches

@@ -9,7 +9,9 @@ public record TakeResourcesResult
     public required int YCoord { get; init; }
     public required IReadOnlyCollection<TakeResourcesForceOutcome> Forces { get; init; }
     public required IReadOnlyCollection<TakeResourcesResourceOutcome> Resources { get; init; }
-    public required IReadOnlyCollection<TakeResourcesAssetLine> Discarded { get; init; }
+    public required IReadOnlyCollection<TakeResourcesAssetLine> Dropped { get; init; }
+    public required IReadOnlyCollection<TakeResourcesAssetLine> Banked { get; init; }
+    public required IReadOnlyCollection<TakeResourcesAssetLine> Returned { get; init; }
 }
 
 /// <summary>

@@ -220,6 +220,52 @@ internal class TakeResourcesRulesTests
         Assert.That(allocation.Charges.Sum(charge => charge.UnitsRaw), Is.LessThanOrEqualTo(Whole(5)));
     }
 
+    [Test, Description("A pile is divided first come, first served in ascending Force id, like a patch, and what it could not meet is left for the patches.")]
+    public void ShouldMeetPileDemandsInAscendingForceIdOrder()
+    {
+        TakeResourcesPileAllocation allocation = TakeResourcesRules.AllocateFromPiles(
+            new Dictionary<int, long> { [_BERRIES_ASSET_ID] = Whole(5) },
+            [Demand(forceId: 7, wholeUnits: 4), Demand(forceId: 3, wholeUnits: 4)]);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(allocation.Grants.Single(grant => grant.UnitInstanceId == 3).GrantedRaw, Is.EqualTo(Whole(4)));
+            Assert.That(allocation.Grants.Single(grant => grant.UnitInstanceId == 7).GrantedRaw, Is.EqualTo(Whole(1)));
+            Assert.That(allocation.TakenRawByAssetId[_BERRIES_ASSET_ID], Is.EqualTo(Whole(5)));
+            Assert.That(allocation.Remaining.Single(), Is.EqualTo(Demand(forceId: 7, wholeUnits: 3)), "Only the unmet part goes on to the patches.");
+        }
+    }
+
+    [Test, Description("A pile short of the demand gives all it has and passes the rest on, rather than refusing or overdrawing.")]
+    public void ShouldGrantThePileAndLeaveTheRestWhenItFallsShort()
+    {
+        TakeResourcesPileAllocation allocation = TakeResourcesRules.AllocateFromPiles(
+            new Dictionary<int, long> { [_BERRIES_ASSET_ID] = Whole(10) },
+            [Demand(forceId: 4, wholeUnits: 11)]);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(allocation.Grants.Single().GrantedRaw, Is.EqualTo(Whole(10)));
+            Assert.That(allocation.TakenRawByAssetId[_BERRIES_ASSET_ID], Is.EqualTo(Whole(10)));
+            Assert.That(allocation.Remaining.Single(), Is.EqualTo(Demand(forceId: 4, wholeUnits: 1)));
+        }
+    }
+
+    [Test, Description("A demand for an Asset with no pile on the tile is passed on whole, so the patches still see it.")]
+    public void ShouldPassOnDemandsWithNoPileUntouched()
+    {
+        TakeResourcesPileAllocation allocation = TakeResourcesRules.AllocateFromPiles(
+            new Dictionary<int, long> { [_BERRIES_ASSET_ID] = Whole(10) },
+            [Demand(forceId: 4, wholeUnits: 6, assetId: _HIDES_ASSET_ID)]);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(allocation.Grants, Is.Empty);
+            Assert.That(allocation.TakenRawByAssetId, Is.Empty);
+            Assert.That(allocation.Remaining.Single(), Is.EqualTo(Demand(forceId: 4, wholeUnits: 6, assetId: _HIDES_ASSET_ID)));
+        }
+    }
+
     private static long Whole(int units)
     {
         return ScaledAmount.FromWhole(units).RawValue;

@@ -1,7 +1,7 @@
 import { fireEvent, render } from "@testing-library/react";
 import type { Geography } from "@/types/map/Geography";
 import Tile from "../Tile";
-import type { TileCell, TileMapResourceMarker } from "../TileTypes";
+import type { TileAssetMarker, TileCell, TileMapResourceMarker } from "../TileTypes";
 
 const TILE: TileCell = { x: 3, y: 4, biomeTypeId: "Grassland", geographyTypeId: "Flat", isExplored: true };
 const GEOGRAPHY = { campaignMapGeographyType: "Flat", name: "Plains" } as Geography;
@@ -74,6 +74,34 @@ describe("Tile MapResources", () => {
   it("leaves the title alone on a tile with no resources", () => {
     const { container } = renderTile(undefined, "(3, 4); Grassland, Flat");
 
+    expect(container.querySelector(".tile")).toHaveAttribute("title", "(3, 4); Grassland, Flat");
+  });
+});
+
+describe("Tile dropped assets", () => {
+  const WOOD: TileAssetMarker = { assetId: 9, name: "Wood", iconPath: "/assets/wood.png", quantity: 20 };
+  const BERRIES: TileAssetMarker = { assetId: 7, name: "Berries", iconPath: "/assets/berries.png", quantity: 5 };
+
+  function renderWithAssets(tileAssets: TileAssetMarker[], tile: TileCell = TILE) {
+    return render(<Tile tile={tile} sizePx={50} geography={GEOGRAPHY} tileAssets={tileAssets} title="(3, 4); Grassland, Flat" />);
+  }
+
+  it("draws an icon per dropped asset", () => {
+    const { container } = renderWithAssets([WOOD, BERRIES]);
+
+    expect(container.querySelectorAll(".tile-assets img")).toHaveLength(2);
+  });
+
+  it("names dropped assets in the title", () => {
+    const { container } = renderWithAssets([WOOD, BERRIES]);
+
+    expect(container.querySelector(".tile")).toHaveAttribute("title", "(3, 4); Grassland, Flat\nDropped: 20 Wood, 5 Berries");
+  });
+
+  it("draws no dropped assets on unexplored ground", () => {
+    const { container } = renderWithAssets([WOOD], { ...TILE, isExplored: false });
+
+    expect(container.querySelector(".tile-assets")).toBeNull();
     expect(container.querySelector(".tile")).toHaveAttribute("title", "(3, 4); Grassland, Flat");
   });
 });

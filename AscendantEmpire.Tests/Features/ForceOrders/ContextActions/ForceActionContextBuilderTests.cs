@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
+using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
@@ -59,7 +60,8 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
         _builder = new ForceActionContextBuilder(
             DbFactory,
             new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance),
-            new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()));
+            new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()),
+            new TileAssetReader());
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -778,6 +780,49 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
         {
             Assert.That(result[0].TakeableMapResourcesOnTile, Has.Exactly(1).Items);
             Assert.That(result[1].TakeableMapResourcesOnTile, Is.Empty, "The Force on the bare tile is offered nothing.");
+        }
+    }
+
+    [Test, Description("A pile lying on the tile reaches the context, so the toolbar can offer an empty Force something to pick up, and the other tile's Force sees none of it.")]
+    public async Task ShouldPutTheTilesPilesOnTheContextAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            var storageClass = new StorageClass { Code = "larder", DisplayName = "Larder" };
+            var metaCategory = new AssetMetaCategory { Code = "Foodstuffs", DisplayName = "Foodstuffs", SortOrder = 1, IconPath = "/icon.png" };
+            context.StorageClasses.Add(storageClass);
+            context.AssetMetaCategories.Add(metaCategory);
+            await context.SaveChangesAsync();
+
+            var asset = new Asset
+            {
+                Code = "Foodstuffs.PlantFoods.Berries",
+                DisplayName = "Berries",
+                IconPath = "/icon.png",
+                IsGradedAsset = false,
+                SortOrder = 1,
+                AssetMetaCategoryId = metaCategory.Id,
+                StorageClassId = storageClass.Id,
+                CarryingWeight = ScaledAmount.FromWhole(1).RawValue
+            };
+
+            context.Assets.Add(asset);
+            await context.SaveChangesAsync();
+
+            context.TileAssets.Add(new TileAsset { GameId = _GAME_ID, CampaignMapId = _TILE_ID, AssetId = asset.Id, Quantity = ScaledAmount.FromWhole(12).RawValue, DroppedOnRound = 1 });
+            await context.SaveChangesAsync();
+
+            await AddForceAsync(context, unitInstanceId: 5);
+            await AddForceAsync(context, unitInstanceId: 7, campaignMapTileId: _OTHER_TILE_ID);
+        }
+
+        List<ForceActionContext> result = [.. (await _builder.BuildAsync(_GAME_ID, _PLAYER_ID, [5, 7], CancellationToken.None))!];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result[0].TileAssetsOnTile.Single().AssetDisplayName, Is.EqualTo("Berries"));
+            Assert.That(result[0].TileAssetsOnTile.Single().QuantityRaw, Is.EqualTo(ScaledAmount.FromWhole(12).RawValue));
+            Assert.That(result[1].TileAssetsOnTile, Is.Empty);
         }
     }
 

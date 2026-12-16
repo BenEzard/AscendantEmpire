@@ -117,8 +117,16 @@ export function describeTake(result: TakeResourcesResult): string {
     sentences.push(`There was not enough for ${formatLines(shortfall)}.`);
   }
 
-  if (result.discarded.length > 0) {
-    sentences.push(`Discarded ${formatLines(result.discarded)}.`);
+  if (result.dropped.length > 0) {
+    sentences.push(`Left ${formatLines(result.dropped)} on the tile.`);
+  }
+
+  if (result.banked.length > 0) {
+    sentences.push(`Stored ${formatLines(result.banked)} in your settlement.`);
+  }
+
+  if (result.returned.length > 0) {
+    sentences.push(`Returned ${formatLines(result.returned)} to the land.`);
   }
 
   if (exhausted.length > 0) {

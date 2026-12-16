@@ -1,7 +1,8 @@
 // src/features/map-gallery/components/Tile.tsx
 import React from "react";
 import type { Geography } from "@/types/map/Geography";
-import type { TileCell, TileMapResourceMarker } from "./TileTypes";
+import type { TileAssetMarker, TileCell, TileMapResourceMarker } from "./TileTypes";
+import AssetIconImage from "@/components/assets/AssetIconImage";
 import { iconMap } from "./mapEditorIcons";
 import MapResourceIcon from "@/components/map/MapResourceIcon";
 import { describeMapResources } from "@/features/map/util/mapResourceMarkers";
@@ -55,6 +56,12 @@ export interface TileProps {
    * Should keep one identity for an unchanged tile, like `knownForces`, or every memoised tile re-renders.
    */
   mapResources?: readonly TileMapResourceMarker[];
+  /**
+   * The piles of dropped assets the player knows of on this tile. Drawn in the bottom-left corner and named in the title, on explored ground only.
+   *
+   * Should keep one identity for an unchanged tile, like `mapResources`.
+   */
+  tileAssets?: readonly TileAssetMarker[];
   onClick?: (tile: TileCell) => void;
   /**
    * Called when the tile is double clicked. Both clicks still reach `onClick` first, as they do in a browser, so this is for
@@ -98,6 +105,7 @@ const Tile = React.memo(function Tile({
   currentRoundNumber = null,
   structureCodeByStructureId,
   mapResources,
+  tileAssets,
   onClick,
   onDoubleClick,
   onHold,
@@ -178,7 +186,10 @@ const Tile = React.memo(function Tile({
   // The title names the tile's MapResources after whatever the caller's title says, the same way the map editor's tile does, and with each estimate where
   // there is one to give.
   const mapResourcesTitle = knownMapResources != null && knownMapResources.length > 0 ? `MapResources: ${describeMapResources(knownMapResources)}` : null;
-  const titleWithMapResources = [title, mapResourcesTitle].filter(Boolean).join("\n") || undefined;
+  const knownTileAssets = tile.isExplored && tileAssets != null && tileAssets.length > 0 ? tileAssets : null;
+  const tileAssetsTitle =
+    knownTileAssets != null ? `Dropped: ${knownTileAssets.map((marker) => `${marker.quantity.toLocaleString()} ${marker.name}`).join(", ")}` : null;
+  const titleWithMapResources = [title, mapResourcesTitle, tileAssetsTitle].filter(Boolean).join("\n") || undefined;
 
   return (
     <div
@@ -234,6 +245,13 @@ const Tile = React.memo(function Tile({
         <span className="tile-map-resources" aria-hidden>
           {drawnMapResources.map((marker) => (
             <MapResourceIcon key={marker.slot} iconPath={marker.iconPath} size={Math.round(sizePx * 0.36)} />
+          ))}
+        </span>
+      ) : null}
+      {knownTileAssets != null ? (
+        <span className="tile-assets" aria-hidden>
+          {knownTileAssets.map((marker) => (
+            <AssetIconImage key={marker.assetId} iconPath={marker.iconPath} size={Math.round(sizePx * 0.28)} />
           ))}
         </span>
       ) : null}
