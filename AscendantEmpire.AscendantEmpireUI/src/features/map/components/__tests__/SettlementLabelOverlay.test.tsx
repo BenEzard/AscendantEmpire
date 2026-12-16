@@ -11,6 +11,8 @@ function structure(overrides: Partial<ObservedStructureTile> = {}): ObservedStru
     structureId: 2,
     structureCode: "village",
     settlementName: "Riverhold",
+    settlementTier: "Village",
+    settlementId: 1,
     positionOnTile: 1,
     completionPercent: 100,
     ...overrides,

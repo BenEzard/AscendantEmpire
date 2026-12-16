@@ -3,6 +3,7 @@ import type { TileOwnership } from "@/types/map/Ownership";
 import type { BiomeType } from "@/types/map/Biome";
 import type { ForceBuildingProgress } from "@/types/map/ForceBuildingProgress";
 import type { CampaignMapGeographyType } from "@/types/map/Geography";
+import type { SettlementTier } from "@/types/map/SettlementTier";
 
 export type ObservedStructureTile = {
   id: number;
@@ -11,6 +12,10 @@ export type ObservedStructureTile = {
   structureCode: string;
   // The settlement standing here, or null when this structure is nobody's settlement.
   settlementName: string | null;
+  // The settlement's tier, null alongside settlementName.
+  settlementTier: SettlementTier | null;
+  // The settlement's id, null alongside settlementName. What the Settlement Manager reads it by.
+  settlementId: number | null;
   positionOnTile: number;
   completionPercent: number;
 };

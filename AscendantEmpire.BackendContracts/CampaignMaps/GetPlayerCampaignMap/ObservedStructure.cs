@@ -1,4 +1,5 @@
 ﻿using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
 
 namespace AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
@@ -27,6 +28,15 @@ public record ObservedStructure
     /// the Player can see - being in the response is the permission.
     /// </remarks>
     public string? SettlementName { get; init; }
+
+    /// <summary>
+    /// How far up the settlement ladder the Settlement standing here sits, or <see langword="null"/> if not a Settlement.
+    /// </summary>
+    /// <remarks>Unmasked, for the same reason as <see cref="SettlementName"/>.</remarks>
+    public SettlementTier? SettlementTier { get; init; }
+
+    /// <summary>The Settlement standing here, or <see langword="null"/> if not a Settlement. What the Settlement Manager reads it by.</summary>
+    public int? SettlementId { get; init; }
 
     public PositionOnTile PositionOnTile { get; init; }
     public double CompletionPercent { get; init; }

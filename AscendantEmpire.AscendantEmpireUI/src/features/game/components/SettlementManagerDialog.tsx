@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
 import { Button, PagedDialog, dialogTitle } from "@/components/ui";
+import TerritoryPage from "@/features/settlements/components/territory/TerritoryPage";
+import { SETTLEMENT_TIER_LABELS, type SettlementTier } from "@/types/map/SettlementTier";
 
 /**
  * The height the content region is pinned to.
@@ -16,6 +18,14 @@ export interface SettlementManagerDialogProps {
   show: boolean;
   /** The settlement being managed, which is also what identifies it: settlement names are unique in the world. Null while none is open. */
   settlementName: string | null;
+  /** The settlement's tier, which titles the dialog. Null while none is open, or when the map read predates it. */
+  settlementTier: SettlementTier | null;
+  /** The settlement's id, which its pages read it by. Null while none is open. */
+  settlementId: number | null;
+  gameId: number | undefined;
+  playerId: number | undefined;
+  /** What the territory boundary and other players' holdings are drawn in. */
+  factionColourByPlayerId?: ReadonlyMap<number, string>;
   onClose: () => void;
 }
 
@@ -24,13 +34,28 @@ function Placeholder({ children }: { children: ReactNode }) {
   return <div className="flex h-full items-center justify-center text-sm text-slate-400">{children}</div>;
 }
 
+/** A page under its heading, styled as the advisor pages head theirs. The body fills what is left, so a page sized to `h-full` still fits. */
+function SettlementPage({ heading, children }: { heading: string; children: ReactNode }) {
+  return (
+    <div className="flex h-full flex-col">
+      <h2 className="mb-2 text-xl font-semibold text-slate-800">{heading}</h2>
+      <div className="min-h-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+/** A page's nav icon. Decorative: PagedDialog names the tab from its label. */
+function TabIcon({ fileName }: { fileName: string }) {
+  return <img src={`/resources/other/${fileName}`} alt="" aria-hidden className="h-6 w-6" />;
+}
+
 /**
  * Manages one settlement.
  *
  * <remarks>
  * <para>
- * Opened by double-clicking a Campaign Map tile one of the player's own settlements stands on. A shell for now: every page is a placeholder, because
- * nothing reads a settlement yet — there is no settlement endpoint, and the map read carries only its name and completion.
+ * Opened by double-clicking a Campaign Map tile one of the player's own settlements stands on. The Territory page reads the settlement's tiles; the
+ * other pages are placeholders until something reads what they would show.
  * </para>
  * <para>
  * Large and pinned, both deliberately. The panel takes Modal's widest preset, and the content region is fixed at
@@ -38,11 +63,22 @@ function Placeholder({ children }: { children: ReactNode }) {
  * </para>
  * </remarks>
  */
-export default function SettlementManagerDialog({ show, settlementName, onClose }: SettlementManagerDialogProps) {
+export default function SettlementManagerDialog({
+  show,
+  settlementName,
+  settlementTier,
+  settlementId,
+  gameId,
+  playerId,
+  factionColourByPlayerId,
+  onClose,
+}: SettlementManagerDialogProps) {
+  const titlePrefix = settlementTier == null ? "Settlement Manager" : SETTLEMENT_TIER_LABELS[settlementTier];
+
   return (
     <PagedDialog
       open={show}
-      title={dialogTitle("Settlement Manager", settlementName)}
+      title={dialogTitle(titlePrefix, settlementName)}
       size="xl"
       height={CONTENT_HEIGHT_PX}
       panelClassName="thick-border-modal"
@@ -53,10 +89,56 @@ export default function SettlementManagerDialog({ show, settlementName, onClose 
         </Button>
       }
       sections={[
-        { key: "overview", label: "Overview", content: <Placeholder>Nothing to show here yet.</Placeholder> },
-        { key: "population", label: "Population", content: <Placeholder>Nothing to show here yet.</Placeholder> },
-        { key: "production", label: "Production", content: <Placeholder>Nothing to show here yet.</Placeholder> },
-        { key: "buildings", label: "Buildings", content: <Placeholder>Nothing to show here yet.</Placeholder> },
+        {
+          key: "overview",
+          label: "Overview",
+          icon: <TabIcon fileName="overview.svg" />,
+          content: (
+            <SettlementPage heading="Overview">
+              <Placeholder>Nothing to show here yet.</Placeholder>
+            </SettlementPage>
+          ),
+        },
+        {
+          key: "territory",
+          label: "Territory",
+          icon: <TabIcon fileName="territory.svg" />,
+          content: (
+            <SettlementPage heading="Territory">
+              <TerritoryPage gameId={gameId} playerId={playerId} settlementId={show ? settlementId : null} factionColourByPlayerId={factionColourByPlayerId} />
+            </SettlementPage>
+          ),
+        },
+        {
+          key: "population",
+          label: "Population",
+          icon: <TabIcon fileName="population.svg" />,
+          content: (
+            <SettlementPage heading="Population">
+              <Placeholder>Nothing to show here yet.</Placeholder>
+            </SettlementPage>
+          ),
+        },
+        {
+          key: "production",
+          label: "Production",
+          icon: <TabIcon fileName="production.svg" />,
+          content: (
+            <SettlementPage heading="Production">
+              <Placeholder>Nothing to show here yet.</Placeholder>
+            </SettlementPage>
+          ),
+        },
+        {
+          key: "buildings",
+          label: "Buildings",
+          icon: <TabIcon fileName="hut.svg" />,
+          content: (
+            <SettlementPage heading="Buildings">
+              <Placeholder>Nothing to show here yet.</Placeholder>
+            </SettlementPage>
+          ),
+        },
       ]}
     />
   );

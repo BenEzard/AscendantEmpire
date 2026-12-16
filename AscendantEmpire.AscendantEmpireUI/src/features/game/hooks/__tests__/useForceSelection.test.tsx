@@ -148,7 +148,7 @@ function cacheWithStructure(structureCode: string, isCatalogueLoaded = true): Qu
         campaignMapGeographyTypeId: "Flat",
         isExplored: true,
         structures: [
-          { id: 50, ownerPlayerId: THIS_PLAYER_ID, structureId: 2, structureCode, settlementName: null, positionOnTile: 0, completionPercent: 100 },
+          { id: 50, ownerPlayerId: THIS_PLAYER_ID, structureId: 2, structureCode, settlementName: null, settlementTier: null, settlementId: null, positionOnTile: 0, completionPercent: 100 },
         ],
         forces: [],
       },

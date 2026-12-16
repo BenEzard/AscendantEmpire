@@ -4,6 +4,7 @@ import type { TileOwnership, TileOwnershipStatus } from "@/types/map/Ownership";
 import type { BiomeType } from "@/types/map/Biome";
 import type { ForceBuildingProgress } from "@/types/map/ForceBuildingProgress";
 import type { CampaignMapGeographyType } from "@/types/map/Geography";
+import type { SettlementTier } from "@/types/map/SettlementTier";
 
 // gameId/playerId are client-side only: they scope the React Query cache, and are deliberately NOT sent to the server.
 // The API reads both from the game token, so a request cannot ask about — or clear — another player's map.
@@ -58,6 +59,8 @@ export type ObservedStructureDto = {
   structureId: number;
   structureCode: string;
   settlementName: string | null;
+  settlementTier: SettlementTier | null;
+  settlementId: number | null;
   positionOnTile: number;
   completionPercent: number;
 };
@@ -90,6 +93,8 @@ type ObservedStructureWireDto = Partial<{
   structureCode: string;
   // Null except for settlements.
   settlementName: string | null;
+  settlementTier: SettlementTier | null;
+  settlementId: number | null;
   positionOnTile: number;
   completionPercent: number;
 }>;
@@ -165,6 +170,8 @@ function normalizeObservedStructure(structure: ObservedStructureWireDto): Observ
     structureCode: structure.structureCode ?? "",
     // Collapses "absent" and "explicitly null" to the one value the UI tests against, since neither of them is a name.
     settlementName: structure.settlementName ?? null,
+    settlementTier: structure.settlementTier ?? null,
+    settlementId: structure.settlementId ?? null,
     positionOnTile: structure.positionOnTile ?? 0,
     completionPercent: structure.completionPercent ?? 0,
   };

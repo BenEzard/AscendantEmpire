@@ -6,7 +6,7 @@ const PLAYER_ID = 1;
 const RIVAL_ID = 2;
 
 function structure(overrides: Partial<ObservedStructureTile> = {}): ObservedStructureTile {
-  return { id: 7, structureId: 1, structureCode: "VILLAGE", settlementName: "Ravenhold", positionOnTile: 1, completionPercent: 100, ...overrides };
+  return { id: 7, structureId: 1, structureCode: "VILLAGE", settlementName: "Ravenhold", settlementTier: "Village", settlementId: 1, positionOnTile: 1, completionPercent: 100, ...overrides };
 }
 
 function ownedBy(playerId: number | null, overrides: Partial<TileOwnership> = {}): TileOwnership {

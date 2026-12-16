@@ -4,6 +4,7 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.BackendContracts.Games.GetGameContext;
 using AscendantEmpire.BackendContracts.Players.GetPlayerStructures;
+using AscendantEmpire.Domain.Enums.Settlements;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -83,6 +84,14 @@ internal class GetPlayerStructuresHandler(
                 SettlementName = context.Settlements
                     .Where(settlement => settlement.StructureInstanceId == si.Id)
                     .Select(settlement => settlement.Name)
+                    .FirstOrDefault(),
+                SettlementTier = context.Settlements
+                    .Where(settlement => settlement.StructureInstanceId == si.Id)
+                    .Select(settlement => (SettlementTier?)settlement.Tier)
+                    .FirstOrDefault(),
+                SettlementId = context.Settlements
+                    .Where(settlement => settlement.StructureInstanceId == si.Id)
+                    .Select(settlement => (int?)settlement.Id)
                     .FirstOrDefault(),
                 // Derived on the way out: the Structure carries work done, and the percentage is the UI's way of reading it. A kind that takes no work has nothing to
                 // divide by and reads 0 until it is finished, which its CompletedOnTurnId says.

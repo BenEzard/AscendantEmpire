@@ -4,6 +4,7 @@ import AssetManagerDialog from "@/features/game/assets/manager/AssetManagerDialo
 import { usePlayerCampaignMapTilesQuery } from "@/features/map/hooks/useCampaignMapTiles";
 import TileGrid, { TILE_SIZE_PX } from "@/features/map/components/TileGrid";
 import type { TileAssetMarker, TileCell } from "@/features/map/components/TileTypes";
+import type { SettlementTier } from "@/types/map/SettlementTier";
 import { buildTiles2d, type TileCellSourceMap } from "@/features/map/util/buildTiles2d";
 import { useCampaignMapBiomesQuery } from "@/hooks/useCampaignMapBiomes";
 import { useCampaignMapGeographiesQuery } from "@/hooks/useCampaignMapGeographies";
@@ -95,9 +96,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   // is explored (and its terrain revealed) while the bar is up.
   const [inspectedTileCoords, setInspectedTileCoords] = useState<{ x: number; y: number } | null>(null);
 
-  // The settlement the manager dialog is open on, held as its name because that is what identifies one — names are unique in the
-  // world. Null closes the dialog.
-  const [managedSettlementName, setManagedSettlementName] = useState<string | null>(null);
+  // The settlement the manager dialog is open on, identified by its name — names are unique in the world. Null closes the dialog.
+  const [managedSettlement, setManagedSettlement] = useState<{ id: number | null; name: string; tier: SettlementTier | null } | null>(null);
 
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const tileGridContainerRef = useRef<HTMLDivElement | null>(null);
@@ -561,14 +561,14 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
       }
 
       const settlement = ownedSettlementOnTile(t, playerId);
-      if (settlement != null) {
-        setManagedSettlementName(settlement.settlementName);
+      if (settlement?.settlementName != null) {
+        setManagedSettlement({ id: settlement.settlementId, name: settlement.settlementName, tier: settlement.settlementTier });
       }
     },
     [isTileObserved, playerId],
   );
 
-  const closeSettlementManager = useCallback(() => setManagedSettlementName(null), []);
+  const closeSettlementManager = useCallback(() => setManagedSettlement(null), []);
 
   // --- Toolbar wiring ---
   const openOpenGame = useCallback(() => setActiveDialog("openGame"), [setActiveDialog]);
@@ -593,7 +593,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
       // Coordinates from one game mean nothing in the next, whose map may not even be the same size.
       setInspectedTileCoords(null);
       // Nor does a settlement from the game just closed.
-      setManagedSettlementName(null);
+      setManagedSettlement(null);
     }
   }
 
@@ -795,7 +795,16 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
 
         {/* Opened by double-clicking a tile one of the player's own settlements stands on. A shell: its pages are placeholders
             until there is a settlement endpoint to fill them from. */}
-        <SettlementManagerDialog show={managedSettlementName != null} settlementName={managedSettlementName} onClose={closeSettlementManager} />
+        <SettlementManagerDialog
+          show={managedSettlement != null}
+          settlementName={managedSettlement?.name ?? null}
+          settlementTier={managedSettlement?.tier ?? null}
+          settlementId={managedSettlement?.id ?? null}
+          gameId={gameId ?? undefined}
+          playerId={playerId ?? undefined}
+          factionColourByPlayerId={factionColourByPlayerId}
+          onClose={closeSettlementManager}
+        />
 
         {/* Opened from the Split Force button on the context action toolbar. Only ever offered for a single-force selection,
             so the force's map image comes from selectedForces[0] — one dialog carves one force into groups. */}

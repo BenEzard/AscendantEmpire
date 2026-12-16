@@ -3,6 +3,7 @@ using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.BackendContracts.Players.GetPlayerStructures;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Settlements;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -74,6 +75,15 @@ internal class GetStructuresByLocationHandler(
                 SettlementName = context.Settlements
                     .Where(settlement => settlement.StructureInstanceId == si.Id)
                     .Select(settlement => settlement.Name)
+                    .FirstOrDefault(),
+                // Cast to nullable so a Structure with no Settlement reads null rather than the enum's default.
+                SettlementTier = context.Settlements
+                    .Where(settlement => settlement.StructureInstanceId == si.Id)
+                    .Select(settlement => (SettlementTier?)settlement.Tier)
+                    .FirstOrDefault(),
+                SettlementId = context.Settlements
+                    .Where(settlement => settlement.StructureInstanceId == si.Id)
+                    .Select(settlement => (int?)settlement.Id)
                     .FirstOrDefault(),
                 // Derived on the way out, as in GetPlayerStructuresHandler: the Structure carries work done, and the percentage is the UI's way of reading it.
                 CompletionPercent = si.Structure.BuildPointsRequired <= 0

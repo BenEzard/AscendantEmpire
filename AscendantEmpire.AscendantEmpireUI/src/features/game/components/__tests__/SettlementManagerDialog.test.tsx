@@ -1,34 +1,59 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import SettlementManagerDialog from "../SettlementManagerDialog";
 
-// The dialog is still a shell: its pages hold placeholders, so what is pinned here is the frame — the title, the pages the nav
-// offers, and the two things the dialog was asked for, a large panel whose size does not move as the player pages through it.
+// What is pinned here is the frame — the title, the pages the nav offers, and a large panel whose size does not move as the player pages through it. The
+// Territory page's own drawing is covered by TerritoryGrid's tests.
+
+vi.mock("@/features/settlements/components/territory/TerritoryPage", () => ({
+  default: ({ settlementId }: { settlementId: number | null }) => <div data-testid="territory-page">{settlementId}</div>,
+}));
 
 function renderDialog(overrides: Partial<React.ComponentProps<typeof SettlementManagerDialog>> = {}) {
   const onClose = vi.fn();
 
-  render(<SettlementManagerDialog show settlementName="Ravenhold" onClose={onClose} {...overrides} />);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SettlementManagerDialog
+        show
+        settlementName="Ravenhold"
+        settlementTier="Village"
+        settlementId={7}
+        gameId={1}
+        playerId={2}
+        onClose={onClose}
+        {...overrides}
+      />
+    </QueryClientProvider>,
+  );
 
   return { onClose };
 }
 
-/** The content region PagedDialog pins when it is given a height — the 12-column row holding the nav and the open page. */
+/** The content region PagedDialog pins when it is given a height — the icon-mode row holding the nav and the open page. */
 function contentRegion(): HTMLElement {
-  return document.querySelector<HTMLElement>(".grid-cols-12")!;
+  return document.querySelector<HTMLElement>('[class*="grid-cols-[auto_1fr]"]')!;
 }
 
 describe("SettlementManagerDialog", () => {
-  it("names the settlement in its title", () => {
+  it("titles itself with the settlement's tier and name", () => {
     renderDialog();
 
-    expect(screen.getByText("Settlement Manager: Ravenhold")).toBeInTheDocument();
+    expect(screen.getByText("Village: Ravenhold")).toBeInTheDocument();
+  });
+
+  /** The member name runs two words together, which the player should never read. */
+  it("spells a multi-word tier out in the title", () => {
+    renderDialog({ settlementTier: "MajorCity" });
+
+    expect(screen.getByText("Major City: Ravenhold")).toBeInTheDocument();
   });
 
   /** Opened from a tile rather than a toolbar, so it may be mounted before any settlement has been double clicked. */
   it("falls back to its own name while it has no settlement", () => {
-    renderDialog({ settlementName: null });
+    renderDialog({ settlementName: null, settlementTier: null });
 
     expect(screen.getByText("Settlement Manager")).toBeInTheDocument();
   });
@@ -36,22 +61,52 @@ describe("SettlementManagerDialog", () => {
   it("stays closed when it is not shown", () => {
     renderDialog({ show: false });
 
-    expect(screen.queryByText(/Settlement Manager/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ravenhold/)).not.toBeInTheDocument();
   });
 
-  /** PagedDialog numbers every tab and renders the number and label as adjacent spans, so the accessible name comes out as "1Overview". */
-  it("offers a page per section of the settlement", () => {
+  /** Every tab is an icon, so PagedDialog names each one by its label alone. */
+  it("offers a page per section of the settlement, Territory straight after Overview", () => {
     renderDialog();
 
-    for (const label of ["Overview", "Population", "Production", "Buildings"]) {
-      expect(screen.getByRole("button", { name: new RegExp(`^\\d+${label}$`) })).toBeInTheDocument();
+    const tabNames = ["Overview", "Territory", "Population", "Production", "Buildings"];
+    const tabs = tabNames.map((name) => screen.getByRole("button", { name }));
+
+    for (let index = 1; index < tabs.length; index++) {
+      expect(tabs[index - 1].compareDocumentPosition(tabs[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  /** The nav only collapses to icon width when every page carries an icon, so one text tab would undo it. */
+  it("labels every page with an icon rather than text", () => {
+    renderDialog();
+
+    for (const name of ["Overview", "Territory", "Population", "Production", "Buildings"]) {
+      expect(screen.getByRole("button", { name }).querySelector("img")).toBeInTheDocument();
+    }
+  });
+
+  it("shows the settlement's territory on the Territory page", async () => {
+    renderDialog();
+
+    await userEvent.click(screen.getByRole("button", { name: "Territory" }));
+
+    expect(screen.getByTestId("territory-page")).toHaveTextContent("7");
+  });
+
+  it("heads every page with its name", async () => {
+    renderDialog();
+
+    for (const name of ["Overview", "Territory", "Population", "Production", "Buildings"]) {
+      await userEvent.click(screen.getByRole("button", { name }));
+
+      expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
     }
   });
 
   it("opens on the Overview page", () => {
     renderDialog();
 
-    expect(screen.getByRole("button", { name: /^\d+Overview$/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Overview" })).toHaveAttribute("aria-current", "page");
   });
 
   /** "Large" was the ask: the widest panel Modal offers. */
@@ -73,7 +128,7 @@ describe("SettlementManagerDialog", () => {
 
     const heightOnOpen = contentRegion().style.height;
 
-    await userEvent.click(screen.getByRole("button", { name: /^\d+Buildings$/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Buildings" }));
 
     expect(contentRegion().style.height).toBe(heightOnOpen);
   });

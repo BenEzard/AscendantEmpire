@@ -130,4 +130,21 @@ internal class ObserverSightPresentationTests
 
         Assert.That(MapOne(tile).Forces!.Single().Building, Is.EqualTo(building));
     }
+
+    [Test, Description("A settlement's tier and id reach the client, rather than being dropped by the hand-written mapping and leaving the Settlement Manager without its title or its territory.")]
+    public void ShouldCarryTheSettlementsTierAndIdThroughTheMapping()
+    {
+        ObservedCampaignTile tile = TileWith(ownership: null) with
+        {
+            Structures = [new ObservedStructure { Id = 3, StructureCode = "village", SettlementName = "Ravenhold", SettlementTier = SettlementTier.Village, SettlementId = 12 }]
+        };
+
+        IStructureStub structure = MapOne(tile).Structures!.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(structure.SettlementTier, Is.EqualTo(SettlementTier.Village));
+            Assert.That(structure.SettlementId, Is.EqualTo(12));
+        });
+    }
 }

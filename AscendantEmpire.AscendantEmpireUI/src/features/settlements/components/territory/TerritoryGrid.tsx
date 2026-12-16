@@ -1,0 +1,258 @@
+import { useMemo } from "react";
+
+import BorderStrokeLayer from "@/components/map/BorderStrokeLayer";
+import MapResourceIcon from "@/components/map/MapResourceIcon";
+import RiverStrokeLayer from "@/components/map/RiverStrokeLayer";
+import Tooltip from "@/components/ui/Tooltip";
+import type { KnownStructure } from "@/features/intelligence/api/intelligenceApi";
+import { iconMap } from "@/features/map/components/mapEditorIcons";
+import type { PlayerMapResource } from "@/features/map/api/playerMapResourceApi";
+import { structureImageSrc } from "@/features/map/util/structureImages";
+import type { SettlementTerritory, TerritoryTile, TerritoryYields } from "@/features/settlements/api/settlementTerritoryApi";
+import type { Biome } from "@/types/map/Biome";
+import type { Geography } from "@/types/map/Geography";
+import { pickTextColorOnBg } from "@/util/color";
+import { formatCompactAmount, formatEstimatedAmount } from "@/util/number";
+
+import { layoutTerritory, territoryBoundaryStrokes, territoryRiverStrokes } from "./territoryLayout";
+
+export const TERRITORY_TILE_SIZE_PX = 88;
+
+/** Ground the player has never explored, drawn as solid fog like the campaign map's. */
+const UNEXPLORED_COLOUR = "#1e293b";
+
+/** The boundary's colour when the player's faction colour is not known. */
+const FALLBACK_BOUNDARY_COLOUR = "#facc15";
+
+const YIELD_LABELS: { key: keyof Omit<TerritoryYields, "isEstimated">; name: string }[] = [
+  { key: "forage", name: "Forage" },
+  { key: "hunt", name: "Hunt" },
+  { key: "fish", name: "Fish" },
+  { key: "fodder", name: "Fodder" },
+  { key: "wood", name: "Wood" },
+  { key: "stone", name: "Stone" },
+  { key: "bone", name: "Bone" },
+];
+
+export interface TerritoryGridProps {
+  territory: SettlementTerritory;
+  biomes: readonly Biome[];
+  geographies: readonly Geography[];
+  /** Every map resource the player has discovered, across the whole map. Picked out here by world coordinate. */
+  mapResources?: readonly PlayerMapResource[];
+  /** Every structure the player remembers. Drawn only on explored ring tiles out of sight, where nothing live contradicts them. */
+  knownStructures?: readonly KnownStructure[];
+  structureCodeByStructureId?: ReadonlyMap<number, string>;
+  playerId: number | null;
+  factionColourByPlayerId?: ReadonlyMap<number, string>;
+  tileSizePx?: number;
+  /** Told the tile the mouse moves onto, and null as it leaves one. */
+  onTileHover?: (tile: TerritoryTile | null) => void;
+}
+
+/** The yields a tile has, as one line of its hover text, tilded when they are estimated. Null when it has none. */
+function describeYields(yields: TerritoryYields): string | null {
+  const present = YIELD_LABELS.filter(({ key }) => yields[key] != null);
+  const format = yields.isEstimated ? formatEstimatedAmount : formatCompactAmount;
+
+  if (present.length === 0) {
+    return null;
+  }
+
+  return `Yields${yields.isEstimated ? " (estimated, out of sight)" : ""}: ${present.map(({ key, name }) => `${name} ${format(yields[key]!)}`).join(", ")}`;
+}
+
+/**
+ * A small map of one settlement's territory and the ring of tiles around it, drawn as tile boxes with rivers and the settlement's boundary laid over them.
+ *
+ * Deliberately its own component rather than the campaign map's: it lays tiles out by their offset from the settlement, not by world position, so an irregular
+ * territory or one straddling a wrapping edge draws in one piece, and it shows yields on every tile rather than only the inspected one.
+ */
+export default function TerritoryGrid({
+  territory,
+  biomes,
+  geographies,
+  mapResources = [],
+  knownStructures = [],
+  structureCodeByStructureId,
+  playerId,
+  factionColourByPlayerId,
+  tileSizePx = TERRITORY_TILE_SIZE_PX,
+  onTileHover,
+}: TerritoryGridProps) {
+  const layout = useMemo(() => layoutTerritory(territory.tiles), [territory.tiles]);
+
+  const boundaryColour = (playerId != null ? factionColourByPlayerId?.get(playerId) : undefined) ?? FALLBACK_BOUNDARY_COLOUR;
+
+  const riverStrokes = useMemo(() => territoryRiverStrokes(territory.tiles, layout, tileSizePx), [territory.tiles, layout, tileSizePx]);
+  const boundaryStrokes = useMemo(
+    () => territoryBoundaryStrokes(territory.tiles, layout, tileSizePx, boundaryColour),
+    [territory.tiles, layout, tileSizePx, boundaryColour],
+  );
+
+  const biomeByType = useMemo(() => new Map(biomes.map((biome) => [biome.biomeType, biome])), [biomes]);
+  const geographyByType = useMemo(() => new Map(geographies.map((geography) => [geography.campaignMapGeographyType, geography])), [geographies]);
+
+  const mapResourcesByCoord = useMemo(() => {
+    const grouped = new Map<string, PlayerMapResource[]>();
+
+    for (const resource of mapResources) {
+      const key = `${resource.x},${resource.y}`;
+      grouped.set(key, [...(grouped.get(key) ?? []), resource]);
+    }
+
+    return grouped;
+  }, [mapResources]);
+
+  const knownStructuresByCoord = useMemo(() => {
+    const grouped = new Map<string, KnownStructure[]>();
+
+    for (const known of knownStructures) {
+      if (known.status !== "Standing") {
+        continue;
+      }
+
+      const key = `${known.location.x},${known.location.y}`;
+      grouped.set(key, [...(grouped.get(key) ?? []), known]);
+    }
+
+    return grouped;
+  }, [knownStructures]);
+
+  const widthPx = layout.columns * tileSizePx;
+  const heightPx = layout.rows * tileSizePx;
+
+  return (
+    <div className="relative" style={{ width: widthPx, height: heightPx }} data-testid="territory-grid">
+      {territory.tiles.map((tile) => (
+        <TerritoryTileBox
+          key={`${tile.offsetX},${tile.offsetY}`}
+          tile={tile}
+          left={layout.cellOf(tile).column * tileSizePx}
+          top={layout.cellOf(tile).row * tileSizePx}
+          sizePx={tileSizePx}
+          biome={tile.biomeType != null ? biomeByType.get(tile.biomeType) : undefined}
+          geography={tile.geographyType != null ? geographyByType.get(tile.geographyType) : undefined}
+          mapResources={tile.isExplored ? mapResourcesByCoord.get(`${tile.x},${tile.y}`) : undefined}
+          knownStructures={tile.isExplored && !tile.isObserved && !tile.isTerritory ? knownStructuresByCoord.get(`${tile.x},${tile.y}`) : undefined}
+          structureCodeByStructureId={structureCodeByStructureId}
+          playerId={playerId}
+          holderColour={tile.ownerPlayerId != null ? factionColourByPlayerId?.get(tile.ownerPlayerId) : undefined}
+          onHover={onTileHover}
+        />
+      ))}
+      <RiverStrokeLayer strokes={riverStrokes} widthPx={widthPx} heightPx={heightPx} testId="territory-rivers" />
+      <BorderStrokeLayer strokes={boundaryStrokes} widthPx={widthPx} heightPx={heightPx} testId="territory-boundary" />
+    </div>
+  );
+}
+
+interface TerritoryTileBoxProps {
+  tile: TerritoryTile;
+  left: number;
+  top: number;
+  sizePx: number;
+  biome: Biome | undefined;
+  geography: Geography | undefined;
+  mapResources: readonly PlayerMapResource[] | undefined;
+  knownStructures: readonly KnownStructure[] | undefined;
+  structureCodeByStructureId: ReadonlyMap<number, string> | undefined;
+  playerId: number | null;
+  holderColour: string | undefined;
+  onHover: ((tile: TerritoryTile | null) => void) | undefined;
+}
+
+function TerritoryTileBox({
+  tile,
+  left,
+  top,
+  sizePx,
+  biome,
+  geography,
+  mapResources,
+  knownStructures,
+  structureCodeByStructureId,
+  playerId,
+  holderColour,
+  onHover,
+}: TerritoryTileBoxProps) {
+  const background = tile.isExplored ? (biome?.mapEditorHtmlColor ?? UNEXPLORED_COLOUR) : UNEXPLORED_COLOUR;
+  const textColour = pickTextColorOnBg(background);
+  const GeographyIcon = geography?.mapEditorIcon != null ? iconMap[geography.mapEditorIcon] : undefined;
+  const isRivals = tile.ownerPlayerId != null && tile.ownerPlayerId !== playerId;
+
+  const liveStructure = tile.structures.find((structure) => structureImageSrc(structure.structureCode) != null);
+  const rememberedCode = knownStructures
+    ?.map((known) => (known.structureId != null ? structureCodeByStructureId?.get(known.structureId) : undefined))
+    .find((code) => structureImageSrc(code) != null);
+
+  const drawnResources = (mapResources ?? []).filter((resource) => resource.iconPath != null).sort((a, b) => a.slot - b.slot);
+
+  const title = !tile.isExplored
+    ? "Unexplored"
+    : [
+        [biome?.name, geography?.name].filter(Boolean).join(", "),
+        !tile.isObserved && !tile.isTerritory ? "Out of sight" : null,
+        isRivals ? "Held by another player" : null,
+        tile.isOccupied ? "Occupied: not harvested" : null,
+        ...tile.structures.map((structure) => structure.settlementName ?? structure.structureCode),
+        rememberedCode != null ? `Last seen: ${rememberedCode}` : null,
+        (mapResources ?? []).length > 0
+          ? `MapResources: ${mapResources!.map((resource) => `${resource.displayName}${resource.estimatedQuantity != null ? ` (${formatEstimatedAmount(resource.estimatedQuantity)})` : ""}`).join(", ")}`
+          : null,
+        tile.yields != null ? describeYields(tile.yields) : null,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+  return (
+    <div
+      className="absolute overflow-hidden"
+      style={{ left, top, width: sizePx, height: sizePx, background, color: textColour }}
+      data-testid="territory-tile"
+      data-offset={`${tile.offsetX},${tile.offsetY}`}
+      data-territory={tile.isTerritory}
+      data-explored={tile.isExplored}
+      onMouseEnter={() => onHover?.(tile)}
+      onMouseLeave={() => onHover?.(null)}>
+      <Tooltip content={title} className="absolute inset-0">
+      {/* Ring tiles are dimmed so the territory reads first, and dimmed further where out of sight. */}
+      {!tile.isTerritory ? <div className={`absolute inset-0 ${tile.isObserved ? "bg-black/20" : "bg-black/40"}`} aria-hidden /> : null}
+      {isRivals ? (
+        <div
+          className="absolute inset-0 opacity-40"
+          style={{ background: `repeating-linear-gradient(45deg, ${holderColour ?? "#ef4444"} 0 4px, transparent 4px 10px)` }}
+          data-testid="territory-rival-hatch"
+          aria-hidden
+        />
+      ) : null}
+      {tile.isExplored ? (
+        <div className="relative flex h-full w-full flex-col p-1">
+          {GeographyIcon != null ? <GeographyIcon aria-hidden className="h-3 w-3" /> : null}
+          <div className="flex flex-1 items-center justify-center">
+            {liveStructure != null ? (
+              <img src={structureImageSrc(liveStructure.structureCode)} alt="" className="h-8 w-8 object-contain" />
+            ) : rememberedCode != null ? (
+              <img src={structureImageSrc(rememberedCode)} alt="" className="h-8 w-8 object-contain opacity-50" data-testid="territory-remembered-structure" />
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+      {/* The campaign map's resource corner and icon size, so a resource reads the same in both places. */}
+      {tile.isExplored && drawnResources.length > 0 ? (
+        <span className="tile-map-resources" aria-hidden>
+          {drawnResources.map((resource) => (
+            <MapResourceIcon key={resource.slot} iconPath={resource.iconPath} size={Math.round(sizePx * 0.36)} />
+          ))}
+        </span>
+      ) : null}
+      </Tooltip>
+      {/* Over the dimming rather than under it, which would darken the tile to the line's own shade; dark and light together so it reads on any biome. */}
+      <div
+        className="pointer-events-none absolute inset-0 border border-black/30 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.15)]"
+        data-testid="territory-tile-outline"
+        aria-hidden
+      />
+    </div>
+  );
+}

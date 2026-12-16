@@ -4,6 +4,7 @@ import ObservedForce from "@/features/map/components/ObservedForce";
 import { TILE_SIZE_PX } from "@/features/map/components/TileGrid";
 import type { ObservedForceTile } from "@/features/map/components/TileTypes";
 import type { ForceBuildingProgress } from "@/types/map/ForceBuildingProgress";
+import { formatCompactAmount } from "@/util/number";
 import { formatMovementPoints } from "../util/formatMovementPoints";
 
 export interface ForceSelectionToolbarTile {
@@ -55,19 +56,31 @@ function describeMovement(force: ObservedForceTile): string | null {
   return `${formatMovementPoints(force.campaignMovementRemaining)} / ${formatMovementPoints(force.campaignMovementPoints)}`;
 }
 
-/** Describes the settlement a force is building, e.g. `Building Village 1,400/2,800 (1 turn)`. */
-function describeBuilding(building: ForceBuildingProgress): string {
+/**
+ * Describes the settlement a force is building: `Building Village 1.4k/2.8k (1 turn)` when compact, as the tile toolbar abbreviates, or
+ * `Building Village 1,400/2,800 (1 turn)` in full.
+ */
+function describeBuilding(building: ForceBuildingProgress, compact: boolean): string {
   // Rounded down, so a build never reads as finished before it is.
-  const progress = Math.floor(building.buildPointsProgress).toLocaleString("en-US");
-  const required = building.buildPointsRequired.toLocaleString("en-US");
+  const progress = Math.floor(building.buildPointsProgress);
+  const required = building.buildPointsRequired;
+  const compactProgress = formatCompactAmount(progress);
+  const compactRequired = formatCompactAmount(required);
+
+  // Abbreviating can collapse an unfinished build onto its total ("2.8k/2.8k"), so that case falls back to the full figures.
+  const isCompact = compact && (progress >= required || compactProgress !== compactRequired);
+  const progressText = isCompact ? compactProgress : progress.toLocaleString("en-US");
+  const requiredText = isCompact ? compactRequired : required.toLocaleString("en-US");
   const turns = `${building.turnsToComplete.toLocaleString("en-US")} turn${building.turnsToComplete === 1 ? "" : "s"}`;
 
-  return `Building ${building.tier} ${progress}/${required} (${turns})`;
+  return `Building ${building.tier} ${progressText}/${requiredText} (${turns})`;
 }
 
 /** The line under a force's strength: what it is building, or else what movement it has left. Null when we aren't told. */
 function describeStatus(force: ObservedForceTile): string | null {
-  if (force.building != null) return describeBuilding(force.building);
+  if (force.building != null) {
+    return describeBuilding(force.building, true);
+  }
 
   const movement = describeMovement(force);
 
@@ -78,7 +91,7 @@ function describeStatus(force: ObservedForceTile): string | null {
 function buildForceLabel(force: ObservedForceTile): string {
   const movement = describeMovement(force);
   const movementSuffix = movement == null ? "" : `, ${movement} movement points`;
-  const statusSuffix = force.building == null ? movementSuffix : `, ${describeBuilding(force.building)}`;
+  const statusSuffix = force.building == null ? movementSuffix : `, ${describeBuilding(force.building, false)}`;
 
   return `Force #${force.id} — ${force.healthyTroops} healthy, ${force.injuredTroops} injured${statusSuffix}`;
 }

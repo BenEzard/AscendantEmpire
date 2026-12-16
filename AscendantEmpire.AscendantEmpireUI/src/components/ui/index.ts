@@ -23,6 +23,8 @@ export type { HamburgerMenuItem, HamburgerMenuGroup } from "./HamburgerMenu";
 export { default as NumberValueField } from "./NumberValueField";
 export type { NumberValueFieldProps } from "./NumberValueField";
 export { default as Tooltip } from "./Tooltip";
+export { default as CollapsibleSection } from "./CollapsibleSection";
+export type { CollapsibleSectionProps } from "./CollapsibleSection";
 export { default as Badge } from "./Badge";
 export { default as DeltaIndicator } from "./DeltaIndicator";
 export { default as ProgressBar } from "./ProgressBar";

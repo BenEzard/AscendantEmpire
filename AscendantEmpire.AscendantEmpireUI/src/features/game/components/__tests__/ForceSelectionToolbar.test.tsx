@@ -113,11 +113,13 @@ describe("ForceSelectionToolbar", () => {
   });
 
   it.each([
-    { tier: "Village" as const, progress: 1400, required: 2800, turns: 1, expected: "Building Village 1,400/2,800 (1 turn)" },
-    { tier: "Camp" as const, progress: 0, required: 175, turns: 2, expected: "Building Camp 0/175 (2 turns)" },
-    // Rounded down: 2,800/2,800 would claim a build that still has work left is finished.
-    { tier: "Village" as const, progress: 2799.9, required: 2800, turns: 1, expected: "Building Village 2,799/2,800 (1 turn)" },
-  ])("shows '$expected' in place of the movement figure for a builder", ({ tier, progress, required, turns, expected }) => {
+    { tier: "Village" as const, progress: 1400, required: 2800, turns: 1, shown: "Building Village 1.4k/2.8k (1 turn)", spoken: "Building Village 1,400/2,800 (1 turn)" },
+    { tier: "Camp" as const, progress: 0, required: 175, turns: 2, shown: "Building Camp 0/175 (2 turns)", spoken: "Building Camp 0/175 (2 turns)" },
+    // Rounded down: 2.8k/2.8k would claim a build that still has work left is finished.
+    { tier: "Village" as const, progress: 2799.9, required: 2800, turns: 1, shown: "Building Village 2.7k/2.8k (1 turn)", spoken: "Building Village 2,799/2,800 (1 turn)" },
+    // Abbreviating would collapse an unfinished build onto its total, so the full figures are shown instead.
+    { tier: "Village" as const, progress: 2850, required: 2899, turns: 1, shown: "Building Village 2,850/2,899 (1 turn)", spoken: "Building Village 2,850/2,899 (1 turn)" },
+  ])("shows '$shown' in place of the movement figure for a builder", ({ tier, progress, required, turns, shown, spoken }) => {
     const building = {
       structureInstanceId: 9,
       tier,
@@ -131,8 +133,8 @@ describe("ForceSelectionToolbar", () => {
 
     const button = screen.getByRole("button");
 
-    expect(button.querySelector(".force-selection-toolbar__status")?.textContent).toBe(expected);
-    expect(button).toHaveAccessibleName(expect.stringContaining(expected));
+    expect(button.querySelector(".force-selection-toolbar__status")?.textContent).toBe(shown);
+    expect(button).toHaveAccessibleName(expect.stringContaining(spoken));
     expect(button).not.toHaveAccessibleName(expect.stringContaining("movement points"));
   });
 

@@ -1,4 +1,5 @@
-﻿using AscendantEmpire.Domain.Enums.Structures;
+﻿using AscendantEmpire.Domain.Enums.Settlements;
+using AscendantEmpire.Domain.Enums.Structures;
 
 namespace AscendantEmpire.FrontendContracts.CampaignMaps;
 
@@ -21,6 +22,16 @@ public interface IStructureStub
     /// </summary>
     /// <remarks>Drawn as a label above the Structure. Reported to anyone who can see the Tile, which is everyone this collection is sent to.</remarks>
     public string? SettlementName { get; }
+
+    /// <summary>
+    /// How far up the settlement ladder the Settlement standing here sits, or <see langword="null"/> when this Structure isn't a Settlement.
+    /// </summary>
+    /// <remarks>Titles the Settlement Manager. Reported to anyone who can see the Tile, like <see cref="SettlementName"/>.</remarks>
+    public SettlementTier? SettlementTier { get; }
+
+    /// <summary>The Settlement standing here, or <see langword="null"/> when this Structure isn't a Settlement.</summary>
+    /// <remarks>What the Settlement Manager reads the Settlement by.</remarks>
+    public int? SettlementId { get; }
 
     public int OwnerPlayerId { get; }
     public PositionOnTile PositionOnTile { get; }

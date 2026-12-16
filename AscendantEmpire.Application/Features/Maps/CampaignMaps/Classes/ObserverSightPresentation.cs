@@ -52,6 +52,8 @@ public static class ObserverSightPresentation
                     StructureId = structure.StructureId,
                     StructureCode = structure.StructureCode,
                     SettlementName = structure.SettlementName,
+                    SettlementTier = structure.SettlementTier,
+                    SettlementId = structure.SettlementId,
                     PositionOnTile = structure.PositionOnTile,
                     CompletionPercent = structure.CompletionPercent
                 }) ?? []],
