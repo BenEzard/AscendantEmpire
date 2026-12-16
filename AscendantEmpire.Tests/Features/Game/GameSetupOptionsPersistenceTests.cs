@@ -2,8 +2,6 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Enums.Games;
 
-using FluentAssertions;
-
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -50,7 +48,7 @@ internal sealed class GameSetupOptionsPersistenceTests : InMemoryTestBase
 
         GameConfiguration configuration = await verify.GameConfigurations.AsNoTracking().SingleAsync(c => c.GameId == _GAME_ID);
 
-        configuration.SetupOptions.StartingResources.Should().Be(StartingResources.High);
+        Assert.That(configuration.SetupOptions.StartingResources, Is.EqualTo(StartingResources.High));
     }
 
     [Test, Description("The options go into the column as named members under PascalCase keys, so the stored JSON can be read by eye rather than decoded against the enum.")]
@@ -65,7 +63,7 @@ internal sealed class GameSetupOptionsPersistenceTests : InMemoryTestBase
 
         object? stored = converter.ConvertToProvider(new GameSetupOptions { StartingResources = StartingResources.High });
 
-        stored.Should().Be("""{"StartingResources":"High"}""");
+        Assert.That(stored, Is.EqualTo("""{"StartingResources":"High"}"""));
     }
 
     private static GameIndex BuildGame()

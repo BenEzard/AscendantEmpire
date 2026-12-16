@@ -2,8 +2,6 @@ using AscendantEmpire.Api.Middleware.ExceptionHandling;
 using AscendantEmpire.Application.Common.Behaviours;
 using AscendantEmpire.Application.Common.Messaging;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.DependencyInjection;
 
 using System.Net;
@@ -65,18 +63,20 @@ public sealed class ExceptionHandlingPipelineTests
         // Reaching the assertions at all is half the point: until this was wired up, TestServer rethrew the exception here and the await threw instead.
         using HttpResponseMessage response = await client.GetAsync(AuthenticatedRoute);
 
-        response.StatusCode.Should().Be(HttpStatusCode.InternalServerError, "an unexpected exception is a 500, not the 400 a bare result defaults to");
-        response.Content.Headers.ContentType?.MediaType.Should().Be("application/json");
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError),
+            "an unexpected exception is a 500, not the 400 a bare result defaults to");
+        Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/json"));
 
         ErrorBody? body = await response.Content.ReadFromJsonAsync<ErrorBody>();
 
-        body.Should().NotBeNull();
-        body!.Errors.Should().NotBeNullOrEmpty("the frontend reads this array and shows nothing useful without it");
+        Assert.That(body, Is.Not.Null);
+        Assert.That(body!.Errors, Is.Not.Null.And.Not.Empty, "the frontend reads this array and shows nothing useful without it");
 
         // The factory boots as "Testing", not Development, so this is the body a deployed instance would produce.
-        body.Errors!.Should().ContainSingle();
-        body.Errors[0].Should().MatchRegex(@"Quote reference [0-9a-f]+ when reporting it\.", "the reference is all the user has to report the failure by");
-        body.Errors[0].Should().NotContain(SentinelExceptionMessage);
+        Assert.That(body.Errors!, Has.Exactly(1).Items);
+        Assert.That(body.Errors[0], Does.Match(@"Quote reference [0-9a-f]+ when reporting it\."),
+            "the reference is all the user has to report the failure by");
+        Assert.That(body.Errors[0], Does.Not.Contain(SentinelExceptionMessage));
     }
 
     [Test, Description("An exception raised outside the mediator pipeline still reaches the HTTP handler, which answers it with a correlated error contract.")]
@@ -105,18 +105,19 @@ public sealed class ExceptionHandlingPipelineTests
 
         using HttpResponseMessage response = await client.GetAsync(AuthenticatedRoute);
 
-        response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
-        response.Content.Headers.ContentType?.MediaType.Should().Be("application/json");
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
+        Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/json"));
 
         string correlationId = response.Headers.GetValues(GlobalExceptionHandler.CorrelationIdHeaderName).Single();
         ErrorBody? body = await response.Content.ReadFromJsonAsync<ErrorBody>();
 
-        body.Should().NotBeNull();
-        body!.Errors.Should().NotBeNullOrEmpty("the frontend reads this array and shows nothing useful without it");
+        Assert.That(body, Is.Not.Null);
+        Assert.That(body!.Errors, Is.Not.Null.And.Not.Empty, "the frontend reads this array and shows nothing useful without it");
 
-        body.Errors!.Should().ContainSingle();
-        body.Errors[0].Should().Contain(correlationId, "the id in the body is how a user reporting a failure names it, and it must match the header");
-        body.Errors[0].Should().NotContain(SentinelExceptionMessage);
+        Assert.That(body.Errors!, Has.Exactly(1).Items);
+        Assert.That(body.Errors[0], Does.Contain(correlationId),
+            "the id in the body is how a user reporting a failure names it, and it must match the header");
+        Assert.That(body.Errors[0], Does.Not.Contain(SentinelExceptionMessage));
     }
 
     /// <summary>

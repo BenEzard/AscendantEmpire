@@ -1,7 +1,5 @@
 using AscendantEmpire.Api.Middleware.ExceptionHandling;
 
-using FluentAssertions;
-
 using System.Net;
 
 namespace AscendantEmpire.Tests.Api;
@@ -52,7 +50,7 @@ public sealed class CorsPolicyTests
         HttpResponseMessage response = await client.SendAsync(BuildPreflight("/games/settings", _ALLOWED_ORIGIN));
 
         // The CORS middleware answers a preflight itself, before authentication runs — which is why an anonymous client is enough here.
-        response.Headers.GetValues("Access-Control-Allow-Origin").Should().Equal(_ALLOWED_ORIGIN);
+        Assert.That(response.Headers.GetValues("Access-Control-Allow-Origin"), Is.EqualTo(new[] { _ALLOWED_ORIGIN }));
     }
 
     [Test, Description("A preflight from any other origin gets no allow header, so widening the list stays the only way to admit a new front end.")]
@@ -62,7 +60,7 @@ public sealed class CorsPolicyTests
 
         HttpResponseMessage response = await client.SendAsync(BuildPreflight("/games/settings", "https://not-the-frontend.example.com"));
 
-        response.Headers.Contains("Access-Control-Allow-Origin").Should().BeFalse();
+        Assert.That(response.Headers.Contains("Access-Control-Allow-Origin"), Is.False);
     }
 
     [Test, Description("A real cross-origin response carries the allow header and exposes the correlation id, the two things the frontend needs to read it.")]
@@ -73,11 +71,14 @@ public sealed class CorsPolicyTests
 
         HttpResponseMessage response = await client.GetAsync("/games/settings");
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        response.Headers.GetValues("Access-Control-Allow-Origin").Should().Equal(_ALLOWED_ORIGIN);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(response.Headers.GetValues("Access-Control-Allow-Origin"), Is.EqualTo(new[] { _ALLOWED_ORIGIN }));
 
-        // Pins the WithExposedHeaders line in Program.cs: without it the correlation id on an error response is unreadable from JavaScript.
-        response.Headers.GetValues("Access-Control-Expose-Headers").Should().Contain(GlobalExceptionHandler.CorrelationIdHeaderName);
+            // Pins the WithExposedHeaders line in Program.cs: without it the correlation id on an error response is unreadable from JavaScript.
+            Assert.That(response.Headers.GetValues("Access-Control-Expose-Headers"), Has.Member(GlobalExceptionHandler.CorrelationIdHeaderName));
+        }
     }
 
     /// <summary>

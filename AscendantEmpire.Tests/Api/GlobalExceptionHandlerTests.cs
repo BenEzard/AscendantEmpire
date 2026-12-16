@@ -1,7 +1,5 @@
 using AscendantEmpire.Api.Middleware.ExceptionHandling;
 
-using FluentAssertions;
-
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -47,13 +45,17 @@ public sealed class GlobalExceptionHandlerTests
 
         bool handled = await handler.TryHandleAsync(httpContext, new InvalidOperationException(SensitiveExceptionMessage), CancellationToken.None);
 
-        handled.Should().BeTrue("the handler is the last word on an escaped exception — returning false would hand the caller a ProblemDetails body instead");
-        httpContext.Response.StatusCode.Should().Be(StatusCodes.Status500InternalServerError);
-        httpContext.Response.ContentType.Should().StartWith("application/json");
-        ReadErrors(httpContext).Should().ContainSingle();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(handled, Is.True,
+                "the handler is the last word on an escaped exception — returning false would hand the caller a ProblemDetails body instead");
+            Assert.That(httpContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status500InternalServerError));
+            Assert.That(httpContext.Response.ContentType, Does.StartWith("application/json"));
+            Assert.That(ReadErrors(httpContext), Has.Exactly(1).Items);
 
-        // Named only so the unused-variable warning does not push a reader to delete the capture the other tests rely on.
-        logger.LastException.Should().BeOfType<InvalidOperationException>();
+            // Named only so the unused-variable warning does not push a reader to delete the capture the other tests rely on.
+            Assert.That(logger.LastException, Is.TypeOf<InvalidOperationException>());
+        }
     }
 
     // Literals rather than Environments.Production: those are static readonly fields, which an attribute argument may not be.
@@ -68,10 +70,13 @@ public sealed class GlobalExceptionHandlerTests
 
         string[] errors = ReadErrors(httpContext);
 
-        errors.Should().ContainSingle();
-        errors[0].Should().Contain(TestCorrelationId, "the correlation id is the only thing that makes a reported failure traceable");
-        errors[0].Should().NotContain(SensitiveExceptionMessage);
-        errors[0].Should().NotContain(nameof(InvalidOperationException));
+        Assert.That(errors, Has.Exactly(1).Items);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(errors[0], Does.Contain(TestCorrelationId), "the correlation id is the only thing that makes a reported failure traceable");
+            Assert.That(errors[0], Does.Not.Contain(SensitiveExceptionMessage));
+            Assert.That(errors[0], Does.Not.Contain(nameof(InvalidOperationException)));
+        }
     }
 
     /// <remarks>
@@ -88,9 +93,12 @@ public sealed class GlobalExceptionHandlerTests
 
         string[] errors = ReadErrors(httpContext);
 
-        errors.Should().HaveCount(2);
-        errors[0].Should().Contain(TestCorrelationId);
-        errors[1].Should().Be($"{nameof(InvalidOperationException)}: {SensitiveExceptionMessage}");
+        Assert.That(errors, Has.Length.EqualTo(2));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(errors[0], Does.Contain(TestCorrelationId));
+            Assert.That(errors[1], Is.EqualTo($"{nameof(InvalidOperationException)}: {SensitiveExceptionMessage}"));
+        }
     }
 
     [Test, Description("The correlation id is in a header as well as the body, for callers and proxies that keep only headers.")]
@@ -101,7 +109,7 @@ public sealed class GlobalExceptionHandlerTests
 
         await handler.TryHandleAsync(httpContext, new InvalidOperationException(SensitiveExceptionMessage), CancellationToken.None);
 
-        httpContext.Response.Headers[GlobalExceptionHandler.CorrelationIdHeaderName].ToString().Should().Be(TestCorrelationId);
+        Assert.That(httpContext.Response.Headers[GlobalExceptionHandler.CorrelationIdHeaderName].ToString(), Is.EqualTo(TestCorrelationId));
     }
 
     /// <remarks>
@@ -117,12 +125,18 @@ public sealed class GlobalExceptionHandlerTests
 
         await handler.TryHandleAsync(httpContext, exception, CancellationToken.None);
 
-        CapturedLogEntry entry = logger.Entries.Should().ContainSingle().Subject;
+        Assert.That(logger.Entries, Has.Exactly(1).Items);
 
-        entry.Level.Should().Be(LogLevel.Error);
-        entry.Exception.Should().BeSameAs(exception, "the log is the only place the stack trace survives now that the response does not carry it");
-        entry.Message.Should().Contain(TestCorrelationId);
-        entry.Message.Should().Contain("/player/forces");
+        CapturedLogEntry entry = logger.Entries[0];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(entry.Level, Is.EqualTo(LogLevel.Error));
+            Assert.That(entry.Exception, Is.SameAs(exception),
+                "the log is the only place the stack trace survives now that the response does not carry it");
+            Assert.That(entry.Message, Does.Contain(TestCorrelationId));
+            Assert.That(entry.Message, Does.Contain("/player/forces"));
+        }
     }
 
     /// <remarks>
@@ -139,9 +153,12 @@ public sealed class GlobalExceptionHandlerTests
 
         await handler.TryHandleAsync(httpContext, new BadHttpRequestException(frameworkMessage, StatusCodes.Status413PayloadTooLarge), CancellationToken.None);
 
-        httpContext.Response.StatusCode.Should().Be(StatusCodes.Status413PayloadTooLarge);
-        ReadErrors(httpContext).Should().ContainSingle().Which.Should().Be(frameworkMessage);
-        logger.Entries.Should().ContainSingle().Which.Level.Should().Be(LogLevel.Warning);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(httpContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status413PayloadTooLarge));
+            Assert.That(ReadErrors(httpContext), Is.EqualTo(new[] { frameworkMessage }));
+            Assert.That(logger.Entries.Select(entry => entry.Level), Is.EqualTo(new[] { LogLevel.Warning }));
+        }
     }
 
     /// <remarks>
@@ -155,9 +172,15 @@ public sealed class GlobalExceptionHandlerTests
 
         await GlobalExceptionHandler.WriteFallbackResponseAsync(httpContext);
 
-        httpContext.Response.StatusCode.Should().Be(StatusCodes.Status500InternalServerError);
-        httpContext.Response.ContentType.Should().StartWith("application/json");
-        ReadErrors(httpContext).Should().ContainSingle().Which.Should().Contain(TestCorrelationId);
+        string[] errors = ReadErrors(httpContext);
+
+        Assert.That(errors, Has.Exactly(1).Items);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(httpContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status500InternalServerError));
+            Assert.That(httpContext.Response.ContentType, Does.StartWith("application/json"));
+            Assert.That(errors[0], Does.Contain(TestCorrelationId));
+        }
     }
 
     /// <summary>
@@ -199,8 +222,8 @@ public sealed class GlobalExceptionHandlerTests
 
         ErrorBody? body = JsonSerializer.Deserialize<ErrorBody>(httpContext.Response.Body, JsonSerializerOptions.Web);
 
-        body.Should().NotBeNull();
-        body!.Errors.Should().NotBeNull();
+        Assert.That(body, Is.Not.Null);
+        Assert.That(body!.Errors, Is.Not.Null);
 
         return body.Errors!;
     }

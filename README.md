@@ -97,7 +97,7 @@ channel and tracked as a row in `system.Processing` that the client polls for st
 
 **Testing**
 
-- **NUnit 4** with **FluentAssertions** and **NSubstitute** — roughly 2,600 tests
+- **NUnit 4** with **NSubstitute** — roughly 2,600 tests
 - **`WebApplicationFactory`** to host the real API in-process, so the HTTP pipeline itself is tested
 - **EF Core InMemory** for tests that need a database but not a real one
 - **Testcontainers for SQL Server** for the tests that genuinely need the engine

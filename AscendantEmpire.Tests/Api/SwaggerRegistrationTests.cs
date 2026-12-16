@@ -1,5 +1,3 @@
-using FluentAssertions;
-
 using Microsoft.Extensions.DependencyInjection;
 
 using Swashbuckle.AspNetCore.Swagger;
@@ -19,6 +17,6 @@ public sealed class SwaggerRegistrationTests
 
         ISwaggerProvider? swaggerProvider = factory.Services.GetService<ISwaggerProvider>();
 
-        swaggerProvider.Should().BeNull("the test host does not run as Development");
+        Assert.That(swaggerProvider, Is.Null, "the test host does not run as Development");
     }
 }

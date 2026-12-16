@@ -1,7 +1,5 @@
 using AscendantEmpire.Api.Options;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Configuration;
 
 namespace AscendantEmpire.Tests.Api;
@@ -30,7 +28,7 @@ public sealed class CorsSettingsTests
             AllowedOrigins = ["  http://localhost:5173  ", "https://play.example.com"],
         };
 
-        settings.GetValidatedOrigins().Should().Equal("http://localhost:5173", "https://play.example.com");
+        Assert.That(settings.GetValidatedOrigins(), Is.EqualTo(new[] { "http://localhost:5173", "https://play.example.com" }));
     }
 
     [Test, Description("A blank entry is dropped rather than rejected, so a hole in an indexed environment variable does not stop the host booting.")]
@@ -41,7 +39,7 @@ public sealed class CorsSettingsTests
             AllowedOrigins = ["", "   ", "https://play.example.com"],
         };
 
-        settings.GetValidatedOrigins().Should().Equal("https://play.example.com");
+        Assert.That(settings.GetValidatedOrigins(), Is.EqualTo(new[] { "https://play.example.com" }));
     }
 
     [Test, Description("An absent or empty list fails at startup, rather than leaving a running API no browser can call.")]
@@ -49,9 +47,8 @@ public sealed class CorsSettingsTests
     {
         CorsSettings settings = new();
 
-        settings.Invoking(candidate => candidate.GetValidatedOrigins())
-            .Should().Throw<InvalidOperationException>()
-            .WithMessage("*Cors:AllowedOrigins*");
+        Assert.That(() => settings.GetValidatedOrigins(),
+            Throws.InstanceOf<InvalidOperationException>().With.Message.Contains("Cors:AllowedOrigins"));
     }
 
     [Test, Description("A list of nothing but blanks fails the same way an empty one does, since dropping them leaves no origin either.")]
@@ -62,9 +59,8 @@ public sealed class CorsSettingsTests
             AllowedOrigins = ["", "  "],
         };
 
-        settings.Invoking(candidate => candidate.GetValidatedOrigins())
-            .Should().Throw<InvalidOperationException>()
-            .WithMessage("*Cors:AllowedOrigins*");
+        Assert.That(() => settings.GetValidatedOrigins(),
+            Throws.InstanceOf<InvalidOperationException>().With.Message.Contains("Cors:AllowedOrigins"));
     }
 
     [TestCase("http://localhost:5173/", Description = "A trailing slash is the common mistake and never matches an Origin header, which carries none.")]
@@ -82,10 +78,9 @@ public sealed class CorsSettingsTests
             AllowedOrigins = [configuredOrigin],
         };
 
-        settings.Invoking(candidate => candidate.GetValidatedOrigins())
-            .Should().Throw<InvalidOperationException>()
-            // The offending value belongs in the message: with several origins configured, "one of them is wrong" is not enough to act on.
-            .WithMessage($"*{configuredOrigin}*");
+        // The offending value belongs in the message: with several origins configured, "one of them is wrong" is not enough to act on.
+        Assert.That(() => settings.GetValidatedOrigins(),
+            Throws.InstanceOf<InvalidOperationException>().With.Message.Contains(configuredOrigin));
     }
 
     [Test, Description("The origin list binds from a JSON-shaped configuration array, so an init-only string[] cannot silently arrive empty.")]
@@ -101,8 +96,8 @@ public sealed class CorsSettingsTests
 
         CorsSettings? settings = configuration.GetSection(CorsSettings.SectionName).Get<CorsSettings>();
 
-        settings.Should().NotBeNull();
-        settings!.GetValidatedOrigins().Should().Equal("http://localhost:5173", "https://play.example.com");
+        Assert.That(settings, Is.Not.Null);
+        Assert.That(settings!.GetValidatedOrigins(), Is.EqualTo(new[] { "http://localhost:5173", "https://play.example.com" }));
     }
 
     [Test, Description("A missing section binds to null, which is why the host falls back to a default instance rather than dereferencing the result.")]
@@ -110,6 +105,6 @@ public sealed class CorsSettingsTests
     {
         IConfiguration configuration = new ConfigurationBuilder().Build();
 
-        configuration.GetSection(CorsSettings.SectionName).Get<CorsSettings>().Should().BeNull();
+        Assert.That(configuration.GetSection(CorsSettings.SectionName).Get<CorsSettings>(), Is.Null);
     }
 }

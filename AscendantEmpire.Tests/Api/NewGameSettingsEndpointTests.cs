@@ -3,8 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -49,30 +47,35 @@ public sealed class NewGameSettingsEndpointTests
 
         HttpResponseMessage response = await client.GetAsync("/games/settings");
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         JsonNode settings = (await response.Content.ReadFromJsonAsync<JsonNode>())!;
         JsonNode battleMapSettings = settings["battleMapSettings"]!;
         JsonNode technologySettings = settings["technologySettings"]!;
 
-        settings["minimumPlayersPerGame"]!.GetValue<int>().Should().Be(configuration.GetValue<int>("GameSettings:MinimumPlayersPerGame"));
-        settings["maximumPlayersPerGame"]!.GetValue<int>().Should().Be(configuration.GetValue<int>("GameSettings:MaximumPlayersPerGame"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(settings["minimumPlayersPerGame"]!.GetValue<int>(),
+                Is.EqualTo(configuration.GetValue<int>("GameSettings:MinimumPlayersPerGame")));
+            Assert.That(settings["maximumPlayersPerGame"]!.GetValue<int>(),
+                Is.EqualTo(configuration.GetValue<int>("GameSettings:MaximumPlayersPerGame")));
 
-        battleMapSettings["minimumBattleMapSize"]!.GetValue<int>()
-            .Should().Be(configuration.GetValue<int>("GameSettings:BattleMapSettings:MinimumBattleMapSize"));
-        battleMapSettings["maximumBattleMapSize"]!.GetValue<int>()
-            .Should().Be(configuration.GetValue<int>("GameSettings:BattleMapSettings:MaximumBattleMapSize"));
-        battleMapSettings["defaultBattleMapSize"]!.GetValue<int>()
-            .Should().Be(configuration.GetValue<int>("GameSettings:BattleMapSettings:DefaultBattleMapSize"));
-        battleMapSettings["battleMapSizeIncrement"]!.GetValue<int>()
-            .Should().Be(configuration.GetValue<int>("GameSettings:BattleMapSettings:BattleMapSizeIncrement"));
+            Assert.That(battleMapSettings["minimumBattleMapSize"]!.GetValue<int>(),
+                Is.EqualTo(configuration.GetValue<int>("GameSettings:BattleMapSettings:MinimumBattleMapSize")));
+            Assert.That(battleMapSettings["maximumBattleMapSize"]!.GetValue<int>(),
+                Is.EqualTo(configuration.GetValue<int>("GameSettings:BattleMapSettings:MaximumBattleMapSize")));
+            Assert.That(battleMapSettings["defaultBattleMapSize"]!.GetValue<int>(),
+                Is.EqualTo(configuration.GetValue<int>("GameSettings:BattleMapSettings:DefaultBattleMapSize")));
+            Assert.That(battleMapSettings["battleMapSizeIncrement"]!.GetValue<int>(),
+                Is.EqualTo(configuration.GetValue<int>("GameSettings:BattleMapSettings:BattleMapSizeIncrement")));
 
-        technologySettings["baseResearchPoints"]!.GetValue<int>()
-            .Should().Be(configuration.GetValue<int>("GameSettings:TechnologySettings:BaseResearchPoints"));
-        technologySettings["technologySpeedMultiplierPercent"]!.GetValue<long>()
-            .Should().Be(configuration.GetValue<long>("GameSettings:TechnologySettings:TechnologySpeedMultiplierPercent"));
-        technologySettings["technologyFuzzinessPercent"]!.GetValue<long>()
-            .Should().Be(configuration.GetValue<long>("GameSettings:TechnologySettings:TechnologyFuzzinessPercent"));
+            Assert.That(technologySettings["baseResearchPoints"]!.GetValue<int>(),
+                Is.EqualTo(configuration.GetValue<int>("GameSettings:TechnologySettings:BaseResearchPoints")));
+            Assert.That(technologySettings["technologySpeedMultiplierPercent"]!.GetValue<long>(),
+                Is.EqualTo(configuration.GetValue<long>("GameSettings:TechnologySettings:TechnologySpeedMultiplierPercent")));
+            Assert.That(technologySettings["technologyFuzzinessPercent"]!.GetValue<long>(),
+                Is.EqualTo(configuration.GetValue<long>("GameSettings:TechnologySettings:TechnologyFuzzinessPercent")));
+        }
     }
 
     [Test, Description("The default battle map size the dialog opens on is itself a size the save would accept, so the form never starts out invalid.")]
@@ -82,14 +85,17 @@ public sealed class NewGameSettingsEndpointTests
 
         HttpResponseMessage response = await client.GetAsync("/games/settings");
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         JsonNode battleMapSettings = (await response.Content.ReadFromJsonAsync<JsonNode>())!["battleMapSettings"]!;
         int minimum = battleMapSettings["minimumBattleMapSize"]!.GetValue<int>();
         int maximum = battleMapSettings["maximumBattleMapSize"]!.GetValue<int>();
 
-        minimum.Should().BeLessThan(maximum);
-        battleMapSettings["defaultBattleMapSize"]!.GetValue<int>().Should().BeInRange(minimum, maximum);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(minimum, Is.LessThan(maximum));
+            Assert.That(battleMapSettings["defaultBattleMapSize"]!.GetValue<int>(), Is.InRange(minimum, maximum));
+        }
     }
 
     [Test, Description("The shipped bounds and default all sit on the configured increment, so every notch of the dialog's slider is a size the save accepts.")]
@@ -99,23 +105,25 @@ public sealed class NewGameSettingsEndpointTests
 
         HttpResponseMessage response = await client.GetAsync("/games/settings");
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         JsonNode battleMapSettings = (await response.Content.ReadFromJsonAsync<JsonNode>())!["battleMapSettings"]!;
         int minimum = battleMapSettings["minimumBattleMapSize"]!.GetValue<int>();
         int maximum = battleMapSettings["maximumBattleMapSize"]!.GetValue<int>();
         int increment = battleMapSettings["battleMapSizeIncrement"]!.GetValue<int>();
 
-        using (new FluentAssertions.Execution.AssertionScope())
-        {
-            increment.Should().BeGreaterThan(0, "a zero increment would wave the save's divisibility check through entirely");
+        // Asserted before the divisibility checks rather than beside them, since a zero increment would make every one of them throw.
+        Assert.That(increment, Is.GreaterThan(0), "a zero increment would wave the save's divisibility check through entirely");
 
+        using (Assert.EnterMultipleScope())
+        {
             // The slider steps from the minimum, so the span is what decides whether its top notch is reachable; the two ends and the opening value
             // all have to be multiples for the knob never to sit on a size the save refuses.
-            ((maximum - minimum) % increment).Should().Be(0, "the slider steps from the minimum, so the maximum must be a whole number of steps away");
-            (minimum % increment).Should().Be(0);
-            (maximum % increment).Should().Be(0);
-            (battleMapSettings["defaultBattleMapSize"]!.GetValue<int>() % increment).Should().Be(0);
+            Assert.That((maximum - minimum) % increment, Is.Zero,
+                "the slider steps from the minimum, so the maximum must be a whole number of steps away");
+            Assert.That(minimum % increment, Is.Zero);
+            Assert.That(maximum % increment, Is.Zero);
+            Assert.That(battleMapSettings["defaultBattleMapSize"]!.GetValue<int>() % increment, Is.Zero);
         }
     }
 
@@ -126,13 +134,16 @@ public sealed class NewGameSettingsEndpointTests
 
         HttpResponseMessage response = await client.GetAsync("/games/settings");
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
         JsonNode settings = (await response.Content.ReadFromJsonAsync<JsonNode>())!;
 
-        settings["minimumPlayersPerGame"]!.GetValue<int>().Should().BeGreaterThan(1);
-        settings["maximumPlayersPerGame"]!.GetValue<int>()
-            .Should().BeGreaterThan(settings["minimumPlayersPerGame"]!.GetValue<int>());
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(settings["minimumPlayersPerGame"]!.GetValue<int>(), Is.GreaterThan(1));
+            Assert.That(settings["maximumPlayersPerGame"]!.GetValue<int>(),
+                Is.GreaterThan(settings["minimumPlayersPerGame"]!.GetValue<int>()));
+        }
     }
 
     [Test, Description("The endpoint is behind the fallback policy, so an unauthenticated caller cannot read the server's configuration.")]
@@ -142,6 +153,6 @@ public sealed class NewGameSettingsEndpointTests
 
         HttpResponseMessage response = await client.GetAsync("/games/settings");
 
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
     }
 }
