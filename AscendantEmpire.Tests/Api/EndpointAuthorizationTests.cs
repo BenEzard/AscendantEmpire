@@ -178,6 +178,8 @@ public sealed class EndpointAuthorizationTests
         "GET /player/asset-banks/{settlementId}",
 
         "GET /settlements/{settlementId}/territory",
+        "GET /settlements/{settlementId}/expansion-order",
+        "PUT /settlements/{settlementId}/expansion-order",
 
         "GET /system/status",
 
