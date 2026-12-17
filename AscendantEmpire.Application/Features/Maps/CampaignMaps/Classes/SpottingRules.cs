@@ -29,8 +29,8 @@ internal sealed record SpottingWatcher(RecordType RecordType, int? HealthyTroops
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>chance = 1 − e^(−k × exposure × √(watching ÷ 100))</c>. Exposure is how conspicuous the Force is; watching is how hard the coalition is looking, pooled
-/// across every Observer with the Force in Sight. See "The chance of being spotted" in <c>docs/design/campaign-map/vision.md</c>.
+/// <c>chance = 1 − e^(−k × exposure × detection × √(watching ÷ 100))</c>. Exposure is how conspicuous the Force is; watching is how many eyes the coalition
+/// has on it, pooled across every Observer with the Force in Sight; detection is how sharp the best of those eyes are. See "The chance of being spotted" in <c>docs/design/campaign-map/vision.md</c>.
 /// </para>
 /// <para>
 /// Pure and deterministic, in the pattern of <see cref="FieldOfView"/>: the roll is seeded from the Game, the Round, the coalition and the Force, so the same
@@ -41,10 +41,11 @@ internal sealed record SpottingWatcher(RecordType RecordType, int? HealthyTroops
 internal static class SpottingRules
 {
     /// <summary>
-    /// Calibrates the curve so exposure 100 against watching 100 (100 troops that acted on open ground, watched by 100 troops one tile away) is a 30% chance.
+    /// Calibrates the curve so exposure 100 against watching 100 at Detection 1 (100 troops that acted on open ground, watched by 100 ordinary troops one tile
+    /// away) is a 30% chance.
     /// </summary>
     /// <remarks>
-    /// At that point the exponent is <c>−k × 100 × √1</c>, and <c>1 − e^(−k × 100) = 0.3</c> solves to <c>k = −ln(0.7) ÷ 100</c>.
+    /// At that point the exponent is <c>−k × 100 × 1 × √1</c>, and <c>1 − e^(−k × 100) = 0.3</c> solves to <c>k = −ln(0.7) ÷ 100</c>.
     /// </remarks>
     private static readonly double _K = -Math.Log(0.7) / 100;
 
@@ -79,26 +80,34 @@ internal static class SpottingRules
     }
 
     /// <summary>
-    /// How hard the coalition is looking, summed over every Observer with the Force in Sight.
+    /// How many eyes the coalition has on the Force, summed over every Observer with it in Sight.
     /// </summary>
     /// <remarks>
     /// <list type="bullet">
     /// <item>Each Observer looks with its healthy troops; the injured are not keeping watch. A Structure has no troops, and watches as a fixed 50.</item>
-    /// <item>Those troops are scaled by the Observer's Detection, so trained scouts count for more than the same number of farmers.</item>
     /// <item>Distance thins the watch: one tile away counts in full, two tiles half, three a third. Sharing the Force's tile counts double.</item>
     /// </list>
+    /// <para>How sharp those eyes are is <see cref="BestDetection"/>, kept apart so it scales the chance directly instead of being square-rooted with the headcount.</para>
     /// </remarks>
     internal static double PooledWatching(IEnumerable<SpottingWatcher> watchers)
     {
         ArgumentNullException.ThrowIfNull(watchers);
 
-        return watchers.Sum(watcher =>
-        {
-            int troops = watcher.RecordType == RecordType.Structure ? _STRUCTURE_WATCHING_TROOPS : watcher.HealthyTroops ?? 0;
-            double distanceFactor = watcher.Distance == 0 ? _SAME_TILE_FACTOR : 1.0 / watcher.Distance;
+        return watchers.Sum(watcher => WatchingTroops(watcher) * (watcher.Distance == 0 ? _SAME_TILE_FACTOR : 1.0 / watcher.Distance));
+    }
 
-            return troops * (watcher.Detection / _SCALE) * distanceFactor;
-        });
+    /// <summary>
+    /// The sharpest Detection among the Observers actually keeping watch: the eyes that notice first set what the whole watch can see.
+    /// </summary>
+    /// <remarks>
+    /// An Observer with no healthy troops is not keeping watch, so its Detection counts for nothing. This is what lets one scout attached to an army raise the
+    /// whole army's watch.
+    /// </remarks>
+    internal static double BestDetection(IEnumerable<SpottingWatcher> watchers)
+    {
+        ArgumentNullException.ThrowIfNull(watchers);
+
+        return watchers.Where(watcher => WatchingTroops(watcher) > 0).Select(watcher => watcher.Detection / _SCALE).DefaultIfEmpty(0).Max();
     }
 
     /// <summary>
@@ -107,7 +116,8 @@ internal static class SpottingRules
     /// <remarks>
     /// <para>
     /// <c>1 − e^(−x)</c> climbs towards certainty without reaching it, so a larger or more exposed Force is always likelier to be seen but never certain. The
-    /// watching is square-rooted so it has diminishing returns: four times the watchers give twice the effect, not four times.
+    /// watching is square-rooted so it has diminishing returns: four times the watchers give twice the effect, not four times. Detection is not, so a scout
+    /// with Detection 10 watches like 100 ordinary troops.
     /// </para>
     /// <para>
     /// Certain for a conspicuous Force that anybody has in Sight, which is a rule rather than a large Visibility so no camouflage can cancel it.
@@ -130,13 +140,19 @@ internal static class SpottingRules
         }
 
         double pooled = PooledWatching(watching);
+        double detection = BestDetection(watching);
 
-        if (pooled <= 0)
+        if (pooled <= 0 || detection <= 0)
         {
             return 0;
         }
 
-        return 1 - Math.Exp(-_K * ExposureOf(subject) * Math.Sqrt(pooled / 100));
+        return 1 - Math.Exp(-_K * ExposureOf(subject) * detection * Math.Sqrt(pooled / 100));
+    }
+
+    private static int WatchingTroops(SpottingWatcher watcher)
+    {
+        return watcher.RecordType == RecordType.Structure ? _STRUCTURE_WATCHING_TROOPS : watcher.HealthyTroops ?? 0;
     }
 
     /// <summary>

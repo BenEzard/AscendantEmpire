@@ -51,12 +51,42 @@ internal class SpottingRulesTests
         Assert.That(SpottingRules.PooledWatching([Watcher(100, 1)]), Is.EqualTo(100).Within(0.0001));
     }
 
-    [Test, Description("A Structure watches as 50 troops times its Detection, so the 2.0 stand-in watches like 100 troops.")]
-    public void ShouldWatchFromAStructureAsFiftyTroopsTimesItsDetection()
+    [Test, Description("A Structure has no troops of its own and watches as 50, whatever its Detection, which scales the chance separately.")]
+    public void ShouldWatchFromAStructureAsFiftyTroops()
     {
         var watchtower = new SpottingWatcher(RecordType.Structure, HealthyTroops: null, Detection: 2_000, Distance: 1);
 
-        Assert.That(SpottingRules.PooledWatching([watchtower]), Is.EqualTo(100).Within(0.0001));
+        Assert.That(SpottingRules.PooledWatching([watchtower]), Is.EqualTo(50).Within(0.0001));
+    }
+
+    [Test, Description("Detection multiplies the chance rather than sitting under the square root, so one scout with Detection 10 watches like 100 ordinary troops.")]
+    public void ShouldLetOneScoutWatchLikeAHundredTroops()
+    {
+        SpottingSubject subject = Subject(BiomeType.Grassland, CampaignMapGeographyType.Flat, Unit(100));
+
+        double chance = SpottingRules.ChanceOfBeingSpotted(subject, [Watcher(1, distance: 1, detection: 10_000)]);
+
+        Assert.That(chance, Is.EqualTo(0.30000).Within(0.0001));
+    }
+
+    [Test, Description("Watchers pool their troops but look with the sharpest eyes among them, so a scout attached to an army raises the whole army's watch.")]
+    public void ShouldLookWithTheBestDetectionAmongTheWatchers()
+    {
+        SpottingSubject subject = Subject(BiomeType.Grassland, CampaignMapGeographyType.Flat, Unit(100));
+
+        double chance = SpottingRules.ChanceOfBeingSpotted(subject, [Watcher(1, distance: 1, detection: 10_000), Watcher(99, distance: 1)]);
+
+        Assert.That(chance, Is.EqualTo(0.97175).Within(0.0001));
+    }
+
+    [Test, Description("An Observer with no healthy troops is not keeping watch, so its Detection lends nothing to the others.")]
+    public void ShouldNotLookWithTheDetectionOfAnObserverWithNoHealthyTroops()
+    {
+        SpottingSubject subject = Subject(BiomeType.Grassland, CampaignMapGeographyType.Flat, Unit(100));
+
+        double chance = SpottingRules.ChanceOfBeingSpotted(subject, [Watcher(0, distance: 1, detection: 10_000), Watcher(100, distance: 1)]);
+
+        Assert.That(chance, Is.EqualTo(0.30000).Within(0.0001));
     }
 
     [Test, Description("An Observer with no Detection adds nothing, so a coalition watching only with one never spots anything.")]
@@ -149,8 +179,8 @@ internal class SpottingRulesTests
         return new SpottingSubject(units.Length > 1 ? RecordType.Command : RecordType.Unit, Id: 1, biome, geography, units);
     }
 
-    private static SpottingWatcher Watcher(int healthyTroops, int distance)
+    private static SpottingWatcher Watcher(int healthyTroops, int distance, long detection = _DETECTION)
     {
-        return new SpottingWatcher(RecordType.Unit, healthyTroops, _DETECTION, distance);
+        return new SpottingWatcher(RecordType.Unit, healthyTroops, detection, distance);
     }
 }

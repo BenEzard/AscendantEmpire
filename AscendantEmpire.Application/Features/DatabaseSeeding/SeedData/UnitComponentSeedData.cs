@@ -232,11 +232,16 @@ internal static class UnitComponentSeedData
     }
 
     /// <summary>
-    /// The scout-tagged training the starter scout template actually fits — sight rather than detection.
+    /// The scout-tagged training the starter scout template actually fits: extra Sight, and Detection that lifts a scout to 10 on the human body.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Shares the <c>scout</c> organisation tag with <c>scout-training</c>, so either resolves the template to the same unled organisation; this one is what the
     /// authored <c>scout</c> template carries.
+    /// </para>
+    /// <para>
+    /// Detection 10 makes one scout watch like 100 ordinary troops in the spotting roll. See "The chance of being spotted" in <c>docs/design/campaign-map/vision.md</c>.
+    /// </para>
     /// </remarks>
     private static UnitComponentDto BuildBasicRecon()
     {
@@ -247,7 +252,7 @@ internal static class UnitComponentSeedData
             ComponentType = ComponentType.Training,
             Weight = 0,
             Sight = 1_000,
-            Detection = 0,
+            Detection = 9_000,
             TagCodes = ["scout"],
         };
     }

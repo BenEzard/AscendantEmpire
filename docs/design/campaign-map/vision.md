@@ -164,9 +164,9 @@ When spotting first goes live in a game already under way, every enemy Force sta
 
 ### The chance of being spotted
 
-`chance per round = 1 − e^(−k × exposure × √(watching ÷ 100))`
+`chance per round = 1 − e^(−k × exposure × detection × √(watching ÷ 100))`
 
-`k` is calibrated so that 100 troops moving on grassland, watched by 100 troops one tile away, are spotted 30% of the time.
+`k` is calibrated so that 100 troops moving on grassland, watched by 100 ordinary troops (Detection 1) one tile away, are spotted 30% of the time.
 
 **Exposure** is how conspicuous the Force is:
 
@@ -177,11 +177,13 @@ When spotting first goes live in a game already under way, every enemy Force sta
 | Terrain | Open ground 1.0 · Woodland 0.6 · Forest 0.4 · Jungle and Mangrove 0.3. Hilly geography multiplies a further 0.7, Mountainous 0.5 (which only a flier can be on). |
 | Took no actions | 0.5 for a Force that took no actions in its last Turn: it spent no campaign movement points. Building a Settlement or taking resources spends points without leaving the tile, so it is an action. |
 
-**Watching** is how hard the Player is looking. It is pooled across every Observer of that Player and their allies with the Force in Sight, so three Forces of 100 troops watch exactly as well as one of 300:
+**Watching** is how many eyes the Player has on the Force. It is pooled across every Observer of that Player and their allies with the Force in Sight, so three Forces of 100 troops watch exactly as well as one of 300:
 
-`watching = Σ healthy troops × Detection × distance factor`
+`watching = Σ healthy troops × distance factor`
 
 Only healthy troops watch; the wounded are not on lookout.
+
+**Detection** is how sharp those eyes are: the highest Detection among the Observers keeping watch (any with healthy troops). It multiplies the chance directly rather than going under the square root, so a scout with Detection 10 watches like 100 ordinary troops, and one scout attached to an army raises the whole army's watch. An ordinary body has Detection 1; Basic Recon training brings a scout to 10.
 
 | Distance | Same tile | 1 | 2 | 3 | 4 |
 | --- | --- | --- | --- | --- | --- |
@@ -189,11 +191,11 @@ Only healthy troops watch; the wounded are not on lookout.
 
 Beyond the same tile the factor is `1 ÷ distance`. Watching enters under a square root, so piling on Observers helps less and less.
 
-**Structures detect too.** A Structure watches as 50 healthy troops multiplied by its Detection; until Structures carry their own Detection value it is the `STRUCTURE_DETECTION` stand-in of 2.0, so a Structure watches like 100 troops.
+**Structures detect too.** A Structure watches as 50 healthy troops with its own Detection; until Structures carry their own Detection value it is the `STRUCTURE_DETECTION` stand-in of 2.0, so a Structure watches like 200 ordinary troops.
 
 **Settlers are always spotted.** Camping Materials carry a `conspicuous` tag, and a conspicuous Force is spotted as soon as it is in Sight. It is a rule rather than a large Visibility value, so no camouflage can cancel it.
 
-Calibrated examples, watched by 100 troops one tile away unless stated:
+Calibrated examples, watched by 100 ordinary troops one tile away unless stated:
 
 | Spotted Force | Per round | Within 3 rounds |
 | --- | --- | --- |
@@ -207,6 +209,9 @@ Calibrated examples, watched by 100 troops one tile away unless stated:
 | 100 troops, watched from the same tile | 40% | 78% |
 | 100 troops, watched from 3 tiles | 19% | 47% |
 | 1,000 troops, forest, taking no actions | 51% | 88% |
+| 100 troops, watched by one scout | 30% | 66% |
+| 100 troops, watched by 99 troops and a scout | 97% | ~100% |
+| 1 scout, watched by 1 scout | 0.4% | 1% |
 
 ### Spotting and battle
 
