@@ -4,9 +4,8 @@
   | "sighting-reports"
   | "trade-opportunity"
   | "city-under-siege"
-  | "research-selection"
+  | "research"
   | "military-news"
-  | "technology-news"
   | "diplomacy-news"
   | "domestic-news";
 
@@ -23,11 +22,11 @@ export const notificationGroupTypeMeta: Record<NotificationGroupType, Notificati
   "sighting-reports": { label: "Sightings", displayOrder: 15 },
   "city-under-siege": { label: "City Under Siege", displayOrder: 20 },
   "trade-opportunity": { label: "Trade Opportunities", displayOrder: 30 },
-  "research-selection": { label: "Research", displayOrder: 40 },
-  // The informational groups, one per InformationCategory, after every group that asks for something. Only Technology can have items today; a group with none is
-  // dropped, so the other three never render — they are here so a new informational category needs no change on this side.
+  // Holds both the outstanding project choice and the Technology category's news, so everything about research sits in one place.
+  "research": { label: "Research", displayOrder: 40 },
+  // The remaining informational groups, after every group that asks for something. None can have items today; a group with none is dropped, so they never
+  // render — they are here so a new informational category needs no change on this side.
   "military-news": { label: "Military", displayOrder: 50 },
-  "technology-news": { label: "Technology", displayOrder: 60 },
   "diplomacy-news": { label: "Diplomacy", displayOrder: 70 },
   "domestic-news": { label: "Domestic Management", displayOrder: 80 },
 };

@@ -10,7 +10,7 @@ import { notificationGroupTypeMeta } from "./types";
  */
 const GROUP_TYPE_BY_CATEGORY: Partial<Record<InformationCategory, NotificationGroupType>> = {
   Military: "military-news",
-  Technology: "technology-news",
+  Technology: "research",
   Diplomacy: "diplomacy-news",
   DomesticManagement: "domestic-news",
 };

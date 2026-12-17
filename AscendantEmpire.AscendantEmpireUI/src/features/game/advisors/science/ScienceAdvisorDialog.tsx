@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Alert, Button, PagedDialog, Spinner } from "@/components/ui";
 import { apiErrorMessages } from "@/util/apiErrors";
+import { campaignPossibleActionsKey } from "@/features/game/hooks/useCampaignPossibleActions";
 import { playerResearchKey, usePlayerResearchQuery } from "@/features/game/hooks/usePlayerResearch";
 import AccomplishmentsTable from "./AccomplishmentsTable";
 import AvailableResearchTable from "./AvailableResearchTable";
@@ -106,6 +107,8 @@ export default function ScienceAdvisorDialog({ show, onClose, gameId, playerId, 
       // Refetched rather than patched in place: choosing a technology may also have unlocked it, so its status and the round its cost was
       // settled both come back changed, and the server is the authority on what they now are.
       void queryClient.invalidateQueries({ queryKey: playerResearchKey(gameId, playerId) });
+      // Clears the "Select Project" notification, which the server stops raising once a project is chosen.
+      void queryClient.invalidateQueries({ queryKey: campaignPossibleActionsKey(gameId, playerId) });
     },
     onSettled: () => setSelectingTechnologyId(null),
   });

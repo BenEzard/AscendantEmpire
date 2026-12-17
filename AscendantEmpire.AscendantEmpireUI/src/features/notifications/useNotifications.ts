@@ -48,6 +48,27 @@ function highPriorityFirst(items: NotificationItem[]): NotificationItem[] {
   return [...items].sort((a, b) => Number(b.isHighPriority ?? false) - Number(a.isHighPriority ?? false));
 }
 
+/**
+ * One group per type, items concatenated in source order.
+ *
+ * More than one source can feed a type — the Research group takes both the outstanding project choice and the technology news — so groups are merged
+ * rather than one replacing another.
+ */
+function mergeGroupsByType(groups: NotificationGroup[]): NotificationGroup[] {
+  const byType = new Map<NotificationGroupType, NotificationGroup>();
+
+  for (const group of groups) {
+    const existing = byType.get(group.type);
+    if (existing) {
+      byType.set(group.type, { ...existing, items: [...existing.items, ...group.items] });
+    } else {
+      byType.set(group.type, group);
+    }
+  }
+
+  return [...byType.values()];
+}
+
 function useNotificationsState(
   endTurnActions: PossibleAction[],
   sightingReports: SightingReport[],
@@ -77,11 +98,11 @@ function useNotificationsState(
   const markHandled = removeItem;
 
   const normalizedGroups = useMemo(() => {
-    const filtered = [
+    const filtered = mergeGroupsByType([
       ...buildEndTurnActionGroups(endTurnActions, unitImageSrcByUnitTemplateId),
       ...buildSightingReportGroups(sightingReports, sightingDescriptionContext),
       ...buildInformationalNotificationGroups(playerNotifications),
-    ]
+    ])
       .map((group) => ({ ...group, items: highPriorityFirst(group.items.filter((item) => !item.isHandled && !dismissedIds.has(item.id))) }))
       .filter((group) => group.items.length > 0);
 
@@ -102,17 +123,8 @@ function useNotificationsState(
 
   const totalCount = useMemo(() => normalizedGroups.reduce((sum, group) => sum + group.items.length, 0), [normalizedGroups]);
 
-  // Safety: ensure unique group types (one group per type). If duplicates ever appear, later groups win.
-  const uniqueByType = useMemo(() => {
-    const byType = new Map<NotificationGroupType, NotificationGroup>();
-    for (const group of normalizedGroups) {
-      byType.set(group.type, group);
-    }
-    return Array.from(byType.values());
-  }, [normalizedGroups]);
-
   return {
-    groups: uniqueByType,
+    groups: normalizedGroups,
     totalCount,
     removeItem,
     markHandled,

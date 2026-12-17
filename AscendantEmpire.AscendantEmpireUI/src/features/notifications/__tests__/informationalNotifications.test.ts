@@ -14,12 +14,12 @@ function notification(
 }
 
 describe("buildInformationalNotificationGroups", () => {
-  it("puts a Technology notification in the technology-news group", () => {
+  it("puts a Technology notification in the research group", () => {
     const groups = buildInformationalNotificationGroups([notification("Technology", "Technology discovered: Pottery")]);
 
     expect(groups).toHaveLength(1);
-    expect(groups[0].type).toBe("technology-news");
-    expect(groups[0].label).toBe("Technology");
+    expect(groups[0].type).toBe("research");
+    expect(groups[0].label).toBe("Research");
   });
 
   it("drops a notification whose category has no group and keeps the rest", () => {
@@ -28,7 +28,7 @@ describe("buildInformationalNotificationGroups", () => {
       notification("Espionage" as InformationCategory, "Something the client has never heard of"),
     ]);
 
-    expect(groups.map((group) => group.type)).toEqual(["technology-news"]);
+    expect(groups.map((group) => group.type)).toEqual(["research"]);
     expect(groups[0].items).toHaveLength(1);
   });
 

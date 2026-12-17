@@ -26,7 +26,7 @@ function groupTypeFor(action: PossibleAction): NotificationGroupType {
 
   switch (action.category) {
     case "Technology":
-      return "research-selection";
+      return "research";
 
     case "Diplomacy":
       return "trade-opportunity";
@@ -47,7 +47,7 @@ function groupTypeFor(action: PossibleAction): NotificationGroupType {
  * it there. The rest carry no action, and will gain one when their screens exist.
  */
 function actionFor(groupType: NotificationGroupType, action: PossibleAction): NotificationItemAction {
-  if (groupType === "research-selection") {
+  if (groupType === "research") {
     return { kind: "open-dialog", dialog: "research" };
   }
 

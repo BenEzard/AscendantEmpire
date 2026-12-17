@@ -45,14 +45,33 @@ function forceAction(id: number, isHighPriority: boolean): PossibleAction {
   };
 }
 
-const MIXED_PRIORITY_ACTIONS = [forceAction(1, false), forceAction(2, true), forceAction(3, false), forceAction(4, true)];
+const RESEARCH_SELECTION_ACTION: PossibleAction = {
+  ...forceAction(0, true),
+  category: "Technology",
+  type: "ResearchSelection",
+  description: "No research project is selected.",
+  xCoord: null,
+  yCoord: null,
+  recordTypeId: 0,
+};
+
+const MIXED_PRIORITY_ACTIONS =[forceAction(1, false), forceAction(2, true), forceAction(3, false), forceAction(4, true)];
 
 describe("useNotifications", () => {
-  it("includes the technology group when given player notifications", () => {
+  it("includes the research group when given technology notifications", () => {
     const { result } = renderHook(() => useNotifications(), { wrapper: wrapperFor([notification("Technology discovered: Pottery")]) });
 
-    expect(result.current.groups.map((group) => group.type)).toEqual(["technology-news"]);
+    expect(result.current.groups.map((group) => group.type)).toEqual(["research"]);
     expect(result.current.groups[0].items[0].label).toBe("Technology discovered: Pottery");
+  });
+
+  it("merges the project choice and technology news into one research group, the choice first", () => {
+    const { result } = renderHook(() => useNotifications(), {
+      wrapper: wrapperFor([notification("Technology discovered: Pottery")], [RESEARCH_SELECTION_ACTION]),
+    });
+
+    expect(result.current.groups.map((group) => group.type)).toEqual(["research"]);
+    expect(result.current.groups[0].items.map((item) => item.label)).toEqual(["No research project is selected.", "Technology discovered: Pottery"]);
   });
 
   it("counts informational items in totalCount, so the panel is reachable when the only news is informational", () => {

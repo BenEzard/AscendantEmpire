@@ -20,10 +20,9 @@ const itemComponentMap: Record<NotificationGroupType, ComponentType<Notification
   "sighting-reports": SightingReportItem,
   "city-under-siege": CityUnderSiegeItem,
   "trade-opportunity": TradeOpportunityItem,
-  "research-selection": ResearchSelectionItem,
+  "research": ResearchSelectionItem,
   // Every informational group renders the same way: the category decides where a line sits, not how it looks.
   "military-news": InformationalItem,
-  "technology-news": InformationalItem,
   "diplomacy-news": InformationalItem,
   "domestic-news": InformationalItem,
 };
