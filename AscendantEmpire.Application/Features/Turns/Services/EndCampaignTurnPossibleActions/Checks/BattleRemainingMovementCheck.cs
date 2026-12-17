@@ -40,6 +40,9 @@ internal sealed class BattleRemainingMovementCheck(
                 TemplateName = t.UnitTemplate.Compiled!.DisplayName,
                 t.BattleMovementRemaining,
                 t.UnitTemplate.Compiled!.BattlefieldMovementPoints,
+                t.HealthyCount,
+                t.InjuredCount,
+                t.InitialStrength,
                 Coord = new Coord(t.CampaignMap.XCoord, t.CampaignMap.YCoord),
             })
             .ToListAsync(cancellationToken);
@@ -48,11 +51,15 @@ internal sealed class BattleRemainingMovementCheck(
             new PossibleAction
             {
                 Category = InformationCategory.Military,
+                Type = PossibleActionType.ForceNeedsOrders,
                 Description = ForceMovementDescription.Describe(t.TemplateName, t.BattleMovementRemaining, t.BattlefieldMovementPoints),
                 Id = t.Id,
                 Coord = t.Coord,
                 RecordTypeId = (int)RecordType.Unit, // TODO: Determine whether this is a Unit or a Command
-                UnitTemplateId = t.UnitTemplateId
+                UnitTemplateId = t.UnitTemplateId,
+                HealthyCount = t.HealthyCount,
+                InjuredCount = t.InjuredCount,
+                InitialStrength = t.InitialStrength
             })];
     }
 }

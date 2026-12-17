@@ -10,11 +10,16 @@ namespace AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPos
 public record PossibleAction : IPossibleAction
 {
     public InformationCategory Category { get; init; }
+    public required PossibleActionType Type { get; init; }
     public required string Description { get; init; }
+    public bool IsHighPriority { get; init; }
     public Coord? Coord { get; init; }
     public int Id { get; init; }
     public int RecordTypeId { get; init; }
     public int? UnitTemplateId { get; init; }
+    public int? HealthyCount { get; init; }
+    public int? InjuredCount { get; init; }
+    public int? InitialStrength { get; init; }
 
     /// <summary>
     /// The action's tile, flattened out of <see cref="Coord"/> for the wire.

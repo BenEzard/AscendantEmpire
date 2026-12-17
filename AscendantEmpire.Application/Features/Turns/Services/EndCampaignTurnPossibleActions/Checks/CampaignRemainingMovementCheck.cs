@@ -41,6 +41,9 @@ internal sealed class CampaignRemainingMovementCheck(
                 TemplateName = t.UnitTemplate.Compiled!.DisplayName,
                 t.CampaignMovementRemaining,
                 t.UnitTemplate.Compiled!.CampaignMovementPoints,
+                t.HealthyCount,
+                t.InjuredCount,
+                t.InitialStrength,
                 Coord = new Coord(t.CampaignMap.XCoord, t.CampaignMap.YCoord),
             })
             .ToListAsync(cancellationToken);
@@ -51,11 +54,15 @@ internal sealed class CampaignRemainingMovementCheck(
             new PossibleAction
             {
                 Category = InformationCategory.Military,
+                Type = PossibleActionType.ForceNeedsOrders,
                 Description = ForceMovementDescription.Describe(t.TemplateName, t.CampaignMovementRemaining, t.CampaignMovementPoints),
                 Id = t.Id,
                 Coord = t.Coord,
                 RecordTypeId = (int)RecordType.Unit, // TODO: Determine whether this is a Unit or a Command
-                UnitTemplateId = t.UnitTemplateId
+                UnitTemplateId = t.UnitTemplateId,
+                HealthyCount = t.HealthyCount,
+                InjuredCount = t.InjuredCount,
+                InitialStrength = t.InitialStrength
             })];
     }
 }

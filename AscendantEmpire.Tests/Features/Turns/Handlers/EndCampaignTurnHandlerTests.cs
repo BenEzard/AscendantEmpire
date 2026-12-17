@@ -295,7 +295,7 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
         CurrentCampaignTurn currentTurn = Player1Turn();
         ArrangeValidPlayer(currentTurn);
 
-        PossibleAction action = new() { Description = "Move unit", Id = 1, RecordTypeId = 1 };
+        PossibleAction action = new() { Type = PossibleActionType.ForceNeedsOrders, Description = "Move unit", Id = 1, RecordTypeId = 1 };
         _possibleActionService
             .GetPossibleActionsAsync(Arg.Any<PossibleActionContext>(), Arg.Any<CancellationToken>())
             .Returns([action]);

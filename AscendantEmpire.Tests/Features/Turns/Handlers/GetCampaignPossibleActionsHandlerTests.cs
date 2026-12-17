@@ -91,6 +91,7 @@ public class GetCampaignPossibleActionsHandlerTests
         return new PossibleAction
         {
             Category = InformationCategory.Military,
+            Type = PossibleActionType.ForceNeedsOrders,
             Description = description,
             Id = id,
             Coord = new Coord(1, 2),

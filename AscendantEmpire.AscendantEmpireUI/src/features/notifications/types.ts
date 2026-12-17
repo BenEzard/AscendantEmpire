@@ -1,4 +1,5 @@
 ﻿export type NotificationGroupType =
+  | "force-in-peril"
   | "unit-needs-orders"
   | "sighting-reports"
   | "trade-opportunity"
@@ -15,6 +16,8 @@ export interface NotificationGroupTypeMeta {
 }
 
 export const notificationGroupTypeMeta: Record<NotificationGroupType, NotificationGroupTypeMeta> = {
+  // First of all: a Force about to be lost outweighs anything else the player has outstanding.
+  "force-in-peril": { label: "Forces in peril", displayOrder: 5 },
   "unit-needs-orders": { label: "Forces need orders", displayOrder: 10 },
   // Straight after orders: what other players were seen doing is the other thing a player needs before deciding their own moves.
   "sighting-reports": { label: "Sightings", displayOrder: 15 },
@@ -50,6 +53,16 @@ export interface NotificationItem {
   location?: NotificationLocation;
   action?: NotificationItemAction;
   isHandled: boolean;
+  /** Marked with an exclamation and listed ahead of the rest of its group. */
+  isHighPriority?: boolean;
+  /** A Force's health, drawn as its health bar. Absent for items that are not about a Force. */
+  health?: NotificationForceHealth;
+}
+
+export interface NotificationForceHealth {
+  healthy: number;
+  injured: number;
+  initialStrength: number;
 }
 
 export interface NotificationGroup {

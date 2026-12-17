@@ -19,6 +19,11 @@ const RECORD_TYPE_STRUCTURE = 3;
  * which is why the groups are not simply the API's four categories.
  */
 function groupTypeFor(action: PossibleAction): NotificationGroupType {
+  // Read off the type rather than the category: a Force in peril is as Military as one needing orders, and may be raised as both.
+  if (action.type === "ForceInPeril") {
+    return "force-in-peril";
+  }
+
   switch (action.category) {
     case "Technology":
       return "research-selection";
@@ -46,7 +51,7 @@ function actionFor(groupType: NotificationGroupType, action: PossibleAction): No
     return { kind: "open-dialog", dialog: "research" };
   }
 
-  if (groupType === "unit-needs-orders") {
+  if (groupType === "unit-needs-orders" || groupType === "force-in-peril") {
     return { kind: "select-force", forceId: action.id };
   }
 
@@ -59,7 +64,8 @@ function iconFor(
   unitImageSrcByUnitTemplateId: ReadonlyMap<number, string> | undefined,
 ): { iconSrc: string; iconAlt: string } {
   switch (groupType) {
-    case "unit-needs-orders": {
+    case "unit-needs-orders":
+    case "force-in-peril": {
       // The generic soldier stands in until the display lookup arrives, or for a Force the server sent no template for.
       const templateImageSrc = action.unitTemplateId == null ? undefined : unitImageSrcByUnitTemplateId?.get(action.unitTemplateId);
       const iconAlt = action.recordTypeId === RECORD_TYPE_COMMAND ? "Command" : "Unit";
@@ -98,6 +104,11 @@ export function buildEndTurnActionGroups(actions: PossibleAction[], unitImageSrc
       location: action.xCoord != null && action.yCoord != null ? { x: action.xCoord, y: action.yCoord } : undefined,
       action: actionFor(groupType, action),
       isHandled: false,
+      isHighPriority: action.isHighPriority,
+      health:
+        action.healthyCount != null && action.injuredCount != null && action.initialStrength != null
+          ? { healthy: action.healthyCount, injured: action.injuredCount, initialStrength: action.initialStrength }
+          : undefined,
     };
 
     const existing = byType.get(groupType);

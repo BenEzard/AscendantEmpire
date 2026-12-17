@@ -6,6 +6,7 @@ using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Turns;
 
 namespace AscendantEmpire.Tests.Features.Turns.Services;
 
@@ -69,7 +70,14 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
 
     #region Helpers
 
-    private async Task AddForceAsync(int id, long campaignMovementRemaining = 0, long battleMovementRemaining = 0, int? battleMapTileId = null, int? buildingStructureInstanceId = null)
+    private async Task AddForceAsync(
+        int id,
+        long campaignMovementRemaining = 0,
+        long battleMovementRemaining = 0,
+        int? battleMapTileId = null,
+        int? buildingStructureInstanceId = null,
+        int healthyCount = 100,
+        int injuredCount = 0)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -83,7 +91,8 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
             UnitTemplateId = _TEMPLATE_ID,
             Name = "Alpha",
             InitialStrength = 100,
-            HealthyCount = 100,
+            HealthyCount = healthyCount,
+            InjuredCount = injuredCount,
             CampaignMovementRemaining = campaignMovementRemaining,
             BattleMovementRemaining = battleMovementRemaining,
             BuildingStructureInstanceId = buildingStructureInstanceId
@@ -109,6 +118,7 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
         Assert.Multiple(() =>
         {
             Assert.That(action.Description, Is.EqualTo("Settler (0.5/1)"));
+            Assert.That(action.Type, Is.EqualTo(PossibleActionType.ForceNeedsOrders));
             Assert.That(action.Id, Is.EqualTo(7));
             Assert.That(action.UnitTemplateId, Is.EqualTo(_TEMPLATE_ID));
             Assert.That(action.RecordTypeId, Is.EqualTo((int)RecordType.Unit));
@@ -126,6 +136,21 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
         IReadOnlyList<PossibleAction> actions = await new CampaignRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);
 
         Assert.That(actions.Select(action => action.Id), Is.EqualTo(new[] { 8 }));
+    }
+
+    [Test, Description("A Force needing orders carries its healthy, injured and initial strength, which the notifications panel draws its health bar from.")]
+    public async Task ShouldCarryTheForcesHealth()
+    {
+        await AddForceAsync(7, campaignMovementRemaining: 1_000, healthyCount: 60, injuredCount: 15);
+
+        PossibleAction action = (await new CampaignRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None)).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(action.HealthyCount, Is.EqualTo(60));
+            Assert.That(action.InjuredCount, Is.EqualTo(15));
+            Assert.That(action.InitialStrength, Is.EqualTo(100));
+        });
     }
 
     [Test, Description("A Force in battle is measured against its battlefield allowance, since campaign movement means nothing on a Battle Map.")]

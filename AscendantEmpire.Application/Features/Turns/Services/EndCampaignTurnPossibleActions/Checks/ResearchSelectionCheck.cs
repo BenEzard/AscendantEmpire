@@ -59,7 +59,9 @@ internal sealed class ResearchSelectionCheck(
             new PossibleAction
             {
                 Category = InformationCategory.Technology,
+                Type = PossibleActionType.ResearchSelection,
                 Description = "No research project is selected.",
+                IsHighPriority = true,
 
                 // Research is an empire-wide decision rather than something a record on the map holds, so there is no id to carry and no tile to pan to.
                 // RecordType.None exists for exactly this: an action with no owning entity.

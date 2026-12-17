@@ -122,7 +122,13 @@ public class TurnPipelineExecutionOrderTests
         ];
 
     private IPossibleActionCheck[] PossibleActionChecks() =>
-        [new CampaignRemainingMovementCheck(_dbFactory), new BattleRemainingMovementCheck(_dbFactory), new ResearchSelectionCheck(_dbFactory), new TradeExpiryCheck()];
+        [
+            new ForcesInPerilCheck(_dbFactory, Substitute.For<IForcePerilReader>()),
+            new CampaignRemainingMovementCheck(_dbFactory),
+            new BattleRemainingMovementCheck(_dbFactory),
+            new ResearchSelectionCheck(_dbFactory),
+            new TradeExpiryCheck()
+        ];
 
     /// <summary>Sorts a pipeline the way <c>TurnServicePipeline</c> does, and returns the names in the order they would run.</summary>
     private static string[] RunOrderOf(IPipelineProcess[] processes) => [.. processes.OrderBy(p => p.ExecutionOrder).Select(p => p.ItemName)];
@@ -186,10 +192,10 @@ public class TurnPipelineExecutionOrderTests
             "The roadmap originally specified ReplenishMovementPoints at 5,000, ahead of supply. An allowance granted before supply is reckoned would have to be taken back.");
     }
 
-    [Test, Description("Outstanding movement is reported before research and trade, as EndTurnPossibleActionOrder declares — not after, as hard-coded numbers once made it.")]
+    [Test, Description("Forces in peril are reported first, then outstanding movement before research and trade, as EndTurnPossibleActionOrder declares.")]
     public void ShouldRunPossibleActionChecksInDeclaredOrder()
     {
-        string[] expected = ["Campaign Force Remaining Movement", "Battle Force Remaining Movement", "Research Selection", "Trade Deal Expiry"];
+        string[] expected = ["Forces In Peril", "Campaign Force Remaining Movement", "Battle Force Remaining Movement", "Research Selection", "Trade Deal Expiry"];
 
         string[] actual = [.. PossibleActionChecks().OrderBy(c => c.ExecutionOrder).Select(c => c.CheckName)];
 

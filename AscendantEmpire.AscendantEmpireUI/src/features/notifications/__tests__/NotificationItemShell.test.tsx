@@ -46,4 +46,24 @@ describe("NotificationItemShell", () => {
     expect(container.querySelector("button")).toBeNull();
     expect(container.textContent).toBe("A thing happened");
   });
+
+  it("marks a high-priority item with an exclamation ahead of its content", () => {
+    const { getByRole } = render(
+      <NotificationItemShell item={item({ isHighPriority: true })} onClickItem={() => {}}>
+        A thing happened
+      </NotificationItemShell>,
+    );
+
+    expect(getByRole("img", { name: "High priority" })).toBeInTheDocument();
+  });
+
+  it("draws no exclamation for an ordinary item", () => {
+    const { queryByRole } = render(
+      <NotificationItemShell item={item()} onClickItem={() => {}}>
+        A thing happened
+      </NotificationItemShell>,
+    );
+
+    expect(queryByRole("img", { name: "High priority" })).toBeNull();
+  });
 });

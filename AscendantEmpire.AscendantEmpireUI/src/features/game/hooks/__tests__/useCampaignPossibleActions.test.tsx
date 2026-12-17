@@ -21,7 +21,22 @@ function wrapper({ children }: { children: ReactNode }) {
 function anAnswer(): CampaignPossibleActions {
   return {
     isYourTurn: true,
-    possibleActions: [{ category: "Military", description: "Settler (1/1)", xCoord: 3, yCoord: 4, id: 11, recordTypeId: 1, unitTemplateId: 5 }],
+    possibleActions: [
+      {
+        category: "Military",
+        type: "ForceNeedsOrders",
+        description: "Settler (1/1)",
+        isHighPriority: false,
+        xCoord: 3,
+        yCoord: 4,
+        id: 11,
+        recordTypeId: 1,
+        unitTemplateId: 5,
+        healthyCount: 100,
+        injuredCount: 0,
+        initialStrength: 100,
+      },
+    ],
   };
 }
 

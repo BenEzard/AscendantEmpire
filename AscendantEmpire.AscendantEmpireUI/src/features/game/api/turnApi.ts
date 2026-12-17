@@ -7,6 +7,9 @@
  */
 export type InformationCategory = "Military" | "Technology" | "Diplomacy" | "DomesticManagement";
 
+/** What an outstanding action asks of the player: the `PossibleActionType` enum's member names. */
+export type PossibleActionType = "ForceNeedsOrders" | "ForceInPeril" | "ResearchSelection" | "TradeExpiry";
+
 /**
  * Something the player could still do this turn, reported back when they ask to end it.
  *
@@ -14,7 +17,10 @@ export type InformationCategory = "Military" | "Technology" | "Diplomacy" | "Dom
  */
 export type PossibleAction = {
   category: InformationCategory;
+  type: PossibleActionType;
   description: string;
+  /** Whether the action is urgent: marked with an exclamation and listed first in its group. */
+  isHighPriority: boolean;
   /** The tile the action is on, or null for actions with no place on the map (research, trade). */
   xCoord: number | null;
   yCoord: number | null;
@@ -23,6 +29,10 @@ export type PossibleAction = {
   recordTypeId: number;
   /** The template a Force was built from, for drawing its image. Null for actions that are not about a Unit. */
   unitTemplateId: number | null;
+  /** The Force's health, for drawing its health bar. All three are null for actions that are not about a Force. */
+  healthyCount: number | null;
+  injuredCount: number | null;
+  initialStrength: number | null;
 };
 
 export type EndCampaignTurnOutcome = {
@@ -84,7 +94,9 @@ type PossibleActionWireDto = Partial<PossibleAction>;
 function mapPossibleActions(actions: PossibleActionWireDto[] | undefined): PossibleAction[] {
   return (actions ?? []).map((action) => ({
     category: action.category ?? "Military",
+    type: action.type ?? "ForceNeedsOrders",
     description: action.description ?? "",
+    isHighPriority: action.isHighPriority ?? false,
     // Explicitly null rather than 0 when absent: 0 is a real tile, and a "go to" that silently sent the player to the map's corner would be worse
     // than no "go to" at all.
     xCoord: action.xCoord ?? null,
@@ -92,6 +104,9 @@ function mapPossibleActions(actions: PossibleActionWireDto[] | undefined): Possi
     id: action.id ?? 0,
     recordTypeId: action.recordTypeId ?? 0,
     unitTemplateId: action.unitTemplateId ?? null,
+    healthyCount: action.healthyCount ?? null,
+    injuredCount: action.injuredCount ?? null,
+    initialStrength: action.initialStrength ?? null,
   }));
 }
 

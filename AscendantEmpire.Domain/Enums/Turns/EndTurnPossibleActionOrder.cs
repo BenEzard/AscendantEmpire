@@ -7,6 +7,9 @@
 /// </summary>
 public enum EndTurnPossibleActionOrder
 {
+    // Forces in peril, first because losing a Force outweighs anything else outstanding.
+    ForcesInPeril = 9000,
+
     // Force Movements
     ForcesWithRemainingCampaignMovements = 10000,
     ForcesWithRemainingBattleMovements = 10050,

@@ -3,7 +3,7 @@ import type { PossibleAction } from "@/features/game/api/turnApi";
 import type { SightingReport } from "@/features/intelligence/api/intelligenceApi";
 import type { SightingDescriptionContext } from "@/features/intelligence/describeSightingReport";
 import type { PlayerNotification } from "./api/notificationsApi";
-import type { NotificationGroup, NotificationGroupType } from "./types";
+import type { NotificationGroup, NotificationGroupType, NotificationItem } from "./types";
 import { notificationGroupTypeMeta } from "./types";
 import { buildEndTurnActionGroups } from "./endTurnActionNotifications";
 import { buildSightingReportGroups } from "./sightingReportNotifications";
@@ -43,6 +43,11 @@ export interface NotificationsProviderProps {
   children: ReactNode;
 }
 
+/** High-priority items first, every other item keeping its place: the sort is stable. */
+function highPriorityFirst(items: NotificationItem[]): NotificationItem[] {
+  return [...items].sort((a, b) => Number(b.isHighPriority ?? false) - Number(a.isHighPriority ?? false));
+}
+
 function useNotificationsState(
   endTurnActions: PossibleAction[],
   sightingReports: SightingReport[],
@@ -77,7 +82,7 @@ function useNotificationsState(
       ...buildSightingReportGroups(sightingReports, sightingDescriptionContext),
       ...buildInformationalNotificationGroups(playerNotifications),
     ]
-      .map((group) => ({ ...group, items: group.items.filter((item) => !item.isHandled && !dismissedIds.has(item.id)) }))
+      .map((group) => ({ ...group, items: highPriorityFirst(group.items.filter((item) => !item.isHandled && !dismissedIds.has(item.id))) }))
       .filter((group) => group.items.length > 0);
 
     filtered.sort((a, b) => {

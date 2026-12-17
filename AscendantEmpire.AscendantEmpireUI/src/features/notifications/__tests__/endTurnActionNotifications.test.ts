@@ -5,12 +5,17 @@ import { buildEndTurnActionGroups } from "../endTurnActionNotifications";
 function forceAction(overrides: Partial<PossibleAction> = {}): PossibleAction {
   return {
     category: "Military",
+    type: "ForceNeedsOrders",
     description: "Settler (0.5/1)",
+    isHighPriority: false,
     xCoord: 3,
     yCoord: 4,
     id: 11,
     recordTypeId: 1,
     unitTemplateId: 5,
+    healthyCount: 60,
+    injuredCount: 15,
+    initialStrength: 100,
     ...overrides,
   };
 }
@@ -41,5 +46,42 @@ describe("buildEndTurnActionGroups", () => {
 
     expect(group.items[0].action).toEqual({ kind: "select-force", forceId: 11 });
     expect(group.items[0].location).toEqual({ x: 3, y: 4 });
+  });
+
+  it("carries the Force's health for its health bar", () => {
+    const [group] = buildEndTurnActionGroups([forceAction()]);
+
+    expect(group.items[0].health).toEqual({ healthy: 60, injured: 15, initialStrength: 100 });
+  });
+
+  it("leaves health off an action that is not about a Force", () => {
+    const [group] = buildEndTurnActionGroups([
+      forceAction({ category: "Technology", type: "ResearchSelection", recordTypeId: 0, healthyCount: null, injuredCount: null, initialStrength: null }),
+    ]);
+
+    expect(group.items[0].health).toBeUndefined();
+  });
+
+  it("carries the server's high-priority flag onto the item", () => {
+    const [group] = buildEndTurnActionGroups([forceAction({ category: "Technology", type: "ResearchSelection", isHighPriority: true })]);
+
+    expect(group.items[0].isHighPriority).toBe(true);
+  });
+
+  it("lists a Force in peril under its own heading as well as under orders, each selecting the Force and panning to it", () => {
+    const groups = buildEndTurnActionGroups([
+      forceAction(),
+      forceAction({ type: "ForceInPeril", description: "Starvation imminent.", isHighPriority: true }),
+    ]);
+
+    const peril = groups.find((group) => group.type === "force-in-peril");
+    const orders = groups.find((group) => group.type === "unit-needs-orders");
+
+    expect(peril?.label).toBe("Forces in peril");
+    expect(peril?.items[0].isHighPriority).toBe(true);
+    expect(peril?.items[0].action).toEqual({ kind: "select-force", forceId: 11 });
+    expect(peril?.items[0].location).toEqual({ x: 3, y: 4 });
+    expect(orders?.items[0].isHighPriority).toBe(false);
+    expect(peril?.items[0].id).not.toBe(orders?.items[0].id);
   });
 });

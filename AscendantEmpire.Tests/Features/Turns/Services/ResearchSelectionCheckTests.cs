@@ -109,6 +109,8 @@ internal class ResearchSelectionCheckTests : InMemoryTestBase
         {
             Assert.That(action.Category, Is.EqualTo(InformationCategory.Technology));
             Assert.That(action.Description, Is.EqualTo("No research project is selected."));
+            Assert.That(action.Type, Is.EqualTo(PossibleActionType.ResearchSelection));
+            Assert.That(action.IsHighPriority, Is.True);
 
             // Research is empire-wide, so there is no record behind it and no tile to pan to.
             Assert.That(action.RecordTypeId, Is.EqualTo((int)RecordType.None));

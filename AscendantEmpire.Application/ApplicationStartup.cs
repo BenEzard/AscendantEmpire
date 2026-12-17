@@ -166,6 +166,8 @@ public static class ApplicationStartup
 
         // Possible action pipeline.
         services.AddScoped<IEndCampaignTurnPossibleActionService, EndCampaignTurnPossibleActionService>();
+        services.AddScoped<IForcePerilReader, ForcePerilReader>();
+        services.AddScoped<IPossibleActionCheck, ForcesInPerilCheck>();
         services.AddScoped<IPossibleActionCheck, CampaignRemainingMovementCheck>();
         services.AddScoped<IPossibleActionCheck, BattleRemainingMovementCheck>();
         services.AddScoped<IPossibleActionCheck, ResearchSelectionCheck>();

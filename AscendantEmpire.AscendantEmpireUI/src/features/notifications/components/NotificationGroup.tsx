@@ -15,6 +15,7 @@ interface NotificationItemProps {
 }
 
 const itemComponentMap: Record<NotificationGroupType, ComponentType<NotificationItemProps>> = {
+  "force-in-peril": UnitNeedsOrdersItem,
   "unit-needs-orders": UnitNeedsOrdersItem,
   "sighting-reports": SightingReportItem,
   "city-under-siege": CityUnderSiegeItem,
