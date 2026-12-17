@@ -21,6 +21,8 @@ internal class StructureSeedDataTests
     /// <summary>The human body's campaign movement allowance, as authored: 1.0, raw Scale-1,000.</summary>
     private const long _HUMAN_CAMPAIGN_MOVEMENT_RAW = 1_000;
 
+    private const string _TOTEM_POLE_CODE = "wooden-totem-pole";
+
     [Test, Description("No two catalogue rows share a code, because the code is what the upsert matches on and a duplicate would make one row overwrite the other.")]
     public void ShouldGiveEveryStructureADistinctCode()
     {
@@ -128,12 +130,14 @@ internal class StructureSeedDataTests
         }
     }
 
-    [Test, Description("Every kind authored so far asserts ownership over its ground, which is the behaviour the catalogue had before the column existed.")]
-    public void ShouldMakeEveryStructureAssertOwnership()
+    [Test, Description("The totem pole is the claim marker and asserts only a claim; every other kind asserts ownership over its ground.")]
+    public void ShouldMakeOnlyTheTotemPoleAssertAClaim()
     {
         foreach (UpsertStructureDto structure in StructureSeedData.Build())
         {
-            Assert.That(structure.Asserts, Is.EqualTo(StructureAssertion.Owned), $"{structure.Code} asserts {structure.Asserts}.");
+            StructureAssertion expected = structure.Code == _TOTEM_POLE_CODE ? StructureAssertion.Claim : StructureAssertion.Owned;
+
+            Assert.That(structure.Asserts, Is.EqualTo(expected), $"{structure.Code} asserts {structure.Asserts}.");
         }
     }
 

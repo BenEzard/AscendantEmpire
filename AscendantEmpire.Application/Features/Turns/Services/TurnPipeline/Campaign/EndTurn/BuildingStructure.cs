@@ -34,8 +34,9 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// (see <c>UnitInstance.BuildingStructureInstanceId</c>) makes no progress: it is discontinued.
 /// </para>
 /// <para>
-/// On completion the builder is removed from the map, and <see cref="ISettlementCompletionService"/> gives the Settlement its asset bank, its place in the owner's
-/// networks, the builder's people as a population segment in that bank, and whatever the builder was carrying.
+/// On completing a Settlement the builder is removed from the map, and <see cref="ISettlementCompletionService"/> gives the Settlement its asset bank, its place in the
+/// owner's networks, the builder's people as a population segment in that bank, and whatever the builder was carrying. Any other Structure only releases its builder,
+/// which stays on the map as the Force it was.
 /// </para>
 /// <para>
 /// A Settlement's builder that would need more than ten Turns to finish what is left - starved or wounded down to too few hands - abandons the work instead: it is absorbed with
@@ -129,7 +130,7 @@ internal class BuildingStructure(
 
         int[] structureIds = [.. underConstruction.Select(structure => structure.Id)];
 
-        // Tracked, because a builder is moved into its Settlement and removed when its Structure completes.
+        // Tracked, because a builder is moved into its Settlement and removed, or released, when its Structure completes.
         Dictionary<int, UnitInstance> buildersByStructureId = await db.UnitInstances
             .Where(force => force.BuildingStructureInstanceId != null && structureIds.Contains(force.BuildingStructureInstanceId.Value))
             .ToDictionaryAsync(force => force.BuildingStructureInstanceId!.Value);
@@ -227,6 +228,14 @@ internal class BuildingStructure(
 
         foreach ((StructureInstance structure, UnitInstance builder) in completedBuilds)
         {
+            // Only founding a Settlement takes its builder in; any other Structure leaves its builder free to carry on.
+            if (settlementIdsByStructureId.ContainsKey(structure.Id) == false)
+            {
+                builder.BuildingStructureInstanceId = null;
+
+                continue;
+            }
+
             // Read first, because removing the builder removes its cargo bank and its people.
             List<BuilderCargo> cargo = await ReadCargoAsync(db, structure.Id, builder.Id);
             var people = new BuilderPeople(structure.Id, builder.PopulationAssetId, builder.NationalityPlayerId, builder.ControlledSinceRound, builder.HealthyCount, builder.InjuredCount);
@@ -406,13 +415,12 @@ internal class BuildingStructure(
     }
 
     /// <summary>
-    /// Removes the builder of a finished Structure from the map, so its people can be handed on to become its Settlement's population.
+    /// Removes the builder of a finished Settlement from the map, so its people can be handed on to become its population.
     /// </summary>
     /// <returns>Null on success, otherwise the failure to report.</returns>
     /// <remarks>
     /// <para>
-    /// The people are counted as the builder stands now, its wounded arriving as the Settlement's sick. A Structure that is nobody's Settlement just loses its builder.
-    /// The builder's order rows are cleared too, since a completed split's audit record still names it and its foreign key would refuse the deletion; all of it is
+    /// The people are counted as the builder stands now, its wounded arriving as the Settlement's sick. The builder's order rows are cleared too, since a completed split's audit record still names it and its foreign key would refuse the deletion; all of it is
     /// staged, so the order it is staged in does not matter.
     /// </para>
     /// <para>

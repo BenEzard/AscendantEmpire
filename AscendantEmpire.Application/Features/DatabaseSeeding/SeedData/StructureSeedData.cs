@@ -39,7 +39,8 @@ internal static class StructureSeedData
             // The claim marker of docs/design/campaign-map/tile-ownership.md, and a marker rather than a building: planted, not raised, so it costs no work and stands the
             // moment it is placed. Nothing plants one yet - claims wait on the per-round pass.
             Structure(code: "wooden-totem-pole", name: "Wooden Totem Pole", buildPointsRequired: 0, sightRange: 1, mapImagePath: "wood-totem-pole_40px.png",
-                requiresSlotType: TileSlotType.Secondary),
+                requiresSlotType: TileSlotType.Secondary,
+                asserts: StructureAssertion.Claim),
         ];
     }
 
@@ -67,8 +68,8 @@ internal static class StructureSeedData
     /// <param name="sightRange">How far it sees. At least 1, since a Structure always sees the tile it stands on.</param>
     /// <param name="mapImagePath">The 40px map sprite's file name.</param>
     /// <param name="asserts">
-    /// What a finished Structure of this kind asserts over its tile. Defaults to <see cref="StructureAssertion.Owned"/>, which every kind authored so far takes: the
-    /// claim tier exists for the markers a scout plants, and nothing plants one yet.
+    /// What a finished Structure of this kind asserts over its tile. Defaults to <see cref="StructureAssertion.Owned"/>; only the claim markers a scout plants take
+    /// <see cref="StructureAssertion.Claim"/>.
     /// </param>
     private static UpsertStructureDto Structure(
         string code,

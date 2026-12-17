@@ -524,11 +524,42 @@ internal class BuildingStructureTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("A structure that founds no settlement releases its builder rather than absorbing it, so a scout planting a marker carries on as the force it was.")]
+    public async Task ShouldReleaseRatherThanAbsorbTheBuilderOfAStructureThatIsNoSettlementAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _ONE_TURN_STRUCTURE_ID, buildPointsProgress: 0);
+
+        string summary = await _process.ProcessAsync(Context());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance? builder = await context.UnitInstances.AsNoTracking().FirstOrDefaultAsync(u => u.Id == BuilderIdOf(1));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(summary, Is.Empty);
+            Assert.That((await ReloadAsync(1)).CompletedOnTurnId, Is.EqualTo(_PLAYER_TURN_ID));
+            Assert.That(builder, Is.Not.Null, "The builder stays on the map.");
+            Assert.That(builder?.BuildingStructureInstanceId, Is.Null, "Released from the finished site.");
+            await _forceLifecycleWriter.DidNotReceiveWithAnyArgs().AbsorbAsync(default!, default!, default, default);
+            await _settlementCompletionService.Received(1).SetUpCompletedSettlementsAsync(
+                Arg.Any<AscendantEmpireContext>(),
+                _GAME_ID,
+                _PLAYER_ID,
+                Arg.Any<IReadOnlyCollection<int>>(),
+                Arg.Is<IReadOnlyCollection<BuilderCargo>>(cargo => cargo.Count == 0),
+                Arg.Is<IReadOnlyCollection<BuilderPeople>>(people => people.Count == 0),
+                Arg.Any<CancellationToken>());
+        }
+    }
+
     [Test, Description("A builder named on an earlier split's audit record is still removed on completion, because its participant rows are cleared before the deletion.")]
     public async Task ShouldClearTheBuildersOrderRowsOnCompletionAsync()
     {
         await SeedCatalogueAsync();
         await SeedStructureAsync(id: 1, structureId: _ONE_TURN_STRUCTURE_ID, buildPointsProgress: 0);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
 
         await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
         {

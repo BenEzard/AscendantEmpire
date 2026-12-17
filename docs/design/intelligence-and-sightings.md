@@ -114,7 +114,7 @@ table.
 
 One row per position change: the Unit, the tile entered, the turn, and the sequence. **Landed in F-22.**
 
-Each row is a `Created`, `Moved`, `Destroyed` or `Absorbed` event, so a Force's whole life during a Turn sits in one ordered feed. `Absorbed` is a builder becoming part of the Structure it has just finished: it leaves the map as a destroyed Force does, but it is not a loss and is never reported as one. Each row also carries a copy of the Force's owner and template, so the row still says what the Force was after the Force has gone.
+Each row is a `Created`, `Moved`, `Destroyed` or `Absorbed` event, so a Force's whole life during a Turn sits in one ordered feed. `Absorbed` is a builder becoming part of the Settlement it has just finished: it leaves the map as a destroyed Force does, but it is not a loss and is never reported as one. Each row also carries a copy of the Force's owner and template, so the row still says what the Force was after the Force has gone.
 
 A `Moved` row also carries the tile the Force stepped **off**, and a check constraint makes that true of `Moved` rows and no others. The fold therefore only ever reads the current Turn's rows: without it, the first step a Force takes in a Turn would need that Force's last row from some earlier Turn, which may be many Turns back, or may not exist at all.
 
@@ -359,7 +359,7 @@ last-known-position marker on the map, ageing visibly, is a thing a player can p
 
 | Rule | Why |
 | --- | --- |
-| Never deleted, only superseded or restatused — except a builder the Player watched being absorbed into its finished Structure. | You cannot unknow a position. The absorbed builder is now the Structure they can see, so a marker for it would be a ghost. |
+| Never deleted, only superseded or restatused — except a builder the Player watched being absorbed into its finished Settlement. | You cannot unknow a position. The absorbed builder is now the Settlement they can see, so a marker for it would be a ghost. |
 | Carries a status — sighted, destroyed, and so on. | A Force you watched die is knowledge, not an absence of it. |
 | Carries the round it was last seen. | The client ages the marker visually; there is no server-side expiry. |
 | Never revoked when an alliance breaks. | Same reason as the first rule. Intelligence obtained legitimately stays obtained. |
