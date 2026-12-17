@@ -105,10 +105,13 @@ internal class ReplenishMovementPoints(
                     force.UnitTemplateId,
                     context.CurrentRoundNumber);
 
+                force.CampaignMovementAtTurnStart = force.CampaignMovementRemaining;
+
                 continue;
             }
 
             force.CampaignMovementRemaining = MovementReplenishment.ReplenishCampaignMovement(allowanceRaw, force.CampaignMovementRemaining);
+            force.CampaignMovementAtTurnStart = force.CampaignMovementRemaining;
             force.CampaignMovementReplenishedOnRound = context.CurrentRoundNumber;
 
             replenishedCount++;

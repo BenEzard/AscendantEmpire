@@ -255,6 +255,11 @@ internal sealed class GameDeleteExecutor(
                 .Where(n => n.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),
 
+            // Names players, player turns, Units and Commands, so it goes before all of them.
+            ("player spotted forces", () => purge.PlayerSpottedForces
+                .Where(s => s.GameId == gameId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
             ("player known forces", () => purge.PlayerKnownForces
                 .Where(k => k.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),

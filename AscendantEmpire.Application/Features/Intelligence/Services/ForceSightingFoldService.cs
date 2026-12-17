@@ -20,7 +20,8 @@ internal class ForceSightingFoldService(
     ILogger<ForceSightingFoldService> logger,
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     ISightDataReader sightDataReader,
-    IWitnessService witnessService) : IForceSightingFoldService
+    IWitnessService witnessService,
+    ISpottedForceReader spottedForceReader) : IForceSightingFoldService
 {
     /// <inheritdoc />
     public async Task<ServiceResultBase> FoldTurnAsync(int gameId, int playerTurnId, int actingPlayerId, CancellationToken cancelToken = default)
@@ -56,11 +57,22 @@ internal class ForceSightingFoldService(
             // Strength as it stands now, for the Forces still alive. A Force destroyed during the Turn has no row left, and its sightings carry no strength.
             int[] unitInstanceIds = [.. paths.Select(path => path.UnitInstanceId)];
 
-            Dictionary<int, int> healthyTroopsByUnitInstanceId = await context.UnitInstances
+            var livingForces = await context.UnitInstances
                 .AsNoTracking()
                 .Where(force => unitInstanceIds.Contains(force.Id))
-                .Select(force => new { force.Id, force.HealthyCount })
-                .ToDictionaryAsync(force => force.Id, force => force.HealthyCount, cancelToken);
+                .Select(force => new { force.Id, force.HealthyCount, force.CommandId })
+                .ToListAsync(cancelToken);
+
+            Dictionary<int, int> healthyTroopsByUnitInstanceId = livingForces.ToDictionary(force => force.Id, force => force.HealthyCount);
+            Dictionary<int, int?> commandIdByLivingUnitInstanceId = livingForces.ToDictionary(force => force.Id, force => force.CommandId);
+
+            // The history does not record a deleted Force's Command, so it is looked up as a Unit in no Command.
+            Dictionary<int, ForceKey> forceKeyByUnitInstanceId = unitInstanceIds.Distinct().ToDictionary(id => id, id => ForceKey.Of(id, commandIdByLivingUnitInstanceId.GetValueOrDefault(id)));
+
+            int roundNumber = await context.PlayerTurns
+                .Where(turn => turn.Id == playerTurnId)
+                .Select(turn => turn.RoundNumber)
+                .SingleAsync(cancelToken);
 
             List<PlayerReport> reports = [];
             List<PlayerKnownForce> knownForceSightings = [];
@@ -101,9 +113,19 @@ internal class ForceSightingFoldService(
                     return ServiceResultBase.Fail(witnessResult.Errors.Prepend(error));
                 }
 
+                IReadOnlyDictionary<long, IReadOnlyCollection<WitnessingCoalition>> spottedWitnesses = await KeepSpottingWitnessesAsync(
+                    context,
+                    gameId,
+                    playerTurnId,
+                    roundNumber,
+                    [.. ownerPaths],
+                    forceKeyByUnitInstanceId,
+                    witnessResult.SuccessValue,
+                    cancelToken);
+
                 foreach (ForcePath path in ownerPaths)
                 {
-                    IReadOnlyList<CoalitionForceTracks> coalitionTracks = ForceTrackFolder.Fold(path, witnessResult.SuccessValue, geometry);
+                    IReadOnlyList<CoalitionForceTracks> coalitionTracks = ForceTrackFolder.Fold(path, spottedWitnesses, geometry);
                     int? healthyTroops = HealthyTroopsOf(path, healthyTroopsByUnitInstanceId);
 
                     reports.AddRange(SightingRecordBuilder.BuildReports(gameId, playerTurnId, path, coalitionTracks, healthyTroops));
@@ -137,6 +159,83 @@ internal class ForceSightingFoldService(
 
             return ServiceResultBase.Fail(error);
         }
+    }
+
+    /// <summary>
+    /// Narrows each probe's witnesses to the coalitions that had spotted the Force by that step.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Being in view is not enough to be reported, just as it is not enough to be shown on the map: a coalition hears of a step only if one of its members had spotted the Force by then. See
+    /// "Spotting" in <c>docs/design/campaign-map/vision.md</c>.
+    /// </para>
+    /// <para>
+    /// A Force deleted earlier in end-of-Turn processing keeps its spotted rows, which have no foreign key to it, so those who had spotted it still hear of it.
+    /// </para>
+    /// </remarks>
+    private async Task<IReadOnlyDictionary<long, IReadOnlyCollection<WitnessingCoalition>>> KeepSpottingWitnessesAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        int playerTurnId,
+        int roundNumber,
+        IReadOnlyCollection<ForcePath> paths,
+        Dictionary<int, ForceKey> forceKeyByUnitInstanceId,
+        IReadOnlyDictionary<long, IReadOnlyCollection<WitnessingCoalition>> witnessesByProbeKey,
+        CancellationToken cancelToken)
+    {
+        int[] witnessingPlayerIds = [.. witnessesByProbeKey.Values.SelectMany(coalitions => coalitions).SelectMany(coalition => coalition.MemberPlayerIds).Distinct()];
+        ForceKey[] forces = [.. paths.Select(path => forceKeyByUnitInstanceId[path.UnitInstanceId]).Distinct()];
+
+        IReadOnlyCollection<PlayerSpottedForce> rows = witnessingPlayerIds.Length == 0 || forces.Length == 0
+            ? []
+            : await spottedForceReader.GetSpottedRowsAsync(context, gameId, witnessingPlayerIds, forces, cancelToken);
+
+        ILookup<(int PlayerId, ForceKey Force), PlayerSpottedForce> rowsBySpotter = rows.ToLookup(row => (row.PlayerId, SpottedForceReader.KeyOf(row)));
+
+        // Every probe keeps its key, if only with nobody, since the fold looks each step up.
+        Dictionary<long, IReadOnlyCollection<WitnessingCoalition>> kept = witnessesByProbeKey.Keys.ToDictionary(probeKey => probeKey, _ => (IReadOnlyCollection<WitnessingCoalition>)[]);
+
+        foreach (ForcePath path in paths)
+        {
+            ForceKey force = forceKeyByUnitInstanceId[path.UnitInstanceId];
+
+            foreach (ForceStep step in path.Steps)
+            {
+                if (witnessesByProbeKey.TryGetValue(step.ProbeKey, out IReadOnlyCollection<WitnessingCoalition>? coalitions) == false)
+                {
+                    continue;
+                }
+
+                kept[step.ProbeKey] =
+                [
+                    .. coalitions.Where(coalition => coalition.MemberPlayerIds.Any(playerId =>
+                        rowsBySpotter[(playerId, force)].Any(row => WasSpottedBy(row, roundNumber, playerTurnId, step.TurnSequence))))
+                ];
+            }
+        }
+
+        return kept;
+    }
+
+    /// <summary>
+    /// Whether a spotted row was in place by the given step of this Turn.
+    /// </summary>
+    /// <remarks>
+    /// Turns of one Round run in id order, so a lower Turn id in the same Round is an earlier Turn. A row with no Turn was written by the start-of-Round pass, before anybody moved.
+    /// </remarks>
+    private static bool WasSpottedBy(PlayerSpottedForce row, int roundNumber, int playerTurnId, int turnSequence)
+    {
+        if (row.SpottedAtRound != roundNumber)
+        {
+            return row.SpottedAtRound < roundNumber;
+        }
+
+        if (row.SpottedOnPlayerTurnId is not int spottedOnPlayerTurnId)
+        {
+            return true;
+        }
+
+        return spottedOnPlayerTurnId == playerTurnId ? row.SpottedAtTurnSequence <= turnSequence : spottedOnPlayerTurnId < playerTurnId;
     }
 
     private static int? HealthyTroopsOf(ForcePath path, Dictionary<int, int> healthyTroopsByUnitInstanceId)

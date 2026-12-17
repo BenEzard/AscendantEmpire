@@ -38,7 +38,8 @@ public interface IForceLifecycleWriter
     /// </para>
     /// </remarks>
     /// <param name="playerTurnId">The open Turn the move happens during, which its row is stamped with.</param>
-    Task<ServiceResultBase> MoveAsync(AscendantEmpireContext context, UnitInstance force, int destinationTileId, int playerTurnId, CancellationToken cancelToken = default);
+    /// <returns>The sequence the move's row was stamped with.</returns>
+    Task<ServiceResultBase.ServiceResult<int>> MoveAsync(AscendantEmpireContext context, UnitInstance force, int destinationTileId, int playerTurnId, CancellationToken cancelToken = default);
 
     /// <summary>
     /// Adds new Forces to the context and saves them, together with the <c>Created</c> rows that record them when there is a Turn to stamp them with.

@@ -267,6 +267,11 @@ public class AscendantEmpireContext : DbContext
     /// Each Player's last observed position and state for every Force they have watched.
     /// </summary>
     public DbSet<PlayerKnownForce> PlayerKnownForces { get; set; }
+
+    /// <summary>
+    /// The enemy Forces each Player has spotted, and when.
+    /// </summary>
+    public DbSet<PlayerSpottedForce> PlayerSpottedForces { get; set; }
     #endregion
 
     #region Auth Schema
@@ -1964,6 +1969,50 @@ public class AscendantEmpireContext : DbContext
             entity.HasIndex(e => new { e.GameId, e.PlayerId, e.UnitInstanceId })
                 .IsUnique()
                 .HasDatabaseName("UX_PlayerKnownForce_Game_Player_Unit");
+        });
+
+        modelBuilder.Entity<PlayerSpottedForce>(entity =>
+        {
+            entity.ToTable("PlayerSpottedForce", schema, table => table.HasCheckConstraint(
+                "CK_PlayerSpottedForce_OneSubject",
+                "([UnitInstanceId] IS NOT NULL AND [CommandId] IS NULL) OR ([UnitInstanceId] IS NULL AND [CommandId] IS NOT NULL)"));
+
+            entity.HasKey(e => e.Id);
+
+            entity.HasOne<GameIndex>()
+                .WithMany()
+                .HasForeignKey(e => e.GameId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerSpottedForce_GameIndex_GameId");
+
+            entity.HasOne<Player>()
+                .WithMany()
+                .HasForeignKey(e => e.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerSpottedForce_Player_PlayerId");
+
+            entity.HasOne<PlayerTurn>()
+                .WithMany()
+                .HasForeignKey(e => e.SpottedOnPlayerTurnId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerSpottedForce_PlayerTurn_SpottedOnPlayerTurnId");
+
+            // No foreign key to the Force: the end-of-Turn reports read these rows after the pipeline may have deleted it. See the entity's remarks.
+
+            // Filtered, because SQL Server counts nulls as equal in a unique index and every row leaves one of the two columns null.
+            entity.HasIndex(e => new { e.PlayerId, e.UnitInstanceId })
+                .IsUnique()
+                .HasFilter("[UnitInstanceId] IS NOT NULL")
+                .HasDatabaseName("UX_PlayerSpottedForce_Player_Unit");
+
+            entity.HasIndex(e => new { e.PlayerId, e.CommandId })
+                .IsUnique()
+                .HasFilter("[CommandId] IS NOT NULL")
+                .HasDatabaseName("UX_PlayerSpottedForce_Player_Command");
+
+            entity.HasIndex(e => new { e.GameId, e.PlayerId })
+                .HasDatabaseName("IX_PlayerSpottedForce_Game_Player");
         });
 
         #endregion

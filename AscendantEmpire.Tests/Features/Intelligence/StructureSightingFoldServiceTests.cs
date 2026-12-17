@@ -115,7 +115,7 @@ internal class StructureSightingFoldServiceTests : GameSqlServerTestBase
         var witnessService = new WitnessService(NullLogger<WitnessService>.Instance, DbFactory, sightDataReader, new SoloCoalitionResolver(), fieldOfViewService);
 
         _structureFoldService = new StructureSightingFoldService(NullLogger<StructureSightingFoldService>.Instance, DbFactory, sightDataReader, witnessService);
-        _forceFoldService = new ForceSightingFoldService(NullLogger<ForceSightingFoldService>.Instance, DbFactory, sightDataReader, witnessService);
+        _forceFoldService = new ForceSightingFoldService(NullLogger<ForceSightingFoldService>.Instance, DbFactory, sightDataReader, witnessService, new SpottedForceReader());
     }
 
     [Test, Description("A village founded and razed in the watcher's view within one Turn is one report saying both, and remembered as razed - the transient case that used to leave no trace.")]
@@ -315,6 +315,7 @@ internal class StructureSightingFoldServiceTests : GameSqlServerTestBase
 
         await SeedHistoryAsync(structureInstanceId, (StructureHistoryEventType.Founded, _actingPlayerId, PreviousOwner: null, Completion: 30, Sequence: 1));
         await SeedMovementAsync(_settlerId, ((5, 0), (6, 0), Sequence: 2));
+        await SpotSettlerAsync();
 
         await FoldForcesAsync();
         await FoldStructuresAsync();
@@ -399,6 +400,7 @@ internal class StructureSightingFoldServiceTests : GameSqlServerTestBase
 
         await SeedMovementAsync(_settlerId, ((0, 1), (1, 1), Sequence: 3));
         await SeedHistoryAsync(towerId, (StructureHistoryEventType.Razed, _watchingPlayerId, PreviousOwner: null, Completion: 100, Sequence: 9));
+        await SpotSettlerAsync();
 
         await FoldForcesAsync();
 
@@ -415,6 +417,20 @@ internal class StructureSightingFoldServiceTests : GameSqlServerTestBase
     }
 
     // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Has the watching Player spot the Settler at the start of the Round, so the Force fold reports what they watch.
+    /// </summary>
+    private async Task SpotSettlerAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int roundNumber = await context.PlayerTurns.Where(turn => turn.Id == _playerTurnId).Select(turn => turn.RoundNumber).SingleAsync();
+
+        context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _gameId, PlayerId = _watchingPlayerId, UnitInstanceId = _settlerId, SpottedAtRound = roundNumber });
+
+        await context.SaveChangesAsync();
+    }
 
     private int TileId(int x, int y)
     {

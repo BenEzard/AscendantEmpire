@@ -1852,6 +1852,58 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerReportPathTile", "game");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSpottedForce", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("CommandId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SpottedAtRound")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SpottedAtTurnSequence")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SpottedOnPlayerTurnId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UnitInstanceId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SpottedOnPlayerTurnId");
+
+                    b.HasIndex("GameId", "PlayerId")
+                        .HasDatabaseName("IX_PlayerSpottedForce_Game_Player");
+
+                    b.HasIndex("PlayerId", "CommandId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlayerSpottedForce_Player_Command")
+                        .HasFilter("[CommandId] IS NOT NULL");
+
+                    b.HasIndex("PlayerId", "UnitInstanceId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlayerSpottedForce_Player_Unit")
+                        .HasFilter("[UnitInstanceId] IS NOT NULL");
+
+                    b.ToTable("PlayerSpottedForce", "game", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlayerSpottedForce_OneSubject", "([UnitInstanceId] IS NOT NULL AND [CommandId] IS NULL) OR ([UnitInstanceId] IS NULL AND [CommandId] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerYieldModifier", b =>
                 {
                     b.Property<int>("Id")
@@ -5035,6 +5087,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("CampaignMapTileId")
                         .HasColumnType("int");
 
+                    b.Property<long>("CampaignMovementAtTurnStart")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("CampaignMovementRemaining")
                         .HasColumnType("bigint");
 
@@ -6083,6 +6138,29 @@ namespace AscendantEmpire.Application.Migrations
                         .HasConstraintName("FK_PlayerReportPathTile_PlayerReport_PlayerReportId");
 
                     b.Navigation("PlayerReport");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSpottedForce", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerSpottedForce_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerSpottedForce_Player_PlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Turns.PlayerTurn", null)
+                        .WithMany()
+                        .HasForeignKey("SpottedOnPlayerTurnId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_PlayerSpottedForce_PlayerTurn_SpottedOnPlayerTurnId");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerYieldModifier", b =>

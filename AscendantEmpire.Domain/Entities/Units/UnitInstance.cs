@@ -143,6 +143,16 @@ public class UnitInstance
     public int CampaignMovementReplenishedOnRound { get; set; }
 
     /// <summary>
+    /// What <see cref="CampaignMovementRemaining"/> held when this Unit's current or last Turn opened, raw at Scale 1,000.
+    /// </summary>
+    /// <remarks>
+    /// Compared with <see cref="CampaignMovementRemaining"/> to tell whether the Unit took no actions in that Turn: every action spends movement, including
+    /// the ones that never leave the tile, such as building a Settlement or taking resources. Written by the start-of-Turn replenishment and by every path
+    /// that creates a Unit. See <c>ForceActivity</c>.
+    /// </remarks>
+    public long CampaignMovementAtTurnStart { get; set; }
+
+    /// <summary>
     /// The <see cref="Units.Command"/> this Unit serves under, or null when it is operating alone.
     /// </summary>
     /// <remarks>

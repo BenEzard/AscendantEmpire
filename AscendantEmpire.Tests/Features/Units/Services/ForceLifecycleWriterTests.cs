@@ -99,6 +99,19 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("A move hands back the sequence its row was stamped with, so whatever else the step records can be placed at the same moment.")]
+    public async Task ShouldReturnTheMovesTurnSequenceAsync()
+    {
+        await SeedForceAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        UnitInstance force = await context.UnitInstances.SingleAsync(f => f.Id == _FORCE_ID);
+
+        ServiceResult<int> result = await _writer.MoveAsync(context, force, _DESTINATION_TILE_ID, _PLAYER_TURN_ID);
+
+        Assert.That(result.SuccessValue, Is.EqualTo(_TURN_SEQUENCE));
+    }
+
     [Test, Description("A move whose sequence cannot be allocated stages nothing, so a caller that saves anyway still moves nothing.")]
     public async Task ShouldStageNothingWhenAMoveCannotBeRecordedAsync()
     {

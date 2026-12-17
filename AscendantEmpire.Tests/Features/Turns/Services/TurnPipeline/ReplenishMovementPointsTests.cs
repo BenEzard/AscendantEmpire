@@ -98,6 +98,30 @@ internal class ReplenishMovementPointsTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("What the Force holds once granted is recorded as its movement at Turn start, which is what later tells whether it took no actions this Turn.")]
+    public async Task ShouldRecordTheMovementHeldAtTurnStartAsync()
+    {
+        await AddForceAsync(unitInstanceId: 1, campaignMovementRemaining: 200);
+
+        await _process.ProcessAsync(StartTurnContext());
+
+        UnitInstance force = await ReloadForceAsync(1);
+
+        Assert.That(force.CampaignMovementAtTurnStart, Is.EqualTo(2_400));
+    }
+
+    [Test, Description("A Force skipped for want of a compiled snapshot still records its movement at Turn start, so a Turn it spends nothing in reads as taking no actions rather than as last Turn's figure.")]
+    public async Task ShouldRecordTheMovementHeldAtTurnStartEvenWhenNotGrantedAsync()
+    {
+        await AddForceAsync(unitInstanceId: 1, campaignMovementRemaining: 700, unitTemplateId: _UNCOMPILED_TEMPLATE_ID);
+
+        await _process.ProcessAsync(StartTurnContext());
+
+        UnitInstance force = await ReloadForceAsync(1);
+
+        Assert.That(force.CampaignMovementAtTurnStart, Is.EqualTo(700));
+    }
+
     [Test, Description("The Round stamp is advanced to the Round the allowance was granted in, so the grant can be told apart from one made in an earlier Round.")]
     public async Task ShouldStampTheRoundTheAllowanceWasGrantedInAsync()
     {

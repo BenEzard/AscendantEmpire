@@ -76,6 +76,9 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
             // The map read describes the rivers on every Tile it hands back, so the handler cannot be constructed without this.
             .AddScoped<ICampaignRiverReader, CampaignRiverReader>()
             .AddScoped<ICampaignOwnershipReader, CampaignOwnershipReader>()
+            // A rival's Force is shown only once spotted, so which of them come back is decided by these.
+            .AddScoped<ICoalitionResolver, SoloCoalitionResolver>()
+            .AddScoped<ISpottedForceReader, SpottedForceReader>()
             .AddScoped<IMovementDomainStrategy, LandMovementStrategy>()
             .AddScoped<IMovementDomainStrategy, WaterMovementStrategy>()
             .AddScoped<IMovementDomainStrategy, BelowWaterMovementStrategy>()
@@ -294,6 +297,9 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
 
         await setup.SaveChangesAsync();
 
+        // Spotted, so the masking is what decides the answer rather than the rival being hidden altogether.
+        await SpotAsync(gameId, viewer.Id, unitInstanceId: rivalForce.Id, commandId: null);
+
         ServiceResultBase.ServiceResult<IReadOnlyCollection<ObserverSight>> result =
             await _mediator.Send(new GetPlayerCampaignMapRequest(gameId, viewer.Id, LoadWholeMap: true));
 
@@ -369,6 +375,8 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
         setup.Entry(rivalBuilder).Property(f => f.CampaignMapTileId).CurrentValue = ownBuilder.CampaignMapTileId;
 
         await setup.SaveChangesAsync();
+
+        await SpotAsync(gameId, viewer.Id, unitInstanceId: rivalBuilder.Id, commandId: null);
 
         ServiceResultBase.ServiceResult<IReadOnlyCollection<ObserverSight>> result =
             await _mediator.Send(new GetPlayerCampaignMapRequest(gameId, viewer.Id));
@@ -469,6 +477,117 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
                 Assert.That(entry.Force.OwnerPlayerId, Is.EqualTo(placement.PlayerId), $"Force {entry.Force.Id} is credited to its owner.");
             }
         }
+    }
+
+    [Test, Description("A rival's Force standing in plain Sight stays off the map until the viewer has spotted it.")]
+    public async Task ShouldHideAnUnspottedRivalInSightAsync()
+    {
+        int gameId = await SetupSecondGameAsync();
+        (Player viewer, List<UnitInstance> rivalForces) = await ParkRivalForcesOnTheViewerAsync(gameId, count: 1);
+
+        List<ObservedForce> reported = await ReportedForcesAsync(gameId, viewer.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reported.Select(force => force.Id), Does.Not.Contain(rivalForces[0].Id));
+            Assert.That(reported, Is.Not.Empty, "The viewer's own Forces are still reported, spotted or not.");
+            Assert.That(reported, Has.All.Property(nameof(ObservedForce.OwnerPlayerId)).EqualTo(viewer.Id));
+        }
+    }
+
+    [Test, Description("A rival's Force the viewer has spotted is reported where it stands.")]
+    public async Task ShouldShowASpottedRivalInSightAsync()
+    {
+        int gameId = await SetupSecondGameAsync();
+        (Player viewer, List<UnitInstance> rivalForces) = await ParkRivalForcesOnTheViewerAsync(gameId, count: 1);
+
+        await SpotAsync(gameId, viewer.Id, unitInstanceId: rivalForces[0].Id, commandId: null);
+
+        List<ObservedForce> reported = await ReportedForcesAsync(gameId, viewer.Id);
+
+        Assert.That(reported.Select(force => force.Id), Does.Contain(rivalForces[0].Id));
+    }
+
+    [Test, Description("A rival Command nobody has spotted hides every Unit under it, so no member gives the others away.")]
+    public async Task ShouldHideAWholeUnspottedCommandAsync()
+    {
+        int gameId = await SetupSecondGameAsync();
+        (Player viewer, List<UnitInstance> rivalForces) = await ParkRivalForcesOnTheViewerAsync(gameId, count: 2);
+
+        await PutUnderACommandAsync(rivalForces);
+
+        List<ObservedForce> reported = await ReportedForcesAsync(gameId, viewer.Id);
+
+        Assert.That(reported.Select(force => force.Id), Has.None.AnyOf(rivalForces.Select(force => force.Id).ToArray()));
+    }
+
+    [Test, Description("A spotted rival Command shows every Unit under it, because what is spotted is the Command as one Force.")]
+    public async Task ShouldShowAWholeSpottedCommandAsync()
+    {
+        int gameId = await SetupSecondGameAsync();
+        (Player viewer, List<UnitInstance> rivalForces) = await ParkRivalForcesOnTheViewerAsync(gameId, count: 2);
+
+        int commandId = await PutUnderACommandAsync(rivalForces);
+        await SpotAsync(gameId, viewer.Id, unitInstanceId: null, commandId: commandId);
+
+        List<ObservedForce> reported = await ReportedForcesAsync(gameId, viewer.Id);
+
+        Assert.That(reported.Select(force => force.Id), Is.SupersetOf(rivalForces.Select(force => force.Id)));
+    }
+
+    /// <summary>
+    /// Moves the rival's first Forces onto the viewer's first Force's tile, so they are certainly in Sight and any absence is the spotting rule at work.
+    /// </summary>
+    private async Task<(Player Viewer, List<UnitInstance> RivalForces)> ParkRivalForcesOnTheViewerAsync(int gameId, int count)
+    {
+        await using AscendantEmpireContext setup = await DbFactory.CreateDbContextAsync();
+
+        List<Player> players = await setup.Players.Where(p => p.GameId == gameId).OrderBy(p => p.Id).ToListAsync();
+        UnitInstance viewerForce = await setup.UnitInstances.Where(u => u.GameId == gameId && u.PlayerId == players[0].Id).OrderBy(u => u.Id).FirstAsync();
+        List<UnitInstance> rivalForces = await setup.UnitInstances.Where(u => u.GameId == gameId && u.PlayerId == players[1].Id).OrderBy(u => u.Id).Take(count).ToListAsync();
+
+        Assert.That(rivalForces, Has.Count.EqualTo(count), "Game setup spawns enough rival Forces for the test.");
+
+        foreach (UnitInstance rivalForce in rivalForces)
+        {
+            setup.Entry(rivalForce).Property(f => f.CampaignMapTileId).CurrentValue = viewerForce.CampaignMapTileId;
+        }
+
+        await setup.SaveChangesAsync();
+
+        return (players[0], rivalForces);
+    }
+
+    private async Task<int> PutUnderACommandAsync(List<UnitInstance> forces)
+    {
+        await using AscendantEmpireContext setup = await DbFactory.CreateDbContextAsync();
+
+        var command = new Command { GameId = forces[0].GameId, OwnerPlayerId = forces[0].PlayerId, CampaignMapTileId = forces[0].CampaignMapTileId };
+        setup.Commands.Add(command);
+        await setup.SaveChangesAsync();
+
+        int[] forceIds = [.. forces.Select(force => force.Id)];
+        await setup.UnitInstances.Where(u => forceIds.Contains(u.Id)).ExecuteUpdateAsync(setters => setters.SetProperty(u => u.CommandId, command.Id));
+
+        return command.Id;
+    }
+
+    private async Task SpotAsync(int gameId, int playerId, int? unitInstanceId, int? commandId)
+    {
+        await using AscendantEmpireContext setup = await DbFactory.CreateDbContextAsync();
+
+        setup.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = gameId, PlayerId = playerId, UnitInstanceId = unitInstanceId, CommandId = commandId, SpottedAtRound = 1 });
+
+        await setup.SaveChangesAsync();
+    }
+
+    private async Task<List<ObservedForce>> ReportedForcesAsync(int gameId, int playerId)
+    {
+        ServiceResultBase.ServiceResult<IReadOnlyCollection<ObserverSight>> result = await _mediator.Send(new GetPlayerCampaignMapRequest(gameId, playerId, LoadWholeMap: true));
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        return [.. result.SuccessValue!.SelectMany(observer => observer.SeenTiles).SelectMany(tile => tile.Forces).DistinctBy(force => force.Id)];
     }
 
     [Test, Description("Game context carries the game's own map offset and dimensions, rather than the shared gallery row's.")]

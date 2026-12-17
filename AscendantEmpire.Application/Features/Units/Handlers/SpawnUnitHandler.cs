@@ -169,6 +169,7 @@ internal class SpawnUnitHandler(
 
             // A Unit is fielded with a full turn's movement on both maps, taken from its template's compiled snapshot.
             CampaignMovementRemaining = compiledTemplate.CampaignMovementPoints,
+            CampaignMovementAtTurnStart = compiledTemplate.CampaignMovementPoints,
             BattleMovementRemaining = compiledTemplate.BattlefieldMovementPoints,
 
             CampaignMovementReplenishedOnRound = currentRoundNumber,

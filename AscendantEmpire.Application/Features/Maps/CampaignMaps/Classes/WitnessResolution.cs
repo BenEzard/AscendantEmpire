@@ -109,6 +109,8 @@ internal static class WitnessResolution
                         OwnerPlayerId = observer.PlayerId,
                         Location = observer.Location,
                         Distance = distance,
+                        Detection = observer.Detection,
+                        HealthyTroops = observer.HealthyTroops,
                         Fidelity = ResolveFidelity(playerTurnId, probe, observer, tile, distance, visibilityByTemplateId)
                     }));
                 }

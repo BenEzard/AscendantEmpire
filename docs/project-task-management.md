@@ -112,7 +112,7 @@ then.
 | 5 | Battle Map | `BM` | none |
 | 6 | Combat Mechanics | `COMM` | none |
 | 7 | City Development | `CD` | none |
-| 8 | Campaign Map | `CM` | 3: Unit Support and Regeneration · 4: Map Resources · 6: Implement Rivers · 8: Tile Ownership |
+| 8 | Campaign Map | `CM` | 3: Unit Support and Regeneration · 4: Map Resources · 6: Implement Rivers · 8: Tile Ownership · 19: Spotting and Concealment |
 | 9 | Diplomacy | `D` | none |
 | 10 | Entity Setup | `ES` | none |
 | 22 | Forces | `F` | 1: Intelligence and Sightings · 2: End of Dev Tidy-Up · 12: Force carrying MapResources |

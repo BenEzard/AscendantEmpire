@@ -6,9 +6,12 @@ using AscendantEmpire.Application.Features.Battles.Services;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.ForceOrders.Movement.Strategies;
 using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Handlers;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Services;
+using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.BackendContracts.ForceOrders.StepForce;
 using AscendantEmpire.BackendContracts.Games.GetGameContext;
@@ -18,6 +21,7 @@ using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 
@@ -84,6 +88,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
     private ICampaignTurnService _campaignTurnService = null!;
     private IPlayerTurnService _playerTurnService = null!;
     private IBattleEngagementService _battleEngagementService = null!;
+    private ISpottingService _spottingService = null!;
     private StepForceHandler _handler = null!;
 
     [SetUp]
@@ -99,6 +104,12 @@ internal class StepForceHandlerTests : InMemoryTestBase
 
         _battleEngagementService.CommenceAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<BattleEngagement>(), Arg.Any<CancellationToken>())
             .Returns(ServiceResult<int>.Succeed(_BATTLE_ID));
+
+        // The rolls are pinned by SpottingServiceTests; here it is only what the handler hands them and when.
+        _spottingService = Substitute.For<ISpottingService>();
+
+        _spottingService.RollOnStepAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<SpottingStep>(), Arg.Any<CancellationToken>())
+            .Returns(ServiceResultBase.Succeed());
 
         // The Turn is open by default and hands out one number, so a step can be recorded unless a test says otherwise.
         _playerTurnService.AllocateSequenceAsync(Arg.Any<AscendantEmpireContext>(), _PLAYER_TURN_ID, 1, Arg.Any<CancellationToken>())
@@ -127,7 +138,8 @@ internal class StepForceHandlerTests : InMemoryTestBase
                 new AssetBankProvisioningService(
                     NullLogger<AssetBankProvisioningService>.Instance,
                     new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance))),
-            _battleEngagementService);
+            _battleEngagementService,
+            _spottingService);
 
         await SeedMapAndTemplateAsync();
     }
@@ -712,6 +724,90 @@ internal class StepForceHandlerTests : InMemoryTestBase
             Assert.That(unmoved.CampaignMovementRemaining, Is.EqualTo(_CAMPAIGN_MOVEMENT_POINTS), "An unrecorded step costs nothing either.");
             Assert.That(await LoadHistoryAsync(), Is.Empty);
         }
+    }
+
+    [Test, Description("A step rolls for spotting at the move's own sequence and Round, so what it spots is stamped at the step that brought it into Sight.")]
+    public async Task ShouldRollForSpottingAtTheStepsSequenceAsync()
+    {
+        await GivenALandForceAsync();
+
+        await StepAsync(MoveDirection.East);
+
+        var expected = new SpottingStep(_GAME_ID, _PLAYER_ID, _PLAYER_TURN_ID, RoundNumber: 1, _TURN_SEQUENCE, new ForceKey(RecordType.Unit, _FORCE_ID), new Coord(_START_X + 1, _START_Y));
+
+        await _spottingService.Received(1).RollOnStepAsync(Arg.Any<AscendantEmpireContext>(), expected, Arg.Any<CancellationToken>());
+    }
+
+    [Test, Description("What the spotting rolls write is saved with the step, so a Force spotted on arrival is never lost to a separate save.")]
+    public async Task ShouldSaveTheSpottingWithTheStepAsync()
+    {
+        await GivenALandForceAsync();
+        GivenSpottingWritesARow();
+
+        ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.True, string.Join("; ", result.Errors));
+            Assert.That(await context.PlayerSpottedForces.CountAsync(), Is.EqualTo(1));
+        }
+    }
+
+    [Test, Description("An attack rolls for spotting before the Battle is commenced, because the engagement service makes the step's one save.")]
+    public async Task ShouldRollForSpottingBeforeAnAttackIsCommencedAsync()
+    {
+        await GivenALandForceAsync();
+        await AddForceAsync(playerId: _OTHER_PLAYER_ID, x: _START_X + 1, unitInstanceId: _ENEMY_FORCE_ID);
+
+        await StepAsync(MoveDirection.East);
+
+        Received.InOrder(() =>
+        {
+            _spottingService.RollOnStepAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<SpottingStep>(), Arg.Any<CancellationToken>());
+            _battleEngagementService.CommenceAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<BattleEngagement>(), Arg.Any<CancellationToken>());
+        });
+    }
+
+    [Test, Description("A step whose spotting cannot be worked out is refused, so no Force moves without the enemies it reached knowing whether they saw it.")]
+    public async Task ShouldNotMoveTheForceWhenSpottingFailsAsync()
+    {
+        await GivenALandForceAsync();
+
+        _spottingService.RollOnStepAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<SpottingStep>(), Arg.Any<CancellationToken>())
+            .Returns(ServiceResultBase.Fail("No geometry."));
+
+        ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
+
+        UnitInstance unmoved = await ReloadForceAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Has.Some.Contains("No geometry."));
+            Assert.That(unmoved.CampaignMapTileId, Is.EqualTo(TileId(_START_X, _START_Y)));
+            Assert.That(await LoadHistoryAsync(), Is.Empty);
+        }
+    }
+
+    private void GivenSpottingWritesARow()
+    {
+        _spottingService.RollOnStepAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<SpottingStep>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                call.Arg<AscendantEmpireContext>().PlayerSpottedForces.Add(new PlayerSpottedForce
+                {
+                    GameId = _GAME_ID,
+                    PlayerId = _OTHER_PLAYER_ID,
+                    UnitInstanceId = _FORCE_ID,
+                    SpottedAtRound = 1,
+                    SpottedOnPlayerTurnId = _PLAYER_TURN_ID,
+                    SpottedAtTurnSequence = _TURN_SEQUENCE
+                });
+
+                return ServiceResultBase.Succeed();
+            });
     }
 
     [Test, Description("A refused step changed nothing, so it records nothing and does not spend a sequence number on the Turn.")]

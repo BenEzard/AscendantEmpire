@@ -308,6 +308,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             Assert.That(builder.HealthyCount, Is.EqualTo(_CAMP_MINIMUM_TROOPS), "Exactly the camp's minimum, so nobody is counted twice.");
             Assert.That(builder.InitialStrength, Is.EqualTo(_CAMP_MINIMUM_TROOPS));
             Assert.That(builder.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT), "It builds this turn with the movement the founder had.");
+            Assert.That(builder.CampaignMovementAtTurnStart, Is.EqualTo(_STARTING_MOVEMENT), "It shares the founder's Turn, so it shares what the founder opened that Turn with.");
 
             Assert.That(await context.PopulationSegments.AnyAsync(), Is.False, "Nobody lives in the camp until it is built.");
         }
@@ -1106,7 +1107,8 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             InitialStrength = healthy + injuredCount,
             HealthyCount = healthy,
             InjuredCount = injuredCount,
-            CampaignMovementRemaining = campaignMovementRemaining ?? _STARTING_MOVEMENT
+            CampaignMovementRemaining = campaignMovementRemaining ?? _STARTING_MOVEMENT,
+            CampaignMovementAtTurnStart = _STARTING_MOVEMENT
         };
 
         context.UnitInstances.Add(settler);

@@ -12,11 +12,23 @@ Where a definition rules out a near-synonym, the ban is part of the definition. 
 
 * `Force` - the umbrella term for *either a Unit or a Command*: whatever occupies a tile and moves as one. It is a category, not a type - there is no Force entity, no base class and no polymorphic foreign key. In code it is the `RecordType` discriminator (`Unit` or `Command`, and note that `Structure` is a record type but not a Force) plus the flat projections that carry either, such as `ObservedForce` and `MapObserver`.
 
-* `troops` - individual soldiers. Lower case, a mass noun, and never a group: a Unit contains troops, it is not one. This is the sense in `HealthyTroops` and `InjuredTroops`.
+* `troops` - the soldiers in a Unit. Lower case, a mass noun, and never a group: a Unit contains troops, it is not one. This is the sense in `HealthyTroops` and `InjuredTroops`, and in "a Force of 100 troops". **Never "individuals"**: that word was tried for the same thing and dropped, and identifiers still carrying it (`_HUMAN_FOOD_PER_INDIVIDUAL`) are to be brought back to "troop" when their file is next changed.
 
 > **Retired terms.** `Formation` (which meant a group of Units in some documents, a grouping inside a Unit in others, and a synonym for Unit in a third), `Contingent`, and `Troop` used as the name of a group. See [work-in-progress/unit-command-terminology.md](work-in-progress/unit-command-terminology.md) for the reasoning and the migration.
 >
 > Two survive as prose only, never as types. **"Unit stack"** means Units sharing a tile that are *not* under one Command. **"formation"**, lower-case, survives solely inside [military-organisation.md](design/units/military-organisation.md), where it is defined narrowly as a grouping of soldiers at one tier *inside* a Unit — a company, a platoon. That is a real thing the model needs a noun for and it is none of the four terms above, since "tier" names the level rather than what sits at it. It appears nowhere else.
+
+## Vision — who sees what
+
+* `Observer` - anything that watches the campaign map: a Unit, a Command or a Structure. Each brings its own Sight and Detection. Never "watcher".
+
+* `Sight` - how far an Observer sees terrain, Structures and assets, in tiles. It never reveals a Force on its own.
+
+* `Detection` - how well an Observer spots enemy Forces within its Sight. Structures detect as well as Forces do.
+
+* `Visibility` - how easily a Force is spotted: the counterpart of Detection, summed from its Unit Components into `TotalVisibility`. Never "Disturbance" or "signature".
+
+* `Spotted` - the state of an enemy Force a Player can currently see on the map. Hiding is the default: a Force in an Observer's Sight is not shown until a spotting roll succeeds, rolled every round, and once spotted it stays spotted until it leaves every Sight of that Player and their allies. Never "detected" or "discovered" for the state.
 
 ## Unit design
 

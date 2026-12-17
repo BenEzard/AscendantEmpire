@@ -221,6 +221,8 @@ could see, then split it wherever the sequence is not contiguous. Each resulting
 >
 > When a Force's first row in the Turn is a move, the tile it stepped off becomes an extra **origin step** at sequence 0. Without it, a Force parked in a Player's view since last Round that leaves this Turn would never be reported, and that Player could never be told which way it went.
 
+A coalition sees a step only if one of its members had **spotted** the Force by then ([vision.md](campaign-map/vision.md#spotting)). Being in view is not enough, as it is not on the live map. A spotting from an earlier Round, from the start of this Round or from an earlier Turn of it counts for every step; one made during this Turn counts from its own sequence on, so a Force spotted partway along its march is reported from that step. `PlayerSpottedForce` names the Force by plain id columns with no foreign key, for the same reason as `MovementHistory.UnitInstanceId`: a Force starved, worn down or absorbed earlier in end-of-Turn processing is deleted before the fold runs, and its spotted rows must outlive it so the fold still reports it to those who had spotted it. The next start-of-Round pass removes the rows, since a deleted Force is in nobody's Sight.
+
 | Field | Meaning |
 | --- | --- |
 | `firstTile` | Where the coalition picked it up. |
@@ -443,9 +445,7 @@ Two wrinkles:
    that it ended, who held the ground afterwards, and at *Detail* fidelity a rough sense of losses.
    Not the battle-map blow-by-blow, which a distant observer has no way of perceiving.
 
-A Force destroyed in view updates the observer's known-force record to *destroyed* rather than
-removing it. That is the **Force** producer's job, not this one's: it follows from the `Destroyed` row
-`IForceLifecycleWriter` writes, and works the moment combat calls it. Nothing calls it yet.
+A Force destroyed in view would update the observer's known-force record to *destroyed* rather than removing it. That is the **Force** producer's job, not this one's: it follows from the `Destroyed` row `IForceLifecycleWriter` writes when starvation or attrition destroys a Force. The fold reports such a Force only to those who had spotted it — see [Tracks](#tracks).
 
 **Landed in F-26.** `battle.BattleHistory` records `Commenced`, `ParticipantJoined`, `ParticipantLeft`
 and `Concluded`, each stamped with the Turn and a sequence from its counter, and written only through

@@ -105,7 +105,7 @@ internal class CombatSightingFoldServiceTests : GameSqlServerTestBase
         var witnessService = new WitnessService(NullLogger<WitnessService>.Instance, DbFactory, sightDataReader, new SoloCoalitionResolver(), fieldOfViewService);
 
         _combatFoldService = new CombatSightingFoldService(NullLogger<CombatSightingFoldService>.Instance, DbFactory, sightDataReader, witnessService);
-        _forceFoldService = new ForceSightingFoldService(NullLogger<ForceSightingFoldService>.Instance, DbFactory, sightDataReader, witnessService);
+        _forceFoldService = new ForceSightingFoldService(NullLogger<ForceSightingFoldService>.Instance, DbFactory, sightDataReader, witnessService, new SpottedForceReader());
     }
 
     [Test, Description("Fighting between two other Players on ground a third watches is one report to that third Player, saying it broke out, ended, and who was left holding the ground.")]
@@ -271,6 +271,7 @@ internal class CombatSightingFoldServiceTests : GameSqlServerTestBase
     public async Task ShouldLeaveTheTurnsForceReportsAloneAsync()
     {
         await SeedMovementAsync(_settlerId, ((5, _BATTLE_ROW), (6, _BATTLE_ROW), Sequence: 1));
+        await SpotSettlerForEveryOtherPlayerAsync();
 
         int battleId = await SeedBattleAsync(_WATCHED_X, concluded: true);
 
@@ -323,6 +324,21 @@ internal class CombatSightingFoldServiceTests : GameSqlServerTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         Assert.That(await context.PlayerReports.AnyAsync(r => r.GameId == _gameId), Is.False);
+    }
+
+    /// <summary>
+    /// Has every Player but the acting one spot the Settler at the start of the Round, so the Force fold reports what they watch.
+    /// </summary>
+    private async Task SpotSettlerForEveryOtherPlayerAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int roundNumber = await context.PlayerTurns.Where(turn => turn.Id == _playerTurnId).Select(turn => turn.RoundNumber).SingleAsync();
+        int[] otherPlayerIds = await context.Players.Where(p => p.GameId == _gameId && p.Id != _actingPlayerId).Select(p => p.Id).ToArrayAsync();
+
+        context.PlayerSpottedForces.AddRange(otherPlayerIds.Select(playerId => new PlayerSpottedForce { GameId = _gameId, PlayerId = playerId, UnitInstanceId = _settlerId, SpottedAtRound = roundNumber }));
+
+        await context.SaveChangesAsync();
     }
 
     private int TileId(int x, int y)

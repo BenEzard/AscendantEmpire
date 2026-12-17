@@ -180,6 +180,9 @@ internal class SpawnUnitMovementPointsTests : GameSqlServerTestBase
 
             Assert.That(spawned.CampaignMovementReplenishedOnRound, Is.EqualTo(currentRoundNumber),
                 "Stamped as already granted for this Round, so the next start-of-Turn run cannot hand it a second allowance.");
+
+            Assert.That(spawned.CampaignMovementAtTurnStart, Is.EqualTo(templateMovement.CampaignMovementPoints),
+                "Recorded as its movement at Turn start, so a Unit that does nothing after being fielded reads as taking no actions.");
         }
     }
 }

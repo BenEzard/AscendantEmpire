@@ -31,6 +31,8 @@ The distinction is the whole point. Terrain is a fact about the ground and survi
 it; **structures and forces are intel** and do not. An explored tile that nobody is watching shows
 the player what the land looks like and tells them nothing about who is standing on it.
 
+Watching is not enough to see an enemy force. The server reports a rival's force on a watched tile only once the player has **spotted** it, so an unspotted force is left out of the tile's `forces` altogether rather than drawn and hidden ([vision.md](design/campaign-map/vision.md#spotting)). The player's own forces are always reported.
+
 ## Storage
 
 `game.PlayerCampaignMap` holds one row per (player, tile) — see

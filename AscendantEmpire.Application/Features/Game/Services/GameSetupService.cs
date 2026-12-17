@@ -838,6 +838,7 @@ internal class GameSetupService(
                 HealthyCount = starter.SpawnSize,
                 InjuredCount = 0,
                 CampaignMovementRemaining = starter.CampaignMovementPoints,
+                CampaignMovementAtTurnStart = starter.CampaignMovementPoints,
                 BattleMovementRemaining = starter.BattlefieldMovementPoints,
 
                 // Setup opens the Queue on the first Round and StartGameAsync runs that Round's start-of-Turn pipeline straight afterwards.

@@ -140,20 +140,84 @@ gives a radius of 2.
 
 ## Detection
 
-Detection is a unit's ability to see **enemy units** on the campaign map. It is determined by:
+Sight decides which tiles an Observer can see. **Detection** decides whether it notices an enemy Force standing on one of them. Hiding is the default: an enemy Force inside a Player's Sight is not shown until it is **spotted**.
 
-1. the Detection value of each Unit in the Force;
-2. the size of the unit (more men = more eyes = greater detection);
-3. modifiers from any Specialists in the Force;
-4. the **Disturbance** value of the enemy unit;
-5. terrain.
+> Spotting is built: `SpottingRules` holds the chance and the seeded roll, `PlayerSpottedForce` records which Forces each Player has spotted, the `ReconcileSpottedForces` start-of-round process rolls and clears, and every step rolls through `ISpottingService`. [Spotting and battle](#spotting-and-battle) is not built yet (CM-81 and CM-82): stepping onto a tile holding any enemy Force still starts a battle, spotted or not.
 
-Points 1–3 determine whether a unit *may* detect an enemy on a tile; points 4–5 determine the
-*terrain* a unit can see.
+### Spotting
 
-| Asset type | Detection when on tile | Detection for surrounding tile |
+Every round, each Player rolls once for every enemy Force inside the Sight of their Observers or their allies'. A Force spotted by one ally is spotted by all of them; non-allied Players each roll for themselves.
+
+**Once spotted, a Force stays spotted** for as long as it stays inside that Player's (or an ally's) Sight. It is lost only when it leaves every such Sight, and must be spotted afresh if it comes back.
+
+A Force is also rolled for the moment it first enters a Player's Sight during a move in that round, so nothing can walk across open ground between rolls unseen. That roll is made before the move's sightings are written, so the [witness pass](../intelligence-and-sightings.md#the-witness-service) never reports a Force its Player has not spotted.
+
+Each spotting records the round and the turn sequence it happened at. That is what decides which of two Forces was spotted first, and so which defends.
+
+The roll is deterministic, seeded from the round, the observing Player and the Force, so re-running a pass never changes a result already reported.
+
+What is spotted is the **Force**: a Unit in no Command, or a whole Command. Spotting any Unit in a Command spots the Command, so its Units are shown or hidden together.
+
+The start of each round first clears every Force that has left a Player's Sight, then rolls for every enemy Force in it not yet spotted. A step rolls in both directions: every other Player who can see the moved Force at its destination rolls for it, and the moving Player rolls for every enemy Force now in their Sight. Spotting by one ally is copied to the rest, keeping the earliest stamp.
+
+When spotting first goes live in a game already under way, every enemy Force starts hidden until the next round's roll.
+
+### The chance of being spotted
+
+`chance per round = 1 − e^(−k × exposure × √(watching ÷ 100))`
+
+`k` is calibrated so that 100 troops moving on grassland, watched by 100 troops one tile away, are spotted 30% of the time.
+
+**Exposure** is how conspicuous the Force is:
+
+| Factor | Value |
+| --- | --- |
+| Troops | All the Force's troops, healthy and injured, linearly: a larger Force is harder to hide, and the wounded are still there to be seen. |
+| Design | `1 + TotalVisibility`, never below 0.1. Early components carry no Visibility; later ones (engines, polished armour) raise it, camouflage lowers it. |
+| Terrain | Open ground 1.0 · Woodland 0.6 · Forest 0.4 · Jungle and Mangrove 0.3. Hilly geography multiplies a further 0.7, Mountainous 0.5 (which only a flier can be on). |
+| Took no actions | 0.5 for a Force that took no actions in its last Turn: it spent no campaign movement points. Building a Settlement or taking resources spends points without leaving the tile, so it is an action. |
+
+**Watching** is how hard the Player is looking. It is pooled across every Observer of that Player and their allies with the Force in Sight, so three Forces of 100 troops watch exactly as well as one of 300:
+
+`watching = Σ healthy troops × Detection × distance factor`
+
+Only healthy troops watch; the wounded are not on lookout.
+
+| Distance | Same tile | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| Factor | 2.0 | 1.0 | 0.5 | 0.33 | 0.25 |
+
+Beyond the same tile the factor is `1 ÷ distance`. Watching enters under a square root, so piling on Observers helps less and less.
+
+**Structures detect too.** A Structure watches as 50 healthy troops multiplied by its Detection; until Structures carry their own Detection value it is the `STRUCTURE_DETECTION` stand-in of 2.0, so a Structure watches like 100 troops.
+
+**Settlers are always spotted.** Camping Materials carry a `conspicuous` tag, and a conspicuous Force is spotted as soon as it is in Sight. It is a rule rather than a large Visibility value, so no camouflage can cancel it.
+
+Calibrated examples, watched by 100 troops one tile away unless stated:
+
+| Spotted Force | Per round | Within 3 rounds |
 | --- | --- | --- |
-| Wood (Forest/Jungle) | Max detection of 0 when standing on a wood-asset tile (no surrounding tiles shown) | Max detection of 0 when looking at a Forest tile |
+| 10 troops, open | 4% | 10% |
+| 100 troops, open | 30% | 66% |
+| 300 troops, open | 66% | 96% |
+| 1,000 troops, open | 97% | ~100% |
+| 100 troops, taking no actions | 16% | 41% |
+| 100 troops, forest, taking no actions | 7% | 19% |
+| 100 troops, watched by 300 troops | 46% | 84% |
+| 100 troops, watched from the same tile | 40% | 78% |
+| 100 troops, watched from 3 tiles | 19% | 47% |
+| 1,000 troops, forest, taking no actions | 51% | 88% |
+
+### Spotting and battle
+
+Only a Player who has spotted an enemy can start a battle with it:
+
+- Stepping onto a tile with an enemy Force the Player has **spotted** is an attack, and a battle begins.
+- Stepping onto a tile with an enemy Force the Player has **not** spotted is an ordinary move, and both Forces share the tile.
+- If one side spots the other on a shared tile — on arrival or in a later round — and is not itself spotted, its Player may choose **Initiate battle** from the [Force context action toolbar](../units/force-context-action-toolbar.md), or leave the enemy be.
+- If both sides have spotted each other on one tile, a battle begins automatically, and the Force spotted first defends.
+
+Every battle records, for each side, whether it had spotted the enemy when the battle began.
 
 ### Hidden Forces and food
 
@@ -172,19 +236,13 @@ another way instead — see [unit-support-and-supply.md](../units/unit-support-a
 Both stances start the same way. A Force moves onto a tile without the Player holding it seeing the
 move, and then sets **ambush** or **recon**. Setting the stance takes a turn.
 
-Whether the Force then stays unseen is a calculation between its own visibility, the tile's biome and
-geography, and the watching Player's detection. That calculation yields a **percentage chance of
-being spotted, re-evaluated every round** — so concealment is never permanent, and a long stay is a
-risk that compounds.
+Whether the Force then stays unseen is the ordinary [spotting roll](#the-chance-of-being-spotted), made every round, so concealment is never permanent and a long stay is a risk that compounds.
 
-Because the roll is per round and per observer:
+Because the roll is per round and per Player:
 
-- Two Forces hidden on the **same tile** can spot one another, which starts a battle. The Force that
-  was *seen* is the defender.
-- **Allies share vision**, so spotting by one ally reveals the Force to all of them. Non-allied
-  Players each roll for themselves and each fight for themselves.
-- Two opposing Forces share a tile without a battle **only** while at least one is hidden from the
-  other. Mutual visibility means a battle.
+- Two Forces hidden on the **same tile** can spot one another. The spotter may then start a battle, as in [Spotting and battle](#spotting-and-battle), and the Force that was *seen* is the defender.
+- **Allies share vision**, so spotting by one ally reveals the Force to all of them. Non-allied Players each roll for themselves and each fight for themselves.
+- Two opposing Forces share a tile without a battle **only** while at least one is hidden from the other. Mutual spotting means a battle.
 
 A hidden Force asserts nothing about the ground it stands on: it never claims a tile, never asserts
 ownership, and never starts or advances the occupation timer. See

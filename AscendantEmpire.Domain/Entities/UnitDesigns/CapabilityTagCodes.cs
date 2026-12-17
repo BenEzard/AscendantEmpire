@@ -35,4 +35,13 @@ public static class CapabilityTagCodes
     /// carrying settlers?" therefore has to accept either of the two rather than only the first.
     /// </remarks>
     public const string CREATE_EARLY_CAMP = "create-early-camp";
+
+    /// <summary>
+    /// Makes a Force spotted as soon as it is in an enemy's Sight, with no roll.
+    /// </summary>
+    /// <remarks>
+    /// Authored onto the <c>camping-materials</c> equipment component, so settlers cannot hide. A rule rather than a large Visibility value, so no camouflage
+    /// can cancel it. Read by <c>SpottingRules</c>.
+    /// </remarks>
+    public const string CONSPICUOUS = "conspicuous";
 }

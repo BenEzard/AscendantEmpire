@@ -45,4 +45,7 @@ public enum RandomPurpose
 
     /// <summary>Whether a dormant renewable MapResource instance comes back this Round.</summary>
     MapResourceReseed = 2008,
+
+    /// <summary>Whether a coalition spots an enemy Force in its Sight this Round.</summary>
+    Spotting = 3000,
 }

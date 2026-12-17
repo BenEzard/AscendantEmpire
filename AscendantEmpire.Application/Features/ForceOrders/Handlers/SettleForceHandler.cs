@@ -438,6 +438,7 @@ internal class SettleForceHandler(
             HealthyCount = settlerHealthy,
             InjuredCount = settlerCount - settlerHealthy,
             CampaignMovementRemaining = founder.CampaignMovementRemaining,
+            CampaignMovementAtTurnStart = founder.CampaignMovementAtTurnStart,
             CampaignMovementReplenishedOnRound = founder.CampaignMovementReplenishedOnRound,
             Name = null,
             CommandId = null,

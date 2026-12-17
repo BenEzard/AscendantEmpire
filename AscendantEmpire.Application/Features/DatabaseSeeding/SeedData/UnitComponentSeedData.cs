@@ -210,7 +210,7 @@ internal static class UnitComponentSeedData
             ComponentType = ComponentType.Equipment,
             DesignerImagePath = "/unit-design/equipment/camping-goods_medium.png",
             Weight = 6_000,
-            TagCodes = [OrganisationTagCodes.SETTLER, CapabilityTagCodes.CREATE_SETTLEMENT, CapabilityTagCodes.CREATE_EARLY_CAMP],
+            TagCodes = [OrganisationTagCodes.SETTLER, CapabilityTagCodes.CREATE_SETTLEMENT, CapabilityTagCodes.CREATE_EARLY_CAMP, CapabilityTagCodes.CONSPICUOUS],
         };
     }
 

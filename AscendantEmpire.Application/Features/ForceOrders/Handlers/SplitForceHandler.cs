@@ -208,6 +208,7 @@ internal class SplitForceHandler(
                 HealthyCount = groupSizes[groupIndex] - injuredCounts[groupIndex],
                 InjuredCount = injuredCounts[groupIndex],
                 CampaignMovementRemaining = 0,
+                CampaignMovementAtTurnStart = force.CampaignMovementAtTurnStart,
                 // Neither the player's name for the Force nor its Command is inherited. A custom name copied onto eight groups names none of them, and a
                 // split-off group stands on its own rather than silently joining a Command whose member limit nobody checked.
                 Name = null,

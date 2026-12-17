@@ -63,7 +63,9 @@ internal class GetPlayerCampaignMapHandler(
     IFieldOfViewService fieldOfViewService,
     ICampaignRiverReader campaignRiverReader,
     ICampaignOwnershipReader campaignOwnershipReader,
-    IExperienceAllocator experienceAllocator
+    IExperienceAllocator experienceAllocator,
+    ICoalitionResolver coalitionResolver,
+    ISpottedForceReader spottedForceReader
     ) : IRequestHandler<GetPlayerCampaignMapRequest, ServiceResult<IReadOnlyCollection<ObserverSight>>>
 {
     /// <summary>What uncovering ground nobody in the Game had seen is worth.</summary>
@@ -170,7 +172,9 @@ internal class GetPlayerCampaignMapHandler(
             }
 
             structuresByTileId = structureResult.SuccessValue!.GroupBy(s => s.CampaignMapTileId).ToDictionary(g => g.Key, g => g.ToList());
-            forcesByTileId = forceResult.SuccessValue!.GroupBy(s => s.CampaignMapTileId).ToDictionary(g => g.Key, g => g.ToList());
+            List<PlayerForce> seenForces = await KeepSpottedForcesAsync(request.GameId, thisPlayer.PlayerId, forceResult.SuccessValue!, cancelToken);
+
+            forcesByTileId = seenForces.GroupBy(s => s.CampaignMapTileId).ToDictionary(g => g.Key, g => g.ToList());
 
             // Translate the world-map tile ids into the player's own map ids, which is what the exploration stamp is written against. Both maps are laid
             // out in the same row-major order, so a tile sits at the same position in each block and the two offsets are all that separate them.
@@ -370,6 +374,26 @@ internal class GetPlayerCampaignMapHandler(
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
         return await campaignRiverReader.GetTileRiversAsync(context, gameId, coords, geometry, cancelToken);
+    }
+
+    /// <summary>
+    /// The Forces in Sight the Player may be shown: their coalition's own, and every other Force they have spotted.
+    /// </summary>
+    /// <remarks>
+    /// Being in Sight is not enough to see a Force: it has to be spotted first. See "Spotting" in <c>docs/design/campaign-map/vision.md</c>.
+    /// </remarks>
+    private async Task<List<PlayerForce>> KeepSpottedForcesAsync(int gameId, int playerId, IReadOnlyCollection<PlayerForce> forces, CancellationToken cancelToken)
+    {
+        await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
+
+        IReadOnlyCollection<VisionCoalition> coalitions = await coalitionResolver.ResolveAsync(context, gameId, cancelToken);
+        IReadOnlyCollection<int> alliedPlayerIds = coalitions.FirstOrDefault(coalition => coalition.MemberPlayerIds.Contains(playerId))?.MemberPlayerIds ?? [playerId];
+
+        int[] otherForceIds = [.. forces.Where(force => alliedPlayerIds.Contains(force.PlayerId) == false).Select(force => force.UnitInstanceId)];
+
+        IReadOnlySet<int> spottedForceIds = await spottedForceReader.GetSpottedUnitIdsAsync(context, gameId, playerId, otherForceIds, cancelToken);
+
+        return [.. forces.Where(force => alliedPlayerIds.Contains(force.PlayerId) || spottedForceIds.Contains(force.UnitInstanceId))];
     }
 
     /// <summary>

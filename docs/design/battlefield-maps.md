@@ -17,9 +17,7 @@ Definitions:
   - **hiding** (hoping not to be seen).
 - A stationary **ranged** unit can attack an enemy on a tile within its range of fire.
 
-A battle occurs when an empire moves a unit onto a tile already containing another (non-allied)
-empire's units. The exception: if the occupying unit is set to **ambush** or **hide** and has not
-been seen by the approaching unit, no battle triggers. Otherwise the battle begins.
+A battle occurs when an empire moves a Force onto a tile holding another (non-allied) empire's Force that it has **spotted**. Hiding is the default, so stepping onto a tile with an enemy Force that has not been spotted is an ordinary move, and the two share the tile. A side that later spots the other may choose to start a battle; mutual spotting starts one automatically. Every battle records whether each side had spotted the enemy when it began. The spotting rules are in [campaign-map/vision.md](campaign-map/vision.md#spotting-and-battle).
 
 On the first battle on a tile, a **battlefield map is generated**; subsequent battles reuse it.
 

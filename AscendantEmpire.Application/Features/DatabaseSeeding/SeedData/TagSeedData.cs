@@ -42,6 +42,13 @@ internal static class TagSeedData
                 Description = "Found an early camp.",
                 TagType = TagType.Ability,
             },
+            new TagDto
+            {
+                Code = CapabilityTagCodes.CONSPICUOUS,
+                DisplayName = "Conspicuous",
+                Description = "Always spotted once in an enemy's Sight.",
+                TagType = TagType.Ability,
+            },
 
             // --- Military organisational groups -----------------------------------------------
             // The commissioned fallback: a human body is infantry until a fitted component overrides it.

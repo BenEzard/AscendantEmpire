@@ -83,6 +83,8 @@ public static class ApplicationStartup
         services.AddScoped<ISightDataReader, SightDataReader>();
         services.AddScoped<IFieldOfViewService, FieldOfViewService>();
         services.AddScoped<IWitnessService, WitnessService>();
+        services.AddScoped<ISpottedForceReader, SpottedForceReader>();
+        services.AddScoped<ISpottingService, SpottingService>();
         services.AddScoped<ICampaignRiverReader, CampaignRiverReader>();
         services.AddScoped<ICampaignOwnershipReader, CampaignOwnershipReader>();
         services.AddScoped<ICampaignTerritoryReader, CampaignTerritoryReader>();
@@ -195,6 +197,7 @@ public static class ApplicationStartup
         services.AddScoped<IEndCampaignRoundProcess, EvaluateVictoryConditions>();
 
         // Start of a Campaign Round — runs once, before the first Player's turn.
+        services.AddScoped<IStartCampaignRoundProcess, ReconcileSpottedForces>();
         services.AddScoped<IStartCampaignRoundProcess, HarvestSettlementTerritory>();
 
         // Start of a Campaign Turn — runs for the Player whose turn is beginning.

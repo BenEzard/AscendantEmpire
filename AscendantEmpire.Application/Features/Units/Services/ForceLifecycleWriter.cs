@@ -21,7 +21,7 @@ internal class ForceLifecycleWriter(
     IAssetBankProvisioningService assetBankProvisioningService) : IForceLifecycleWriter
 {
     /// <inheritdoc />
-    public async Task<ServiceResultBase> MoveAsync(AscendantEmpireContext context, UnitInstance force, int destinationTileId, int playerTurnId, CancellationToken cancelToken = default)
+    public async Task<ServiceResult<int>> MoveAsync(AscendantEmpireContext context, UnitInstance force, int destinationTileId, int playerTurnId, CancellationToken cancelToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(force);
@@ -33,7 +33,7 @@ internal class ForceLifecycleWriter(
             ServiceResultBase? trackingRefusal = RefuseUnlessTrackedAsExisting(entry, "moved");
             if (trackingRefusal is not null)
             {
-                return trackingRefusal;
+                return ServiceResult<int>.Fail(trackingRefusal.Errors);
             }
 
             // Read through the tracker rather than off the entity, which is the same value today but is the one the tracker will save.
@@ -44,7 +44,7 @@ internal class ForceLifecycleWriter(
                 string error = $"Unit Instance Id {force.Id} is already on Campaign Map Tile Id {destinationTileId}, so there is no move to record.";
                 logger.LogWarning("{Error}", error);
 
-                return ServiceResultBase.Fail(error);
+                return ServiceResult<int>.Fail(error);
             }
 
             // Allocated before anything is staged, so a refusal leaves the context exactly as the caller handed it over.
@@ -52,7 +52,7 @@ internal class ForceLifecycleWriter(
 
             if (sequenceResult.HasSucceeded == false)
             {
-                return RefuseForMissingSequence(sequenceResult, "move", force.Id, playerTurnId);
+                return ServiceResult<int>.Fail(RefuseForMissingSequence(sequenceResult, "move", force.Id, playerTurnId).Errors);
             }
 
             // The property is init-only, so this is the one place a tracked Force's tile can be changed. Setting it through the entry also marks it modified for the caller's save.
@@ -66,14 +66,14 @@ internal class ForceLifecycleWriter(
                 playerTurnId: playerTurnId,
                 turnSequence: sequenceResult.SuccessValue.First));
 
-            return ServiceResultBase.Succeed();
+            return ServiceResult<int>.Succeed(sequenceResult.SuccessValue.First);
         }
         catch (Exception ex)
         {
             string error = $"An error occurred while moving Unit Instance Id {force.Id} to Campaign Map Tile Id {destinationTileId}.";
             logger.LogError(ex, "{Error}", error);
 
-            return ServiceResultBase.Fail(error);
+            return ServiceResult<int>.Fail(error);
         }
     }
 

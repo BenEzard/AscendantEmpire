@@ -621,10 +621,9 @@ Every handler that writes a Force order asks `IOwnCampaignTurnService`, which re
 
 ### 2. Enemy Forces on the tile are excluded, pending vision rules
 
-`ForceActionContextBuilder` gathers only the player's **own** Forces from the selected tile. Including
-enemy Forces would let the toolbar confirm what is standing on a tile the player cannot see, so it
-needs the vision rules applied first. Actions that turn on enemy presence (attack, ambush) will need
-that resolved.
+`ForceActionContextBuilder` gathers only the player's **own** Forces from the selected tile. Including enemy Forces would let the toolbar confirm what is standing on a tile the player cannot see, so it needs the vision rules applied first.
+
+The answer is designed: the builder takes enemy Forces the player has **spotted**, and only those, and an **Initiate battle** action is offered when a spotted enemy shares the tile — see [Spotting and battle](../campaign-map/vision.md#spotting-and-battle). Tracked as CM-82; until it lands, the builder still sees own Forces only.
 
 ### 3. Hunt is parked
 

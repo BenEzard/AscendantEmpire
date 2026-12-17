@@ -6,6 +6,7 @@ using AscendantEmpire.Application.Features.Battles.Services;
 using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.ForceOrders.Movement.Strategies;
 using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
@@ -70,7 +71,8 @@ internal class StepForceHandler(
     IOwnCampaignTurnService ownCampaignTurnService,
     IEnumerable<IMovementDomainStrategy> movementDomainStrategies,
     IForceLifecycleWriter forceLifecycleWriter,
-    IBattleEngagementService battleEngagementService
+    IBattleEngagementService battleEngagementService,
+    ISpottingService spottingService
 ) : IRequestHandler<StepForceRequest, ServiceResult<StepForceResult>>
 {
     /// <summary>
@@ -246,7 +248,7 @@ internal class StepForceHandler(
 
         // The position goes through the lifecycle writer rather than onto the Force directly - the property is init-only, so nothing else can set it. The writer stages the new tile and the
         // Moved row together, so the save below commits both or neither. When it refuses, nothing has been staged, and the step is refused rather than made without a record.
-        ServiceResultBase moveResult = await forceLifecycleWriter.MoveAsync(context, force, targetTile.CampaignMapId, playerTurnId, cancelToken);
+        ServiceResult<int> moveResult = await forceLifecycleWriter.MoveAsync(context, force, targetTile.CampaignMapId, playerTurnId, cancelToken);
 
         if (moveResult.HasSucceeded == false)
         {
@@ -256,6 +258,18 @@ internal class StepForceHandler(
         }
 
         force.CampaignMovementRemaining -= entryCost;
+
+        // Rolled before either save below, so what the step spots commits with the step itself, stamped at the move's own sequence.
+        var spottingStep = new SpottingStep(request.GameId, request.PlayerId, playerTurnId, roundNumber, moveResult.SuccessValue, ForceKey.Of(force.Id, force.CommandId), destination!);
+
+        ServiceResultBase spottingResult = await spottingService.RollOnStepAsync(context, spottingStep, cancelToken);
+
+        if (spottingResult.HasSucceeded == false)
+        {
+            string error = $"{DescribeForce(force)} could not be moved, because who saw the step could not be worked out.";
+            logger.LogWarning("{Error} Unit Instance Id {UnitInstanceId}. Errors: {Errors}", error, force.Id, string.Join("; ", spottingResult.Errors));
+            return ServiceResult<StepForceResult>.Fail(spottingResult.Errors.Prepend(error));
+        }
 
         // An attack pays for the step and moves onto the tile exactly as an ordinary step does; what differs is how it is saved.
         bool startedBattle = defenders.Count > 0;

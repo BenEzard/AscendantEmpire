@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Intelligence.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
@@ -95,13 +96,14 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
         var fieldOfViewService = new FieldOfViewService(NullLogger<FieldOfViewService>.Instance, DbFactory, sightDataReader, SightTestData.AllStrategies);
         var witnessService = new WitnessService(NullLogger<WitnessService>.Instance, DbFactory, sightDataReader, new SoloCoalitionResolver(), fieldOfViewService);
 
-        _foldService = new ForceSightingFoldService(NullLogger<ForceSightingFoldService>.Instance, DbFactory, sightDataReader, witnessService);
+        _foldService = new ForceSightingFoldService(NullLogger<ForceSightingFoldService>.Instance, DbFactory, sightDataReader, witnessService, new SpottedForceReader());
     }
 
     [Test, Description("A Force that walks into the watcher's view and back out raises one report for the watcher, with its path and heading, and none for the Player who moved it.")]
     public async Task ShouldRaiseAReportForTheWatchingPlayerAndNoneForTheActingPlayerAsync()
     {
         await SeedWanderIntoViewAndOutAsync();
+        await SpotSettlerAsync(spottedOnPlayerTurnId: null, spottedAtTurnSequence: 0);
 
         await FoldAsync();
 
@@ -128,10 +130,57 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("A Force that walked through the watcher's view without ever being spotted raises nothing, so the fold never discloses what the map hid.")]
+    public async Task ShouldRaiseNothingForAForceTheWatcherNeverSpottedAsync()
+    {
+        await SeedWanderIntoViewAndOutAsync();
+
+        await FoldAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await context.PlayerReports.AnyAsync(r => r.GameId == _gameId), Is.False);
+            Assert.That(await context.PlayerKnownForces.AnyAsync(k => k.GameId == _gameId), Is.False);
+        }
+    }
+
+    [Test, Description("A Force spotted partway through the Turn is reported from the step it was spotted at, not from where it first came into view.")]
+    public async Task ShouldReportFromTheStepTheForceWasSpottedAtAsync()
+    {
+        await SeedWanderIntoViewAndOutAsync();
+        await SpotSettlerAsync(spottedOnPlayerTurnId: _playerTurnId, spottedAtTurnSequence: 3);
+
+        await FoldAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        PlayerReport report = await context.PlayerReports.Include(r => r.PathTiles).SingleAsync(r => r.GameId == _gameId);
+
+        Assert.That(report.PathTiles.OrderBy(t => t.Ordinal).Select(t => t.CampaignMapTileId), Is.EqualTo(new[] { TileId(6, 1), TileId(5, 1) }));
+    }
+
+    [Test, Description("A Force spotted in an earlier Round and never lost is reported for the whole of this Turn.")]
+    public async Task ShouldReportTheWholeTurnForAForceSpottedInAnEarlierRoundAsync()
+    {
+        await SeedWanderIntoViewAndOutAsync();
+        await SpotSettlerAsync(spottedOnPlayerTurnId: null, spottedAtTurnSequence: 0, roundsEarlier: 1);
+
+        await FoldAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        PlayerReport report = await context.PlayerReports.Include(r => r.PathTiles).SingleAsync(r => r.GameId == _gameId);
+
+        Assert.That(report.PathTiles.OrderBy(t => t.Ordinal).Select(t => t.CampaignMapTileId), Is.EqualTo(new[] { TileId(5, 1), TileId(6, 1), TileId(5, 1) }));
+    }
+
     [Test, Description("Ending a Turn is not one transaction and can be retried, so folding the same Turn twice leaves one set of reports rather than two.")]
     public async Task ShouldReplaceTheTurnsReportsRatherThanAddToThemWhenFoldedAgainAsync()
     {
         await SeedWanderIntoViewAndOutAsync();
+        await SpotSettlerAsync(spottedOnPlayerTurnId: null, spottedAtTurnSequence: 0);
 
         await FoldAsync();
         await FoldAsync();
@@ -146,13 +195,14 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("A Force watched and then destroyed before the step ran is still reported, and remembered as destroyed, because its history outlives it.")]
+    [Test, Description("A Force watched and then destroyed before the step ran is still reported, and remembered as destroyed, because its history and its spotting outlive it.")]
     public async Task ShouldStillReportAForceThatWasDestroyedBeforeTheFoldRanAsync()
     {
         await SeedHistoryAsync(
             _DESTROYED_UNIT_INSTANCE_ID,
             (ForceHistoryEventType.Moved, From: (6, 0), To: (6, 1), Sequence: 1),
             (ForceHistoryEventType.Destroyed, From: null, To: (6, 1), Sequence: 2));
+        await SpotAsync(_DESTROYED_UNIT_INSTANCE_ID, spottedOnPlayerTurnId: null, spottedAtTurnSequence: 0);
 
         await FoldAsync();
 
@@ -171,11 +221,28 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("A destroyed Force nobody had spotted raises nothing, even though its history survives, so the fold never discloses it.")]
+    public async Task ShouldRaiseNothingForADestroyedForceNobodySpottedAsync()
+    {
+        await SeedHistoryAsync(
+            _DESTROYED_UNIT_INSTANCE_ID,
+            (ForceHistoryEventType.Moved, From: (6, 0), To: (6, 1), Sequence: 1),
+            (ForceHistoryEventType.Destroyed, From: null, To: (6, 1), Sequence: 2));
+
+        await FoldAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Assert.That(await context.PlayerReports.AnyAsync(r => r.GameId == _gameId), Is.False);
+    }
+
     [Test, Description("A builder absorbed into its finished Structure raises no report and is forgotten by those who watched, because the completion is the news and not a loss.")]
     public async Task ShouldRaiseNothingAndForgetTheForceWhenItIsAbsorbedInViewAsync()
     {
         await SeedKnownSettlerAsync(_watchingPlayerId, lastSeenTileId: TileId(6, 1));
         await SeedHistoryAsync(_settlerId, (ForceHistoryEventType.Absorbed, From: null, To: (6, 1), Sequence: 1));
+        await SpotSettlerAsync(spottedOnPlayerTurnId: null, spottedAtTurnSequence: 0);
+        await DeleteSettlerAsync();
 
         await FoldAsync();
 
@@ -195,6 +262,8 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
             _settlerId,
             (ForceHistoryEventType.Moved, From: (6, 0), To: (6, 1), Sequence: 1),
             (ForceHistoryEventType.Absorbed, From: null, To: (6, 1), Sequence: 2));
+        await SpotSettlerAsync(spottedOnPlayerTurnId: null, spottedAtTurnSequence: 0);
+        await DeleteSettlerAsync();
 
         await FoldAsync();
 
@@ -235,6 +304,7 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
     public async Task ShouldNotOverwriteANewerKnownForceWithAnOlderSightingAsync()
     {
         await SeedWanderIntoViewAndOutAsync();
+        await SpotSettlerAsync(spottedOnPlayerTurnId: null, spottedAtTurnSequence: 0);
 
         await using (AscendantEmpireContext seedContext = await DbFactory.CreateDbContextAsync())
         {
@@ -304,6 +374,7 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
         }
 
         await SeedWanderIntoViewAndOutAsync();
+        await SpotSettlerAsync(spottedOnPlayerTurnId: null, spottedAtTurnSequence: 0);
 
         // The watcher's own Force moves across the tile their whole stack is standing on, so they could hardly see it better - and must still be told nothing about it.
         await SeedHistoryAsync(
@@ -354,6 +425,52 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
             (ForceHistoryEventType.Moved, From: (5, 1), To: (6, 1), Sequence: 3),
             (ForceHistoryEventType.Moved, From: (6, 1), To: (5, 1), Sequence: 4),
             (ForceHistoryEventType.Moved, From: (5, 1), To: (4, 1), Sequence: 5));
+    }
+
+    /// <summary>
+    /// Deletes the Settler as absorbing it does, cargo bank first, so the fold runs after the Force has gone exactly as it does in play.
+    /// </summary>
+    private async Task DeleteSettlerAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var provisioning = new AssetBankProvisioningService(NullLogger<AssetBankProvisioningService>.Instance, new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance));
+        ServiceResultBase cargoResult = await provisioning.RemoveForUnitAsync(context, _settlerId);
+
+        Assert.That(cargoResult.HasSucceeded, Is.True, () => string.Join("; ", cargoResult.Errors));
+
+        context.UnitInstances.Remove(await context.UnitInstances.SingleAsync(u => u.Id == _settlerId));
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Has the watching Player spot the acting Player's Settler, by default at the start of this Turn's Round.
+    /// </summary>
+    private Task SpotSettlerAsync(int? spottedOnPlayerTurnId, int spottedAtTurnSequence, int roundsEarlier = 0)
+    {
+        return SpotAsync(_settlerId, spottedOnPlayerTurnId, spottedAtTurnSequence, roundsEarlier);
+    }
+
+    /// <summary>
+    /// Has the watching Player spot one of the acting Player's Forces, by default at the start of this Turn's Round.
+    /// </summary>
+    private async Task SpotAsync(int unitInstanceId, int? spottedOnPlayerTurnId, int spottedAtTurnSequence, int roundsEarlier = 0)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int roundNumber = await context.PlayerTurns.Where(turn => turn.Id == _playerTurnId).Select(turn => turn.RoundNumber).SingleAsync();
+
+        context.PlayerSpottedForces.Add(new PlayerSpottedForce
+        {
+            GameId = _gameId,
+            PlayerId = _watchingPlayerId,
+            UnitInstanceId = unitInstanceId,
+            SpottedAtRound = roundNumber - roundsEarlier,
+            SpottedOnPlayerTurnId = spottedOnPlayerTurnId,
+            SpottedAtTurnSequence = spottedAtTurnSequence
+        });
+
+        await context.SaveChangesAsync();
     }
 
     /// <summary>Gives a Player an earlier sighting of the acting Player's Settler.</summary>

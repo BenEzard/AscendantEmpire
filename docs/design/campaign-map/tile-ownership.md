@@ -228,9 +228,7 @@ an owner's Force on an adjacent tile does not challenge it.
 | Owned or Claimed | **10** |
 | Unclaimed or Abandoned | **3** |
 
-Only **visible** Forces count, and visible means visible **to the owner or claimant of the tile, or
-their allies**. A Force in ambush or recon stance, or otherwise hidden, never starts or advances the
-count — hidden Forces can neither claim nor assert ownership.
+Only **visible** Forces count, and visible means **spotted** by the owner or claimant of the tile, or their allies ([vision.md](vision.md#spotting)). A Force in ambush or recon stance, or otherwise hidden, never starts or advances the count — hidden Forces can neither claim nor assert ownership.
 
 The counter behaves as follows:
 
@@ -325,12 +323,7 @@ faction colour, alternating them along its dashes, with the same list named in t
 The order is stable because it is drawn: a shifting one would make the dashes swap colours between
 reads.
 
-**There is no viewer yet.** Resolving per Player is still the design — a hidden Force is visible to
-some Players and not others, so two of them will correctly see one tile differently — but nothing
-hides anything today. Ambush and recon wait on hiding and detection ([vision.md](vision.md#ambush-and-recon)),
-and the claimants are named to anyone who can see the ground, so what the resolution returns is
-currently the same for everybody and takes no Player. The viewer comes back as a parameter when there
-is something for it to change.
+**There is no viewer yet.** Resolving per Player is still the design — a hidden Force is visible to some Players and not others, so two of them will correctly see one tile differently. Enemy Forces are hidden until spotted ([vision.md](vision.md#spotting)), but nothing the resolution returns depends on a Force being seen yet: Occupied is unreachable in play, and the claimants are named to anyone who can see the ground. So what the resolution returns is the same for everybody and takes no Player. The viewer comes back as a parameter when Occupied is wired up, and Occupied then counts only Forces the viewer has spotted.
 
 `HasClaims` on the tile is what keeps that read cheap. Most of a map has never had a claim row, so
 the flag already loaded with the tile decides which ids are worth asking the junction about, and a

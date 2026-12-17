@@ -46,5 +46,15 @@ internal sealed record Witness
     /// </summary>
     public required int Distance { get; init; }
 
+    /// <summary>
+    /// The Observer's Detection, fixed-point at Scale 1,000.
+    /// </summary>
+    public long Detection { get; init; }
+
+    /// <summary>
+    /// The Observer's unwounded soldiers, or null for a Structure or a Unit known only from its history.
+    /// </summary>
+    public int? HealthyTroops { get; init; }
+
     public required SightingFidelity Fidelity { get; init; }
 }

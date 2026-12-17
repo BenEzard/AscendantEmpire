@@ -19,5 +19,5 @@ combat are covered separately in [battlefield-maps.md](../battlefield-maps.md).)
 | [tile-yield.md](tile-yield.md) | What a tile yields a Player and who takes it: the yield formula for all seven resources, modifiers and rivers, managed and wild land, the Settlement harvest, how Forces feed, depletion and regrowth on wild land, and the tile toolbar. |
 | [support-indicator.md](support-indicator.md) | The tile support indicator: how many turns a tile can feed a set of Forces, and how it is shown. |
 | [map-resources.md](map-resources.md) | MapResources on a tile: renewable and stratified MapResources, growth and spread, and how they are discovered. |
-| [vision.md](vision.md) | Vision on the campaign map: Sight, Detection, dense terrain, and hidden Forces. |
+| [vision.md](vision.md) | Vision on the campaign map: Sight, Detection, dense terrain, spotting enemy Forces, and hidden Forces. |
 | [infrastructure.md](infrastructure.md) | Infrastructure (terrain improvements) built around settlements. |
