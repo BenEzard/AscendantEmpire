@@ -542,6 +542,44 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         Assert.That(nextGameId, Is.GreaterThan(survivingGameId));
     }
 
+    [Test, Description("A job naming several games purges every one of them and, having emptied the database, resets the counters once at the end.")]
+    public async Task ShouldDeleteEveryGameTheJobNamesAsync()
+    {
+        int firstGameId = await SetupGameAsync("First");
+        int secondGameId = await SetupGameAsync("Second");
+
+        Processing job = await ExecuteDeleteAsync([firstGameId, secondGameId]);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
+            Assert.That(job.ProgressPercent, Is.EqualTo(100));
+            Assert.That(await context.GameIndex.AnyAsync(), Is.False);
+            Assert.That(await context.Players.AnyAsync(), Is.False);
+            Assert.That(await context.CampaignMaps.AnyAsync(), Is.False);
+        }
+
+        int nextGameId = await InsertBareGameAsync("Next");
+
+        Assert.That(nextGameId, Is.EqualTo(1));
+    }
+
+    [Test, Description("A job naming some games leaves the rest standing, because the games are fixed when the job is queued rather than read again when it runs.")]
+    public async Task ShouldLeaveGamesTheJobDoesNotNameAsync()
+    {
+        int firstGameId = await SetupGameAsync("First");
+        int secondGameId = await SetupGameAsync("Second");
+        int survivingGameId = await SetupGameAsync("Survivor");
+
+        await ExecuteDeleteAsync([firstGameId, secondGameId]);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Assert.That(await context.GameIndex.Select(g => g.Id).ToListAsync(), Is.EqualTo(new[] { survivingGameId }));
+    }
+
     [Test, Description("A job whose metadata names no game fails loudly rather than quietly doing nothing, because a purge that silently no-ops looks identical to one that worked.")]
     public async Task ShouldMarkTheJobFailedWhenTheMetadataNamesNoGameAsync()
     {
@@ -577,7 +615,13 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
     /// <summary>Runs the executor against a delete job for one game, and returns the job as it was left.</summary>
     private Task<Processing> ExecuteDeleteAsync(int gameId)
     {
-        return ExecuteDeleteAsync(JsonSerializer.Serialize(new Dictionary<string, int> { ["gameId"] = gameId }));
+        return ExecuteDeleteAsync([gameId]);
+    }
+
+    /// <summary>Runs the executor against a delete job naming every game given, and returns the job as it was left.</summary>
+    private Task<Processing> ExecuteDeleteAsync(int[] gameIds)
+    {
+        return ExecuteDeleteAsync(JsonSerializer.Serialize(new Dictionary<string, int[]> { ["gameIds"] = gameIds }));
     }
 
     /// <summary>

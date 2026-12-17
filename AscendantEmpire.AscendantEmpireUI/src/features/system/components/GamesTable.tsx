@@ -9,14 +9,15 @@ import { Button, Badge, Spinner } from "@/components/ui";
 
 import { GAME_CREATION_STATUS_LABELS, GAME_PLAY_STATUS_LABELS } from "../types/Game";
 import type { GameSummary } from "../types/Game";
+import type { GameDeleteTarget } from "../hooks/useGameDelete";
 
 interface GamesTableProps {
   games: GameSummary[];
   loading: boolean;
   /** Called when an admin asks to delete a game. Confirmation is the caller's job. */
   onDelete: (game: GameSummary) => void;
-  /** The game currently being deleted, if any, so its row can show the work in progress. */
-  deletingGameId?: number | null;
+  /** The game currently being deleted, or "all" while every game is, so the affected rows can show the work in progress. */
+  deletingTarget?: GameDeleteTarget | null;
 }
 
 /** Formats an ISO timestamp as a short local date/time, or an em dash when absent. */
@@ -53,7 +54,7 @@ function playStatusColors(game: GameSummary): { textColor: string; backgroundCol
   }
 }
 
-export default function GamesTable({ games, loading, onDelete, deletingGameId = null }: GamesTableProps) {
+export default function GamesTable({ games, loading, onDelete, deletingTarget = null }: GamesTableProps) {
   // While the first load is in flight, show a spinner instead of an empty grid.
   if (loading && games.length === 0) {
     return (
@@ -86,7 +87,7 @@ export default function GamesTable({ games, loading, onDelete, deletingGameId = 
         <tbody>
           {games.map((game) => {
             const colors = playStatusColors(game);
-            const deleting = deletingGameId === game.gameId;
+            const deleting = deletingTarget === "all" || deletingTarget === game.gameId;
 
             return (
               <tr key={game.gameId} className="border-t border-slate-700 text-slate-200">

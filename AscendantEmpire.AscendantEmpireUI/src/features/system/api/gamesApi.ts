@@ -1,7 +1,7 @@
 // API service for the dev System tool's Games page. Thin wrappers over the shared axios `http` client,
-// one per backend endpoint on GamesController (GET /games, DELETE /games/{gameId}).
+// one per backend endpoint on GamesController (GET /games, DELETE /games/{gameId}, DELETE /games).
 //
-// Both endpoints require the DeleteGame permission; the bearer token is attached by the http interceptor.
+// Every endpoint requires the DeleteGame permission; the bearer token is attached by the http interceptor.
 
 import { http } from "@/api/http";
 
@@ -26,5 +26,14 @@ export async function getGames(): Promise<GameSummary[]> {
  */
 export async function deleteGame(gameId: number, signal?: AbortSignal): Promise<number> {
   const { data } = await http.delete<number>(`/games/${gameId}`, { signal });
+  return data;
+}
+
+/**
+ * DELETE /games — starts one background purge of every game and returns its processId (bare int, HTTP 201), polled the
+ * same way as a single delete.
+ */
+export async function deleteAllGames(signal?: AbortSignal): Promise<number> {
+  const { data } = await http.delete<number>("/games", { signal });
   return data;
 }

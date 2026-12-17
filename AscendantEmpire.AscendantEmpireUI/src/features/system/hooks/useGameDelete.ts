@@ -3,29 +3,32 @@ import { useMutation } from "@tanstack/react-query";
 
 import { useProcessStatus } from "@/features/processing/hooks/useProcessStatus";
 
-import { deleteGame } from "../api/gamesApi";
+import { deleteAllGames, deleteGame } from "../api/gamesApi";
+
+/** What a delete is aimed at: one game by id, or every game at once. */
+export type GameDeleteTarget = number | "all";
 
 /**
  * Where a delete has got to.
  *
  * `starting` covers the DELETE call itself, `polling` the background purge it queued. The two are separate because
- * the endpoint returns as soon as the job is accepted — the game is still there at that point.
+ * the endpoint returns as soon as the job is accepted — the games are still there at that point.
  */
 export type GameDeletePhase =
   | { phase: "idle" }
-  | { phase: "starting"; gameId: number }
-  | { phase: "polling"; gameId: number; processId: number }
-  | { phase: "done"; gameId: number }
-  | { phase: "error"; gameId: number; message: string };
+  | { phase: "starting"; target: GameDeleteTarget }
+  | { phase: "polling"; target: GameDeleteTarget; processId: number }
+  | { phase: "done"; target: GameDeleteTarget }
+  | { phase: "error"; target: GameDeleteTarget; message: string };
 
 export interface UseGameDeleteResult {
   deletePhase: GameDeletePhase;
   /** The latest progress value (0–100) from the polling response. */
   progressPercent: number;
-  /** The game currently being deleted, or null when idle or finished. */
-  deletingGameId: number | null;
-  /** Start deleting a game. Confirmation is the caller's job — this asks nothing. */
-  startDelete: (gameId: number) => void;
+  /** What is currently being deleted, or null when idle or finished. */
+  deletingTarget: GameDeleteTarget | null;
+  /** Start deleting one game, or every game. Confirmation is the caller's job — this asks nothing. */
+  startDelete: (target: GameDeleteTarget) => void;
   /** Reset back to idle (e.g. when the user closes the progress dialog). */
   resetDelete: () => void;
   /** True while any phase other than idle is active. */
@@ -43,15 +46,15 @@ export function useGameDelete(): UseGameDeleteResult {
   // Held in local state so the last value survives the phase change to done, rather than snapping back to 0.
   const [progressPercent, setProgressPercent] = useState(0);
 
-  // --- DELETE /games/{gameId} ---
+  // --- DELETE /games/{gameId} or DELETE /games ---
   const initiateMutation = useMutation({
-    mutationFn: (gameId: number) => deleteGame(gameId),
-    onSuccess: (processId: number, gameId: number) => {
-      setDeletePhase({ phase: "polling", gameId, processId });
+    mutationFn: (target: GameDeleteTarget) => (target === "all" ? deleteAllGames() : deleteGame(target)),
+    onSuccess: (processId: number, target: GameDeleteTarget) => {
+      setDeletePhase({ phase: "polling", target, processId });
     },
-    onError: (err: unknown, gameId: number) => {
+    onError: (err: unknown, target: GameDeleteTarget) => {
       const message = err instanceof Error ? err.message : "Failed to start the deletion.";
-      setDeletePhase({ phase: "error", gameId, message });
+      setDeletePhase({ phase: "error", target, message });
     },
   });
 
@@ -64,7 +67,7 @@ export function useGameDelete(): UseGameDeleteResult {
   if (deletePhase.phase === "polling") {
     if (poll.phase === "done") {
       setProgressPercent(100);
-      setDeletePhase({ phase: "done", gameId: deletePhase.gameId });
+      setDeletePhase({ phase: "done", target: deletePhase.target });
     } else {
       if (progressPercent !== poll.progressPercent) {
         setProgressPercent(poll.progressPercent);
@@ -73,17 +76,17 @@ export function useGameDelete(): UseGameDeleteResult {
       if (poll.phase === "error") {
         setDeletePhase({
           phase: "error",
-          gameId: deletePhase.gameId,
+          target: deletePhase.target,
           message: poll.errorMessage ?? "The deletion failed on the server.",
         });
       }
     }
   }
 
-  const startDelete = useCallback((gameId: number) => {
+  const startDelete = useCallback((target: GameDeleteTarget) => {
     setProgressPercent(0);
-    setDeletePhase({ phase: "starting", gameId });
-    initiateMutation.mutate(gameId);
+    setDeletePhase({ phase: "starting", target });
+    initiateMutation.mutate(target);
   }, [initiateMutation]);
 
   const resetDelete = useCallback(() => {
@@ -91,14 +94,14 @@ export function useGameDelete(): UseGameDeleteResult {
     setProgressPercent(0);
   }, []);
 
-  // Only report a game as "being deleted" while the work is still going; once it is done or has failed the row
-  // should go back to being an ordinary row (or disappear on the next reload).
-  const deletingGameId = deletePhase.phase === "starting" || deletePhase.phase === "polling" ? deletePhase.gameId : null;
+  // Only report a delete as underway while the work is still going; once it is done or has failed the rows should
+  // go back to being ordinary rows (or disappear on the next reload).
+  const deletingTarget = deletePhase.phase === "starting" || deletePhase.phase === "polling" ? deletePhase.target : null;
 
   return {
     deletePhase,
     progressPercent,
-    deletingGameId,
+    deletingTarget,
     startDelete,
     resetDelete,
     isActive: deletePhase.phase !== "idle",

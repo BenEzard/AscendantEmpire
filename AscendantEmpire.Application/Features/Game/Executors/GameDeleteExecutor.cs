@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 namespace AscendantEmpire.Application.Features.Game.Executors;
 
 /// <summary>
-/// Executes <see cref="ProcessType.DeleteGame"/> jobs — permanently removes one Game and every row scoped to it.
+/// Executes <see cref="ProcessType.DeleteGame"/> jobs — permanently removes each Game the job names and every row scoped to it.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,7 +23,8 @@ namespace AscendantEmpire.Application.Features.Game.Executors;
 /// <c>Restrict</c> and the database will refuse the delete outright rather than let it through.
 /// </para>
 /// <para>
-/// The whole purge runs in one transaction, so a failure part way through leaves the Game intact rather than half-eaten.
+/// Each Game's purge runs in its own transaction, so a failure part way through leaves that Game intact rather than half-eaten. When the job names several
+/// Games, the ones purged before the failure stay gone; the job is marked failed and the rest can be deleted by trying again.
 /// </para>
 /// <para>
 /// <b>What survives.</b> Everything that is not scoped to this Game: the biome, geography, structure, asset and unit-component catalogues, the map
@@ -115,15 +116,25 @@ internal sealed class GameDeleteExecutor(
 
         try
         {
-            int gameId = GameDeleteMetadata.TryRead(processing.MetadataJson)
-                ?? throw new InvalidOperationException("Processing record does not carry the id of the game to delete.");
+            IReadOnlyList<int> gameIds = GameDeleteMetadata.TryRead(processing.MetadataJson)
+                ?? throw new InvalidOperationException("Processing record does not carry the ids of the games to delete.");
 
-            logger.LogInformation("Starting delete of game {GameId} for ProcessingId {ProcessingId}.", gameId, processingId);
+            int revokedSessions = 0;
+            int rowsDeleted = 0;
+            int gamesRemaining = 0;
 
-            // Kick anyone still holding a session scoped to this game before its rows start disappearing underneath them.
-            int revokedSessions = await refreshSessions.RevokeByGameAsync(gameId, cancellationToken);
+            for (int gameIndex = 0; gameIndex < gameIds.Count; gameIndex++)
+            {
+                int gameId = gameIds[gameIndex];
 
-            (int gamesRemaining, int rowsDeleted) = await PurgeGameAsync(gameId, processing, cancellationToken);
+                logger.LogInformation("Starting delete of game {GameId} for ProcessingId {ProcessingId}.", gameId, processingId);
+
+                // Kick anyone still holding a session scoped to this game before its rows start disappearing underneath them.
+                revokedSessions += await refreshSessions.RevokeByGameAsync(gameId, cancellationToken);
+
+                (gamesRemaining, int gameRowsDeleted) = await PurgeGameAsync(gameId, gameIndex, gameIds.Count, processing, cancellationToken);
+                rowsDeleted += gameRowsDeleted;
+            }
 
             // Reseeding is only safe once nothing is left to collide with, so it waits for the very last game to go.
             bool countersReset = false;
@@ -136,12 +147,10 @@ internal sealed class GameDeleteExecutor(
             processing.Status = ProcessingStatus.Complete;
             processing.ProgressPercent = 100;
             processing.CompletedAt = DateTime.UtcNow;
-            processing.ResultReference = BuildSummary(rowsDeleted, revokedSessions, countersReset);
+            processing.ResultReference = BuildSummary(gameIds.Count, rowsDeleted, revokedSessions, countersReset);
             await context.SaveChangesAsync(cancellationToken);
 
-            logger.LogInformation(
-                "Delete of game {GameId} complete for ProcessingId {ProcessingId}. {Summary}",
-                gameId, processingId, processing.ResultReference);
+            logger.LogInformation("Delete job {ProcessingId} complete. {Summary}", processingId, processing.ResultReference);
         }
         catch (Exception ex)
         {
@@ -167,6 +176,8 @@ internal sealed class GameDeleteExecutor(
     /// </remarks>
     private async Task<(int GamesRemaining, int RowsDeleted)> PurgeGameAsync(
         int gameId,
+        int gameIndex,
+        int gameCount,
         Processing processing,
         CancellationToken cancellationToken)
     {
@@ -552,7 +563,7 @@ internal sealed class GameDeleteExecutor(
 
             logger.LogDebug("Game {GameId}: deleted {RowCount} {Label}.", gameId, rows, label);
 
-            await ReportProgressAsync(processing, stepIndex + 1, steps.Count, cancellationToken);
+            await ReportProgressAsync(processing, (gameIndex * steps.Count) + stepIndex + 1, gameCount * steps.Count, cancellationToken);
         }
 
         // Refresh sessions have no foreign key to a game or a player, so nothing else would ever clear these columns and they would be left pointing at
@@ -610,7 +621,7 @@ internal sealed class GameDeleteExecutor(
     }
 
     /// <summary>
-    /// Persists how far through the delete steps the purge has got, scaled into the band reserved for them.
+    /// Persists how far through the delete steps of every Game in the job the purge has got, scaled into the band reserved for them.
     /// </summary>
     private async Task ReportProgressAsync(Processing processing, int stepsDone, int stepCount, CancellationToken cancellationToken)
     {
@@ -624,9 +635,9 @@ internal sealed class GameDeleteExecutor(
     /// <summary>
     /// Builds a short summary of what the purge removed, for display when the job completes.
     /// </summary>
-    private static string BuildSummary(int rowsDeleted, int revokedSessions, bool countersReset)
+    private static string BuildSummary(int gameCount, int rowsDeleted, int revokedSessions, bool countersReset)
     {
-        string summary = $"Deleted {rowsDeleted} row(s) and revoked {revokedSessions} session(s).";
+        string summary = $"Deleted {gameCount} game(s) and {rowsDeleted} row(s), and revoked {revokedSessions} session(s).";
 
         return countersReset ? $"{summary} That was the last game, so id counters were reset." : summary;
     }

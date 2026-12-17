@@ -38,7 +38,7 @@ public enum ProcessType
     SeedDatabase = 7,
 
     /// <summary>
-    /// Permanently delete one Game and every row scoped to it (players, maps, units, orders, battles, turn queues and per-player design state).
+    /// Permanently delete one or more Games and every row scoped to them (players, maps, units, orders, battles, turn queues and per-player design state).
     /// </summary>
     /// <remarks>
     /// Runs in the background because nothing cascades — every game-scoped foreign key is mapped <c>NoAction</c>, so the purge is a long ordered

@@ -82,6 +82,7 @@ public sealed class EndpointAuthorizationTests
         // destroy a game other people are playing, so the listing that feeds the delete page is gated the same way.
         ["GET /games"] = PermissionType.DeleteGame,
         ["DELETE /games/{gameId}"] = PermissionType.DeleteGame,
+        ["DELETE /games"] = PermissionType.DeleteGame,
 
         // Entity setup tool: everything that writes to the shared catalogues, plus the dev-only actions.
         ["GET /system/seed/targets"] = PermissionType.EntitySetupTool,

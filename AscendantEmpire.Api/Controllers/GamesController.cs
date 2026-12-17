@@ -223,4 +223,39 @@ public class GamesController : ControllerBase
 
         return response.ToActionResult();
     }
+
+    /// <summary>
+    /// Dev tool: permanently delete every Game, as one background job. Poll <c>GET /system/status?processId=X</c> for progress.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The same purge as deleting a single Game, run for each one in turn; what goes and what survives is identical. The Games are fixed when the job is
+    /// queued, and any already being deleted by another job are left to it.
+    /// </para>
+    /// <para>
+    /// Each Game is purged in its own transaction, so a failure part way through leaves the Games already purged gone and the rest intact.
+    /// </para>
+    /// </remarks>
+    /// <response code="201">Delete job accepted. Returns the processId.</response>
+    /// <response code="401">Missing or invalid token</response>
+    /// <response code="403">The account does not hold the DeleteGame permission</response>
+    /// <response code="404">There are no games to delete</response>
+    /// <response code="409">Every game is already being deleted</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [Authorize(Policy = nameof(PermissionType.DeleteGame))]
+    [HttpDelete]
+    [ProducesResponseType(typeof(int), 201)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 409)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> DeleteAllGamesAsync(
+        [FromServices] IMediator mediator,
+        CancellationToken cancelToken)
+    {
+        ServiceResult<int> response = await mediator.Send(new InitiateAllGamesDeleteRequest(), cancelToken);
+
+        return response.ToActionResult();
+    }
 }

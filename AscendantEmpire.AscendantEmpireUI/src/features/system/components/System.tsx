@@ -2,14 +2,14 @@
 // AuthGate since its user-administration endpoints require an authenticated bearer token. Its first
 // feature is user administration: a toolbar "Users" button loads every user into a table where each
 // account can be inactivated for a reason (Quit/Banned/Deleted) or reactivated. A "Games" button lists
-// every game and offers a confirmed, permanent delete of one.
+// every game and offers a confirmed, permanent delete of one or of all of them.
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { HiUsers, HiRectangleStack } from "react-icons/hi2";
 import { FaFileExport, FaFileImport } from "react-icons/fa6";
 
 import ToolBar from "@/components/ui/toolbar/Toolbar";
 import type { ToolBarGroup } from "@/components/ui/toolbar/Toolbar";
-import { Alert, ConfirmDialog, HamburgerMenu, ProgressOperationDialog } from "@/components/ui";
+import { Alert, Button, ConfirmDialog, HamburgerMenu, ProgressOperationDialog } from "@/components/ui";
 import { hasPermission } from "@/api/authToken";
 import { useAccountMenu } from "@/features/auth/hooks/useAccountMenu";
 
@@ -92,6 +92,7 @@ export default function System() {
 
   // The game awaiting confirmation of its delete, or null when the confirmation dialog is closed.
   const [gameToDelete, setGameToDelete] = useState<GameSummary | null>(null);
+  const [confirmingDeleteAll, setConfirmingDeleteAll] = useState(false);
 
   // Deleting a game is a background job: the endpoint queues it and this state machine polls it to completion.
   const gameDelete = useGameDelete();
@@ -222,6 +223,13 @@ export default function System() {
     setGameToDelete(null);
     gameDelete.startDelete(gameId);
   };
+
+  const handleConfirmDeleteAll = () => {
+    setConfirmingDeleteAll(false);
+    gameDelete.startDelete("all");
+  };
+
+  const deletingAll = gameDelete.deletePhase.phase !== "idle" && gameDelete.deletePhase.target === "all";
 
   // Saving permissions re-loads the list so the row's summary reflects what was actually persisted, then
   // closes. On failure the dialog stays open with the message, so the edit isn't lost.
@@ -373,7 +381,16 @@ export default function System() {
         <div className="flex flex-1 flex-col gap-4 p-6">
           <div className="flex items-center justify-between">
             <h1 className="text-2xl font-semibold">Games</h1>
-            <span className="text-sm text-slate-400">{games.length} total</span>
+            <div className="flex items-center gap-4">
+              <span className="text-sm text-slate-400">{games.length} total</span>
+              <Button
+                variant="danger"
+                className="px-3 py-1 text-sm"
+                disabled={games.length === 0 || gameDelete.deletingTarget != null}
+                onClick={() => setConfirmingDeleteAll(true)}>
+                Delete All
+              </Button>
+            </div>
           </div>
 
           {gamesError != null && <Alert variant="danger">{gamesError}</Alert>}
@@ -381,7 +398,7 @@ export default function System() {
           <GamesTable
             games={games}
             loading={gamesLoading}
-            deletingGameId={gameDelete.deletingGameId}
+            deletingTarget={gameDelete.deletingTarget}
             onDelete={(game) => setGameToDelete(game)}
           />
         </div>
@@ -429,14 +446,33 @@ export default function System() {
         onConfirm={handleConfirmDelete}
       />
 
+      <ConfirmDialog
+        open={confirmingDeleteAll}
+        title="Delete all games"
+        confirmLabel="Delete All"
+        message={
+          <>
+            <p>
+              Permanently delete <strong>all {games.length} games</strong>?
+            </p>
+            <p className="mt-2">
+              Every game's players, campaign and battle maps, units, orders, structures, battles and turn queues all go
+              with them. This cannot be undone.
+            </p>
+          </>
+        }
+        onCancel={() => setConfirmingDeleteAll(false)}
+        onConfirm={handleConfirmDeleteAll}
+      />
+
       {/* Delete progress. Driven by the delete state machine; closing resets it to idle. */}
       <ProgressOperationDialog
         open={gameDelete.isActive}
-        title="Deleting game"
+        title={deletingAll ? "Deleting all games" : "Deleting game"}
         operationLabel={DELETE_PHASE_LABELS[gameDelete.deletePhase.phase]}
         progressPercent={gameDelete.progressPercent}
         status={progressStatus(gameDelete.deletePhase.phase)}
-        successMessage="The game and everything in it has been deleted."
+        successMessage={deletingAll ? "Every game and everything in them has been deleted." : "The game and everything in it has been deleted."}
         errorMessage={gameDelete.deletePhase.phase === "error" ? gameDelete.deletePhase.message : undefined}
         onClose={gameDelete.resetDelete}
       />

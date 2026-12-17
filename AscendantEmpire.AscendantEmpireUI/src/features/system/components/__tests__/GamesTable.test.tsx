@@ -80,12 +80,26 @@ describe("deleting", () => {
       <GamesTable
         games={[makeGame({ gameId: 12, gameName: "Doomed" }), makeGame({ gameId: 13, gameName: "Bystander" })]}
         loading={false}
-        deletingGameId={12}
+        deletingTarget={12}
         onDelete={vi.fn()}
       />,
     );
 
     expect(within(rowFor("Doomed")).getByRole("button", { name: "Deleting…" })).toBeDisabled();
     expect(within(rowFor("Bystander")).getByRole("button", { name: "Delete" })).toBeEnabled();
+  });
+
+  it("disables every row's button while all games are being deleted, since each one is already in the purge", () => {
+    render(
+      <GamesTable
+        games={[makeGame({ gameId: 12, gameName: "Doomed" }), makeGame({ gameId: 13, gameName: "Also doomed" })]}
+        loading={false}
+        deletingTarget="all"
+        onDelete={vi.fn()}
+      />,
+    );
+
+    expect(within(rowFor("Doomed")).getByRole("button", { name: "Deleting…" })).toBeDisabled();
+    expect(within(rowFor("Also doomed")).getByRole("button", { name: "Deleting…" })).toBeDisabled();
   });
 });

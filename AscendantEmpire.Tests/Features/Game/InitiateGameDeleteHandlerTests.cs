@@ -53,7 +53,7 @@ public class InitiateGameDeleteHandlerTests : InMemoryTestBase
             Assert.That(result.SuccessValue, Is.EqualTo(job.ProcessingId), "The caller needs the processId back so it can poll the job.");
             Assert.That(job.ProcessType, Is.EqualTo(ProcessType.DeleteGame));
             Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Pending));
-            Assert.That(ReadGameId(job.MetadataJson), Is.EqualTo(gameId));
+            Assert.That(ReadGameIds(job.MetadataJson), Is.EqualTo(new[] { gameId }));
         }
     }
 
@@ -124,6 +124,19 @@ public class InitiateGameDeleteHandlerTests : InMemoryTestBase
         Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Created));
     }
 
+    [Test, Description("A queued delete-all that names this game blocks a single delete of it, since the two purges would race over its rows just the same.")]
+    public async Task ShouldReturnConflictWhenADeleteAllJobNamesThatGameAsync()
+    {
+        int gameId = await SeedGameAsync("Doomed");
+        int otherGameId = await SeedGameAsync("Also doomed");
+
+        await SeedDeleteJobAsync(ProcessingStatus.Pending, otherGameId, gameId);
+
+        ServiceResult<int> result = await HandleAsync(gameId);
+
+        Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Conflict));
+    }
+
     [Test, Description("A game id of zero or less is rejected by the validator, so a malformed route never reaches the database.")]
     public void ShouldFailValidationWhenTheGameIdIsNotPositive()
     {
@@ -168,7 +181,12 @@ public class InitiateGameDeleteHandlerTests : InMemoryTestBase
         return game.Id;
     }
 
-    private async Task SeedDeleteJobAsync(int gameId, ProcessingStatus status)
+    private Task SeedDeleteJobAsync(int gameId, ProcessingStatus status)
+    {
+        return SeedDeleteJobAsync(status, gameId);
+    }
+
+    private async Task SeedDeleteJobAsync(ProcessingStatus status, params int[] gameIds)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -177,14 +195,14 @@ public class InitiateGameDeleteHandlerTests : InMemoryTestBase
             ProcessType = ProcessType.DeleteGame,
             Status = status,
             StartedAt = DateTime.UtcNow,
-            MetadataJson = JsonSerializer.Serialize(new Dictionary<string, int> { ["gameId"] = gameId })
+            MetadataJson = JsonSerializer.Serialize(new Dictionary<string, int[]> { ["gameIds"] = gameIds })
         });
 
         await context.SaveChangesAsync();
     }
 
-    /// <summary>Reads the game id back out of a job's metadata the way the executor will, rather than trusting the writer to have got it right.</summary>
-    private static int? ReadGameId(string? metadataJson)
+    /// <summary>Reads the game ids back out of a job's metadata the way the executor will, rather than trusting the writer to have got it right.</summary>
+    private static int[]? ReadGameIds(string? metadataJson)
     {
         if (metadataJson is null)
         {
@@ -193,6 +211,6 @@ public class InitiateGameDeleteHandlerTests : InMemoryTestBase
 
         using JsonDocument document = JsonDocument.Parse(metadataJson);
 
-        return document.RootElement.TryGetProperty("gameId", out JsonElement gameId) ? gameId.GetInt32() : null;
+        return document.RootElement.TryGetProperty("gameIds", out JsonElement gameIds) ? gameIds.EnumerateArray().Select(e => e.GetInt32()).ToArray() : null;
     }
 }
