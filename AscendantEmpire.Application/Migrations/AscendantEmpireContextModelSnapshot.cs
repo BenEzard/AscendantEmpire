@@ -18,7 +18,7 @@ namespace AscendantEmpire.Application.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.9")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -359,6 +359,48 @@ namespace AscendantEmpire.Application.Migrations
                         .HasDatabaseName("IX_PlayerUnlockedAssetMetaCategory_AssetMetaCategory");
 
                     b.ToTable("PlayerUnlockedAssetMetaCategory", "assets");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PopulationSegment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssetBankId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ControlledSinceRound")
+                        .HasColumnType("int");
+
+                    b.Property<int>("HealthyCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("NationalityPlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SickCount")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("NationalityPlayerId");
+
+                    b.HasIndex("AssetBankId", "AssetId", "NationalityPlayerId", "ControlledSinceRound")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PopulationSegment_Group");
+
+                    b.ToTable("PopulationSegment", "assets", t =>
+                        {
+                            t.HasCheckConstraint("CK_PopulationSegment_CountsNonNegative", "[HealthyCount] >= 0 AND [SickCount] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.StorageClass", b =>
@@ -2948,9 +2990,6 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int?>("ParentSettlementId")
                         .HasColumnType("int");
 
-                    b.Property<int>("Population")
-                        .HasColumnType("int");
-
                     b.Property<int>("StructureInstanceId")
                         .HasColumnType("int");
 
@@ -4970,6 +5009,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int?>("CommandId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ControlledSinceRound")
+                        .HasColumnType("int");
+
                     b.Property<int>("GameId")
                         .HasColumnType("int");
 
@@ -4985,7 +5027,13 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<string>("Name")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("NationalityPlayerId")
+                        .HasColumnType("int");
+
                     b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PopulationAssetId")
                         .HasColumnType("int");
 
                     b.Property<int>("UnitTemplateId")
@@ -5004,7 +5052,11 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.HasIndex("GameId");
 
+                    b.HasIndex("NationalityPlayerId");
+
                     b.HasIndex("PlayerId");
+
+                    b.HasIndex("PopulationAssetId");
 
                     b.HasIndex("UnitTemplateId");
 
@@ -5184,6 +5236,36 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("MetaCategory");
 
                     b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PopulationSegment", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.AssetBank", "AssetBank")
+                        .WithMany("PopulationSegments")
+                        .HasForeignKey("AssetBankId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PopulationSegment_AssetBank_AssetBankId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PopulationSegment_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Nationality")
+                        .WithMany()
+                        .HasForeignKey("NationalityPlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PopulationSegment_Player_NationalityPlayerId");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("AssetBank");
+
+                    b.Navigation("Nationality");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.SupplySetAsset", b =>
@@ -7282,12 +7364,26 @@ namespace AscendantEmpire.Application.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_UnitInstances_GameIndex_GameId");
 
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Nationality")
+                        .WithMany()
+                        .HasForeignKey("NationalityPlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_UnitInstances_Player_NationalityPlayerId");
+
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
                         .WithMany()
                         .HasForeignKey("PlayerId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("FK_UnitInstances_Player_PlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "PopulationAsset")
+                        .WithMany()
+                        .HasForeignKey("PopulationAssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_UnitInstances_Asset_PopulationAssetId");
 
                     b.HasOne("AscendantEmpire.Domain.Entities.UnitDesigns.UnitTemplate", "UnitTemplate")
                         .WithMany()
@@ -7304,7 +7400,11 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Navigation("Game");
 
+                    b.Navigation("Nationality");
+
                     b.Navigation("Player");
+
+                    b.Navigation("PopulationAsset");
 
                     b.Navigation("UnitTemplate");
                 });
@@ -7317,6 +7417,8 @@ namespace AscendantEmpire.Application.Migrations
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.AssetBank", b =>
                 {
                     b.Navigation("Balances");
+
+                    b.Navigation("PopulationSegments");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.AssetCategory", b =>

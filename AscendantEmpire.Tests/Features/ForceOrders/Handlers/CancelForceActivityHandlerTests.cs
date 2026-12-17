@@ -333,6 +333,8 @@ internal class CancelForceActivityHandlerTests : GameSqlServerTestBase
         {
             GameId = _gameId,
             PlayerId = _playerId,
+            PopulationAssetId = _civiliansAssetId,
+            NationalityPlayerId = _playerId,
             CampaignMapTileId = _tileId,
             UnitTemplateId = _settlerTemplateId,
             InitialStrength = healthyCount,

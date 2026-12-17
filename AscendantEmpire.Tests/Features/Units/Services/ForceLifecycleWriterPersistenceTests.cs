@@ -340,6 +340,8 @@ internal class ForceLifecycleWriterPersistenceTests : GameSqlServerTestBase
         {
             GameId = _gameId,
             PlayerId = _playerId,
+            PopulationAssetId = _civiliansAssetId,
+            NationalityPlayerId = _playerId,
             CampaignMapTileId = tileId,
             UnitTemplateId = _settlerTemplateId,
             InitialStrength = _SETTLER_SIZE,

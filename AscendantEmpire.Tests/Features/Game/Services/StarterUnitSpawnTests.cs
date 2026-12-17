@@ -30,6 +30,31 @@ internal class StarterUnitSpawnTests : GameSqlServerTestBase
             GenerationSeed: null);
     }
 
+    [Test, Description("Every starting unit is raised from its owner's own civilians with no control clock, so research and the cohort rules see it as the owner's people.")]
+    public async Task ShouldRaiseEveryStarterUnitAsTheOwnersCiviliansAsync()
+    {
+        await SeedGameAsync(mapWidth: 2, mapHeight: 2, numberOfPlayers: 2);
+
+        ServiceResultBase.ServiceResult<int> result = await _service.SetupGameAsync(BuildRequest(numberOfPlayers: 2), CancellationToken.None);
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        List<UnitInstance> units = await verify.UnitInstances.Where(u => u.GameId == result.SuccessValue).ToListAsync();
+
+        Assert.That(units, Is.Not.Empty);
+
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (UnitInstance unit in units)
+            {
+                Assert.That(unit.PopulationAssetId, Is.EqualTo(_civiliansAssetId), $"Unit {unit.Id} is raised from Civilians.");
+                Assert.That(unit.NationalityPlayerId, Is.EqualTo(unit.PlayerId), $"Unit {unit.Id} is its owner's people.");
+                Assert.That(unit.ControlledSinceRound, Is.Null, $"Unit {unit.Id} carries no control clock.");
+            }
+        }
+    }
+
     [Test, Description("Game setup spawns a settler (tag default size) and a scout (1) for every player at their start position, all healthy.")]
     public async Task SetupSpawnsStarterUnitsForEveryPlayerAsync()
     {

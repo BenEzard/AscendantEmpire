@@ -73,6 +73,7 @@ internal sealed class GameDeleteExecutor(
         "[units].[ForceOrders]",
         "[units].[UnitInstances]",
         "[units].[Commands]",
+        "[assets].[PopulationSegment]",
         "[assets].[AssetBank]",
         "[game].[PlayerReport]",
         "[game].[PlayerNotification]",
@@ -263,8 +264,12 @@ internal sealed class GameDeleteExecutor(
                 .Where(v => v.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),
 
-            // Asset banks name a Settlement or a Unit, so they go before both - and their balances go before them. Neither table carries a GameId, so they
-            // are scoped through the owning Player, which is the column a conquest moves and so the one that is always this Game's.
+            // Asset banks name a Settlement or a Unit, so they go before both - and their balances and population segments go before them. None of these
+            // tables carries a GameId, so they are scoped through the owning Player, which is the column a conquest moves and so the one that is always this Game's.
+            ("population segments", () => purge.PopulationSegments
+                .Where(s => purge.AssetBanks.Any(a => a.Id == s.AssetBankId && playerIds.Contains(a.PlayerId)))
+                .ExecuteDeleteAsync(cancellationToken)),
+
             ("asset bank balances", () => purge.AssetBankBalances
                 .Where(b => purge.AssetBanks.Any(a => a.Id == b.AssetBankId && playerIds.Contains(a.PlayerId)))
                 .ExecuteDeleteAsync(cancellationToken)),

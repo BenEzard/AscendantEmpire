@@ -1094,6 +1094,8 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
         {
             GameId = _gameId,
             PlayerId = playerId ?? _playerId,
+            PopulationAssetId = _civiliansAssetId,
+            NationalityPlayerId = playerId ?? _playerId,
             CampaignMapTileId = tileId ?? _tileId,
             UnitTemplateId = _settlerTemplateId,
             InitialStrength = healthyCount + injuredCount,
@@ -1208,7 +1210,6 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
             FoundingPlayerId = _playerId,
             Name = "Home",
             Tier = SettlementTier.Village,
-            Population = 20,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 0
         };

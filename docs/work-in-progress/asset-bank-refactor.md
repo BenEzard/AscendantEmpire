@@ -55,9 +55,11 @@ Each of these was argued out. Re-opening one needs a new reason, not a fresh loo
 | One empire-wide figure per asset, placed emptiest-first, with the unplaced remainder handed back **proportionally** | Placing each settlement's share as that settlement's production is credited | Per settlement, whichever is processed first takes the last of the reserve space — the same arbitrary ordering `RS-38`'s ascending-asset-id clamp has, for the same reason. One aggregate figure makes a player-wide policy actually player-wide, and a proportional hand-back avoids inventing a second ordering to undo the first. |
 | A camp never holds a strategic reserve, and a camp's reserve share is split at the **delivery to its parent** | Splitting at extraction, making the camp a dispatch point in its own right | With no reserve at a camp there is nothing there for a share to be placed into, and taking the share at extraction would give a camp a second outbound route beside the delivery it already has. Splitting at the delivery needs no camp special case at all: *the split happens wherever production is first credited to a settlement bank*, which for a camp is the parent's network. |
 | The effective reserve target is `MIN(target, capacity)`, computed at use | Clamping the stored target down to capacity | A player who later builds more reserve capacity should get the target they asked for, not the clamp that applied while they were short of room. `RS-54` reports the mismatch in both directions. |
-| `PopulationSegment (AssetBankId, AssetId, NationalityPlayerId, Quantity)` | A `PopulationType` enum beside the asset id | The status *is* the catalogue row, which also supplies the name, icon and `Asset.Weight`. An enum would be a second source of truth for what kinds of people exist. |
+| `PopulationSegment (AssetBankId, AssetId, NationalityPlayerId, ControlledSinceRound, HealthyCount, SickCount)`, unique on the first four | A `PopulationType` enum beside the asset id | The status *is* the catalogue row, which also supplies the name, icon and `Asset.Weight`. An enum would be a second source of truth for what kinds of people exist. |
 | Population keyed on `AssetBankId` | Locating people by settlement or unit id directly | Keying both stores on the bank makes every "what is here, what does it weigh, who owns it now" question a union over two tables of the same shape. |
-| Own people in the same table as foreign-held | Foreign-held only | `MyPeople.Interned` is *our* people in *someone else's* camps — a row whose location is an enemy bank and whose nationality is us. It cannot be expressed otherwise. |
+| Each person stored once, by the holder | Storing our people held by others as rows of our own | `MyPeople.Interned` is *our* people in *someone else's* camps — that player's `Subjugated.Interned` row, in their bank, whose nationality is us. So the `MyPeople` Slaves / Interned / P.o.W. are `Derived` from other players' rows, and only Civilians and the subjugated statuses are `PopulationBank`. A subjugated row is never the holder's own nationality. |
+| Control clock as the start round, per cohort | A rounds-under-control counter | `ControlledSinceRound` is the round the holder took control; rounds under control is the current round minus it, so nothing ticks every row and two captures in different rounds stay two rows. Null exactly for civilians. |
+| Healthy and sick on one row | A row per health state | Sick in a settlement and injured in a force are one measure; a force carries its cohort as `UnitInstance` columns rather than segment rows, since it is always a single cohort. |
 
 ## Vocabulary
 
@@ -80,7 +82,7 @@ Use these names. Sixteen sessions inventing sixteen synonyms is the main thing t
 | **Reserved**, in reserve | `AssetBankBalance.ReservedQuantity` — out of circulation and out of every total. The only state a quantity is in before it is released. Never "stockpiled" or "locked". |
 | **Released** | Moved from `ReservedQuantity` back to `Quantity`, which is the single act that makes a reserved quantity available and visible in totals. Whole or partial, by player order (`RS-40`) or by the conquest rule (`RS-39`). Never "unlocked". |
 | **Cargo** | What a unit bank holds. Excluded from empire totals until deposited, even inside a settlement. |
-| **Segment** | One `PopulationSegment` row: a quantity of one status, of one nationality, in one bank. |
+| **Segment** | One `PopulationSegment` row: the people of one status, of one nationality, under control since one round, in one bank, counted healthy and sick. |
 
 ## Order
 
@@ -97,7 +99,7 @@ RS-37  StorageClass ──> RS-29  settlement capacity ──┬─> RS-38  cred
                                                      └─> RS-42  unit banks
 RS-41  Asset.Weight ────────────────────────────────────> RS-42  unit banks ──> RS-43  cargo orders
 RS-42 + RS-33 ──> RS-44  PopulationSegment ──┬─> RS-45  collapse duplicated population codes
-                                             └─> RS-46  migrate Settlement.Population
+                                             └─> RS-46  settlement people as segments
 everything ──> RS-47  consolidate docs/design/asset-banks.md, and delete this file
              ──> RS-50  review CD-6, CD-7, CD-8 and close what is spent
 ```

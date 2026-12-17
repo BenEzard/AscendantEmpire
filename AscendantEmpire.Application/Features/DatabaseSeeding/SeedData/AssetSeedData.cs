@@ -21,8 +21,8 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 /// </para>
 /// <para>
 /// <c>StorageScope</c> is left at <c>SettlementBank</c> for everything tangible and stated only where it differs: the two Experience Assets are
-/// <c>Player</c>, and every Population and ForeignPopulation Asset is <c>Derived</c>. See <see cref="AssetStorageScope"/> for why that belongs on the
-/// catalogue row rather than on the bank.
+/// <c>Player</c>, Civilians and the subjugated people are <c>PopulationBank</c>, and our people held by others and the Forces services are <c>Derived</c>.
+/// See <see cref="AssetStorageScope"/> for why that belongs on the catalogue row rather than on the bank.
 /// </para>
 /// <para>
 /// <c>StorageClassCode</c> is stated on every Asset, because there is no default to fall back on - and a class spans the hierarchy freely rather than
@@ -804,8 +804,8 @@ internal static class AssetSeedData
                             Code = "Society.Population.MyPeople",
                             DisplayName = "My People",
 
-                            // Nobody banks people. Civilians comes from Settlement.Population, and Slaves / Interned / P.o.W. from the holdings ledger
-                            // RS-20 specified and did not build - so these are derived at read time rather than stored anywhere.
+                            // Civilians are held as population segments in our banks. The rest are our people held in another Player's banks as that
+                            // Player's subjugated segments, so they are derived from those by nationality rather than stored a second time.
                             Assets =
                             [
                                 new UpsertAssetDto
@@ -814,7 +814,7 @@ internal static class AssetSeedData
                                     IconPath = _CIVILIAN_ICON,
                                     StorageClassCode = StorageClassSeedData.PEOPLE,
                                     Description = "Civilians in our Faction",
-                                    StorageScope = AssetStorageScope.Derived
+                                    StorageScope = AssetStorageScope.PopulationBank
                                 },
                                 new UpsertAssetDto
                                 {
@@ -898,8 +898,8 @@ internal static class AssetSeedData
                             Code = "Society.ForeignPopulation.Subjugated",
                             DisplayName = "Subjugated",
 
-                            // Derived for the same reason as their counterparts under My People: the figure comes from the holdings ledger, and these are
-                            // the rows it is read per subject Player for.
+                            // Held as population segments in my banks, always of another Player's people: nobody can subjugate their own. Each is also
+                            // that Player's My People figure of the same name, read by nationality.
                             Assets =
                             [
                                 new UpsertAssetDto
@@ -908,7 +908,7 @@ internal static class AssetSeedData
                                     IconPath = _SLAVE_ICON,
                                     StorageClassCode = StorageClassSeedData.PEOPLE,
                                     Description = "People we have enslaved",
-                                    StorageScope = AssetStorageScope.Derived
+                                    StorageScope = AssetStorageScope.PopulationBank
                                 },
                                 new UpsertAssetDto
                                 {
@@ -916,7 +916,7 @@ internal static class AssetSeedData
                                     IconPath = _INTERNED_ICON,
                                     StorageClassCode = StorageClassSeedData.PEOPLE,
                                     Description = "Civilians we have interned",
-                                    StorageScope = AssetStorageScope.Derived
+                                    StorageScope = AssetStorageScope.PopulationBank
                                 },
                                 new UpsertAssetDto
                                 {
@@ -926,7 +926,7 @@ internal static class AssetSeedData
                                     IconPath = _PRISONER_OF_WAR_ICON,
                                     StorageClassCode = StorageClassSeedData.PEOPLE,
                                     Description = "Enemy combatants kept as Prisoners of War",
-                                    StorageScope = AssetStorageScope.Derived
+                                    StorageScope = AssetStorageScope.PopulationBank
                                 },
                             ]
                         },

@@ -158,7 +158,6 @@ internal class GetForcesByLocationHandlerTests : InMemoryTestBase
             FoundingPlayerId = _PLAYER_ID,
             Name = "Riverhold",
             Tier = SettlementTier.Village,
-            Population = 0,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 1
         });

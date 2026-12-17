@@ -191,7 +191,7 @@ internal class PlayerAssetQuantityReaderTests : AssetBankTestBase
         Assert.That(amounts, Is.Empty);
     }
 
-    [Test, Description("A Derived Asset is left out, because the holdings ledger and roster reads its figure is to come from do not exist yet.")]
+    [Test, Description("A Derived Asset is left out, because the population segment and roster reads its figure is to come from do not exist yet.")]
     public async Task ShouldLeaveOutADerivedAsset()
     {
         await CreateBankAsync(_playerId, _SETTLEMENT_ID, new Dictionary<string, long> { [_OAK_LOG_CODE] = 4 });

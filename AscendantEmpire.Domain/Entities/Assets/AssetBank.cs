@@ -98,6 +98,8 @@ public sealed class AssetBank
 
     public ICollection<AssetBankBalance> Balances { get; set; } = [];
 
+    public ICollection<PopulationSegment> PopulationSegments { get; set; } = [];
+
     public Player Player { get; set; } = null!;
 
     public Settlement? Settlement { get; set; }

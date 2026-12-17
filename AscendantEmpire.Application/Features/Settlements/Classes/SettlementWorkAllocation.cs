@@ -18,7 +18,7 @@ internal static class SettlementWorkAllocation
     /// <summary>
     /// The civilians working one territory tile.
     /// </summary>
-    /// <param name="population">The Settlement's whole population.</param>
+    /// <param name="population">The Settlement's healthy people, of every status.</param>
     /// <returns>The number working the tile, which is never negative.</returns>
     public static long CiviliansOnTile(int population)
     {

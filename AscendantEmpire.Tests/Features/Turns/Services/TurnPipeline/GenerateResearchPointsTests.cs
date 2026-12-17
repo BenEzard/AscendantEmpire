@@ -1,11 +1,14 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartTurn;
+using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
 using AscendantEmpire.Domain.Enums.Turns;
@@ -46,6 +49,9 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     /// <summary>The divisor every test runs with, matching the figure game setup writes.</summary>
     private const int _TECH_POINTS_PER_POPULATION_SIZE = 100;
 
+    private const int _CIVILIANS_ASSET_ID = 50;
+    private const int _SLAVES_ASSET_ID = 51;
+
     private GenerateResearchPoints _process = null!;
 
     [SetUp]
@@ -58,6 +64,8 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
         AddTemplate(context, _SETTLER_TEMPLATE_ID, "Settlers", [CapabilityTagCodes.CREATE_SETTLEMENT, CapabilityTagCodes.CREATE_EARLY_CAMP]);
         AddTemplate(context, _CAMP_ONLY_TEMPLATE_ID, "Outriders", [CapabilityTagCodes.CREATE_EARLY_CAMP]);
         AddTemplate(context, _SOLDIER_TEMPLATE_ID, "Spearmen", []);
+
+        context.Assets.AddRange(PeopleAsset(_CIVILIANS_ASSET_ID, PopulationAssetCodes.CIVILIANS), PeopleAsset(_SLAVES_ASSET_ID, "Society.ForeignPopulation.Subjugated.Slaves"));
 
         context.PlayerResearchStates.Add(new PlayerResearchState
         {
@@ -72,7 +80,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     [Test, Description("Settled people and people still carrying their camp are one pool divided once, so a hundred of each produces two points rather than none.")]
     public async Task ShouldSumSettlementAndCampingPopulationBeforeDividingAsync()
     {
-        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, population: 150);
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people:150);
         await AddForceAsync(unitInstanceId: 1, healthyCount: 50);
 
         string error = await _process.ProcessAsync(StartTurnContext());
@@ -89,7 +97,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     [Test, Description("A population short of the divisor produces nothing rather than a fraction, because a research point is a whole thing.")]
     public async Task ShouldGenerateNothingWhenThePopulationIsBelowTheDivisorAsync()
     {
-        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, population: 99);
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people:99);
 
         await _process.ProcessAsync(StartTurnContext());
 
@@ -101,7 +109,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     [Test, Description("A settlement still being built counts nothing of its own: its people are the Force building it, so they are counted once, as that Force.")]
     public async Task ShouldCountTheBuilderRatherThanASettlementStillUnderConstructionAsync()
     {
-        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, population: 300, completedOnTurnId: null);
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people:300, completedOnTurnId: null);
         await AddForceAsync(unitInstanceId: 1, healthyCount: 200);
 
         await _process.ProcessAsync(StartTurnContext());
@@ -114,7 +122,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     [Test, Description("A razed settlement counts nothing. The Settlement row survives a raze — the removal is stamped on the Structure — so without the filter its dead would go on researching for ever.")]
     public async Task ShouldIgnoreARazedSettlementAsync()
     {
-        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, population: 300, removedOnTurnId: 9);
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people:300, removedOnTurnId: 9);
 
         await _process.ProcessAsync(StartTurnContext());
 
@@ -129,7 +137,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
         await AddSettlementAsync(
             settlementId: 1,
             structureInstanceId: 1,
-            population: 400,
+            people:400,
             ownedByPlayerId: _PLAYER_ID,
             foundingPlayerId: _OTHER_PLAYER_ID);
 
@@ -146,7 +154,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
         await AddSettlementAsync(
             settlementId: 1,
             structureInstanceId: 1,
-            population: 400,
+            people:400,
             ownedByPlayerId: _OTHER_PLAYER_ID,
             foundingPlayerId: _PLAYER_ID);
 
@@ -172,7 +180,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
         Assert.That(state.UnspentDirectedPoints, Is.EqualTo(expectedPoints));
     }
 
-    [Test, Description("Injured settlers are counted alongside healthy ones, matching how a Settlement's population is seeded from the whole strength of the Force that founded it.")]
+    [Test, Description("Injured settlers are counted alongside healthy ones, matching how a Settlement's sick civilians count.")]
     public async Task ShouldCountInjuredSettlersAlongsideHealthyOnesAsync()
     {
         await AddForceAsync(unitInstanceId: 1, healthyCount: 150, injuredCount: 50);
@@ -184,10 +192,76 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
         Assert.That(state.UnspentDirectedPoints, Is.EqualTo(2));
     }
 
+    [Test, Description("Sick civilians research alongside healthy ones, because sickness stops field work but not thought.")]
+    public async Task ShouldCountSickCiviliansAsync()
+    {
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people: 100, sickPeople: 100);
+
+        await _process.ProcessAsync(StartTurnContext());
+
+        PlayerResearchState state = await ReloadStateAsync();
+
+        Assert.That(state.UnspentDirectedPoints, Is.EqualTo(2));
+    }
+
+    [Test, Description("Slaves research nothing, because only civilians count toward research.")]
+    public async Task ShouldIgnoreSlavesAsync()
+    {
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people: 200, peopleAssetId: _SLAVES_ASSET_ID, nationalityPlayerId: _OTHER_PLAYER_ID);
+
+        await _process.ProcessAsync(StartTurnContext());
+
+        PlayerResearchState state = await ReloadStateAsync();
+
+        Assert.That(state.UnspentDirectedPoints, Is.Zero);
+    }
+
+    [Test, Description("Another Player's people living as civilians in this Player's settlement research nothing for them, because only the Player's own nationality counts.")]
+    public async Task ShouldIgnoreAnotherPlayersCiviliansAsync()
+    {
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people: 200, nationalityPlayerId: _OTHER_PLAYER_ID);
+
+        await _process.ProcessAsync(StartTurnContext());
+
+        PlayerResearchState state = await ReloadStateAsync();
+
+        Assert.That(state.UnspentDirectedPoints, Is.Zero);
+    }
+
+    [Test, Description("A conquered settlement's own people are still the founder's nationality, so they research nothing for the captor until they become the captor's people.")]
+    public async Task ShouldNotCountAConqueredSettlementsCiviliansForTheCaptorAsync()
+    {
+        await AddSettlementAsync(
+            settlementId: 1,
+            structureInstanceId: 1,
+            people: 200,
+            ownedByPlayerId: _PLAYER_ID,
+            foundingPlayerId: _OTHER_PLAYER_ID,
+            nationalityPlayerId: _OTHER_PLAYER_ID);
+
+        await _process.ProcessAsync(StartTurnContext());
+
+        PlayerResearchState state = await ReloadStateAsync();
+
+        Assert.That(state.UnspentDirectedPoints, Is.Zero);
+    }
+
+    [Test, Description("A camping Force raised from slaves researches nothing, by the same rule as a settlement's slaves.")]
+    public async Task ShouldIgnoreACampingForceOfSlavesAsync()
+    {
+        await AddForceAsync(unitInstanceId: 1, healthyCount: 200, populationAssetId: _SLAVES_ASSET_ID, nationalityPlayerId: _OTHER_PLAYER_ID);
+
+        await _process.ProcessAsync(StartTurnContext());
+
+        PlayerResearchState state = await ReloadStateAsync();
+
+        Assert.That(state.UnspentDirectedPoints, Is.Zero);
+    }
+
     [Test, Description("Another Player's settlements and Forces in the same Game produce nothing for the Player whose Turn is opening, because research is per empire.")]
     public async Task ShouldIgnoreAnotherPlayersPeopleAsync()
     {
-        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, population: 500, ownedByPlayerId: _OTHER_PLAYER_ID, foundingPlayerId: _OTHER_PLAYER_ID);
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people:500, ownedByPlayerId: _OTHER_PLAYER_ID, foundingPlayerId: _OTHER_PLAYER_ID);
         await AddForceAsync(unitInstanceId: 1, healthyCount: 500, playerId: _OTHER_PLAYER_ID);
 
         await _process.ProcessAsync(StartTurnContext());
@@ -200,7 +274,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     [Test, Description("People in another Game produce nothing, so opening a Turn in one Game cannot reach into another.")]
     public async Task ShouldIgnorePeopleInAnotherGameAsync()
     {
-        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, population: 500, gameId: _OTHER_GAME_ID);
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people:500, gameId: _OTHER_GAME_ID);
         await AddForceAsync(unitInstanceId: 1, healthyCount: 500, gameId: _OTHER_GAME_ID);
 
         await _process.ProcessAsync(StartTurnContext());
@@ -213,7 +287,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     [Test, Description("The Round stamp is advanced to the Round the points were generated in, so a grant made this Round can be told from one made earlier.")]
     public async Task ShouldStampTheRoundThePointsWereGeneratedInAsync()
     {
-        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, population: 100);
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people:100);
 
         await _process.ProcessAsync(StartTurnContext());
 
@@ -225,7 +299,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     [Test, Description("Running twice in one Round generates once. A retried start of Turn must not re-run the sum after the Player has already spent against it.")]
     public async Task ShouldGenerateOnlyOncePerRoundAsync()
     {
-        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, population: 100);
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people:100);
 
         await _process.ProcessAsync(StartTurnContext());
 
@@ -242,7 +316,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     [Test, Description("The next Round generates again, so the stamp gates a repeat rather than the grant itself.")]
     public async Task ShouldGenerateAgainInTheFollowingRoundAsync()
     {
-        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, population: 100);
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people:100);
 
         await _process.ProcessAsync(StartTurnContext());
         await SetUnspentDirectedPointsAsync(0);
@@ -260,7 +334,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     [Test, Description("A Player with no research state row is skipped rather than failing the Turn, because the pipeline is fail-fast and a Game set up before the Technology schema existed must still be playable.")]
     public async Task ShouldSkipAPlayerWithNoResearchStateAsync()
     {
-        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, population: 500, ownedByPlayerId: _OTHER_PLAYER_ID, foundingPlayerId: _OTHER_PLAYER_ID);
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people:500, ownedByPlayerId: _OTHER_PLAYER_ID, foundingPlayerId: _OTHER_PLAYER_ID);
 
         string error = await _process.ProcessAsync(StartTurnContext(playerId: _OTHER_PLAYER_ID));
 
@@ -270,7 +344,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     [Test, Description("A start-of-Turn context carrying no Player Id fails the pipeline rather than generating points for every Player in the Game.")]
     public async Task ShouldFailWhenTheContextCarriesNoPlayerAsync()
     {
-        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, population: 500);
+        await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people:500);
 
         var contextWithNoPlayer = new TurnPipelineContextData(TurnPipelineType.StartCampaignTurn, _GAME_ID, _CURRENT_ROUND_NUMBER);
 
@@ -289,6 +363,11 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
 
     private static TurnPipelineContextData StartTurnContext(int roundNumber = _CURRENT_ROUND_NUMBER, int playerId = _PLAYER_ID) =>
         new(TurnPipelineType.StartCampaignTurn, _GAME_ID, playerId, roundNumber);
+
+    private static Asset PeopleAsset(int id, string code)
+    {
+        return new Asset { Id = id, Code = code, DisplayName = code, IconPath = "people.png", IsGradedAsset = false, SortOrder = id, StorageClassId = 1 };
+    }
 
     /// <summary>Adds a template and its compiled snapshot, the snapshot carrying the capability tags the process matches on.</summary>
     private static void AddTemplate(AscendantEmpireContext context, int templateId, string displayName, string[] capabilityTagCodes)
@@ -317,16 +396,22 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
         });
     }
 
-    /// <summary>Adds a settlement and the Structure it sits on, defaulting to one the acting Player founded, holds and has finished building.</summary>
+    /// <summary>
+    /// Adds a settlement, the Structure it sits on and its bank holding one segment of people, defaulting to one the acting Player founded, holds and has finished
+    /// building, peopled by the owner's own healthy civilians.
+    /// </summary>
     private async Task AddSettlementAsync(
         int settlementId,
         int structureInstanceId,
-        int population,
+        int people,
         int gameId = _GAME_ID,
         int? ownedByPlayerId = null,
         int? foundingPlayerId = null,
         int? completedOnTurnId = 1,
-        int? removedOnTurnId = null)
+        int? removedOnTurnId = null,
+        int sickPeople = 0,
+        int peopleAssetId = _CIVILIANS_ASSET_ID,
+        int? nationalityPlayerId = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -352,9 +437,27 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
             FoundingPlayerId = foundingPlayerId ?? ownedByPlayerId ?? _PLAYER_ID,
             Name = $"Settlement {settlementId}",
             Tier = SettlementTier.Village,
-            Population = population,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 1
+        });
+
+        context.AssetBanks.Add(new AssetBank
+        {
+            PlayerId = ownedByPlayerId ?? _PLAYER_ID,
+            Kind = AssetBankKind.Settlement,
+            SettlementId = settlementId,
+            NetworkKey = Guid.NewGuid(),
+            PopulationSegments =
+            [
+                new PopulationSegment
+                {
+                    AssetId = peopleAssetId,
+                    NationalityPlayerId = nationalityPlayerId ?? ownedByPlayerId ?? _PLAYER_ID,
+                    ControlledSinceRound = peopleAssetId == _CIVILIANS_ASSET_ID ? null : 1,
+                    HealthyCount = people,
+                    SickCount = sickPeople
+                }
+            ]
         });
 
         await context.SaveChangesAsync();
@@ -367,7 +470,9 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
         int injuredCount = 0,
         int gameId = _GAME_ID,
         int playerId = _PLAYER_ID,
-        int unitTemplateId = _SETTLER_TEMPLATE_ID)
+        int unitTemplateId = _SETTLER_TEMPLATE_ID,
+        int populationAssetId = _CIVILIANS_ASSET_ID,
+        int? nationalityPlayerId = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -376,6 +481,9 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
             Id = unitInstanceId,
             GameId = gameId,
             PlayerId = playerId,
+            PopulationAssetId = populationAssetId,
+            NationalityPlayerId = nationalityPlayerId ?? playerId,
+            ControlledSinceRound = populationAssetId == _CIVILIANS_ASSET_ID ? null : 1,
             CampaignMapTileId = _TILE_ID,
             UnitTemplateId = unitTemplateId,
             InitialStrength = healthyCount + injuredCount,

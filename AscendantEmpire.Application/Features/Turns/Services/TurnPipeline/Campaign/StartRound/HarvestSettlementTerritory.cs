@@ -74,8 +74,8 @@ internal class HarvestSettlementTerritory(
         //       TakeResources and by nothing else - see "Not part of this model" in docs/design/settlements.md.
         // TODO: Nothing is reported to the Player. What a Settlement gathered, and what was wasted for want of storage, exist only in this log. A generic
         //       reporting mechanism is wanted rather than a harvest-shaped one.
-        // TODO: Nothing consumes the harvest. A population is meant to eat out of the bank at the end of the Round, and the surplus is meant to fund growth;
-        //       Settlement.Population is still read by nothing else.
+        // TODO: Nothing consumes the harvest. A Settlement's people are meant to eat out of the bank at the end of the Round, and the surplus is meant to
+        //       fund growth.
         // TODO: Civilians work every tile at once, which a population cannot do. An allocation - a count per Settlement and tile - replaces
         //       SettlementWorkAllocation and nothing else.
         // TODO: Rerun risk. The pipeline is not transactional, so if a later start-of-Round process fails and the Round is started again, every Settlement
@@ -92,7 +92,8 @@ internal class HarvestSettlementTerritory(
             .Select(settlement => new
             {
                 settlement.Id,
-                settlement.Population,
+                // Every status works the fields; only the healthy count.
+                Workforce = db.PopulationSegments.Where(segment => segment.AssetBank.SettlementId == settlement.Id).Sum(segment => segment.HealthyCount),
                 OwnerPlayerId = settlement.StructureInstance.OwnedByPlayerId
             })
             .ToListAsync();
@@ -157,7 +158,7 @@ internal class HarvestSettlementTerritory(
                 continue;
             }
 
-            long civilians = SettlementWorkAllocation.CiviliansOnTile(settlement.Population);
+            long civilians = SettlementWorkAllocation.CiviliansOnTile(settlement.Workforce);
             PlayerYieldValues values = valuesByPlayerId[settlement.OwnerPlayerId];
 
             var takenByAssetId = new Dictionary<int, ScaledAmount>();
@@ -212,11 +213,11 @@ internal class HarvestSettlementTerritory(
             AddInto(totalUnplacedByAssetId, unplacedByAssetId);
 
             logger.LogInformation(
-                "Settlement Id {SettlementId} of Player Id {PlayerId} (population {Population}) harvested from {TileCount} territory tile(s) in Game Id {GameId}, Round {RoundNumber}: "
+                "Settlement Id {SettlementId} of Player Id {PlayerId} (workforce {Workforce}) harvested from {TileCount} territory tile(s) in Game Id {GameId}, Round {RoundNumber}: "
                     + "{Harvested}. Wasted for want of storage: {Wasted}.",
                 settlement.Id,
                 settlement.OwnerPlayerId,
-                settlement.Population,
+                settlement.Workforce,
                 territory.Count,
                 context.GameId,
                 context.CurrentRoundNumber,

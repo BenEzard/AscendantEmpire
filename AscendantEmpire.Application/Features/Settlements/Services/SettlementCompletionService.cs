@@ -4,6 +4,7 @@ using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
+using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Settlements;
@@ -29,11 +30,13 @@ internal sealed class SettlementCompletionService(
         int playerId,
         IReadOnlyCollection<int> completedStructureInstanceIds,
         IReadOnlyCollection<BuilderCargo> builderCargo,
+        IReadOnlyCollection<BuilderPeople> builderPeople,
         CancellationToken cancelToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(completedStructureInstanceIds);
         ArgumentNullException.ThrowIfNull(builderCargo);
+        ArgumentNullException.ThrowIfNull(builderPeople);
 
         // Tracked, because a camp's parent is written onto it.
         List<Settlement> settlements = await context.Settlements
@@ -98,6 +101,8 @@ internal sealed class SettlementCompletionService(
 
         await context.SaveChangesAsync(cancelToken);
 
+        await SettleBuilderPeopleAsync(context, settlements, builderPeople, cancelToken);
+
         ServiceResultBase cargoResult = await BankBuilderCargoAsync(context, playerId, settlements, builderCargo, cancelToken);
 
         if (cargoResult.HasSucceeded == false)
@@ -111,6 +116,63 @@ internal sealed class SettlementCompletionService(
         logger.LogInformation("Set up {Count} completed settlement(s) for Player Id {PlayerId} in Game Id {GameId}.", settlements.Count, playerId, gameId);
 
         return Succeed();
+    }
+
+    /// <summary>
+    /// Writes each builder's people into the bank of the Settlement it built, adding to a segment of the same cohort where the bank already holds one.
+    /// </summary>
+    private static async Task SettleBuilderPeopleAsync(
+        AscendantEmpireContext context,
+        IReadOnlyCollection<Settlement> settlements,
+        IReadOnlyCollection<BuilderPeople> builderPeople,
+        CancellationToken cancelToken)
+    {
+        Dictionary<int, int> settlementIdByStructureId = settlements.ToDictionary(settlement => settlement.StructureInstanceId, settlement => settlement.Id);
+
+        BuilderPeople[] arriving =
+        [
+            .. builderPeople.Where(people => people.HealthyCount + people.InjuredCount > 0 && settlementIdByStructureId.ContainsKey(people.StructureInstanceId))
+        ];
+
+        if (arriving.Length == 0)
+        {
+            return;
+        }
+
+        int?[] settlementIds = [.. arriving.Select(people => (int?)settlementIdByStructureId[people.StructureInstanceId]).Distinct()];
+
+        // Tracked, with their segments, because an arriving cohort may add to one.
+        List<AssetBank> banks = await context.AssetBanks
+            .Include(bank => bank.PopulationSegments)
+            .Where(bank => settlementIds.Contains(bank.SettlementId))
+            .ToListAsync(cancelToken);
+
+        foreach (BuilderPeople people in arriving)
+        {
+            int settlementId = settlementIdByStructureId[people.StructureInstanceId];
+            AssetBank bank = banks.Single(b => b.SettlementId == settlementId);
+
+            PopulationSegment? segment = bank.PopulationSegments.FirstOrDefault(s => s.AssetId == people.PopulationAssetId
+                && s.NationalityPlayerId == people.NationalityPlayerId
+                && s.ControlledSinceRound == people.ControlledSinceRound);
+
+            if (segment is null)
+            {
+                segment = new PopulationSegment
+                {
+                    AssetId = people.PopulationAssetId,
+                    NationalityPlayerId = people.NationalityPlayerId,
+                    ControlledSinceRound = people.ControlledSinceRound
+                };
+
+                bank.PopulationSegments.Add(segment);
+            }
+
+            segment.HealthyCount += people.HealthyCount;
+            segment.SickCount += people.InjuredCount;
+        }
+
+        await context.SaveChangesAsync(cancelToken);
     }
 
     /// <summary>

@@ -245,28 +245,56 @@ internal class AssetSeedDataTests
         }
     }
 
-    [Test, Description("Every population figure is derived, since Civilians comes from the settlements and the rest from the rosters and the holdings ledger.")]
-    public void ShouldDeriveEveryPopulationFigure()
+    [Test, Description("Civilians and the people a Player holds in subjugation are the statuses a population segment is stored under, so each must be banked or the readers look in the wrong store.")]
+    public void ShouldBankEveryHeldPeopleStatus()
     {
-        string[] populationCategoryCodes = ["Society.Population", "Society.ForeignPopulation"];
+        UpsertAssetDto[] heldAssets = [.. GroupAssets("Society.Population.MyPeople").Where(asset => asset.DisplayName == "Civilians"), .. GroupAssets("Society.ForeignPopulation.Subjugated")];
 
-        UpsertAssetDto[] populationAssets =
-        [
-            .. AllCategories()
-                .Where(category => populationCategoryCodes.Contains(category.Code))
-                .SelectMany(category => category.Groups.SelectMany(group => group.Assets).Concat(category.Assets))
-        ];
-
-        Assert.That(populationAssets, Is.Not.Empty, "the population categories are what derived storage exists for");
+        Assert.That(heldAssets, Has.Length.EqualTo(4));
 
         using (Assert.EnterMultipleScope())
         {
-            foreach (UpsertAssetDto asset in populationAssets)
+            foreach (UpsertAssetDto asset in heldAssets)
             {
-                Assert.That(asset.StorageScope, Is.EqualTo(AssetStorageScope.Derived), $"'{asset.DisplayName}' has no balance row to read");
+                Assert.That(asset.StorageScope, Is.EqualTo(AssetStorageScope.PopulationBank), $"'{asset.DisplayName}' is held in population segments");
             }
         }
     }
+
+    [Test, Description("Our people held by another Player are that Player's subjugated segments seen by nationality, so banking them as well would count every captive twice.")]
+    public void ShouldDeriveOurPeopleHeldByOthers()
+    {
+        UpsertAssetDto[] heldByOthers = [.. GroupAssets("Society.Population.MyPeople").Where(asset => asset.DisplayName != "Civilians")];
+
+        Assert.That(heldByOthers, Has.Length.EqualTo(3));
+
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (UpsertAssetDto asset in heldByOthers)
+            {
+                Assert.That(asset.StorageScope, Is.EqualTo(AssetStorageScope.Derived), $"'{asset.DisplayName}' is read from other Players' banks by nationality");
+            }
+        }
+    }
+
+    [Test, Description("The services are counted off the force rosters, which stay their only source, so a soldier never has a second home in a population segment.")]
+    public void ShouldDeriveEveryForcesFigure()
+    {
+        UpsertAssetDto[] forcesAssets = GroupAssets("Society.Population.Forces");
+
+        Assert.That(forcesAssets, Is.Not.Empty);
+
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (UpsertAssetDto asset in forcesAssets)
+            {
+                Assert.That(asset.StorageScope, Is.EqualTo(AssetStorageScope.Derived), $"'{asset.DisplayName}' is derived from the rosters");
+            }
+        }
+    }
+
+    private UpsertAssetDto[] GroupAssets(string groupCode) =>
+        [.. AllCategories().SelectMany(category => category.Groups).Where(group => group.Code == groupCode).SelectMany(group => group.Assets)];
 
     [Test, Description("Everything outside Society is held in a settlement bank, so a tangible asset cannot be seeded somewhere the drawdown service will not look.")]
     public void ShouldHoldEveryTangibleAssetInASettlementBank()

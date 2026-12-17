@@ -154,6 +154,8 @@ internal class SplitForceHandlerTests : GameSqlServerTestBase
         {
             GameId = _gameId,
             PlayerId = playerId ?? _playerId,
+            PopulationAssetId = _civiliansAssetId,
+            NationalityPlayerId = playerId ?? _playerId,
             CampaignMapTileId = _tileId,
             UnitTemplateId = _settlerTemplateId,
             InitialStrength = healthyCount + injuredCount,
@@ -206,6 +208,45 @@ internal class SplitForceHandlerTests : GameSqlServerTestBase
             Assert.That(original, Is.Not.Null, "Splitting reorganises a Force; it does not consume it.");
             Assert.That(original!.HealthyCount + original.InjuredCount, Is.EqualTo(_UNLED_BASE_SIZE));
             Assert.That(result.SuccessValue!.Groups.Single(group => group.IsOriginalForce).UnitInstanceId, Is.EqualTo(settlerId));
+        }
+    }
+
+    [Test, Description("Every group a split produces is the same people as the Force it came from, so the cohort's status, nationality and control clock carry into each one.")]
+    public async Task ShouldCarryTheCohortIntoEverySplitGroupAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        int settlerId = await SeedSettlerAsync();
+        int slavesAssetId;
+
+        await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
+        {
+            slavesAssetId = await arrange.Assets.Where(a => a.Code == "Society.ForeignPopulation.Subjugated.Slaves").Select(a => a.Id).SingleAsync();
+
+            UnitInstance settler = await arrange.UnitInstances.SingleAsync(force => force.Id == settlerId);
+            settler.PopulationAssetId = slavesAssetId;
+            settler.NationalityPlayerId = _otherPlayerId;
+            settler.ControlledSinceRound = 4;
+            await arrange.SaveChangesAsync();
+        }
+
+        ServiceResult<SplitForceResult> result = await HandleAsync(settlerId, [_UNLED_BASE_SIZE, 75]);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        List<UnitInstance> forcesOnTile = await SplitForcesOnTileAsync();
+
+        Assert.That(forcesOnTile, Has.Count.EqualTo(2));
+
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (UnitInstance force in forcesOnTile)
+            {
+                Assert.That(force.PopulationAssetId, Is.EqualTo(slavesAssetId), $"Force {force.Id} keeps the status.");
+                Assert.That(force.NationalityPlayerId, Is.EqualTo(_otherPlayerId), $"Force {force.Id} keeps the nationality.");
+                Assert.That(force.ControlledSinceRound, Is.EqualTo(4), $"Force {force.Id} keeps the control clock.");
+            }
         }
     }
 

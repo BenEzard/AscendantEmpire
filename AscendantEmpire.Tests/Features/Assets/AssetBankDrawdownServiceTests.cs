@@ -32,8 +32,10 @@ internal class AssetBankDrawdownServiceTests : AssetBankTestBase
     // Building an expense never reads the catalogue, so a bare id stands in wherever a case only cares about what the factories refuse to build.
     private const int _ANY_ASSET_ID = 1;
 
-    // The grouped arm of the population category: every Asset beneath it is Derived, so none of it is bankable.
+    // Every Asset beneath it is held in population segments, so none of it is bankable.
     private const string _GROUP_MY_PEOPLE_CODE = "Society.Population.MyPeople";
+
+    private const string _ARMY_CODE = "Society.Population.Forces.Army";
 
     private AssetBankDrawdownService _service = null!;
 
@@ -683,8 +685,22 @@ internal class AssetBankDrawdownServiceTests : AssetBankTestBase
 
     #region Assets held somewhere other than a bank
 
-    [Test, Description("Debiting a Derived Asset is a programming error rather than a shortfall: population is counted off what already records it and is not something a Player ran out of.")]
+    [Test, Description("Debiting a Derived Asset is a programming error rather than a shortfall: the services are counted off the force rosters and are not something a Player ran out of.")]
     public async Task ShouldRefuseADerivedAssetAsAProgrammingError()
+    {
+        await CreateBankAsync(_playerId, _SETTLEMENT_ID, new Dictionary<string, long>());
+
+        ServiceResultBase result = await DebitAssetAtSettlementAsync(_ARMY_CODE, whole: 1);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.InternalServerError));
+            Assert.That(result.Errors.Single(), Does.Contain("Army"));
+        }
+    }
+
+    [Test, Description("People are held in population segments, not spent from a balance, so debiting a people Asset is a programming error rather than a shortfall.")]
+    public async Task ShouldRefuseAPopulationBankAssetAsAProgrammingError()
     {
         await CreateBankAsync(_playerId, _SETTLEMENT_ID, new Dictionary<string, long>());
 
@@ -697,7 +713,7 @@ internal class AssetBankDrawdownServiceTests : AssetBankTestBase
         }
     }
 
-    [Test, Description("A group whose every Asset is Derived has no balances to order, so naming it is the same mistake as naming a Derived Asset outright.")]
+    [Test, Description("A group holding no bankable Asset has no balances to order, so naming it is the same mistake as naming one of its Assets outright.")]
     public async Task ShouldRefuseAGroupWithNoBankableAssetAsAProgrammingError()
     {
         await CreateBankAsync(_playerId, _SETTLEMENT_ID, new Dictionary<string, long>());

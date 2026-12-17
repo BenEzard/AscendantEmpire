@@ -36,6 +36,11 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
 
     private const int _ASSET_ID = 30;
 
+    // A captive cohort rather than civilians, so a segment written with hard-coded values would show.
+    private const int _PEOPLE_ASSET_ID = 40;
+    private const int _NATIONALITY_PLAYER_ID = 8;
+    private const int _CONTROLLED_SINCE_ROUND = 3;
+
     private SettlementCompletionService _service = null!;
 
     [SetUp]
@@ -245,18 +250,87 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
         Assert.That(await ReadHeldAsync(_VILLAGE_ID), Is.Zero);
     }
 
+    [Test, Description("The builder's people become one segment in the new bank as the cohort they are, its injured arriving as the settlement's sick.")]
+    public async Task ShouldWriteTheBuildersPeopleIntoTheNewBankAsync()
+    {
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+
+        await SetUpWithPeopleAsync([PeopleOf(_VILLAGE_ID, healthy: 80, injured: 20)], _VILLAGE_ID);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        AssetBank bank = await context.AssetBanks.AsNoTracking().SingleAsync(b => b.SettlementId == _VILLAGE_ID);
+        PopulationSegment segment = await context.PopulationSegments.AsNoTracking().SingleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(segment.AssetBankId, Is.EqualTo(bank.Id));
+            Assert.That(segment.AssetId, Is.EqualTo(_PEOPLE_ASSET_ID));
+            Assert.That(segment.NationalityPlayerId, Is.EqualTo(_NATIONALITY_PLAYER_ID));
+            Assert.That(segment.ControlledSinceRound, Is.EqualTo(_CONTROLLED_SINCE_ROUND));
+            Assert.That(segment.HealthyCount, Is.EqualTo(80));
+            Assert.That(segment.SickCount, Is.EqualTo(20));
+        }
+    }
+
+    [Test, Description("People arriving as a cohort the bank already holds join that segment, because the group is keyed on status, nationality and control round.")]
+    public async Task ShouldMergeIntoAMatchingSegmentAsync()
+    {
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+        await SetUpWithPeopleAsync([PeopleOf(_VILLAGE_ID, healthy: 80, injured: 20)], _VILLAGE_ID);
+
+        await SetUpWithPeopleAsync([PeopleOf(_VILLAGE_ID, healthy: 5, injured: 1)], _VILLAGE_ID);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        PopulationSegment segment = await context.PopulationSegments.AsNoTracking().SingleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(segment.HealthyCount, Is.EqualTo(85));
+            Assert.That(segment.SickCount, Is.EqualTo(21));
+        }
+    }
+
+    [Test, Description("A builder with nobody left writes no segment, since an empty segment is deleted rather than kept.")]
+    public async Task ShouldWriteNoSegmentForABuilderWithNobodyLeftAsync()
+    {
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+
+        await SetUpWithPeopleAsync([PeopleOf(_VILLAGE_ID, healthy: 0, injured: 0)], _VILLAGE_ID);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Assert.That(await context.PopulationSegments.AnyAsync(), Is.False);
+    }
+
     private Task SetUpAsync(params int[] structureInstanceIds)
     {
         return SetUpWithCargoAsync([], structureInstanceIds);
     }
 
-    private async Task SetUpWithCargoAsync(IReadOnlyCollection<BuilderCargo> cargo, params int[] structureInstanceIds)
+    private Task SetUpWithCargoAsync(IReadOnlyCollection<BuilderCargo> cargo, params int[] structureInstanceIds)
+    {
+        return SetUpWithAsync(cargo, [], structureInstanceIds);
+    }
+
+    private Task SetUpWithPeopleAsync(IReadOnlyCollection<BuilderPeople> people, params int[] structureInstanceIds)
+    {
+        return SetUpWithAsync([], people, structureInstanceIds);
+    }
+
+    private async Task SetUpWithAsync(IReadOnlyCollection<BuilderCargo> cargo, IReadOnlyCollection<BuilderPeople> people, int[] structureInstanceIds)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        ServiceResultBase result = await _service.SetUpCompletedSettlementsAsync(context, _GAME_ID, _PLAYER_ID, structureInstanceIds, cargo);
+        ServiceResultBase result = await _service.SetUpCompletedSettlementsAsync(context, _GAME_ID, _PLAYER_ID, structureInstanceIds, cargo, people);
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+    }
+
+    private static BuilderPeople PeopleOf(int structureInstanceId, int healthy, int injured)
+    {
+        return new BuilderPeople(structureInstanceId, _PEOPLE_ASSET_ID, _NATIONALITY_PLAYER_ID, _CONTROLLED_SINCE_ROUND, healthy, injured);
     }
 
     private static BuilderCargo[] CargoOf(int structureInstanceId, long rawQuantity)
@@ -319,7 +393,6 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
             FoundingPlayerId = _PLAYER_ID,
             Name = tier == SettlementTier.Camp ? null : $"Settlement {settlementId}",
             Tier = tier,
-            Population = 0,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 1
         });

@@ -76,4 +76,4 @@ The three are not interchangeable. Only a building grants dedicated storage; a s
 
 * `Parent settlement` - the settlement a camp delivers its production to each turn (`Settlement.ParentSettlementId`). Stored, never recomputed. The camp delivers; the parent only receives.
 
-* `Segment` - one `PopulationSegment` row: a quantity of one status, of one nationality, in one bank.
+* `Segment` - one `PopulationSegment` row: the people of one status, of one nationality, under control since one round, in one bank, counted healthy and sick.

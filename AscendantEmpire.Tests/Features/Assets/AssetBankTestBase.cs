@@ -210,7 +210,6 @@ internal abstract class AssetBankTestBase : InMemoryTestBase
             FoundingPlayerId = foundingPlayerId ?? _playerId,
             Name = tier == SettlementTier.Camp ? null : $"Settlement {settlementId}",
             Tier = tier,
-            Population = 25,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 1,
             ParentSettlementId = parentSettlementId

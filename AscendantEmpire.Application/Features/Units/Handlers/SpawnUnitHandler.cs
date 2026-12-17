@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Classes;
@@ -151,11 +152,15 @@ internal class SpawnUnitHandler(
         }
 
         int currentRoundNumber = await campaignTurnService.GetCurrentRoundNumberAsync(gameInfo.GameId, cancelToken);
+        int civiliansAssetId = await PopulationAssetCodes.GetCiviliansAssetIdAsync(context, cancelToken);
 
         var spawnedUnit = new UnitInstance
         {
             GameId = gameInfo.GameId,
             PlayerId = thisPlayer.PlayerId,
+            // Raised from the owner's own civilians, who carry no control clock.
+            PopulationAssetId = civiliansAssetId,
+            NationalityPlayerId = thisPlayer.PlayerId,
             CampaignMapTileId = targetTile.CampaignMapId,
             UnitTemplateId = request.UnitTemplateId,
             InitialStrength = request.InitialStrength,

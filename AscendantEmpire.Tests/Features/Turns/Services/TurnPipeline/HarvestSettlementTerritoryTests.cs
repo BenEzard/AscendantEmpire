@@ -15,6 +15,7 @@ using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Settlements;
+using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Modifiers;
 using AscendantEmpire.Domain.Enums.Settlements;
@@ -44,7 +45,7 @@ namespace AscendantEmpire.Tests.Features.Turns.Services.TurnPipeline;
 /// </para>
 /// <para>
 /// Grassland is Forage 40, Hunt 70, Fodder 20; Coastal is Fish 100; a legacy Desert has Forage 100 and no Regeneration Percent, which managed land never needs.
-/// The village has a population of 100, so every yield is taken in full; the camp has 50.
+/// The village holds 100 healthy civilians, so every yield is taken in full; the camp holds 50.
 /// </para>
 /// </remarks>
 [TestFixture]
@@ -59,6 +60,8 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
     private const int _RAZED_VILLAGE_ID = 13;
     private const int _OTHER_GAME_VILLAGE_ID = 14;
     private const int _VILLAGE_POPULATION = 100;
+    private const int _CIVILIANS_ASSET_ID = 900;
+    private const int _SLAVES_ASSET_ID = 901;
     private const int _CURRENT_ROUND_NUMBER = 4;
 
     private const int _VILLAGE_TILE_ID = 101;
@@ -124,6 +127,28 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Hunt), Is.EqualTo(ScaledAmount.FromWhole(140)));
             Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Fodder), Is.EqualTo(ScaledAmount.FromWhole(40)));
         });
+    }
+
+    [Test, Description("Pins that every status of person works the fields, so 60 civilians and 40 slaves harvest as 100 civilians do.")]
+    public async Task ShouldWorkTheFieldsWithEveryHealthyStatusAsync()
+    {
+        await SetVillagePeopleAsync(
+            Civilians(_PLAYER_ID, healthy: 60),
+            new PopulationSegment { AssetId = _SLAVES_ASSET_ID, NationalityPlayerId = _OTHER_PLAYER_ID, ControlledSinceRound = 2, HealthyCount = 40 });
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(40 + 40 + 100)));
+    }
+
+    [Test, Description("Pins that only the healthy work, so a village whose people are all sick takes nothing from its fields.")]
+    public async Task ShouldHarvestNothingWhenEveryoneIsSickAsync()
+    {
+        await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: 0, sick: _VILLAGE_POPULATION));
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.Zero));
     }
 
     [Test, Description("Pins that a harvest writes nothing to the tile, since managed land never depletes.")]
@@ -521,10 +546,16 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             BuildStructure(id: 104, _OTHER_GAME_ID, _OTHER_GAME_TILE_ID, _PLAYER_ID, removedOnTurnId: null));
 
         context.Settlements.AddRange(
-            BuildSettlement(_VILLAGE_ID, _GAME_ID, structureInstanceId: 101, _PLAYER_ID, SettlementTier.Village, _VILLAGE_POPULATION),
-            BuildSettlement(_CAMP_ID, _GAME_ID, structureInstanceId: 102, _OTHER_PLAYER_ID, SettlementTier.Camp, population: 50),
-            BuildSettlement(_RAZED_VILLAGE_ID, _GAME_ID, structureInstanceId: 103, _PLAYER_ID, SettlementTier.Village, _VILLAGE_POPULATION),
-            BuildSettlement(_OTHER_GAME_VILLAGE_ID, _OTHER_GAME_ID, structureInstanceId: 104, _PLAYER_ID, SettlementTier.Village, _VILLAGE_POPULATION));
+            BuildSettlement(_VILLAGE_ID, _GAME_ID, structureInstanceId: 101, _PLAYER_ID, SettlementTier.Village),
+            BuildSettlement(_CAMP_ID, _GAME_ID, structureInstanceId: 102, _OTHER_PLAYER_ID, SettlementTier.Camp),
+            BuildSettlement(_RAZED_VILLAGE_ID, _GAME_ID, structureInstanceId: 103, _PLAYER_ID, SettlementTier.Village),
+            BuildSettlement(_OTHER_GAME_VILLAGE_ID, _OTHER_GAME_ID, structureInstanceId: 104, _PLAYER_ID, SettlementTier.Village));
+
+        context.AssetBanks.AddRange(
+            BuildBank(_VILLAGE_ID, _PLAYER_ID, Civilians(_PLAYER_ID, healthy: _VILLAGE_POPULATION)),
+            BuildBank(_CAMP_ID, _OTHER_PLAYER_ID, Civilians(_OTHER_PLAYER_ID, healthy: 50)),
+            BuildBank(_RAZED_VILLAGE_ID, _PLAYER_ID, Civilians(_PLAYER_ID, healthy: _VILLAGE_POPULATION)),
+            BuildBank(_OTHER_GAME_VILLAGE_ID, _PLAYER_ID, Civilians(_PLAYER_ID, healthy: _VILLAGE_POPULATION)));
 
         context.Assets.AddRange(BuildHarvestableAssets());
 
@@ -599,7 +630,39 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         };
     }
 
-    private static Settlement BuildSettlement(int id, int gameId, int structureInstanceId, int foundingPlayerId, SettlementTier tier, int population)
+    private static AssetBank BuildBank(int settlementId, int playerId, params PopulationSegment[] people)
+    {
+        return new AssetBank
+        {
+            PlayerId = playerId,
+            Kind = AssetBankKind.Settlement,
+            SettlementId = settlementId,
+            NetworkKey = Guid.NewGuid(),
+            PopulationSegments = [.. people]
+        };
+    }
+
+    private static PopulationSegment Civilians(int nationalityPlayerId, int healthy, int sick = 0)
+    {
+        return new PopulationSegment { AssetId = _CIVILIANS_ASSET_ID, NationalityPlayerId = nationalityPlayerId, HealthyCount = healthy, SickCount = sick };
+    }
+
+    /// <summary>
+    /// Replaces the village's people with the given segments.
+    /// </summary>
+    private async Task SetVillagePeopleAsync(params PopulationSegment[] people)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        AssetBank bank = await context.AssetBanks.Include(b => b.PopulationSegments).SingleAsync(b => b.SettlementId == _VILLAGE_ID);
+
+        context.PopulationSegments.RemoveRange(bank.PopulationSegments);
+        bank.PopulationSegments = [.. people];
+
+        await context.SaveChangesAsync();
+    }
+
+    private static Settlement BuildSettlement(int id, int gameId, int structureInstanceId, int foundingPlayerId, SettlementTier tier)
     {
         return new Settlement
         {
@@ -608,7 +671,6 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             StructureInstanceId = structureInstanceId,
             FoundingPlayerId = foundingPlayerId,
             Tier = tier,
-            Population = population,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 1
         };

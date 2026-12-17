@@ -360,8 +360,6 @@ internal class SettleForceHandler(
             FoundingPlayerId = request.PlayerId,
             Name = name,
             Tier = request.Tier,
-            // Nobody lives here until it is built: the settlers are still the builder. BuildingStructure moves them in on completion.
-            Population = 0,
             FoundedOnRoundNumber = roundNumber,
             FoundedOnTurnId = playerTurnId
         };
@@ -431,6 +429,9 @@ internal class SettleForceHandler(
         {
             GameId = founder.GameId,
             PlayerId = founder.PlayerId,
+            PopulationAssetId = founder.PopulationAssetId,
+            NationalityPlayerId = founder.NationalityPlayerId,
+            ControlledSinceRound = founder.ControlledSinceRound,
             CampaignMapTileId = founder.CampaignMapTileId,
             UnitTemplateId = founder.UnitTemplateId,
             InitialStrength = settlerCount,

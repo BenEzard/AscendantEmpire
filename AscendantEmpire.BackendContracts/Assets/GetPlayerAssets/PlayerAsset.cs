@@ -96,8 +96,8 @@ public record PlayerAsset
     /// </item>
     /// <item>
     /// <description>
-    /// <b>Culture reads zero</b>, because nothing stores culture points yet, and <b>every population figure reads zero</b>, because the holdings ledger and
-    /// the roster reads they come from do not exist. Each is its own ticket.
+    /// <b>Culture reads zero</b>, because nothing stores culture points yet, and <b>every population figure reads zero</b>, because the population segment and
+    /// roster reads they come from do not exist yet. Each is its own ticket.
     /// </description>
     /// </item>
     /// </list>

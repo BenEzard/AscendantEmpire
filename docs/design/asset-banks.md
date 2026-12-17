@@ -64,14 +64,14 @@ turn one.
 | `SettlementBank` | The default, and nearly everything. Held in `AssetBankBalance`, subject to connectivity. |
 | `Player` | Held per player for the whole game. Never in a bank, unaffected by roads and rivers. |
 | `Derived` | No balance row at all. The read path resolves the figure from whatever already records it. |
+| `PopulationBank` | People, held as `PopulationSegment` rows in a bank: one status, one nationality, one control round, healthy and sick. Held, never spent. |
 
 The two Experience assets are `Player`: `PlayerResearchState.UnspentDirectedPoints` and
 `UnspentDiffusionPoints` already hold them, with `PlayerUnusedExperience` for the typed-per-kind
 remainder. They get no balance row, because a second store would be a second source of truth for one
 number — with the research pipeline writing the one the panel is not reading.
 
-The Population and ForeignPopulation assets are `Derived`: Civilians from `Settlement.Population`, the
-three services from the force rosters, and Slaves / Interned / P.o.W. from the holdings ledger.
+Each person is stored once, by whoever holds them. Civilians and the subjugated Slaves / Interned / P.o.W. under `ForeignPopulation` are `PopulationBank`: segment rows in the holder's banks, whose `NationalityPlayerId` says whose people they are. A subjugated row is never of the holder's own nationality, since nobody can subjugate their own people. Our own Slaves / Interned / P.o.W. under `My People` are `Derived`: they are other players' subjugated segments of our nationality. The three services are `Derived` from the force rosters, so a soldier has one home. A force carries its own cohort (`UnitInstance.PopulationAssetId`, `NationalityPlayerId`, `ControlledSinceRound`) rather than segment rows, and a completed settlement's builder becomes a segment in its new bank.
 
 This is what lets a drawdown route a debit without hardcoding which assets are not spendable from a bank,
 and it keeps the catalogue row a pure label.

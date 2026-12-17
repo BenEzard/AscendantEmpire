@@ -355,7 +355,6 @@ internal class TileAssetDropServiceTests : InMemoryTestBase
             StructureInstanceId = structureInstanceId,
             FoundingPlayerId = foundingPlayerId,
             Tier = SettlementTier.Village,
-            Population = 100,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 1
         };

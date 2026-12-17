@@ -82,6 +82,11 @@ internal class BuildingStructureTests : InMemoryTestBase
     private const long _BUILDER_MOVEMENT_POINTS = 1_000;
     private const int _BUILDER_HEALTHY = (int)(_POINTS_PER_TURN / _BUILDER_POWER_RAW);
 
+    // A captive cohort rather than the owner's civilians, so a hard-coded cohort on the way to the settlement would show.
+    private const int _BUILDER_POPULATION_ASSET_ID = 77;
+    private const int _BUILDER_NATIONALITY_PLAYER_ID = 99;
+    private const int _BUILDER_CONTROLLED_SINCE_ROUND = 3;
+
     /// <summary>Builder ids sit clear of structure ids, so a test can name a structure's builder from the structure alone.</summary>
     private const int _BUILDER_ID_OFFSET = 1_000;
 
@@ -180,7 +185,14 @@ internal class BuildingStructureTests : InMemoryTestBase
         _settlementCompletionService = Substitute.For<ISettlementCompletionService>();
 
         _settlementCompletionService
-            .SetUpCompletedSettlementsAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<IReadOnlyCollection<BuilderCargo>>(), Arg.Any<CancellationToken>())
+            .SetUpCompletedSettlementsAsync(
+                Arg.Any<AscendantEmpireContext>(),
+                Arg.Any<int>(),
+                Arg.Any<int>(),
+                Arg.Any<IReadOnlyCollection<int>>(),
+                Arg.Any<IReadOnlyCollection<BuilderCargo>>(),
+                Arg.Any<IReadOnlyCollection<BuilderPeople>>(),
+                Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(ServiceResultBase.Succeed()));
 
         _process = new BuildingStructure(
@@ -209,6 +221,7 @@ internal class BuildingStructureTests : InMemoryTestBase
             _PLAYER_ID,
             Arg.Is<IReadOnlyCollection<int>>(ids => ids.Count == 1 && ids.Contains(1)),
             Arg.Any<IReadOnlyCollection<BuilderCargo>>(),
+            Arg.Any<IReadOnlyCollection<BuilderPeople>>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -251,6 +264,7 @@ internal class BuildingStructureTests : InMemoryTestBase
             _PLAYER_ID,
             Arg.Any<IReadOnlyCollection<int>>(),
             Arg.Is<IReadOnlyCollection<BuilderCargo>>(cargo => cargo.SequenceEqual(expected)),
+            Arg.Any<IReadOnlyCollection<BuilderPeople>>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -444,7 +458,7 @@ internal class BuildingStructureTests : InMemoryTestBase
         Assert.That((await ReloadAsync(1)).BuildPointsProgress, Is.EqualTo(_POINTS_PER_TURN / 2));
     }
 
-    [Test, Description("On completion the builder's people, wounded included, become the settlement's population, counted as they are now rather than as they were founded.")]
+    [Test, Description("On completion the builder's people, wounded included, are handed on as the settlement's population, as the cohort they are and counted as they are now.")]
     public async Task ShouldMoveTheBuilderIntoTheSettlementOnCompletionAsync()
     {
         await SeedCatalogueAsync();
@@ -453,11 +467,42 @@ internal class BuildingStructureTests : InMemoryTestBase
 
         await _process.ProcessAsync(Context());
 
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        BuilderPeople[] expected =
+        [
+            new BuilderPeople(StructureInstanceId: 1, _BUILDER_POPULATION_ASSET_ID, _BUILDER_NATIONALITY_PLAYER_ID, _BUILDER_CONTROLLED_SINCE_ROUND, _BUILDER_HEALTHY, InjuredCount: 20)
+        ];
 
-        Settlement settlement = await context.Settlements.AsNoTracking().SingleAsync(s => s.Id == 50);
+        await _settlementCompletionService.Received(1).SetUpCompletedSettlementsAsync(
+            Arg.Any<AscendantEmpireContext>(),
+            _GAME_ID,
+            _PLAYER_ID,
+            Arg.Any<IReadOnlyCollection<int>>(),
+            Arg.Any<IReadOnlyCollection<BuilderCargo>>(),
+            Arg.Is<IReadOnlyCollection<BuilderPeople>>(people => people.SequenceEqual(expected)),
+            Arg.Any<CancellationToken>());
+    }
 
-        Assert.That(settlement.Population, Is.EqualTo(_BUILDER_HEALTHY + 20));
+    [Test, Description("A builder that could not be removed is released still holding its people, so handing them on to the settlement as well would count them twice.")]
+    public async Task ShouldPassNoPeopleForABuilderThatWasReleasedAsync()
+    {
+        await SeedCatalogueAsync();
+        await SeedStructureAsync(id: 1, structureId: _ONE_TURN_STRUCTURE_ID, buildPointsProgress: 0);
+        await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
+
+        _forceLifecycleWriter
+            .AbsorbAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<UnitInstance>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(ServiceResultBase.Fail("Refused for the test.")));
+
+        await _process.ProcessAsync(Context());
+
+        await _settlementCompletionService.Received(1).SetUpCompletedSettlementsAsync(
+            Arg.Any<AscendantEmpireContext>(),
+            _GAME_ID,
+            _PLAYER_ID,
+            Arg.Any<IReadOnlyCollection<int>>(),
+            Arg.Any<IReadOnlyCollection<BuilderCargo>>(),
+            Arg.Is<IReadOnlyCollection<BuilderPeople>>(people => people.Count == 0),
+            Arg.Any<CancellationToken>());
     }
 
     [Test, Description("The builder leaves the map when its structure is finished, so its people are in the settlement and nowhere else.")]
@@ -529,12 +574,10 @@ internal class BuildingStructureTests : InMemoryTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         UnitInstance builder = await context.UnitInstances.AsNoTracking().SingleAsync(u => u.Id == BuilderIdOf(1));
-        Settlement settlement = await context.Settlements.AsNoTracking().SingleAsync(s => s.Id == 50);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(summary, Does.Contain("Refused for the test."));
-            Assert.That(settlement.Population, Is.Zero, "Not moved in, so not counted twice.");
             Assert.That(builder.BuildingStructureInstanceId, Is.Null, "Not locked to a site that will never be processed again.");
         }
     }
@@ -551,13 +594,8 @@ internal class BuildingStructureTests : InMemoryTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         UnitInstance? builder = await context.UnitInstances.AsNoTracking().FirstOrDefaultAsync(u => u.Id == BuilderIdOf(1));
-        Settlement settlement = await context.Settlements.AsNoTracking().SingleAsync(s => s.Id == 50);
 
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(builder?.BuildingStructureInstanceId, Is.EqualTo(1));
-            Assert.That(settlement.Population, Is.Zero);
-        }
+        Assert.That(builder?.BuildingStructureInstanceId, Is.EqualTo(1));
     }
 
     [Test, Description("A builder too weak to finish within ten turns abandons the work: it is absorbed, not destroyed, so watchers are not told of a loss, and the site stays discontinued where it stopped.")]
@@ -1269,6 +1307,9 @@ internal class BuildingStructureTests : InMemoryTestBase
                 Id = BuilderIdOf(id),
                 GameId = _GAME_ID,
                 PlayerId = ownedByPlayerId ?? _PLAYER_ID,
+                PopulationAssetId = _BUILDER_POPULATION_ASSET_ID,
+                NationalityPlayerId = _BUILDER_NATIONALITY_PLAYER_ID,
+                ControlledSinceRound = _BUILDER_CONTROLLED_SINCE_ROUND,
                 CampaignMapTileId = campaignMapTileId ?? _TILE_ID,
                 UnitTemplateId = _BUILDER_TEMPLATE_ID,
                 InitialStrength = builderHealthy + builderInjured,
@@ -1299,8 +1340,6 @@ internal class BuildingStructureTests : InMemoryTestBase
             FoundingPlayerId = _PLAYER_ID,
             Name = name,
             Tier = tier,
-            // Nobody lives in a settlement until it is built, which is the state founding leaves it in.
-            Population = 0,
             FoundedOnRoundNumber = _ROUND_NUMBER,
             FoundedOnTurnId = 1
         });

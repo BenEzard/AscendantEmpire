@@ -207,7 +207,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         {
             Assert.That(settlement.Name, Is.EqualTo("Riverhold"));
             Assert.That(settlement.Tier, Is.EqualTo(SettlementTier.Village));
-            Assert.That(settlement.Population, Is.Zero, "The settlers are still the builder, so nobody lives in the settlement yet.");
+            Assert.That(await context.PopulationSegments.AnyAsync(), Is.False, "The settlers are still the builder, so nobody lives in the settlement yet.");
             Assert.That(settlement.FoundingPlayerId, Is.EqualTo(_playerId));
             Assert.That(settlement.FoundedOnRoundNumber, Is.EqualTo(1));
             Assert.That(settlement.FoundedOnTurnId, Is.EqualTo(playerTurnId));
@@ -309,7 +309,44 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             Assert.That(builder.InitialStrength, Is.EqualTo(_CAMP_MINIMUM_TROOPS));
             Assert.That(builder.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT), "It builds this turn with the movement the founder had.");
 
-            Assert.That(settlement.Population, Is.Zero, "Nobody lives in the camp until it is built.");
+            Assert.That(await context.PopulationSegments.AnyAsync(), Is.False, "Nobody lives in the camp until it is built.");
+        }
+    }
+
+    [Test, Description("The settlers split off to build a camp are the same people as the column they left, so the cohort's status, nationality and control clock carry into the builder.")]
+    public async Task ShouldCarryTheCohortIntoTheCampBuilderAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        int settlerId = await SeedSettlerAsync();
+        int slavesAssetId;
+
+        await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
+        {
+            slavesAssetId = await arrange.Assets.Where(a => a.Code == "Society.ForeignPopulation.Subjugated.Slaves").Select(a => a.Id).SingleAsync();
+
+            UnitInstance settler = await arrange.UnitInstances.SingleAsync(u => u.Id == settlerId);
+            settler.PopulationAssetId = slavesAssetId;
+            settler.NationalityPlayerId = _otherPlayerId;
+            settler.ControlledSinceRound = 4;
+            await arrange.SaveChangesAsync();
+        }
+
+        ServiceResult<SettleForceResult> result = await HandleAsync(settlerId, SettlementTier.Camp);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance builder = await context.UnitInstances.AsNoTracking().SingleAsync(u => u.GameId == _gameId && u.BuildingStructureInstanceId != null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(builder.Id, Is.Not.EqualTo(settlerId), "The builder is a new force split off the column.");
+            Assert.That(builder.PopulationAssetId, Is.EqualTo(slavesAssetId));
+            Assert.That(builder.NationalityPlayerId, Is.EqualTo(_otherPlayerId));
+            Assert.That(builder.ControlledSinceRound, Is.EqualTo(4));
         }
     }
 
@@ -881,7 +918,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         string secondTurn = await EndTurnOfConstructionAsync(playerTurnId, BuildCompletionService());
 
         AssetBank bank = await context.AssetBanks.AsNoTracking().SingleAsync();
-        Settlement settlement = await context.Settlements.AsNoTracking().SingleAsync();
+        List<PopulationSegment> people = await context.PopulationSegments.AsNoTracking().Where(s => s.AssetBankId == bank.Id).ToListAsync();
 
         using (Assert.EnterMultipleScope())
         {
@@ -891,7 +928,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             Assert.That(bank.SettlementId, Is.EqualTo(village.SuccessValue!.SettlementId));
             Assert.That(bank.PlayerId, Is.EqualTo(_playerId));
             Assert.That(bank.NetworkKey, Is.Not.EqualTo(Guid.Empty));
-            Assert.That(settlement.Population, Is.EqualTo(_SETTLER_SIZE));
+            Assert.That(people.Sum(s => s.HealthyCount + s.SickCount), Is.EqualTo(_SETTLER_SIZE), "The settlers move into the village's bank as its people.");
         }
     }
 
@@ -949,7 +986,14 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         ISettlementCompletionService refusingService = Substitute.For<ISettlementCompletionService>();
 
         refusingService
-            .SetUpCompletedSettlementsAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<IReadOnlyCollection<BuilderCargo>>(), Arg.Any<CancellationToken>())
+            .SetUpCompletedSettlementsAsync(
+                Arg.Any<AscendantEmpireContext>(),
+                Arg.Any<int>(),
+                Arg.Any<int>(),
+                Arg.Any<IReadOnlyCollection<int>>(),
+                Arg.Any<IReadOnlyCollection<BuilderCargo>>(),
+                Arg.Any<IReadOnlyCollection<BuilderPeople>>(),
+                Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(ServiceResultBase.Fail("Refused for the test.")));
 
         await EndTurnOfConstructionAsync(playerTurnId, refusingService);
@@ -1055,6 +1099,8 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         {
             GameId = _gameId,
             PlayerId = playerId ?? _playerId,
+            PopulationAssetId = _civiliansAssetId,
+            NationalityPlayerId = playerId ?? _playerId,
             CampaignMapTileId = tileId ?? _tileId,
             UnitTemplateId = _settlerTemplateId,
             InitialStrength = healthy + injuredCount,

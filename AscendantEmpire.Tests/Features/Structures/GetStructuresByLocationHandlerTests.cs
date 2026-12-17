@@ -168,7 +168,6 @@ internal class GetStructuresByLocationHandlerTests : InMemoryTestBase
             FoundingPlayerId = _PLAYER_ID,
             Name = name,
             Tier = tier,
-            Population = 0,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 1
         };

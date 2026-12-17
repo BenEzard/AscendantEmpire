@@ -136,10 +136,7 @@ building has no founding force, and its settlement is still there every turn.
 
 So:
 
-- The rate is driven by the settlement's `Population`. The existing calibration already anchors this:
-  200 healthy humans on a full turn make 1,400 points, and the human body is Power 7.0, so
-  `Population × 7` reproduces the structure rate exactly for a settlement the size of its founding
-  party.
+- The rate is driven by the settlement's healthy people, of every status, summed across the population segments in its bank. The existing calibration already anchors this: 200 healthy humans on a full turn make 1,400 points, and the human body is Power 7.0, so `healthy people × 7` reproduces the structure rate exactly for a settlement the size of its founding party.
 - The rate is **recomputed each turn**, not stored at founding. A settlement that has doubled in size
   should build faster, and a stored rate would keep it at its old speed.
 - The calculation lives behind a seam from the outset, mirroring

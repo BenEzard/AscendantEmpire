@@ -468,6 +468,8 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
         {
             GameId = _gameId,
             PlayerId = playerId,
+            PopulationAssetId = _civiliansAssetId,
+            NationalityPlayerId = playerId,
             CampaignMapTileId = tileId,
             UnitTemplateId = settlerTemplateId,
             InitialStrength = _SETTLER_SIZE,

@@ -6,8 +6,8 @@ namespace AscendantEmpire.Domain.Enums.Assets;
 /// <remarks>
 /// <para>
 /// A property of the catalogue row rather than of the bank holding it. Tangible stock moves into a settlement's bank the moment the first settlement is
-/// founded, while research and culture points stay player-level for the whole game and population figures are never stored at all - so the scope cannot be a
-/// phase of the game or a kind of bank, because the three have to coexist from the first turn onwards.
+/// founded, research and culture points stay player-level for the whole game, people are held as population segments and the services are never stored at all -
+/// so the scope cannot be a phase of the game or a kind of bank, because all of them have to coexist from the first turn onwards.
 /// </para>
 /// <para>
 /// This is what lets the drawdown service route a debit without hardcoding which Assets are not spendable from a bank, and it keeps the
@@ -37,8 +37,22 @@ public enum AssetStorageScope
     /// Has no stored balance anywhere. The read path resolves the figure from whatever already records it.
     /// </summary>
     /// <remarks>
-    /// The population figures: Civilians from <c>Settlement.Population</c>, the three services from the force rosters, and Slaves / Interned / P.o.W. from
-    /// the holdings ledger RS-20 specified and did not build.
+    /// <para>
+    /// The services - Army, Airforce and Navy - counted off the force rosters, which stay their only source so that a soldier has one home.
+    /// </para>
+    /// <para>
+    /// Our Slaves, Interned and P.o.W. - our people held by another Player - read from that Player's subjugated <c>PopulationSegment</c> rows by nationality,
+    /// so that a captive is stored once, by whoever holds them.
+    /// </para>
     /// </remarks>
-    Derived = 3
+    Derived = 3,
+
+    /// <summary>
+    /// Held as <c>PopulationSegment</c> rows in an asset bank: a head count of one status, of one nationality, controlled since one Round, split healthy and sick.
+    /// </summary>
+    /// <remarks>
+    /// Civilians, and the subjugated Slaves, Interned and P.o.W. a Player holds of other Players' people. They are held, not spent, so the drawdown service
+    /// refuses them, and they get no balance row.
+    /// </remarks>
+    PopulationBank = 4
 }

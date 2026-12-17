@@ -242,7 +242,7 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("Asset banks, their balances and the players' reserve policies go with their game, and before the Units and Players they name, while the Asset catalogue survives.")]
+    [Test, Description("Asset banks, their balances and population segments, and the players' reserve policies go with their game, and before the Units and Players they name, while the Asset catalogue survives.")]
     public async Task ShouldRemoveTheGamesAssetBanksWhenItIsDeletedAsync()
     {
         int doomedGameId = await SetupGameAsync("Doomed");
@@ -265,6 +265,7 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             Assert.That(doomedPlayerIds, Is.Empty, "The Players went too, which they could not have while a bank still named them.");
             Assert.That(await context.AssetBanks.CountAsync(), Is.EqualTo(1), "One bank left, and it is the survivor's.");
             Assert.That(await context.AssetBankBalances.CountAsync(), Is.EqualTo(1));
+            Assert.That(await context.PopulationSegments.CountAsync(), Is.EqualTo(1), "The bank could not have gone while a population segment still named it.");
             Assert.That(await context.PlayerStrategicReservePolicies.CountAsync(), Is.EqualTo(1));
             Assert.That(await context.Assets.CountAsync(), Is.EqualTo(assetsBefore), "Assets are catalogue data, not the game's.");
         }
@@ -1205,6 +1206,15 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             AssetBankId = bank.Id,
             AssetId = assetId,
             Quantity = 1_000
+        });
+
+        context.PopulationSegments.Add(new PopulationSegment
+        {
+            AssetBankId = bank.Id,
+            AssetId = assetId,
+            NationalityPlayerId = playerId,
+            HealthyCount = 10,
+            SickCount = 0
         });
 
         await context.SaveChangesAsync();

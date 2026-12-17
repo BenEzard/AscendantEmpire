@@ -723,7 +723,6 @@ internal class PlayerTechnologyAvailabilityServiceTests : InMemoryTestBase
             FoundingPlayerId = foundingPlayerId ?? _playerId,
             Name = $"Settlement {id}",
             Tier = tier,
-            Population = 100,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 1
         });

@@ -18,7 +18,7 @@ namespace AscendantEmpire.Domain.Entities.Assets;
 /// <see cref="Quantity"/> and <see cref="ReservedQuantity"/> are <i>both</i> zero: a bank holding nothing but a strategic reserve still has to keep its row.
 /// </para>
 /// <para>
-/// Only an Asset whose <c>StorageScope</c> is <c>SettlementBank</c> ever appears here. A player-level or derived Asset has its figure elsewhere entirely -
+/// Only an Asset whose <c>StorageScope</c> is <c>SettlementBank</c> ever appears here. A player-level, population or derived Asset has its figure elsewhere -
 /// see <see cref="Enums.Assets.AssetStorageScope"/>.
 /// </para>
 /// </remarks>

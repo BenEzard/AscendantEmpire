@@ -228,7 +228,6 @@ internal class AssetBankCapacityServicePersistenceTests : GameSqlServerTestBase
             FoundingPlayerId = _playerId,
             Name = name,
             Tier = SettlementTier.Village,
-            Population = 20,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 0
         };

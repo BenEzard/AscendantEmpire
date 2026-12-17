@@ -168,19 +168,14 @@ Directed research is produced by the player's **people**, settled or still carry
 
 ```
 Directed Research Points = Floor(
-    (Σ population of the player's settlements + Σ strength of their settler Forces)
+    (Σ own civilians in the player's settlements + Σ own civilians in their settler Forces)
     / [Per-player setting: TECH_POINTS_PER_POPULATION_SIZE]
 )
 ```
 
-- A **settlement** counts its whole `Population` from the Round it is founded, before its structure
-  finishes building, because its settlers left the map and became its people at founding. A razed
-  settlement counts nothing. Ownership decides whose points they are, so a captured settlement feeds
-  its captor.
-- A **settler Force** is one whose compiled template carries `create-settlement` or
-  `create-early-camp`, and it contributes its healthy and injured troops alike. Nobody is counted
-  twice: founding a village consumes the Force, and founding a camp takes its people out of the
-  Force's strength.
+- Only the player's **own civilians** research, healthy and sick alike: not slaves, the interned or prisoners, and not another player's people living in the player's settlements. Specialists will count too (`CD-28`).
+- A **settlement** counts once its structure has finished building, through the Civilians population segments in its bank whose nationality is the player. Until then its settlers are still a Force on the map and are counted as that. A razed settlement counts nothing. Ownership decides which settlements are searched, so a captured settlement's banks are its captor's — but its own people are still the founder's nationality, so they research nothing for the captor.
+- A **settler Force** is one whose compiled template carries `create-settlement` or `create-early-camp`, raised from the player's own civilians, and it contributes its healthy and injured individuals alike. Nobody is counted twice: a builder is a Force until its settlement is finished and a segment afterwards, and founding a camp takes its people out of the Force's strength.
 - `TECH_POINTS_PER_POPULATION_SIZE` is per player, on `PlayerResearchState`, and starts at **100**.
   It is expected to move as a player's own technology improves.
 

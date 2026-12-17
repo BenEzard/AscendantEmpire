@@ -387,7 +387,6 @@ internal class AssetBankProvisioningServiceTests : InMemoryTestBase
             FoundingPlayerId = _PLAYER_ID,
             Name = tier == SettlementTier.Camp ? null : $"{tier}hold",
             Tier = tier,
-            Population = 100,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 1
         };

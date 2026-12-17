@@ -34,8 +34,8 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// (see <c>UnitInstance.BuildingStructureInstanceId</c>) makes no progress: it is discontinued.
 /// </para>
 /// <para>
-/// On completion the builder becomes the Settlement's population and is removed from the map, and <see cref="ISettlementCompletionService"/> gives the Settlement its asset
-/// bank, its place in the owner's networks and whatever the builder was carrying.
+/// On completion the builder is removed from the map, and <see cref="ISettlementCompletionService"/> gives the Settlement its asset bank, its place in the owner's
+/// networks, the builder's people as a population segment in that bank, and whatever the builder was carrying.
 /// </para>
 /// <para>
 /// A Settlement's builder that would need more than ten Turns to finish what is left - starved or wounded down to too few hands - abandons the work instead: it is absorbed with
@@ -223,22 +223,25 @@ internal class BuildingStructure(
         await AssertTerritoryForCompletedStructuresAsync(db, context.GameId, completedStructures);
 
         List<BuilderCargo> builderCargo = [];
+        List<BuilderPeople> builderPeople = [];
 
         foreach ((StructureInstance structure, UnitInstance builder) in completedBuilds)
         {
-            // Read first, because removing the builder removes its cargo bank.
+            // Read first, because removing the builder removes its cargo bank and its people.
             List<BuilderCargo> cargo = await ReadCargoAsync(db, structure.Id, builder.Id);
+            var people = new BuilderPeople(structure.Id, builder.PopulationAssetId, builder.NationalityPlayerId, builder.ControlledSinceRound, builder.HealthyCount, builder.InjuredCount);
             string? failure = await MoveBuilderIntoSettlementAsync(db, structure, builder, playerTurnId);
 
             if (failure is not null)
             {
-                // A builder that was released instead still holds its cargo.
+                // A builder that was released instead still holds its cargo and its people.
                 failures.Add(failure);
 
                 continue;
             }
 
             builderCargo.AddRange(cargo);
+            builderPeople.Add(people);
         }
 
         // Setting up a Settlement takes several saves, so they and the completion that calls for them land together. A failure rolls the whole step back, which leaves it
@@ -250,7 +253,7 @@ internal class BuildingStructure(
         if (completedStructures.Count > 0)
         {
             int[] completedStructureIds = [.. completedStructures.Select(structure => structure.Id)];
-            ServiceResultBase setUpResult = await settlementCompletionService.SetUpCompletedSettlementsAsync(db, context.GameId, playerId, completedStructureIds, builderCargo);
+            ServiceResultBase setUpResult = await settlementCompletionService.SetUpCompletedSettlementsAsync(db, context.GameId, playerId, completedStructureIds, builderCargo, builderPeople);
 
             if (setUpResult.HasSucceeded == false)
             {
@@ -403,12 +406,12 @@ internal class BuildingStructure(
     }
 
     /// <summary>
-    /// Makes the builder of a finished Structure its Settlement's population, and removes it from the map.
+    /// Removes the builder of a finished Structure from the map, so its people can be handed on to become its Settlement's population.
     /// </summary>
     /// <returns>Null on success, otherwise the failure to report.</returns>
     /// <remarks>
     /// <para>
-    /// Counted as the builder stands now, wounded included, because a Settlement does not model injury. A Structure that is nobody's Settlement just loses its builder.
+    /// The people are counted as the builder stands now, its wounded arriving as the Settlement's sick. A Structure that is nobody's Settlement just loses its builder.
     /// The builder's order rows are cleared too, since a completed split's audit record still names it and its foreign key would refuse the deletion; all of it is
     /// staged, so the order it is staged in does not matter.
     /// </para>
@@ -432,13 +435,6 @@ internal class BuildingStructure(
         }
 
         await ForceOrderClearance.ClearAsync(db, builder.Id, CancellationToken.None);
-
-        Settlement? settlement = await db.Settlements.FirstOrDefaultAsync(s => s.StructureInstanceId == structure.Id);
-
-        if (settlement is not null)
-        {
-            settlement.Population = builder.HealthyCount + builder.InjuredCount;
-        }
 
         return null;
     }

@@ -6,10 +6,12 @@ using AscendantEmpire.Application.Features.UnitComponents.Handlers;
 using AscendantEmpire.BackendContracts.UnitDesigns.SaveGlobalUnitTemplate;
 using AscendantEmpire.BackendContracts.UnitDesigns.SaveUnitTemplate;
 using AscendantEmpire.BackendContracts.UnitDesigns.Shared;
+using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
@@ -244,12 +246,35 @@ internal class UnitTemplateOverwriteTests : SqlServerTestBase
             OwnedBy = null,
         };
         context.Add(tile);
+
+        // A Force is raised from a people Asset, and its foreign key is enforced here too.
+        var metaCategory = new AssetMetaCategory { Code = "TestMeta", DisplayName = "Test Meta", SortOrder = 1, IconPath = "/resources/none.svg" };
+        var storageClass = new StorageClass { Code = "TestPeople", DisplayName = "Test People" };
+        context.StorageClasses.Add(storageClass);
+        await context.SaveChangesAsync();
+
+        var category = new AssetCategory { Code = "TestMeta.People", DisplayName = "People", CategoryType = AssetCategoryType.StandaloneAssets, SortOrder = 1, MetaCategory = metaCategory };
+        var civilians = new Asset
+        {
+            Code = "TestMeta.People.Civilians",
+            DisplayName = "Civilians",
+            IconPath = "/resources/none.svg",
+            IsGradedAsset = false,
+            SortOrder = 0,
+            MetaCategory = metaCategory,
+            Category = category,
+            StorageClassId = storageClass.Id,
+            StorageScope = AssetStorageScope.PopulationBank,
+        };
+        context.Assets.Add(civilians);
         await context.SaveChangesAsync();
 
         context.UnitInstances.Add(new UnitInstance
         {
             GameId = _gameId,
             PlayerId = _playerId,
+            PopulationAssetId = civilians.Id,
+            NationalityPlayerId = _playerId,
             CampaignMapTileId = tile.CampaignMapId,
             UnitTemplateId = templateId,
             InitialStrength = 10,

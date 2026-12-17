@@ -171,7 +171,6 @@ internal class GetPlayerNotificationsHandlerTests : InMemoryTestBase
                 FoundingPlayerId = _playerId,
                 Name = "Riverhold",
                 Tier = SettlementTier.Village,
-                Population = 0,
                 FoundedOnRoundNumber = 1,
                 FoundedOnTurnId = 1
             });

@@ -286,8 +286,9 @@ internal class GetPlayerAssetsHandler(
     /// </item>
     /// <item>
     /// <description>
-    /// <b><see cref="AssetStorageScope.Derived"/> is not gated yet.</b> Those figures read zero because no holdings ledger records them, not because the
-    /// Player holds none, and hiding Civilians would tell them something false. When the ledger lands this arm becomes the same test as the banked one
+    /// <b><see cref="AssetStorageScope.Derived"/> and <see cref="AssetStorageScope.PopulationBank"/> are not gated yet.</b> Those figures read zero because the
+    /// quantity reader does not resolve them from population segments and force rosters yet, not because the Player holds none, and hiding Civilians would tell
+    /// them something false. When it does, this arm becomes the same test as the banked one
     /// and the gate costs nothing: no row will mean no ticker, which is what <see cref="ReadSubjectPlayersAsync"/> already calls for, and what drops a
     /// per-opponent Slaves column for an opponent holding none.
     /// </description>
@@ -316,7 +317,7 @@ internal class GetPlayerAssetsHandler(
     /// <remarks>
     /// <b>One <see cref="PlayerAsset"/> is built per Asset and shared by every group it lands in</b>, which is what the lookups below hold. That is correct
     /// while an amount is a property of the Asset and the Player - a banked or player-level figure is the same number wherever it is shown - but it will not
-    /// survive the holdings ledger, where the Slaves held from one Player and from another are different figures on the same catalogue row. That work has to
+    /// survive reading population segments, where the Slaves held from one Player and from another are different figures on the same catalogue row. That work has to
     /// build the contract per group rather than per Asset; see <see cref="BuildGroups"/>, which hands the same collection to every projection.
     /// </remarks>
     private static IReadOnlyCollection<PlayerAssetMetaCategory> BuildTree(

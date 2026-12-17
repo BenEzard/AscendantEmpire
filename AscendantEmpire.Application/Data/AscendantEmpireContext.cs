@@ -328,6 +328,11 @@ public class AscendantEmpireContext : DbContext
     public DbSet<AssetBankBalance> AssetBankBalances { get; set; }
 
     /// <summary>
+    /// The people each bank holds, by status, nationality and the Round control of them began.
+    /// </summary>
+    public DbSet<PopulationSegment> PopulationSegments { get; set; }
+
+    /// <summary>
     /// Each Player's empire-wide strategic reserve intent, one row per Asset they have stated one for.
     /// </summary>
     public DbSet<PlayerStrategicReservePolicy> PlayerStrategicReservePolicies { get; set; }
@@ -862,6 +867,39 @@ public class AscendantEmpireContext : DbContext
                 .WithMany(x => x.BankBalances)
                 .HasForeignKey(x => x.AssetId)
                 .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<PopulationSegment>(entity =>
+        {
+            entity.ToTable("PopulationSegment", schema, table => table.HasCheckConstraint(
+                "CK_PopulationSegment_CountsNonNegative",
+                "[HealthyCount] >= 0 AND [SickCount] >= 0"));
+
+            entity.HasKey(x => x.Id);
+
+            // Unfiltered on purpose: EF would otherwise filter out NULL rounds, and a bank could hold two civilian rows of one nationality.
+            entity.HasIndex(x => new { x.AssetBankId, x.AssetId, x.NationalityPlayerId, x.ControlledSinceRound })
+                .IsUnique()
+                .HasFilter(null)
+                .HasDatabaseName("UX_PopulationSegment_Group");
+
+            entity.HasOne(x => x.AssetBank)
+                .WithMany(x => x.PopulationSegments)
+                .HasForeignKey(x => x.AssetBankId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PopulationSegment_AssetBank_AssetBankId");
+
+            entity.HasOne(x => x.Asset)
+                .WithMany()
+                .HasForeignKey(x => x.AssetId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PopulationSegment_Asset_AssetId");
+
+            entity.HasOne(x => x.Nationality)
+                .WithMany()
+                .HasForeignKey(x => x.NationalityPlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PopulationSegment_Player_NationalityPlayerId");
         });
 
         modelBuilder.Entity<PlayerStrategicReservePolicy>(entity =>
@@ -3272,6 +3310,18 @@ public class AscendantEmpireContext : DbContext
                  .HasForeignKey(e => e.UnitTemplateId)
                  .OnDelete(DeleteBehavior.NoAction)
                  .HasConstraintName("FK_UnitInstances_UnitTemplate_UnitTemplateId");
+
+            entity.HasOne(e => e.PopulationAsset)
+                .WithMany()
+                .HasForeignKey(e => e.PopulationAssetId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_UnitInstances_Asset_PopulationAssetId");
+
+            entity.HasOne(e => e.Nationality)
+                .WithMany()
+                .HasForeignKey(e => e.NationalityPlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_UnitInstances_Player_NationalityPlayerId");
 
             // A Unit under no Command is the ordinary case, so this is nullable and its index is filtered.
             entity.HasOne(e => e.Command)

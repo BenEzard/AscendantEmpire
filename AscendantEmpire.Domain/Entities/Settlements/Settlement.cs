@@ -21,6 +21,9 @@ namespace AscendantEmpire.Domain.Entities.Settlements;
 /// <see cref="FoundingPlayerId"/> is a different fact and never changes: who founded it, whoever holds it now.
 /// </para>
 /// <para>
+/// <b>Its people are not counted here.</b> They are <c>PopulationSegment</c> rows in the Settlement's asset bank, from the moment its builder moves in on completion.
+/// </para>
+/// <para>
 /// <b>Not soft-deleted.</b> Razing is recorded on the structure, as <see cref="StructureInstance.RemovedOnTurnId"/>, which is where every other part of the game already
 /// asks whether something still stands. Razing a settlement is not built; when it is, it stamps the structure and this row stays.
 /// </para>
@@ -58,20 +61,6 @@ public class Settlement
 
     /// <summary>How far up the settlement ladder this one sits. Set at founding; growth would move it, and growth is not built.</summary>
     public SettlementTier Tier { get; set; }
-
-    /// <summary>
-    /// How many people live here.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Seeded from the founding Force's whole strength, healthy and injured alike. A settlement's health and sickness are their own mechanic and are not modelled by splitting this number.
-    /// </para>
-    /// <para>
-    /// This is where the Civilians figure under <c>Society.Population.MyPeople</c> is to come from - see "What the figures will come from" in
-    /// <c>docs/design/assets-data-model.md</c>. Nothing reads it yet.
-    /// </para>
-    /// </remarks>
-    public int Population { get; set; }
 
     /// <summary>
     /// The Round the Settlement was founded in.

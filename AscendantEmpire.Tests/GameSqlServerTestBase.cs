@@ -1,5 +1,6 @@
 ﻿using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.Game.Services;
@@ -45,6 +46,11 @@ public class GameSqlServerTestBase : SqlServerTestBase
     internal CampaignMapGalleryProperties _completedMapProperties = null!;
     internal CapturingLogger<GameSetupService> _capturingLogger = null!;
 
+    /// <summary>
+    /// The seeded Civilians Asset, which a fixture's hand-built Force is raised from.
+    /// </summary>
+    internal int _civiliansAssetId;
+
     public async Task SeedGameAsync(int mapWidth,
         int mapHeight,
         int numberOfPlayers)
@@ -61,6 +67,12 @@ public class GameSqlServerTestBase : SqlServerTestBase
         await SeedStarterCatalogueAsync();
         await SeedStarterAssetsAsync();
         await SeedTechnologyCatalogueAsync();
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            _civiliansAssetId = await PopulationAssetCodes.GetCiviliansAssetIdAsync(context);
+        }
+
         await SeedStartPositionsAsync(_galleryIndexId, numberOfPlayers, mapWidth, mapHeight);
 
         _completedMapProperties = new CampaignMapGalleryProperties

@@ -88,6 +88,39 @@ internal class SpawnUnitMovementPointsTests : GameSqlServerTestBase
         return result.SuccessValue;
     }
 
+    [Test, Description("A spawned Unit is raised from its owner's own civilians, with no control clock, so it never reaches the map without a cohort.")]
+    public async Task ShouldRaiseASpawnedUnitAsTheOwnersCiviliansAsync()
+    {
+        int gameId = await SetupGameAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Player player = await context.Players.Where(p => p.GameId == gameId).OrderBy(p => p.Id).FirstAsync();
+        int settlerTemplateId = (await context.UnitTemplates.SingleAsync(t => t.Code == "SETTLER")).Id;
+        int[] unitIdsBefore = await context.UnitInstances.Where(u => u.GameId == gameId).Select(u => u.Id).ToArrayAsync();
+
+        ServiceResultBase result = await _mediator.Send(new SpawnUnitRequest(
+            GameId: gameId,
+            PlayerId: player.Id,
+            XCoord: 2,
+            YCoord: 1,
+            UnitTemplateId: settlerTemplateId,
+            InitialStrength: _SETTLER_SPAWN_SIZE,
+            HealthyCount: _SETTLER_SPAWN_SIZE,
+            InjuredCount: 0));
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        UnitInstance spawned = await context.UnitInstances.AsNoTracking().Where(u => u.GameId == gameId && unitIdsBefore.Contains(u.Id) == false).SingleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(spawned.PopulationAssetId, Is.EqualTo(_civiliansAssetId));
+            Assert.That(spawned.NationalityPlayerId, Is.EqualTo(player.Id));
+            Assert.That(spawned.ControlledSinceRound, Is.Null);
+        }
+    }
+
     [Test, Description("A spawned Unit starts with the campaign and battle movement of its template's compiled snapshot and is stamped for the current Round, rather than sitting at the column defaults of zero.")]
     public async Task SpawnGivesTheUnitItsTemplatesFullMovementAsync()
     {

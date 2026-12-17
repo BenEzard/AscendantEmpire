@@ -1,4 +1,5 @@
-﻿using AscendantEmpire.Domain.Entities.Games;
+﻿using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 
 namespace AscendantEmpire.Domain.Entities.Units;
@@ -72,6 +73,30 @@ public class UnitInstance
     public int HealthyCount { get; set; }
 
     /// <summary>
+    /// The people asset - Civilians, Slaves, Interned or P.o.W. - this Unit's individuals are drawn from.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A Unit is always exactly one cohort: one status, one nationality, one control Round. Its own people are therefore columns here rather than
+    /// <c>PopulationSegment</c> rows, and a Unit is only ever raised from a single segment. What it carries in its cargo bank is segments like anyone else's.
+    /// </para>
+    /// <para>
+    /// These three are what let people keep their status and their clock while a Force moves them between settlements.
+    /// </para>
+    /// </remarks>
+    public int PopulationAssetId { get; set; }
+
+    /// <summary>
+    /// The Player whose people this Unit's individuals are, which is not necessarily the Player who owns the Unit.
+    /// </summary>
+    public int NationalityPlayerId { get; set; }
+
+    /// <summary>
+    /// The Round the owner took control of this Unit's individuals, or null when they are civilians. See <c>PopulationSegment.ControlledSinceRound</c>.
+    /// </summary>
+    public int? ControlledSinceRound { get; set; }
+
+    /// <summary>
     /// How many campaign-map Movement Points (MP) this Unit has remaining for the current Turn.
     /// </summary>
     /// <remarks>
@@ -139,6 +164,8 @@ public class UnitInstance
     public GameIndex Game { get; set; } = null!;
     public Player Player { get; set; } = null!;
     public UnitTemplate UnitTemplate { get; set; } = null!;
+    public Asset PopulationAsset { get; set; } = null!;
+    public Player Nationality { get; set; } = null!;
     public CampaignMap CampaignMap { get; set; } = null!;
     public Command? Command { get; set; }
     public StructureInstance? BuildingStructureInstance { get; set; }

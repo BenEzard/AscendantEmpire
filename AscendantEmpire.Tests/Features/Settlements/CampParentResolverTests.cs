@@ -195,7 +195,6 @@ internal class CampParentResolverTests : InMemoryTestBase
             FoundingPlayerId = ownerPlayerId ?? _PLAYER_ID,
             Name = tier == SettlementTier.Camp ? null : $"Settlement {settlementId}",
             Tier = tier,
-            Population = 100,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 1
         });

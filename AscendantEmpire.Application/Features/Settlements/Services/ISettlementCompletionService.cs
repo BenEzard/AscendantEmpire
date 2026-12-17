@@ -28,9 +28,13 @@ internal interface ISettlementCompletionService
     /// <para>
     /// A builder's cargo fills its own Settlement's bank first. What does not fit goes to the rest of that Settlement's network, and what fits nowhere is lost.
     /// </para>
+    /// <para>
+    /// A builder's people become a population segment in its own Settlement's bank, added to a segment of the same status, nationality and control Round if there is one.
+    /// </para>
     /// </remarks>
     /// <param name="playerId">The Player who owns the Structures, and so the banks.</param>
     /// <param name="builderCargo">What the builders were carrying. Cargo for a Structure that is nobody's Settlement is ignored, since there is no bank to put it in.</param>
+    /// <param name="builderPeople">The builders' people, ignored for a Structure that is nobody's Settlement for the same reason.</param>
     /// <returns>A failure leaves the work half saved, so the caller must roll its transaction back.</returns>
     Task<ServiceResultBase> SetUpCompletedSettlementsAsync(
         AscendantEmpireContext context,
@@ -38,5 +42,6 @@ internal interface ISettlementCompletionService
         int playerId,
         IReadOnlyCollection<int> completedStructureInstanceIds,
         IReadOnlyCollection<BuilderCargo> builderCargo,
+        IReadOnlyCollection<BuilderPeople> builderPeople,
         CancellationToken cancelToken = default);
 }

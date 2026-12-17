@@ -29,8 +29,9 @@ internal sealed class PlayerAssetQuantityReader(IAssetBankReader bankReader) : I
         await AddBankedAmountsAsync(context, playerId, assets, amountsByAssetId, cancelToken);
         await AddPlayerStoreAmountsAsync(context, playerId, assets, amountsByAssetId, cancelToken);
 
-        // Derived Assets are resolved by nobody yet, so they are absent and read as none. Civilians are to come from Settlement.Population, the three
-        // services from the force rosters, and Slaves / Interned / P.o.W. from the holdings ledger RS-20 specified and did not build.
+        // People and Derived Assets are not resolved yet, so they are absent and read as none. Civilians and the subjugated Slaves / Interned / P.o.W. are to
+        // come from the population segments in the Player's banks, our own Slaves / Interned / P.o.W. from other Players' segments of our nationality, and the
+        // three services from the force rosters.
 
         return amountsByAssetId;
     }

@@ -41,9 +41,12 @@ internal sealed class AssetBankDrawdownService(ILogger<AssetBankDrawdownService>
 
             AssetStorageScope.Player => await DebitPlayerStoreAsync(context, expense, target, cancelToken),
 
-            // Not a shortfall. A Derived Asset has no stored figure anywhere - Civilians are counted off the Settlements, not banked - so there is nothing to
-            // debit and never will be. A caller asking to spend one has made a mistake about what the Asset is.
+            // Not a shortfall. A Derived Asset has no stored figure anywhere - the services are counted off the force rosters - so there is nothing to debit
+            // and never will be. A caller asking to spend one has made a mistake about what the Asset is.
             AssetStorageScope.Derived => InternalServerError($"\"{target.DisplayName}\" is derived from what already records it and has no stored balance, so it cannot be spent."),
+
+            // Not a shortfall either. People are held as population segments and move between them; they are never spent out of a balance.
+            AssetStorageScope.PopulationBank => InternalServerError($"\"{target.DisplayName}\" are people held in population segments, not a stored balance, so they cannot be spent."),
 
             // Thrown rather than answered with a status. A scope with no arm here means an AssetStorageScope member was added and this switch was not
             // updated, which is a build-time mistake; returning it as a result would dress it up as something a request could legitimately provoke.

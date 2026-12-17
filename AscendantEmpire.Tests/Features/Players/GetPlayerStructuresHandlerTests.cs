@@ -125,7 +125,6 @@ internal class GetPlayerStructuresHandlerTests : InMemoryTestBase
             FoundingPlayerId = _PLAYER_ID,
             Name = "Ravenhold",
             Tier = SettlementTier.Village,
-            Population = 0,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 1
         });

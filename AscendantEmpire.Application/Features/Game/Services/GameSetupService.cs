@@ -138,7 +138,7 @@ internal class GameSetupService(
         // The foreign Assets are unlocked from the first Round even though nobody has met anybody yet.
         // An unlock row names a Player and an Asset and nothing else, so there is no unlocking these per opponent: one row makes Slaves visible in every projected category.
         // What decides whether a foreign category is drawn at all is the projection in GetPlayerAssetsHandler, not these rows.
-        "Society.Population.MyPeople.Civilians",
+        PopulationAssetCodes.CIVILIANS,
         "Society.Population.MyPeople.Slaves",
         "Society.Population.MyPeople.Interned",
         "Society.Population.MyPeople.PoW",
@@ -783,6 +783,9 @@ internal class GameSetupService(
             return ServiceResultBase.Fail($"Starter asset(s) not found in the catalogue: {string.Join(", ", missingAssetCodes)}. A game cannot start without them — run the Assets database seed from the Entity Setup Tool.");
         }
 
+        // Civilians is a starter code, so the check above has already guaranteed it.
+        int civiliansAssetId = starterAssetIdsByCode[PopulationAssetCodes.CIVILIANS];
+
         List<DomainPlayer> playersInOrder = [.. addedPlayers.OrderBy(p => p.Id)];
 
         // Collected across every player and handed to the lifecycle writer in one go below, rather than added to the context as they are built.
@@ -822,11 +825,13 @@ internal class GameSetupService(
                 UnlockedOnRound = 0,
             }));
 
-            // One unit of each starter template, at the player's start tile, at its tag's default size, all healthy.
+            // One unit of each starter template, at the player's start tile, at its tag's default size, all healthy, raised from the player's own civilians.
             startingForces.AddRange(startersToSpawn.Select(starter => new UnitInstance
             {
                 GameId = gameId,
                 PlayerId = player.Id,
+                PopulationAssetId = civiliansAssetId,
+                NationalityPlayerId = player.Id,
                 CampaignMapTileId = startTile.CampaignMapId,
                 UnitTemplateId = starter.Template.Id,
                 InitialStrength = starter.SpawnSize,

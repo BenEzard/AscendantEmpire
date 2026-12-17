@@ -31,8 +31,7 @@ carries no name: Establish Camp founds outright, and only Create Village opens a
 `SettlementTierRules.IsNamed` is the single place that says which tiers are which; the server drops any
 name sent for one that is not named, so the rule cannot be sidestepped by a client that ignores it.
 
-**One settler, not a selection.** A settlement takes one name and one population, so there is nowhere to
-put a second of either; a selection of several forces is turned away rather than pooled.
+**One settler, not a selection.** A settlement takes one name and one founding cohort, so there is nowhere to put a second of either; a selection of several forces is turned away rather than pooled.
 
 The order is judged by re-running the very strategy that rendered the button, so a refusal's wording is
 the one the disabled button would have shown. The rules themselves — the capability, the troop minimum,
@@ -44,7 +43,7 @@ What founding does, in one transaction:
 - razes whatever already held the tile's **Primary slot**, which keeps that structure's history and reports its loss to anyone watching. The client asks first, for a camp as well as a village: pressing the button shows the standing structure and the one replacing it, and nothing is sent unless the player agrees. The check is the client's alone, so the endpoint itself replaces without asking;
 - **sets the settlers to building it** — the founding force itself, or a party split off it; see [What the founding costs](#what-the-founding-costs) below;
 - founds the settlement's structure at 0%, with its opening build rate;
-- writes the settlement — its name, its tier, the round it was founded in and the player who founded it — with a population of 0 until it is built.
+- writes the settlement — its name, its tier, the round it was founded in and the player who founded it. Nobody lives in it until it is built.
 
 A name is **unique within the game**, trimmed, and at most 30 characters — short because it is drawn as
 a label above the settlement, and a long one would cover its neighbours. A duplicate is refused by name
@@ -56,9 +55,7 @@ server's to judge, and it judges what it is sent, so the stored name is what its
 about. The button is never disabled — an empty name is answered with a message rather than a button that
 will not press.
 
-**Population is one figure**, 0 while the settlement is being built and then the builder's whole strength at completion, healthy and injured alike. Injury is a force concept; a settlement's health and sickness are their own mechanic and are not
-modelled by splitting this number. This is where the Civilians figure under `Society.Population.MyPeople`
-is to come from — see [assets-data-model.md](assets-data-model.md#what-the-figures-will-come-from).
+**A settlement's people are population segments in its asset bank** — one row per group sharing a status (the catalogue asset: Civilians, or the subjugated Slaves / Interned / P.o.W.), a nationality (whose people they are) and the round the holder took control of them (null for civilians), each counted healthy and sick. Two captures in different rounds are two rows, so each group keeps its own clock; people arriving as a group the bank already holds add to it. A settlement holds nobody while it is being built, and on completion the builder's people become a segment in its new bank, the force's injured arriving as the settlement's sick. A force carries the same three facts as columns, since it is always a single cohort. See [asset-banks.md](asset-banks.md) and [assets-data-model.md](assets-data-model.md#what-the-figures-will-come-from).
 
 Ownership of a settlement is the **structure's** `OwnedByPlayerId`, which a capture moves. The
 settlement row records only who *founded* it, which never changes.
@@ -73,7 +70,7 @@ The threshold is twice the minimum because that is the same as saying *the found
 what remains could still found another camp*. That is what settles the boundary: at exactly 50 the
 force survives, because the 25 left behind are still a legal founding party.
 
-Either way the settlers are counted **once**: they are a force while they build and the settlement's population once it is built, never both. The founders are drawn from the healthy first, so a column does not settle its wounded and march on with the able-bodied.
+Either way the settlers are counted **once**: they are a force while they build and a population segment in the settlement's bank once it is built, never both. The founders are drawn from the healthy first, so a column does not settle its wounded and march on with the able-bodied.
 
 The minimum is authored per tier in `SettlementTierRules`, and is the same number twice over: what a
 force is refused for lacking, and what is deducted when it splits.
@@ -84,7 +81,7 @@ The force building a settlement is its **builder**, linked to the structure thro
 
 - **A builder takes no orders except to abandon the building.** Every other action on the toolbar is shown disabled with the reason, a campaign step is refused, and it is left off the needs-orders list.
 - **A builder is fed like any other force**, off the tile it stands on. A half-built settlement does nothing to help it, nor any force that accompanied it. See [campaign-map/tile-yield.md](campaign-map/tile-yield.md).
-- **On completion the builder's whole strength becomes the settlement's population** and the builder leaves the map. Watching players are told of the completed settlement, not of a destroyed force.
+- **On completion the builder's people become a population segment in the settlement's bank**, healthy as healthy and injured as sick, as the cohort the force was, and the builder leaves the map. Watching players are told of the completed settlement, not of a destroyed force.
 - **Whatever the builder was carrying goes into the settlement's bank**, then into the rest of its network where the bank has no room. See [asset-banks.md](asset-banks.md#force-cargo).
 
 A structure has at most one builder. A structure with none makes no progress: it is discontinued.
@@ -123,9 +120,7 @@ battlefield movement derivation uses, and its only other consumer (see
 [units/unit-movement.md](units/unit-movement.md)). Each term is a lever:
 
 - **A stronger body builds faster.** The human body is Power 7.0.
-- **More hands build faster**, and **only the healthy count**. The injured are carried, not put to work
-  — unlike the settlement's *population*, which counts every soldier, because injury is a force concept
-  a settlement does not model.
+- **More hands build faster**, and **only the healthy count**. The injured are carried, not put to work — as a settlement's sick do not work its fields.
 - **A force that marched to the spot builds less** than one that was already standing there. The
   fraction is **capped at one whole turn**, because unspent movement carries over: without the cap a
   force opening its turn above its allowance would out-build a fresh one for no reason anybody designed.
@@ -195,7 +190,7 @@ The settlement's row exists from the moment it is founded, and it is drawn on th
 - It owns no territory, so it harvests nothing and feeds no force.
 - It has no asset bank, so it is in no network and nothing can be credited to it or spent from it.
 - It is no camp's parent, and a camp has no parent of its own.
-- Its people count towards research as the force building it, not as its population.
+- Its people count towards research as the force building it, not as a population segment.
 - Double-clicking it does not open the Settlement Manager.
 
 `BuildingStructure` changes all of that when the structure completes, in one transaction: it writes the territory, moves the builder in, and has `ISettlementCompletionService` create the bank, choose a camp's parent, recompute the player's networks and bank the builder's cargo. If that fails, the turn's construction is rolled back and the turn reports the failure.
@@ -289,7 +284,7 @@ The yield is its own ceiling, so the staffed share below only ever binds on a ve
 
 ### Who does the work
 
-**The whole population works every tile.** A settlement of 100 staffs each of its nine tiles with 100 civilians, and the staffed share of a tile is that number times a flat rate per civilian.
+**Every healthy person works every tile.** People of every status work the fields — civilians, slaves, the interned and prisoners alike — but the sick do not. A settlement of 100 healthy people staffs each of its nine tiles with 100, and the staffed share of a tile is that number times a flat rate per worker.
 
 > This is deliberately unrealistic, and is the first thing to refine. A population cannot work nine tiles at once, so the cap binds only on a small settlement. It becomes the real constraint once civilians are **allocated** to tiles — a count per settlement and tile, held in its own table rather than on the player-neutral `CampaignMap` row. The allocation is the only part that changes: the harvest already asks one place how many civilians work a tile.
 
@@ -330,7 +325,7 @@ A settlement's own Forces standing on its territory eat from its bank, then its 
 - **MapResources on the territory are not harvested.** A patch of berries or timber standing on an owned tile is taken by a Force through `TakeResources` and by nothing else.
 - **Occupation is not written yet.** Nothing sets `OccupiedByPlayerId` in play, so a hostile Force on a territory tile does not yet stop the harvest; a Force on another Player's managed tile feeds as on wild land meanwhile.
 - **Nothing is reported to the player.** What a settlement gathered, and what was wasted, exist only in the log.
-- **Nothing consumes the harvest.** The population's food requirement above is what it will eat at the end of the round, out of the bank; `Settlement.Population` is still read by nothing, and the growth the surplus is meant to fund is not modelled.
+- **Nothing consumes the harvest.** The population's food requirement above is what it will eat at the end of the round, out of the bank, and the growth the surplus is meant to fund is not modelled.
 
 ## Asset banks
 
@@ -364,9 +359,7 @@ The full rules are [asset-banks.md](asset-banks.md). What matters here is the sh
 > needs: a cap has a row to bind to, and a deposit has rows to spread across.
 
 Not everything a player holds lives in a bank. `Asset.StorageScope` says where a figure comes from:
-most assets are `SettlementBank`, the two experience points are held per player for the whole game, and
-the population figures are `Derived` — read from the settlements and rosters that already record them,
-with no balance row anywhere.
+most assets are `SettlementBank`, the two experience points are held per player for the whole game, the people a player holds are `PopulationBank` — population segments in its banks rather than balance rows — and the remaining population figures are `Derived`: our own people held by others from those players' segments, and the armed services from the force rosters.
 
 ## Buildings
 

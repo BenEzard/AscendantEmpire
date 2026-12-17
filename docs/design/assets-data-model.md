@@ -50,8 +50,7 @@ enforce. The list is flat and does not nest, so a capacity refusal names one thi
 
 `Sundries` is the catch-all, and is deliberately not called the storehouse — that word means the tier-granted generic
 pool a class overflows into, so reusing it would make a capacity refusal read as one thing failing twice. `People` and
-`Intangible` exist because the FK is required rather than because anything stores them: population statuses are counted
-rather than stored, and experience points and the Force rows are not kept anywhere.
+`Intangible` exist because the FK is required rather than because anything stores them: people are held as population segments rather than in a store with a capacity, and experience points and the Force rows are not kept anywhere.
 
 The catalogue has no endpoint of its own. It is maintained by the database seed's Storage Classes target, which dispatches
 the same upsert any endpoint would.
@@ -100,7 +99,7 @@ weapon names the Asset it fires outright and has no quality model to pick a grad
 | `PlayerUnlockedAssetMetaCategory` | `(PlayerId, AssetMetaCategoryId)` | Makes the meta-category eligible for the Player's Assets toolbar: no row, no icon. It is drawn only while something available sits beneath it. Categories and groups have no unlock rows — they are shown when they hold at least one available Asset. |
 
 These say what a Player can *see*, not what they *hold*. What a Player holds is not in this schema at all: a banked
-figure lives in `AssetBankBalance`, a player-level one on the row that already owns it, and a derived one nowhere.
+figure lives in `AssetBankBalance`, a player-level one on the row that already owns it, people in `PopulationSegment` rows, and a derived one nowhere.
 `Asset.StorageScope` says which, and `GetPlayerAssetsHandler` resolves it at read time. The six fields beside
 `Amount` are still contract placeholders (see **Read Path** below).
 
@@ -137,16 +136,12 @@ people held from them are still held.
 
 ##### What the figures will come from
 
-Every population figure reads zero, because the ledger behind it does not exist. The holdings ledger that fills them
-is `RS-20` work that has not landed: a table keyed `(HolderPlayerId, AssetId, SubjectPlayerId)`, read on two axes. Rows where `HolderPlayerId` is me and `SubjectPlayerId` is another player fill that player's
-projected group. Rows where `SubjectPlayerId` is me, summed across every holder, fill the Slaves / Interred / P.o.W.
-entries under `My People` — members of my people held by somebody else.
+Every population figure reads zero, because the panel does not read the rows behind it yet. People are `PopulationSegment` rows in asset banks — the bank's player is the holder, `AssetId` the status, `NationalityPlayerId` whose people they are — read on two axes. Subjugated segments in my banks whose nationality is another player fill that player's projected group. Subjugated segments of my nationality, summed across every other holder's banks, fill the Slaves / Interred / P.o.W. entries under `My People` — members of my people held by somebody else.
 
 That second axis tells a player how many of their people an enemy is holding without their having scouted anything.
 The disclosure is **deliberate**: it is what puts pressure on a player to negotiate for their release.
 
-Civilians, Army, Airforce and Navy share the panel but will not be ledger rows at all — they come from settlement
-populations and the force rosters.
+Civilians are segments in my own banks of my own nationality. Army, Airforce and Navy share the panel but are not segments at all — they come from the force rosters.
 
 ##### Which players are projected
 
@@ -156,8 +151,7 @@ not yet applicable:
 - **Only discovered players.** There is no record of one player having met another; first contact is a Diplomacy
   concern. `PlayerKnownForce` and `PlayerKnownStructure` carry an observer and an owner, so the question is derivable,
   but nothing durable records it.
-- **Only where the figures are above zero.** This needs the ledger. It costs nothing once it exists — no row means no
-  category.
+- **Only where the figures are above zero.** This needs the panel to read population segments. It costs nothing once it does — no row means no category.
 
 ---
 
@@ -301,10 +295,8 @@ GET /player/assets
 - `AssetGrade` is the API's member names — `None`, `Low`, `Medium`, `High`. The bronze, silver and gold shields a ticker wears are presentation for
   Low, Medium and High.
 - `AssetTickerData.obsoleteIn` is in **rounds**, from `ObsoleteInRounds`.
-- `amount` is measured, resolved per asset from whichever store its `StorageScope` names: summed across every bank the player owns for a
-  `SettlementBank` asset, `PlayerResearchState.UnspentDirectedPoints` for Technology experience, and zero for Culture and every `Derived` figure,
-  whose stores do not exist yet. Whole and rounded down, so holding nine tenths of a log reads as none of it.
-- A banked asset the player holds none of is **not in the tree at all**, so a panel lists only what they hold. The gate is on `StorageScope` rather than on the figure: a `Player` asset is always sent, because Technology experience empties at the end of every turn by design and a ticker that vanished each turn would read worse than one at zero, and a `Derived` figure is always sent while no ledger records it. Emptiness prunes upwards: a group left with no assets drops and takes its category with it, and a meta-category left with no categories drops too, so the toolbar shows an icon only where there is something to open. Its unlock row decides whether it is eligible at all.
+- `amount` is measured, resolved per asset from whichever store its `StorageScope` names: summed across every bank the player owns for a `SettlementBank` asset, `PlayerResearchState.UnspentDirectedPoints` for Technology experience, and zero for Culture, every `PopulationBank` figure and every `Derived` figure, which are not read yet. Whole and rounded down, so holding nine tenths of a log reads as none of it.
+- A banked asset the player holds none of is **not in the tree at all**, so a panel lists only what they hold. The gate is on `StorageScope` rather than on the figure: a `Player` asset is always sent, because Technology experience empties at the end of every turn by design and a ticker that vanished each turn would read worse than one at zero, and a `PopulationBank` or `Derived` figure is always sent while the panel does not read it. Emptiness prunes upwards: a group left with no assets drops and takes its category with it, and a meta-category left with no categories drops too, so the toolbar shows an icon only where there is something to open. Its unlock row decides whether it is eligible at all.
 - Six fields — `amountAddedPerTurn`, `hasStrategicReserve`, `isImported`, `isExported`, `demandNotMet`, `isLuxury` — are contract
   placeholders the API sends as zero or false until their own tickets land.
 - An asset's `distributionConfig` and `productionConfig` have no wire source, so the Resource Manager's distribution and production pages show their

@@ -299,7 +299,6 @@ internal class ExperienceAccrualReaderTests : InMemoryTestBase
                 FoundingPlayerId = _PLAYER_ID,
                 Name = "Test Village",
                 Tier = SettlementTier.Village,
-                Population = 100,
                 FoundedOnRoundNumber = 1,
                 FoundedOnTurnId = _PLAYER_TURN_ID
             });

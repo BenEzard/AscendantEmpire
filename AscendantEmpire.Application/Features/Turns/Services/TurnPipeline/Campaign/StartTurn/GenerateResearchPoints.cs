@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
@@ -13,9 +14,9 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </summary>
 /// <remarks>
 /// <para>
-/// The calculation is the design doc's first cut: <c>Floor((settlement population + camping-force population) / TechPointsPerPopulationSize)</c>. Everybody
-/// counts once - settlers are a Force while they build and the Settlement's population once it is finished, never both - so summing settlements and settler
-/// Forces together cannot double anybody.
+/// The calculation is the design doc's first cut: <c>Floor((settlement civilians + camping-force civilians) / TechPointsPerPopulationSize)</c>, counting only
+/// the Player's own civilians. Everybody counts once - settlers are a Force while they build and a population segment once it is finished, never both - so
+/// summing settlements and settler Forces together cannot double anybody.
 /// </para>
 /// <para>
 /// <b>Forces are matched on capability tags, not on a component code.</b> <c>CreateVillageStrategy</c> and <c>EstablishCampStrategy</c> already gate on
@@ -82,21 +83,31 @@ internal class GenerateResearchPoints(
         // Structure and the Settlement row survives it, so the removal filter is mandatory rather than defensive.
         //
         // Finished settlements only. The people building one are still a Force on the map, and are counted as that below.
-        int settlementPopulation = await db.Settlements
+        //
+        // Only the Player's own civilians research, sick or healthy: not slaves or captives, and not another Player's people living here.
+        // TODO CD-28: specialists count towards research too.
+        int civiliansAssetId = await PopulationAssetCodes.GetCiviliansAssetIdAsync(db);
+
+        IQueryable<int> researchingSettlementIds = db.Settlements
             .WhereComplete()
             .Where(settlement => settlement.GameId == context.GameId)
             .Where(settlement => settlement.StructureInstance.OwnedByPlayerId == playerId)
             .Where(settlement => settlement.StructureInstance.RemovedOnTurnId == null)
-            .SumAsync(settlement => settlement.Population);
+            .Select(settlement => settlement.Id);
 
-        // Healthy and injured alike, matching how a Settlement's population is seeded from the Force that founded it: a Force's sickness is its own
-        // mechanic and is not modelled by splitting the head count.
+        int settlementPopulation = await db.PopulationSegments
+            .Where(segment => segment.AssetId == civiliansAssetId && segment.NationalityPlayerId == playerId)
+            .Where(segment => segment.AssetBank.SettlementId != null && researchingSettlementIds.Contains(segment.AssetBank.SettlementId.Value))
+            .SumAsync(segment => segment.HealthyCount + segment.SickCount);
+
+        // Healthy and injured alike, as a Settlement's sick civilians are, and by the same rule: the Player's own civilians only.
         //
         // Scalars only off the compiled snapshot. Materialising CompiledUnitTemplate would pull in its owned Attack and Resistance damage profiles, which
         // the in-memory provider cannot read back - the capability collection is filtered on, never shaped into the result.
         int campingForcePopulation = await db.UnitInstances
             .Where(force => force.GameId == context.GameId)
             .Where(force => force.PlayerId == playerId)
+            .Where(force => force.PopulationAssetId == civiliansAssetId && force.NationalityPlayerId == playerId)
             .Where(force => force.UnitTemplate.Compiled!.Capabilities
                 .Any(capability => capability.TagCode == CapabilityTagCodes.CREATE_SETTLEMENT
                                 || capability.TagCode == CapabilityTagCodes.CREATE_EARLY_CAMP))
