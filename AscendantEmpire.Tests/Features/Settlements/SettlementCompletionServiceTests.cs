@@ -183,6 +183,45 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
         Assert.That(await context.AssetBanks.AnyAsync(), Is.False);
     }
 
+    [TestCase(SettlementTier.Village, Description = "A finished village's own tile opens its expansion order, numbered 1 and already harvested, so the Territory page starts from it.")]
+    [TestCase(SettlementTier.Camp, Description = "A finished camp's own tile opens its expansion order too, because every tier harvests the ground it stands on.")]
+    public async Task ShouldNumberTheSettlementsOwnTileFirstAndHarvestedWhenItCompletesAsync(SettlementTier tier)
+    {
+        await SeedSettlementAsync(_VILLAGE_ID, tier, x: 3);
+
+        await SetUpAsync(_VILLAGE_ID);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        SettlementExpansionTile tile = await context.SettlementExpansionTiles.AsNoTracking().SingleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(tile.SettlementId, Is.EqualTo(_VILLAGE_ID));
+            Assert.That(tile.CampaignMapId, Is.EqualTo(_MAP_OFFSET_ID + 3));
+            Assert.That(tile.ExpansionOrder, Is.EqualTo(1));
+            Assert.That(tile.Status, Is.EqualTo(SettlementExpansionStatus.Harvested));
+        }
+    }
+
+    [Test, Description("A settlement whose own tile is already numbered keeps the one row, so completing it again can never break the order's uniqueness.")]
+    public async Task ShouldNotNumberTheOwnTileTwiceWhenTheSettlementAlreadyHasItAsync()
+    {
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+
+        await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
+        {
+            seed.SettlementExpansionTiles.Add(new SettlementExpansionTile { SettlementId = _VILLAGE_ID, CampaignMapId = _MAP_OFFSET_ID, ExpansionOrder = 1, Status = SettlementExpansionStatus.Harvested });
+            await seed.SaveChangesAsync();
+        }
+
+        await SetUpAsync(_VILLAGE_ID);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Assert.That(await context.SettlementExpansionTiles.CountAsync(), Is.EqualTo(1));
+    }
+
     [Test, Description("A builder's cargo stays in the settlement it built while there is room, rather than being levelled into the emptier banks around it as production is.")]
     public async Task ShouldBankTheBuildersCargoInItsOwnSettlementAsync()
     {

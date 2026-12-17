@@ -8,6 +8,7 @@ using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Entities.Identity;
+using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
 using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
@@ -23,6 +24,7 @@ using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Modifiers;
 using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Processing;
+using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.System;
 using AscendantEmpire.Domain.Enums.Technologies;
 using AscendantEmpire.Domain.Enums.Turns;
@@ -159,6 +161,27 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             Assert.That(await context.PlayerReports.AnyAsync(r => r.GameId == gameId), Is.False);
             Assert.That(await context.PlayerKnownStructures.AnyAsync(k => k.GameId == gameId), Is.False);
             Assert.That(await context.StructureInstances.AnyAsync(s => s.GameId == gameId), Is.False);
+        }
+    }
+
+    [Test, Description("A Settlement's expansion order goes with its game, and before the Settlements and tiles it names, while another game's order survives.")]
+    public async Task ShouldRemoveTheGamesSettlementExpansionTilesWhenItIsDeletedAsync()
+    {
+        int doomedGameId = await SetupGameAsync("Doomed");
+        int survivorGameId = await SetupGameAsync("Survivor");
+
+        await SeedSettlementExpansionTileAsync(doomedGameId);
+        await SeedSettlementExpansionTileAsync(survivorGameId);
+
+        Processing job = await ExecuteDeleteAsync(doomedGameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
+            Assert.That(await context.Settlements.AnyAsync(s => s.GameId == doomedGameId), Is.False);
+            Assert.That(await context.SettlementExpansionTiles.CountAsync(), Is.EqualTo(1), "One row left, and it is the survivor's.");
         }
     }
 
@@ -895,6 +918,88 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             LastSeenPlayerTurnId = turn.Id,
             LastSeenTurnSequence = 2,
             StillVisible = true
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Founds a village on the game's first campaign tile, owns that tile through it, and numbers it as the first tile of the village's expansion order.
+    /// </summary>
+    private async Task SeedSettlementExpansionTileAsync(int gameId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        TurnQueue campaignQueue = await context.TurnQueues.SingleAsync(q => q.GameId == gameId && q.QueueType == TurnQueueType.Campaign && q.BattleId == null);
+        int playerId = await context.Players.Where(p => p.GameId == gameId).OrderBy(p => p.Id).Select(p => p.Id).FirstAsync();
+        CampaignMap tile = await context.CampaignMaps.Where(t => t.GameId == gameId).OrderBy(t => t.CampaignMapId).FirstAsync();
+
+        var turn = new PlayerTurn
+        {
+            TurnQueueId = campaignQueue.Id,
+            PlayerId = playerId,
+            RoundNumber = campaignQueue.CurrentRoundNumber,
+            StartedAt = DateTimeOffset.UtcNow
+        };
+
+        var villageKind = new Domain.Entities.Structures.Structure
+        {
+            Code = $"village-{gameId}",
+            Name = "Village",
+            RequiresSlotType = Domain.Enums.Structures.TileSlotType.Primary,
+            AllowedPositions = Domain.Enums.Structures.PositionOnTile.WholeTile,
+            CanBeBuiltOnCampaignMap = true,
+            CanBeBuiltOnBattleMap = false,
+            DualMapBuildTrigger = false,
+            BuildPointsRequired = 0,
+            SightRange = 1,
+            SightDirection = DetectionDirection.FullRadius,
+            Asserts = Domain.Enums.Structures.StructureAssertion.Owned,
+            MapImagePath = "village.png",
+            FullImagePath = "village-full.png"
+        };
+
+        context.PlayerTurns.Add(turn);
+        context.Set<Domain.Entities.Structures.Structure>().Add(villageKind);
+        await context.SaveChangesAsync();
+
+        var structure = new StructureInstance
+        {
+            GameId = gameId,
+            CampaignMapTileId = tile.CampaignMapId,
+            StructureId = villageKind.Id,
+            SlotType = Domain.Enums.Structures.TileSlotType.Primary,
+            Position = Domain.Enums.Structures.PositionOnTile.WholeTile,
+            OwnedByPlayerId = playerId,
+            CreatedOnTurnId = turn.Id
+        };
+
+        context.StructureInstances.Add(structure);
+        await context.SaveChangesAsync();
+
+        var settlement = new Settlement
+        {
+            GameId = gameId,
+            StructureInstanceId = structure.Id,
+            FoundingPlayerId = playerId,
+            Name = $"Ravenhold {gameId}",
+            Tier = SettlementTier.Village,
+            FoundedOnRoundNumber = campaignQueue.CurrentRoundNumber,
+            FoundedOnTurnId = turn.Id
+        };
+
+        context.Settlements.Add(settlement);
+        await context.SaveChangesAsync();
+
+        tile.OwnedByPlayerId = playerId;
+        tile.OwnedBySettlementId = settlement.Id;
+
+        context.SettlementExpansionTiles.Add(new SettlementExpansionTile
+        {
+            SettlementId = settlement.Id,
+            CampaignMapId = tile.CampaignMapId,
+            ExpansionOrder = 1,
+            Status = SettlementExpansionStatus.Harvested
         });
 
         await context.SaveChangesAsync();

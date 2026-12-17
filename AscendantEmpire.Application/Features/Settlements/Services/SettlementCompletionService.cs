@@ -70,6 +70,8 @@ internal sealed class SettlementCompletionService(
             }
         }
 
+        await NumberOwnTilesFirstAsync(context, settlements, cancelToken);
+
         await context.SaveChangesAsync(cancelToken);
 
         foreach (Settlement camp in settlements.Where(settlement => settlement.Tier == SettlementTier.Camp))
@@ -173,6 +175,29 @@ internal sealed class SettlementCompletionService(
         }
 
         await context.SaveChangesAsync(cancelToken);
+    }
+
+    /// <summary>
+    /// Opens each Settlement's expansion order with its own tile, numbered 1 and harvested, unless it already has one.
+    /// </summary>
+    private static async Task NumberOwnTilesFirstAsync(AscendantEmpireContext context, IReadOnlyCollection<Settlement> settlements, CancellationToken cancelToken)
+    {
+        int[] settlementIds = [.. settlements.Select(settlement => settlement.Id)];
+
+        var ownTiles = await context.Settlements
+            .AsNoTracking()
+            .Where(settlement => settlementIds.Contains(settlement.Id))
+            .Where(settlement => context.SettlementExpansionTiles.Any(tile => tile.SettlementId == settlement.Id && tile.ExpansionOrder == 1) == false)
+            .Select(settlement => new { settlement.Id, settlement.StructureInstance.CampaignMapTileId })
+            .ToListAsync(cancelToken);
+
+        context.SettlementExpansionTiles.AddRange(ownTiles.Select(ownTile => new SettlementExpansionTile
+        {
+            SettlementId = ownTile.Id,
+            CampaignMapId = ownTile.CampaignMapTileId,
+            ExpansionOrder = 1,
+            Status = SettlementExpansionStatus.Harvested
+        }));
     }
 
     /// <summary>

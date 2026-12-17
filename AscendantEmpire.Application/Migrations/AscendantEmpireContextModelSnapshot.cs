@@ -3014,6 +3014,41 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("Settlements", "settlement");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementExpansionTile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CampaignMapId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ExpansionOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SettlementId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampaignMapId");
+
+                    b.HasIndex("SettlementId", "CampaignMapId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SettlementExpansionTile_Settlement_Tile");
+
+                    b.HasIndex("SettlementId", "ExpansionOrder")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SettlementExpansionTile_Settlement_Order");
+
+                    b.ToTable("SettlementExpansionTiles", "settlement");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Structures.Structure", b =>
                 {
                     b.Property<int>("Id")
@@ -6462,6 +6497,27 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("ParentSettlement");
 
                     b.Navigation("StructureInstance");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementExpansionTile", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.CampaignMap", "CampaignMap")
+                        .WithMany()
+                        .HasForeignKey("CampaignMapId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementExpansionTiles_CampaignMap_CampaignMapId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "Settlement")
+                        .WithMany()
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementExpansionTiles_Settlements_SettlementId");
+
+                    b.Navigation("CampaignMap");
+
+                    b.Navigation("Settlement");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Structures.StructureHistory", b =>
