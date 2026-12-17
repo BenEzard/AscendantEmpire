@@ -66,5 +66,19 @@ internal sealed record PlayerNotificationTypeMeta(
                 Folds: false,
                 SingularFrame: "The founding of settlement '{0}' has been abandoned.",
                 PluralFrame: "The founding of settlement '{0}' has been abandoned."),
+
+            [PlayerNotificationType.UnitComponentUnlocked] = new(
+                InformationCategory.Military,
+                DisplayOrder: 40,
+                Folds: true,
+                SingularFrame: "New unit component unlocked: {0}",
+                PluralFrame: "New unit components unlocked: {0}"),
+
+            [PlayerNotificationType.UnitTemplateUnlocked] = new(
+                InformationCategory.Military,
+                DisplayOrder: 50,
+                Folds: true,
+                SingularFrame: "New unit template unlocked: {0}",
+                PluralFrame: "New unit templates unlocked: {0}"),
         };
 }

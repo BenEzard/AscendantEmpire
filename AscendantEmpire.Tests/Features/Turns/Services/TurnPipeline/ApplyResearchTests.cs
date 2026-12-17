@@ -8,6 +8,7 @@ using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Structures;
 using AscendantEmpire.Domain.Entities.Technologies;
+using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
@@ -17,6 +18,7 @@ using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
 using AscendantEmpire.Domain.Enums.Technologies;
 using AscendantEmpire.Domain.Enums.Turns;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -71,6 +73,7 @@ internal class ApplyResearchTests : InMemoryTestBase
             new PlayerTechnologyAvailabilityService(NullLogger<PlayerTechnologyAvailabilityService>.Instance),
             new PlayerTechnologyYieldModifierService(NullLogger<PlayerTechnologyYieldModifierService>.Instance),
             new PlayerOfficerRankUnlockService(NullLogger<PlayerOfficerRankUnlockService>.Instance),
+            new PlayerUnitUnlockService(NullLogger<PlayerUnitUnlockService>.Instance),
             new ExperienceAllocator(NullLogger<ExperienceAllocator>.Instance),
             new ExperienceAccrualReader(NullLogger<ExperienceAccrualReader>.Instance),
             NullLogger<ApplyResearch>.Instance);
@@ -677,6 +680,62 @@ internal class ApplyResearchTests : InMemoryTestBase
             Assert.That(discovered.RoundNumber, Is.EqualTo(_CURRENT_ROUND_NUMBER), "The Round the news belongs to is what the read window compares against.");
             Assert.That(discovered.PlayerId, Is.EqualTo(_PLAYER_ID));
             Assert.That(discovered.CampaignMapTileId, Is.Null, "Nothing writes a tile yet, so a technology notification has nowhere to pan to.");
+        }
+    }
+
+    [Test, Description("A discovery unlocks the component it grants and every global template that completes, and announces both, while a template still missing a part stays locked.")]
+    public async Task ShouldUnlockGrantedComponentAndCompletedTemplatesWhenProjectCompletesAsync()
+    {
+        const int bodyId = 100;
+        const int grantedId = 101;
+        const int lockedId = 102;
+        const int completedTemplateId = 200;
+        const int incompleteTemplateId = 201;
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.UnitComponents.AddRange(
+                new UnitComponent { Id = bodyId, Code = "body", DisplayName = "Body", ComponentType = ComponentType.Body },
+                new UnitComponent { Id = grantedId, Code = "club", DisplayName = "Club", ComponentType = ComponentType.Weapon },
+                new UnitComponent { Id = lockedId, Code = "pipe", DisplayName = "Pipe", ComponentType = ComponentType.Weapon });
+
+            context.UnitTemplates.AddRange(
+                new UnitTemplate { Id = completedTemplateId, DisplayName = "Warrior", MapImagePath = "warrior.png", BodyComponentId = bodyId },
+                new UnitTemplate { Id = incompleteTemplateId, DisplayName = "Blowgunner", MapImagePath = "blowgunner.png", BodyComponentId = bodyId });
+
+            context.UnitTemplateComponents.AddRange(
+                new UnitTemplateComponent { UnitTemplateId = completedTemplateId, UnitComponentSlotId = 1, UnitComponentId = grantedId },
+                new UnitTemplateComponent { UnitTemplateId = incompleteTemplateId, UnitComponentSlotId = 1, UnitComponentId = lockedId });
+
+            context.PlayerUnlockedComponents.Add(new PlayerUnlockedComponent { PlayerId = _PLAYER_ID, UnitComponentId = bodyId, UnlockedOnTurn = 0 });
+
+            context.TechnologyGrants.Add(new TechnologyGrant
+            {
+                TechnologyId = _PROJECT_ID,
+                TargetType = TechnologyGrantTargetType.UnitComponent,
+                TargetId = grantedId,
+                GrantEffect = TechnologyGrantEffect.Unlock
+            });
+
+            await context.SaveChangesAsync();
+        }
+
+        await AddProjectAsync(directedRequired: 100);
+        await AddResearchStateAsync(unspentDirectedPoints: 100, currentTechnologyId: _PROJECT_ID);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+        int[] unlockedComponentIds = await verify.PlayerUnlockedComponents.Where(u => u.PlayerId == _PLAYER_ID).Select(u => u.UnitComponentId).ToArrayAsync();
+        int[] unlockedTemplateIds = await verify.PlayerUnlockedTemplates.Where(u => u.PlayerId == _PLAYER_ID).Select(u => u.UnitTemplateId).ToArrayAsync();
+        List<PlayerNotification> notifications = await ReloadNotificationsAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(unlockedComponentIds, Is.EquivalentTo(new[] { bodyId, grantedId }));
+            Assert.That(unlockedTemplateIds, Is.EquivalentTo(new[] { completedTemplateId }));
+            Assert.That(SubjectIdsOf(notifications, PlayerNotificationType.UnitComponentUnlocked), Is.EquivalentTo(new[] { grantedId }));
+            Assert.That(SubjectIdsOf(notifications, PlayerNotificationType.UnitTemplateUnlocked), Is.EquivalentTo(new[] { completedTemplateId }));
         }
     }
 

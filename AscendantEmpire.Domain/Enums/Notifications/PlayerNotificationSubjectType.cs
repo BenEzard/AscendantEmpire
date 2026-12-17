@@ -17,5 +17,15 @@ public enum PlayerNotificationSubjectType
     /// <summary>
     /// A Settlement, named as its founder called it.
     /// </summary>
-    Settlement = 2
+    Settlement = 2,
+
+    /// <summary>
+    /// A row of the unit component catalogue.
+    /// </summary>
+    UnitComponent = 3,
+
+    /// <summary>
+    /// A unit template.
+    /// </summary>
+    UnitTemplate = 4
 }

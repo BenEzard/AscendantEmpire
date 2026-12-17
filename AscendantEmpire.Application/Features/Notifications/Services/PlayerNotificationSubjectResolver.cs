@@ -73,6 +73,46 @@ internal static class PlayerNotificationSubjectResolver
             }
         }
 
+        int[] componentIds = IdsOf(subjects, PlayerNotificationSubjectType.UnitComponent);
+
+        if (componentIds.Length > 0)
+        {
+            var components = await context.UnitComponents
+                .AsNoTracking()
+                .Where(component => componentIds.Contains(component.Id))
+                .Select(component => new { component.Id, component.DisplayName })
+                .ToArrayAsync(cancellationToken);
+
+            foreach (var component in components)
+            {
+                namesBySubject[(PlayerNotificationSubjectType.UnitComponent, component.Id)] = component.DisplayName;
+            }
+        }
+
+        int[] templateIds = IdsOf(subjects, PlayerNotificationSubjectType.UnitTemplate);
+
+        if (templateIds.Length > 0)
+        {
+            var templates = await context.UnitTemplates
+                .AsNoTracking()
+                .Where(template => templateIds.Contains(template.Id))
+                .Select(template => new { template.Id, template.DisplayName })
+                .ToArrayAsync(cancellationToken);
+
+            foreach (var template in templates)
+            {
+                namesBySubject[(PlayerNotificationSubjectType.UnitTemplate, template.Id)] = template.DisplayName;
+            }
+        }
+
         return namesBySubject;
+    }
+
+    private static int[] IdsOf(IReadOnlyCollection<(PlayerNotificationSubjectType SubjectType, int SubjectId)> subjects, PlayerNotificationSubjectType subjectType)
+    {
+        return [.. subjects
+            .Where(subject => subject.SubjectType == subjectType)
+            .Select(subject => subject.SubjectId)
+            .Distinct()];
     }
 }

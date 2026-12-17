@@ -250,6 +250,7 @@ public class GameSqlServerTestBase : SqlServerTestBase
             .Where(geography => !existingGeographies.Contains(geography.CampaignMapGeographyTypeId)));
 
         await ctx.SaveChangesAsync();
+        await SeededGrantTargets.AddUnitComponentsAsync(ctx);
 
         var technologyHandler = new UpsertTechnologiesHandler(NullLogger<UpsertTechnologiesHandler>.Instance, ctx);
 

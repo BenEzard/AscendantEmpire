@@ -41,6 +41,7 @@ internal class ApplyResearch(
     IPlayerTechnologyAvailabilityService technologyAvailabilityService,
     IPlayerTechnologyYieldModifierService yieldModifierService,
     IPlayerOfficerRankUnlockService officerRankUnlockService,
+    IPlayerUnitUnlockService unitUnlockService,
     IExperienceAllocator experienceAllocator,
     IExperienceAccrualReader experienceAccrualReader,
     ILogger<ApplyResearch> logger) : IEndCampaignTurnProcess
@@ -60,8 +61,8 @@ internal class ApplyResearch(
         // TODO: PlayerResearchState.NextTechnologyId is not promoted when the current project completes. That belongs with the selection prompt rather than with
         //       the TechnologyDiscovered notification this step raises; until it lands the Player is prompted to choose again by ResearchSelectionCheck.
         //
-        // TODO: TechnologyGrant rows are not applied on discovery, so discovering a Technology unlocks nothing it grants. Most grant targets do not exist in
-        //       their catalogues yet. Yield modifier grants are applied, by their own reconciler.
+        // TODO: Only UnitComponent TechnologyGrant rows are applied on discovery (with the global templates they complete). Asset, meta-category and map
+        //       resource grants, and every Obsolete grant, still do nothing. Yield modifier grants are applied, by their own reconciler.
 
         if (context.PlayerId is null)
         {
@@ -125,6 +126,14 @@ internal class ApplyResearch(
         if (researchState.CurrentTechnologyId is int currentTechnologyId)
         {
             spentPoints = await SpendOnProjectAsync(db, context, playerId, currentTechnologyId, researchState, generatedPoints, news);
+        }
+
+        if (news.DiscoveredTechnologyIds.Count > 0)
+        {
+            // Once, after both research paths, so a component and the template it completes are unlocked together whichever path discovered them.
+            UnitUnlockResult unitUnlocks = await unitUnlockService.ReconcileAsync(db, playerId, context.CurrentRoundNumber, CancellationToken.None);
+            news.UnlockedUnitComponentIds.UnionWith(unitUnlocks.UnitComponentIds);
+            news.UnlockedUnitTemplateIds.UnionWith(unitUnlocks.UnitTemplateIds);
         }
 
         WriteNotifications(db, context, playerId, news);
@@ -196,6 +205,10 @@ internal class ApplyResearch(
         public HashSet<int> DiscoveredTechnologyIds { get; } = [];
 
         public HashSet<int> NewlyAvailableTechnologyIds { get; } = [];
+
+        public HashSet<int> UnlockedUnitComponentIds { get; } = [];
+
+        public HashSet<int> UnlockedUnitTemplateIds { get; } = [];
     }
 
     /// <summary>
@@ -217,17 +230,39 @@ internal class ApplyResearch(
         {
             db.PlayerNotifications.Add(TechnologyNotification(context, playerId, PlayerNotificationType.TechnologiesAvailable, technologyId));
         }
+
+        foreach (int componentId in news.UnlockedUnitComponentIds)
+        {
+            db.PlayerNotifications.Add(Notification(
+                context, playerId, PlayerNotificationType.UnitComponentUnlocked, PlayerNotificationSubjectType.UnitComponent, componentId));
+        }
+
+        foreach (int templateId in news.UnlockedUnitTemplateIds)
+        {
+            db.PlayerNotifications.Add(Notification(
+                context, playerId, PlayerNotificationType.UnitTemplateUnlocked, PlayerNotificationSubjectType.UnitTemplate, templateId));
+        }
     }
 
-    /// <summary>
-    /// One notification row about one technology, stamped with the Round the news belongs to.
-    /// </summary>
-    /// <remarks>No tile: a technology notification takes the Player nowhere, which is also what makes its type a folding one.</remarks>
     private static PlayerNotification TechnologyNotification(
         TurnPipelineContextData context,
         int playerId,
         PlayerNotificationType notificationType,
         int technologyId)
+    {
+        return Notification(context, playerId, notificationType, PlayerNotificationSubjectType.Technology, technologyId);
+    }
+
+    /// <summary>
+    /// One notification row about one subject, stamped with the Round the news belongs to.
+    /// </summary>
+    /// <remarks>No tile: none of these takes the Player anywhere, which is also what makes their types folding ones.</remarks>
+    private static PlayerNotification Notification(
+        TurnPipelineContextData context,
+        int playerId,
+        PlayerNotificationType notificationType,
+        PlayerNotificationSubjectType subjectType,
+        int subjectId)
     {
         return new PlayerNotification
         {
@@ -235,8 +270,8 @@ internal class ApplyResearch(
             PlayerId = playerId,
             RoundNumber = context.CurrentRoundNumber,
             NotificationType = notificationType,
-            SubjectType = PlayerNotificationSubjectType.Technology,
-            SubjectId = technologyId
+            SubjectType = subjectType,
+            SubjectId = subjectId
         };
     }
 

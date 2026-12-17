@@ -266,7 +266,6 @@ internal class SettlementExpansionOrderHandlerTests : InMemoryTestBase
             FoundingPlayerId = founderPlayerId ?? ownerPlayerId,
             Name = "Ravenhold",
             Tier = SettlementTier.Village,
-            Population = 0,
             FoundedOnRoundNumber = 1,
             FoundedOnTurnId = 1
         });

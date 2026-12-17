@@ -28,5 +28,15 @@ public enum PlayerNotificationType
     /// <summary>
     /// A Settlement's builder had too few hands left to finish it in reasonable time, so it abandoned the work and is gone.
     /// </summary>
-    SettlementConstructionAbandoned = 3
+    SettlementConstructionAbandoned = 3,
+
+    /// <summary>
+    /// Unit components a discovered Technology made available to the Player's designs.
+    /// </summary>
+    UnitComponentUnlocked = 4,
+
+    /// <summary>
+    /// Global unit templates whose body and fitted components the Player has now all unlocked.
+    /// </summary>
+    UnitTemplateUnlocked = 5
 }

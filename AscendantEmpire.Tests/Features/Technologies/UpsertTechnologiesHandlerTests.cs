@@ -1224,6 +1224,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
     {
         await SeedExperienceTypesAsync();
         await SeedTerrainAsync();
+        await SeededGrantTargets.AddUnitComponentsAsync(_context);
     }
 
     /// <summary>

@@ -12,9 +12,9 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 /// <para>
 /// Depends on <see cref="SeedTarget.ExperienceTypes"/> for the experience types the technologies name, on <see cref="SeedTarget.Biomes"/> because a
 /// yield modifier grant is rejected unless its biome has a base value for the resource, on <see cref="SeedTarget.Geographies"/> as well because a requirement
-/// may name either, and on <see cref="SeedTarget.Assets"/> for the Assets an acquisition cost names. The
-/// catalogue's unlock annotations are still carried as description text rather than as resolvable targets. <b>When unlock grants are added to the seed data, this step's dependencies have to grow with them</b> — UnitComponents and StarterTemplates for the unit-design
-/// ones — or the upsert will reject the whole batch for an unresolvable target.
+/// may name either, on <see cref="SeedTarget.Assets"/> for the Assets an acquisition cost names, and on <see cref="SeedTarget.UnitComponents"/> for the
+/// components an unlock grant names. Most of the catalogue's unlock annotations are still carried as description text. <b>A grant against a new catalogue needs
+/// that catalogue added here</b>, or the upsert will reject the whole batch for an unresolvable target.
 /// </para>
 /// <para>
 /// Runs through the same upsert the Entity Setup Tool's editor does, so seeding and hand-editing cannot diverge in how a row is matched or written.
@@ -30,7 +30,7 @@ internal sealed class TechnologySeedStep : ISeedStep
 
     public string Description => string.Empty;
 
-    public IReadOnlyCollection<SeedTarget> DependsOn => [SeedTarget.ExperienceTypes, SeedTarget.Biomes, SeedTarget.Geographies, SeedTarget.Assets];
+    public IReadOnlyCollection<SeedTarget> DependsOn => [SeedTarget.ExperienceTypes, SeedTarget.Biomes, SeedTarget.Geographies, SeedTarget.Assets, SeedTarget.UnitComponents];
 
     public int SortOrder => 20;
 
