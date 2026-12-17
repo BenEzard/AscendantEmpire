@@ -238,6 +238,11 @@ public class AscendantEmpireContext : DbContext
     public DbSet<Settlement> Settlements { get; set; }
 
     /// <summary>
+    /// Each Settlement's expansion order: one row per numbered tile, with whether it is harvested yet or still to be expanded to.
+    /// </summary>
+    public DbSet<SettlementExpansionTile> SettlementExpansionTiles { get; set; }
+
+    /// <summary>
     /// The raw structure feed: one append-only row per Structure founded, built, captured or razed during a Turn. Lives in the <c>structure</c> schema; written only through
     /// <c>IStructureLifecycleWriter</c>.
     /// </summary>
@@ -2986,6 +2991,38 @@ public class AscendantEmpireContext : DbContext
         });
 
         #endregion
+
+        modelBuilder.Entity<SettlementExpansionTile>(entity =>
+        {
+            entity.ToTable("SettlementExpansionTiles", schema);
+
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.Status)
+                .HasConversion<int>()
+                .IsRequired();
+
+            entity.HasOne(e => e.Settlement)
+                .WithMany()
+                .HasForeignKey(e => e.SettlementId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_SettlementExpansionTiles_Settlements_SettlementId");
+
+            entity.HasOne(e => e.CampaignMap)
+                .WithMany()
+                .HasForeignKey(e => e.CampaignMapId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_SettlementExpansionTiles_CampaignMap_CampaignMapId");
+
+            // A tile is numbered once in a Settlement's order, and each number is held by one tile, so the order reads back without a gap or a tie.
+            entity.HasIndex(e => new { e.SettlementId, e.CampaignMapId })
+                .IsUnique()
+                .HasDatabaseName("UX_SettlementExpansionTile_Settlement_Tile");
+
+            entity.HasIndex(e => new { e.SettlementId, e.ExpansionOrder })
+                .IsUnique()
+                .HasDatabaseName("UX_SettlementExpansionTile_Settlement_Order");
+        });
     }
 
     private static void ConfigureStructureSchema(ModelBuilder modelBuilder)

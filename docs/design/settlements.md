@@ -246,6 +246,18 @@ settlement's own tile transfers its whole territory at once; razing it abandons 
 instead. The states, the transfer rules and the rebellion period are in
 [campaign-map/tile-ownership.md](campaign-map/tile-ownership.md).
 
+### Expansion order
+
+The player numbers a settlement's territory tiles in the order it is to expand into them, on the Settlement Manager's Territory page. The order is stored per settlement in `settlement.SettlementExpansionTiles`, one row per numbered tile, and is read and replaced through `GET` and `PUT /settlements/{id}/expansion-order`.
+
+**The settlement's own tile is always 1.** It is written as 1 when construction finishes, in the same transaction as the territory, and the read puts it first whether or not its row exists. The `PUT` takes only the coordinates of the tiles after it, and refuses the whole list if it names the own tile, a tile outside the territory, a tile off the map or a tile twice.
+
+**Each numbered tile carries a status**, Harvested or Planned: whether the settlement works it yet or is still to expand to it. The own tile is Harvested; a new pick is Planned; a tile keeps its status wherever it is moved in the order. Nothing yet moves a tile from Planned to Harvested — that is the population growth this order exists for.
+
+**The status is not read by the harvest.** The harvest still takes the whole territory, so tiles after the first show Planned while they are being harvested.
+
+**The order never implies ownership.** A numbered tile the settlement has since lost is left out when the order is read, and the numbers close up; the next save rewrites the list without it. A captured settlement keeps its order, which then belongs to whoever holds it.
+
 ## Harvest
 
 A settlement draws food and materials off the tiles of its own territory, and banks what it draws. This is the only thing that credits an asset bank from the land, and it is what a settlement lives on.

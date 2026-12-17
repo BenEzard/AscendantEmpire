@@ -79,6 +79,13 @@ describe("expansionOrder", () => {
     expect(order.map((pick) => `${pick.tileKey}:${pick.isOccupied}`)).toEqual(["10,10:false", "11,10:true", "10,11:true", "9,10:false"]);
   });
 
+  /** The settlement's own tile is always worked; a pick reads as the server stored it, and one it has not stored yet is still to be expanded to. */
+  it("marks the settlement tile Harvested and an unknown pick Planned", () => {
+    const order = buildExpansionOrder(TILES, ["11,10", "10,11"], new Set(), new Map([["10,11", "Harvested"]]));
+
+    expect(order.map((pick) => `${pick.tileKey}:${pick.status}`)).toEqual(["10,10:Harvested", "11,10:Planned", "10,11:Harvested"]);
+  });
+
   /** A tile the territory lost since it was picked has nothing to number, and the rest close up behind it. */
   it("drops a pick whose tile is no longer in the territory", () => {
     expect(numbersOf(["99,99", tileKeyOfTile(WEST)])).toEqual(["1:10,10", "2:9,10"]);

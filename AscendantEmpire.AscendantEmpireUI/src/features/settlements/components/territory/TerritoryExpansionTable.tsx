@@ -4,7 +4,10 @@ export interface TerritoryExpansionTableProps {
   order: readonly ExpansionPick[];
 }
 
-/** The Expansion Plans section's table: each numbered tile's coordinates beside its number, in number order, an occupied tile's row filled red as the Resources table fills it. */
+/**
+ * The Expansion Plans section's table: each numbered tile's coordinates beside its number and status, in number order, an occupied tile's row filled red as the Resources
+ * table fills it.
+ */
 export default function TerritoryExpansionTable({ order }: TerritoryExpansionTableProps) {
   return (
     <table className="text-sm text-slate-700" aria-label="Expansion order">
@@ -15,6 +18,9 @@ export default function TerritoryExpansionTable({ order }: TerritoryExpansionTab
           </th>
           <th scope="col" className="px-2 py-1 text-right font-normal">
             Order
+          </th>
+          <th scope="col" className="px-2 py-1 text-left font-normal">
+            Status
           </th>
         </tr>
       </thead>
@@ -29,6 +35,7 @@ export default function TerritoryExpansionTable({ order }: TerritoryExpansionTab
               {pick.x}, {pick.y}
             </td>
             <td className="px-2 py-1 text-right tabular-nums">{pick.number}</td>
+            <td className="px-2 py-1">{pick.status}</td>
           </tr>
         ))}
       </tbody>

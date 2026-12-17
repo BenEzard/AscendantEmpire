@@ -6,7 +6,9 @@ import { usePlayerCampaignMapTilesQuery } from "@/features/map/hooks/useCampaign
 import { usePlayerMapResourcesQuery } from "@/features/map/hooks/usePlayerMapResources";
 import { useStructureDisplayInfoQuery } from "@/features/map/hooks/useStructureDisplayInfo";
 import { useUnitDisplayInfoQuery } from "@/features/map/hooks/useUnitDisplayInfo";
+import type { ExpansionTileCoord } from "@/features/settlements/api/settlementExpansionOrderApi";
 import type { TerritoryTile } from "@/features/settlements/api/settlementTerritoryApi";
+import { useSettlementExpansionOrderQuery, useUpdateSettlementExpansionOrder } from "@/features/settlements/hooks/useSettlementExpansionOrder";
 import { useSettlementTerritoryQuery } from "@/features/settlements/hooks/useSettlementTerritory";
 import { useCampaignMapBiomesQuery } from "@/hooks/useCampaignMapBiomes";
 import { useCampaignMapGeographiesQuery } from "@/hooks/useCampaignMapGeographies";
@@ -35,7 +37,8 @@ const NO_PICKS: readonly string[] = [];
  * tile yields, with an Expansion Plans section under it.
  *
  * Only one section is open at a time: opening one folds the other away. Resources starts open. Tile tooltips show only beside Resources; with Expansion Plans open
- * the grid instead shows each tile's coordinates and takes clicks to number the settlement's tiles in the order it would expand into them.
+ * the grid instead shows each tile's coordinates and takes clicks to number the settlement's tiles in the order it would expand into them. The order is the
+ * settlement's, loaded from the server and saved whole on every click.
  *
  * Fetches the territory and everything the grid joins onto it. Hovering a tile in the grid highlights its row in the table.
  */
@@ -55,12 +58,20 @@ export default function TerritoryPage({ gameId, playerId, settlementId, factionC
   const [openSection, setOpenSection] = useState<TerritorySection | null>("resources");
   const enemyForceByTileKey = useMemo(() => enemyForcesByTileKey(mapTiles?.tiles ?? [], playerId ?? null), [mapTiles, playerId]);
 
-  // Kept with the settlement they were made for, so showing another settlement starts its order afresh.
-  const [expansionPicks, setExpansionPicks] = useState<{ settlementId: number | null; picks: readonly string[] }>({ settlementId, picks: [] });
-  const picks = expansionPicks.settlementId === settlementId ? expansionPicks.picks : NO_PICKS;
+  const savedOrder = useSettlementExpansionOrderQuery(gameId, playerId, settlementId, enabled);
+  const saveOrder = useUpdateSettlementExpansionOrder(gameId, playerId, settlementId);
+  const savedPicks = useMemo(
+    () => (savedOrder.data == null ? NO_PICKS : savedOrder.data.tiles.filter((tile) => tile.order > 1).map(tileKeyOf)),
+    [savedOrder.data],
+  );
+  const statusByTileKey = useMemo(() => new Map((savedOrder.data?.tiles ?? []).map((tile) => [tileKeyOf(tile), tile.status])), [savedOrder.data]);
+
+  // The click's picks show at once rather than waiting on the save; kept with the settlement they were made for, so another settlement shows its own saved order.
+  const [editedPicks, setEditedPicks] = useState<{ settlementId: number | null; picks: readonly string[] } | null>(null);
+  const picks = editedPicks != null && editedPicks.settlementId === settlementId ? editedPicks.picks : savedPicks;
   const expansionOrder = useMemo(
-    () => (territory.data == null ? [] : buildExpansionOrder(territory.data.tiles, picks, new Set(enemyForceByTileKey.keys()))),
-    [territory.data, picks, enemyForceByTileKey],
+    () => (territory.data == null ? [] : buildExpansionOrder(territory.data.tiles, picks, new Set(enemyForceByTileKey.keys()), statusByTileKey)),
+    [territory.data, picks, enemyForceByTileKey, statusByTileKey],
   );
   const numberByTileKey = useMemo(() => new Map(expansionOrder.map((pick) => [pick.tileKey, pick.number])), [expansionOrder]);
   const isExpansionOpen = openSection === "expansion";
@@ -70,7 +81,16 @@ export default function TerritoryPage({ gameId, playerId, settlementId, factionC
   }
 
   function toggleExpansionPick(tile: TerritoryTile) {
-    setExpansionPicks({ settlementId, picks: togglePick(picks, tile) });
+    // From the order as shown, so a pick the territory has since lost is never sent.
+    const shownPicks = expansionOrder.slice(1).map((pick) => pick.tileKey);
+    const next = togglePick(shownPicks, tile);
+
+    if (next === shownPicks) {
+      return;
+    }
+
+    setEditedPicks({ settlementId, picks: next });
+    saveOrder.save(next.map(coordOfTileKey), { onError: () => setEditedPicks(null) });
   }
 
   const resourceTable = useMemo(
@@ -120,10 +140,17 @@ export default function TerritoryPage({ gameId, playerId, settlementId, factionC
         ) : null}
         <CollapsibleSection title="Expansion Plans" isOpen={isExpansionOpen} onToggle={() => toggleSection("expansion")}>
           <TerritoryExpansionTable order={expansionOrder} />
+          {saveOrder.isError ? <p className="px-2 py-1 text-sm text-red-700">The expansion order could not be saved.</p> : null}
         </CollapsibleSection>
       </div>
     </div>
   );
+}
+
+function coordOfTileKey(tileKey: string): ExpansionTileCoord {
+  const [x, y] = tileKey.split(",").map(Number);
+
+  return { x, y };
 }
 
 function PageMessage({ children }: { children: string }) {

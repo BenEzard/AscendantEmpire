@@ -1,8 +1,11 @@
 using AscendantEmpire.Api.Utilities;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Features.Settlements.Handlers;
+using AscendantEmpire.BackendContracts.Settlements.GetSettlementExpansionOrder;
 using AscendantEmpire.BackendContracts.Settlements.GetSettlementTerritory;
+using AscendantEmpire.BackendContracts.Settlements.UpdateSettlementExpansionOrder;
 using AscendantEmpire.FrontendContracts;
+using AscendantEmpire.FrontendContracts.Settlements.GetSettlementExpansionOrder;
 using AscendantEmpire.FrontendContracts.Settlements.GetSettlementTerritory;
 
 using Microsoft.AspNetCore.Authorization;
@@ -48,6 +51,76 @@ public class SettlementsController : ControllerBase
         }
 
         ServiceResult<SettlementTerritory> response = await mediator.Send(new GetSettlementTerritoryRequest(gameId, playerId, settlementId), cancelToken);
+
+        return response.ToActionResult();
+    }
+
+    /// <summary>
+    /// Get the order one of the calling Player's finished Settlements expands into its territory, for the Territory page's Expansion Plans.
+    /// </summary>
+    /// <remarks>
+    /// The Settlement's own tile is always first and Harvested. A tile the Settlement no longer owns is left out and the numbers closed up. The status is not yet read by
+    /// the harvest.
+    /// </remarks>
+    /// <response code="200">The numbered tiles, in order</response>
+    /// <response code="400">Validation error</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">Game not found, or no finished Settlement with this id that the Player holds</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpGet("{settlementId:int}/expansion-order")]
+    [ProducesResponseType(typeof(ISettlementExpansionOrder), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetSettlementExpansionOrderAsync(
+        [FromServices] IMediator mediator,
+        int settlementId,
+        CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResult<SettlementExpansionOrder> response = await mediator.Send(new GetSettlementExpansionOrderRequest(gameId, playerId, settlementId), cancelToken);
+
+        return response.ToActionResult();
+    }
+
+    /// <summary>
+    /// Replace the order one of the calling Player's finished Settlements expands into its territory, and return it as the read would.
+    /// </summary>
+    /// <remarks>
+    /// The body lists the tiles after the Settlement's own tile, by world coordinate; an empty list keeps only the own tile. A tile already in the order keeps its status
+    /// wherever it moves, and a new one is Planned. A list naming the own tile, a tile outside the territory, a tile off the map or a tile twice is refused whole.
+    /// </remarks>
+    /// <response code="200">The saved order</response>
+    /// <response code="400">Validation error, naming every refused tile</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">Game not found, or no finished Settlement with this id that the Player holds</response>
+    /// <response code="409">Another save of the same order landed at the same time</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpPut("{settlementId:int}/expansion-order")]
+    [ProducesResponseType(typeof(ISettlementExpansionOrder), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 409)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> UpdateSettlementExpansionOrderAsync(
+        [FromServices] IMediator mediator,
+        int settlementId,
+        [FromBody] UpdateSettlementExpansionOrderBody body,
+        CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResult<SettlementExpansionOrder> response = await mediator.Send(
+            new UpdateSettlementExpansionOrderRequest(gameId, playerId, settlementId, body.Tiles!), cancelToken);
 
         return response.ToActionResult();
     }

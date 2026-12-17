@@ -1,3 +1,4 @@
+import type { ExpansionStatus } from "@/features/settlements/api/settlementExpansionOrderApi";
 import type { TerritoryTile } from "@/features/settlements/api/settlementTerritoryApi";
 
 import { tileKeyOf } from "./resourceTableModel";
@@ -10,6 +11,7 @@ export interface ExpansionPick {
   number: number;
   /** Another player's force stands on the tile, as the Resources table judges it. */
   isOccupied: boolean;
+  status: ExpansionStatus;
 }
 
 /** The settlement's own tile, which always holds 1. Offsets are taken from it, so it is the one at 0,0. */
@@ -45,8 +47,15 @@ export function togglePick(picks: readonly string[], tile: TerritoryTile): reado
  * The numbered tiles in number order: the settlement's own tile as 1, then each pick after it.
  *
  * Picks whose tile is no longer in the territory are dropped and the rest closed up, so a territory that changed under the player never leaves a gap.
+ *
+ * The settlement's own tile is always Harvested; a pick takes the status the server stored for it, and one not stored yet is Planned.
  */
-export function buildExpansionOrder(tiles: readonly TerritoryTile[], picks: readonly string[], enemyTileKeys: ReadonlySet<string> = new Set()): ExpansionPick[] {
+export function buildExpansionOrder(
+  tiles: readonly TerritoryTile[],
+  picks: readonly string[],
+  enemyTileKeys: ReadonlySet<string> = new Set(),
+  statusByTileKey: ReadonlyMap<string, ExpansionStatus> = new Map(),
+): ExpansionPick[] {
   const pickableByKey = new Map(tiles.filter(isPickableTile).map((tile) => [tileKeyOf(tile), tile]));
   const settlementTile = tiles.find(isSettlementTile);
   const ordered = [...(settlementTile != null ? [settlementTile] : []), ...picks.flatMap((pick) => pickableByKey.get(pick) ?? [])];
@@ -57,5 +66,6 @@ export function buildExpansionOrder(tiles: readonly TerritoryTile[], picks: read
     y: tile.y,
     number: index + 1,
     isOccupied: tile.isOccupied || enemyTileKeys.has(tileKeyOf(tile)),
+    status: isSettlementTile(tile) ? "Harvested" : (statusByTileKey.get(tileKeyOf(tile)) ?? "Planned"),
   }));
 }
