@@ -22,8 +22,18 @@ const CATEGORY_TYPE_BY_WIRE_NAME: Record<AssetCategoryTypeName, AssetCategoryTyp
   StandaloneAssets: "standalone-assets",
 };
 
-function mapTicker(asset: PlayerAsset): AssetTickerData {
+/** Headcounts of the Player's own people: nothing to trade and nothing to hold in reserve. */
+const NO_INDICATOR_CATEGORY_CODES: ReadonlySet<string> = new Set(["Society.Population"]);
+
+/** The research points are spent or lost each Turn, so there is never a stockpile of them. */
+const NO_RESERVE_ASSET_CODES: ReadonlySet<string> = new Set(["Society.Experience.Technology"]);
+
+function mapTicker(asset: PlayerAsset, categoryCode: string): AssetTickerData {
+  const showsNoIndicators = NO_INDICATOR_CATEGORY_CODES.has(categoryCode);
+
   return {
+    showTradeIndicators: !showsNoIndicators,
+    showReserveIndicator: !showsNoIndicators && !NO_RESERVE_ASSET_CODES.has(asset.code),
     id: asset.id,
     code: asset.code,
     name: asset.displayName,
@@ -55,7 +65,7 @@ function mapTickerGroups(category: PlayerAssetCategory): AssetTickerGroupData[] 
     label: group.displayName,
     subjectPlayerId: group.subjectPlayerId,
     column: groupIndex + 1,
-    tickers: group.assets.map(mapTicker),
+    tickers: group.assets.map((asset) => mapTicker(asset, category.code)),
   }));
 }
 
@@ -75,7 +85,7 @@ function mapCategory(category: PlayerAssetCategory): AssetCategoryData {
     code: category.code,
     type: "standalone-assets",
     label: category.displayName,
-    assets: category.assets.map(mapTicker),
+    assets: category.assets.map((asset) => mapTicker(asset, category.code)),
   };
 }
 

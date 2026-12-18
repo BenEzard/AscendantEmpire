@@ -158,6 +158,8 @@ export default function OrderedAssetTickerGroup({
                   isImported={ticker.isImported}
                   isExported={ticker.isExported}
                   hasStrategicReserve={ticker.hasStrategicReserve}
+                  showTradeIndicators={ticker.showTradeIndicators}
+                  showReserveIndicator={ticker.showReserveIndicator}
                   obsoleteIn={ticker.obsoleteIn}
                   demandNotMet={ticker.demandNotMet}
                   grade={ticker.grade}

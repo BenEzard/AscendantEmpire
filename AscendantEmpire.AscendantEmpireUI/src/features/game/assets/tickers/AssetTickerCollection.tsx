@@ -58,6 +58,10 @@ export type AssetTickerData = {
   isImported: boolean;
   isExported: boolean;
   hasStrategicReserve: boolean;
+  /** Whether the import and export arrows are drawn; absent means drawn. */
+  showTradeIndicators?: boolean;
+  /** Whether the strategic reserve dot is drawn; absent means drawn. */
+  showReserveIndicator?: boolean;
   // Number of rounds until this asset becomes obsolete; omit or 0 means not obsoleting
   obsoleteIn?: number;
   demandNotMet: boolean;

@@ -1,4 +1,5 @@
-﻿using AscendantEmpire.BackendContracts.Assets;
+﻿using AscendantEmpire.Application.Features.Assets.Classes;
+using AscendantEmpire.BackendContracts.Assets;
 using AscendantEmpire.Domain.Enums.Assets;
 
 namespace AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
@@ -776,7 +777,9 @@ internal static class AssetSeedData
                     [
                         new UpsertAssetDto
                         {
-                            DisplayName = "Technology",
+                            // Pinned, because the code would otherwise follow the display name and the research readers look it up by code.
+                            Code = PlayerStoreAssetCodes.TECHNOLOGY_EXPERIENCE,
+                            DisplayName = "Research",
                             IconPath = "/resources/other/bubbling-flask.svg",
                             StorageClassCode = StorageClassSeedData.INTANGIBLE,
                             Description = "",

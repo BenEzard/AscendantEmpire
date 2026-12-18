@@ -38,6 +38,8 @@ export default function StandaloneAssetCategory({
               isImported={asset.isImported}
               isExported={asset.isExported}
               hasStrategicReserve={asset.hasStrategicReserve}
+              showTradeIndicators={asset.showTradeIndicators}
+              showReserveIndicator={asset.showReserveIndicator}
               obsoleteIn={asset.obsoleteIn}
               demandNotMet={asset.demandNotMet}
               grade={asset.grade}

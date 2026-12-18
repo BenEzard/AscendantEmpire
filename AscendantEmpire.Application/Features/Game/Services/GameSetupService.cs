@@ -134,6 +134,8 @@ internal class GameSetupService(
         "Foodstuffs.Meat.Fish",
         FORAGE_ASSET_CODE,
 
+        PlayerStoreAssetCodes.TECHNOLOGY_EXPERIENCE,
+
         // Population stats; excluding Airforce and Navy which need to be unlocked.
         // The foreign Assets are unlocked from the first Round even though nobody has met anybody yet.
         // An unlock row names a Player and an Asset and nothing else, so there is no unlocking these per opponent: one row makes Slaves visible in every projected category.
