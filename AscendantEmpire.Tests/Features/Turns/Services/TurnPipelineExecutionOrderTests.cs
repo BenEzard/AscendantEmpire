@@ -110,6 +110,7 @@ public class TurnPipelineExecutionOrderTests
                 Substitute.For<ISightDataReader>(),
                 NullLogger<RegenerateMapResources>.Instance),
             new ResolveTileTerritory(Substitute.For<ITileTerritoryService>(), NullLogger<ResolveTileTerritory>.Instance),
+            new RecordAssetTotals(_dbFactory, NullLogger<RecordAssetTotals>.Instance),
             new EvaluateVictoryConditions()
         ];
 
@@ -164,10 +165,18 @@ public class TurnPipelineExecutionOrderTests
         Assert.That(attritionOrder, Is.LessThan(sightingsOrder));
     }
 
-    [Test, Description("The wounded recover, tiles regrow and borders settle before victory is judged, because victory is judged on the state the Round leaves behind.")]
+    [Test, Description("The wounded recover, tiles regrow, borders settle and stock is counted before victory is judged, because victory is judged on the state the Round leaves behind.")]
     public void ShouldRunEndCampaignRoundProcessesInDeclaredOrder()
     {
-        string[] expected = ["Heal Troops", "Regenerate Tile Sustenance", "Regenerate Map Resources", "Resolve Tile Territory", "Evaluate Victory Conditions"];
+        string[] expected =
+        [
+            "Heal Troops",
+            "Regenerate Tile Sustenance",
+            "Regenerate Map Resources",
+            "Resolve Tile Territory",
+            "Record Asset Totals",
+            "Evaluate Victory Conditions"
+        ];
 
         Assert.That(RunOrderOf(EndCampaignRoundProcesses()), Is.EqualTo(expected));
     }

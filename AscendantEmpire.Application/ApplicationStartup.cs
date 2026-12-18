@@ -135,6 +135,7 @@ public static class ApplicationStartup
         services.AddScoped<IAssetBankCreditService, AssetBankCreditService>();
         services.AddScoped<IAssetBankDeliveryService, AssetBankDeliveryService>();
         services.AddScoped<IAssetBankCargoService, AssetBankCargoService>();
+        services.AddScoped<IAssetRoundRecorder, AssetRoundRecorder>();
         services.AddScoped<IForceCarryingCapacityReader, ForceCarryingCapacityReader>();
         services.AddScoped<IForceCargoReader, ForceCargoReader>();
 
@@ -194,6 +195,7 @@ public static class ApplicationStartup
         services.AddScoped<IEndCampaignRoundProcess, RegenerateTileSustenance>();
         services.AddScoped<IEndCampaignRoundProcess, RegenerateMapResources>();
         services.AddScoped<IEndCampaignRoundProcess, ResolveTileTerritory>();
+        services.AddScoped<IEndCampaignRoundProcess, RecordAssetTotals>();
         services.AddScoped<IEndCampaignRoundProcess, EvaluateVictoryConditions>();
 
         // Start of a Campaign Round — runs once, before the first Player's turn.

@@ -96,6 +96,29 @@ internal class AssetBankDeliveryServiceTests : AssetBankTestBase
         Assert.That(await ReadBalancesAsync(parentBankId), Is.EquivalentTo(new Dictionary<string, long> { [_OAK_LOG_CODE] = 14 }));
     }
 
+    [Test, Description("A delivery only moves stock, so it is neither production nor usage: recording it would count a camp's harvest a second time.")]
+    public async Task ShouldRecordNeitherProductionNorUsageForADelivery()
+    {
+        Guid networkKey = Guid.NewGuid();
+
+        await CreateSettlementAsync(_CAMP_SETTLEMENT_ID, SettlementTier.Camp, parentSettlementId: _PARENT_SETTLEMENT_ID);
+        await CreateSettlementAsync(_PARENT_SETTLEMENT_ID);
+
+        await CreateBankAsync(_playerId, _CAMP_SETTLEMENT_ID, new Dictionary<string, long> { [_OAK_LOG_CODE] = 4 }, networkKey);
+        await CreateBankAsync(_playerId, _PARENT_SETTLEMENT_ID, new Dictionary<string, long>(), networkKey);
+
+        AssetDeliveryOutcome outcome = await DeliverAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outcome.CampsEmptied, Is.EqualTo(1));
+            Assert.That(await context.PlayerAssetProductions.AnyAsync(), Is.False);
+            Assert.That(await context.PlayerAssetUsages.AnyAsync(), Is.False);
+        }
+    }
+
     [Test, Description("Two camps feeding one parent both empty into it, so a village gathers what every camp around it produced.")]
     public async Task ShouldMergeTwoCampsIntoOneParent()
     {

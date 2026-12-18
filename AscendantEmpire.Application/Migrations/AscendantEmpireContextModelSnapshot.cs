@@ -292,6 +292,84 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("AssetMetaCategory", "assets");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerAssetProduction", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoundNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SettlementId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("LostQuantity")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ProducedQuantity")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("PlayerId", "RoundNumber", "AssetId", "SettlementId");
+
+                    b.HasIndex("AssetId")
+                        .HasDatabaseName("IX_PlayerAssetProduction_Asset");
+
+                    b.HasIndex("SettlementId")
+                        .HasDatabaseName("IX_PlayerAssetProduction_Settlement");
+
+                    b.ToTable("PlayerAssetProduction", "assets");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerAssetRoundTotal", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoundNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("GrandTotalQuantity")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("TotalWithoutReservesQuantity")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("PlayerId", "RoundNumber", "AssetId");
+
+                    b.HasIndex("AssetId")
+                        .HasDatabaseName("IX_PlayerAssetRoundTotal_Asset");
+
+                    b.ToTable("PlayerAssetRoundTotal", "assets");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerAssetUsage", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoundNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("UsedQuantity")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("PlayerId", "RoundNumber", "AssetId");
+
+                    b.HasIndex("AssetId")
+                        .HasDatabaseName("IX_PlayerAssetUsage_Asset");
+
+                    b.ToTable("PlayerAssetUsage", "assets");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerStrategicReservePolicy", b =>
                 {
                     b.Property<int>("PlayerId")
@@ -5266,6 +5344,78 @@ namespace AscendantEmpire.Application.Migrations
                         .IsRequired();
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerAssetProduction", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetProduction_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetProduction_Player_PlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "Settlement")
+                        .WithMany()
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetProduction_Settlements_SettlementId");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("Player");
+
+                    b.Navigation("Settlement");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerAssetRoundTotal", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetRoundTotal_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetRoundTotal_Player_PlayerId");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerAssetUsage", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetUsage_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetUsage_Player_PlayerId");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("Player");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerStrategicReservePolicy", b =>

@@ -59,7 +59,7 @@ internal class CarriedFoodConsumptionServiceTests : InMemoryTestBase
 
         _memberships = await new SupplySetMembershipReader().GetAmountsPerUnitAsync(context, [_design.SupplySetId]);
 
-        _service = new CarriedFoodConsumptionService(NullLogger<CarriedFoodConsumptionService>.Instance);
+        _service = new CarriedFoodConsumptionService(new AssetRoundRecorder(), NullLogger<CarriedFoodConsumptionService>.Instance);
     }
 
     #endregion

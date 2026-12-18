@@ -49,6 +49,10 @@ namespace AscendantEmpire.Application.Features.Assets.Services;
 /// neither can land without the other; the same holds for a build order and its construction row. See the remarks on <see cref="DebitAsync"/> for how a
 /// failure leaves the context.
 /// </para>
+/// <para>
+/// <b>Whatever is spent out of a bank is recorded as the Player's usage for the Round</b>, on the same context, so no caller has to. An expense whose Round
+/// cannot be resolved is refused.
+/// </para>
 /// <para>See <c>docs/design/asset-banks.md</c> for the drawdown rules this implements.</para>
 /// </remarks>
 internal interface IAssetBankDrawdownService

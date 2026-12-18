@@ -312,7 +312,7 @@ The yield is its own ceiling, so the staffed share below only ever binds on a ve
 
 Through `IAssetBankCreditService`, as a credit arriving at the settlement, which is the one path anything is credited by. So the stock spreads across the settlement's **network** rather than into its own bank alone, favouring the emptiest banks, and is bounded by each receiving settlement's own storage capacity. A camp's harvest can therefore come to rest in the village it is attached to.
 
-**What does not fit is wasted.** A credit meeting a full network reports the remainder as unplaced and writes nothing for it; the harvest logs that figure and lets the round continue, because a store overflowing is an ordinary consequence of a small settlement on rich ground rather than a reason to refuse a round.
+**What does not fit is wasted.** A credit meeting a full network reports the remainder as unplaced and writes nothing for it; the harvest records that figure as lost and lets the round continue, because a store overflowing is an ordinary consequence of a small settlement on rich ground rather than a reason to refuse a round.
 
 ### A worked example
 
@@ -336,7 +336,7 @@ A settlement's own Forces standing on its territory eat from its bank, then its 
 
 - **MapResources on the territory are not harvested.** A patch of berries or timber standing on an owned tile is taken by a Force through `TakeResources` and by nothing else.
 - **Occupation is not written yet.** Nothing sets `OccupiedByPlayerId` in play, so a hostile Force on a territory tile does not yet stop the harvest; a Force on another Player's managed tile feeds as on wild land meanwhile.
-- **Nothing is reported to the player.** What a settlement gathered, and what was wasted, exist only in the log.
+- **Nothing is shown to the player.** What a settlement gathered, and what was wasted, is recorded each round but not read yet — see [Records per round](asset-banks.md#records-per-round).
 - **Nothing consumes the harvest.** The population's food requirement above is what it will eat at the end of the round, out of the bank, and the growth the surplus is meant to fund is not modelled.
 
 ## Asset banks

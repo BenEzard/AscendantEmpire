@@ -50,6 +50,7 @@ internal class HarvestSettlementTerritory(
     ISightDataReader sightDataReader,
     ICampaignRiverReader campaignRiverReader,
     IAssetBankCreditService creditService,
+    IAssetRoundRecorder recorder,
     ILogger<HarvestSettlementTerritory> logger) : IStartCampaignRoundProcess
 {
     /// <summary>
@@ -72,8 +73,7 @@ internal class HarvestSettlementTerritory(
 
         // TODO: The MapResources standing on a territory tile are not harvested. A patch of berries or timber on owned ground is taken by a Force through
         //       TakeResources and by nothing else - see "Not part of this model" in docs/design/settlements.md.
-        // TODO: Nothing is reported to the Player. What a Settlement gathered, and what was wasted for want of storage, exist only in this log. A generic
-        //       reporting mechanism is wanted rather than a harvest-shaped one.
+        // TODO RS-67: Nothing is shown to the Player yet. What a Settlement gathered, and what was wasted for want of storage, is recorded but not read.
         // TODO: Nothing consumes the harvest. A Settlement's people are meant to eat out of the bank at the end of the Round, and the surplus is meant to
         //       fund growth.
         // TODO: Civilians work every tile at once, which a population cannot do. An allocation - a count per Settlement and tile - replaces
@@ -207,6 +207,18 @@ internal class HarvestSettlementTerritory(
             foreach (AssetCreditPlacement placement in creditResult.SuccessValue ?? [])
             {
                 unplacedByAssetId[placement.Credit.AssetId] = unplacedByAssetId.GetValueOrDefault(placement.Credit.AssetId) + ScaledAmount.FromRaw(placement.RawUnplaced);
+            }
+
+            foreach (AssetCredit credit in credits)
+            {
+                await recorder.AddProductionAsync(
+                    db,
+                    settlement.OwnerPlayerId,
+                    context.CurrentRoundNumber,
+                    settlement.Id,
+                    credit.AssetId,
+                    produced: credit.Amount,
+                    lost: unplacedByAssetId.GetValueOrDefault(credit.AssetId));
             }
 
             AddInto(totalTakenByAssetId, takenByAssetId);

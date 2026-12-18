@@ -191,7 +191,13 @@ internal class Gathering(
                 .Select(force => new TerritoryFoodDraw(force.UnitInstanceId, force.FoodSupplySetId, force.Need, territorySettlementByTileId[force.CampaignMapTileId]!.Value))
         ];
 
-        IReadOnlyDictionary<int, ScaledAmount> fedFromBanks = await carriedFoodConsumptionService.ConsumeFromSettlementsAsync(db, playerId, territoryDraws, membershipsBySetId);
+        IReadOnlyDictionary<int, ScaledAmount> fedFromBanks = await carriedFoodConsumptionService.ConsumeFromSettlementsAsync(
+            db,
+            playerId: playerId,
+            roundNumber: context.CurrentRoundNumber,
+            territoryDraws,
+            membershipsBySetId);
+
         ScaledAmount totalFromBanks = fedFromBanks.Values.Aggregate(ScaledAmount.Zero, (sum, fed) => sum + fed);
 
         var results = new List<ForceFeedingResult>();

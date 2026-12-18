@@ -158,7 +158,7 @@ internal class GatheringTests : InMemoryTestBase
             new SupplySetMembershipReader(),
             new TileFoodStockReader(),
             new FoodConsumptionService(NullLogger<FoodConsumptionService>.Instance),
-            new CarriedFoodConsumptionService(NullLogger<CarriedFoodConsumptionService>.Instance),
+            new CarriedFoodConsumptionService(new AssetRoundRecorder(), NullLogger<CarriedFoodConsumptionService>.Instance),
             _underfedForceResolver,
             sightDataReader,
             new CampaignRiverReader(),
@@ -547,6 +547,35 @@ internal class GatheringTests : InMemoryTestBase
             Assert.That(await SettlementQuantityAsync(52, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(300).RawValue), "A bank off the network is out of reach.");
             Assert.That(await CarriedQuantityAsync(unitInstanceId: 1, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(100).RawValue), "The load pays the last 400.");
             Assert.That(await context.CampaignMapDepletions.AnyAsync(), Is.False, "Managed land is neither charged nor marked fed on.");
+        }
+    }
+
+    [Test, Description("What Forces eat out of Settlement banks is the Player's usage for the Round, in one row however many Forces and banks; what they eat of their own load is not.")]
+    public async Task ShouldRecordOnlyWhatCameOutOfSettlementBanksAsUsageAsync()
+    {
+        int berriesAssetId = _design.AssetIdsByCode[FoodDesignSeed.BERRIES_ASSET_CODE];
+        var networkKey = Guid.NewGuid();
+
+        await SetOwnershipAsync(_GRASSLAND_TILE_ID, _PLAYER_ID, ownedBySettlementId: 50, occupiedByPlayerId: null);
+        await AddSettlementBankAsync(settlementId: 50, networkKey, berriesAssetId, quantity: 150);
+        await AddSettlementBankAsync(settlementId: 51, networkKey, berriesAssetId, quantity: 100);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 200);
+        await AddForceAsync(unitInstanceId: 2, _GRASSLAND_TILE_ID, troops: 100);
+        await AddUnitBankAsync(unitInstanceId: 2, new Dictionary<int, long> { [berriesAssetId] = 500 });
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        PlayerAssetUsage usage = await context.PlayerAssetUsages.SingleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(usage.PlayerId, Is.EqualTo(_PLAYER_ID));
+            Assert.That(usage.RoundNumber, Is.EqualTo(_CURRENT_ROUND_NUMBER));
+            Assert.That(usage.AssetId, Is.EqualTo(berriesAssetId));
+            Assert.That(usage.UsedQuantity, Is.EqualTo(ScaledAmount.FromWhole(250).RawValue));
+            Assert.That(await CarriedQuantityAsync(unitInstanceId: 2, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(450).RawValue), "The load paid the last 50.");
         }
     }
 

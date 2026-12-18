@@ -111,7 +111,62 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             sightDataReader,
             new CampaignRiverReader(),
             _creditService,
+            new AssetRoundRecorder(),
             NullLogger<HarvestSettlementTerritory>.Instance);
+    }
+
+    [Test, Description("Production is recorded against the settlement that harvested it, for its owner and the Round, so the Resource Manager can say where an asset came from.")]
+    public async Task ShouldRecordTheHarvestAgainstTheSettlementThatProducedItAsync()
+    {
+        await _process.ProcessAsync(StartRoundContext());
+
+        PlayerAssetProduction village = (await ReadProductionAsync(_VILLAGE_ID, SustenanceResource.Forage)).Single();
+        PlayerAssetProduction camp = (await ReadProductionAsync(_CAMP_ID, SustenanceResource.Forage)).Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(village.PlayerId, Is.EqualTo(_PLAYER_ID));
+            Assert.That(village.RoundNumber, Is.EqualTo(_CURRENT_ROUND_NUMBER));
+            Assert.That(village.ProducedQuantity, Is.EqualTo(ScaledAmount.FromWhole(180).RawValue));
+            Assert.That(village.LostQuantity, Is.Zero);
+            Assert.That(camp.ProducedQuantity, Is.EqualTo(ScaledAmount.FromWhole(40).RawValue));
+        }
+    }
+
+    [Test, Description("A harvest with nowhere to go is still recorded as produced, with the loss beside it, or produced less used would not match the change in stock.")]
+    public async Task ShouldRecordTheFullHarvestAndTheLossWhenStorageIsFullAsync()
+    {
+        StubCreditService(credit => ServiceResult<IReadOnlyList<AssetCreditPlacement>>.Succeed(Placements(credit, rawUnplaced: credit.Amount.RawValue)));
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        // The stub answers for the first credit of each call only, so that is the Asset that finds no room.
+        AssetCredit unplaced = _creditsHandedOver.First(credit => credit.SettlementId == _VILLAGE_ID);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        PlayerAssetProduction row = await context.PlayerAssetProductions.SingleAsync(p => p.SettlementId == _VILLAGE_ID && p.AssetId == unplaced.AssetId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(row.ProducedQuantity, Is.EqualTo(unplaced.Amount.RawValue));
+            Assert.That(row.LostQuantity, Is.EqualTo(unplaced.Amount.RawValue));
+        }
+    }
+
+    [Test, Description("A settlement that could not bank its harvest records none, since nothing reached the stores, while the others still record theirs.")]
+    public async Task ShouldRecordNothingWhenTheCreditFailsAsync()
+    {
+        StubCreditService(credit => credit.SettlementId == _VILLAGE_ID
+            ? ServiceResult<IReadOnlyList<AssetCreditPlacement>>.NotFound("No bank.")
+            : ServiceResult<IReadOnlyList<AssetCreditPlacement>>.Succeed(Placements(credit, rawUnplaced: 0)));
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await ReadProductionAsync(_VILLAGE_ID, SustenanceResource.Forage), Is.Empty);
+            Assert.That(await ReadProductionAsync(_CAMP_ID, SustenanceResource.Forage), Has.Count.EqualTo(1));
+        }
     }
 
     [Test, Description("Pins that managed territory gives its full yield, so the village banks every tile's whole Forage, Hunt and Fodder.")]
@@ -359,6 +414,15 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         // 400 Wood a tile, but the village's civilians work only 100 a tile.
         Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Wood), Is.EqualTo(ScaledAmount.FromWhole(2 * _VILLAGE_POPULATION * SettlementHarvestCalculator.CIVILIAN_HARVEST_RATE)));
+    }
+
+    private async Task<List<PlayerAssetProduction>> ReadProductionAsync(int settlementId, SustenanceResource resource)
+    {
+        int assetId = _assetIdsByCode[SustenanceResourceAssets.CodesByResource[resource]];
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.PlayerAssetProductions.Where(row => row.SettlementId == settlementId && row.AssetId == assetId).ToListAsync();
     }
 
     private async Task AddYieldModifierAsync(int playerId, TileResource resource, int percentValue)

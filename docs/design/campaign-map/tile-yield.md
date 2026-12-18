@@ -350,7 +350,7 @@ A Settlement of 30 takes 30 of each food instead. The tile is managed, so it sho
 
 - **The tile toolbar shows the Player's yield of all seven resources** on the selected tile, but only while one of their Observers can see it. `Taken` grows whenever anyone feeds, so disclosing it on an unwatched tile would reveal where other Players' Forces have been. On managed land every figure is the full yield, worded **per round** — on territory, what the Settlement harvests, population permitting. On wild land each food is `MAX(0, yield − Taken)`, worded **remaining**, and the materials, which nothing takes from wild land, are worded **if managed**. A resource the biome does not have is left out.
 - **How long a tile can feed a set of Forces** is shown by the [support indicator](support-indicator.md).
-- **A Settlement's harvest** appears nowhere in the game. What a Settlement harvested exists only in the server log.
+- **A Settlement's harvest** appears nowhere in the game. What a Settlement harvested is recorded each Round but not shown yet — see [Records per round](../asset-banks.md#records-per-round).
 - If a unit is on a tile that won't feed it, the player must be **alerted** (to move it, or at least warned if it cannot move).
 - If a unit attempts to move into a tile that won't have enough food, the player should be warned.
 

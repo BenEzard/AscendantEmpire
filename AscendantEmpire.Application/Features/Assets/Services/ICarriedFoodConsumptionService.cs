@@ -56,6 +56,9 @@ internal interface ICarriedFoodConsumptionService
     /// is, and the caller feeds the rest from its cargo.
     /// </para>
     /// <para>
+    /// What is eaten is recorded as the Player's usage for the Round, because it came out of a Settlement's store. A load eaten by <see cref="ConsumeAsync"/> is not.
+    /// </para>
+    /// <para>
     /// <b>Does not save</b>, for the same reason as <see cref="ConsumeAsync"/>. Draws are served in Force id order.
     /// </para>
     /// </remarks>
@@ -63,6 +66,7 @@ internal interface ICarriedFoodConsumptionService
     Task<IReadOnlyDictionary<int, ScaledAmount>> ConsumeFromSettlementsAsync(
         AscendantEmpireContext context,
         int playerId,
+        int roundNumber,
         IReadOnlyCollection<TerritoryFoodDraw> draws,
         IReadOnlyDictionary<int, IReadOnlyDictionary<int, long>> amountsPerUnitBySetId,
         CancellationToken cancelToken = default);

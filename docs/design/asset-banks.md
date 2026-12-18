@@ -413,3 +413,25 @@ spends first.
   the same thing to every reader.
 * An asset whose `StorageScope` is `Player` can only be spent Empire-wide — a figure held once for the
   whole game is not spent anywhere in particular. Naming a settlement for one is a caller error.
+
+## Records per round
+
+What happens to each asset is kept round by round, so a player can be shown how their stock has moved. No row means zero, and a settlement changing hands never rewrites an earlier round.
+
+| Table | One row per | Holds | Written |
+|---|---|---|---|
+| `PlayerAssetProduction` | player, round, asset, settlement | the amount produced, and how much of it was lost for want of storage | at the start of the round, by the harvest |
+| `PlayerAssetUsage` | player, round, asset | the amount used | as each amount is used |
+| `PlayerAssetRoundTotal` | player, round, asset | the grand total held, and the total without strategic reserves | at the end of the round |
+
+Production and usage go through `IAssetRoundRecorder` on the caller's context, so a record is saved with the balance change it describes.
+
+**Production belongs to the settlement that harvested it**, wherever in the network it was banked. A camp's harvest is the camp's. Stock that only moves — a [camp delivery](#camp-deliveries), a force's deposit, a capture — is neither production nor usage.
+
+**Usage is whatever leaves a settlement bank to be consumed**: every expense the drawdown pays, at a settlement or empire-wide, and the food forces eat out of settlement banks on their own territory. A group expense is recorded against the assets it took. What a force eats off a tile or out of its own load is not usage, because it was never in a settlement's store.
+
+**The totals cover settlement banks only**, so force cargo is in neither, and the difference between them is exactly what is in strategic reserve. They are taken at the end of the round rather than of each player's turn, because a settlement can be captured during somebody else's.
+
+`this round's grand total − last round's grand total = produced − lost + imported − used + everything else`
+
+Everything else is captures, losses and what forces deposited. Imports are not recorded yet, and will name the player they came from rather than a settlement.

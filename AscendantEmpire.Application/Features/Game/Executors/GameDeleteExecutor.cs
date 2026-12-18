@@ -281,6 +281,19 @@ internal sealed class GameDeleteExecutor(
                 .Where(v => v.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),
 
+            // The per-Round Asset records name players, and production names a Settlement, so they go before both. They carry no GameId, so they are scoped through the Player.
+            ("player asset production", () => purge.PlayerAssetProductions
+                .Where(p => playerIds.Contains(p.PlayerId))
+                .ExecuteDeleteAsync(cancellationToken)),
+
+            ("player asset usage", () => purge.PlayerAssetUsages
+                .Where(u => playerIds.Contains(u.PlayerId))
+                .ExecuteDeleteAsync(cancellationToken)),
+
+            ("player asset round totals", () => purge.PlayerAssetRoundTotals
+                .Where(t => playerIds.Contains(t.PlayerId))
+                .ExecuteDeleteAsync(cancellationToken)),
+
             // Asset banks name a Settlement or a Unit, so they go before both - and their balances and population segments go before them. None of these
             // tables carries a GameId, so they are scoped through the owning Player, which is the column a conquest moves and so the one that is always this Game's.
             ("population segments", () => purge.PopulationSegments

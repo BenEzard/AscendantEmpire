@@ -2,10 +2,17 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.Assets;
+using AscendantEmpire.Domain.Entities.Assets;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+
+using NSubstitute;
+
+using static AscendantEmpire.Application.Common.ServiceResultBase;
 
 namespace AscendantEmpire.Tests.Features.Assets;
 
@@ -37,12 +44,124 @@ internal class AssetBankDrawdownServiceTests : AssetBankTestBase
 
     private const string _ARMY_CODE = "Society.Population.Forces.Army";
 
+    private const int _CURRENT_ROUND_NUMBER = 4;
+
+    private ICampaignTurnService _campaignTurnService = null!;
+
     private AssetBankDrawdownService _service = null!;
 
     [SetUp]
     public void CreateService()
     {
-        _service = new AssetBankDrawdownService(NullLogger<AssetBankDrawdownService>.Instance);
+        _campaignTurnService = Substitute.For<ICampaignTurnService>();
+        StubCurrentRound(ServiceResult<int>.Succeed(_CURRENT_ROUND_NUMBER));
+
+        _service = new AssetBankDrawdownService(_campaignTurnService, new AssetRoundRecorder(), NullLogger<AssetBankDrawdownService>.Instance);
+    }
+
+    [Test, Description("Usage is the Player's, so an expense several settlements paid towards is one figure rather than one per bank.")]
+    public async Task ShouldRecordUsageOnceForThePlayerWhenSeveralBanksPayAsync()
+    {
+        Guid networkKey = Guid.NewGuid();
+        await CreateBankAsync(_playerId, _SETTLEMENT_ID, new Dictionary<string, long> { [_OAK_LOG_CODE] = 4 }, networkKey);
+        await CreateBankAsync(_playerId, _SECOND_SETTLEMENT_ID, new Dictionary<string, long> { [_OAK_LOG_CODE] = 20 }, networkKey);
+
+        await DebitAssetAtSettlementAsync(_OAK_LOG_CODE, whole: 10);
+
+        PlayerAssetUsage usage = (await ReadUsageAsync()).Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(usage.PlayerId, Is.EqualTo(_playerId));
+            Assert.That(usage.RoundNumber, Is.EqualTo(_CURRENT_ROUND_NUMBER));
+            Assert.That(usage.UsedQuantity, Is.EqualTo(ScaledAmount.FromWhole(10).RawValue));
+        }
+    }
+
+    [Test, Description("An Empire-wide expense spends the same stock a settlement one does, so it counts as usage too.")]
+    public async Task ShouldRecordUsageForAnEmpireWideExpenseAsync()
+    {
+        await CreateBankAsync(_playerId, _SETTLEMENT_ID, new Dictionary<string, long> { [_OAK_LOG_CODE] = 8 });
+        await CreateBankAsync(_playerId, _SECOND_SETTLEMENT_ID, new Dictionary<string, long> { [_OAK_LOG_CODE] = 8 });
+
+        await DebitAssetEmpireWideAsync(_OAK_LOG_CODE, whole: 10);
+
+        Assert.That((await ReadUsageAsync()).Single().UsedQuantity, Is.EqualTo(ScaledAmount.FromWhole(10).RawValue));
+    }
+
+    [Test, Description("A group expense is recorded against the Assets it actually took, because the group itself is never held.")]
+    public async Task ShouldRecordEachAssetAGroupExpenseTookAsync()
+    {
+        await CreateBankAsync(
+            _playerId,
+            _SETTLEMENT_ID,
+            new Dictionary<string, long> { [_OAK_LOG_CODE] = 4, [_GENERIC_LOG_CODE] = 20, [_CEDAR_LOG_CODE] = 5 });
+
+        await DebitGroupAtSettlementAsync(_GROUP_LOGS_CODE, whole: 10);
+
+        Dictionary<int, long> usedByAssetId = (await ReadUsageAsync()).ToDictionary(row => row.AssetId, row => row.UsedQuantity);
+
+        Assert.That(usedByAssetId, Is.EquivalentTo(new Dictionary<int, long>
+        {
+            [await GetAssetIdAsync(_OAK_LOG_CODE)] = ScaledAmount.FromWhole(4).RawValue,
+            [await GetAssetIdAsync(_GENERIC_LOG_CODE)] = ScaledAmount.FromWhole(6).RawValue
+        }));
+    }
+
+    [Test, Description("A refused expense used nothing, so it records nothing.")]
+    public async Task ShouldRecordNoUsageWhenTheExpenseIsRefusedAsync()
+    {
+        await CreateBankAsync(_playerId, _SETTLEMENT_ID, new Dictionary<string, long> { [_OAK_LOG_CODE] = 4 });
+
+        await DebitAssetAtSettlementAsync(_OAK_LOG_CODE, whole: 10);
+
+        Assert.That(await ReadUsageAsync(), Is.Empty);
+    }
+
+    [Test, Description("Research points have their own history, so spending them is not recorded a second time here.")]
+    public async Task ShouldRecordNoUsageForAPlayerLevelAssetAsync()
+    {
+        await CreateResearchStateAsync(_playerId, unspentDirectedPoints: 50);
+
+        ServiceResultBase result = await DebitAssetEmpireWideAsync(_TECHNOLOGY_EXPERIENCE_CODE, whole: 10);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+            Assert.That(await ReadUsageAsync(), Is.Empty);
+        }
+    }
+
+    [Test, Description("An expense whose Round cannot be read is refused before a balance is touched, so stock never goes without a record of it.")]
+    public async Task ShouldRefuseTheExpenseWhenTheRoundIsUnknownAsync()
+    {
+        StubCurrentRound(ServiceResult<int>.NotFound("No active queue."));
+        int assetBankId = await CreateBankAsync(_playerId, _SETTLEMENT_ID, new Dictionary<string, long> { [_OAK_LOG_CODE] = 10 });
+
+        ServiceResultBase result = await DebitAssetAtSettlementAsync(_OAK_LOG_CODE, whole: 4);
+
+        Dictionary<string, long> balances = await ReadBalancesAsync(assetBankId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(balances[_OAK_LOG_CODE], Is.EqualTo(10));
+            Assert.That(await ReadUsageAsync(), Is.Empty);
+        }
+    }
+
+    private void StubCurrentRound(ServiceResult<int> answer)
+    {
+        _campaignTurnService
+            .GetCurrentRoundNumberAsync(Arg.Any<AscendantEmpireContext>(), _GAME_ID, Arg.Any<CancellationToken>())
+            .Returns(answer);
+    }
+
+    private async Task<List<PlayerAssetUsage>> ReadUsageAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.PlayerAssetUsages.ToListAsync();
     }
 
     #region At one Settlement - the site's own bank first, then the rest of its network

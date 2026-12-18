@@ -294,6 +294,32 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("The per-Round production, usage and total records go with their game, and before the Settlements and Players they name, while another game's survive.")]
+    public async Task ShouldRemoveTheGamesAssetRoundRecordsWhenItIsDeletedAsync()
+    {
+        int doomedGameId = await SetupGameAsync("Doomed");
+        int survivorGameId = await SetupGameAsync("Survivor");
+
+        await SeedAssetRoundRecordsAsync(doomedGameId);
+        await SeedAssetRoundRecordsAsync(survivorGameId);
+
+        Processing job = await ExecuteDeleteAsync(doomedGameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int[] productionGameIds = [.. await context.PlayerAssetProductions.Select(row => row.Player.GameId).ToListAsync()];
+        int[] usageGameIds = [.. await context.PlayerAssetUsages.Select(row => row.Player.GameId).ToListAsync()];
+        int[] totalGameIds = [.. await context.PlayerAssetRoundTotals.Select(row => row.Player.GameId).ToListAsync()];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
+            Assert.That(productionGameIds, Is.EqualTo(new[] { survivorGameId }));
+            Assert.That(usageGameIds, Is.EqualTo(new[] { survivorGameId }));
+            Assert.That(totalGameIds, Is.EqualTo(new[] { survivorGameId }));
+        }
+    }
+
     [Test, Description("Campaign map depletion goes with its game, and before the campaign map tiles it names, while another game's depletion survives.")]
     public async Task ShouldRemoveTheGamesCampaignMapDepletionWhenItIsDeletedAsync()
     {
@@ -1364,6 +1390,47 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             NationalityPlayerId = playerId,
             HealthyCount = 10,
             SickCount = 0
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Gives the game a Settlement, and one row in each of the per-Round Asset records.
+    /// </summary>
+    private async Task SeedAssetRoundRecordsAsync(int gameId)
+    {
+        await SeedSettlementExpansionTileAsync(gameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var settlement = await context.Settlements.Where(s => s.GameId == gameId).Select(s => new { s.Id, s.FoundingPlayerId }).SingleAsync();
+        int assetId = await context.Assets.OrderBy(a => a.Id).Select(a => a.Id).FirstAsync();
+
+        context.PlayerAssetProductions.Add(new PlayerAssetProduction
+        {
+            PlayerId = settlement.FoundingPlayerId,
+            RoundNumber = 1,
+            AssetId = assetId,
+            SettlementId = settlement.Id,
+            ProducedQuantity = 1_000
+        });
+
+        context.PlayerAssetUsages.Add(new PlayerAssetUsage
+        {
+            PlayerId = settlement.FoundingPlayerId,
+            RoundNumber = 1,
+            AssetId = assetId,
+            UsedQuantity = 1_000
+        });
+
+        context.PlayerAssetRoundTotals.Add(new PlayerAssetRoundTotal
+        {
+            PlayerId = settlement.FoundingPlayerId,
+            RoundNumber = 1,
+            AssetId = assetId,
+            GrandTotalQuantity = 1_000,
+            TotalWithoutReservesQuantity = 1_000
         });
 
         await context.SaveChangesAsync();

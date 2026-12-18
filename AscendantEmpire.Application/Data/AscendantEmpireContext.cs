@@ -346,6 +346,21 @@ public class AscendantEmpireContext : DbContext
     /// Each Player's empire-wide strategic reserve intent, one row per Asset they have stated one for.
     /// </summary>
     public DbSet<PlayerStrategicReservePolicy> PlayerStrategicReservePolicies { get; set; }
+
+    /// <summary>
+    /// What each Settlement produced of each Asset, Round by Round.
+    /// </summary>
+    public DbSet<PlayerAssetProduction> PlayerAssetProductions { get; set; }
+
+    /// <summary>
+    /// What each Player used of each Asset, Round by Round.
+    /// </summary>
+    public DbSet<PlayerAssetUsage> PlayerAssetUsages { get; set; }
+
+    /// <summary>
+    /// What each Player held of each Asset as each Round ended.
+    /// </summary>
+    public DbSet<PlayerAssetRoundTotal> PlayerAssetRoundTotals { get; set; }
     #endregion
 
     #region Technology Schema
@@ -938,6 +953,81 @@ public class AscendantEmpireContext : DbContext
 
             entity.HasIndex(x => x.AssetId)
                 .HasDatabaseName("IX_PlayerStrategicReservePolicy_Asset");
+        });
+
+        modelBuilder.Entity<PlayerAssetProduction>(entity =>
+        {
+            entity.ToTable("PlayerAssetProduction", schema);
+
+            entity.HasKey(x => new { x.PlayerId, x.RoundNumber, x.AssetId, x.SettlementId });
+
+            entity.HasOne(x => x.Player)
+                .WithMany()
+                .HasForeignKey(x => x.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerAssetProduction_Player_PlayerId");
+
+            entity.HasOne(x => x.Asset)
+                .WithMany()
+                .HasForeignKey(x => x.AssetId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerAssetProduction_Asset_AssetId");
+
+            entity.HasOne(x => x.Settlement)
+                .WithMany()
+                .HasForeignKey(x => x.SettlementId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerAssetProduction_Settlements_SettlementId");
+
+            entity.HasIndex(x => x.AssetId)
+                .HasDatabaseName("IX_PlayerAssetProduction_Asset");
+
+            entity.HasIndex(x => x.SettlementId)
+                .HasDatabaseName("IX_PlayerAssetProduction_Settlement");
+        });
+
+        modelBuilder.Entity<PlayerAssetUsage>(entity =>
+        {
+            entity.ToTable("PlayerAssetUsage", schema);
+
+            entity.HasKey(x => new { x.PlayerId, x.RoundNumber, x.AssetId });
+
+            entity.HasOne(x => x.Player)
+                .WithMany()
+                .HasForeignKey(x => x.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerAssetUsage_Player_PlayerId");
+
+            entity.HasOne(x => x.Asset)
+                .WithMany()
+                .HasForeignKey(x => x.AssetId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerAssetUsage_Asset_AssetId");
+
+            entity.HasIndex(x => x.AssetId)
+                .HasDatabaseName("IX_PlayerAssetUsage_Asset");
+        });
+
+        modelBuilder.Entity<PlayerAssetRoundTotal>(entity =>
+        {
+            entity.ToTable("PlayerAssetRoundTotal", schema);
+
+            entity.HasKey(x => new { x.PlayerId, x.RoundNumber, x.AssetId });
+
+            entity.HasOne(x => x.Player)
+                .WithMany()
+                .HasForeignKey(x => x.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerAssetRoundTotal_Player_PlayerId");
+
+            entity.HasOne(x => x.Asset)
+                .WithMany()
+                .HasForeignKey(x => x.AssetId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerAssetRoundTotal_Asset_AssetId");
+
+            entity.HasIndex(x => x.AssetId)
+                .HasDatabaseName("IX_PlayerAssetRoundTotal_Asset");
         });
 
         #endregion

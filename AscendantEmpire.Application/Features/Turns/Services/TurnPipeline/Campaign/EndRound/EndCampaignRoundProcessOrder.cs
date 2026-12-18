@@ -18,6 +18,9 @@ internal enum EndCampaignRoundProcessOrder
     /// <summary>The Round's borders are settled on the state the rest of the Round left behind, and before anyone is judged to have won on them.</summary>
     ResolveTileTerritory = 17500,
 
+    /// <summary>What every Player holds is written down once the Round's captures and spending are over, and before a victory can end the Game.</summary>
+    RecordAssetTotals = 19000,
+
     /// <summary>Whether anyone has won is decided on the state the rest of the end-of-Round processing leaves behind, so this runs last.</summary>
     EvaluateVictoryConditions = 20000,
 }

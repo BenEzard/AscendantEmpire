@@ -10,7 +10,9 @@ using Microsoft.Extensions.Logging;
 namespace AscendantEmpire.Application.Features.Assets.Services;
 
 /// <inheritdoc cref="ICarriedFoodConsumptionService" />
-internal sealed class CarriedFoodConsumptionService(ILogger<CarriedFoodConsumptionService> logger) : ICarriedFoodConsumptionService
+internal sealed class CarriedFoodConsumptionService(
+    IAssetRoundRecorder recorder,
+    ILogger<CarriedFoodConsumptionService> logger) : ICarriedFoodConsumptionService
 {
     public async Task<IReadOnlyDictionary<int, ScaledAmount>> ConsumeAsync(
         AscendantEmpireContext context,
@@ -83,7 +85,7 @@ internal sealed class CarriedFoodConsumptionService(ILogger<CarriedFoodConsumpti
                     break;
                 }
 
-                ScaledAmount fromTier = EatFromTier(context, tier, amountPerUnitByAssetId, remaining);
+                ScaledAmount fromTier = EatFromTier(context, tier, amountPerUnitByAssetId, remaining).Fed;
 
                 fed += fromTier;
                 remaining -= fromTier;
@@ -110,6 +112,7 @@ internal sealed class CarriedFoodConsumptionService(ILogger<CarriedFoodConsumpti
     public async Task<IReadOnlyDictionary<int, ScaledAmount>> ConsumeFromSettlementsAsync(
         AscendantEmpireContext context,
         int playerId,
+        int roundNumber,
         IReadOnlyCollection<TerritoryFoodDraw> draws,
         IReadOnlyDictionary<int, IReadOnlyDictionary<int, long>> amountsPerUnitBySetId,
         CancellationToken cancelToken = default)
@@ -159,10 +162,15 @@ internal sealed class CarriedFoodConsumptionService(ILogger<CarriedFoodConsumpti
                     break;
                 }
 
-                ScaledAmount fromTier = EatFromTier(context, tier, amountPerUnitByAssetId, remaining);
+                RationTake take = EatFromTier(context, tier, amountPerUnitByAssetId, remaining);
 
-                fed += fromTier;
-                remaining -= fromTier;
+                foreach ((int assetId, long takenRaw) in take.TakeRawByAssetId)
+                {
+                    await recorder.AddUsageAsync(context, playerId, roundNumber, assetId, ScaledAmount.FromRaw(takenRaw), cancelToken);
+                }
+
+                fed += take.Fed;
+                remaining -= take.Fed;
             }
 
             if (fed > ScaledAmount.Zero)
@@ -268,13 +276,13 @@ internal sealed class CarriedFoodConsumptionService(ILogger<CarriedFoodConsumpti
     }
 
     /// <summary>
-    /// Eats as much of the need as one tier of banks can cover, and answers the rations it yielded.
+    /// Eats as much of the need as one tier of banks can cover, and answers what was taken and the rations it yielded.
     /// </summary>
     /// <remarks>
     /// The two axes of levelling meet here: <see cref="RationLeveller"/> decides how much of each Asset is eaten by levelling them against each other in
     /// rations, and <see cref="BalanceLeveller"/> then spreads each Asset's share across the banks of the tier holding it.
     /// </remarks>
-    private static ScaledAmount EatFromTier(
+    private static RationTake EatFromTier(
         AscendantEmpireContext context,
         IReadOnlyCollection<AssetBank> tier,
         IReadOnlyDictionary<int, long> amountPerUnitByAssetId,
@@ -289,7 +297,7 @@ internal sealed class CarriedFoodConsumptionService(ILogger<CarriedFoodConsumpti
 
         if (heldByAssetId.Count == 0)
         {
-            return ScaledAmount.Zero;
+            return RationTake.None;
         }
 
         CarriedRation[] carried =
@@ -316,6 +324,6 @@ internal sealed class CarriedFoodConsumptionService(ILogger<CarriedFoodConsumpti
             }
         }
 
-        return take.Fed;
+        return take;
     }
 }

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
+using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.Assets;
 using AscendantEmpire.Domain.Entities.Assets;
@@ -17,7 +18,10 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.Assets.Services;
 
 /// <inheritdoc cref="IAssetBankDrawdownService" />
-internal sealed class AssetBankDrawdownService(ILogger<AssetBankDrawdownService> logger) : IAssetBankDrawdownService
+internal sealed class AssetBankDrawdownService(
+    ICampaignTurnService campaignTurnService,
+    IAssetRoundRecorder recorder,
+    ILogger<AssetBankDrawdownService> logger) : IAssetBankDrawdownService
 {
     public async Task<ServiceResultBase> DebitAsync(AscendantEmpireContext context, AssetExpense expense, CancellationToken cancelToken = default)
     {
@@ -243,7 +247,12 @@ internal sealed class AssetBankDrawdownService(ILogger<AssetBankDrawdownService>
         List<AssetBankBalance> siteBalances = [.. balances.Where(balance => balance.AssetBankId == site.AssetBankId)];
         List<AssetBankBalance> peerBalances = [.. balances.Where(balance => balance.AssetBankId != site.AssetBankId)];
 
-        Spend(context, target, expense.Amount, [siteBalances, peerBalances]);
+        ServiceResultBase spendResult = await SpendAndRecordAsync(context, expense, target, [siteBalances, peerBalances], cancelToken);
+
+        if (spendResult.HasSucceeded == false)
+        {
+            return spendResult;
+        }
 
         // The peer count is what the remainder could have come from, not what it did: the site covers the whole expense often enough that naming the peers as
         // payers would misreport the common case.
@@ -301,7 +310,12 @@ internal sealed class AssetBankDrawdownService(ILogger<AssetBankDrawdownService>
             return ToShortfall(expense, target, available);
         }
 
-        Spend(context, target, expense.Amount, [balances]);
+        ServiceResultBase spendResult = await SpendAndRecordAsync(context, expense, target, [balances], cancelToken);
+
+        if (spendResult.HasSucceeded == false)
+        {
+            return spendResult;
+        }
 
         logger.LogInformation(
             "Debited {Amount} {Asset} Empire-wide for player {PlayerId}, across the {BankCount} asset bank(s) holding any of it.",
@@ -309,6 +323,42 @@ internal sealed class AssetBankDrawdownService(ILogger<AssetBankDrawdownService>
             target.DisplayName,
             expense.PlayerId,
             balances.Select(balance => balance.AssetBankId).Distinct().Count());
+
+        return SuccessNoContent();
+    }
+
+    /// <summary>
+    /// Spends out of the balances handed over, and records what was taken as the Player's usage this Round.
+    /// </summary>
+    /// <remarks>
+    /// The Round is resolved before anything is spent, so an expense that cannot be recorded is refused with every balance untouched.
+    /// </remarks>
+    /// <param name="tiers">The balance sets in locality order, as <see cref="Spend"/> takes them.</param>
+    private async Task<ServiceResultBase> SpendAndRecordAsync(
+        AscendantEmpireContext context,
+        AssetExpense expense,
+        ExpenseTarget target,
+        IReadOnlyList<IReadOnlyCollection<AssetBankBalance>> tiers,
+        CancellationToken cancelToken)
+    {
+        int gameId = await context.Players
+            .Where(player => player.Id == expense.PlayerId)
+            .Select(player => player.GameId)
+            .SingleAsync(cancelToken);
+
+        ServiceResult<int> roundResult = await campaignTurnService.GetCurrentRoundNumberAsync(context, gameId, cancelToken);
+
+        if (roundResult.HasSucceeded == false)
+        {
+            return roundResult;
+        }
+
+        IReadOnlyDictionary<int, ScaledAmount> takenByAssetId = Spend(context, target, expense.Amount, tiers);
+
+        foreach ((int assetId, ScaledAmount taken) in takenByAssetId)
+        {
+            await recorder.AddUsageAsync(context, expense.PlayerId, roundResult.SuccessValue, assetId, taken, cancelToken);
+        }
 
         return SuccessNoContent();
     }
@@ -331,7 +381,8 @@ internal sealed class AssetBankDrawdownService(ILogger<AssetBankDrawdownService>
     /// The balance sets in locality order: each Asset comes out of each tier as far as it goes before the next is touched. A single tier is a set with no
     /// locality in it, which is what an Empire-wide expense spends out of.
     /// </param>
-    private static void Spend(
+    /// <returns>What was taken of each Asset, summed across the tiers.</returns>
+    private static IReadOnlyDictionary<int, ScaledAmount> Spend(
         AscendantEmpireContext context,
         ExpenseTarget target,
         ScaledAmount amount,
@@ -345,6 +396,7 @@ internal sealed class AssetBankDrawdownService(ILogger<AssetBankDrawdownService>
         ];
 
         ScaledAmount remaining = amount;
+        var takenByAssetId = new Dictionary<int, ScaledAmount>();
 
         foreach (TargetAsset candidate in target.Assets)
         {
@@ -352,7 +404,7 @@ internal sealed class AssetBankDrawdownService(ILogger<AssetBankDrawdownService>
             {
                 if (remaining <= ScaledAmount.Zero)
                 {
-                    return;
+                    return takenByAssetId;
                 }
 
                 if (heldByAssetId.TryGetValue(candidate.AssetId, out List<AssetBankBalance>? held) == false)
@@ -360,9 +412,14 @@ internal sealed class AssetBankDrawdownService(ILogger<AssetBankDrawdownService>
                     continue;
                 }
 
-                remaining -= TakeOneAsset(context, held, remaining);
+                ScaledAmount taken = TakeOneAsset(context, held, remaining);
+
+                takenByAssetId[candidate.AssetId] = takenByAssetId.GetValueOrDefault(candidate.AssetId) + taken;
+                remaining -= taken;
             }
         }
+
+        return takenByAssetId;
     }
 
     /// <summary>
