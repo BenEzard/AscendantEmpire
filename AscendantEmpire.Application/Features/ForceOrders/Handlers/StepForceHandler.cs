@@ -72,7 +72,8 @@ internal class StepForceHandler(
     IEnumerable<IMovementDomainStrategy> movementDomainStrategies,
     IForceLifecycleWriter forceLifecycleWriter,
     IBattleEngagementService battleEngagementService,
-    ISpottingService spottingService
+    ISpottingService spottingService,
+    ISpottedForceReader spottedForceReader
 ) : IRequestHandler<StepForceRequest, ServiceResult<StepForceResult>>
 {
     /// <summary>
@@ -236,9 +237,9 @@ internal class StepForceHandler(
             return battleRefusal;
         }
 
-        // Every other Player's Force on the tile. Any at all means the step is an attack and starts a Battle; none means it is an ordinary move. Tracked, because each of them is placed on
-        // the battle map if it comes to a fight.
-        List<UnitInstance> defenders = await GetEnemyForcesOnTileAsync(context, request, targetTile.CampaignMapId, cancelToken);
+        // Every enemy Force on the tile the Player has spotted. Any at all means the step is an attack and starts a Battle; none means it is an ordinary move, and any unspotted enemy
+        // simply shares the tile. Tracked, because each of them is placed on the battle map if it comes to a fight.
+        List<UnitInstance> defenders = await GetSpottedEnemyForcesOnTileAsync(context, request, targetTile.CampaignMapId, cancelToken);
 
         // The entry gate in docs/design/units/unit-movement.md: entry is gated on having movement left at all, not on holding some proportion of the
         // tile's cost — ValidateForce settled that already, so no affordability check is left to make here. What remains is the payment: the
@@ -284,7 +285,7 @@ internal class StepForceHandler(
                 new BattleEngagement
                 {
                     GameId = request.GameId,
-                    Attacker = force,
+                    Attackers = [force],
                     Defenders = defenders,
                     CampaignMapTileId = targetTile.CampaignMapId,
                     StepDirection = request.Direction,
@@ -445,12 +446,13 @@ internal class StepForceHandler(
     }
 
     /// <summary>
-    /// Finds every other Player's Force standing on the tile, which the stepping Force would be attacking.
+    /// Finds every enemy Force standing on the tile that the Player has spotted, which the stepping Force would be attacking.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Any other Player counts as an enemy, since there is no alliance model yet, and every Force is assumed to be seen - detection, ambush and hiding are not modelled. Only Forces with troops
-    /// left are counted, because a wiped-out Force is not something to fight.
+    /// Only a spotted Force can be attacked; see "Spotting and battle" in <c>docs/design/campaign-map/vision.md</c>. What counts is what the Player had spotted before the step: a Force first
+    /// spotted on arrival shares the tile. Spotting by an ally is copied onto the Player's own rows, so asking for the Player alone covers the coalition. A Unit in a spotted Command is spotted
+    /// through it. Only Forces with troops left are counted, because a wiped-out Force is not something to fight.
     /// </para>
     /// <para>
     /// A Force already on a battle map is left out. With no open Battle on the tile (which <see cref="ValidateNoBattleIsUnderWayAsync"/> has already established) there should be none, and a
@@ -461,9 +463,9 @@ internal class StepForceHandler(
     /// database happened to return the rows.
     /// </para>
     /// </remarks>
-    private static async Task<List<UnitInstance>> GetEnemyForcesOnTileAsync(AscendantEmpireContext context, StepForceRequest request, int targetTileId, CancellationToken cancelToken)
+    private async Task<List<UnitInstance>> GetSpottedEnemyForcesOnTileAsync(AscendantEmpireContext context, StepForceRequest request, int targetTileId, CancellationToken cancelToken)
     {
-        return await context.UnitInstances
+        List<UnitInstance> enemies = await context.UnitInstances
             .Where(other => other.GameId == request.GameId
                 && other.CampaignMapTileId == targetTileId
                 && other.PlayerId != request.PlayerId
@@ -471,6 +473,15 @@ internal class StepForceHandler(
                 && other.BattleMapTileId == null)
             .OrderBy(other => other.Id)
             .ToListAsync(cancelToken);
+
+        if (enemies.Count == 0)
+        {
+            return enemies;
+        }
+
+        IReadOnlySet<ForceKey> spotted = await spottedForceReader.GetSpottedAsync(context, request.GameId, request.PlayerId, cancelToken);
+
+        return [.. enemies.Where(enemy => spotted.Contains(ForceKey.Of(enemy.Id, enemy.CommandId)))];
     }
 
     /// <summary>

@@ -142,7 +142,7 @@ gives a radius of 2.
 
 Sight decides which tiles an Observer can see. **Detection** decides whether it notices an enemy Force standing on one of them. Hiding is the default: an enemy Force inside a Player's Sight is not shown until it is **spotted**.
 
-> Spotting is built: `SpottingRules` holds the chance and the seeded roll, `PlayerSpottedForce` records which Forces each Player has spotted, the `ReconcileSpottedForces` start-of-round process rolls and clears, and every step rolls through `ISpottingService`. [Spotting and battle](#spotting-and-battle) is not built yet (CM-81 and CM-82): stepping onto a tile holding any enemy Force still starts a battle, spotted or not.
+> Spotting is built: `SpottingRules` holds the chance and the seeded roll, `PlayerSpottedForce` records which Forces each Player has spotted, the `ReconcileSpottedForces` start-of-round process rolls and clears, and every step rolls through `ISpottingService`. [Spotting and battle](#spotting-and-battle) is built except for **Initiate battle** on the toolbar (CM-82).
 
 ### Spotting
 
@@ -223,6 +223,13 @@ Only a Player who has spotted an enemy can start a battle with it:
 - If both sides have spotted each other on one tile, a battle begins automatically, and the Force spotted first defends.
 
 Every battle records, for each side, whether it had spotted the enemy when the battle began.
+
+How the automatic battle is built:
+
+- It begins at the start of the attacker's Turn (`CommenceMutuallySpottedBattles`), not at the start of the round, because a battle's history is recorded against an open Turn. A defender whose Turn comes first may walk away before then.
+- Every Force of the attacking Player on the tile attacks, and every other Force on it defends, whether spotted or not. Each side's `BattleParticipant.HadSightAtCommencement` records whether it had spotted any Force of the enemy.
+- Of all the mutually spotted pairs on the tile, the Force spotted earliest defends and its partner's Player attacks. Two Forces spotted at the same moment (both by one start-of-round roll) are settled by key: a Unit before a Command, then the lower id.
+- The attackers are placed on the battle map by the attacking Force's last step onto the tile, or as if stepping North when it was created there.
 
 ### Hidden Forces and food
 

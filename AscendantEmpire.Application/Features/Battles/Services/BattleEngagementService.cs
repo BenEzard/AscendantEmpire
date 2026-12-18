@@ -4,9 +4,11 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Battles.Classes;
 using AscendantEmpire.Application.Features.Maps.BattleMaps;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Entities.Battles;
+using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Battle;
 using AscendantEmpire.Domain.Enums.Maps;
@@ -25,7 +27,8 @@ internal sealed class BattleEngagementService(
     IMediator mediator,
     IBattleLifecycleWriter battleLifecycleWriter,
     IPlayerBattleMapService playerBattleMapService,
-    ICampaignOwnershipReader campaignOwnershipReader) : IBattleEngagementService
+    ICampaignOwnershipReader campaignOwnershipReader,
+    ISpottedForceReader spottedForceReader) : IBattleEngagementService
 {
     /// <inheritdoc />
     public async Task<ServiceResult<int>> CommenceAsync(AscendantEmpireContext context, BattleEngagement engagement, CancellationToken cancelToken = default)
@@ -33,14 +36,26 @@ internal sealed class BattleEngagementService(
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(engagement);
 
+        if (engagement.Attackers.Count == 0)
+        {
+            return ServiceResult<int>.Fail("A Battle cannot begin with nobody attacking.");
+        }
+
         if (engagement.Defenders.Count == 0)
         {
             return ServiceResult<int>.Fail("A Battle cannot begin with nobody to fight.");
         }
 
-        // The step handler only ever hands over other Players' Forces, so this is a caller bug rather than something a player can do. Refused rather than trusted, because a Player on both
-        // sides would be a duplicate on the roster, which the lifecycle writer would reject far less helpfully.
-        if (engagement.Defenders.Any(defender => defender.PlayerId == engagement.Attacker.PlayerId))
+        int attackerPlayerId = engagement.Attackers.First().PlayerId;
+
+        if (engagement.Attackers.Any(attacker => attacker.PlayerId != attackerPlayerId))
+        {
+            return ServiceResult<int>.Fail("An attack is made by one Player's Forces.");
+        }
+
+        // Callers only ever hand over other Players' Forces, so this is a caller bug rather than something a player can do. Refused rather than trusted, because a Player on both sides would be
+        // a duplicate on the roster, which the lifecycle writer would reject far less helpfully.
+        if (engagement.Defenders.Any(defender => defender.PlayerId == attackerPlayerId))
         {
             return ServiceResult<int>.Fail("A Force cannot do battle with its own side.");
         }
@@ -105,10 +120,13 @@ internal sealed class BattleEngagementService(
             TileOwnership tileOwnership = ownershipByTileId.GetValueOrDefault(engagement.CampaignMapTileId) ?? TileOwnership.Unclaimed;
 
             // Ordered by id, so the same Forces on the same tile always produce the same placement and the same roster, whatever order the caller found them in.
+            List<UnitInstance> attackers = [.. engagement.Attackers.OrderBy(attacker => attacker.Id)];
             List<UnitInstance> defenders = [.. engagement.Defenders.OrderBy(defender => defender.Id)];
 
             // One side per Player. The attacker's Player goes first on the roster, then the defending Players in id order, so the history reads "attacker joined" before the defenders.
-            int[] sidePlayerIds = [engagement.Attacker.PlayerId, .. defenders.Select(defender => defender.PlayerId).Distinct().Order()];
+            int[] sidePlayerIds = [attackerPlayerId, .. defenders.Select(defender => defender.PlayerId).Distinct().Order()];
+
+            IReadOnlySet<int> playerIdsWithSight = await GetPlayerIdsWithSightAsync(context, engagement.GameId, attackerPlayerId, attackers, defenders, cancelToken);
 
             Dictionary<int, string> factionNamesByPlayerId = await context.Players
                 .AsNoTracking()
@@ -120,19 +138,17 @@ internal sealed class BattleEngagementService(
                 battleMapSize,
                 battleMapOffsetId.Value,
                 engagement.StepDirection,
-                attackerUnitIds: [engagement.Attacker.Id],
+                attackerUnitIds: [.. attackers.Select(attacker => attacker.Id)],
                 defenderUnitIds: [.. defenders.Select(defender => defender.Id)]);
 
             // A Force standing on a battle map tile is a Force in battle: it is what refuses it a campaign step, and what lights up its Battle button. These are staged on the caller's
             // tracked Forces and saved by the lifecycle writer below, in the same transaction as the Battle itself.
-            engagement.Attacker.BattleMapTileId = battleTileIdsByUnitId[engagement.Attacker.Id];
-
-            foreach (UnitInstance defender in defenders)
+            foreach (UnitInstance unit in attackers.Concat(defenders))
             {
-                defender.BattleMapTileId = battleTileIdsByUnitId[defender.Id];
+                unit.BattleMapTileId = battleTileIdsByUnitId[unit.Id];
             }
 
-            Battle battle = BuildBattle(engagement, sidePlayerIds, factionNamesByPlayerId, tileOwnership);
+            Battle battle = BuildBattle(engagement, sidePlayerIds, factionNamesByPlayerId, tileOwnership, playerIdsWithSight);
 
             // One transaction for every write from here on. It is opened only now, after the battle map exists, because the generator holds an exclusive lock on battle.BattleMap inside its own
             // transaction on another connection, and the Player Battle Map writes below read from that table. A caller already inside a transaction keeps ownership of it; otherwise this one is
@@ -180,7 +196,7 @@ internal sealed class BattleEngagementService(
             //  alliances and ambushes are not modelled yet, so for now the Player whose Turn it is - the attacker - sees the whole battlefield and the defenders see none of it.
             //
             // Granted after the Battle is recorded, still inside the one transaction: a Battle that could not be recorded reveals nothing, and a reveal that fails takes the Battle with it.
-            ServiceResult<int> visionResult = await playerBattleMapService.GrantFullVisionAsync(context, battleMapIndexId, engagement.Attacker.PlayerId, engagement.PlayerTurnId, cancelToken);
+            ServiceResult<int> visionResult = await playerBattleMapService.GrantFullVisionAsync(context, battleMapIndexId, attackerPlayerId, engagement.PlayerTurnId, cancelToken);
 
             if (visionResult.HasSucceeded == false)
             {
@@ -202,13 +218,15 @@ internal sealed class BattleEngagementService(
             }
 
             logger.LogInformation(
-                "Battle Id {BattleId} commenced on Campaign Map Tile Id {CampaignMapTileId} in Game Id {GameId}: Unit Instance Id {AttackerId} attacked {DefenderCount} Force(s) of Player Id(s) {DefendingPlayerIds}.",
+                "Battle Id {BattleId} commenced on Campaign Map Tile Id {CampaignMapTileId} in Game Id {GameId}: Unit Instance Id(s) {AttackerIds} of Player Id {AttackerPlayerId} attacked {DefenderCount} Force(s) of Player Id(s) {DefendingPlayerIds}. Sides with sight: {PlayerIdsWithSight}.",
                 battle.Id,
                 engagement.CampaignMapTileId,
                 engagement.GameId,
-                engagement.Attacker.Id,
+                string.Join(", ", attackers.Select(attacker => attacker.Id)),
+                attackerPlayerId,
                 defenders.Count,
-                string.Join(", ", sidePlayerIds.Skip(1)));
+                string.Join(", ", sidePlayerIds.Skip(1)),
+                string.Join(", ", playerIdsWithSight.Order()));
 
             return ServiceResult<int>.Succeed(battle.Id);
         }
@@ -218,11 +236,11 @@ internal sealed class BattleEngagementService(
 
             logger.LogError(
                 ex,
-                "{Error} Game Id: {GameId}, Campaign Map Tile Id: {CampaignMapTileId}, Attacker Unit Instance Id: {AttackerId}.",
+                "{Error} Game Id: {GameId}, Campaign Map Tile Id: {CampaignMapTileId}, Attacker Player Id: {AttackerPlayerId}.",
                 error,
                 engagement.GameId,
                 engagement.CampaignMapTileId,
-                engagement.Attacker.Id);
+                attackerPlayerId);
 
             return ServiceResult<int>.Fail(error);
         }
@@ -233,7 +251,13 @@ internal sealed class BattleEngagementService(
     /// </summary>
     /// <param name="sidePlayerIds">One entry per side, attacker first.</param>
     /// <param name="tileOwnership">What the tile was when the fighting started.</param>
-    private static Battle BuildBattle(BattleEngagement engagement, int[] sidePlayerIds, Dictionary<int, string> factionNamesByPlayerId, TileOwnership tileOwnership)
+    /// <param name="playerIdsWithSight">The sides that had spotted the enemy when the Battle began.</param>
+    private static Battle BuildBattle(
+        BattleEngagement engagement,
+        int[] sidePlayerIds,
+        Dictionary<int, string> factionNamesByPlayerId,
+        TileOwnership tileOwnership,
+        IReadOnlySet<int> playerIdsWithSight)
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
 
@@ -265,10 +289,49 @@ internal sealed class BattleEngagementService(
                     LeftAtRoundNumber = null,
                     ExitReason = BattleExitReason.NotApplicable,
                     PlayerBattleName = null,
+                    HadSightAtCommencement = playerIdsWithSight.Contains(playerId),
                     RowVersion = []
                 })
             ]
         };
+    }
+
+    /// <summary>
+    /// The sides that had spotted at least one Force of the enemy when the Battle began: for the attacker, any defender; for a defending Player, any attacker.
+    /// </summary>
+    /// <remarks>
+    /// Spotted rows still staged on the context count too, so a Force spotted by the very step that starts the Battle was seen before it began. A Unit in a Command is spotted through it.
+    /// </remarks>
+    private async Task<IReadOnlySet<int>> GetPlayerIdsWithSightAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        int attackerPlayerId,
+        IReadOnlyCollection<UnitInstance> attackers,
+        IReadOnlyCollection<UnitInstance> defenders,
+        CancellationToken cancelToken)
+    {
+        HashSet<ForceKey> attackingForces = [.. attackers.Select(attacker => ForceKey.Of(attacker.Id, attacker.CommandId))];
+        HashSet<ForceKey> defendingForces = [.. defenders.Select(defender => ForceKey.Of(defender.Id, defender.CommandId))];
+        int[] sidePlayerIds = [attackerPlayerId, .. defenders.Select(defender => defender.PlayerId).Distinct()];
+
+        IReadOnlyCollection<PlayerSpottedForce> savedRows = await spottedForceReader.GetSpottedRowsAsync(context, gameId, sidePlayerIds, [.. attackingForces, .. defendingForces], cancelToken);
+
+        IEnumerable<PlayerSpottedForce> stagedRows = context.PlayerSpottedForces.Local.Where(row => row.GameId == gameId);
+
+        HashSet<int> playerIdsWithSight = [];
+
+        foreach (PlayerSpottedForce row in savedRows.Concat(stagedRows))
+        {
+            ForceKey spotted = SpottedForceReader.KeyOf(row);
+            HashSet<ForceKey> enemyForces = row.PlayerId == attackerPlayerId ? defendingForces : attackingForces;
+
+            if (sidePlayerIds.Contains(row.PlayerId) && enemyForces.Contains(spotted))
+            {
+                playerIdsWithSight.Add(row.PlayerId);
+            }
+        }
+
+        return playerIdsWithSight;
     }
 
     /// <summary>

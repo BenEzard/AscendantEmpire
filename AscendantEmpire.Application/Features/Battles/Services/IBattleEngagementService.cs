@@ -7,28 +7,31 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.Battles.Services;
 
 /// <summary>
-/// Everything a Battle started by a Force stepping onto an enemy-occupied campaign tile is built from.
+/// Everything a Battle started on a campaign tile is built from: by a Force stepping onto spotted enemies, or by opposing Forces on one tile having spotted each other.
 /// </summary>
 public sealed record BattleEngagement
 {
     public required int GameId { get; init; }
 
     /// <summary>
-    /// The Force that stepped onto the tile.
+    /// The attacking Units, all of one Player: the Unit that stepped onto the tile, or every Unit of the attacking Player on it.
     /// </summary>
-    /// <remarks>Must be <b>tracked</b> by the context the Battle is commenced on, with its move already staged, because its starting battle tile is written onto it and saved with the rest.</remarks>
-    public required UnitInstance Attacker { get; init; }
+    /// <remarks>
+    /// Must be <b>tracked</b> by the context the Battle is commenced on, with any move already staged, because each starting battle tile is written onto them and saved with the rest. May not
+    /// be empty.
+    /// </remarks>
+    public required IReadOnlyCollection<UnitInstance> Attackers { get; init; }
 
     /// <summary>
-    /// Every enemy Force already standing on the tile, which may belong to more than one Player.
+    /// Every enemy Unit being attacked, which may belong to more than one Player.
     /// </summary>
-    /// <remarks>Tracked for the same reason as <see cref="Attacker"/>. May not be empty, and may not include a Force on the attacker's own side.</remarks>
+    /// <remarks>Tracked for the same reason as <see cref="Attackers"/>. May not be empty, and may not include a Unit of the attacking Player.</remarks>
     public required IReadOnlyCollection<UnitInstance> Defenders { get; init; }
 
     /// <summary>The campaign map tile the Battle is fought over.</summary>
     public required int CampaignMapTileId { get; init; }
 
-    /// <summary>The direction the attacker stepped, which decides the battle map edge it starts on.</summary>
+    /// <summary>The direction the attacker stepped onto the tile in, which decides the battle map edge it starts on.</summary>
     public required MoveDirection StepDirection { get; init; }
 
     /// <summary>The campaign Round the Battle begins in.</summary>
@@ -39,16 +42,16 @@ public sealed record BattleEngagement
 }
 
 /// <summary>
-/// Starts a Battle when a Force steps onto a campaign tile held by another Player's Forces: prepares the battle map, places both sides on it, and commences the engagement.
+/// Starts a Battle on a campaign tile: prepares the battle map, places both sides on it, and commences the engagement.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The layer above <see cref="IBattleLifecycleWriter"/>. The writer knows how to record an engagement; this knows what an engagement started by a campaign step needs around it - a battle map to
-/// fight on, each Unit's starting tile, and the Battle's name and original tile ownership - so that the step handler asks for "attack this tile" and nothing more.
+/// The layer above <see cref="IBattleLifecycleWriter"/>. The writer knows how to record an engagement; this knows what an engagement on a campaign tile needs around it - a battle map to fight
+/// on, each Unit's starting tile, and the Battle's name and original tile ownership - so that a caller asks for "attack this tile" and nothing more.
 /// </para>
 /// <para>
-/// As the task that introduced it (COMM-1) specifies, every Force is assumed to see every other, so no detection, ambush or hiding is considered. "Enemy" means any other Player, since there is
-/// no alliance model yet.
+/// Who may attack whom is the caller's decision; see "Spotting and battle" in <c>docs/design/campaign-map/vision.md</c>. What this records is whether each side had spotted any Force of the
+/// other when the Battle began (<c>BattleParticipant.HadSightAtCommencement</c>). "Enemy" means any other Player, since there is no alliance model in battle yet.
 /// </para>
 /// <para>
 /// On the battle map itself, every side is given a view of the map (<c>game.PlayerBattleMap</c>), and the attacker - the Player whose Turn it is - is given full vision of it while the defenders

@@ -34,6 +34,15 @@ public class BattleParticipant
     public string? PlayerBattleName { get; set; }
 
     /// <summary>
+    /// Whether this Player had spotted any Force of the enemy when the Battle began.
+    /// </summary>
+    /// <remarks>
+    /// Fixed at commencement. A side that had no sight was caught unawares, which later rules (an ambush's first turn, vision of the battle map) read. See "Spotting and battle" in
+    /// <c>docs/design/campaign-map/vision.md</c>.
+    /// </remarks>
+    public bool HadSightAtCommencement { get; set; }
+
+    /// <summary>
     /// Were this Player's Units supplied at the end of last turn?
     /// </summary>
     public bool WasSupplied { get; set; }

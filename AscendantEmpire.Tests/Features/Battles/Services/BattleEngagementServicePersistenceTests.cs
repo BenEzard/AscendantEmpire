@@ -341,6 +341,62 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Each side records whether it had spotted the enemy when the Battle began, counting a spotting the starting step has staged but not yet saved.")]
+    public async Task ShouldRecordWhichSidesHadSightAtCommencementAsync()
+    {
+        await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
+        {
+            seed.PlayerSpottedForces.Add(Spotting(_attackingPlayerId, _defenderId));
+            await seed.SaveChangesAsync();
+        }
+
+        ServiceResult<int> result = await StepAndCommenceAsync(
+            RealBattleWriter(),
+            _playerTurnId,
+            MoveDirection.East,
+            context => context.PlayerSpottedForces.Add(Spotting(_defendingPlayerId, _attackerId)));
+
+        Assert.That(result.HasSucceeded, Is.True, () => FailureOf(result));
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        Dictionary<int, bool> hadSightByPlayerId = await verify.BattleParticipants
+            .Where(participant => participant.BattleId == result.SuccessValue)
+            .ToDictionaryAsync(participant => participant.PlayerId, participant => participant.HadSightAtCommencement);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(hadSightByPlayerId[_attackingPlayerId], Is.True, "Spotted in an earlier Round.");
+            Assert.That(hadSightByPlayerId[_defendingPlayerId], Is.True, "Spotted on the step itself, staged alongside it.");
+        }
+    }
+
+    [Test, Description("A side that had spotted none of the enemy was caught unawares, which is what later ambush rules read.")]
+    public async Task ShouldRecordNoSightForASideThatHadSpottedNobodyAsync()
+    {
+        await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
+        {
+            seed.PlayerSpottedForces.Add(Spotting(_attackingPlayerId, _defenderId));
+            await seed.SaveChangesAsync();
+        }
+
+        ServiceResult<int> result = await StepAndCommenceAsync(RealBattleWriter(), _playerTurnId, MoveDirection.East);
+
+        Assert.That(result.HasSucceeded, Is.True, () => FailureOf(result));
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        Dictionary<int, bool> hadSightByPlayerId = await verify.BattleParticipants
+            .Where(participant => participant.BattleId == result.SuccessValue)
+            .ToDictionaryAsync(participant => participant.PlayerId, participant => participant.HadSightAtCommencement);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(hadSightByPlayerId[_attackingPlayerId], Is.True);
+            Assert.That(hadSightByPlayerId[_defendingPlayerId], Is.False);
+        }
+    }
+
     [Test, Description("A later Battle on the same tile fights on the map the first one generated, rather than generating a second copy, and each side keeps the view of it they already had.")]
     public async Task ShouldReuseTheTilesBattleMapForALaterBattleAsync()
     {
@@ -391,17 +447,26 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
     /// Stages the attacker's step exactly as the step handler does - moved through the real lifecycle writer and paid for - and then commences the Battle on the same context.
     /// </summary>
     /// <param name="battlePlayerTurnId">The Turn the Battle is recorded against, which a test may point at a missing one to make the second save fail.</param>
-    private async Task<ServiceResult<int>> StepAndCommenceAsync(IBattleLifecycleWriter battleWriter, int battlePlayerTurnId, MoveDirection stepDirection)
+    /// <param name="stageBeforeCommencing">Anything else to stage on the context alongside the step, as the step's spotting rolls do.</param>
+    private async Task<ServiceResult<int>> StepAndCommenceAsync(
+        IBattleLifecycleWriter battleWriter,
+        int battlePlayerTurnId,
+        MoveDirection stepDirection,
+        Action<AscendantEmpireContext>? stageBeforeCommencing = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         BattleEngagement engagement = await EngagementAsync(context, battlePlayerTurnId, stepDirection);
 
-        ServiceResultBase moveResult = await RealForceWriter().MoveAsync(context, engagement.Attacker, _targetTileId, _playerTurnId);
+        UnitInstance attacker = engagement.Attackers.Single();
+
+        ServiceResultBase moveResult = await RealForceWriter().MoveAsync(context, attacker, _targetTileId, _playerTurnId);
 
         Assert.That(moveResult.HasSucceeded, Is.True, () => string.Join("; ", moveResult.Errors));
 
-        engagement.Attacker.CampaignMovementRemaining -= _ENTRY_COST;
+        attacker.CampaignMovementRemaining -= _ENTRY_COST;
+
+        stageBeforeCommencing?.Invoke(context);
 
         return await BuildService(battleWriter).CommenceAsync(context, engagement);
     }
@@ -415,7 +480,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
         return new BattleEngagement
         {
             GameId = _gameId,
-            Attacker = attacker,
+            Attackers = [attacker],
             Defenders = defenders,
             CampaignMapTileId = _targetTileId,
             StepDirection = stepDirection,
@@ -433,7 +498,21 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             _mediator,
             battleWriter,
             new PlayerBattleMapService(NullLogger<PlayerBattleMapService>.Instance),
-            new CampaignOwnershipReader());
+            new CampaignOwnershipReader(),
+            new SpottedForceReader());
+    }
+
+    private PlayerSpottedForce Spotting(int playerId, int unitInstanceId)
+    {
+        return new PlayerSpottedForce
+        {
+            GameId = _gameId,
+            PlayerId = playerId,
+            UnitInstanceId = unitInstanceId,
+            SpottedAtRound = _roundNumber,
+            SpottedOnPlayerTurnId = null,
+            SpottedAtTurnSequence = 0
+        };
     }
 
     /// <summary>

@@ -669,6 +669,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("ExitReason")
                         .HasColumnType("int");
 
+                    b.Property<bool>("HadSightAtCommencement")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsStillInBattle")
                         .HasColumnType("bit");
 

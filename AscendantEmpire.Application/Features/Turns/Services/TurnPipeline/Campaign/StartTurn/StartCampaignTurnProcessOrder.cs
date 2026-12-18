@@ -6,6 +6,9 @@
 /// <inheritdoc cref="EndTurn.EndCampaignTurnProcessOrder" path="/remarks"/>
 internal enum StartCampaignTurnProcessOrder
 {
+    /// <summary>Battles between Forces that have spotted each other begin before anything else in the Turn reckons with those Forces.</summary>
+    CommenceMutuallySpottedBattles = 5_000,
+
     /// <summary>Sentries report what they can see as the Turn opens.</summary>
     AlertSentries = 10_000,
 

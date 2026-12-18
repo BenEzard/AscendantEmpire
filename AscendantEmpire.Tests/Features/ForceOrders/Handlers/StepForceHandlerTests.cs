@@ -139,7 +139,8 @@ internal class StepForceHandlerTests : InMemoryTestBase
                     NullLogger<AssetBankProvisioningService>.Instance,
                     new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance))),
             _battleEngagementService,
-            _spottingService);
+            _spottingService,
+            new SpottedForceReader());
 
         await SeedMapAndTemplateAsync();
     }
@@ -307,7 +308,8 @@ internal class StepForceHandlerTests : InMemoryTestBase
         int x = _START_X,
         int y = _START_Y,
         int unitInstanceId = _FORCE_ID,
-        int? buildingStructureInstanceId = null)
+        int? buildingStructureInstanceId = null,
+        int? commandId = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -324,7 +326,27 @@ internal class StepForceHandlerTests : InMemoryTestBase
             HealthyCount = healthyCount,
             InjuredCount = 0,
             CampaignMovementRemaining = campaignMovementRemaining,
-            BuildingStructureInstanceId = buildingStructureInstanceId
+            BuildingStructureInstanceId = buildingStructureInstanceId,
+            CommandId = commandId
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>Records that the stepping Player has spotted a Force: a Unit in no Command, or a Command when one is given.</summary>
+    private async Task SpotAsync(int unitInstanceId = _ENEMY_FORCE_ID, int? commandId = null)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerSpottedForces.Add(new PlayerSpottedForce
+        {
+            GameId = _GAME_ID,
+            PlayerId = _PLAYER_ID,
+            UnitInstanceId = commandId is null ? unitInstanceId : null,
+            CommandId = commandId,
+            SpottedAtRound = 1,
+            SpottedOnPlayerTurnId = null,
+            SpottedAtTurnSequence = 0
         });
 
         await context.SaveChangesAsync();
@@ -760,6 +782,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
     {
         await GivenALandForceAsync();
         await AddForceAsync(playerId: _OTHER_PLAYER_ID, x: _START_X + 1, unitInstanceId: _ENEMY_FORCE_ID);
+        await SpotAsync();
 
         await StepAsync(MoveDirection.East);
 
@@ -855,11 +878,12 @@ internal class StepForceHandlerTests : InMemoryTestBase
         await _mediator.DidNotReceive().Send(Arg.Any<GetPlayerCampaignMapRequest>(), Arg.Any<CancellationToken>());
     }
 
-    [Test, Description("A step onto another player's Force is an attack, so the engagement service is handed the attacker with its move and payment staged, and every enemy on the tile.")]
-    public async Task ShouldStartABattleWhenTheTileHoldsAnEnemyForceAsync()
+    [Test, Description("A step onto another player's spotted Force is an attack, so the engagement service is handed the attacker with its move and payment staged, and the enemy on the tile.")]
+    public async Task ShouldStartABattleWhenTheTileHoldsASpottedEnemyForceAsync()
     {
         await GivenALandForceAsync();
         await AddForceAsync(playerId: _OTHER_PLAYER_ID, x: _START_X + 1, unitInstanceId: _ENEMY_FORCE_ID);
+        await SpotAsync();
 
         ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
 
@@ -878,12 +902,66 @@ internal class StepForceHandlerTests : InMemoryTestBase
             Assert.That(engagement.RoundNumber, Is.EqualTo(1), "The current turn's Round.");
             Assert.That(engagement.PlayerTurnId, Is.EqualTo(_PLAYER_TURN_ID));
 
-            Assert.That(engagement.Attacker.Id, Is.EqualTo(_FORCE_ID));
-            Assert.That(engagement.Attacker.CampaignMapTileId, Is.EqualTo(TileId(_START_X + 1, _START_Y)), "The move is staged before the Battle is commenced, so the two save together.");
-            Assert.That(engagement.Attacker.CampaignMovementRemaining, Is.EqualTo(1_000), "And so is the payment for the step.");
+            Assert.That(engagement.Attackers.Single().Id, Is.EqualTo(_FORCE_ID));
+            Assert.That(engagement.Attackers.Single().CampaignMapTileId, Is.EqualTo(TileId(_START_X + 1, _START_Y)), "The move is staged before the Battle is commenced, so the two save together.");
+            Assert.That(engagement.Attackers.Single().CampaignMovementRemaining, Is.EqualTo(1_000), "And so is the payment for the step.");
 
             Assert.That(engagement.Defenders.Select(defender => defender.Id), Is.EqualTo([_ENEMY_FORCE_ID]));
         }
+    }
+
+    [Test, Description("Hiding is the default, so a step onto an enemy the Player has not spotted is an ordinary move and the two Forces share the tile.")]
+    public async Task ShouldMoveWithoutABattleOntoATileHoldingAnUnspottedEnemyAsync()
+    {
+        await GivenALandForceAsync();
+        await AddForceAsync(playerId: _OTHER_PLAYER_ID, x: _START_X + 1, unitInstanceId: _ENEMY_FORCE_ID);
+
+        ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
+
+        UnitInstance moved = await ReloadForceAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.True, string.Join("; ", result.Errors));
+            Assert.That(result.SuccessValue!.StartedBattle, Is.False);
+            Assert.That(moved.CampaignMapTileId, Is.EqualTo(TileId(_START_X + 1, _START_Y)), "The Forces now share the tile.");
+            await _battleEngagementService.DidNotReceive().CommenceAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<BattleEngagement>(), Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Test, Description("Only the spotted enemies on the tile are attacked; an unspotted one stays hidden and out of the Battle.")]
+    public async Task ShouldAttackOnlyTheSpottedEnemiesOnTheTileAsync()
+    {
+        const int hiddenEnemyId = _ENEMY_FORCE_ID + 1;
+
+        await GivenALandForceAsync();
+        await AddForceAsync(playerId: _OTHER_PLAYER_ID, x: _START_X + 1, unitInstanceId: _ENEMY_FORCE_ID);
+        await AddForceAsync(playerId: _OTHER_PLAYER_ID, x: _START_X + 1, unitInstanceId: hiddenEnemyId);
+        await SpotAsync();
+
+        await StepAsync(MoveDirection.East);
+
+        BattleEngagement engagement = (BattleEngagement)_battleEngagementService.ReceivedCalls().Single().GetArguments()[1]!;
+
+        Assert.That(engagement.Defenders.Select(defender => defender.Id), Is.EqualTo([_ENEMY_FORCE_ID]));
+    }
+
+    [Test, Description("What is spotted is the Force, so spotting a Command makes each of its Units on the tile a target.")]
+    public async Task ShouldAttackTheUnitsOfASpottedCommandAsync()
+    {
+        const int commandId = 40;
+        const int secondUnitId = _ENEMY_FORCE_ID + 1;
+
+        await GivenALandForceAsync();
+        await AddForceAsync(playerId: _OTHER_PLAYER_ID, x: _START_X + 1, unitInstanceId: _ENEMY_FORCE_ID, commandId: commandId);
+        await AddForceAsync(playerId: _OTHER_PLAYER_ID, x: _START_X + 1, unitInstanceId: secondUnitId, commandId: commandId);
+        await SpotAsync(commandId: commandId);
+
+        await StepAsync(MoveDirection.East);
+
+        BattleEngagement engagement = (BattleEngagement)_battleEngagementService.ReceivedCalls().Single().GetArguments()[1]!;
+
+        Assert.That(engagement.Defenders.Select(defender => defender.Id), Is.EqualTo([_ENEMY_FORCE_ID, secondUnitId]));
     }
 
     [Test, Description("When the Battle cannot be started the step is refused outright, so the Force never stands on an enemy's tile without the fight having begun.")]
@@ -891,6 +969,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
     {
         await GivenALandForceAsync();
         await AddForceAsync(playerId: _OTHER_PLAYER_ID, x: _START_X + 1, unitInstanceId: _ENEMY_FORCE_ID);
+        await SpotAsync();
 
         _battleEngagementService.CommenceAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<BattleEngagement>(), Arg.Any<CancellationToken>())
             .Returns(ServiceResult<int>.Fail("The battlefield could not be prepared, so the battle cannot begin."));
@@ -935,6 +1014,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
     {
         await GivenALandForceAsync();
         await AddForceAsync(playerId: _OTHER_PLAYER_ID, healthyCount: 0, x: _START_X + 1, unitInstanceId: _ENEMY_FORCE_ID);
+        await SpotAsync();
 
         ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
 
