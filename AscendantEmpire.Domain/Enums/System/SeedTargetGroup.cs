@@ -32,5 +32,10 @@ public enum SeedTargetGroup
     /// <summary>
     /// The Structure catalogue — the kinds of Structure a tile can hold.
     /// </summary>
-    Structures = 5
+    Structures = 5,
+
+    /// <summary>
+    /// What a Settlement can hold — the building catalogue.
+    /// </summary>
+    Settlements = 6
 }

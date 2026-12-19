@@ -1,12 +1,6 @@
 # Buildings
 
-> **Nothing here is built.** There is no `Building` table, no catalogue, no construction process and no
-> effect machinery. This document is the design as it currently stands: the parts that are settled, the
-> parts that are a recommendation awaiting a decision, and the questions still open. Each section says
-> which it is.
->
-> The one piece of Buildings content that exists anywhere is the single Meeting Place row in the
-> `## Buildings` section of [settlements.md](settlements.md#buildings), which this document expands on.
+> **Only the catalogue exists.** The `settlement` schema holds the kinds of building, the storage each grants and which of them each player has unlocked. No settlement can hold a building: there are no building instances, no construction process, and nothing reads a building's effects. The rest of this document is design: the parts that are settled, the parts that are a recommendation awaiting a decision, and the questions still open. Each section says which it is.
 
 ## What a Building is
 
@@ -29,44 +23,51 @@ mechanic from structures (below) without borrowing the table.
 
 A Building comes from a global, authored catalogue, on the same terms as `Asset`, `Structure`,
 `Technology` and `UnitComponent`: no `GameId`, no `PlayerId`, `Code` unique across the whole catalogue,
-maintained through the Entity Setup Tool and the database seed.
+maintained through the database seed (`BuildingSeedData`, applied by `UpsertBuildingsHandler`).
 
 | Field | Meaning |
 | --- | --- |
 | `Code` | Stable key, unique catalogue-wide. |
 | `DisplayName` | What the player sees. |
+| `Description` | Optional text for the player. |
+| `ImagePath` | The image that identifies the building in the UI. Required. |
+| `MinSettlementTier` | The lowest `SettlementTier` that may construct it. |
+| `MaxSettlementTier` | The highest `SettlementTier` that may construct it. `null` means no upper limit. |
+| `UpgradesFromBuildingId` | The building this one is an upgrade of. `null` for the first step of its line. See [Upgrade path](#upgrade-path). |
 | `Footprint` | How much of a settlement's Construction Capacity this building consumes. |
-| `MinSettlementTier` | The lowest `SettlementTier` that may hold it. |
-| `CoExistInSettlement` | How many may stand in one settlement. **Default 1**, `null` means limitless. |
+| `CoExistInSettlement` | How many of its upgrade line may stand in one settlement. **Default 1**, `null` means limitless. |
 | `CoExistInEmpire` | How many may stand across one empire. `null` means limitless, and is the default. |
 | `BuildPointsRequired` | The construction work the building takes, on the same Scale-1,000 raw figure as `Structure.BuildPointsRequired`. |
 | `MaxHitPoints` | The hit points a finished building has. |
 
-A Building instance is a separate row per settlement, carrying its own construction progress and its
-own hit points.
+A Building instance will be a separate row per settlement, carrying its own construction progress and its own hit points. It is not modelled.
+
+Two buildings are seeded, each the storage building of a tier a settler can found:
+
+| Building | Tiers | Storage | Build points | Footprint |
+| --- | --- | --- | --- | --- |
+| Storage Pit | Camp only | 2,000 general | 175, one turn for 25 healthy humans | 0 |
+| Village Centre | Village only | 50,000 general | 1,400, one turn for 200 healthy humans | 0 |
+
+They take up no Construction Capacity because every settlement of the tier will be given one, so they must not use up space the player chooses how to fill.
 
 ## Unlocking
 
-**Settled.** A Building is locked by default and unlocked by technology discovery.
+**Settled.** A Building is locked by default. It is unlocked by technology discovery, or at game start.
 
-This costs almost nothing, because the technology catalogue is already generic about what it grants.
-`TechnologyGrant` carries `(TargetType, TargetId, GrantEffect)` with `TargetType` a
-`TechnologyGrantTargetType` and `GrantEffect` either `Unlock` or `Obsolete`. Buildings need:
+`PlayerUnlockedBuilding` records what each player has unlocked, keyed `(PlayerId, BuildingId)`. Its `ObsoleteOnRound` is the round availability ends, as it is on `PlayerUnlockedAsset`, so it may be in the future. Game setup unlocks `GameSetupService.StarterBuildingCodes` — the Storage Pit and the Village Centre — for every player, and refuses to create a game if the Buildings seed has not been run.
 
-- a `Building` member on `TechnologyGrantTargetType`, and
-- a `PlayerUnlockedBuilding` table keyed `(PlayerId, BuildingId)` with an `ObsoleteOnRound`, matching
-  `PlayerUnlockedAsset` and `PlayerUnlockedComponent`.
+**No technology grants a building yet.** The technology catalogue is already generic about what it grants: `TechnologyGrant` carries `(TargetType, TargetId, GrantEffect)` with `TargetType` a `TechnologyGrantTargetType` and `GrantEffect` either `Unlock` or `Obsolete`. What is missing is a `Building` member on `TechnologyGrantTargetType`, and the unlock service that acts on it.
 
-Because `TechnologyGrant.TargetId` carries no foreign key by design, nothing else changes. The
-`Obsolete` verb comes along for free: a technology can retire a building kind, and what that means for
-instances already standing is an open question below.
+Because `TechnologyGrant.TargetId` carries no foreign key by design, the catalogue's schema does not change. The `Obsolete` verb comes along for free: a technology can retire a building kind, and what that means for instances already standing is an open question below.
 
 ## Where a Building can go
 
-### Minimum tier
+### Tier range
 
-**Settled.** `MinSettlementTier` is a **minimum**, not an exact match. A building authored at tier 3 can
-be built at tiers 3, 4, 5 and 6; one authored at tier 1 can be built anywhere.
+**Settled.** A building can be constructed at any tier from `MinSettlementTier` to `MaxSettlementTier`. With no maximum, a building authored at tier 3 can be built at tiers 3, 4, 5 and 6. With both set to the same tier, it can be built at that tier alone.
+
+**The range limits construction, not existence.** A building stays standing when its settlement grows past the maximum.
 
 ### Footprint and Construction Capacity
 
@@ -83,6 +84,8 @@ consistent with the territory radius but is a decision worth taking deliberately
 
 **Settled.** `CoExistInSettlement` defaults to 1; `CoExistInEmpire` has no default limit. `null` means
 limitless in both cases.
+
+**`CoExistInSettlement` counts the whole upgrade line**: every building sharing the same first step, branches included. Under a limit of 1, a building and its upgrade cannot stand side by side.
 
 Both are checked when construction is ordered. [manufacturing-chains.md](manufacturing-chains.md)
 already anticipates a limit that a technology *raises* — `MAX_BLACKSMITH_PER_SETTLEMENT` goes from 1 to
@@ -195,20 +198,13 @@ for optional inputs, the highest available **Desirability Index** chosen within 
 output** where only part of an input is held. A sawmill is the degenerate case — one mandatory input,
 one output — of a model that is already designed.
 
-> **Nothing credits an asset bank balance yet.** [settlements.md](settlements.md) is explicit that banks
-> exist, are created on founding and can be drawn down, but that nothing fills them. Buildings would be
-> the first writer of a credit, which makes this effect kind the one that unblocks the most of the rest
-> of the game.
+> **The credit path already exists.** A building's `SettlementBank` output goes through `IAssetBankCreditService`, as a settlement's territory harvest does: it spreads across the settlement's network and is bounded by each receiving settlement's storage capacity. Buildings add a new source of credits, not a new way of crediting. See [settlements.md](settlements.md) and [asset-banks.md](asset-banks.md).
 
 ### Capacity grant
 
-A flat increase to what a settlement can hold — a storage hut adding +2,500 to its generic capacity.
+**Settled.** A flat increase to what a settlement can hold, authored as rows of `BuildingStorageGrant`: the building, the `StorageClass` it gives a store of its own, and the amount. A null class means the generic pool that every class overflows into. A building has at most one row per class, and one that grants no storage has no rows.
 
-The pieces are partly there: `StorageClass` is the thing a capacity cap binds against, every `Asset`
-names exactly one, and RS-29 already limits what a settlement can hold. The "generic pool a class
-overflows into" is referred to in [assets-data-model.md](assets-data-model.md) as the tier-granted
-**storehouse**. A capacity grant is a small table of its own: a target (a storage class, or the generic
-pool) and an amount.
+**Nothing reads these rows yet.** A settlement's generic pool comes from its tier, through `SettlementStorageRules`. The intention is to move it onto buildings, with each settlement given its storage building automatically, so the Storage Pit and Village Centre grant exactly what their tiers do and a test keeps the two in step. What that move has to settle is under [Open questions](#open-questions).
 
 ### Modifier
 
@@ -260,23 +256,27 @@ a slot with one or more typed rules (`RuleType`, `Operator`, `Value`) that a can
 
 ## Upgrade path
 
-**Open, and barely discussed.** There should be a path from one building to a better one. The shape is
-undecided, and the three candidates behave quite differently:
+**Settled: each step is a catalogue row of its own**, naming the step before it in `UpgradesFromBuildingId`. Each step therefore has its own image, storage, footprint and unlock. A path can branch, but two buildings cannot merge into one, and the upsert refuses a path that loops.
 
-- A **supersession table**, as the unit designs use — `ComponentSupersession` and
-  `TemplateSupersession` already model "this design replaces that one" and what happens to things built
-  from the old one.
-- A **self-referencing `UpgradesFromBuildingId`** on the catalogue row, making the path a chain in the
-  catalogue itself.
-- **Tiers of one building**, where the instance carries a level rather than the catalogue carrying
-  several rows.
+Steps are not tied one-for-one to tiers, so one tier can hold several. As an illustration:
 
-Whichever it is, it has to answer: does upgrading preserve the instance's hit points and specialists, or
-replace the building; does the upgrade cost the difference or the full price; and does the footprint
-change.
+| Building | Tiers | Upgrades from |
+| --- | --- | --- |
+| Village Centre | Village only | none |
+| Town Hall | Town only | Village Centre |
+| City Hall | City and up | Town Hall |
+| Grand City Hall | City and up | City Hall |
+
+**Any step can be built directly**, without the step before it, where the settlement's tier is in range and the player has unlocked it. Otherwise a town that never built a Village Centre could never have a Town Hall.
+
+**Open:** whether upgrading preserves the instance's hit points and specialists or replaces the building, and whether it costs the difference or the full price.
 
 ## Open questions
 
+- **Moving storage from the tier to a building.** Three things need settling:
+  - When the building appears. A settlement has no asset bank until its construction completes, so completion is the natural moment.
+  - Settlements that already exist, which need a building added or they lose their storage.
+  - Growth. A village that becomes a town would keep 50,000 until its Village Centre is upgraded, and a camp that becomes a village would hold both a Storage Pit and a Village Centre, since neither is an upgrade of the other.
 - **Which catalogue level a group cost names** — `AssetCategory`, `AssetGroup`, or a Material Class that
   does not exist yet. See above.
 - **Whether the input/output chain model is shared with Infrastructure.**

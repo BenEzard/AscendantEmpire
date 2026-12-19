@@ -2,6 +2,7 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
@@ -14,6 +15,7 @@ using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Military;
 using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
@@ -149,6 +151,12 @@ internal class GameSetupService(
         "Society.ForeignPopulation.Subjugated.Interned",
         "Society.ForeignPopulation.Subjugated.PoW"
     ];
+
+    /// <summary>
+    /// The <c>settlement.Building</c> codes every Player starts the game with unlocked: the storage building of each tier a settler can found.
+    /// </summary>
+    /// <remarks>Seeded catalogue content like <see cref="StarterAssetCodes"/>, so a game set up before the Buildings seed has run fails.</remarks>
+    public static readonly string[] StarterBuildingCodes = [BuildingSeedData.STORAGE_PIT_CODE, BuildingSeedData.VILLAGE_CENTRE_CODE];
 
     /// <summary>
     /// The <c>technology.Technology</c> codes every Player starts the game already having discovered.
@@ -785,7 +793,18 @@ internal class GameSetupService(
             return ServiceResultBase.Fail($"Starter asset(s) not found in the catalogue: {string.Join(", ", missingAssetCodes)}. A game cannot start without them — run the Assets database seed from the Entity Setup Tool.");
         }
 
-        // Civilians is a starter code, so the check above has already guaranteed it.
+        Dictionary<string, int> starterBuildingIdsByCode = await context.Buildings
+            .Where(building => StarterBuildingCodes.Contains(building.Code))
+            .ToDictionaryAsync(building => building.Code, building => building.Id, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+        string[] missingBuildingCodes = [.. StarterBuildingCodes.Except(starterBuildingIdsByCode.Keys, StringComparer.OrdinalIgnoreCase)];
+
+        if (missingBuildingCodes.Length > 0)
+        {
+            return ServiceResultBase.Fail($"Starter building(s) not found in the catalogue: {string.Join(", ", missingBuildingCodes)}. A game cannot start without them — run the Buildings database seed from the Entity Setup Tool.");
+        }
+
+        // Civilians is a starter code, so the asset check above has already guaranteed it.
         int civiliansAssetId = starterAssetIdsByCode[PopulationAssetCodes.CIVILIANS];
 
         List<DomainPlayer> playersInOrder = [.. addedPlayers.OrderBy(p => p.Id)];
@@ -824,6 +843,13 @@ internal class GameSetupService(
             {
                 PlayerId = player.Id,
                 AssetId = assetId,
+                UnlockedOnRound = 0,
+            }));
+
+            context.PlayerUnlockedBuildings.AddRange(starterBuildingIdsByCode.Values.Select(buildingId => new PlayerUnlockedBuilding
+            {
+                PlayerId = player.Id,
+                BuildingId = buildingId,
                 UnlockedOnRound = 0,
             }));
 

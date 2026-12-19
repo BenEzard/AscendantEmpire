@@ -16,7 +16,7 @@ namespace AscendantEmpire.Tests.Features.Assets;
 /// </summary>
 /// <remarks>
 /// In-memory, per <c>testing.md</c>: the service reads two projections and writes nothing. No Settlement has a dedicated store, because a dedicated store is
-/// granted by a building and no building model exists - so the pool-only path these cases exercise is the only live one.
+/// granted by a building and no Settlement can hold one yet - so the pool-only path these cases exercise is the only live one.
 /// </remarks>
 [TestFixture]
 internal class AssetBankCapacityServiceTests : AssetBankTestBase

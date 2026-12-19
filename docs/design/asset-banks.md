@@ -115,20 +115,13 @@ settlement may draw *on*, not somewhere to put things.
 is no capacity table and no row to keep in step with a balance. `IAssetBankCapacityService` builds it and
 `SettlementStorageCapacity` answers it.
 
-**The generic pool is the tier's grant.** Every tier grants a pool — the storehouse — that any class overflows
-into once its own store is full, and that serves every class with no store of its own. `SettlementStorageRules`
-authors one for all six tiers, in whole units, and those figures are **not repeated here**: a pool is repriced by
-editing that one table, and a copy in this document would be a second place to get it wrong.
+**The generic pool is the tier's grant.** Every tier grants a pool — the storehouse — that any class overflows into once its own store is full, and that serves every class with no store of its own. `SettlementStorageRules` authors one for all six tiers, in whole units, and those figures are **not repeated here**, because a copy in this document would be another place to get it wrong. Repricing a camp or a village also means repricing the Storage Pit or the Village Centre in `BuildingSeedData`, which a test holds to the same figure: the pool is intended to move onto those buildings. See [buildings.md](buildings.md#capacity-grant).
 
 What the calibration has to hold is the shape. A camp's pool is a fraction of a village's — small enough that
 delivering to a parent is the point of a camp, large enough that a camp's first turn of production is not thrown
 away before it has one — and each tier above grants more than the one below it.
 
-**A dedicated store is granted by a building**, for one class — the armoury, the fuel dump. A building is
-something inside a settlement, as against a structure on a map tile (see
-[Terminology](../Terminology.md)). There is no building model in the codebase, so **no settlement has a
-dedicated store today** and the generic pool is the whole of its capacity. The arithmetic for both levels is
-built and tested; what is missing is anything to grant the first level.
+**A dedicated store is granted by a building**, for one class — the armoury, the fuel dump. A building is something inside a settlement, as against a structure on a map tile (see [Terminology](../Terminology.md)). The [building catalogue](buildings.md) can say what storage a building grants, but no settlement can hold a building yet, so **no settlement has a dedicated store today** and the generic pool is the whole of its capacity. The arithmetic for both levels is built and tested; what is missing is a building standing in a settlement to grant the first level.
 
 **An asset fills its dedicated store first, then the pool, and placement is derived rather than recorded.** What
 sits in the pool is simply what each class holds above its own cap, which does not depend on the order the

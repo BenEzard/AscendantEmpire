@@ -42,7 +42,7 @@ Where a definition rules out a near-synonym, the ban is part of the definition. 
 
 ## What is built — three words, three things
 
-* `Building` - something built **inside** a settlement, and what grants the settlement its capabilities: an output each turn, a storage class it can keep, a unit design or component unlocked, a specialist employable, technology or culture points. There is no building entity yet. See [design/settlements.md](design/settlements.md#buildings).
+* `Building` - something built **inside** a settlement, and what grants the settlement its capabilities: an output each turn, a storage class it can keep, a unit design or component unlocked, a specialist employable, technology or culture points. `Building` is the catalogue of kinds; no settlement can hold one yet. See [design/buildings.md](design/buildings.md).
 
 * `Structure` - something that stands on a **campaign map tile**: the object with artwork, a tile slot, a position, a sight range and build points. Modelled by the `Structure` catalogue and the `StructureInstance` world row. A settlement's own tile carries one to draw it, which is why a village and a camp are structures while everything a settlement contains is not. `Structure` is also a `RecordType`, and note that it is not a `Force`.
 
