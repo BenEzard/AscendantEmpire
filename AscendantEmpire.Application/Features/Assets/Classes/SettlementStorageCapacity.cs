@@ -28,7 +28,7 @@ internal sealed class SettlementStorageCapacity
     private readonly Dictionary<int, long> _rawHeldByClassId;
 
     /// <param name="rawPoolCapacity">The tier-granted generic pool - the storehouse - which every class overflows into.</param>
-    /// <param name="rawDedicatedCapacityByClassId">What each class has a store of its own for. Empty for every Settlement today: a dedicated store is granted by a building, and no building model exists.</param>
+    /// <param name="rawDedicatedCapacityByClassId">What each class has a store of its own for. Empty for every Settlement today: a dedicated store is granted by a building, and no Settlement can hold one yet.</param>
     /// <param name="rawHeldByClassId">What the Settlement already holds of each class. A class absent from either dictionary stands at 0.</param>
     public SettlementStorageCapacity(
         long rawPoolCapacity,

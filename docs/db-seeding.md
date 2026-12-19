@@ -40,6 +40,7 @@ Each part is a `SeedTarget` (`AscendantEmpire.Domain/Enums/System/SeedTarget.cs`
 | `Technologies` | Technology | `ExperienceTypes` | `technology.Technology` and its graph |
 | `MapResourceTypes` | Map | `MapResourceCategories`, `Biomes`, `Assets` | `map.MapResourceType` and its habitats, scenarios and yields |
 | `Structures` | Structures | — | `structure.Structures` — the kinds of Structure a tile can hold |
+| `Buildings` | Settlements | — | `settlement.Building` and the storage each grants — the kinds of building a Settlement can hold |
 
 ### Why those edges exist
 
@@ -68,6 +69,7 @@ They are real constraints, not conventions:
   Its `BuildPointsRequired` values are a **calibration**, not arbitrary data: they are anchored against the human
   body's Power, so retuning that means retuning these. See
   [design/settlements.md](design/settlements.md#the-calibration).
+- **`Buildings` has no edges.** The seeded buildings grant only general storage, which names no storage class. One granting storage for a class would need an edge to `StorageClasses`. What needs the catalogue is game setup, which unlocks the starter buildings for every player: until `Buildings` is seeded, creating a game fails with a message naming this target.
 - **`MapResourceTypes` → `MapResourceCategories`, `Biomes`, `Assets`.** A type is listed under a
   category it names by code; a habitat and a Distribution scenario weight each point at a
   `map.CampaignBiome` row (`FK_MapResourceHabitat_CampaignBiome_BiomeTypeId` and
@@ -344,8 +346,9 @@ copyable `ExportDialog` for the full server error text.
    queued jobs carry the names, but the numbers are the stored values.
 3. Add an `ISeedStep`: its metadata, its `DependsOn`, and one `SeedStepDispatch.SendAsync` call.
 4. Register it in `ApplicationStartup`.
+5. Add its name to the `SeedTarget` union in `seedApi.ts`. A new group also goes in the `SeedTargetGroup` union there and in `GROUP_LABELS` in `SeedSelectionDialog.tsx`, which is where its heading comes from.
 
-That is all. The dialog picks it up from `GET /system/seed/targets` with no frontend change.
+The dialog picks the row itself up from `GET /system/seed/targets`.
 
 If you need an idempotent path that does not exist yet, add the handler rather than writing to the
 context from the step — that is what `BulkUpsertTagsHandler` is. It exists because the component

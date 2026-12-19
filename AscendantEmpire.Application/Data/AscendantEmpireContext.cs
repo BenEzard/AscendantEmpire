@@ -243,6 +243,21 @@ public class AscendantEmpireContext : DbContext
     public DbSet<SettlementExpansionTile> SettlementExpansionTiles { get; set; }
 
     /// <summary>
+    /// The global catalogue of kinds of building a Settlement can hold. No <c>GameId</c>: one catalogue serves every Game.
+    /// </summary>
+    public DbSet<Building> Buildings { get; set; }
+
+    /// <summary>
+    /// The storage each kind of building grants, with no row for a kind that grants none.
+    /// </summary>
+    public DbSet<BuildingStorageGrant> BuildingStorageGrants { get; set; }
+
+    /// <summary>
+    /// Which kinds of building each Player has unlocked.
+    /// </summary>
+    public DbSet<PlayerUnlockedBuilding> PlayerUnlockedBuildings { get; set; }
+
+    /// <summary>
     /// The raw structure feed: one append-only row per Structure founded, built, captured or razed during a Turn. Lives in the <c>structure</c> schema; written only through
     /// <c>IStructureLifecycleWriter</c>.
     /// </summary>
@@ -3199,6 +3214,85 @@ public class AscendantEmpireContext : DbContext
             entity.HasIndex(e => new { e.SettlementId, e.ExpansionOrder })
                 .IsUnique()
                 .HasDatabaseName("UX_SettlementExpansionTile_Settlement_Order");
+        });
+
+        modelBuilder.Entity<Building>(entity =>
+        {
+            // The upsert checks all of these too; the database repeats them because the catalogue may also be edited by hand.
+            entity.ToTable("Building", schema, table =>
+            {
+                table.HasCheckConstraint("CK_Building_TierRange", "[MaxSettlementTier] IS NULL OR [MaxSettlementTier] >= [MinSettlementTier]");
+                table.HasCheckConstraint("CK_Building_Footprint", "[Footprint] >= 0");
+                table.HasCheckConstraint("CK_Building_CoExist", "([CoExistInSettlement] IS NULL OR [CoExistInSettlement] >= 1) AND ([CoExistInEmpire] IS NULL OR [CoExistInEmpire] >= 1)");
+                table.HasCheckConstraint("CK_Building_BuildPointsRequired", "[BuildPointsRequired] >= 0");
+                table.HasCheckConstraint("CK_Building_MaxHitPoints", "[MaxHitPoints] > 0");
+            });
+
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.MinSettlementTier)
+                .HasConversion<int>()
+                .IsRequired();
+
+            entity.Property(e => e.MaxSettlementTier)
+                .HasConversion<int?>();
+
+            entity.HasOne(e => e.UpgradesFrom)
+                .WithMany()
+                .HasForeignKey(e => e.UpgradesFromBuildingId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_Building_Building_UpgradesFromBuildingId");
+
+            entity.HasIndex(e => e.Code)
+                .IsUnique()
+                .HasDatabaseName("UX_Building_Code");
+        });
+
+        modelBuilder.Entity<BuildingStorageGrant>(entity =>
+        {
+            entity.ToTable("BuildingStorageGrant", schema, table => table.HasCheckConstraint("CK_BuildingStorageGrant_Capacity", "[Capacity] > 0"));
+
+            entity.HasKey(e => e.Id);
+
+            entity.HasOne(e => e.Building)
+                .WithMany(e => e.StorageGrants)
+                .HasForeignKey(e => e.BuildingId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_BuildingStorageGrant_Building_BuildingId");
+
+            entity.HasOne(e => e.StorageClass)
+                .WithMany()
+                .HasForeignKey(e => e.StorageClassId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_BuildingStorageGrant_StorageClass_StorageClassId");
+
+            // HasFilter(null) so two generic grants, whose class is null, collide: EF would otherwise filter the null rows out of the index.
+            entity.HasIndex(e => new { e.BuildingId, e.StorageClassId })
+                .IsUnique()
+                .HasFilter(null)
+                .HasDatabaseName("UX_BuildingStorageGrant_Building_StorageClass");
+        });
+
+        modelBuilder.Entity<PlayerUnlockedBuilding>(entity =>
+        {
+            entity.ToTable("PlayerUnlockedBuilding", schema);
+
+            entity.HasKey(e => new { e.PlayerId, e.BuildingId });
+
+            entity.HasOne(e => e.Player)
+                .WithMany()
+                .HasForeignKey(e => e.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerUnlockedBuilding_Player_PlayerId");
+
+            entity.HasOne(e => e.Building)
+                .WithMany()
+                .HasForeignKey(e => e.BuildingId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerUnlockedBuilding_Building_BuildingId");
+
+            entity.HasIndex(e => e.BuildingId)
+                .HasDatabaseName("IX_PlayerUnlockedBuilding_Building");
         });
     }
 

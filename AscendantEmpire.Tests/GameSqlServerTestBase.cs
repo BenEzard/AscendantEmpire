@@ -7,6 +7,7 @@ using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Assets.Handlers;
+using AscendantEmpire.Application.Features.Settlements.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.Domain.Entities.Games;
@@ -66,6 +67,7 @@ public class GameSqlServerTestBase : SqlServerTestBase
         // player on the gallery map.
         await SeedStarterCatalogueAsync();
         await SeedStarterAssetsAsync();
+        await SeedStarterBuildingsAsync();
         await SeedTechnologyCatalogueAsync();
 
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
@@ -186,6 +188,23 @@ public class GameSqlServerTestBase : SqlServerTestBase
         if (result.HasSucceeded == false)
         {
             throw new InvalidOperationException($"Seeding the asset catalogue for the test failed: {string.Join("; ", result.Errors)}");
+        }
+    }
+
+    /// <summary>
+    /// Seeds the building catalogue, which game setup unlocks a starter subset of for every Player, through the real seed data and upsert.
+    /// </summary>
+    public async Task SeedStarterBuildingsAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var handler = new UpsertBuildingsHandler(NullLogger<UpsertBuildingsHandler>.Instance, context);
+
+        ServiceResultBase result = await handler.Handle(new UpsertBuildingsRequest(BuildingSeedData.Build()), CancellationToken.None);
+
+        if (result.HasSucceeded == false)
+        {
+            throw new InvalidOperationException($"Seeding the building catalogue for the test failed: {string.Join("; ", result.Errors)}");
         }
     }
 

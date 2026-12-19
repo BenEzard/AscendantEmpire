@@ -399,6 +399,10 @@ internal sealed class GameDeleteExecutor(
                 .Where(u => playerIds.Contains(u.PlayerId))
                 .ExecuteDeleteAsync(cancellationToken)),
 
+            ("player building unlocks", () => purge.PlayerUnlockedBuildings
+                .Where(u => playerIds.Contains(u.PlayerId))
+                .ExecuteDeleteAsync(cancellationToken)),
+
             ("player design states", () => purge.PlayerUnitDesignStates
                 .Where(s => playerIds.Contains(s.PlayerId))
                 .ExecuteDeleteAsync(cancellationToken)),

@@ -84,5 +84,10 @@ public enum SeedTarget
     /// <summary>
     /// The <c>assets.SupplySet</c> catalogue — the Assets a force's food, fuel and repair needs may be met with.
     /// </summary>
-    SupplySets = 14
+    SupplySets = 14,
+
+    /// <summary>
+    /// The <c>settlement.Building</c> catalogue — the kinds of building a Settlement can hold, and the storage they grant.
+    /// </summary>
+    Buildings = 15
 }

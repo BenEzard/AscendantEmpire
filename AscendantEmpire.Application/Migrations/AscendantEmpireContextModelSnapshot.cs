@@ -3096,6 +3096,132 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerOrganisationStructureTier", "military");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.Building", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<long>("BuildPointsRequired")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("CoExistInEmpire")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CoExistInSettlement")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Footprint")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ImagePath")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<long>("MaxHitPoints")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("MaxSettlementTier")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MinSettlementTier")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UpgradesFromBuildingId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Building_Code");
+
+                    b.HasIndex("UpgradesFromBuildingId");
+
+                    b.ToTable("Building", "settlement", t =>
+                        {
+                            t.HasCheckConstraint("CK_Building_BuildPointsRequired", "[BuildPointsRequired] >= 0");
+
+                            t.HasCheckConstraint("CK_Building_CoExist", "([CoExistInSettlement] IS NULL OR [CoExistInSettlement] >= 1) AND ([CoExistInEmpire] IS NULL OR [CoExistInEmpire] >= 1)");
+
+                            t.HasCheckConstraint("CK_Building_Footprint", "[Footprint] >= 0");
+
+                            t.HasCheckConstraint("CK_Building_MaxHitPoints", "[MaxHitPoints] > 0");
+
+                            t.HasCheckConstraint("CK_Building_TierRange", "[MaxSettlementTier] IS NULL OR [MaxSettlementTier] >= [MinSettlementTier]");
+                        });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.BuildingStorageGrant", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BuildingId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Capacity")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("StorageClassId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StorageClassId");
+
+                    b.HasIndex("BuildingId", "StorageClassId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_BuildingStorageGrant_Building_StorageClass");
+
+                    b.ToTable("BuildingStorageGrant", "settlement", t =>
+                        {
+                            t.HasCheckConstraint("CK_BuildingStorageGrant_Capacity", "[Capacity] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.PlayerUnlockedBuilding", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BuildingId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ObsoleteOnRound")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UnlockedOnRound")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerId", "BuildingId");
+
+                    b.HasIndex("BuildingId")
+                        .HasDatabaseName("IX_PlayerUnlockedBuilding_Building");
+
+                    b.ToTable("PlayerUnlockedBuilding", "settlement");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.Settlement", b =>
                 {
                     b.Property<int>("Id")
@@ -6692,6 +6818,58 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Structure");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.Building", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Building", "UpgradesFrom")
+                        .WithMany()
+                        .HasForeignKey("UpgradesFromBuildingId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_Building_Building_UpgradesFromBuildingId");
+
+                    b.Navigation("UpgradesFrom");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.BuildingStorageGrant", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Building", "Building")
+                        .WithMany("StorageGrants")
+                        .HasForeignKey("BuildingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_BuildingStorageGrant_Building_BuildingId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.StorageClass", "StorageClass")
+                        .WithMany()
+                        .HasForeignKey("StorageClassId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_BuildingStorageGrant_StorageClass_StorageClassId");
+
+                    b.Navigation("Building");
+
+                    b.Navigation("StorageClass");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.PlayerUnlockedBuilding", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Building", "Building")
+                        .WithMany()
+                        .HasForeignKey("BuildingId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerUnlockedBuilding_Building_BuildingId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerUnlockedBuilding_Player_PlayerId");
+
+                    b.Navigation("Building");
+
+                    b.Navigation("Player");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.Settlement", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "FoundedBy")
@@ -7786,6 +7964,11 @@ namespace AscendantEmpire.Application.Migrations
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Military.PlayerOrganisationStructure", b =>
                 {
                     b.Navigation("Tiers");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.Building", b =>
+                {
+                    b.Navigation("StorageGrants");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.ExperienceType", b =>

@@ -12,6 +12,7 @@ const GROUP_LABELS: Record<SeedTargetGroup, string> = {
   Assets: "Resources",
   Technology: "Technology",
   Structures: "Structures",
+  Settlements: "Settlements",
 };
 
 export interface SeedSelectionDialogProps {

@@ -391,6 +391,8 @@ is linked back to the settlement that raised it.
 | Building | Acquisition Cost | Upkeep | Requires | Provides | Description |
 | --- | --- | --- | --- | --- | --- |
 | Meeting Place | | | Built in: Camp | 10 units of craft materials per turn | Where the tribe gathers, and consequently where they output craft. |
+| Storage Pit | | | Built in: Camp | 2,000 general storage | Where a camp keeps its food and materials. In the catalogue, but no settlement can hold a building yet. |
+| Village Centre | | | Built in: Village | 50,000 general storage | Where the village gathers and stores its goods. In the catalogue, but no settlement can hold a building yet. |
 
 > Infrastructure built on tiles *outside* a settlement is linked to the settlement in which it was
 > created. See [campaign-map/infrastructure.md](campaign-map/infrastructure.md).

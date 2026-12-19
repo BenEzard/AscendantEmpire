@@ -83,6 +83,7 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             Assert.That(await context.PlayerUnlockedComponents.AnyAsync(), Is.False);
             Assert.That(await context.PlayerUnlockedAssets.AnyAsync(), Is.False, "Asset unlocks are player-scoped, even though the Asset they name survives.");
             Assert.That(await context.PlayerUnlockedAssetMetaCategories.AnyAsync(), Is.False);
+            Assert.That(await context.PlayerUnlockedBuildings.AnyAsync(), Is.False);
             Assert.That(await context.PlayerOfficerRanks.AnyAsync(), Is.False);
         }
     }
@@ -461,6 +462,7 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         int startPositionsBefore = await CountAsync(c => c.CampaignMapStartPositions.CountAsync());
         int assetsBefore = await CountAsync(c => c.Assets.CountAsync());
         int assetMetaCategoriesBefore = await CountAsync(c => c.AssetMetaCategories.CountAsync());
+        int buildingsBefore = await CountAsync(c => c.Buildings.CountAsync());
 
         await ExecuteDeleteAsync(gameId);
 
@@ -477,6 +479,7 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             Assert.That(await context.Assets.CountAsync(), Is.EqualTo(assetsBefore),
                 "The asset catalogue is shared; only the per-player unlock rows pointing at it go.");
             Assert.That(await context.AssetMetaCategories.CountAsync(), Is.EqualTo(assetMetaCategoriesBefore));
+            Assert.That(await context.Buildings.CountAsync(), Is.EqualTo(buildingsBefore));
             Assert.That(await context.Users.AnyAsync(), Is.True, "Accounts outlive the games they played.");
         }
     }
