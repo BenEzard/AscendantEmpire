@@ -175,6 +175,7 @@ public sealed class EndpointAuthorizationTests
         "GET /player/forces",
         "GET /player/game-players",
         "GET /player/assets",
+        "GET /player/assets/{assetId}/history",
         "GET /player/asset-banks",
         "GET /player/asset-banks/{settlementId}",
 

@@ -753,6 +753,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
         />
 
         <AssetManagerDialog
+          gameId={gameId ?? undefined}
+          playerId={playerId ?? undefined}
           show={assets.showAssetManager}
           onClose={() => assets.setShowAssetManager(false)}
           tickers={assets.manageableTickers}

@@ -1,127 +1,134 @@
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
-const tickFormatter = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v));
+import { useState } from "react";
 import type { AssetTickerData } from "../tickers/AssetTickerCollection";
+import type { PlayerAssetHistory } from "@/features/game/api/playerAssetHistoryApi";
 import { formatResourceAmount } from "@/util/number";
-import { DeltaIndicator } from "@/components/ui";
+import { DeltaIndicator, TabGroup } from "@/components/ui";
 import AssetManagerPageHeader from "./AssetManagerPageHeader";
+import AssetHistoryChart, { type AssetHistoryLine } from "./AssetHistoryChart";
+import AssetHistoryPlaceholder from "./AssetHistoryPlaceholder";
+import { describeSettlement, getLatestRounds } from "./assetHistory";
+
+const TOP_SETTLEMENT_COUNT = 10;
+
+type ProductionTab = "topSettlements" | "productionVsUsage" | "stockpiles";
+
+const PRODUCTION_LINES: AssetHistoryLine[] = [
+  { dataKey: "produced", name: "Production", colour: "#34d399" },
+  { dataKey: "used", name: "Usage", colour: "#f87171", isDashed: true },
+];
+
+const HELD_LINES: AssetHistoryLine[] = [
+  { dataKey: "grandTotal", name: "Total", colour: "#60a5fa" },
+  { dataKey: "totalWithoutReserves", name: "Without Reserves", colour: "#fbbf24", isDashed: true },
+];
+
 interface AssetManagerProductionPageProps {
   selectedTicker: AssetTickerData | null;
-  totalThisTurn: number;
-  totalLastTurn: number;
+  /** Undefined until it has loaded. */
+  history: PlayerAssetHistory | undefined;
+  historyFailed: boolean;
+  assetsPerTurn: number;
+  amountLastTurn: number;
   currentConsumption: number;
   maxConsumption: number;
 }
 
 export default function AssetManagerProductionPage({
   selectedTicker,
-  totalThisTurn,
-  totalLastTurn,
+  history,
+  historyFailed,
+  assetsPerTurn,
+  amountLastTurn,
   currentConsumption,
   maxConsumption,
 }: AssetManagerProductionPageProps) {
-  const productionConfig = selectedTicker?.productionConfig;
+  // Held here so the choice survives the tabs unmounting while another asset's history loads.
+  const [activeTab, setActiveTab] = useState<ProductionTab>("topSettlements");
 
   return (
     <div className="flex flex-col gap-6 p-2">
       <AssetManagerPageHeader
         title={selectedTicker?.name}
-        assetsPerTurn={totalThisTurn}
-        amountLastTurn={totalLastTurn}
+        assetsPerTurn={assetsPerTurn}
+        amountLastTurn={amountLastTurn}
         currentConsumption={currentConsumption}
         maxConsumption={maxConsumption}
       />
-      {!productionConfig ? (
-        <p className="text-sm text-slate-500 p-2">No production data available.</p>
+      {history == null ? (
+        <AssetHistoryPlaceholder subject="production data" hasSelectedAsset={selectedTicker != null} historyFailed={historyFailed} />
       ) : (
-        <>
-          {/* Top 5 producing regions */}
-          <section>
-            <h3 className="text-sm font-semibold text-slate-800 mb-2">Top Producing Regions</h3>
-            <div className="overflow-x-auto rounded-md border border-slate-300">
-              <table className="min-w-full text-sm text-left">
-                <thead className="bg-slate-100 text-slate-700 text-xs tracking-widest">
-                  <tr>
-                    <th className="px-3 py-2 font-semibold">Region</th>
-                    <th className="px-3 py-2 text-right font-semibold">This Turn</th>
-                    <th className="px-3 py-2 text-right font-semibold">Last Turn</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {productionConfig.topRegions.map((row) => {
-                    const delta = row.thisTurn - row.lastTurn;
-                    return (
-                      <tr key={row.name}>
-                        <td className="px-3 py-2 text-slate-600">{row.name}</td>
-                        <td className="px-3 py-2 text-right text-slate-600">{formatResourceAmount(row.thisTurn)}</td>
-                        <td className="px-3 py-2 text-right">
-                          <DeltaIndicator delta={delta} />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot className="border-t-2 border-slate-300 bg-slate-50 font-semibold text-sm">
-                  <tr>
-                    <td className="px-3 py-2 text-slate-800">Total</td>
-                    <td className="px-3 py-2 text-right text-slate-600">{formatResourceAmount(totalThisTurn)}</td>
-                    <td className="px-3 py-2 text-right">
-                      <DeltaIndicator delta={totalThisTurn - totalLastTurn} />
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </section>
-
-          {/* Production vs Demand over time */}
-          <section>
-            <h3 className="text-sm font-semibold text-slate-800 mb-2">Production vs Demand Over Time</h3>
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={productionConfig.history} margin={{ top: 4, right: 56, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis
-                    dataKey="turn"
-                    tick={{ fill: "#94a3b8", fontSize: 11 }}
-                    label={{ value: "Turn", position: "insideBottomRight", offset: -4, fill: "#64748b", fontSize: 11 }}
-                  />
-                  <YAxis yAxisId="production" orientation="left" tick={{ fill: "#34d399", fontSize: 11 }} width={48} tickFormatter={tickFormatter} />
-                  <YAxis yAxisId="demand" orientation="right" tick={{ fill: "#f87171", fontSize: 11 }} width={48} tickFormatter={tickFormatter} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: 6, fontSize: 12 }}
-                    labelStyle={{ color: "#94a3b8" }}
-                    itemStyle={{ color: "#e2e8f0" }}
-                    formatter={(value, name) => [Number(value).toLocaleString(), name]}
-                    labelFormatter={(label) => `Turn ${label}`}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 12, color: "#94a3b8", paddingTop: 6 }} />
-                  <Line
-                    type="monotone"
-                    dataKey="production"
-                    name="Production"
-                    yAxisId="production"
-                    stroke="#34d399"
-                    strokeWidth={2}
-                    dot={{ r: 3, fill: "#34d399" }}
-                    activeDot={{ r: 5 }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="demand"
-                    name="Demand"
-                    yAxisId="demand"
-                    stroke="#f87171"
-                    strokeWidth={2}
-                    strokeDasharray="5 3"
-                    dot={{ r: 3, fill: "#f87171" }}
-                    activeDot={{ r: 5 }}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-        </>
+        <TabGroup
+          label="Production"
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          tabs={[
+            { key: "topSettlements", label: `Top ${TOP_SETTLEMENT_COUNT}`, content: <TopProducingSettlements history={history} /> },
+            {
+              key: "productionVsUsage",
+              label: "Production vs Usage",
+              content: <AssetHistoryChart rounds={history.rounds} lines={PRODUCTION_LINES} />,
+            },
+            {
+              key: "stockpiles",
+              label: "Stockpiles",
+              content: <AssetHistoryChart title="Amount Held" rounds={history.rounds} lines={HELD_LINES} />,
+            },
+          ]}
+        />
       )}
     </div>
+  );
+}
+
+/** The largest producers this round. The footer covers every settlement, so it can come to more than the rows above it. */
+function TopProducingSettlements({ history }: { history: PlayerAssetHistory }) {
+  const { thisRound, lastRound } = getLatestRounds(history);
+  const producedThisRound = thisRound?.produced ?? 0;
+
+  return (
+    <section>
+      <h3 className="text-sm font-medium text-slate-900 mb-2">Top Producing Settlements</h3>
+      <div className="overflow-x-auto rounded-md border border-slate-200">
+        <table className="min-w-full text-sm text-left">
+          <thead className="bg-slate-50 text-xs text-slate-600">
+            <tr>
+              <th className="border-b border-slate-200 px-3 py-2 font-medium">Settlement</th>
+              <th className="border-b border-slate-200 px-3 py-2 text-right font-medium">This Round</th>
+              <th className="border-b border-slate-200 px-3 py-2 text-right font-medium">Lost</th>
+              <th className="border-b border-slate-200 px-3 py-2 text-right font-medium">Change</th>
+            </tr>
+          </thead>
+          <tbody>
+            {history.settlements.length === 0 && (
+              <tr>
+                <td colSpan={4} className="px-3 py-2 text-slate-500">
+                  None of your settlements produced this recently.
+                </td>
+              </tr>
+            )}
+            {history.settlements.slice(0, TOP_SETTLEMENT_COUNT).map((settlement) => (
+              <tr key={settlement.settlementId} className="border-b border-slate-100">
+                <td className="px-3 py-2">{describeSettlement(settlement)}</td>
+                <td className="px-3 py-2 text-right">{formatResourceAmount(settlement.producedThisRound)}</td>
+                <td className="px-3 py-2 text-right">{formatResourceAmount(settlement.lostThisRound)}</td>
+                <td className="px-3 py-2 text-right">
+                  <DeltaIndicator delta={settlement.producedThisRound - (settlement.producedLastRound ?? settlement.producedThisRound)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="border-t border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+            <tr>
+              <td className="px-3 py-2">All Settlements</td>
+              <td className="px-3 py-2 text-right">{formatResourceAmount(producedThisRound)}</td>
+              <td className="px-3 py-2 text-right">{formatResourceAmount(thisRound?.lost ?? 0)}</td>
+              <td className="px-3 py-2 text-right">
+                <DeltaIndicator delta={producedThisRound - (lastRound?.produced ?? producedThisRound)} />
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
   );
 }

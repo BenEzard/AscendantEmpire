@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import AssetTicker from "../tickers/AssetTicker";
 import AssetManagerDialog from "../manager/AssetManagerDialog";
@@ -25,11 +26,20 @@ function aTicker(overrides: Partial<AssetTickerData> = {}): AssetTickerData {
 
 function Wrapper({ ticker }: { ticker: AssetTickerData }) {
   const [show, setShow] = useState(false);
+  const [queryClient] = useState(() => new QueryClient());
   return (
-    <>
+    <QueryClientProvider client={queryClient}>
       <AssetTicker name={ticker.name} iconPath={ticker.iconPath} amount={ticker.amount} onClick={() => setShow(true)} />
-      <AssetManagerDialog show={show} onClose={() => setShow(false)} tickers={[ticker]} selectedAssetId={null} onSelectAsset={() => {}} />
-    </>
+      <AssetManagerDialog
+        gameId={1}
+        playerId={7}
+        show={show}
+        onClose={() => setShow(false)}
+        tickers={[ticker]}
+        selectedAssetId={null}
+        onSelectAsset={() => {}}
+      />
+    </QueryClientProvider>
   );
 }
 

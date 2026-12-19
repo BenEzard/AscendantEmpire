@@ -10,6 +10,7 @@ import { playerMapResourcesKey } from "@/features/map/hooks/usePlayerMapResource
 import { currentCampaignTurnKey } from "./useCurrentCampaignTurn";
 import { campaignPossibleActionsKey } from "./useCampaignPossibleActions";
 import { playerAssetsKey } from "./usePlayerAssets";
+import { PLAYER_ASSET_HISTORY_KEY_PREFIX } from "./usePlayerAssetHistory";
 
 /**
  * Ends the current player's campaign turn.
@@ -65,6 +66,7 @@ export function useEndTurnMutation(
         // Amounts, per-turn changes and the obsoleting countdowns are all measured against the Round, which the end of a turn can move — and what the
         // player has unlocked may have moved with it.
         queryClient.invalidateQueries({ queryKey: playerAssetsKey(gameId, playerId) });
+        queryClient.invalidateQueries({ queryKey: PLAYER_ASSET_HISTORY_KEY_PREFIX });
 
         // The turn has passed to somebody else, so whatever the player had outstanding is no longer theirs to do. Invalidated rather than blanked here,
         // so a hot-seat game that comes straight back round to this player is answered by the server rather than by an assumption.

@@ -6,8 +6,7 @@ namespace AscendantEmpire.FrontendContracts.Assets.GetPlayerAssets;
 /// One Asset available to the Player, as the ticker panel needs it.
 /// </summary>
 /// <remarks>
-/// The fields from <see cref="IsImported"/> onwards are placeholders that no table sources yet - see the banner on the backend contract.
-/// <see cref="AmountAddedPerTurn"/> is one of them; <see cref="HasStrategicReserve"/> is not, and is measured.
+/// The fields from <see cref="IsImported"/> onwards are placeholders that no table sources yet.
 /// </remarks>
 public interface IPlayerAsset
 {
@@ -63,7 +62,7 @@ public interface IPlayerAsset
     int Amount { get; }
 
     /// <summary>
-    /// The net change in the Player's holding each Turn. <b>Placeholder - always zero.</b>
+    /// How much this Round's harvest put into the Player's stores: what was produced less what was lost for want of storage. Usage is not taken off it.
     /// </summary>
     int AmountAddedPerTurn { get; }
 

@@ -30,6 +30,7 @@ export type PlayerAsset = {
    */
   obsoleteInRounds: number | null;
   amount: number;
+  /** What this round's harvest put into store: produced less what was lost for want of room. Usage is not taken off it. */
   amountAddedPerTurn: number;
   hasStrategicReserve: boolean;
   isImported: boolean;
@@ -120,10 +121,9 @@ function mapResource(asset: PlayerAssetWireDto): PlayerAsset {
     // experience. A banked asset the player holds none of never arrives, because the API leaves it out of the tree, so a zero here is a
     // player-level or a population figure - and those read zero while their stores are still being built.
     amount: asset.amount ?? 0,
-    // The six fields below are contract placeholders the API always sends as zero or false until their own tickets land. A zero here is the
-    // absence of a source, not a measured value.
     amountAddedPerTurn: asset.amountAddedPerTurn ?? 0,
     hasStrategicReserve: asset.hasStrategicReserve ?? false,
+    // The fields below are contract placeholders the API always sends as false until their own tickets land.
     isImported: asset.isImported ?? false,
     isExported: asset.isExported ?? false,
     demandNotMet: asset.demandNotMet ?? false,

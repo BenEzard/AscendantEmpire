@@ -267,7 +267,29 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
         Assert.That(category.Groups.Select(g => g.Code), Is.EqualTo(new[] { _GROUP_PLANKS, _GROUP_LOGS }));
     }
 
-    [Test, Description("The six unsourced fields come back as zeros and falses, so a client wiring against the real shape cannot mistake a placeholder for measured data.")]
+    [Test, Description("What was added is what every Settlement banked this Round, so losses come off it and neither another Round's harvest nor another Player's counts.")]
+    public async Task ShouldReportWhatThisRoundsHarvestPutIntoStore()
+    {
+        const int OTHER_PLAYER_ID = 999;
+
+        await GrantAsync([_RESOURCE_OAK_LOG], [_META_GROUPED]);
+        await AddProductionAsync(_playerId, _CURRENT_ROUND, settlementId: 1, rawProduced: 30_000, rawLost: 4_500);
+        await AddProductionAsync(_playerId, _CURRENT_ROUND, settlementId: 2, rawProduced: 10_000, rawLost: 0);
+        await AddProductionAsync(_playerId, _CURRENT_ROUND - 1, settlementId: 1, rawProduced: 100_000, rawLost: 0);
+        await AddProductionAsync(OTHER_PLAYER_ID, _CURRENT_ROUND, settlementId: 3, rawProduced: 100_000, rawLost: 0);
+
+        Assert.That(FirstAsset(await SendAsync()).AmountAddedPerTurn, Is.EqualTo(35));
+    }
+
+    [Test, Description("An Asset nothing produced this Round reports a real zero, which the client must be able to show as one.")]
+    public async Task ShouldReportNothingAddedWhenNothingWasProduced()
+    {
+        await GrantAsync([_RESOURCE_OAK_LOG], [_META_GROUPED]);
+
+        Assert.That(FirstAsset(await SendAsync()).AmountAddedPerTurn, Is.Zero);
+    }
+
+    [Test, Description("The unsourced fields come back false, so a client wiring against the real shape cannot mistake a placeholder for measured data.")]
     public async Task ShouldReturnEveryPlaceholderFieldAtItsUnsourcedDefault()
     {
         await GrantAsync([_RESOURCE_OAK_LOG], [_META_GROUPED]);
@@ -276,8 +298,6 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
 
         Assert.Multiple(() =>
         {
-            // Amount is not among them: it is measured, and has its own cases under the quantity gate below.
-            Assert.That(asset.AmountAddedPerTurn, Is.Zero);
             Assert.That(asset.HasStrategicReserve, Is.False);
             Assert.That(asset.IsImported, Is.False);
             Assert.That(asset.IsExported, Is.False);
@@ -621,6 +641,26 @@ internal class GetPlayerAssetsHandlerTests : PlayerAssetUnlockTestBase
             AssetId = assetId,
             Quantity = ScaledAmount.FromWhole(_DEFAULT_STOCK).RawValue
         }));
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Records what one Settlement produced of the Oak Log in one Round, in raw scaled units.
+    /// </summary>
+    private async Task AddProductionAsync(int playerId, int roundNumber, int settlementId, long rawProduced, long rawLost)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerAssetProductions.Add(new PlayerAssetProduction
+        {
+            PlayerId = playerId,
+            RoundNumber = roundNumber,
+            AssetId = await context.Assets.Where(asset => asset.Code == _RESOURCE_OAK_LOG).Select(asset => asset.Id).SingleAsync(),
+            SettlementId = settlementId,
+            ProducedQuantity = rawProduced,
+            LostQuantity = rawLost
+        });
 
         await context.SaveChangesAsync();
     }

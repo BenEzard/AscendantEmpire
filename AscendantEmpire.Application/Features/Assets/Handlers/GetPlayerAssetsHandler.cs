@@ -5,6 +5,7 @@ using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.Games.GetGameContext;
 using AscendantEmpire.BackendContracts.Assets.GetPlayerAssets;
 using AscendantEmpire.Domain.Enums.Assets;
@@ -200,17 +201,26 @@ internal class GetPlayerAssetsHandler(
         // above without something eventually adding the two together.
         IReadOnlySet<int> assetIdsHeldInReserve = await quantityReader.GetAssetIdsHeldInReserveAsync(context, playerId, cancellationToken);
 
+        // What this Round's harvest put into store, which is what it produced less what no store had room for.
+        Dictionary<int, long> rawAddedByAssetId = await context.PlayerAssetProductions
+            .Where(row => row.PlayerId == playerId && row.RoundNumber == currentRound)
+            .GroupBy(row => row.AssetId)
+            .Select(group => new { AssetId = group.Key, RawAdded = group.Sum(row => row.ProducedQuantity - row.LostQuantity) })
+            .ToDictionaryAsync(row => row.AssetId, row => row.RawAdded, cancellationToken);
+
         // What earns a ticker at all. Decided here rather than inside the builders so one answer per Asset prunes everything beneath it - see
         // EarnsATicker for why this is not simply a test on the figure.
         List<UnlockedAssetRow> visibleAssetRows = [.. assetRows.Where(asset => EarnsATicker(asset, amountsByAssetId))];
 
-        return BuildTree(metaCategoryRows, 
-            categoryRows, 
-            groupRows, 
-            visibleAssetRows, 
-            subjectPlayers, 
-            currentRound, 
-            amountsByAssetId, 
+        return BuildTree(
+            metaCategoryRows,
+            categoryRows,
+            groupRows,
+            visibleAssetRows,
+            subjectPlayers,
+            currentRound,
+            amountsByAssetId,
+            rawAddedByAssetId,
             assetIdsHeldInReserve);
     }
 
@@ -328,15 +338,16 @@ internal class GetPlayerAssetsHandler(
         IReadOnlyCollection<SubjectPlayerRow> subjectPlayers,
         int currentRound,
         IReadOnlyDictionary<int, int> amountsByAssetId,
+        IReadOnlyDictionary<int, long> rawAddedByAssetId,
         IReadOnlySet<int> assetIdsHeldInReserve)
     {
         ILookup<int, PlayerAsset> assetsByGroupId = assetRows
             .Where(asset => asset.AssetGroupId is not null)
-            .ToLookup(asset => asset.AssetGroupId!.Value, asset => ToContract(asset, currentRound, amountsByAssetId, assetIdsHeldInReserve));
+            .ToLookup(asset => asset.AssetGroupId!.Value, asset => ToContract(asset, currentRound, amountsByAssetId, rawAddedByAssetId, assetIdsHeldInReserve));
 
         ILookup<int, PlayerAsset> assetsByCategoryId = assetRows
             .Where(asset => asset.AssetCategoryId is not null)
-            .ToLookup(asset => asset.AssetCategoryId!.Value, asset => ToContract(asset, currentRound, amountsByAssetId, assetIdsHeldInReserve));
+            .ToLookup(asset => asset.AssetCategoryId!.Value, asset => ToContract(asset, currentRound, amountsByAssetId, rawAddedByAssetId, assetIdsHeldInReserve));
 
         ILookup<int, CatalogueGroupRow> groupsByCategoryId = groupRows.ToLookup(group => group.AssetCategoryId);
         ILookup<int, CatalogueCategoryRow> categoriesByMetaCategoryId = categoryRows.ToLookup(category => category.AssetMetaCategoryId);
@@ -499,11 +510,13 @@ internal class GetPlayerAssetsHandler(
     /// Transcribes one unlocked Asset onto the contract, with the figure the Player currently holds of it.
     /// </summary>
     /// <param name="amountsByAssetId">Whole amounts by Asset id. A missing entry is none held, which is what an Asset nothing sources yet comes back as.</param>
+    /// <param name="rawAddedByAssetId">What this Round's harvest put into store, scaled, by Asset id. A missing entry is none.</param>
     /// <param name="assetIdsHeldInReserve">The Assets the Player holds a strategic reserve of. Absence is no reserve.</param>
     private static PlayerAsset ToContract(
         UnlockedAssetRow row,
         int currentRound,
         IReadOnlyDictionary<int, int> amountsByAssetId,
+        IReadOnlyDictionary<int, long> rawAddedByAssetId,
         IReadOnlySet<int> assetIdsHeldInReserve)
     {
         return new PlayerAsset
@@ -529,8 +542,9 @@ internal class GetPlayerAssetsHandler(
             // above until it is released.
             HasStrategicReserve = assetIdsHeldInReserve.Contains(row.Id),
 
-            // Placeholders - nothing sources these five yet. See the banner on the PlayerAsset contract.
-            AmountAddedPerTurn = 0,
+            AmountAddedPerTurn = (int)Math.Min(ScaledAmount.FromRaw(rawAddedByAssetId.GetValueOrDefault(row.Id)).ToWholeRoundedDown(), int.MaxValue),
+
+            // Placeholders - nothing sources these yet. See the remarks on the PlayerAsset contract.
             IsImported = false,
             IsExported = false,
             DemandNotMet = false,

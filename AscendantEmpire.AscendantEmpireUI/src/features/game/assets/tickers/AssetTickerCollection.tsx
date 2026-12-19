@@ -27,23 +27,6 @@ export type DistributionConfig = {
   sliderGroups: DistributionSliderGroupDef[];
 };
 
-export type RegionProductionData = {
-  name: string;
-  thisTurn: number;
-  lastTurn: number;
-};
-
-export type ProductionHistoryEntry = {
-  turn: number;
-  production: number;
-  demand: number;
-};
-
-export type ProductionConfig = {
-  topRegions: RegionProductionData[];
-  history: ProductionHistoryEntry[];
-};
-
 export type AssetTickerData = {
   id: number;
   code: string;
@@ -66,9 +49,8 @@ export type AssetTickerData = {
   obsoleteIn?: number;
   demandNotMet: boolean;
   grade: AssetGrade;
-  // No wire source yet — the asset manager's sliders and charts fall back to their own empty states without one.
+  // No wire source yet — the asset manager's sliders fall back to their own empty state without one.
   distributionConfig?: DistributionConfig;
-  productionConfig?: ProductionConfig;
 };
 
 export type AssetTickerGroupData = {

@@ -73,7 +73,6 @@ internal class HarvestSettlementTerritory(
 
         // TODO: The MapResources standing on a territory tile are not harvested. A patch of berries or timber on owned ground is taken by a Force through
         //       TakeResources and by nothing else - see "Not part of this model" in docs/design/settlements.md.
-        // TODO RS-67: Nothing is shown to the Player yet. What a Settlement gathered, and what was wasted for want of storage, is recorded but not read.
         // TODO: Nothing consumes the harvest. A Settlement's people are meant to eat out of the bank at the end of the Round, and the surplus is meant to
         //       fund growth.
         // TODO: Civilians work every tile at once, which a population cannot do. An allocation - a count per Settlement and tile - replaces

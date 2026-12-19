@@ -12,9 +12,8 @@ namespace AscendantEmpire.BackendContracts.Assets.GetPlayerAssets;
 /// never both.
 /// </para>
 /// <para>
-/// Most of this record is catalogue data. <see cref="Amount"/> and <see cref="HasStrategicReserve"/> are measured, and the five fields under the placeholder
-/// banner are neither - nothing sources
-/// them yet.
+/// Most of this record is catalogue data. <see cref="Amount"/>, <see cref="HasStrategicReserve"/> and <see cref="AmountAddedPerTurn"/> are measured. The fields
+/// marked as placeholders are neither: nothing sources them yet, so false there is the absence of a source. Each is filled in by its own ticket.
 /// </para>
 /// </remarks>
 public record PlayerAsset
@@ -123,18 +122,12 @@ public record PlayerAsset
     /// </remarks>
     public required bool HasStrategicReserve { get; init; }
 
-    // -------------------------------------------------------------------------------------------------------------------------------------------------
-    // Placeholders
-    //
-    // Nothing sources any of the five fields below yet and no table holds them. They are on the contract from the start so the ticker panel can be
-    // wired against the final shape and the tickers render, rather than being omitted and changing the contract later. Each is filled in by its own
-    // ticket. Until then a zero here is the absence of a source, not a measured value.
-    // -------------------------------------------------------------------------------------------------------------------------------------------------
-
     /// <summary>
-    /// The net change in the Player's holding each Turn, negative where consumption outruns production. <b>Placeholder - always zero</b>, awaiting the
-    /// production and consumption ticket.
+    /// How much this Round's harvest put into the Player's stores, as a whole number, rounded down.
     /// </summary>
+    /// <remarks>
+    /// What was produced less what was lost for want of storage. Usage is not taken off it, so it is never negative.
+    /// </remarks>
     public required int AmountAddedPerTurn { get; init; }
 
     /// <summary>

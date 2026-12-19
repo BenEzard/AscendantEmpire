@@ -7,8 +7,16 @@ import AssetManagerGeneralPage from "./AssetManagerGeneralPage";
 import AssetManagerProductionPage from "./AssetManagerProductionPage";
 import AssetManagerDistributionPage from "./AssetManagerDistributionPage";
 import AssetManagerTradePage from "./AssetManagerTradePage";
+import { usePlayerAssetHistoryQuery } from "../../hooks/usePlayerAssetHistory";
+import { getLatestRounds } from "./assetHistory";
+
+/** Fits a full table of top settlements, less where the window is too short for that and the dialog's title and footer. */
+const CONTENT_HEIGHT = "min(620px, calc(100vh - 12rem))";
 
 interface AssetManagerDialogProps {
+  /** Only scopes the history query's cache, as `playerId` does: the request takes both from the game token. */
+  gameId: number | undefined;
+  playerId: number | undefined;
   tickers: AssetTickerData[];
   selectedAssetId: string | null;
   onSelectAsset: (id: string | null) => void;
@@ -18,6 +26,8 @@ interface AssetManagerDialogProps {
 }
 
 export default function AssetManagerDialog({
+  gameId,
+  playerId,
   tickers,
   selectedAssetId,
   onSelectAsset,
@@ -108,6 +118,13 @@ export default function AssetManagerDialog({
 
   const selectedTicker = tickers.find((t) => t.code === selectedAssetId) ?? null;
 
+  const { data: history, isError: historyFailed } = usePlayerAssetHistoryQuery(gameId, playerId, selectedTicker?.id, show);
+  const { thisRound, lastRound } = getLatestRounds(history);
+  const assetsPerTurn = thisRound?.added ?? selectedTicker?.amountAddedPerTurn ?? 0;
+
+  // With no last round to compare against, the header shows no change rather than a rise from nothing.
+  const amountLastTurn = lastRound?.added ?? assetsPerTurn;
+
   const titleNode = (
     <div className="flex items-center gap-3">
       <span>Resource Manager</span>
@@ -134,6 +151,7 @@ export default function AssetManagerDialog({
       open={show}
       title={titleNode}
       size="lg"
+      height={CONTENT_HEIGHT}
       panelClassName="thick-border-modal"
       onCancel={handleClose}
       onCommit={onCommit ? handleApply : undefined}
@@ -161,8 +179,10 @@ export default function AssetManagerDialog({
           content: (
             <AssetManagerProductionPage
               selectedTicker={selectedTicker}
-              totalThisTurn={selectedTicker?.amountAddedPerTurn || 800}
-              totalLastTurn={0}
+              history={history}
+              historyFailed={historyFailed}
+              assetsPerTurn={assetsPerTurn}
+              amountLastTurn={amountLastTurn}
               currentConsumption={0}
               maxConsumption={0}
             />
@@ -174,8 +194,8 @@ export default function AssetManagerDialog({
           content: (
             <AssetManagerDistributionPage
               selectedTicker={selectedTicker}
-              assetsPerTurn={selectedTicker?.amountAddedPerTurn || 800}
-              amountLastTurn={0}
+              assetsPerTurn={assetsPerTurn}
+              amountLastTurn={amountLastTurn}
               currentConsumption={0}
               maxConsumption={0}
               onSliderChange={handleSliderChange}
@@ -189,8 +209,8 @@ export default function AssetManagerDialog({
           content: (
             <AssetManagerTradePage
               selectedTicker={selectedTicker}
-              assetsPerTurn={selectedTicker?.amountAddedPerTurn || 800}
-              amountLastTurn={0}
+              assetsPerTurn={assetsPerTurn}
+              amountLastTurn={amountLastTurn}
               currentConsumption={0}
               maxConsumption={0}
               onTradePartnersChange={handleTradePartnersChange}

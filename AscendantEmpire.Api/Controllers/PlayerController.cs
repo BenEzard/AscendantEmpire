@@ -8,11 +8,13 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.Players.GetPlayers;
 using AscendantEmpire.BackendContracts.Players.GetPlayerStructures;
 using AscendantEmpire.BackendContracts.Assets.GetAssetBanks;
+using AscendantEmpire.BackendContracts.Assets.GetPlayerAssetHistory;
 using AscendantEmpire.BackendContracts.Assets.GetPlayerAssets;
 using AscendantEmpire.BackendContracts.Units.GetPlayerForces;
 using AscendantEmpire.FrontendContracts;
 using AscendantEmpire.FrontendContracts.Player;
 using AscendantEmpire.FrontendContracts.Assets.GetAssetBanks;
+using AscendantEmpire.FrontendContracts.Assets.GetPlayerAssetHistory;
 using AscendantEmpire.FrontendContracts.Assets.GetPlayerAssets;
 using AscendantEmpire.FrontendContracts.Units;
 
@@ -30,6 +32,8 @@ namespace AscendantEmpire.Api.Controllers;
 [Authorize]
 public class PlayerController : ControllerBase
 {
+    private const int _DEFAULT_ASSET_HISTORY_ROUNDS = 20;
+
     /// <summary>
     /// Get a Player's current Structures
     /// </summary>
@@ -225,6 +229,88 @@ public class PlayerController : ControllerBase
                 })
             ]
         });
+    }
+
+    /// <summary>
+    /// Get how the Player's stock of one Asset has moved over the most recent Rounds
+    /// </summary>
+    /// <remarks>
+    /// What was produced, lost for want of storage, used and held in each Round, and which Settlements produced it this Round and last. The current Round is always
+    /// included: its totals are what is held now, and its usage is what has been used so far. Rounds played before the Game began recording are left out, so fewer
+    /// may come back than were asked for.
+    /// </remarks>
+    /// <param name="assetId">The Asset to report on</param>
+    /// <param name="rounds">The most Rounds to report, the current one included</param>
+    /// <response code="200">The Asset's history, oldest Round first</response>
+    /// <response code="400">Fewer than one Round was asked for</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">The Player is not in an in-progress Game, that Game has no campaign turn queue, or there is no such Asset</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpGet("assets/{assetId:int}/history")]
+    [ProducesResponseType(typeof(IPlayerAssetHistory), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetPlayerAssetHistoryAsync(
+        [FromServices] IMediator mediator,
+        int assetId,
+        CancellationToken cancelToken,
+        [FromQuery] int rounds = _DEFAULT_ASSET_HISTORY_ROUNDS)
+    {
+        // Game and player come from the token, so the caller can't ask for someone else's data.
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResult<PlayerAssetHistory> response = await mediator.Send(new GetPlayerAssetHistoryRequest(gameId, playerId, assetId, rounds), cancelToken);
+
+        return response.ToActionResult(ToWireAssetHistory);
+    }
+
+    /// <summary>
+    /// Transcribes one Asset's history onto the wire, turning its scaled amounts into the whole numbers the UI speaks.
+    /// </summary>
+    private static DTPlayerAssetHistory ToWireAssetHistory(PlayerAssetHistory history)
+    {
+        return new DTPlayerAssetHistory
+        {
+            AssetId = history.AssetId,
+            CurrentRoundNumber = history.CurrentRoundNumber,
+            Rounds =
+            [
+                .. history.Rounds.Select(round => new DTPlayerAssetHistoryRound
+                {
+                    RoundNumber = round.RoundNumber,
+                    Produced = ToWhole(round.RawProduced),
+                    Lost = ToWhole(round.RawLost),
+                    Added = ToWhole(round.RawProduced - round.RawLost),
+                    Used = ToWhole(round.RawUsed),
+                    GrandTotal = ToWhole(round.RawGrandTotal),
+                    TotalWithoutReserves = ToWhole(round.RawTotalWithoutReserves)
+                })
+            ],
+            Settlements =
+            [
+                .. history.Settlements.Select(settlement => new DTPlayerAssetHistorySettlement
+                {
+                    SettlementId = settlement.SettlementId,
+                    Name = settlement.Name,
+                    Tier = settlement.Tier,
+                    XCoord = settlement.XCoord,
+                    YCoord = settlement.YCoord,
+                    ProducedThisRound = ToWhole(settlement.RawProducedThisRound),
+                    LostThisRound = ToWhole(settlement.RawLostThisRound),
+                    ProducedLastRound = settlement.RawProducedLastRound is long rawProducedLastRound ? ToWhole(rawProducedLastRound) : null
+                })
+            ]
+        };
+
+        static long ToWhole(long raw)
+        {
+            return ScaledAmount.FromRaw(raw).ToWholeRoundedDown();
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------------------------------------------------

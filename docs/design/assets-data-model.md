@@ -297,10 +297,21 @@ GET /player/assets
 - `AssetTickerData.obsoleteIn` is in **rounds**, from `ObsoleteInRounds`.
 - `amount` is measured, resolved per asset from whichever store its `StorageScope` names: summed across every bank the player owns for a `SettlementBank` asset, `PlayerResearchState.UnspentDirectedPoints` for Technology experience, and zero for Culture, every `PopulationBank` figure and every `Derived` figure, which are not read yet. Whole and rounded down, so holding nine tenths of a log reads as none of it.
 - A banked asset the player holds none of is **not in the tree at all**, so a panel lists only what they hold. The gate is on `StorageScope` rather than on the figure: a `Player` asset is always sent, because Technology experience empties at the end of every turn by design and a ticker that vanished each turn would read worse than one at zero, and a `PopulationBank` or `Derived` figure is always sent while the panel does not read it. Emptiness prunes upwards: a group left with no assets drops and takes its category with it, and a meta-category left with no categories drops too, so the toolbar shows an icon only where there is something to open. Its unlock row decides whether it is eligible at all.
-- Six fields — `amountAddedPerTurn`, `hasStrategicReserve`, `isImported`, `isExported`, `demandNotMet`, `isLuxury` — are contract
-  placeholders the API sends as zero or false until their own tickets land.
-- An asset's `distributionConfig` and `productionConfig` have no wire source, so the Resource Manager's distribution and production pages show their
-  empty states.
+- `amountAddedPerTurn` is measured: what this round's harvest put into the player's stores, which is production less what was lost for want of storage. Usage is not taken off it.
+- `isImported`, `isExported`, `demandNotMet` and `isLuxury` are contract placeholders the API sends as false until their own tickets land.
+- An asset's `distributionConfig` has no wire source, so the Resource Manager's distribution page shows its empty state. The consumption figure and bar in the manager's page header have none either, and read zero.
+
+### Asset History
+
+The Resource Manager reads the selected asset's history from `GET /player/assets/{assetId}/history`, built from the [records per round](asset-banks.md#records-per-round). `?rounds=` sets the most rounds to report, the current one included, and defaults to 20.
+
+- Rounds come back oldest first and without gaps, ending with the current one. Each carries what was produced, lost, added, used and held.
+- The current round has no stored total until it ends, so what is held now stands in for it, and its usage is what has been used so far.
+- A round with no rows was zero, but only from the first round any player in the game has production recorded for. Earlier rounds are left out, because they were never recorded.
+- The production page has a tab charting production against usage, and a stockpiles tab charting the amount held, with and without strategic reserves.
+- Settlements that produced the asset this round or last come back largest producer first, and the production page shows the top ten on its first tab. Last round's figure is null when last round was not recorded.
+- A camp has no name, so it is shown by its tier and coordinates.
+- The query is read again each time the manager opens, and the end-turn mutation invalidates it.
 
 ---
 
