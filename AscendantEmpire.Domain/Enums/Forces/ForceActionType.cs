@@ -85,6 +85,14 @@ public enum ForceActionType
     Battle = 1300,
 
     /// <summary>
+    /// Attack the enemy Forces sharing the selected Force's tile, starting a Battle.
+    /// </summary>
+    /// <remarks>
+    /// Offered only where the Player has spotted an enemy on the tile. It is hidden rather than greyed out otherwise, as a greyed-out button would give away a Force nobody has spotted.
+    /// </remarks>
+    InitiateBattle = 1310,
+
+    /// <summary>
     /// Take a MapResource off the tile the selected Force stands on, into the Force's cargo.
     /// </summary>
     /// <remarks>

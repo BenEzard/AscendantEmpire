@@ -77,6 +77,7 @@ public static class ApplicationStartup
         services.AddScoped<IStructureLifecycleWriter, StructureLifecycleWriter>();
         services.AddScoped<IBattleLifecycleWriter, BattleLifecycleWriter>();
         services.AddScoped<IBattleEngagementService, BattleEngagementService>();
+        services.AddScoped<IBattleEntryDirectionReader, BattleEntryDirectionReader>();
         services.AddScoped<IPlayerBattleMapService, PlayerBattleMapService>();
 
         // Campaign map vision, rivers, ownership and territory.
@@ -154,6 +155,7 @@ public static class ApplicationStartup
         services.AddScoped<IForceActionStrategy, CreateVillageStrategy>();
         services.AddScoped<IForceActionStrategy, EstablishCampStrategy>();
         services.AddScoped<IForceActionStrategy, BattleStrategy>();
+        services.AddScoped<IForceActionStrategy, InitiateBattleStrategy>();
         services.AddScoped<IForceActionStrategy, TakeResourcesStrategy>();
         services.AddScoped<IForceActionStrategy, CancelActivityStrategy>();
 

@@ -237,9 +237,13 @@ internal class StepForceHandler(
             return battleRefusal;
         }
 
-        // Every enemy Force on the tile the Player has spotted. Any at all means the step is an attack and starts a Battle; none means it is an ordinary move, and any unspotted enemy
-        // simply shares the tile. Tracked, because each of them is placed on the battle map if it comes to a fight.
-        List<UnitInstance> defenders = await GetSpottedEnemyForcesOnTileAsync(context, request, targetTile.CampaignMapId, cancelToken);
+        // Read before the step, so spotting an enemy only on arrival does not turn the move into an attack.
+        IReadOnlyCollection<UnitInstance> defenders = await spottedForceReader.GetDefendersOnTileAsync(
+            context,
+            request.GameId,
+            request.PlayerId,
+            targetTile.CampaignMapId,
+            cancelToken);
 
         // The entry gate in docs/design/units/unit-movement.md: entry is gated on having movement left at all, not on holding some proportion of the
         // tile's cost — ValidateForce settled that already, so no affordability check is left to make here. What remains is the payment: the
@@ -443,45 +447,6 @@ internal class StepForceHandler(
         logger.LogInformation("Unit Instance Id {UnitInstanceId} refused entry to {Tile}: a Battle is already under way there.", force.Id, target.Describe());
 
         return ServiceResult<StepForceResult>.Fail(error);
-    }
-
-    /// <summary>
-    /// Finds every enemy Force standing on the tile that the Player has spotted, which the stepping Force would be attacking.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Only a spotted Force can be attacked; see "Spotting and battle" in <c>docs/design/campaign-map/vision.md</c>. What counts is what the Player had spotted before the step: a Force first
-    /// spotted on arrival shares the tile. Spotting by an ally is copied onto the Player's own rows, so asking for the Player alone covers the coalition. A Unit in a spotted Command is spotted
-    /// through it. Only Forces with troops left are counted, because a wiped-out Force is not something to fight.
-    /// </para>
-    /// <para>
-    /// A Force already on a battle map is left out. With no open Battle on the tile (which <see cref="ValidateNoBattleIsUnderWayAsync"/> has already established) there should be none, and a
-    /// Force that somehow is must not be placed a second time.
-    /// </para>
-    /// <para>
-    /// Tracked, and ordered by id: tracked because each one's starting battle tile is written onto it if the step goes ahead, and ordered so the Battle that results is the same however the
-    /// database happened to return the rows.
-    /// </para>
-    /// </remarks>
-    private async Task<List<UnitInstance>> GetSpottedEnemyForcesOnTileAsync(AscendantEmpireContext context, StepForceRequest request, int targetTileId, CancellationToken cancelToken)
-    {
-        List<UnitInstance> enemies = await context.UnitInstances
-            .Where(other => other.GameId == request.GameId
-                && other.CampaignMapTileId == targetTileId
-                && other.PlayerId != request.PlayerId
-                && other.HealthyCount + other.InjuredCount > 0
-                && other.BattleMapTileId == null)
-            .OrderBy(other => other.Id)
-            .ToListAsync(cancelToken);
-
-        if (enemies.Count == 0)
-        {
-            return enemies;
-        }
-
-        IReadOnlySet<ForceKey> spotted = await spottedForceReader.GetSpottedAsync(context, request.GameId, request.PlayerId, cancelToken);
-
-        return [.. enemies.Where(enemy => spotted.Contains(ForceKey.Of(enemy.Id, enemy.CommandId)))];
     }
 
     /// <summary>

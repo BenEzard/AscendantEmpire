@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
 
 using Microsoft.EntityFrameworkCore;
@@ -71,6 +72,35 @@ internal class SpottedForceReader : ISpottedForceReader
             .Where(row => row.GameId == gameId && playerIds.Contains(row.PlayerId))
             .Where(row => (row.UnitInstanceId != null && unitIds.Contains(row.UnitInstanceId.Value)) || (row.CommandId != null && commandIds.Contains(row.CommandId.Value)))
             .ToListAsync(cancelToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyCollection<UnitInstance>> GetDefendersOnTileAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        int playerId,
+        int campaignMapTileId,
+        CancellationToken cancelToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        List<UnitInstance> enemies = await context.UnitInstances
+            .Where(unit => unit.GameId == gameId
+                && unit.CampaignMapTileId == campaignMapTileId
+                && unit.PlayerId != playerId
+                && unit.HealthyCount + unit.InjuredCount > 0
+                && unit.BattleMapTileId == null)
+            .OrderBy(unit => unit.Id)
+            .ToListAsync(cancelToken);
+
+        if (enemies.Count == 0)
+        {
+            return enemies;
+        }
+
+        IReadOnlySet<ForceKey> spotted = await GetSpottedAsync(context, gameId, playerId, cancelToken);
+
+        return enemies.Any(enemy => spotted.Contains(ForceKey.Of(enemy.Id, enemy.CommandId))) ? enemies : [];
     }
 
     internal static ForceKey KeyOf(PlayerSpottedForce row)

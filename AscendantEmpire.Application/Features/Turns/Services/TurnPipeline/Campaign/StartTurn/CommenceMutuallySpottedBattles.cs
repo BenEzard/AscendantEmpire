@@ -3,15 +3,12 @@ using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Battles.Classes;
 using AscendantEmpire.Application.Features.Battles.Services;
-using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
-using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.Games.GetGameContext;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Units;
-using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 
 using Microsoft.EntityFrameworkCore;
@@ -47,14 +44,10 @@ internal class CommenceMutuallySpottedBattles(
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     IMediator mediator,
     ISpottedForceReader spottedForceReader,
+    IBattleEntryDirectionReader battleEntryDirectionReader,
     IBattleEngagementService battleEngagementService,
     ILogger<CommenceMutuallySpottedBattles> logger) : IStartCampaignTurnProcess
 {
-    /// <summary>
-    /// The battle map edges for an attacker with no step onto the tile to place it by.
-    /// </summary>
-    private const MoveDirection _DEFAULT_ENTRY_DIRECTION = MoveDirection.North;
-
     public string ItemName => "Commence Mutually Spotted Battles";
 
     public int ExecutionOrder => (int)StartCampaignTurnProcessOrder.CommenceMutuallySpottedBattles;
@@ -182,7 +175,7 @@ internal class CommenceMutuallySpottedBattles(
         List<UnitInstance> attackers = [.. units.Where(unit => unit.PlayerId == playerId)];
         List<UnitInstance> defenders = [.. units.Where(unit => unit.PlayerId != playerId)];
 
-        MoveDirection entryDirection = await GetEntryDirectionAsync(db, context.GameId, tileBattle, gameInfo);
+        MoveDirection entryDirection = await battleEntryDirectionReader.GetEntryDirectionAsync(db, context.GameId, tileBattle.CampaignMapTileId, tileBattle.AttackingForceUnitIds, gameInfo);
 
         ServiceResult<int> battleResult = await battleEngagementService.CommenceAsync(
             db,
@@ -216,53 +209,6 @@ internal class CommenceMutuallySpottedBattles(
             battleResult.SuccessValue,
             playerId,
             tileBattle.Battle.DefendingForce);
-    }
-
-    /// <summary>
-    /// The direction of the step that brought the attacking Force onto the tile, read from its latest <c>Moved</c> row there.
-    /// </summary>
-    private static async Task<MoveDirection> GetEntryDirectionAsync(AscendantEmpireContext db, int gameId, TileBattle tileBattle, GameContext gameInfo)
-    {
-        int? fromTileId = await db.MovementHistory
-            .AsNoTracking()
-            .Where(row => row.GameId == gameId
-                && tileBattle.AttackingForceUnitIds.Contains(row.UnitInstanceId)
-                && row.EventType == ForceHistoryEventType.Moved
-                && row.CampaignMapTileId == tileBattle.CampaignMapTileId)
-            .OrderByDescending(row => row.PlayerTurnId)
-            .ThenByDescending(row => row.TurnSequence)
-            .Select(row => row.FromCampaignMapTileId)
-            .FirstOrDefaultAsync();
-
-        if (fromTileId is null)
-        {
-            return _DEFAULT_ENTRY_DIRECTION;
-        }
-
-        var tiles = await db.CampaignMaps
-            .AsNoTracking()
-            .Where(tile => tile.GameId == gameId && (tile.CampaignMapId == fromTileId || tile.CampaignMapId == tileBattle.CampaignMapTileId))
-            .Select(tile => new { tile.CampaignMapId, tile.XCoord, tile.YCoord })
-            .ToListAsync();
-
-        var from = tiles.SingleOrDefault(tile => tile.CampaignMapId == fromTileId);
-        var to = tiles.SingleOrDefault(tile => tile.CampaignMapId == tileBattle.CampaignMapTileId);
-
-        if (from is null || to is null)
-        {
-            return _DEFAULT_ENTRY_DIRECTION;
-        }
-
-        bool isStep = MapDirections.TryGetStepDirection(
-            new Coord(from.XCoord, from.YCoord),
-            new Coord(to.XCoord, to.YCoord),
-            gameInfo.MapWidth,
-            gameInfo.MapHeight,
-            gameInfo.HasHorizontalWrapping,
-            gameInfo.HasVerticalWrapping,
-            out MoveDirection direction);
-
-        return isStep ? direction : _DEFAULT_ENTRY_DIRECTION;
     }
 
     /// <param name="UnitIds">Every Unit on the tile, of every Player.</param>

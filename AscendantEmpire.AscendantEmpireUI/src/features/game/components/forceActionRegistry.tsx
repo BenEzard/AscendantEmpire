@@ -36,6 +36,9 @@ const FORCE_ACTION_PRESENTATION: Partial<Record<ForceActionType, ForceActionPres
   // Offered only to a force that is fighting in a battle, and opens that battle's dialog.
   Battle: { icon: <GiCrossedSwords />, label: "Battle" },
 
+  // Offered only where the player has spotted an enemy sharing the tile.
+  InitiateBattle: { icon: <GiCrossedSwords />, label: "Initiate Battle" },
+
   // Offered where the tile holds a map resource this player could take from, or one of their forces there carries cargo. It
   // always opens the dialog, which takes, exchanges and gives up goods across the whole selection.
   TakeResources: { icon: <RiInboxUnarchiveFill />, label: "Manage Cargo" },

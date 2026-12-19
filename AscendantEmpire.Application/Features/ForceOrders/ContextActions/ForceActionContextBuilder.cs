@@ -1,6 +1,8 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Maps.TileAssets.Classes;
@@ -15,7 +17,8 @@ internal sealed class ForceActionContextBuilder(
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     ITakeableMapResourceReader takeableMapResourceReader,
     IForceCarryingCapacityReader forceCarryingCapacityReader,
-    ITileAssetReader tileAssetReader) : IForceActionContextBuilder
+    ITileAssetReader tileAssetReader,
+    ISpottedForceReader spottedForceReader) : IForceActionContextBuilder
 {
     public async Task<IReadOnlyCollection<ForceActionContext>?> BuildAsync(
         int gameId,
@@ -53,8 +56,7 @@ internal sealed class ForceActionContextBuilder(
         // but grouping by tile costs nothing here and means a cross-tile selection would need no change to this builder.
         List<int> occupiedTileIds = [.. selectedForces.Select(force => force.CampaignMapTileId).Distinct()];
 
-        // Only the player's own Forces are gathered. Including enemy Forces would need the vision rules applied first, or the toolbar would
-        // quietly confirm what is standing on a tile the player cannot see — see the design doc's open questions.
+        // Only the player's own Forces are gathered; a spotted enemy reaches the context as a flag.
         List<ForceActionForce> forcesOnOccupiedTiles = await ProjectForces(context)
             .Where(force => occupiedTileIds.Contains(force.CampaignMapTileId))
             .Where(force => force.PlayerId == playerId)
@@ -74,6 +76,14 @@ internal sealed class ForceActionContextBuilder(
             context,
             [.. forcesOnOccupiedTiles.Select(force => force.UnitInstanceId)],
             cancelToken);
+
+        IReadOnlySet<int> tileIdsWithSpottedEnemy = await GetTileIdsWithSpottedEnemyAsync(context, gameId, playerId, occupiedTileIds, cancelToken);
+
+        List<int> tileIdsWithBattle = await context.Battles
+            .AsNoTracking()
+            .Where(battle => battle.GameId == gameId && occupiedTileIds.Contains(battle.CampaignMapTileId) && battle.ConcludedAtRoundNumber == null)
+            .Select(battle => battle.CampaignMapTileId)
+            .ToListAsync(cancelToken);
 
         // A fixed number of queries, whatever the size of the selection. That fixed cost is the promise the pure-strategy design rests on: the toolbar's price is
         // set by the pipeline, not by how many Forces the player selected or how many action types exist.
@@ -103,7 +113,9 @@ internal sealed class ForceActionContextBuilder(
                         TakeableMapResourcesOnTile = takeableByTileId.TryGetValue(force.CampaignMapTileId, out IReadOnlyCollection<TakeableMapResource>? takeable)
                             ? takeable
                             : [],
-                        TileAssetsOnTile = pilesByTileId.TryGetValue(force.CampaignMapTileId, out IReadOnlyCollection<TileAssetPile>? piles) ? piles : []
+                        TileAssetsOnTile = pilesByTileId.TryGetValue(force.CampaignMapTileId, out IReadOnlyCollection<TileAssetPile>? piles) ? piles : [],
+                        HasSpottedEnemyOnTile = tileIdsWithSpottedEnemy.Contains(force.CampaignMapTileId),
+                        IsBattleUnderWayOnTile = tileIdsWithBattle.Contains(force.CampaignMapTileId)
                     };
                 })
         ];
@@ -172,5 +184,26 @@ internal sealed class ForceActionContextBuilder(
                     BuildingStructureCode = force.BuildingStructureInstance == null ? null : force.BuildingStructureInstance.Structure.Code
                 });
         }
+    }
+
+    /// <summary>
+    /// The occupied tiles where the Player has spotted an enemy Force, including one already in battle there.
+    /// </summary>
+    private async Task<IReadOnlySet<int>> GetTileIdsWithSpottedEnemyAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        int playerId,
+        IReadOnlyCollection<int> occupiedTileIds,
+        CancellationToken cancelToken)
+    {
+        IReadOnlySet<ForceKey> spotted = await spottedForceReader.GetSpottedAsync(context, gameId, playerId, cancelToken);
+
+        var enemies = await context.UnitInstances
+            .AsNoTracking()
+            .Where(unit => unit.GameId == gameId && occupiedTileIds.Contains(unit.CampaignMapTileId) && unit.PlayerId != playerId && unit.HealthyCount + unit.InjuredCount > 0)
+            .Select(unit => new { unit.Id, unit.CommandId, unit.CampaignMapTileId })
+            .ToListAsync(cancelToken);
+
+        return enemies.Where(enemy => spotted.Contains(ForceKey.Of(enemy.Id, enemy.CommandId))).Select(enemy => enemy.CampaignMapTileId).ToHashSet();
     }
 }

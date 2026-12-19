@@ -77,7 +77,13 @@ internal class CommenceMutuallySpottedBattlesTests : InMemoryTestBase
         _battleEngagementService.CommenceAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<BattleEngagement>(), Arg.Any<CancellationToken>())
             .Returns(ServiceResult<int>.Succeed(1));
 
-        _process = new CommenceMutuallySpottedBattles(DbFactory, _mediator, new SpottedForceReader(), _battleEngagementService, NullLogger<CommenceMutuallySpottedBattles>.Instance);
+        _process = new CommenceMutuallySpottedBattles(
+            DbFactory,
+            _mediator,
+            new SpottedForceReader(),
+            new BattleEntryDirectionReader(),
+            _battleEngagementService,
+            NullLogger<CommenceMutuallySpottedBattles>.Instance);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 

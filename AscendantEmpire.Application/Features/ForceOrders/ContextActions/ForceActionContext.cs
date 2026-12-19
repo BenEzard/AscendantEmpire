@@ -62,6 +62,19 @@ internal sealed record ForceActionContext
     /// <see cref="TakeableMapResourcesOnTile"/>, and empty on most tiles.
     /// </remarks>
     public required IReadOnlyCollection<TileAssetPile> TileAssetsOnTile { get; init; }
+
+    /// <summary>
+    /// Whether an enemy Force the Player has spotted shares the tile.
+    /// </summary>
+    /// <remarks>
+    /// An unspotted enemy is never reported, so nothing built from this context can give one away.
+    /// </remarks>
+    public bool HasSpottedEnemyOnTile { get; init; }
+
+    /// <summary>
+    /// Whether a Battle is being fought on the tile, whoever is fighting it.
+    /// </summary>
+    public bool IsBattleUnderWayOnTile { get; init; }
 }
 
 /// <summary>

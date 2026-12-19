@@ -1,10 +1,12 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
@@ -61,7 +63,8 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             DbFactory,
             new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance),
             new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()),
-            new TileAssetReader());
+            new TileAssetReader(),
+            new SpottedForceReader());
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -345,6 +348,70 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             Assert.That(result!.Single(context => context.SelectedForce.UnitInstanceId == 5).SelectedForce.IsInBattle, Is.True);
             Assert.That(result!.Single(context => context.SelectedForce.UnitInstanceId == 6).SelectedForce.IsInBattle, Is.False);
         }
+    }
+
+    [TestCase(false, Description = "An enemy the Player has not spotted is left out, or the toolbar would give it away.")]
+    [TestCase(true, Description = "A spotted enemy sharing the tile is reported, which is what offers Initiate Battle.")]
+    public async Task ShouldReportAnEnemyOnTheTileOnlyOnceSpottedAsync(bool isSpotted)
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddForceAsync(context, unitInstanceId: 5);
+            await AddForceAsync(context, unitInstanceId: 6, playerId: _OTHER_PLAYER_ID);
+
+            if (isSpotted)
+            {
+                context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = _PLAYER_ID, UnitInstanceId = 6, SpottedAtRound = 1 });
+                await context.SaveChangesAsync();
+            }
+        }
+
+        ForceActionContext? result = await BuildSingleAsync(5);
+
+        Assert.That(result?.HasSpottedEnemyOnTile, Is.EqualTo(isSpotted));
+    }
+
+    [Test, Description("A spotted enemy on another tile is not one this Force can attack where it stands.")]
+    public async Task ShouldNotReportASpottedEnemyOnAnotherTileAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddForceAsync(context, unitInstanceId: 5);
+            await AddForceAsync(context, unitInstanceId: 6, playerId: _OTHER_PLAYER_ID, campaignMapTileId: _OTHER_TILE_ID);
+
+            context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = _PLAYER_ID, UnitInstanceId = 6, SpottedAtRound = 1 });
+            await context.SaveChangesAsync();
+        }
+
+        ForceActionContext? result = await BuildSingleAsync(5);
+
+        Assert.That(result?.HasSpottedEnemyOnTile, Is.False);
+    }
+
+    [TestCase(null, true, Description = "An open battle holds the tile.")]
+    [TestCase(2, false, Description = "A concluded battle leaves the tile free for another.")]
+    public async Task ShouldReportWhetherABattleIsUnderWayOnTheTileAsync(int? concludedAtRoundNumber, bool expected)
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddForceAsync(context, unitInstanceId: 5);
+
+            context.Battles.Add(new Battle
+            {
+                GameId = _GAME_ID,
+                CampaignMapTileId = _TILE_ID,
+                CommencedAtRoundNumber = 1,
+                ConcludedAtRoundNumber = concludedAtRoundNumber,
+                OriginalTileStatus = TileOwnershipStatus.Unclaimed,
+                RowVersion = []
+            });
+
+            await context.SaveChangesAsync();
+        }
+
+        ForceActionContext? result = await BuildSingleAsync(5);
+
+        Assert.That(result?.IsBattleUnderWayOnTile, Is.EqualTo(expected));
     }
 
     [Test, Description("An action gated on a piece of equipment can only be judged if the template's capabilities reach the rule layer at all.")]

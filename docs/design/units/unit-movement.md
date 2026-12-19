@@ -340,12 +340,12 @@ modifiers.
 
 ### Battles on entry
 
-**Partly built.** A step onto a campaign tile holding another player's Forces that the stepping player has spotted starts a Battle (`StepForceHandler`, through `IBattleEngagementService`). Enemies the player has not spotted are ignored: with none spotted, the step is an ordinary move and the Forces share the tile. See [Spotting and battle](../campaign-map/vision.md#spotting-and-battle).
+**Partly built.** A step onto a campaign tile holding another player's Forces that the stepping player has spotted starts a Battle (`StepForceHandler`, through `IBattleEngagementService`). With none spotted, the step is an ordinary move and the Forces share the tile. See [Spotting and battle](../campaign-map/vision.md#spotting-and-battle).
 
 - The Force pays for the step and moves onto the tile exactly as an ordinary step would.
 - The tile's battle map is generated if it has never had one, and reused if it has. If it can't be generated, the
   step is refused and nothing moves.
-- The attacker and every spotted enemy Force on the tile are placed on battle map tiles (`BattleMapTileId`), which is what marks them as in battle — a Force in battle is refused any further campaign step. See [battlefield-maps.md](../battlefield-maps.md#starting-positions--interim-placement) for where they are placed.
+- The attacker and every enemy Force on the tile, spotted or not, are placed on battle map tiles (`BattleMapTileId`), which is what marks them as in battle — a Force in battle is refused any further campaign step. See [battlefield-maps.md](../battlefield-maps.md#starting-positions--interim-placement) for where they are placed.
 - A `battle.Battle` is commenced with one participant per player, attacker first, each recording whether it had spotted the enemy (`HadSightAtCommencement`), and its history is recorded, all in the same transaction as the move.
 - A step onto a tile that already has an open Battle is refused. Joining it instead is COMM-4.
 

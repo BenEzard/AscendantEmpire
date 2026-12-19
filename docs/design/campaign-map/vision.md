@@ -142,7 +142,7 @@ gives a radius of 2.
 
 Sight decides which tiles an Observer can see. **Detection** decides whether it notices an enemy Force standing on one of them. Hiding is the default: an enemy Force inside a Player's Sight is not shown until it is **spotted**.
 
-> Spotting is built: `SpottingRules` holds the chance and the seeded roll, `PlayerSpottedForce` records which Forces each Player has spotted, the `ReconcileSpottedForces` start-of-round process rolls and clears, and every step rolls through `ISpottingService`. [Spotting and battle](#spotting-and-battle) is built except for **Initiate battle** on the toolbar (CM-82).
+> Spotting is built: `SpottingRules` holds the chance and the seeded roll, `PlayerSpottedForce` records which Forces each Player has spotted, the `ReconcileSpottedForces` start-of-round process rolls and clears, and every step rolls through `ISpottingService`. [Spotting and battle](#spotting-and-battle) is built, including **Initiate battle** on the toolbar.
 
 ### Spotting
 
@@ -222,7 +222,7 @@ Only a Player who has spotted an enemy can start a battle with it:
 - If one side spots the other on a shared tile — on arrival or in a later round — and is not itself spotted, its Player may choose **Initiate battle** from the [Force context action toolbar](../units/force-context-action-toolbar.md), or leave the enemy be.
 - If both sides have spotted each other on one tile, a battle begins automatically, and the Force spotted first defends.
 
-Every battle records, for each side, whether it had spotted the enemy when the battle began.
+However a battle begins, every enemy Force on the tile defends, whether spotted or not. Every battle records, for each side, whether it had spotted the enemy when the battle began.
 
 How the automatic battle is built:
 

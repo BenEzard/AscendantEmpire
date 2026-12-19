@@ -13,6 +13,7 @@ import { useForceContextActionsQuery } from "./useForceContextActions";
 import type { ForceContextAction } from "../api/forceContextActionsApi";
 import type { CancelForceActivityResult } from "../api/cancelForceActivityApi";
 import { useCancelForceActivityMutation } from "./useCancelForceActivity";
+import { useInitiateBattleMutation } from "./useInitiateBattle";
 import { isNamedTier, STRUCTURE_CODE_BY_TIER, type FoundableSettlementTier } from "../api/settleForceApi";
 import { describeFounding, useSettleForceMutation } from "./useSettleForce";
 import type { MoveDirection, StepForceResponse } from "../api/forceMovementApi";
@@ -131,6 +132,11 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
     // movement left. There is no dialog to show it in, so it goes to the toast.
     onError: (error) =>
       openToast(error instanceof Error ? error.message : "The settlement could not be founded.", "danger"),
+  });
+
+  const { mutate: startBattle } = useInitiateBattleMutation(gameId, playerId, {
+    onSuccess: () => openToast("Battle has begun!", "warning"),
+    onError: (error) => openToast(error instanceof Error ? error.message : "The battle could not be started.", "danger"),
   });
 
   const [cancelActivityPrompt, setCancelActivityPrompt] = useState<CancelActivityPrompt | null>(null);
@@ -498,7 +504,11 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
           setBattleDialogForceId(selectedForces[0].id);
           break;
 
-        // No single-force guard, unlike the three above: the dialog plans the whole selection at once, since what one force
+        case "InitiateBattle":
+          startBattle(selectedForceIdList);
+          break;
+
+        // No single-force guard: the dialog plans the whole selection at once, since what one force
         // picks up is what another cannot, and goods move between them.
         case "TakeResources":
           startTakeResources(selectedForceIdList);
@@ -520,7 +530,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
         }
       }
     },
-    [checkReplacement, describeSelection, openToast, selectedForceIdList, selectedForces, startFounding, startTakeResources],
+    [checkReplacement, describeSelection, openToast, selectedForceIdList, selectedForces, startBattle, startFounding, startTakeResources],
   );
 
   /**

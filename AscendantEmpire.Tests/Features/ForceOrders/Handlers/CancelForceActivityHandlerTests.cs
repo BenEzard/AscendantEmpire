@@ -4,6 +4,7 @@ using AscendantEmpire.Application.Features.ForceOrders.Activities;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
 using AscendantEmpire.Application.Features.Structures.Services;
@@ -279,7 +280,8 @@ internal class CancelForceActivityHandlerTests : GameSqlServerTestBase
             DbFactory,
             new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance),
             new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()),
-            new TileAssetReader());
+            new TileAssetReader(),
+            new SpottedForceReader());
 
         var handler = new CancelForceActivityHandler(
             NullLogger<CancelForceActivityHandler>.Instance,

@@ -30,6 +30,10 @@ const cancelForceActivity = vi.hoisted(() => vi.fn());
 
 vi.mock("../../api/cancelForceActivityApi", () => ({ cancelForceActivity }));
 
+const initiateBattle = vi.hoisted(() => vi.fn());
+
+vi.mock("../../api/initiateBattleApi", () => ({ initiateBattle }));
+
 const THIS_PLAYER_ID = 1;
 const OTHER_PLAYER_ID = 2;
 
@@ -898,6 +902,49 @@ describe("useForceSelection", () => {
 
       expect(result.current.manageResourcesDialogOpen).toBe(true);
       expect(openToast).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the initiate battle action", () => {
+    beforeEach(() => {
+      initiateBattle.mockReset();
+      vi.mocked(getForceContextActions).mockResolvedValue([
+        { actionType: "InitiateBattle", label: "Initiate Battle", displayOrder: 1310, isEnabled: true, disabledReasons: [] },
+      ]);
+    });
+
+    /** Selects the given forces and presses Initiate Battle. */
+    async function attackWith(forces: ObservedForceTile[], openToast = vi.fn()) {
+      const { result } = renderForceSelection(openToast);
+
+      act(() => result.current.selectForceFromTile(tile(forces)));
+
+      for (const extra of forces.slice(1)) {
+        act(() => result.current.chooseForce(extra, true));
+      }
+
+      await waitFor(() => expect(result.current.contextActionToolbarActions).toHaveLength(1));
+
+      await act(async () => result.current.contextActionToolbarActions[0].onClick());
+    }
+
+    /** One order covers the whole selection, so every selected force attacks. */
+    it("attacks with every selected force", async () => {
+      initiateBattle.mockResolvedValue({ battleId: 9, campaignMapTileId: 112 });
+
+      await attackWith([force({ id: 7 }), force({ id: 8 })]);
+
+      await waitFor(() => expect(initiateBattle).toHaveBeenCalledTimes(1));
+      expect([...initiateBattle.mock.calls[0][0]].sort()).toEqual([7, 8]);
+    });
+
+    it("shows the server's reason when the attack is refused", async () => {
+      initiateBattle.mockRejectedValue(new Error("There is no enemy here to attack."));
+      const openToast = vi.fn();
+
+      await attackWith([force({ id: 7 })], openToast);
+
+      await waitFor(() => expect(openToast).toHaveBeenCalledWith("There is no enemy here to attack.", "danger"));
     });
   });
 

@@ -929,8 +929,8 @@ internal class StepForceHandlerTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("Only the spotted enemies on the tile are attacked; an unspotted one stays hidden and out of the Battle.")]
-    public async Task ShouldAttackOnlyTheSpottedEnemiesOnTheTileAsync()
+    [Test, Description("One spotted enemy makes the step an attack, and every enemy on the tile then defends, so a hidden Force is drawn into the Battle too.")]
+    public async Task ShouldAttackEveryEnemyOnTheTileWhenOneIsSpottedAsync()
     {
         const int hiddenEnemyId = _ENEMY_FORCE_ID + 1;
 
@@ -943,7 +943,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
 
         BattleEngagement engagement = (BattleEngagement)_battleEngagementService.ReceivedCalls().Single().GetArguments()[1]!;
 
-        Assert.That(engagement.Defenders.Select(defender => defender.Id), Is.EqualTo([_ENEMY_FORCE_ID]));
+        Assert.That(engagement.Defenders.Select(defender => defender.Id), Is.EqualTo([_ENEMY_FORCE_ID, hiddenEnemyId]));
     }
 
     [Test, Description("What is spotted is the Force, so spotting a Command makes each of its Units on the tile a target.")]

@@ -4,7 +4,7 @@ When a Force is selected on the campaign map, the toolbar shows the actions appr
 **in its current context**. The backend decides what is possible and why; the frontend decides how it
 looks and what interaction follows.
 
-This is the design for the toolbar as a whole. It offers **Split Force**, **Create Village**, **Establish Camp**, **Battle**, **Manage Cargo** and **Cancel Activity**, and is built to take more.
+This is the design for the toolbar as a whole. It offers **Split Force**, **Create Village**, **Establish Camp**, **Battle**, **Initiate Battle**, **Manage Cargo** and **Cancel Activity**, and is built to take more.
 
 ## Status
 
@@ -17,6 +17,7 @@ This is the design for the toolbar as a whole. It offers **Split Force**, **Crea
 | Split Force — availability | Built — see [The Split Force strategy](#the-split-force-strategy) |
 | Create Village and Establish Camp — availability, gated on capability tags | Built — see [The settlement strategies](#the-settlement-strategies--create-village-and-establish-camp-ud-56) |
 | Battle — availability, and a placeholder dialog | Built — see [The Battle strategy](#the-battle-strategy-comm-1) |
+| Initiate Battle — availability and the attack endpoint | Built — **CM-82**, see [The Initiate Battle strategy](#the-initiate-battle-strategy-cm-82) |
 | Manage Cargo — availability, options endpoint, write handler and dialog | Built — **F-34**, **F-42**, **F-40** and **RS-60**, see [The Manage Cargo strategy](#the-manage-cargo-strategy-f-34) |
 | Cancel Activity — availability, confirmation and the cancel endpoint | Built — **CD-18**, see [The Cancel Activity strategy](#the-cancel-activity-strategy-cd-18) |
 | Executing a split — split handler, options endpoint and parameter dialog | Built — **TM-4**, see [Executing a split](#executing-a-split-tm-4) |
@@ -63,9 +64,7 @@ Every end-turn check opens its own `DbContext`. That is fine when the pipeline r
 is wrong here, where it runs on every Force click. Instead a `ForceActionContext` is built **once**
 per request and handed to every strategy, so the strategies are pure synchronous functions.
 
-Three queries total, regardless of how many action types exist. It also puts the entire rule layer in
-testing tier 1 (no database) under [testing.md](../../testing.md), leaving only the context builder
-exposed to EF.
+The number of queries is fixed, regardless of how many action types exist. It also puts the entire rule layer in testing tier 1 (no database) under [testing.md](../../testing.md), leaving only the context builder exposed to EF.
 
 ### Departure 2 — one strategy serves both the read and the write
 
@@ -81,7 +80,7 @@ The frontend never decides legality. It renders a decision and echoes back an in
 ```
 GET  /force-orders/actions?id=1&id=2 ─┐                                  ┌─► IForceActionStrategy.Evaluate()
                                        ├─► ForceActionContextBuilder ────┤     (pure, per Force)
-POST /force-orders/split ──────────────┘   (3 queries, one ctx per Force)└─► ForceActionAggregator.Aggregate()
+POST /force-orders/split ──────────────┘   (fixed cost, one ctx / Force) └─► ForceActionAggregator.Aggregate()
                                                                                (folds them into one verdict)
 ```
 
@@ -135,10 +134,10 @@ An immutable snapshot carrying everything any strategy needs:
   the Force is standing without a second query (added in UD-56);
 - the **takeable MapResources on the tile** — what this Player could load up from, each with the Assets it
   yields them and at what rate (added in F-34). On the context rather than on the Force, because the Force
-  record is built inside an EF projection and this is composed in memory.
+  record is built inside an EF projection and this is composed in memory;
+- whether a **spotted enemy** shares the tile, and whether a battle is under way there. These are flags rather than the enemy Forces themselves, and an unspotted enemy is never reported, so no action can give one away.
 
 Turn state is deliberately absent; see [open question 1](#1-should-the-toolbar-respect-whose-turn-it-is).
-So is anything about enemy Forces — see [open question 2](#2-enemy-forces-on-the-tile-are-excluded-pending-vision-rules).
 
 ### Three states, not two
 
@@ -198,12 +197,7 @@ If the two folded differently, an action could render enabled and then be refuse
 or another player's — which the service reports as a 404. Quietly dropping the bad id would render a
 toolbar that judged fewer Forces than the player has selected, which is worse than an error.
 
-It still costs **three queries** whatever the size of the selection: one for the selected Forces, one for
-every own Force standing on the distinct tiles they occupy, and one for the takeable MapResources on those
-same tiles, then all grouped in memory. The fixed cost the
-pure-strategy design rests on is unchanged. The builder does *not* require the selection to share a
-tile, even though the bar can only produce same-tile selections today — grouping by tile costs nothing
-and leaves cross-tile selection free to arrive later.
+It costs a **fixed number of queries** whatever the size of the selection. The selected Forces, the Player's other Forces on their tiles, what lies on those tiles, the spotted enemies and any battle there are each read once for every tile together, then grouped in memory. The builder does *not* require the selection to share a tile, even though the bar can only produce same-tile selections today — grouping by tile costs nothing and leaves cross-tile selection free to arrive later.
 
 ### `ForceActionAvailability`
 
@@ -395,9 +389,23 @@ the aggregator's usual rules apply: the button is enabled only when every select
 Clicking it opens `BattleDialog` for the first selected Force. What that dialog shows is still to be
 designed, so today it is a placeholder.
 
-A Force only has a battle map tile once a campaign step has started a battle — see
-[unit-movement.md](unit-movement.md#battles-on-entry). A Force in battle stays on the campaign map
-(`GetPlayerCampaignMapHandler` includes battle-map Forces), which is what lets it be clicked at all.
+A Force only has a battle map tile once a battle has started — see [unit-movement.md](unit-movement.md#battles-on-entry) and [Spotting and battle](../campaign-map/vision.md#spotting-and-battle). A Force in battle stays on the campaign map (`GetPlayerCampaignMapHandler` includes battle-map Forces), which is what lets it be clicked at all.
+
+## The Initiate Battle strategy (CM-82)
+
+Offers an **Initiate Battle** button to a Force sharing its tile with an enemy the Player has spotted. `InitiateBattle = 1310`, so it sits beside Battle.
+
+| Rule | Read from | Outcome when it fails |
+|---|---|---|
+| The Force is not in battle | `ForceActionForce.IsInBattle` | **Hidden** (`null`) |
+| A spotted enemy shares the tile | `ForceActionContext.HasSpottedEnemyOnTile` | **Hidden** (`null`) |
+| No battle is under way on the tile | `ForceActionContext.IsBattleUnderWayOnTile` | Disabled: *"A battle is already under way here."* |
+
+The second rule must hide the button, never disable it: a greyed-out button would tell the player that somebody is hiding on the tile. Movement is not a rule, because the Force attacks where it already stands.
+
+`POST /force-orders/initiate-battle` takes the attacking Forces and nothing else. Every selected Force attacks, and every enemy Force on the tile defends, whether spotted or not. At least one must be spotted for the attack to go ahead, and without one the refusal is the same whether the tile is empty or an enemy is hiding on it. The attackers are placed on the battle map by their latest step onto the tile (`IBattleEntryDirectionReader`), or as if stepping North when they have none.
+
+The button attacks at once, with no dialog.
 
 ## The Manage Cargo strategy (F-34)
 
@@ -558,11 +566,13 @@ to and the casualty preview are all local, and nothing is sent until there is a 
 | `CreateVillageStrategy` | 1 — no database | 8 — hidden without the capability, the 100-troop threshold, each rule's reason |
 | `EstablishCampStrategy` | 1 — no database | 10 — the same, at 25 troops, plus that camp and village unlock separately |
 | `BattleStrategy` | 1 — no database | 3 — its type and label, hidden out of battle, enabled in battle whatever its movement |
+| `InitiateBattleStrategy` | 1 — no database | 6 — its type and label, hidden without a spotted enemy and while in battle, offered whatever its movement, blocked by a battle under way |
+| `InitiateBattleHandler` | 2 — in-memory | 10 — every enemy on the tile defends, the whole selection attacks, a hidden enemy refused exactly as an empty tile is, and every other refusal |
 | `ForceActionAggregator` | 1 — no database | 9 — the folding rules; hide/enable/disable, reason collection, dedupe, a selection of one |
 | `ForceContextActionService` | 1 — no database | 13 — fake strategies; ordering, omission, fault isolation, re-validation, every Force judged, judging part of a selection |
-| `ForceActionContextBuilder` | 2 — in-memory | 26 — including capability codes, an empty capability set, the tile's terrain, whether the Force is in battle, which tile-mates are selected, and each Force's own tile's takeable MapResources |
+| `ForceActionContextBuilder` | 2 — in-memory | 34 — including a spotted enemy reported and an unspotted one not, a battle under way on the tile, capability codes, an empty capability set, the tile's terrain, whether the Force is in battle, which tile-mates are selected, and each Force's own tile's takeable MapResources |
 | `ContextActionToolbar` | Vitest | 6 — disabled rendering, reason text, ordering, icon-only rendering |
-| `forceActionRegistry` | Vitest | 4 — every known type gets its own distinct icon and this build's label; unknown types fall back |
+| `forceActionRegistry` | Vitest | 4 — every known type gets an icon and this build's label; unknown types fall back |
 | `ForceSelectionToolbar` | Vitest | 17 — ordering, troop count, fade, clickability when spent, ctrl/⌘+click, multiple pressed entries |
 | `useForceSelection` | Vitest | 18 — own-forces-only filtering, default selection, the gesture trace, pinning, id-set identity, both settlement tiers opening the dialog, a multi-force selection turned away, and Manage Cargo always opening the dialog |
 
@@ -619,13 +629,7 @@ Nothing in the toolbar's pipeline checks the turn, so it offers actions to a pla
 
 Every handler that writes a Force order asks `IOwnCampaignTurnService`, which returns the player's open turn or a refusal. The handler supplies only what the player was trying to do, such as "cancel this". A new write path does the same.
 
-### 2. Enemy Forces on the tile are excluded, pending vision rules
-
-`ForceActionContextBuilder` gathers only the player's **own** Forces from the selected tile. Including enemy Forces would let the toolbar confirm what is standing on a tile the player cannot see, so it needs the vision rules applied first.
-
-The answer is designed: the builder takes enemy Forces the player has **spotted**, and only those, and an **Initiate battle** action is offered when a spotted enemy shares the tile — see [Spotting and battle](../campaign-map/vision.md#spotting-and-battle). Tracked as CM-82; until it lands, the builder still sees own Forces only.
-
-### 3. Hunt is parked
+### 2. Hunt is parked
 
 Hunt is not on the toolbar. It wants to come back as its own strategy gated on a compiled capability tag
 — see [tags-and-modifiers.md](../unit-design/tags-and-modifiers.md), concept 3. The registry carries a

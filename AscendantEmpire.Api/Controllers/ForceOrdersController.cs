@@ -6,6 +6,7 @@ using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.BackendContracts.ForceOrders.CancelForceActivity;
 using AscendantEmpire.BackendContracts.ForceOrders.GetForceContextActions;
+using AscendantEmpire.BackendContracts.ForceOrders.InitiateBattle;
 using AscendantEmpire.BackendContracts.ForceOrders.MoveForces;
 using AscendantEmpire.BackendContracts.ForceOrders.SettleForce;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
@@ -14,6 +15,7 @@ using AscendantEmpire.BackendContracts.ForceOrders.TakeResources;
 using AscendantEmpire.FrontendContracts;
 using AscendantEmpire.FrontendContracts.ForceOrders.CancelForceActivity;
 using AscendantEmpire.FrontendContracts.ForceOrders.GetForceContextActions;
+using AscendantEmpire.FrontendContracts.ForceOrders.InitiateBattle;
 using AscendantEmpire.FrontendContracts.ForceOrders.SettleForce;
 using AscendantEmpire.FrontendContracts.ForceOrders.SplitForce;
 using AscendantEmpire.FrontendContracts.ForceOrders.StepForce;
@@ -278,6 +280,45 @@ public class ForceOrdersController : ControllerBase
             UnitInstanceId = contract.UnitInstanceId,
             CampaignMovementRemaining = contract.CampaignMovementRemaining,
             Message = contract.Message
+        });
+    }
+
+    /// <summary>
+    /// Attack the enemies sharing a tile with the given Forces, starting a battle there.
+    /// </summary>
+    /// <remarks>
+    /// The player must have spotted an enemy on the tile, and every enemy Force there then defends. Where none is spotted the order is refused, in the same words whether the tile is empty or an
+    /// enemy is hiding on it.
+    /// </remarks>
+    /// <response code="200">The battle began. Returns its id and the tile it is fought over</response>
+    /// <response code="400">Validation error, or the order was refused — no spotted enemy, Forces on different tiles, a Force that is building, or a battle already under way</response>
+    /// <response code="403">The caller has not entered a game, does not own every Force, or it is not their turn</response>
+    /// <response code="404">One or more of the Forces is not in this game</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpPost("initiate-battle")]
+    [ProducesResponseType(typeof(IInitiateBattleResult), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> InitiateBattleAsync(
+        [FromServices] IMediator mediator,
+        [FromBody] InitiateBattleDto request,
+        CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResultBase.ServiceResult<InitiateBattleResult> response = await mediator.Send(
+            new InitiateBattleRequest(gameId, playerId, request.UnitInstanceIds),
+            cancelToken);
+
+        return response.ToActionResult(contract => new DTInitiateBattleResult
+        {
+            BattleId = contract.BattleId,
+            CampaignMapTileId = contract.CampaignMapTileId
         });
     }
 
