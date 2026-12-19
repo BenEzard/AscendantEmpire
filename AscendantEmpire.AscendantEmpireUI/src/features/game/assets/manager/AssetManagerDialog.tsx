@@ -194,6 +194,8 @@ export default function AssetManagerDialog({
           content: (
             <AssetManagerDistributionPage
               selectedTicker={selectedTicker}
+              history={history}
+              historyFailed={historyFailed}
               assetsPerTurn={assetsPerTurn}
               amountLastTurn={amountLastTurn}
               currentConsumption={0}

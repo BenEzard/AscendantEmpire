@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getPlayerAssetHistory, type PlayerAssetHistory, type PlayerAssetHistoryRound } from "@/features/game/api/playerAssetHistoryApi";
 import AssetManagerDialog from "../AssetManagerDialog";
@@ -121,15 +121,16 @@ describe("AssetManagerDialog", () => {
     expect(screen.queryByText(/▲/)).not.toBeInTheDocument();
   });
 
-  it("shows the amount held on Production's Stockpiles tab, not on a page of its own", async () => {
+  it("opens Distribution on a blank Allocation tab, with the amount held on Stockpiles after it", async () => {
     renderDialog("Wood.GenericLog");
+    openPage("Distribution");
 
-    const pageNames = screen.getAllByRole("button", { name: /^\d/ }).map((button) => button.textContent);
-    expect(pageNames).toEqual(["1General", "2Production", "3Distribution", "4Trade"]);
+    const tabs = within(screen.getByRole("tablist", { name: "Distribution" })).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Allocation", "Stockpiles"]);
+    expect(screen.getByRole("tabpanel", { name: "Allocation" })).toBeEmptyDOMElement();
 
-    openPage("Production");
-    fireEvent.click(await screen.findByRole("tab", { name: "Stockpiles" }));
-    expect(screen.getByRole("heading", { name: "Amount Held" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Stockpiles" }));
+    expect(await screen.findByRole("heading", { name: "Amount Held" })).toBeInTheDocument();
   });
 
   it("says so when the history could not be read", async () => {
@@ -139,6 +140,9 @@ describe("AssetManagerDialog", () => {
     openPage("Production");
 
     expect(await screen.findByText("Could not load production data.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Stockpiles" }));
+    expect(screen.getByText("Could not load stockpile data.")).toBeInTheDocument();
   });
 
   it("shows a real zero on every page rather than a stand-in figure", () => {

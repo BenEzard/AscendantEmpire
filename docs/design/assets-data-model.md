@@ -308,7 +308,7 @@ The Resource Manager reads the selected asset's history from `GET /player/assets
 - Rounds come back oldest first and without gaps, ending with the current one. Each carries what was produced, lost, added, used and held.
 - The current round has no stored total until it ends, so what is held now stands in for it, and its usage is what has been used so far.
 - A round with no rows was zero, but only from the first round any player in the game has production recorded for. Earlier rounds are left out, because they were never recorded.
-- The production page has a tab charting production against usage, and a stockpiles tab charting the amount held, with and without strategic reserves.
+- The production page has a tab charting production against usage. The distribution page has a stockpiles tab charting the amount held, with and without strategic reserves, after an allocation tab that is blank for now.
 - Settlements that produced the asset this round or last come back largest producer first, and the production page shows the top ten on its first tab. Last round's figure is null when last round was not recorded.
 - A camp has no name, so it is shown by its tier and coordinates.
 - The query is read again each time the manager opens, and the end-turn mutation invalidates it.

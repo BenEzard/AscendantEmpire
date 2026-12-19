@@ -10,16 +10,11 @@ import { describeSettlement, getLatestRounds } from "./assetHistory";
 
 const TOP_SETTLEMENT_COUNT = 10;
 
-type ProductionTab = "topSettlements" | "productionVsUsage" | "stockpiles";
+type ProductionTab = "topSettlements" | "productionVsUsage";
 
 const PRODUCTION_LINES: AssetHistoryLine[] = [
   { dataKey: "produced", name: "Production", colour: "#34d399" },
   { dataKey: "used", name: "Usage", colour: "#f87171", isDashed: true },
-];
-
-const HELD_LINES: AssetHistoryLine[] = [
-  { dataKey: "grandTotal", name: "Total", colour: "#60a5fa" },
-  { dataKey: "totalWithoutReserves", name: "Without Reserves", colour: "#fbbf24", isDashed: true },
 ];
 
 interface AssetManagerProductionPageProps {
@@ -67,11 +62,6 @@ export default function AssetManagerProductionPage({
               key: "productionVsUsage",
               label: "Production vs Usage",
               content: <AssetHistoryChart rounds={history.rounds} lines={PRODUCTION_LINES} />,
-            },
-            {
-              key: "stockpiles",
-              label: "Stockpiles",
-              content: <AssetHistoryChart title="Amount Held" rounds={history.rounds} lines={HELD_LINES} />,
             },
           ]}
         />
