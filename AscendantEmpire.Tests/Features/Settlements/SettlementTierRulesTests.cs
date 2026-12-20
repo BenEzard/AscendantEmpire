@@ -97,6 +97,21 @@ internal class SettlementTierRulesTests
         Assert.That(SettlementTierRules.TryGetTerritoryRadius(SettlementTier.City, out _), Is.False);
     }
 
+    [TestCase(SettlementTier.Camp, true, 5, Description = "A camp has room for little.")]
+    [TestCase(SettlementTier.Village, true, 20, Description = "A village has room for more.")]
+    [TestCase(SettlementTier.City, false, 0, Description = "A grown tier has no authored capacity and says so.")]
+    [Test, Description("Construction capacity is a figure of the tier, and is what the Buildings page measures the settlement's footprint against.")]
+    public void ShouldGiveEachFoundableTierAConstructionCapacity(SettlementTier tier, bool expectedToBeAuthored, int expectedCapacity)
+    {
+        bool isAuthored = SettlementTierRules.TryGetConstructionCapacity(tier, out int capacity);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(isAuthored, Is.EqualTo(expectedToBeAuthored));
+            Assert.That(capacity, Is.EqualTo(expectedCapacity));
+        }
+    }
+
     [Test, Description("The minimum each tier demands is the number the settle handler deducts, so both ends read one authored value rather than two that can drift.")]
     public void ShouldAuthorATroopMinimumForEveryFoundableTier()
     {

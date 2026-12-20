@@ -72,6 +72,16 @@ internal static class SettlementTierRules
     };
 
     /// <summary>
+    /// The most footprint the buildings of a Settlement of each tier may take up between them.
+    /// </summary>
+    /// <remarks>Placeholder figures. The grown tiers are absent, as they are from the territory radius.</remarks>
+    private static readonly Dictionary<SettlementTier, int> _CONSTRUCTION_CAPACITY_BY_TIER = new()
+    {
+        [SettlementTier.Camp] = 5,
+        [SettlementTier.Village] = 20,
+    };
+
+    /// <summary>
     /// The definition for a tier, or <see langword="null"/> when the tier cannot be founded directly.
     /// </summary>
     public static SettlementTierDefinition? For(SettlementTier tier)
@@ -100,6 +110,15 @@ internal static class SettlementTierRules
     public static bool TryGetTerritoryRadius(SettlementTier tier, out int radius)
     {
         return _TERRITORY_RADIUS_BY_TIER.TryGetValue(tier, out radius);
+    }
+
+    /// <summary>
+    /// How much building footprint a Settlement of this tier has room for.
+    /// </summary>
+    /// <returns><see langword="false"/> when no capacity is authored for the tier, in which case <paramref name="capacity"/> is 0.</returns>
+    public static bool TryGetConstructionCapacity(SettlementTier tier, out int capacity)
+    {
+        return _CONSTRUCTION_CAPACITY_BY_TIER.TryGetValue(tier, out capacity);
     }
 
     /// <summary>The tiers that can be founded directly, for an error message that lists them.</summary>

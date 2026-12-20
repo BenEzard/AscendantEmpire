@@ -11,6 +11,10 @@ vi.mock("@/features/settlements/components/territory/TerritoryPage", () => ({
   default: ({ settlementId }: { settlementId: number | null }) => <div data-testid="territory-page">{settlementId}</div>,
 }));
 
+vi.mock("@/features/settlements/components/buildings/BuildingsPage", () => ({
+  default: ({ settlementId }: { settlementId: number | null }) => <div data-testid="buildings-page">{settlementId}</div>,
+}));
+
 function renderDialog(overrides: Partial<React.ComponentProps<typeof SettlementManagerDialog>> = {}) {
   const onClose = vi.fn();
 
@@ -91,6 +95,14 @@ describe("SettlementManagerDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Territory" }));
 
     expect(screen.getByTestId("territory-page")).toHaveTextContent("7");
+  });
+
+  it("shows the settlement's buildings on the Buildings page", async () => {
+    renderDialog();
+
+    await userEvent.click(screen.getByRole("button", { name: "Buildings" }));
+
+    expect(screen.getByTestId("buildings-page")).toHaveTextContent("7");
   });
 
   it("heads every page with its name", async () => {

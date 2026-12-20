@@ -1,10 +1,12 @@
 using AscendantEmpire.Api.Utilities;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Features.Settlements.Handlers;
+using AscendantEmpire.BackendContracts.Settlements.GetSettlementBuildings;
 using AscendantEmpire.BackendContracts.Settlements.GetSettlementExpansionOrder;
 using AscendantEmpire.BackendContracts.Settlements.GetSettlementTerritory;
 using AscendantEmpire.BackendContracts.Settlements.UpdateSettlementExpansionOrder;
 using AscendantEmpire.FrontendContracts;
+using AscendantEmpire.FrontendContracts.Settlements.GetSettlementBuildings;
 using AscendantEmpire.FrontendContracts.Settlements.GetSettlementExpansionOrder;
 using AscendantEmpire.FrontendContracts.Settlements.GetSettlementTerritory;
 
@@ -51,6 +53,38 @@ public class SettlementsController : ControllerBase
         }
 
         ServiceResult<SettlementTerritory> response = await mediator.Send(new GetSettlementTerritoryRequest(gameId, playerId, settlementId), cancelToken);
+
+        return response.ToActionResult();
+    }
+
+    /// <summary>
+    /// Get the buildings standing in one of the calling Player's Settlements, grouped by type, for the Settlement Manager's Buildings page.
+    /// </summary>
+    /// <remarks>
+    /// Only types with a building in the Settlement are listed, and each upgrade step is its own type. Build points and hit points are on the display scale.
+    /// </remarks>
+    /// <response code="200">The Settlement's footprint and its buildings</response>
+    /// <response code="400">Validation error</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">No Settlement with this id that the Player holds</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpGet("{settlementId:int}/buildings")]
+    [ProducesResponseType(typeof(ISettlementBuildings), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetSettlementBuildingsAsync(
+        [FromServices] IMediator mediator,
+        int settlementId,
+        CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResult<SettlementBuildings> response = await mediator.Send(new GetSettlementBuildingsRequest(gameId, playerId, settlementId), cancelToken);
 
         return response.ToActionResult();
     }

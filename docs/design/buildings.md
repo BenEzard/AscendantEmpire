@@ -42,6 +42,8 @@ maintained through the database seed (`BuildingSeedData`, applied by `UpsertBuil
 
 A building standing in a settlement is a `SettlementBuilding` row, naming its settlement and its kind and carrying its own `BuildPointsProgress` and `HitPoints`. It has no owner column: it belongs to whoever holds the settlement.
 
+The Settlement Manager's Buildings page shows them, one card per kind, read through `GET /settlements/{id}/buildings`.
+
 Two buildings are seeded, each the storage building of a tier a settler can found:
 
 | Building | Tiers | Storage | Build points | Footprint |
@@ -73,14 +75,9 @@ Because `TechnologyGrant.TargetId` carries no foreign key by design, the catalog
 
 ### Footprint and Construction Capacity
 
-A Settlement has a **Construction Capacity** per tier. The summed `Footprint` of its buildings must not
-exceed it, and a building is refused if constructing it would.
+A Settlement has a **Construction Capacity** per tier. The summed `Footprint` of its buildings must not exceed it, and a building is refused if constructing it would.
 
-**Recommended placement.** `SettlementTierRules` already holds `_TERRITORY_RADIUS_BY_TIER`, a private
-dictionary of tier → int, with a `<remarks>` explaining why the radius is a property of the tier rather
-than of the Structure catalogue. Construction Capacity is the same shape of fact and belongs beside it
-as `_CONSTRUCTION_CAPACITY_BY_TIER`. That puts the number in code rather than in the database, which is
-consistent with the territory radius but is a decision worth taking deliberately.
+The capacity is held in code, in `SettlementTierRules` beside the territory radius. The figures are placeholders: 5 for a camp and 20 for a village. The grown tiers have none yet. Nothing enforces it, as a player cannot construct a building; the Buildings page shows the footprint used against it.
 
 ### Co-existence limits
 
