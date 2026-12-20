@@ -69,10 +69,10 @@ describe("SettlementManagerDialog", () => {
   });
 
   /** Every tab is an icon, so PagedDialog names each one by its label alone. */
-  it("offers a page per section of the settlement, Territory straight after Overview", () => {
+  it("offers a page per section of the settlement, Garrison straight after Territory", () => {
     renderDialog();
 
-    const tabNames = ["Overview", "Territory", "Population", "Production", "Buildings"];
+    const tabNames = ["Overview", "Territory", "Garrison", "Population", "Production", "Buildings"];
     const tabs = tabNames.map((name) => screen.getByRole("button", { name }));
 
     for (let index = 1; index < tabs.length; index++) {
@@ -84,7 +84,7 @@ describe("SettlementManagerDialog", () => {
   it("labels every page with an icon rather than text", () => {
     renderDialog();
 
-    for (const name of ["Overview", "Territory", "Population", "Production", "Buildings"]) {
+    for (const name of ["Overview", "Territory", "Garrison", "Population", "Production", "Buildings"]) {
       expect(screen.getByRole("button", { name }).querySelector("img")).toBeInTheDocument();
     }
   });
@@ -108,7 +108,7 @@ describe("SettlementManagerDialog", () => {
   it("heads every page with its name", async () => {
     renderDialog();
 
-    for (const name of ["Overview", "Territory", "Population", "Production", "Buildings"]) {
+    for (const name of ["Overview", "Territory", "Garrison", "Population", "Production", "Buildings"]) {
       await userEvent.click(screen.getByRole("button", { name }));
 
       expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();

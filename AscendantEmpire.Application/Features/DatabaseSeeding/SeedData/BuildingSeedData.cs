@@ -31,7 +31,8 @@ internal static class BuildingSeedData
                 tier: SettlementTier.Camp,
                 buildPointsRequired: 175_000,
                 maxHitPoints: 100_000,
-                storageCapacity: 2_000_000),
+                storageCapacity: 2_000_000,
+                footprint: 1),
             StorageBuilding(
                 code: VILLAGE_CENTRE_CODE,
                 displayName: "Village Centre",
@@ -39,7 +40,8 @@ internal static class BuildingSeedData
                 tier: SettlementTier.Village,
                 buildPointsRequired: 1_400_000,
                 maxHitPoints: 1_000_000,
-                storageCapacity: 50_000_000),
+                storageCapacity: 50_000_000,
+                footprint: 1),
         ];
     }
 
@@ -57,7 +59,8 @@ internal static class BuildingSeedData
         SettlementTier tier,
         long buildPointsRequired,
         long maxHitPoints,
-        long storageCapacity)
+        long storageCapacity,
+        int footprint)
     {
         return new UpsertBuildingDto
         {
@@ -67,7 +70,7 @@ internal static class BuildingSeedData
             ImagePath = _PLACEHOLDER_IMAGE_PATH,
             MinSettlementTier = tier,
             MaxSettlementTier = tier,
-            Footprint = 0,
+            Footprint = footprint,
             BuildPointsRequired = buildPointsRequired,
             MaxHitPoints = maxHitPoints,
             StorageGrants = [new UpsertBuildingStorageGrantDto(StorageClassCode: null, Capacity: storageCapacity)]

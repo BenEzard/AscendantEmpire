@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Button, PagedDialog, dialogTitle } from "@/components/ui";
 import BuildingsPage from "@/features/settlements/components/buildings/BuildingsPage";
+import GarrisonPage from "@/features/settlements/components/garrison/GarrisonPage";
 import TerritoryPage from "@/features/settlements/components/territory/TerritoryPage";
 import { SETTLEMENT_TIER_LABELS, type SettlementTier } from "@/types/map/SettlementTier";
 
@@ -58,7 +59,7 @@ function TabIcon({ fileName }: { fileName: string }) {
  * <remarks>
  * <para>
  * Opened by double-clicking a Campaign Map tile one of the player's own settlements stands on. The Territory page reads the settlement's tiles and the
- * Buildings page its buildings; the other pages are placeholders until something reads what they would show.
+ * Buildings page its buildings; the Garrison page has its sections but nothing in them yet, and the other pages are placeholders until something reads what they would show.
  * </para>
  * <para>
  * Large and pinned, both deliberately. The panel takes Modal's widest preset, and the content region is fixed at
@@ -116,6 +117,16 @@ export default function SettlementManagerDialog({
                 factionColourByPlayerId={factionColourByPlayerId}
                 factionNameByPlayerId={factionNameByPlayerId}
               />
+            </SettlementPage>
+          ),
+        },
+        {
+          key: "garrison",
+          label: "Garrison",
+          icon: <TabIcon fileName="bowman.svg" />,
+          content: (
+            <SettlementPage heading="Garrison">
+              <GarrisonPage />
             </SettlementPage>
           ),
         },
