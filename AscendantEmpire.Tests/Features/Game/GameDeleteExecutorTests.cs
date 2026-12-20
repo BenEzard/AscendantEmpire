@@ -424,6 +424,24 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Relationships go with their game, and before the Players both of their sides name, while another game's survive.")]
+    public async Task ShouldDeleteTheGamesPlayerRelationshipsAsync()
+    {
+        int doomedGameId = await SetupGameAsync("Doomed");
+        int survivingGameId = await SetupGameAsync("Survivor");
+
+        Processing job = await ExecuteDeleteAsync(doomedGameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
+            Assert.That(await context.PlayerRelationships.AnyAsync(r => r.GameId == doomedGameId), Is.False);
+            Assert.That(await context.PlayerRelationships.AnyAsync(r => r.GameId == survivingGameId), Is.True);
+        }
+    }
+
     [Test, Description("A second game is left completely intact, because a purge that reached past its own game would take live games down with it.")]
     public async Task ShouldLeaveOtherGamesUntouchedWhenOneIsDeletedAsync()
     {

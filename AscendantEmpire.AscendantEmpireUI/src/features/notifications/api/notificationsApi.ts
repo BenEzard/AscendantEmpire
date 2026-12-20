@@ -10,7 +10,8 @@ export type PlayerNotificationType =
   | "TechnologyDiscovered"
   | "SettlementConstructionAbandoned"
   | "UnitComponentUnlocked"
-  | "UnitTemplateUnlocked";
+  | "UnitTemplateUnlocked"
+  | "FirstContact";
 
 /** The area a notification belongs to, which decides the group it appears in. The `InformationCategory` enum's member names. */
 export type InformationCategory = "Military" | "Technology" | "Diplomacy" | "DomesticManagement";
@@ -28,12 +29,11 @@ export interface PlayerNotification {
   /** Where clicking the line pans to, or null when it goes nowhere. Null on every notification the server raises today. */
   xCoord: number | null;
   yCoord: number | null;
+  /** The player the line is about, whose introduction clicking it opens, or null when it is not about one. */
+  subjectPlayerId: number | null;
 }
 
-type PlayerNotificationWireDto = Partial<Omit<PlayerNotification, "xCoord" | "yCoord">> & {
-  xCoord?: number | null;
-  yCoord?: number | null;
-};
+type PlayerNotificationWireDto = Partial<PlayerNotification>;
 
 type PlayerNotificationFeedWireDto = Partial<{ notifications: PlayerNotificationWireDto[] }>;
 
@@ -49,6 +49,7 @@ function normalizePlayerNotification(wire: PlayerNotificationWireDto): PlayerNot
     message: wire.message,
     xCoord: wire.xCoord ?? null,
     yCoord: wire.yCoord ?? null,
+    subjectPlayerId: wire.subjectPlayerId ?? null,
   };
 }
 

@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { openEncountersKey } from "@/features/diplomacy/hooks/useOpenEncounters";
 import { postStepForce, type StepForceRequest, type StepForceResponse } from "@/features/game/api/forceMovementApi";
 import { mergeTiles, playerCampaignTilesKey } from "@/features/map/hooks/useCampaignMapTiles";
 import type { CampaignMapTilesResponse } from "@/features/map/api/playerCampaignMapApi";
@@ -50,6 +51,9 @@ export function useForceStepMutation(
       // A discovered MapResource is drawn either way, but its estimate is only reported for a tile in sight — so a force walking up to a known patch has to
       // re-read before the number appears beside it, and walking away before it goes.
       queryClient.invalidateQueries({ queryKey: playerMapResourcesKey(gameId, playerId) });
+
+      // The step may have come upon an enemy, or left one behind.
+      queryClient.invalidateQueries({ queryKey: openEncountersKey(gameId, playerId) });
 
       opts?.onSuccess?.(data);
     },

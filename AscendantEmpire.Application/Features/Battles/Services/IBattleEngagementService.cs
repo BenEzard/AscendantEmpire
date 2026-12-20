@@ -7,7 +7,7 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.Battles.Services;
 
 /// <summary>
-/// Everything a Battle started on a campaign tile is built from: by a Force stepping onto spotted enemies, or by opposing Forces on one tile having spotted each other.
+/// Everything a Battle started on a campaign tile is built from: by a Force stepping onto spotted enemies, or by a Player attacking enemies their Forces already share a tile with.
 /// </summary>
 public sealed record BattleEngagement
 {

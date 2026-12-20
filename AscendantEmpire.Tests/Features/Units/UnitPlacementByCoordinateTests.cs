@@ -224,14 +224,16 @@ internal class UnitPlacementByCoordinateTests : GameSqlServerTestBase
         Player player = await FirstPlayerAsync(context, gameId);
         UnitInstance unit = await context.UnitInstances.Where(t => t.GameId == gameId && t.PlayerId == player.Id).FirstAsync();
 
-        _campaignTurnService.GetCurrentCampaignTurnAsync(gameId, Arg.Any<CancellationToken>())
-            .Returns(ServiceResultBase.ServiceResult<CurrentCampaignTurn>.Succeed(new CurrentCampaignTurn
-            {
-                PlayerId = player.Id + 1,
-                PlayerTurnId = 1,
-                CurrentRoundNumber = 1,
-                FactionName = "Them"
-            }));
+        ServiceResultBase.ServiceResult<CurrentCampaignTurn> theirTurn = ServiceResultBase.ServiceResult<CurrentCampaignTurn>.Succeed(new CurrentCampaignTurn
+        {
+            PlayerId = player.Id + 1,
+            PlayerTurnId = 1,
+            CurrentRoundNumber = 1,
+            FactionName = "Them"
+        });
+
+        _campaignTurnService.GetCurrentCampaignTurnAsync(gameId, Arg.Any<CancellationToken>()).Returns(theirTurn);
+        _campaignTurnService.GetCurrentCampaignTurnForViewerAsync(gameId, player.Id, Arg.Any<CancellationToken>()).Returns(theirTurn);
 
         ServiceResultBase.ServiceResult<MoveForceResult> result = await _mediator.Send(new MoveForceRequest(
             GameId: gameId,

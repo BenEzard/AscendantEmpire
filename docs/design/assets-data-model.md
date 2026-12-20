@@ -145,12 +145,9 @@ Civilians are segments in my own banks of my own nationality. Army, Airforce and
 
 ##### Which players are projected
 
-`GetPlayerAssetsHandler` projects onto every other **active** player in the game. Two narrower gates are specified but
-not yet applicable:
+`GetPlayerAssetsHandler` projects onto every other **active** player in the game. Two narrower gates are specified but not applied:
 
-- **Only discovered players.** There is no record of one player having met another; first contact is a Diplomacy
-  concern. `PlayerKnownForce` and `PlayerKnownStructure` carry an observer and an owner, so the question is derivable,
-  but nothing durable records it.
+- **Only discovered players.** `PlayerRelationship` records who has met whom (see [first contact](foreign-relations.md#first-contact)), and `IPlayerRelationshipReader` answers it, but the panel does not read it and so names every other player's people.
 - **Only where the figures are above zero.** This needs the panel to read population segments. It costs nothing once it does — no row means no category.
 
 ---

@@ -1,6 +1,7 @@
 ﻿using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Diplomacy.Services;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Players.Handlers;
 using AscendantEmpire.Application.Features.Turns.Handlers;
@@ -35,6 +36,7 @@ public class CreateBattleTurnQueueHandlerTests : GameSqlServerTestBase
         // DbFactory is initialised by SqlServerTestBase before this SetUp runs.
         ServiceProvider sp = new ServiceCollection()
             .AddSingleton(DbFactory)
+            .AddSingleton<IPlayerRelationshipReader, PlayerRelationshipReader>()
             .AddMediator(typeof(GetPlayersHandler).Assembly)
             .AddLogging()
             .BuildServiceProvider();

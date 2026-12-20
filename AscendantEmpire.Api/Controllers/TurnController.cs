@@ -41,13 +41,13 @@ public class TurnController : ControllerBase
         [FromServices] ICampaignTurnService campaignTurnService,
         CancellationToken cancelToken)
     {
-        // The game comes from the token, so the caller can't read another game's turn state.
-        if (!this.TryGetGameContext(out int gameId, out int _, out IActionResult? contextError))
+        // Game and player come from the token, so the caller can't read another game's turn state or learn the name of somebody they have not met.
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
         {
             return contextError!;
         }
 
-        ServiceResult<CurrentCampaignTurn> response = await campaignTurnService.GetCurrentCampaignTurnAsync(gameId, cancelToken);
+        ServiceResult<CurrentCampaignTurn> response = await campaignTurnService.GetCurrentCampaignTurnForViewerAsync(gameId, playerId, cancelToken);
 
         return response.ToActionResult();
     }

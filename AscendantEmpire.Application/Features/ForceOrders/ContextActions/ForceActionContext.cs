@@ -75,6 +75,14 @@ internal sealed record ForceActionContext
     /// Whether a Battle is being fought on the tile, whoever is fighting it.
     /// </summary>
     public bool IsBattleUnderWayOnTile { get; init; }
+
+    /// <summary>
+    /// Whether a people the Player has not met is in reach, on the tile or beside it.
+    /// </summary>
+    /// <remarks>
+    /// Only what the Player can see counts, so this is false, not a hint, when the only people near are hidden.
+    /// </remarks>
+    public bool CanMakeContact { get; init; }
 }
 
 /// <summary>
@@ -165,7 +173,7 @@ internal sealed record ForceActionForce
     /// <remarks>Ownership only: a tile another Player merely claims is still open to settle.</remarks>
     public int? TileOwnedByPlayerId { get; init; }
 
-    /// <summary>The faction name of the tile's owner, or null when nobody owns it, to name them in a refusal.</summary>
+    /// <summary>The faction name of the tile's owner, to name them in a refusal. Null when nobody owns it, and "An Unknown People" when the Player has not met them.</summary>
     public string? TileOwnerFactionName { get; init; }
 
     /// <summary>Whether the Force is fighting in a Battle, which is to say standing on a battle map tile.</summary>

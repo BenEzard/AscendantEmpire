@@ -219,17 +219,28 @@ Only a Player who has spotted an enemy can start a battle with it:
 
 - Stepping onto a tile with an enemy Force the Player has **spotted** is an attack, and a battle begins.
 - Stepping onto a tile with an enemy Force the Player has **not** spotted is an ordinary move, and both Forces share the tile.
-- If one side spots the other on a shared tile — on arrival or in a later round — and is not itself spotted, its Player may choose **Initiate battle** from the [Force context action toolbar](../units/force-context-action-toolbar.md), or leave the enemy be.
-- If both sides have spotted each other on one tile, a battle begins automatically, and the Force spotted first defends.
+- A Player who has spotted an enemy on a shared tile — on arrival or in a later round — may choose **Initiate battle** from the [Force context action toolbar](../units/force-context-action-toolbar.md) on their own Turn, or leave the enemy be.
 
-However a battle begins, every enemy Force on the tile defends, whether spotted or not. Every battle records, for each side, whether it had spotted the enemy when the battle began.
+A battle is always a choice. Forces that have spotted each other share the tile until either Player attacks, whether or not the two peoples have met. A battle is not an introduction either: two peoples can fight and stay unknown to each other.
 
-How the automatic battle is built:
+However a battle begins, every enemy Force on the tile defends, whether spotted or not. Every battle records, for each side, whether it had spotted any Force of the enemy when the battle began (`BattleParticipant.HadSightAtCommencement`).
 
-- It begins at the start of the attacker's Turn (`CommenceMutuallySpottedBattles`), not at the start of the round, because a battle's history is recorded against an open Turn. A defender whose Turn comes first may walk away before then.
-- Every Force of the attacking Player on the tile attacks, and every other Force on it defends, whether spotted or not. Each side's `BattleParticipant.HadSightAtCommencement` records whether it had spotted any Force of the enemy.
-- Of all the mutually spotted pairs on the tile, the Force spotted earliest defends and its partner's Player attacks. Two Forces spotted at the same moment (both by one start-of-round roll) are settled by key: a Unit before a Command, then the lower id.
-- The attackers are placed on the battle map by the attacking Force's last step onto the tile, or as if stepping North when it was created there.
+Forces that attack where they already stand are placed on the battle map by their last step onto the tile, or as if stepping North when they were created there.
+
+#### Discovering an enemy on a shared tile
+
+A dialog asks the Player what to do when a tile holds one of their Forces and an enemy Force they have spotted but not yet answered for. It appears when their Turn opens and after each of their steps, once per tile, and never on a tile with a battle under way.
+
+| | The enemy has not spotted the Player | The enemy has spotted the Player |
+| --- | --- | --- |
+| **Not met** | Make Contact · Attack · Remain Hidden | Make Contact · Attack |
+| **Already met** | Attack · Remain Hidden | Attack · Leave Be |
+
+- **Attack** sends every Force the Player has on the tile that is not building.
+- Every other choice is remembered on the spotting itself (`PlayerSpottedForce.AnsweredAtRound`), for every enemy Force the Player has spotted on the tile. If a Force leaves Sight and is spotted again, the Player is asked again; if it steps off the tile and back while still in Sight, they are not.
+- Closing the dialog answers nothing, so it returns after their next step or when their next Turn opens.
+
+Making contact is described in [foreign-relations.md](../foreign-relations.md#first-contact).
 
 ### Hidden Forces and food
 
@@ -254,7 +265,7 @@ Because the roll is per round and per Player:
 
 - Two Forces hidden on the **same tile** can spot one another. The spotter may then start a battle, as in [Spotting and battle](#spotting-and-battle), and the Force that was *seen* is the defender.
 - **Allies share vision**, so spotting by one ally reveals the Force to all of them. Non-allied Players each roll for themselves and each fight for themselves.
-- Two opposing Forces share a tile without a battle **only** while at least one is hidden from the other. Mutual spotting means a battle.
+- Being spotted does not force a battle. Two opposing Forces that have spotted each other share the tile until either Player attacks.
 
 A hidden Force asserts nothing about the ground it stands on: it never claims a tile, never asserts
 ownership, and never starts or advances the occupation timer. See

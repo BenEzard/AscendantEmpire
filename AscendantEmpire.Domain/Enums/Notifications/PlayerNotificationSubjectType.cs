@@ -27,5 +27,10 @@ public enum PlayerNotificationSubjectType
     /// <summary>
     /// A unit template.
     /// </summary>
-    UnitTemplate = 4
+    UnitTemplate = 4,
+
+    /// <summary>
+    /// Another Player in the Game, named by their faction.
+    /// </summary>
+    Player = 5
 }

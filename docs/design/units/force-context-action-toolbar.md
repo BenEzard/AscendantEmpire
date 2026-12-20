@@ -4,7 +4,7 @@ When a Force is selected on the campaign map, the toolbar shows the actions appr
 **in its current context**. The backend decides what is possible and why; the frontend decides how it
 looks and what interaction follows.
 
-This is the design for the toolbar as a whole. It offers **Split Force**, **Create Village**, **Establish Camp**, **Battle**, **Initiate Battle**, **Manage Cargo** and **Cancel Activity**, and is built to take more.
+This is the design for the toolbar as a whole. It offers **Split Force**, **Create Village**, **Establish Camp**, **Battle**, **Initiate Battle**, **Make Contact**, **Manage Cargo** and **Cancel Activity**, and is built to take more.
 
 ## Status
 
@@ -18,6 +18,7 @@ This is the design for the toolbar as a whole. It offers **Split Force**, **Crea
 | Create Village and Establish Camp — availability, gated on capability tags | Built — see [The settlement strategies](#the-settlement-strategies--create-village-and-establish-camp-ud-56) |
 | Battle — availability, and a placeholder dialog | Built — see [The Battle strategy](#the-battle-strategy-comm-1) |
 | Initiate Battle — availability and the attack endpoint | Built — **CM-82**, see [The Initiate Battle strategy](#the-initiate-battle-strategy-cm-82) |
+| Make Contact — availability, the contact endpoint and the introduction card | Built — **D-1**, see [The Make Contact strategy](#the-make-contact-strategy-d-1) |
 | Manage Cargo — availability, options endpoint, write handler and dialog | Built — **F-34**, **F-42**, **F-40** and **RS-60**, see [The Manage Cargo strategy](#the-manage-cargo-strategy-f-34) |
 | Cancel Activity — availability, confirmation and the cancel endpoint | Built — **CD-18**, see [The Cancel Activity strategy](#the-cancel-activity-strategy-cd-18) |
 | Executing a split — split handler, options endpoint and parameter dialog | Built — **TM-4**, see [Executing a split](#executing-a-split-tm-4) |
@@ -135,7 +136,8 @@ An immutable snapshot carrying everything any strategy needs:
 - the **takeable MapResources on the tile** — what this Player could load up from, each with the Assets it
   yields them and at what rate (added in F-34). On the context rather than on the Force, because the Force
   record is built inside an EF projection and this is composed in memory;
-- whether a **spotted enemy** shares the tile, and whether a battle is under way there. These are flags rather than the enemy Forces themselves, and an unspotted enemy is never reported, so no action can give one away.
+- whether a **spotted enemy** shares the tile, and whether a battle is under way there. These are flags rather than the enemy Forces themselves, and an unspotted enemy is never reported, so no action can give one away;
+- whether **somebody not met is in reach** (`CanMakeContact`), again a flag rather than who they are. The tile owner's name reads "An Unknown People" until they have been met.
 
 Turn state is deliberately absent; see [open question 1](#1-should-the-toolbar-respect-whose-turn-it-is).
 
@@ -407,6 +409,21 @@ The second rule must hide the button, never disable it: a greyed-out button woul
 
 The button attacks at once, with no dialog.
 
+## The Make Contact strategy (D-1)
+
+Offers a **Make Contact** button to a Force near a people its Player has not met. `MakeContact = 1320`, so it sits after Initiate Battle. What contact does is in [foreign-relations.md](../foreign-relations.md#first-contact).
+
+| Rule | Read from | Outcome when it fails |
+|---|---|---|
+| The Force is not in battle | `ForceActionForce.IsInBattle` | **Hidden** (`null`) |
+| Somebody not met is in reach | `ForceActionContext.CanMakeContact` | **Hidden** (`null`) |
+
+There is no disabled state, because a greyed-out button would tell the player there is somebody to find. Movement is not a rule, since talking costs none, and a Force that is building may do it (`IsOfferedWhileBuilding`).
+
+**In reach** means on the Force's own tile or any of the eight around it, wrapping where the map wraps: a Force the Player has spotted, or a tile or standing Structure inside the Player's current Sight. A claimed tile does not count. `IContactReachReader` gathers the facts and `ContactReachRules` decides. It reads nothing further once everybody has been met, and works out Sight only when an unmet people's land or Structure is actually adjacent.
+
+`POST /force-orders/make-contact` takes the Forces and nothing about who is met, because the client cannot tell one unknown people from another. One press introduces everybody in reach. With `onlyOnSharedTile` it introduces only the peoples with a spotted Force on the same tile, which is what the encounter dialog sends. Reach is worked out again on the server, and the refusal is the same whether the land is empty or somebody is hiding there.
+
 ## The Manage Cargo strategy (F-34)
 
 Offers a **Manage Cargo** button to a Force standing on a tile holding a MapResource it could load up from, or selected with Forces where any of them is carrying cargo — taking, exchanging and giving up goods all happen in the one dialog. The action type is still `TakeResources = 1400`, so it sits after Battle; only the player-facing name changed (**RS-60**). It is the first thing in the codebase that puts anything into a Force's cargo bank — see [asset-banks.md](../asset-banks.md#force-cargo).
@@ -471,9 +488,9 @@ One action cancels whatever a Force is engaged in across turns. It is hidden fro
 
 Each activity is an `IForceActivity`, which says whether it is underway, what the button is called, what the player is asked to confirm, and how to cancel itself. **A new activity is one class and one registration**: the strategy, the endpoint and the frontend need no change.
 
-It departs from the other strategies in two ways:
+It differs from most strategies in two ways:
 
-- **It is offered to a builder.** `ForceContextActionService` disables every action for a Force that is building unless the strategy sets `IsOfferedWhileBuilding`.
+- **It is offered to a builder.** `ForceContextActionService` disables every action for a Force that is building unless the strategy sets `IsOfferedWhileBuilding`, as Make Contact also does.
 - **Its wording comes from the backend.** `LabelFor` gives the label for one Force, such as "Abandon construction", and `ConfirmationFor` gives the text of the confirmation, sent as `confirmationMessage`. A selection whose Forces disagree gets the general label, and a selection of several gets no confirmation.
 
 `POST /force-orders/cancel-activity` takes the Force alone, because the server knows what it is doing. It checks the owner and the turn, then has the activity cancel itself in one transaction. What abandoning a settlement does is in [settlements.md](../settlements.md#abandoning-one-that-is-unfinished).

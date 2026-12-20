@@ -4,6 +4,7 @@ import BorderStrokeLayer from "@/components/map/BorderStrokeLayer";
 import MapResourceIcon from "@/components/map/MapResourceIcon";
 import RiverStrokeLayer from "@/components/map/RiverStrokeLayer";
 import Tooltip from "@/components/ui/Tooltip";
+import { nameOfPeople } from "@/features/game/unknownPeople";
 import type { KnownStructure } from "@/features/intelligence/api/intelligenceApi";
 import type { ObservedForceDto } from "@/features/map/api/playerCampaignMapApi";
 import ForceHealthBar from "@/features/map/components/ForceHealthBar";
@@ -51,7 +52,7 @@ export interface TerritoryGridProps {
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   playerId: number | null;
   factionColourByPlayerId?: ReadonlyMap<number, string>;
-  /** Names a rival's tile in its tooltip. One missing falls back to "another player". */
+  /** Names a rival's tile in its tooltip. One missing is a people the player has not met. */
   factionNameByPlayerId?: ReadonlyMap<number, string>;
   tileSizePx?: number;
   /** Told the tile the mouse moves onto, and null as it leaves one. */
@@ -167,7 +168,7 @@ export default function TerritoryGrid({
           enemyUnitImageSrc={enemyForce != null ? unitImageSrcByUnitTemplateId?.get(enemyForce.unitTemplateId) : undefined}
           playerId={playerId}
           holderColour={tile.ownerPlayerId != null ? factionColourByPlayerId?.get(tile.ownerPlayerId) : undefined}
-          holderName={tile.ownerPlayerId != null ? factionNameByPlayerId?.get(tile.ownerPlayerId) : undefined}
+          holderName={tile.ownerPlayerId != null ? nameOfPeople(tile.ownerPlayerId, factionNameByPlayerId) : undefined}
           onHover={onTileHover}
           showTooltip={showTileTooltips}
           onClick={onTileClick != null && isPickableTile(tile) ? onTileClick : undefined}
@@ -245,7 +246,7 @@ function TerritoryTileBox({
     : [
         [biome?.name, geography?.name].filter(Boolean).join(", "),
         !tile.isObserved && !tile.isTerritory ? "Out of sight" : null,
-        isRivals ? `Owned by ${holderName ?? "another player"}` : null,
+        isRivals ? `Owned by ${holderName}` : null,
         isOccupied ? "Occupied: not harvested" : null,
         enemyForce != null ? "Enemy force" : null,
         ...tile.structures.map((structure) => structure.settlementName ?? structure.structureCode),

@@ -10,6 +10,7 @@ import { useCampaignMapBiomesQuery } from "@/hooks/useCampaignMapBiomes";
 import { useCampaignMapGeographiesQuery } from "@/hooks/useCampaignMapGeographies";
 import { useUnitDisplayInfoQuery } from "@/features/map/hooks/useUnitDisplayInfo";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Alert, ConfirmDialog, Spinner } from "@/components/ui";
 import UnitDesigner from "@/features/unitdesign/UnitDesigner";
 import MilitaryAdvisorDialog from "@/features/game/advisors/military/MilitaryAdvisorDialog";
@@ -64,7 +65,10 @@ import type { SightingReport } from "@/features/intelligence/api/intelligenceApi
 import type { SightingDescriptionContext } from "@/features/intelligence/describeSightingReport";
 import { useCurrentCampaignTurnQuery } from "../hooks/useCurrentCampaignTurn";
 import { useCampaignPossibleActionsQuery } from "../hooks/useCampaignPossibleActions";
-import { useGamePlayersQuery } from "../hooks/useGamePlayers";
+import { gamePlayersKey, useGamePlayersQuery } from "../hooks/useGamePlayers";
+import EncounterDialog from "@/features/diplomacy/components/EncounterDialog";
+import IntroductionCard from "@/features/diplomacy/components/IntroductionCard";
+import { useEncounterDialog } from "@/features/diplomacy/hooks/useEncounterDialog";
 import { useTileSustenanceQuery } from "@/features/map/hooks/useTileSustenance";
 import { useTileSupportLevelsQuery } from "@/features/map/hooks/useTileSupportLevels";
 import { useHoveredTileStore } from "@/features/map/hooks/useHoveredTileStore";
@@ -80,6 +84,7 @@ const NO_PLAYER_NOTIFICATIONS: PlayerNotification[] = [];
 // the provider's end-turn dismissals, which watch that array's identity.
 const NO_POSSIBLE_ACTIONS: PossibleAction[] = [];
 
+const NOBODY: readonly number[] = [];
 
 function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
@@ -98,6 +103,11 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
 
   // The settlement the manager dialog is open on, identified by its name — names are unique in the world. Null closes the dialog.
   const [managedSettlement, setManagedSettlement] = useState<{ id: number | null; name: string; tier: SettlementTier | null } | null>(null);
+
+  // Who the introduction card is for. Empty closes it.
+  const [introducedPlayerIds, setIntroducedPlayerIds] = useState<readonly number[]>(NOBODY);
+
+  const queryClient = useQueryClient();
 
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const tileGridContainerRef = useRef<HTMLDivElement | null>(null);
@@ -155,7 +165,16 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     isCancellingActivity,
     confirmCancelActivity,
     closeCancelActivityDialog,
-  } = useForceSelection({ gameId, playerId, openToast });
+  } = useForceSelection({ gameId, playerId, openToast, onIntroduced: setIntroducedPlayerIds });
+
+  const {
+    encounter,
+    error: encounterError,
+    isPending: isEncounterPending,
+    choose: chooseEncounterOption,
+    dismiss: dismissEncounter,
+    onForceStepped: reopenEncounters,
+  } = useEncounterDialog({ gameId, playerId, enabled: tilesEnabled, openToast, onIntroduced: setIntroducedPlayerIds });
 
   // --- Movement (numpad, and hold-to-move on the map) ---
   const stepForce = useForceStepMutation(gameId, playerId, {
@@ -166,6 +185,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
       // The fog needs nothing here: the mutation has already written the step's tiles and observers into the tiles cache, and
       // both fog layers are derived from that cache.
       onForceMoved(result);
+
+      void reopenEncounters();
 
       // The tile bar follows the force for the same reason the selection bar does: the two sit side by side, and a tile bar
       // still describing the tile the force left would contradict the forces listed next to it.
@@ -214,13 +235,6 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     () => openToast("Forces move one at a time for now. Select a single force to move it.", "warning"),
     [openToast],
   );
-
-  useNumpadMovement({
-    enabled: tilesEnabled,
-    selectedForceCount: selectedForces.length,
-    onStep: onNumpadStep,
-    onUnsupportedSelection: onSingleForceOnly,
-  });
 
   /**
    * Holding a tile orders the selected force onto it.
@@ -290,7 +304,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const { data: playerMapResources } = usePlayerMapResourcesQuery(gameId, playerId, tilesEnabled);
   const { data: playerTileAssets } = usePlayerTileAssetsQuery(gameId, playerId, tilesEnabled);
   const { data: currentCampaignTurn } = useCurrentCampaignTurnQuery(gameId, tilesEnabled);
-  const { data: gamePlayers } = useGamePlayersQuery(gameId, tilesEnabled);
+  const { data: gamePlayers, isFetching: gamePlayersFetching } = useGamePlayersQuery(gameId, playerId, tilesEnabled);
   const { data: structureDisplayLookup } = useStructureDisplayInfoQuery(tilesEnabled);
   const structureNameByStructureId = structureDisplayLookup?.nameByStructureId;
   // The map's structure artwork is keyed on the catalogue code. A live structure carries its own, so this is only for the
@@ -299,6 +313,35 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
 
   // Reports carry ids, not names. The lookups are resolved here, at read time, so a renamed faction reads correctly in reports raised before the rename.
   const factionNameByPlayerId = useMemo(() => new Map((gamePlayers ?? []).map((player) => [player.playerId, player.factionName])), [gamePlayers]);
+  const portraitPathByPlayerId = useMemo(() => new Map((gamePlayers ?? []).map((player) => [player.playerId, player.rulerPortraitPath])), [gamePlayers]);
+
+  // Empty until the players list has caught up with the introduction, which is what opens the card.
+  const introducedPlayers = useMemo(() => (gamePlayers ?? []).filter((player) => introducedPlayerIds.includes(player.playerId)), [gamePlayers, introducedPlayerIds]);
+
+  // One dialog at a time: the next encounter waits for the card, including while the card waits for the players list.
+  const isIntroducing = introducedPlayers.length > 0 || (introducedPlayerIds.length > 0 && gamePlayersFetching);
+
+  // These open by themselves mid-walk, so the next key press would otherwise march the force away from the question.
+  useNumpadMovement({
+    enabled: tilesEnabled && encounter == null && !isIntroducing,
+    selectedForceCount: selectedForces.length,
+    onStep: onNumpadStep,
+    onUnsupportedSelection: onSingleForceOnly,
+  });
+
+  const closeIntroduction = useCallback(() => setIntroducedPlayerIds(NOBODY), []);
+
+  const openIntroduction = useCallback(
+    (introducedPlayerId: number) => {
+      setIntroducedPlayerIds([introducedPlayerId]);
+
+      // The introduction was somebody else's doing, so the list may have been read before it happened.
+      if (gamePlayers?.some((player) => player.playerId === introducedPlayerId) !== true) {
+        void queryClient.invalidateQueries({ queryKey: gamePlayersKey(gameId, playerId) });
+      }
+    },
+    [gameId, gamePlayers, playerId, queryClient],
+  );
 
   // What territory borders are drawn in. Players with no colour set are left out rather than given a placeholder, so the overlay
   // falls back to its own neutral and a missing colour reads as a gap instead of as somebody's territory.
@@ -312,8 +355,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     [gamePlayers],
   );
 
-  // Whoever the campaign queue is waiting on, joined from the two queries already in hand. Undefined both while the players list is still loading and
-  // when no turn is open at all; the indicator renders its own empty state for that rather than disappearing.
+  // Whoever the campaign queue is waiting on. Undefined while the players list loads, when no turn is open, and for somebody the player has not met.
   const currentTurnPlayer = useMemo(
     () => (currentCampaignTurn == null ? undefined : (gamePlayers ?? []).find((player) => player.playerId === currentCampaignTurn.playerId)),
     [currentCampaignTurn, gamePlayers],
@@ -594,6 +636,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
       setInspectedTileCoords(null);
       // Nor does a settlement from the game just closed.
       setManagedSettlement(null);
+      setIntroducedPlayerIds(NOBODY);
     }
   }
 
@@ -661,7 +704,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
       sightingReports={sightingReports ?? NO_SIGHTING_REPORTS}
       sightingDescriptionContext={sightingDescriptionContext}
       playerNotifications={playerNotifications ?? NO_PLAYER_NOTIFICATIONS}
-      unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}>
+      unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
+      portraitPathByPlayerId={portraitPathByPlayerId}>
       <div className="flex flex-col" style={{ minHeight: "100vh", paddingRight: notificationPanelOpen ? "20vw" : undefined }}>
         <div ref={toolbarRef} className="fixed left-0 right-0 z-[1070]" style={{ top: topOffset }}>
           <ToolBar
@@ -669,8 +713,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
             trailing={
               <CurrentTurnRulerIndicator
                 portraitPath={currentTurnPlayer?.rulerPortraitPath ?? null}
-                // The open turn's own faction name stands in while the players list loads, so the region does not flicker through "No open turn" on a
-                // turn that was open all along. CurrentCampaignTurn already carries it, so the fallback costs nothing.
+                // The turn's own faction name stands in while the players list loads, and for somebody not met, whom the server has already renamed.
                 rulerLabel={currentTurnPlayer?.rulerLabel ?? currentCampaignTurn?.factionName ?? null}
               />
             }
@@ -685,6 +728,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
             onPanTo={panMapTo}
             onOpenDialog={openNotificationDialog}
             onSelectForce={selectNotifiedForce}
+            onOpenIntroduction={openIntroduction}
             onPanelOpenChange={setNotificationPanelOpen}
           />
         )}
@@ -773,6 +817,19 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
 
         {/* Opened from a force's Battle button on the context action toolbar. */}
         <BattleDialog show={battleDialogForceId != null} forceId={battleDialogForceId} onClose={closeBattleDialog} />
+
+        {/* Opens by itself. Keyed on the tile, so moving on to the next encounter moves focus into it. */}
+        <EncounterDialog
+          key={encounter?.campaignMapTileId}
+          encounter={isIntroducing ? null : encounter}
+          factionNameByPlayerId={factionNameByPlayerId}
+          onChoose={chooseEncounterOption}
+          onDismiss={dismissEncounter}
+          isPending={isEncounterPending}
+          error={encounterError}
+        />
+
+        <IntroductionCard players={introducedPlayers} onClose={closeIntroduction} />
 
         {/* Opened when founding a camp or village would replace a structure already on the tile, before anything else is asked. */}
         <ReplaceStructureDialog

@@ -221,11 +221,10 @@ describe("TerritoryGrid", () => {
     expect(await hoverText("0,0")).toContain("Owned by The Northmarch");
   });
 
-  /** The players list may not have loaded yet, and the tooltip still has to say the ground is someone else's. */
-  it("falls back to another player when the owner's faction name is unknown", async () => {
+  it("says an unknown people owns a tile whose owner the player has not met", async () => {
     renderGrid([tile(0, 0, { isTerritory: false, isObserved: true, ownerPlayerId: 3 })]);
 
-    expect(await hoverText("0,0")).toContain("Owned by another player");
+    expect(await hoverText("0,0")).toContain("Owned by An Unknown People");
   });
 
   /** Under the dimming, a ring tile darkens to the line's own shade and the grid vanishes outside the boundary. */

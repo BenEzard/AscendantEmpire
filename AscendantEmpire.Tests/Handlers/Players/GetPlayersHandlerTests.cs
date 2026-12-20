@@ -1,4 +1,7 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Diplomacy.Classes;
+using AscendantEmpire.Application.Features.Diplomacy.Services;
+using AscendantEmpire.Application.Features.Players.Classes;
 using AscendantEmpire.Application.Features.Players.Handlers;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Enums.Games;
@@ -40,7 +43,7 @@ internal class GetPlayersHandlerTests
 
         _logger = NullLogger<GetPlayersHandler>.Instance;
         _dbFactory = new TestDbContextFactory<AscendantEmpireContext>(DbOptions);
-        _handler = new GetPlayersHandler(_logger, _dbFactory);
+        _handler = new GetPlayersHandler(_logger, _dbFactory, new PlayerRelationshipReader());
     }
 
     [Test, Description("When request fails validation, handler should return Fail with validation errors.")]
@@ -205,6 +208,61 @@ internal class GetPlayersHandlerTests
         }
     }
 
+    [Test, Description("An entry for each unmet Player would give away who they are and how many there are, so they are left out altogether.")]
+    public async Task ShouldReturnOnlyThePlayerAndThoseTheyHaveMetAsync()
+    {
+        await SeedPlayersAsync((11, 1, PlayerStatus.Active, 101), (12, 1, PlayerStatus.Active, 102), (13, 1, PlayerStatus.Active, 103), (14, 1, PlayerStatus.Active, 104));
+        await SeedRelationshipsAsync((PlayerId: 11, OtherPlayerId: 12, FirstContactRound: 3), (PlayerId: 11, OtherPlayerId: 13, FirstContactRound: null), (PlayerId: 13, OtherPlayerId: 14, FirstContactRound: 2));
+
+        var result = await _handler.Handle(new GetPlayersRequest(1, KnownToPlayerId: 11), CancellationToken.None);
+
+        Assert.That(result.SuccessValue!.Select(p => p.Id), Is.EquivalentTo(new[] { 11, 12 }));
+    }
+
+    [Test, Description("The server's own callers need every Player, so leaving the viewer out must not quietly filter the list.")]
+    public async Task ShouldReturnEveryPlayerWhenNoViewerIsGivenAsync()
+    {
+        await SeedPlayersAsync((11, 1, PlayerStatus.Active, 101), (12, 1, PlayerStatus.Active, 102));
+
+        var result = await _handler.Handle(new GetPlayersRequest(1), CancellationToken.None);
+
+        Assert.That(result.SuccessValue!.Select(p => p.Id), Is.EquivalentTo(new[] { 11, 12 }));
+    }
+
+    [Test, Description("Experience is paid for each item learned, so every one of them has to reach the client once the Player is met.")]
+    public async Task ShouldReturnEveryIdentityItemOnceMetAsync()
+    {
+        await SeedPlayersAsync((11, 1, PlayerStatus.Active, 101), (12, 1, PlayerStatus.Active, 102));
+        await SeedRelationshipsAsync((PlayerId: 11, OtherPlayerId: 12, FirstContactRound: 3));
+
+        var result = await _handler.Handle(new GetPlayersRequest(1, KnownToPlayerId: 11), CancellationToken.None);
+
+        DTGamePlayer met = result.SuccessValue!.Single(p => p.Id == 12).ToPresentation();
+
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (string item in FirstContactRewards.IDENTITY_ITEMS)
+            {
+                Assert.That(typeof(DTGamePlayer).GetProperty(item)?.GetValue(met), Is.Not.Null.And.Not.EqualTo(string.Empty), item);
+            }
+        }
+    }
+
+    private static async Task SeedRelationshipsAsync(params (int PlayerId, int OtherPlayerId, int? FirstContactRound)[] relationships)
+    {
+        await using var context = new AscendantEmpireContext(DbOptions);
+
+        context.PlayerRelationships.AddRange(relationships.Select(r => new PlayerRelationship
+        {
+            GameId = 1,
+            PlayerId = r.PlayerId,
+            OtherPlayerId = r.OtherPlayerId,
+            FirstContactRound = r.FirstContactRound
+        }));
+
+        await context.SaveChangesAsync();
+    }
+
     private async Task SeedPlayersAsync(params (int Id, int GameId, PlayerStatus Status, int CampaignOffsetId)[] players)
     {
         await using var context = new AscendantEmpireContext(DbOptions);
@@ -235,6 +293,7 @@ internal class GetPlayersHandlerTests
                 Status = status,
                 RulerName = $"Ruler {id}",
                 RulerTitle = $"Title {id}",
+                RulerGender = RulerGender.Female,
                 FactionName = $"Faction {id}",
                 // Derived from the id so each player's colour is distinct, as the per-game unique index requires.
                 FactionColour = $"#{id:x6}",

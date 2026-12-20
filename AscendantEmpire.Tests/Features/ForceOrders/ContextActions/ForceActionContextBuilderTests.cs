@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Diplomacy.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
@@ -19,6 +20,8 @@ using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+
+using NSubstitute;
 
 namespace AscendantEmpire.Tests.Features.ForceOrders.ContextActions;
 
@@ -52,11 +55,15 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
     /// <summary>Three Turns' food per individual, as the seeded body grants.</summary>
     private const long _CARRYING_CAPACITY_PER_INDIVIDUAL = 3_000;
 
+    private IContactReachReader _contactReachReader = null!;
     private ForceActionContextBuilder _builder = null!;
 
     [SetUp]
     public async Task SetUp()
     {
+        _contactReachReader = Substitute.For<IContactReachReader>();
+        GivenPlayersInReach(new Dictionary<int, IReadOnlySet<int>>());
+
         // The real reader rather than a substitute: it is ordinary EF, so the in-memory provider serves it, and the alternative would leave nothing
         // asserting that the builder actually puts a tile's takeable resources on the context.
         _builder = new ForceActionContextBuilder(
@@ -64,7 +71,9 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance),
             new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()),
             new TileAssetReader(),
-            new SpottedForceReader());
+            new SpottedForceReader(),
+            new PlayerRelationshipReader(),
+            _contactReachReader);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -414,6 +423,29 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
         Assert.That(result?.IsBattleUnderWayOnTile, Is.EqualTo(expected));
     }
 
+    [Test, Description("Each Force is judged from its own tile, so one standing apart from a stranger is not offered Make Contact because another is beside them.")]
+    public async Task ShouldReportWhetherAnUnmetPeopleIsInReachOfEachForcesTileAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddForceAsync(context, unitInstanceId: 5);
+            await AddForceAsync(context, unitInstanceId: 6, campaignMapTileId: _OTHER_TILE_ID);
+        }
+
+        GivenPlayersInReach(new Dictionary<int, IReadOnlySet<int>> { [_OTHER_TILE_ID] = new HashSet<int> { _OTHER_PLAYER_ID } });
+
+        IReadOnlyCollection<ForceActionContext>? result = await _builder.BuildAsync(_GAME_ID, _PLAYER_ID, [5, 6], CancellationToken.None);
+
+        Assert.That(result?.Select(context => context.CanMakeContact), Is.EqualTo(new[] { false, true }));
+    }
+
+    private void GivenPlayersInReach(IReadOnlyDictionary<int, IReadOnlySet<int>> playersInReachByTileId)
+    {
+        _contactReachReader
+            .GetPlayersInReachAsync(Arg.Any<AscendantEmpireContext>(), _GAME_ID, _PLAYER_ID, Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<CancellationToken>())
+            .Returns(playersInReachByTileId);
+    }
+
     [Test, Description("An action gated on a piece of equipment can only be judged if the template's capabilities reach the rule layer at all.")]
     public async Task ShouldFlattenTheTemplatesCapabilitiesWhenTheForceIsLoadedAsync()
     {
@@ -486,8 +518,9 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("The founding rules refuse a rival's owned ground and name them, so the tile owner's id and faction name have to be projected onto the Force, and null where nobody owns it.")]
-    public async Task ShouldProjectTheTilesOwnerWhenTheForceIsLoadedAsync()
+    [TestCase(3, "The Northmarch", Description = "The founding rules name the rival whose ground they refuse, once the Player has met them.")]
+    [TestCase(null, "An Unknown People", Description = "Naming a rival the Player has not met would introduce them through a tooltip.")]
+    public async Task ShouldProjectTheTilesOwnerWhenTheForceIsLoadedAsync(int? firstContactRound, string expectedOwnerName)
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
@@ -503,6 +536,8 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
                 Demonym = "Northern",
                 Language = "Common"
             });
+
+            context.PlayerRelationships.Add(new PlayerRelationship { GameId = _GAME_ID, PlayerId = _PLAYER_ID, OtherPlayerId = _OTHER_PLAYER_ID, FirstContactRound = firstContactRound });
 
             CampaignMap ownedTile = await context.CampaignMaps.SingleAsync(t => t.CampaignMapId == _OTHER_TILE_ID);
             ownedTile.OwnedByPlayerId = _OTHER_PLAYER_ID;
@@ -520,7 +555,7 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             Assert.That(onUnowned!.SelectedForce.TileOwnedByPlayerId, Is.Null);
             Assert.That(onUnowned.SelectedForce.TileOwnerFactionName, Is.Null);
             Assert.That(onOwned!.SelectedForce.TileOwnedByPlayerId, Is.EqualTo(_OTHER_PLAYER_ID));
-            Assert.That(onOwned.SelectedForce.TileOwnerFactionName, Is.EqualTo("The Northmarch"), "The refusal names the owner, so the faction name comes off the owning player's row.");
+            Assert.That(onOwned.SelectedForce.TileOwnerFactionName, Is.EqualTo(expectedOwnerName));
         }
     }
 

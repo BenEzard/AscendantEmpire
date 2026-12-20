@@ -56,4 +56,12 @@ public class PlayerSpottedForce
     /// The Turn's sequence at the moment of spotting, or 0 for the start-of-Round roll.
     /// </summary>
     public int SpottedAtTurnSequence { get; set; }
+
+    /// <summary>
+    /// The Round the Player last chose what to do about this Force on a shared tile, or null while they have not been asked or have not answered.
+    /// </summary>
+    /// <remarks>
+    /// Kept here so an answer lasts exactly as long as the spotting does: a Force that leaves Sight and is spotted again gets a new row, and the Player is asked again.
+    /// </remarks>
+    public int? AnsweredAtRound { get; set; }
 }

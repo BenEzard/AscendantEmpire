@@ -40,6 +40,8 @@ export interface NotificationsProviderProps {
   playerNotifications: PlayerNotification[];
   /** Map images by template, for drawing each Force that still needs orders. */
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
+  /** Ruler portraits by player, for drawing a line about a people the player has met. */
+  portraitPathByPlayerId?: ReadonlyMap<number, string>;
   children: ReactNode;
 }
 
@@ -75,6 +77,7 @@ function useNotificationsState(
   sightingDescriptionContext: SightingDescriptionContext,
   playerNotifications: PlayerNotification[],
   unitImageSrcByUnitTemplateId: ReadonlyMap<number, string> | undefined,
+  portraitPathByPlayerId: ReadonlyMap<number, string> | undefined,
 ): UseNotificationsResult {
   // Items the player has dealt with or waved away. Held apart from the groups because the groups are derived, so there is nowhere in them to record it.
   const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -101,7 +104,7 @@ function useNotificationsState(
     const filtered = mergeGroupsByType([
       ...buildEndTurnActionGroups(endTurnActions, unitImageSrcByUnitTemplateId),
       ...buildSightingReportGroups(sightingReports, sightingDescriptionContext),
-      ...buildInformationalNotificationGroups(playerNotifications),
+      ...buildInformationalNotificationGroups(playerNotifications, portraitPathByPlayerId),
     ])
       .map((group) => ({ ...group, items: highPriorityFirst(group.items.filter((item) => !item.isHandled && !dismissedIds.has(item.id))) }))
       .filter((group) => group.items.length > 0);
@@ -115,7 +118,7 @@ function useNotificationsState(
     });
 
     return filtered;
-  }, [endTurnActions, unitImageSrcByUnitTemplateId, sightingReports, sightingDescriptionContext, playerNotifications, dismissedIds]);
+  }, [endTurnActions, unitImageSrcByUnitTemplateId, sightingReports, sightingDescriptionContext, playerNotifications, portraitPathByPlayerId, dismissedIds]);
 
   const clearAll = useCallback(() => {
     setDismissedIds(new Set(normalizedGroups.flatMap((group) => group.items.map((item) => item.id))));
@@ -138,6 +141,7 @@ export function NotificationsProvider({
   sightingDescriptionContext,
   playerNotifications,
   unitImageSrcByUnitTemplateId,
+  portraitPathByPlayerId,
   children,
 }: NotificationsProviderProps) {
   const value = useNotificationsState(
@@ -146,6 +150,7 @@ export function NotificationsProvider({
     sightingDescriptionContext,
     playerNotifications,
     unitImageSrcByUnitTemplateId,
+    portraitPathByPlayerId,
   );
   return createElement(NotificationsContext.Provider, { value }, children);
 }

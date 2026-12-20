@@ -55,12 +55,16 @@ internal class OwnCampaignTurnServiceTests
         AssertRefused(await GetAsync(), ServiceResultStatus.GenericError, "No turn is in progress in this game, so you cannot cancel this.");
     }
 
-    [Test, Description("Another Player's Turn is forbidden rather than a generic failure, and names whose Turn it is.")]
-    public async Task ShouldForbidDuringAnotherPlayersTurnAsync()
+    [TestCase("Faction 3", "It is Faction 3's turn, so you cannot cancel this yet.", Description = "Another Player's Turn is forbidden rather than a generic failure, and names whose Turn it is.")]
+    [TestCase("An Unknown People", "It is another people's turn, so you cannot cancel this yet.", Description = "A refusal must not name somebody the Player has not met.")]
+    public async Task ShouldForbidDuringAnotherPlayersTurnAsync(string nameShownToThePlayer, string expectedError)
     {
         TheCurrentTurnIs(_OTHER_PLAYER_ID, _PLAYER_TURN_ID);
 
-        AssertRefused(await GetAsync(), ServiceResultStatus.Forbidden, "It is Faction 3's turn, so you cannot cancel this yet.");
+        _campaignTurnService.GetCurrentCampaignTurnForViewerAsync(_GAME_ID, _PLAYER_ID, Arg.Any<CancellationToken>())
+            .Returns(ServiceResult<CurrentCampaignTurn>.Succeed(new CurrentCampaignTurn { PlayerId = _OTHER_PLAYER_ID, FactionName = nameShownToThePlayer }));
+
+        AssertRefused(await GetAsync(), ServiceResultStatus.Forbidden, expectedError);
     }
 
     [Test, Description("A Turn with no open Player Turn has nothing to record against, so the order is refused rather than made unrecorded.")]

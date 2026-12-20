@@ -25,4 +25,9 @@ public interface IPlayerNotificationItem
 
     /// <inheritdoc cref="XCoord" />
     int? YCoord { get; }
+
+    /// <summary>
+    /// The other Player the line is about, or null when it is about anything else. Clicking the line opens their introduction.
+    /// </summary>
+    int? SubjectPlayerId { get; }
 }

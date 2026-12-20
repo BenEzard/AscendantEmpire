@@ -9,10 +9,11 @@ export interface NotificationsHostProps {
   onPanTo: (x: number, y: number) => void;
   onOpenDialog: (dialog: "unit-orders" | "trade" | "city" | "research", payload?: unknown) => void;
   onSelectForce: (x: number, y: number, forceId: number) => void;
+  onOpenIntroduction: (playerId: number) => void;
   onPanelOpenChange?: (open: boolean) => void;
 }
 
-export default function NotificationsHost({ toolbarBottomPx, onPanTo, onOpenDialog, onSelectForce, onPanelOpenChange }: NotificationsHostProps) {
+export default function NotificationsHost({ toolbarBottomPx, onPanTo, onOpenDialog, onSelectForce, onOpenIntroduction, onPanelOpenChange }: NotificationsHostProps) {
   const { groups, totalCount } = useNotifications();
   const [panelOpen, setPanelOpen] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Set<NotificationGroupType>>(() => new Set());
@@ -64,8 +65,9 @@ export default function NotificationsHost({ toolbarBottomPx, onPanTo, onOpenDial
       if (item.location) onPanTo(item.location.x, item.location.y);
       if (item.action?.kind === "open-dialog") onOpenDialog(item.action.dialog, item.action.payload);
       if (item.action?.kind === "select-force" && item.location) onSelectForce(item.location.x, item.location.y, item.action.forceId);
+      if (item.action?.kind === "open-introduction") onOpenIntroduction(item.action.playerId);
     },
-    [onOpenDialog, onPanTo, onSelectForce],
+    [onOpenDialog, onOpenIntroduction, onPanTo, onSelectForce],
   );
 
   return (

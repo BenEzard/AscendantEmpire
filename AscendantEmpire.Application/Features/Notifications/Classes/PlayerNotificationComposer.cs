@@ -42,7 +42,7 @@ internal static class PlayerNotificationComposer
 
             if (meta.Folds)
             {
-                AddLine(composed, group.Key, meta, group, displayNamesBySubject);
+                AddLine(composed, group.Key, meta, [.. group], displayNamesBySubject);
 
                 continue;
             }
@@ -63,7 +63,7 @@ internal static class PlayerNotificationComposer
         List<ComposedPlayerNotification> composed,
         PlayerNotificationType notificationType,
         PlayerNotificationTypeMeta meta,
-        IEnumerable<PlayerNotification> rows,
+        IReadOnlyCollection<PlayerNotification> rows,
         IReadOnlyDictionary<(PlayerNotificationSubjectType SubjectType, int SubjectId), string> displayNamesBySubject)
     {
         // Ordered by name rather than by row, so one Round's line reads the same however the rows came back. Distinct because two rows of one type could name
@@ -82,10 +82,14 @@ internal static class PlayerNotificationComposer
 
         string frame = names.Length == 1 ? meta.SingularFrame : meta.PluralFrame;
 
+        // A line covering several rows has no single Player to open.
+        int? subjectPlayerId = rows.Count == 1 && rows.First() is { SubjectType: PlayerNotificationSubjectType.Player } only ? only.SubjectId : null;
+
         composed.Add(new ComposedPlayerNotification(
             notificationType,
             meta.Category,
-            string.Format(CultureInfo.InvariantCulture, frame, string.Join(", ", names))));
+            string.Format(CultureInfo.InvariantCulture, frame, string.Join(", ", names)),
+            subjectPlayerId));
     }
 
     /// <summary>

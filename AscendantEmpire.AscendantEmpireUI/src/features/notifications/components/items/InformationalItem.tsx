@@ -15,8 +15,13 @@ interface Props {
 export default function InformationalItem({ item, onClickItem }: Props) {
   return (
     <NotificationItemShell item={item} onClickItem={onClickItem}>
-      <div className="text-xs text-slate-900">{item.label}</div>
-      {item.detail && <div className="text-[10px] text-slate-600">{item.detail}</div>}
+      <div className="flex items-center gap-2">
+        {item.iconSrc && <img src={item.iconSrc} alt={item.iconAlt ?? ""} className="block h-12 w-auto flex-none rounded" draggable={false} />}
+        <div className="min-w-0">
+          <div className="text-xs text-slate-900">{item.label}</div>
+          {item.detail && <div className="text-[10px] text-slate-600">{item.detail}</div>}
+        </div>
+      </div>
     </NotificationItemShell>
   );
 }

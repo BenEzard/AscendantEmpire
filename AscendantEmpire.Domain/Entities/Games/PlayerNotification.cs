@@ -44,7 +44,7 @@ public class PlayerNotification
     /// </summary>
     /// <remarks>
     /// The read window compares against this: a Player sees the Round before the one they are in. Stamped rather than read through a Turn, because a notification
-    /// is about a Round's outcome and not about whose Turn produced it.
+    /// is about a Round's outcome and not about whose Turn produced it. A <see cref="PlayerNotificationType.FirstContact"/> is the exception, and is read on the Player's next Turn.
     /// </remarks>
     public int RoundNumber { get; set; }
 

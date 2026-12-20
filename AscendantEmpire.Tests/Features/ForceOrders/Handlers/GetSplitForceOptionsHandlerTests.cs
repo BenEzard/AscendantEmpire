@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Diplomacy.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
@@ -15,6 +16,8 @@ using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.Extensions.Logging.Abstractions;
+
+using NSubstitute;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
 
@@ -58,7 +61,9 @@ internal class GetSplitForceOptionsHandlerTests : InMemoryTestBase
                 new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance),
                 new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()),
                 new TileAssetReader(),
-                new SpottedForceReader()));
+                new SpottedForceReader(),
+                new PlayerRelationshipReader(),
+                Substitute.For<IContactReachReader>()));
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
