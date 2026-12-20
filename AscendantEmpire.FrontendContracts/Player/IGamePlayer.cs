@@ -3,11 +3,10 @@ using AscendantEmpire.Domain.Enums.Games;
 namespace AscendantEmpire.FrontendContracts.Player;
 
 /// <summary>
-/// One player in the game the caller has entered, as any other player in it may see them.
+/// One player in the game the caller has entered: the caller themselves, or somebody they have met.
 /// </summary>
 /// <remarks>
-/// Public identity only — who they are and what colour they fly — so the client can name the owner of a force in an intelligence report, or draw a faction in
-/// its colour. Nothing here is private to the player it describes.
+/// Holds what two players learn of each other at first contact, so the client can name the owner of a force in an intelligence report, draw a faction in its colour, or introduce them.
 /// </remarks>
 public interface IGamePlayer
 {
@@ -18,7 +17,28 @@ public interface IGamePlayer
     /// </summary>
     string RulerLabel { get; }
 
+    string RulerTitle { get; }
+
+    string RulerName { get; }
+
+    /// <summary>
+    /// The ruler's gender, or null while the player has not defined themselves.
+    /// </summary>
+    RulerGender? RulerGender { get; }
+
     string FactionName { get; }
+
+    /// <summary>
+    /// What the faction's people are called as a group.
+    /// </summary>
+    string PeopleName { get; }
+
+    /// <summary>
+    /// What one of them is called.
+    /// </summary>
+    string Demonym { get; }
+
+    string Language { get; }
 
     /// <summary>
     /// The faction's HTML colour, or null while the player has not picked one.
@@ -29,8 +49,7 @@ public interface IGamePlayer
     /// Root-relative path to the ruler's portrait, e.g. "/portraits/07_northern_queen.png".
     /// </summary>
     /// <remarks>
-    /// Public identity like the colour beside it: the game toolbar shows the portrait of whichever player's turn is open, so every player needs to be
-    /// able to read every other player's. Empty only on a slot predating the column, which the client renders as a fallback glyph.
+    /// Empty only on a slot predating the column, which the client renders as a fallback glyph.
     /// </remarks>
     string RulerPortraitPath { get; }
 

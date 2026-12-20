@@ -93,6 +93,15 @@ public enum ForceActionType
     InitiateBattle = 1310,
 
     /// <summary>
+    /// Introduce the Player to every people they have not met within reach of the selected Force.
+    /// </summary>
+    /// <remarks>
+    /// Offered only where the Player has spotted one of their Forces, or can see their land, on the tile or beside it. Hidden rather than greyed out otherwise, for the same reason as
+    /// <see cref="InitiateBattle"/>.
+    /// </remarks>
+    MakeContact = 1320,
+
+    /// <summary>
     /// Take a MapResource off the tile the selected Force stands on, into the Force's cargo.
     /// </summary>
     /// <remarks>

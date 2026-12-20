@@ -25,7 +25,7 @@ function wrapperFor(playerNotifications: PlayerNotification[], endTurnActions: P
 }
 
 function notification(message: string): PlayerNotification {
-  return { notificationType: "TechnologyDiscovered", category: "Technology", message, xCoord: null, yCoord: null };
+  return { notificationType: "TechnologyDiscovered", category: "Technology", message, xCoord: null, yCoord: null, subjectPlayerId: null };
 }
 
 function forceAction(id: number, isHighPriority: boolean): PossibleAction {

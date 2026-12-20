@@ -272,6 +272,10 @@ internal sealed class GameDeleteExecutor(
                 .Where(s => s.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),
 
+            ("player relationships", () => purge.PlayerRelationships
+                .Where(r => r.GameId == gameId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
             ("player known forces", () => purge.PlayerKnownForces
                 .Where(k => k.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),

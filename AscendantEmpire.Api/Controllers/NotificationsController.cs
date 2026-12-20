@@ -22,7 +22,7 @@ public class NotificationsController : ControllerBase
     /// Get the calling Player's notification digest: what changed for them in the Round that just closed.
     /// </summary>
     /// <remarks>
-    /// Each line arrives composed, with its subjects' current display names already in it. Empty in a Game's first Round, and in any Round where nothing happened to the Player.
+    /// Each line arrives composed, with its subjects' current display names already in it. A first contact is reported on the Player's next Turn instead, which may be in the same Round. Empty when there is nothing to report.
     /// </remarks>
     /// <response code="200">The Player's notifications, grouped type by type</response>
     /// <response code="403">The caller has not entered a game</response>

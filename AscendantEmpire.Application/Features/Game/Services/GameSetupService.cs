@@ -205,6 +205,8 @@ internal class GameSetupService(
 
             IReadOnlyCollection<DomainPlayer> addedPlayers = await AddPlayersAsync(context, gameId, request.NumberOfPlayers, cancellationToken);
 
+            await AddPlayerRelationshipsAsync(context, gameId, addedPlayers, cancellationToken);
+
             // Seed each player's default military organisation config (officer rank ladders). Organisation
             // structures are created on demand when a player first customises a tag, so nothing is seeded here.
             await SeedPlayerMilitaryAsync(context, addedPlayers, cancellationToken);
@@ -511,6 +513,22 @@ internal class GameSetupService(
         await context.SaveChangesAsync(cancellationToken);
 
         return playersToAdd;
+    }
+
+    /// <summary>
+    /// Records that no Player has met any other, as one row for each side of every pair. (This method is self-saving)
+    /// </summary>
+    private static async Task AddPlayerRelationshipsAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        IReadOnlyCollection<DomainPlayer> players,
+        CancellationToken cancellationToken)
+    {
+        context.PlayerRelationships.AddRange(players.SelectMany(player => players
+            .Where(other => other.Id != player.Id)
+            .Select(other => new PlayerRelationship { GameId = gameId, PlayerId = player.Id, OtherPlayerId = other.Id })));
+
+        await context.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>

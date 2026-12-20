@@ -52,6 +52,7 @@ internal class ExperienceTypeCodesTests
         string[] producible =
         [
             ExperienceTypeCodes.EXPLORATION,
+            ExperienceTypeCodes.DIPLOMACY,
             .. Enum.GetValues<BiomeType>().Select(ExperienceTypeCodes.ForBiome).OfType<string>()
         ];
 

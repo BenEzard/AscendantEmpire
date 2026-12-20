@@ -1,3 +1,4 @@
+using AscendantEmpire.Application.Features.Diplomacy.Classes;
 using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 
 using Microsoft.Extensions.Logging;
@@ -31,7 +32,11 @@ internal sealed class OwnCampaignTurnService(
             logger.LogInformation("Player Id {PlayerId} tried to {Action} during Player Id {CurrentPlayerId}'s turn in Game Id {GameId}.",
                 playerId, action, currentTurn.PlayerId, gameId);
 
-            return ServiceResult<OwnCampaignTurn>.Forbidden($"It is {currentTurn.FactionName}'s turn, so you cannot {action} yet.");
+            // Read again as the Player sees it, so the refusal does not name somebody they have not met.
+            ServiceResult<CurrentCampaignTurn> turnAsSeen = await campaignTurnService.GetCurrentCampaignTurnForViewerAsync(gameId, playerId, cancelToken);
+            string turnOwner = turnAsSeen is { SuccessValue.FactionName: string factionName } && factionName != UnknownPeople.DISPLAY_NAME ? factionName : "another people";
+
+            return ServiceResult<OwnCampaignTurn>.Forbidden($"It is {turnOwner}'s turn, so you cannot {action} yet.");
         }
 
         if (currentTurn.PlayerTurnId is not int playerTurnId)

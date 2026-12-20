@@ -13,6 +13,14 @@ public interface ICampaignTurnService
     Task<ServiceResult<CurrentCampaignTurn>> GetCurrentCampaignTurnAsync(int gameId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Returns the Current Turn as one Player may see it, with "An Unknown People" in place of the faction name of somebody they have not met.
+    /// </summary>
+    /// <remarks>
+    /// Use this for anything shown to a Player. <see cref="GetCurrentCampaignTurnAsync"/> always names the faction, so it is for the server's own use.
+    /// </remarks>
+    Task<ServiceResult<CurrentCampaignTurn>> GetCurrentCampaignTurnForViewerAsync(int gameId, int viewerPlayerId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Returns information about the next Turn in the Campaign for a specific Game.
     /// </summary>
     Task<ServiceResult<CurrentCampaignTurn>> GetNextCampaignTurnAsync(int gameId, int turnOrderOfLastPlayer, CancellationToken cancellationToken = default);

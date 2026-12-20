@@ -179,6 +179,12 @@ internal class GetMyGamesHandlerTests : InMemoryTestBase
     [Test, Description("The current turn names the participant actually taking it, ruler and faction together, which is what the Campaign Turn column shows.")]
     public async Task ShouldNameTheCurrentTurnPlayerWhenSomebodyIsTakingTheirTurnAsync()
     {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.PlayerRelationships.Add(new PlayerRelationship { GameId = _OTHERS_TURN_GAME_ID, PlayerId = _MY_PLAYER_ID, OtherPlayerId = _OTHER_PLAYER_ID, FirstContactRound = 1 });
+            await context.SaveChangesAsync();
+        }
+
         MyGame game = await SingleGameAsync(_OTHERS_TURN_GAME_ID);
 
         using (Assert.EnterMultipleScope())
@@ -187,6 +193,26 @@ internal class GetMyGamesHandlerTests : InMemoryTestBase
             Assert.That(game.CurrentTurnRulerLabel, Is.EqualTo("King Theirs (Their Faction)"));
             Assert.That(game.IsYourTurn, Is.False, "The turn belongs to the other player, not the caller.");
         }
+    }
+
+    [Test, Description("The listing is read before a game is even opened, so it must not name a ruler the caller has yet to meet in it.")]
+    public async Task ShouldNotNameAnUnmetRulerInTheGamesListAsync()
+    {
+        MyGame game = await SingleGameAsync(_OTHERS_TURN_GAME_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(game.CurrentTurnRulerLabel, Is.EqualTo("An Unknown People"));
+            Assert.That(game.IsYourTurn, Is.False);
+        }
+    }
+
+    [Test, Description("A caller is no stranger to themselves, though nothing records them as met.")]
+    public async Task ShouldNameTheCallerOnTheirOwnTurnAsync()
+    {
+        MyGame game = await SingleGameAsync(_MY_TURN_GAME_ID);
+
+        Assert.That(game.CurrentTurnRulerLabel, Is.EqualTo("Emperor Ours (Our Faction)"));
     }
 
     [Test, Description("The caller's own turn is flagged, so the dialog can mark the row that is waiting on them.")]

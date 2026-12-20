@@ -1,6 +1,8 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Diplomacy.Classes;
+using AscendantEmpire.Application.Features.Diplomacy.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
@@ -18,7 +20,9 @@ internal sealed class ForceActionContextBuilder(
     ITakeableMapResourceReader takeableMapResourceReader,
     IForceCarryingCapacityReader forceCarryingCapacityReader,
     ITileAssetReader tileAssetReader,
-    ISpottedForceReader spottedForceReader) : IForceActionContextBuilder
+    ISpottedForceReader spottedForceReader,
+    IPlayerRelationshipReader relationshipReader,
+    IContactReachReader contactReachReader) : IForceActionContextBuilder
 {
     public async Task<IReadOnlyCollection<ForceActionContext>?> BuildAsync(
         int gameId,
@@ -51,6 +55,8 @@ internal sealed class ForceActionContextBuilder(
         {
             return null;
         }
+
+        selectedForces = await HideUnmetTileOwnersAsync(context, gameId, playerId, selectedForces, cancelToken);
 
         // Every tile the selection stands on. The selection bar can only offer Forces from one tile today, so this is virtually always a single id —
         // but grouping by tile costs nothing here and means a cross-tile selection would need no change to this builder.
@@ -85,6 +91,9 @@ internal sealed class ForceActionContextBuilder(
             .Select(battle => battle.CampaignMapTileId)
             .ToListAsync(cancelToken);
 
+        IReadOnlyDictionary<int, IReadOnlySet<int>> unmetPlayersInReachByTileId =
+            await contactReachReader.GetPlayersInReachAsync(context, gameId, playerId, occupiedTileIds, cancelToken);
+
         // A fixed number of queries, whatever the size of the selection. That fixed cost is the promise the pure-strategy design rests on: the toolbar's price is
         // set by the pipeline, not by how many Forces the player selected or how many action types exist.
         Dictionary<int, List<ForceActionForce>> forcesByTileId = forcesOnOccupiedTiles
@@ -115,7 +124,8 @@ internal sealed class ForceActionContextBuilder(
                             : [],
                         TileAssetsOnTile = pilesByTileId.TryGetValue(force.CampaignMapTileId, out IReadOnlyCollection<TileAssetPile>? piles) ? piles : [],
                         HasSpottedEnemyOnTile = tileIdsWithSpottedEnemy.Contains(force.CampaignMapTileId),
-                        IsBattleUnderWayOnTile = tileIdsWithBattle.Contains(force.CampaignMapTileId)
+                        IsBattleUnderWayOnTile = tileIdsWithBattle.Contains(force.CampaignMapTileId),
+                        CanMakeContact = unmetPlayersInReachByTileId.ContainsKey(force.CampaignMapTileId)
                     };
                 })
         ];
@@ -184,6 +194,28 @@ internal sealed class ForceActionContextBuilder(
                     BuildingStructureCode = force.BuildingStructureInstance == null ? null : force.BuildingStructureInstance.Structure.Code
                 });
         }
+    }
+
+    /// <summary>
+    /// Replaces the faction name of any tile owner the Player has not met, since a refusal would otherwise introduce them.
+    /// </summary>
+    private async Task<List<ForceActionForce>> HideUnmetTileOwnersAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        int playerId,
+        List<ForceActionForce> forces,
+        CancellationToken cancelToken)
+    {
+        if (!forces.Exists(force => force.TileOwnedByPlayerId is int ownerPlayerId && ownerPlayerId != playerId))
+        {
+            return forces;
+        }
+
+        IReadOnlySet<int> unmetPlayerIds = await relationshipReader.GetUnmetPlayerIdsAsync(context, gameId, playerId, cancelToken);
+
+        return forces.ConvertAll(force => force.TileOwnedByPlayerId is int ownerPlayerId && unmetPlayerIds.Contains(ownerPlayerId)
+            ? force with { TileOwnerFactionName = UnknownPeople.DISPLAY_NAME }
+            : force);
     }
 
     /// <summary>

@@ -4,11 +4,11 @@ How experience reaches a Player's technologies: who earns it, where it is held, 
 
 ## Intent
 
-The experience bucket of the three-bucket research model has four grant rules covering exploration, movement and settling, and one distributor that every future producer shares.
+The experience bucket of the three-bucket research model has grant rules covering exploration, movement, settling and first contact, and one distributor that every future producer shares.
 
-The four rules are deliberately mundane. The point of the slice is not the rules — it is that `PendingExperienceAccrual` has a writer and a reader, so that extraction, refining, manufacture and husbandry have somewhere to plug into when they land.
+The rules are deliberately mundane. The point of the slice is not the rules — it is that `PendingExperienceAccrual` has a writer and a reader, so that extraction, refining, manufacture and husbandry have somewhere to plug into when they land.
 
-### The four grant rules
+### The grant rules
 
 | Rule | Experience type | Points | Earned when |
 | --- | --- | --- | --- |
@@ -16,19 +16,21 @@ The four rules are deliberately mundane. The point of the slice is not the rules
 | Later sighting | `Exploration` | 1 per tile | The Player sees a tile for the first time, but somebody else saw it first. |
 | Treading new ground | `Biome.<Name>` | 1 per tile | A Force of the Player's enters a tile that carries no standing Structure. At most once per tile per Turn, however many Forces cross it and however often. |
 | Settling | `Biome.<Name>` | 10 | A Structure that a Settlement hangs off reaches 100%. |
+| Making contact | `Diplomacy` | 2 per identity item (18 today) | The Player introduces themselves to a people they had not met. Once for each people. |
+| Being contacted | `Diplomacy` | 1 per identity item (9 today) | Another Player introduces themselves to this one. Once for each people. |
 
 ## Goals
 
 - Give `PendingExperienceAccrual` exactly one writer, so every later producer has one path to copy rather than a choice to make.
 - Give it exactly one reader, which splits each type's total across the technologies that consume it, and accounts for what could not be used.
-- Keep the four rules out of the systems they observe. Movement and settling should not learn that the technology schema exists.
+- Keep the rules out of the systems they observe. Movement and settling should not learn that the technology schema exists.
 - Stay within the existing schema. No migration.
 
 ## Non-goals
 
 - **No per-type, per-Round, per-Player history.** `ResearchHistory` already carries per-Round totals by bucket, and that is the reporting grain for now.
 - **No scaled storage.** Experience points stay `int`, matching the other two buckets and the columns `ResearchHistory` and `PlayerTechnology` already have.
-- **No change to the seeded catalogue.** The rules resolve against `Exploration` and `Biome.<Name>` as seeded. No `Exploration.<Biome>` codes, and no parent or fallback link on `ExperienceType`.
+- **No change to the seeded catalogue.** The rules resolve against `Exploration`, `Diplomacy` and `Biome.<Name>` as seeded. No `Exploration.<Biome>` codes, and no parent or fallback link on `ExperienceType`.
 - **No `broader.focused` resolution.** Dotted codes stay a naming convention. The 20% consolation for a missing focused code is not implemented, and no rule here needs it.
 - **No instant feedback.** A point earned mid-Turn changes nothing a Player can see until their end-of-Turn step runs.
 - **No new API or UI surface.** Bucket progress is already served by `GetPlayerResearchHandler` and rendered by the Science Advisor, so it becomes visible for free. `PlayerUnusedExperience` gains no endpoint here; it gets one when something compares Players on it.
@@ -55,7 +57,7 @@ Things that would make this a failure even if it worked:
 
 ### A — one end-of-Turn derivation step
 
-All four rules computed in a single new pipeline step, from the stamps and history rows the Game already writes, with no producer call sites at all. Every rule lives in one file and nothing existing is touched.
+The exploration, movement and settling rules computed in a single new pipeline step, from the stamps and history rows the Game already writes, with no producer call sites at all. Every rule lives in one file and nothing existing is touched.
 
 It fails on the two exploration rules. Because the sighting stamp carries the reader's own most recent Turn, tiles discovered while viewing the map during somebody else's Turn are stamped with a Turn that has already been processed, and a step filtering on the current Turn never sees them. Rescuing them needs a watermark or a "paid" marker on `PlayerCampaignMap` — new per-tile state whose only job is to compensate for when the stamp happens, and which extraction and manufacture could not reuse, because those genuinely accrue mid-Turn.
 
@@ -112,6 +114,10 @@ Settling reads this Turn's `StructureHistory` rows with `EventType.Completed` wh
 
 Both run after `BuildingStructure` and `EvaluateForceOnHostileTerrain`, which is what the pipeline order already gives: completions this Turn are visible, and `MovementHistory` survives the attrition delete because it holds no foreign key to the Force.
 
+### First contact, when it is made
+
+`FirstContactService` accrues both Players' shares in the same save that stamps their relationship, so an introduction pays once or not at all. The points come from the length of `FirstContactRewards.IDENTITY_ITEMS`, so adding something to learn raises both shares. **A refused accrual refuses the introduction**, unlike at the map read: the stamp is the only record that the experience is owed, and the Player can make contact again once the catalogue is seeded.
+
 ### The distributor
 
 `ApplyResearch` drains `PendingExperienceAccrual` for the Player, before it spends directed points:
@@ -164,3 +170,4 @@ These are settled, as the reading above rather than as decisions taken in conver
 | The movement and settling derivations | `.../TurnPipeline/Campaign/EndTurn/ExperienceAccrualReader.cs` |
 | The drain, the discoveries and both history rows | `.../TurnPipeline/Campaign/EndTurn/ApplyResearch.cs` |
 | The exploration grants | `Features/Maps/CampaignMaps/Handlers/GetPlayerCampaignMapHandler.cs` |
+| The first contact grants | `Features/Diplomacy/Services/FirstContactService.cs` |

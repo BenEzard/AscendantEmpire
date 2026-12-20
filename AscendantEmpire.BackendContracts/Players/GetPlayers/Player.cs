@@ -9,7 +9,16 @@ public record class Player
 
     public required string RulerTitle { get; init; }
     public required string RulerName { get; init; }
+
+    /// <summary>
+    /// Null until the player has defined themselves.
+    /// </summary>
+    public RulerGender? RulerGender { get; init; }
+
     public required string FactionName { get; init; }
+    public required string PeopleName { get; init; }
+    public required string Demonym { get; init; }
+    public required string Language { get; init; }
 
     /// <summary>
     /// The HTML colour the faction is drawn in, or null while the player has not picked one.

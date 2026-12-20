@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { postEndCampaignTurn, type EndCampaignTurnOutcome } from "@/features/game/api/turnApi";
 import { playerNotificationsKey } from "@/features/notifications/hooks/useNotificationsQuery";
 import { useEndTurnMutation } from "../useEndTurn";
+import { gamePlayersKey } from "../useGamePlayers";
 
 vi.mock("@/features/game/api/turnApi", () => ({
   postEndCampaignTurn: vi.fn(),
@@ -45,6 +46,18 @@ describe("useEndTurnMutation", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: playerNotificationsKey(GAME_ID, PLAYER_ID) });
+  });
+
+  it("refetches the players list with the digest, so somebody the digest introduces has a name and a portrait", async () => {
+    postEndCampaignTurnMock.mockResolvedValue(anOutcome(true));
+    const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
+
+    const { result } = renderHook(() => useEndTurnMutation(GAME_ID, PLAYER_ID), { wrapper });
+    result.current.mutate(false);
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: gamePlayersKey(GAME_ID, PLAYER_ID) });
   });
 
   it("leaves the digest alone when the turn did not end, because nothing on the server moved", async () => {

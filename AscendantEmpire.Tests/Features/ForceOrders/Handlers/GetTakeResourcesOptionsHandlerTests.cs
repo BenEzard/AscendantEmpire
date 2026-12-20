@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Diplomacy.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
@@ -89,7 +90,9 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
                 new TakeableMapResourceReader(NullLogger<TakeableMapResourceReader>.Instance),
                 new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()),
                 new TileAssetReader(),
-                new SpottedForceReader()),
+                new SpottedForceReader(),
+                new PlayerRelationshipReader(),
+                Substitute.For<IContactReachReader>()),
             new ForceCargoReader(),
             new TileAssetDropService(NullLogger<TileAssetDropService>.Instance, Substitute.For<IAssetBankCreditService>()));
 

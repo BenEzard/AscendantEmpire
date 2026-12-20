@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { openEncountersKey } from "@/features/diplomacy/hooks/useOpenEncounters";
 import { postEndCampaignTurn, type EndCampaignTurnOutcome } from "@/features/game/api/turnApi";
 import { playerCampaignTilesKey } from "@/features/map/hooks/useCampaignMapTiles";
 import { unitDisplayInfoKey } from "@/features/map/hooks/useUnitDisplayInfo";
@@ -9,6 +10,7 @@ import { TILE_SUPPORT_KEY_PREFIX } from "@/features/map/hooks/useTileSupportLeve
 import { playerMapResourcesKey } from "@/features/map/hooks/usePlayerMapResources";
 import { currentCampaignTurnKey } from "./useCurrentCampaignTurn";
 import { campaignPossibleActionsKey } from "./useCampaignPossibleActions";
+import { gamePlayersKey } from "./useGamePlayers";
 import { playerAssetsKey } from "./usePlayerAssets";
 import { PLAYER_ASSET_HISTORY_KEY_PREFIX } from "./usePlayerAssetHistory";
 
@@ -63,6 +65,9 @@ export function useEndTurnMutation(
         // should see their own news, rather than waiting for the tab to lose and regain focus.
         queryClient.invalidateQueries({ queryKey: playerNotificationsKey(gameId, playerId) });
 
+        // With the digest, which may name somebody who introduced themselves since the list was read.
+        queryClient.invalidateQueries({ queryKey: gamePlayersKey(gameId, playerId) });
+
         // Amounts, per-turn changes and the obsoleting countdowns are all measured against the Round, which the end of a turn can move — and what the
         // player has unlocked may have moved with it.
         queryClient.invalidateQueries({ queryKey: playerAssetsKey(gameId, playerId) });
@@ -71,6 +76,9 @@ export function useEndTurnMutation(
         // The turn has passed to somebody else, so whatever the player had outstanding is no longer theirs to do. Invalidated rather than blanked here,
         // so a hot-seat game that comes straight back round to this player is answered by the server rather than by an assumption.
         queryClient.invalidateQueries({ queryKey: campaignPossibleActionsKey(gameId, playerId) });
+
+        // Out of turn there is nothing to decide, so this empties the list rather than leaving it to open on the next turn.
+        queryClient.invalidateQueries({ queryKey: openEncountersKey(gameId, playerId) });
 
         // What is left on a tile changes at the end of a turn, when forces feed. The bare prefix: every tile the player has looked at is cached separately.
         queryClient.invalidateQueries({ queryKey: TILE_SUSTENANCE_KEY_PREFIX });

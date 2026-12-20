@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { openEncountersKey } from "@/features/diplomacy/hooks/useOpenEncounters";
 import { initiateBattle, type InitiateBattleResult } from "@/features/game/api/initiateBattleApi";
 import { knownForcesKey, sightingReportsKey } from "@/features/intelligence/hooks/useIntelligenceQueries";
 import { playerCampaignTilesKey } from "@/features/map/hooks/useCampaignMapTiles";
@@ -30,12 +31,17 @@ export function useInitiateBattleMutation(
       queryClient.invalidateQueries({ queryKey: campaignPossibleActionsKey(gameId, playerId) });
 
       opts?.onSuccess?.();
+
+      // Returned so the attack stays pending until the tile it was made on has left the encounters.
+      return queryClient.invalidateQueries({ queryKey: openEncountersKey(gameId, playerId) });
     },
     onError: (error) => {
       // A refusal usually means the enemy has gone, so the button that offered the attack is stale.
       queryClient.invalidateQueries({ queryKey: ["forceContextActions"] });
 
       opts?.onError?.(error);
+
+      return queryClient.invalidateQueries({ queryKey: openEncountersKey(gameId, playerId) });
     },
   });
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { FaCircleQuestion } from "react-icons/fa6";
-import { GiCampingTent, GiCrossedSwords, GiSplitArrows, GiVillage } from "react-icons/gi";
+import { GiCampingTent, GiCrossedSwords, GiShakingHands, GiSplitArrows, GiVillage } from "react-icons/gi";
 import { MdCancel } from "react-icons/md";
 import { RiInboxUnarchiveFill } from "react-icons/ri";
 import type { ForceActionType } from "../api/forceContextActionsApi";
@@ -38,6 +38,9 @@ const FORCE_ACTION_PRESENTATION: Partial<Record<ForceActionType, ForceActionPres
 
   // Offered only where the player has spotted an enemy sharing the tile.
   InitiateBattle: { icon: <GiCrossedSwords />, label: "Initiate Battle" },
+
+  // Offered only where a people the player can see, and has not met, is in reach.
+  MakeContact: { icon: <GiShakingHands />, label: "Make Contact" },
 
   // Offered where the tile holds a map resource this player could take from, or one of their forces there carries cargo. It
   // always opens the dialog, which takes, exchanges and gives up goods across the whole selection.

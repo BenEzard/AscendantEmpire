@@ -34,6 +34,10 @@ const initiateBattle = vi.hoisted(() => vi.fn());
 
 vi.mock("../../api/initiateBattleApi", () => ({ initiateBattle }));
 
+const makeContact = vi.hoisted(() => vi.fn());
+
+vi.mock("@/features/diplomacy/api/makeContactApi", () => ({ makeContact }));
+
 const THIS_PLAYER_ID = 1;
 const OTHER_PLAYER_ID = 2;
 
@@ -115,8 +119,12 @@ function stepResult({
   };
 }
 
-function renderForceSelection(openToast: (message: string, variant?: ToastVariant) => void = vi.fn(), queryClient?: QueryClient) {
-  return renderHook(() => useForceSelection({ gameId: 1, playerId: THIS_PLAYER_ID, openToast }), {
+function renderForceSelection(
+  openToast: (message: string, variant?: ToastVariant) => void = vi.fn(),
+  queryClient?: QueryClient,
+  onIntroduced: (playerIds: readonly number[]) => void = vi.fn(),
+) {
+  return renderHook(() => useForceSelection({ gameId: 1, playerId: THIS_PLAYER_ID, openToast, onIntroduced }), {
     wrapper:
       queryClient == null
         ? wrapper
@@ -945,6 +953,43 @@ describe("useForceSelection", () => {
       await attackWith([force({ id: 7 })], openToast);
 
       await waitFor(() => expect(openToast).toHaveBeenCalledWith("There is no enemy here to attack.", "danger"));
+    });
+  });
+
+  describe("the make contact action", () => {
+    beforeEach(() => {
+      makeContact.mockReset();
+      vi.mocked(getForceContextActions).mockResolvedValue([
+        { actionType: "MakeContact", label: "Make Contact", displayOrder: 1320, isEnabled: true, disabledReasons: [] },
+      ]);
+    });
+
+    async function makeContactWith(forceId: number, openToast = vi.fn(), onIntroduced = vi.fn()) {
+      const { result } = renderForceSelection(openToast, undefined, onIntroduced);
+
+      act(() => result.current.selectForceFromTile(tile([force({ id: forceId })])));
+      await waitFor(() => expect(result.current.contextActionToolbarActions).toHaveLength(1));
+      await act(async () => result.current.contextActionToolbarActions[0].onClick());
+    }
+
+    /** The toolbar reaches the neighbouring tiles as well, which the encounter dialog does not. */
+    it("introduces the player to everybody in reach of the selection", async () => {
+      makeContact.mockResolvedValue({ introducedPlayerIds: [2, 3] });
+      const onIntroduced = vi.fn();
+
+      await makeContactWith(7, vi.fn(), onIntroduced);
+
+      await waitFor(() => expect(onIntroduced).toHaveBeenCalledWith([2, 3]));
+      expect(makeContact).toHaveBeenCalledWith({ unitInstanceIds: [7], onlyOnSharedTile: false });
+    });
+
+    it("shows the server's reason when contact is refused", async () => {
+      makeContact.mockRejectedValue(new Error("There is nobody here to meet."));
+      const openToast = vi.fn();
+
+      await makeContactWith(7, openToast);
+
+      await waitFor(() => expect(openToast).toHaveBeenCalledWith("There is nobody here to meet.", "danger"));
     });
   });
 

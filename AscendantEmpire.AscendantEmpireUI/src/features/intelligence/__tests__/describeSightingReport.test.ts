@@ -127,8 +127,8 @@ describe("describeSightingReport", () => {
     expect(describeSightingReport(report({ healthyTroops: 45 }), CONTEXT)).toBe("Red Empire Settler (45 strong) seen at (4, 1).");
   });
 
-  it("falls back to a generic name for a template or owner the lookups do not know", () => {
-    expect(describeSightingReport(report({ unitTemplateId: 77, ownerPlayerId: 9 }), CONTEXT)).toBe("Player 9 Force seen at (4, 1).");
+  it("falls back to a generic name for a template the lookups do not know and an owner not met", () => {
+    expect(describeSightingReport(report({ unitTemplateId: 77, ownerPlayerId: 9 }), CONTEXT)).toBe("An Unknown People Force seen at (4, 1).");
   });
 });
 
@@ -225,8 +225,8 @@ describe("describeSightingReport, for combat", () => {
     );
   });
 
-  it("names a ground-holder the players list does not know by number rather than dropping them", () => {
-    expect(describeSightingReport(combatReport({ destroyedInView: true, groundHeldByPlayerId: 7 }), CONTEXT)).toBe("Fighting seen at (4, 1), and ended with Player 7 holding the ground.");
+  it("says an unknown people held the ground rather than dropping a ground-holder the player has not met", () => {
+    expect(describeSightingReport(combatReport({ destroyedInView: true, groundHeldByPlayerId: 7 }), CONTEXT)).toBe("Fighting seen at (4, 1), and ended with An Unknown People holding the ground.");
   });
 
   it("falls back to the safe sentence when a malformed report flags nothing at all", () => {

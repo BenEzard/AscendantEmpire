@@ -6,6 +6,7 @@ using AscendantEmpire.BackendContracts.Notifications.GetPlayerNotifications;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Technologies;
+using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Settlements;
@@ -197,7 +198,94 @@ internal class GetPlayerNotificationsHandlerTests : InMemoryTestBase
         }
     }
 
+    [TestCase(1, Description = "Holds in a Game's first Round too, which has no closed Round behind it to report on.")]
+    [TestCase(_CURRENT_ROUND_NUMBER, Description = "A Player who plays after whoever met them hears of it on their Turn that same Round, not a Round late.")]
+    public async Task ShouldReportFirstContactInTheSameRoundWhenThePlayerHasNotYetPlayedAsync(int contactRound)
+    {
+        SetCurrentRound(contactRound);
+        await AddTurnsAsync(contactRound, _otherPlayerId);
+        await AddFirstContactAsync(contactRound);
+
+        PlayerNotificationItem notification = (await ReadAsync(_playerId)).Single();
+
+        Assert.That(notification.SubjectPlayerId, Is.EqualTo(_otherPlayerId));
+    }
+
+    [Test, Description("First contact stays in the digest while the Player takes the Turn it was raised for, so reading it again does not lose it.")]
+    public async Task ShouldKeepReportingFirstContactWhenThePlayersTurnHasOpenedAsync()
+    {
+        await AddTurnsAsync(_CURRENT_ROUND_NUMBER, _otherPlayerId, _playerId);
+        await AddFirstContactAsync(_CURRENT_ROUND_NUMBER);
+
+        Assert.That(await ReadAsync(_playerId), Has.Count.EqualTo(1));
+    }
+
+    [Test, Description("A first contact already reported in its own Round is not repeated in the next, because the Player has had a Turn to read it.")]
+    public async Task ShouldNotRepeatFirstContactWhenThePlayerPlayedAfterItAsync()
+    {
+        await AddTurnsAsync(_CURRENT_ROUND_NUMBER - 1, _otherPlayerId, _playerId);
+        await AddFirstContactAsync(_CURRENT_ROUND_NUMBER - 1);
+
+        Assert.That(await ReadAsync(_playerId), Is.Empty);
+    }
+
+    [Test, Description("A Player who had already played when they were met is not told until the next Round, which is when their next Turn comes.")]
+    public async Task ShouldHoldFirstContactBackWhenThePlayerHasAlreadyPlayedAsync()
+    {
+        await AddTurnsAsync(_CURRENT_ROUND_NUMBER, _playerId, _otherPlayerId);
+        await AddFirstContactAsync(_CURRENT_ROUND_NUMBER);
+
+        Assert.That(await ReadAsync(_playerId), Is.Empty);
+    }
+
+    [Test, Description("A first contact made after the Player's Turn is reported in the next Round, so it is never missed altogether.")]
+    public async Task ShouldReportFirstContactInTheNextRoundWhenThePlayerHadAlreadyPlayedAsync()
+    {
+        await AddTurnsAsync(_CURRENT_ROUND_NUMBER - 1, _playerId, _otherPlayerId);
+        await AddFirstContactAsync(_CURRENT_ROUND_NUMBER - 1);
+
+        Assert.That(await ReadAsync(_playerId), Has.Count.EqualTo(1));
+    }
+
     #region Helpers
+
+    /// <summary>
+    /// Opens a Turn in the Round for each Player, in the order given.
+    /// </summary>
+    private async Task AddTurnsAsync(int roundNumber, params int[] playerIdsInTurnOrder)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var turnQueue = new TurnQueue { GameId = _GAME_ID, QueueType = TurnQueueType.Campaign, CurrentRoundNumber = roundNumber };
+        context.TurnQueues.Add(turnQueue);
+
+        foreach (int playerId in playerIdsInTurnOrder)
+        {
+            context.PlayerTurns.Add(new PlayerTurn { TurnQueue = turnQueue, PlayerId = playerId, RoundNumber = roundNumber, StartedAt = DateTimeOffset.UtcNow });
+
+            await context.SaveChangesAsync();
+        }
+    }
+
+    /// <summary>
+    /// The other Player introduces themselves to the Player whose digest is read.
+    /// </summary>
+    private async Task AddFirstContactAsync(int roundNumber)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerNotifications.Add(new PlayerNotification
+        {
+            GameId = _GAME_ID,
+            PlayerId = _playerId,
+            RoundNumber = roundNumber,
+            NotificationType = PlayerNotificationType.FirstContact,
+            SubjectType = PlayerNotificationSubjectType.Player,
+            SubjectId = _otherPlayerId
+        });
+
+        await context.SaveChangesAsync();
+    }
 
     private void SetCurrentRound(int roundNumber)
     {

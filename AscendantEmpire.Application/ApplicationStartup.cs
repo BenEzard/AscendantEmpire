@@ -4,6 +4,7 @@ using AscendantEmpire.Application.Features.Authentication.Services;
 using AscendantEmpire.Application.Features.Battles.Services;
 using AscendantEmpire.Application.Features.DatabaseSeeding.Executors;
 using AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
+using AscendantEmpire.Application.Features.Diplomacy.Services;
 using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Application.Features.Game.Executors;
@@ -105,6 +106,12 @@ public static class ApplicationStartup
 
         services.AddScoped<ICoalitionResolver, SoloCoalitionResolver>();
 
+        // Who has met whom.
+        services.AddScoped<IPlayerRelationshipReader, PlayerRelationshipReader>();
+        services.AddScoped<IFirstContactService, FirstContactService>();
+        services.AddScoped<IContactReachReader, ContactReachReader>();
+        services.AddScoped<IEncounterAnswerWriter, EncounterAnswerWriter>();
+
         // Sighting folds, run in this order by the RaiseSightingReports end-of-Turn process.
         services.AddScoped<IForceSightingFoldService, ForceSightingFoldService>();
         services.AddScoped<IStructureSightingFoldService, StructureSightingFoldService>();
@@ -156,6 +163,7 @@ public static class ApplicationStartup
         services.AddScoped<IForceActionStrategy, EstablishCampStrategy>();
         services.AddScoped<IForceActionStrategy, BattleStrategy>();
         services.AddScoped<IForceActionStrategy, InitiateBattleStrategy>();
+        services.AddScoped<IForceActionStrategy, MakeContactStrategy>();
         services.AddScoped<IForceActionStrategy, TakeResourcesStrategy>();
         services.AddScoped<IForceActionStrategy, CancelActivityStrategy>();
 
@@ -205,7 +213,6 @@ public static class ApplicationStartup
         services.AddScoped<IStartCampaignRoundProcess, HarvestSettlementTerritory>();
 
         // Start of a Campaign Turn — runs for the Player whose turn is beginning.
-        services.AddScoped<IStartCampaignTurnProcess, CommenceMutuallySpottedBattles>();
         services.AddScoped<IStartCampaignTurnProcess, AlertSentries>();
         services.AddScoped<IStartCampaignTurnProcess, CheckUnitSupply>();
         services.AddScoped<IStartCampaignTurnProcess, ReplenishMovementPoints>();

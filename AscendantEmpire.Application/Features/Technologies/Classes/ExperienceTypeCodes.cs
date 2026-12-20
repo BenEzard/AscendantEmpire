@@ -19,9 +19,14 @@ namespace AscendantEmpire.Application.Features.Technologies.Classes;
 public static class ExperienceTypeCodes
 {
     /// <summary>
-    /// Earned by uncovering terrain, and the one kind that belongs to no family.
+    /// Earned by uncovering terrain. Belongs to no family.
     /// </summary>
     public const string EXPLORATION = "Exploration";
+
+    /// <summary>
+    /// Earned by meeting other peoples. Belongs to no family.
+    /// </summary>
+    public const string DIPLOMACY = "Diplomacy";
 
     private const string _BIOME_PREFIX = "Biome.";
 

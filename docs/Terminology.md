@@ -30,6 +30,14 @@ Where a definition rules out a near-synonym, the ban is part of the definition. 
 
 * `Spotted` - the state of an enemy Force a Player can currently see on the map. Hiding is the default: a Force in an Observer's Sight is not shown until a spotting roll succeeds, rolled every round, and once spotted it stays spotted until it leaves every Sight of that Player and their allies. Never "detected" or "discovered" for the state.
 
+## Diplomacy — who knows whom
+
+* `First contact` - the moment two Players are introduced, which happens once for each pair and is mutual and permanent. Made deliberately with **Make Contact**, never by spotting a people or fighting them. Two Players who have made it have **met**. See [design/foreign-relations.md](design/foreign-relations.md#first-contact).
+
+* `An Unknown People` - what every people a Player has not met is called. Always these words, with nothing to tell one unknown people from another or say how many there are.
+
+* `Encounter` - a tile a Player shares with an enemy Force they have `Spotted` and not yet decided what to do about.
+
 ## Unit design
 
 * `Catalogue` - the shared, global set of authored unit-design data: `Unit Components` with their slots and rules, the buff/bonus tags, and the global `Unit Templates`. Spelled the British way everywhere - identifiers, routes, comments and prose alike. Two exceptions keep the American spelling and must not be renamed: the applied migrations `AddUnitComponentCatalogAndTemplates` and `UD-25_AddTagTypeCatalog`, whose names are recorded in `__EFMigrationsHistory`, and `InitialCatalog`, which is a `SqlConnectionStringBuilder` property rather than one of ours.

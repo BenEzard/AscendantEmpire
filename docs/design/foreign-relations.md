@@ -2,6 +2,27 @@
 
 For every other empire, an empire holds a **relationship** record.
 
+The record is `PlayerRelationship`, one row for each Player about each other Player, written during game setup. It holds only whether they have met. A missing row reads as not met. The attributes and arrangements below are still to be built.
+
+## First contact
+
+A Player starts a Game knowing nobody, not even how many others there are. They meet a people by finding them on the Campaign Map and choosing **Make Contact**, from the [toolbar](units/force-context-action-toolbar.md#the-make-contact-strategy-d-1) or from the dialog shown when an enemy is [discovered on a shared tile](campaign-map/vision.md#spotting-and-battle). Nobody can refuse to be met, and fighting a people is not an introduction.
+
+Making contact does all of this at once, or none of it:
+
+- Both Players' records take the current Round as their `FirstContactRound`, which is a concurrency token, so two requests at the same moment cannot both pay out.
+- Both earn [Diplomacy experience](experience-points.md#first-contact-when-it-is-made).
+- The Forces that made contact become spotted by the other Player, until they leave that Player's Sight.
+- The other Player is notified on their next Turn: the same Round if they have yet to play, and otherwise the one after. Every other notification waits for the Round to close.
+
+Each learns nine things about the other: ruler title, ruler name, ruler gender, ruler portrait, faction name, faction colour, people name, demonym and language. `FirstContactRewards.IDENTITY_ITEMS` is the one list of them, and the experience is worked out from its length. The Player who made contact sees them on an introduction card at once, and the other opens the same card from their notification, which shows the ruler's portrait and the experience earned.
+
+### Before contact
+
+Until they are met, every other people is **"An Unknown People"** everywhere in the campaign UI. Their name, ruler, portrait and colour are never sent to the client. The players list leaves them out altogether, since an entry for each would say how many there are, and the client reads an id missing from that list as an unknown people (`nameOfPeople`).
+
+Anything new that shows a Player a faction or ruler name has to follow the same rule. On the server, use `IPlayerRelationshipReader`, or `GetCurrentCampaignTurnForViewerAsync` for whose Turn it is. `Battle.GlobalBattleName` holds both faction names and is not returned by any endpoint. The Society panel and the matchmaking lobby do name everybody.
+
 ## Relationship attributes
 
 | Group | Attribute | Description |

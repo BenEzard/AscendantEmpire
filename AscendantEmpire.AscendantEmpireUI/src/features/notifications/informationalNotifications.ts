@@ -18,10 +18,15 @@ const GROUP_TYPE_BY_CATEGORY: Partial<Record<InformationCategory, NotificationGr
 /**
  * Turns the player's digest into the panel's informational groups.
  *
- * The server has already composed each sentence and decided the order, so nothing is re-sorted here. Items carry no action: a notification reports what
- * changed rather than asking for anything, and one that could take the player somewhere arrives with coordinates instead.
+ * The server has already composed each sentence and decided the order, so nothing is re-sorted here. An item about a people opens their introduction. The rest
+ * carry no action: a notification reports what changed rather than asking for anything, and one that could take the player somewhere arrives with coordinates.
+ *
+ * @param portraitPathByPlayerId The rulers the player has met. An item about anybody missing from it has no picture.
  */
-export function buildInformationalNotificationGroups(notifications: readonly PlayerNotification[]): NotificationGroup[] {
+export function buildInformationalNotificationGroups(
+  notifications: readonly PlayerNotification[],
+  portraitPathByPlayerId?: ReadonlyMap<number, string>,
+): NotificationGroup[] {
   const itemsByGroupType = new Map<NotificationGroupType, NotificationItem[]>();
 
   notifications.forEach((notification, index) => {
@@ -36,8 +41,10 @@ export function buildInformationalNotificationGroups(notifications: readonly Pla
       // rows into one line, so there is nothing stable underneath it to key on.
       id: `info:${index}`,
       label: notification.message,
+      // `||` rather than `??`: a ruler with no portrait has an empty path.
+      iconSrc: (notification.subjectPlayerId != null && portraitPathByPlayerId?.get(notification.subjectPlayerId)) || undefined,
       location: notification.xCoord != null && notification.yCoord != null ? { x: notification.xCoord, y: notification.yCoord } : undefined,
-      action: { kind: "none" },
+      action: notification.subjectPlayerId != null ? { kind: "open-introduction", playerId: notification.subjectPlayerId } : { kind: "none" },
       isHandled: false,
     };
 

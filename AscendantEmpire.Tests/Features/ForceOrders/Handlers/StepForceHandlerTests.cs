@@ -650,7 +650,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Forbidden));
-            Assert.That(result.Errors.Single(), Does.Contain("Faction 2"));
+            Assert.That(result.Errors.Single(), Does.Contain("another people's turn"));
             Assert.That(unmoved.CampaignMapTileId, Is.EqualTo(TileId(_START_X, _START_Y)));
         }
     }

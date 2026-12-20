@@ -7,6 +7,7 @@ using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.BackendContracts.Notifications.GetPlayerNotifications;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Enums.Notifications;
+using AscendantEmpire.Domain.Enums.Turns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -37,10 +38,14 @@ internal class GetPlayerNotificationsRequestValidator : Validator<GetPlayerNotif
 /// </summary>
 /// <remarks>
 /// <para>
-/// The window is the Round before the current one, so a Game's first Round answers with nothing. That is deliberately not the sightings feed's "since my last
+/// The window is the Round before the current one. That is deliberately not the sightings feed's "since my last
 /// Turn ended": a Player's own research is applied at the end of their own Turn, and a window anchored on their last ended Turn would surface the news the
 /// instant they pressed End Turn. One Player a Round sees it then anyway — whoever ends the last Turn advances the Round inside their own request — and that is
 /// accepted, since it is also the moment they would most want to be told.
+/// </para>
+/// <para>
+/// First contact is the exception. It is somebody else's doing, and the Player's map shows its effects at once, so it is reported on their next Turn: the same Round if they have yet to play, and
+/// otherwise the one after. Never both.
 /// </para>
 /// <para>
 /// Names are resolved here rather than stored, so a line shows what a subject is currently called. No consistency is claimed about a catalogue edited mid-Game;
@@ -95,18 +100,7 @@ internal class GetPlayerNotificationsHandler(
             };
         }
 
-        int reportedRoundNumber = currentRound.SuccessValue - 1;
-
-        if (reportedRoundNumber < 1)
-        {
-            // A Game's first Round has no Round behind it, so there is nothing that can have changed yet.
-            return ServiceResult<IReadOnlyCollection<PlayerNotificationItem>>.Succeed([]);
-        }
-
-        List<PlayerNotification> rows = await context.PlayerNotifications
-            .AsNoTracking()
-            .Where(row => row.GameId == request.GameId && row.PlayerId == request.PlayerId && row.RoundNumber == reportedRoundNumber)
-            .ToListAsync(cancelToken);
+        IReadOnlyCollection<PlayerNotification> rows = await GetReportedRowsAsync(context, request, currentRound.SuccessValue, cancelToken);
 
         if (rows.Count == 0)
         {
@@ -128,6 +122,7 @@ internal class GetPlayerNotificationsHandler(
                 NotificationType = composed.NotificationType,
                 Category = composed.Category,
                 Message = composed.Message,
+                SubjectPlayerId = composed.SubjectPlayerId,
 
                 // Nothing writes a tile yet, so no line has anywhere to take the Player. The columns exist for the kinds that will.
                 XCoord = null,
@@ -135,13 +130,53 @@ internal class GetPlayerNotificationsHandler(
             })];
 
         logger.LogInformation(
-            "Read {NotificationCount} notification(s) for Player Id {PlayerId} in Game Id {GameId} from Round {RoundNumber}, composed from {RowCount} row(s).",
+            "Read {NotificationCount} notification(s) for Player Id {PlayerId} in Game Id {GameId} as of Round {RoundNumber}, composed from {RowCount} row(s).",
             notifications.Length,
             request.PlayerId,
             request.GameId,
-            reportedRoundNumber,
+            currentRound.SuccessValue,
             rows.Count);
 
         return ServiceResult<IReadOnlyCollection<PlayerNotificationItem>>.Succeed(notifications);
+    }
+
+    /// <summary>
+    /// The closed Round's rows, with each first contact moved to the Round holding the Player's next Turn after it.
+    /// </summary>
+    private static async Task<IReadOnlyCollection<PlayerNotification>> GetReportedRowsAsync(
+        AscendantEmpireContext context,
+        GetPlayerNotificationsRequest request,
+        int currentRoundNumber,
+        CancellationToken cancelToken)
+    {
+        int closedRoundNumber = currentRoundNumber - 1;
+
+        List<PlayerNotification> rows = await context.PlayerNotifications
+            .AsNoTracking()
+            .Where(row => row.GameId == request.GameId && row.PlayerId == request.PlayerId)
+            .Where(row => row.RoundNumber == closedRoundNumber || (row.RoundNumber == currentRoundNumber && row.NotificationType == PlayerNotificationType.FirstContact))
+            .ToListAsync(cancelToken);
+
+        if (!rows.Exists(row => row.NotificationType == PlayerNotificationType.FirstContact))
+        {
+            return rows;
+        }
+
+        var turns = await context.PlayerTurns
+            .AsNoTracking()
+            .Where(turn => turn.TurnQueue.GameId == request.GameId && turn.TurnQueue.QueueType == TurnQueueType.Campaign)
+            .Where(turn => turn.RoundNumber == closedRoundNumber || turn.RoundNumber == currentRoundNumber)
+            .Select(turn => new { turn.Id, turn.PlayerId, turn.RoundNumber })
+            .ToListAsync(cancelToken);
+
+        // Turn ids rise in the order the Turns opened, and whoever made contact did so during their own.
+        bool HadPlayedBefore(PlayerNotification contact)
+        {
+            return turns.Exists(own => own.PlayerId == request.PlayerId && own.RoundNumber == contact.RoundNumber
+                && turns.Exists(theirs => theirs.PlayerId == contact.SubjectId && theirs.RoundNumber == contact.RoundNumber && theirs.Id > own.Id));
+        }
+
+        return rows.FindAll(row => row.NotificationType != PlayerNotificationType.FirstContact
+            || row.RoundNumber == (HadPlayedBefore(row) ? closedRoundNumber : currentRoundNumber));
     }
 }

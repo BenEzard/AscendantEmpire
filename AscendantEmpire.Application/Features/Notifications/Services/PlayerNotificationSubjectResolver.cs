@@ -105,6 +105,22 @@ internal static class PlayerNotificationSubjectResolver
             }
         }
 
+        int[] playerIds = IdsOf(subjects, PlayerNotificationSubjectType.Player);
+
+        if (playerIds.Length > 0)
+        {
+            var players = await context.Players
+                .AsNoTracking()
+                .Where(player => playerIds.Contains(player.Id))
+                .Select(player => new { player.Id, player.FactionName })
+                .ToArrayAsync(cancellationToken);
+
+            foreach (var player in players)
+            {
+                namesBySubject[(PlayerNotificationSubjectType.Player, player.Id)] = player.FactionName;
+            }
+        }
+
         return namesBySubject;
     }
 

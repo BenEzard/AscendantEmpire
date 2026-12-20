@@ -13,4 +13,5 @@ namespace AscendantEmpire.Application.Features.Notifications.Classes;
 /// <param name="NotificationType">What the line is about, and the key a later per-Player opt-out filters on.</param>
 /// <param name="Category">The group the line appears under.</param>
 /// <param name="Message">The sentence as the Player reads it.</param>
-internal sealed record ComposedPlayerNotification(PlayerNotificationType NotificationType, InformationCategory Category, string Message);
+/// <param name="SubjectPlayerId">The other Player the line is about, or null when it is about anything else.</param>
+internal sealed record ComposedPlayerNotification(PlayerNotificationType NotificationType, InformationCategory Category, string Message, int? SubjectPlayerId);

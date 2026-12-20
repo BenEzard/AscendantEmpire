@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 using AscendantEmpire.Application.Features.Game.Services;
+using AscendantEmpire.Application.Features.Technologies.Classes;
 using AscendantEmpire.BackendContracts.Technologies;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.System;
@@ -71,6 +72,19 @@ internal class TechnologySeedDataTests
             .Except(definedCodes)];
 
         Assert.That(undefinedCodes, Is.Empty, $"Experience type codes named by a technology but not seeded: {string.Join(", ", undefinedCodes)}");
+    }
+
+    [TestCase("Language", 2, Description = "Language is open from the first Round and much of the tree sits behind it, so an introduction only nudges it along.")]
+    [TestCase("EarlyDiplomacy", 9, Description = "One introduction fills Early Diplomacy's experience bucket for either side of it.")]
+    public void ShouldFeedDiplomacyExperienceIntoTheTechnologiesFirstContactTeaches(string code, int required)
+    {
+        UpsertTechnologyDto technology = _technologies.Single(candidate => candidate.Code == code);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(technology.ExperienceTypeCodes, Is.EqualTo(new[] { ExperienceTypeCodes.DIPLOMACY }));
+            Assert.That(technology.ExperienceRequired, Is.EqualTo(required));
+        }
     }
 
     [Test, Description("Every starter technology code game setup demands resolves to a seeded Technology, which guards a set that is empty today but breaks game creation the moment it is not.")]

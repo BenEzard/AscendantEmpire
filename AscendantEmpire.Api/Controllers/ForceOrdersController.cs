@@ -1,12 +1,16 @@
 ﻿using AscendantEmpire.Api.Utilities;
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
+using AscendantEmpire.Application.Features.Diplomacy.Classes;
+using AscendantEmpire.Application.Features.Diplomacy.Handlers;
 using AscendantEmpire.Application.Features.ForceOrders.Classes;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.BackendContracts.ForceOrders.CancelForceActivity;
+using AscendantEmpire.BackendContracts.ForceOrders.Encounters;
 using AscendantEmpire.BackendContracts.ForceOrders.GetForceContextActions;
 using AscendantEmpire.BackendContracts.ForceOrders.InitiateBattle;
+using AscendantEmpire.BackendContracts.ForceOrders.MakeContact;
 using AscendantEmpire.BackendContracts.ForceOrders.MoveForces;
 using AscendantEmpire.BackendContracts.ForceOrders.SettleForce;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
@@ -14,8 +18,10 @@ using AscendantEmpire.BackendContracts.ForceOrders.StepForce;
 using AscendantEmpire.BackendContracts.ForceOrders.TakeResources;
 using AscendantEmpire.FrontendContracts;
 using AscendantEmpire.FrontendContracts.ForceOrders.CancelForceActivity;
+using AscendantEmpire.FrontendContracts.ForceOrders.Encounters;
 using AscendantEmpire.FrontendContracts.ForceOrders.GetForceContextActions;
 using AscendantEmpire.FrontendContracts.ForceOrders.InitiateBattle;
+using AscendantEmpire.FrontendContracts.ForceOrders.MakeContact;
 using AscendantEmpire.FrontendContracts.ForceOrders.SettleForce;
 using AscendantEmpire.FrontendContracts.ForceOrders.SplitForce;
 using AscendantEmpire.FrontendContracts.ForceOrders.StepForce;
@@ -320,6 +326,108 @@ public class ForceOrdersController : ControllerBase
             BattleId = contract.BattleId,
             CampaignMapTileId = contract.CampaignMapTileId
         });
+    }
+
+    /// <summary>
+    /// Introduce the caller to the peoples they have not met near the given Forces.
+    /// </summary>
+    /// <remarks>
+    /// Contact is immediate and mutual. Everybody in reach is met at once, on the Forces' tile or beside it, unless only those sharing the tile were asked for. Where nobody new can be seen the order
+    /// is refused, in the same words whether nobody is there or somebody is hiding.
+    /// </remarks>
+    /// <response code="200">The introductions were made. Returns the players met</response>
+    /// <response code="400">Validation error, or the order was refused — nobody new in sight, Forces on different tiles, or a Force that is in battle</response>
+    /// <response code="403">The caller has not entered a game, does not own every Force, or it is not their turn</response>
+    /// <response code="404">One or more of the Forces is not in this game</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpPost("make-contact")]
+    [ProducesResponseType(typeof(IMakeContactResult), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> MakeContactAsync(
+        [FromServices] IMediator mediator,
+        [FromBody] MakeContactDto request,
+        CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResultBase.ServiceResult<MakeContactResult> response = await mediator.Send(
+            new MakeContactRequest(gameId, playerId, request.UnitInstanceIds, request.OnlyOnSharedTile),
+            cancelToken);
+
+        return response.ToActionResult(contract => new DTMakeContactResult { IntroducedPlayerIds = contract.IntroducedPlayerIds });
+    }
+
+    /// <summary>
+    /// Get the tiles where the caller shares ground with an enemy they have discovered and not yet decided about.
+    /// </summary>
+    /// <remarks>
+    /// Empty outside the caller's own turn. Only enemies the caller has spotted are described, and a tile with a battle under way is left out.
+    /// </remarks>
+    /// <response code="200">The open encounters, one per tile</response>
+    /// <response code="400">Validation error</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpGet("encounters")]
+    [ProducesResponseType(typeof(IReadOnlyCollection<IEncounter>), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetOpenEncountersAsync([FromServices] IMediator mediator, CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResultBase.ServiceResult<IReadOnlyCollection<Encounter>> response = await mediator.Send(new GetOpenEncountersRequest(gameId, playerId), cancelToken);
+
+        return response.ToActionResult(IReadOnlyCollection<IEncounter> (contract) => [.. contract.Select(encounter => new DTEncounter
+        {
+            CampaignMapTileId = encounter.CampaignMapTileId,
+            XCoord = encounter.XCoord,
+            YCoord = encounter.YCoord,
+            OwnUnitInstanceIds = encounter.OwnUnitInstanceIds,
+            AttackingUnitInstanceIds = encounter.AttackingUnitInstanceIds,
+            EnemyPlayerIds = encounter.EnemyPlayerIds,
+            IsSpottedByEnemy = encounter.IsSpottedByEnemy,
+            Options = encounter.Options
+        })]);
+    }
+
+    /// <summary>
+    /// Stay put beside the enemies on a tile, whether unseen or not, and stop being asked about them.
+    /// </summary>
+    /// <remarks>
+    /// The answer covers every enemy Force the caller has spotted on the tile, for as long as each stays in their sight.
+    /// </remarks>
+    /// <response code="204">The answer was recorded</response>
+    /// <response code="400">Validation error, or no spotted enemy is on the tile any more</response>
+    /// <response code="403">The caller has not entered a game, or it is not their turn</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpPost("encounters/answer")]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> AnswerEncounterAsync(
+        [FromServices] IMediator mediator,
+        [FromBody] AnswerEncounterDto request,
+        CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResultBase response = await mediator.Send(new AnswerEncounterRequest(gameId, playerId, request.CampaignMapTileId), cancelToken);
+
+        return response.ToActionResult();
     }
 
     // --- Splitting ------------------------------------------------------------------------------------------------

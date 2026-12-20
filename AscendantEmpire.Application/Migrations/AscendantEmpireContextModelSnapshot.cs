@@ -1763,6 +1763,31 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerNotification", "game");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerRelationship", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OtherPlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FirstContactRound")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerId", "OtherPlayerId");
+
+                    b.HasIndex("GameId")
+                        .HasDatabaseName("IX_PlayerRelationship_Game");
+
+                    b.HasIndex("OtherPlayerId");
+
+                    b.ToTable("PlayerRelationship", "game");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerReport", b =>
                 {
                     b.Property<long>("Id")
@@ -1940,6 +1965,9 @@ namespace AscendantEmpire.Application.Migrations
                         .HasColumnType("bigint");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("AnsweredAtRound")
+                        .HasColumnType("int");
 
                     b.Property<int?>("CommandId")
                         .HasColumnType("int");
@@ -6347,6 +6375,30 @@ namespace AscendantEmpire.Application.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("FK_PlayerNotification_Player_PlayerId");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerRelationship", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerRelationship_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("OtherPlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerRelationship_Player_OtherPlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerRelationship_Player_PlayerId");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerReport", b =>

@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Diplomacy.Classes;
 using AscendantEmpire.BackendContracts.Games.GetMyGames;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Turns;
@@ -83,7 +84,11 @@ internal sealed class GetMyGamesHandler(
                         tqp.PlayerId,
                         tqp.Player.RulerTitle,
                         tqp.Player.RulerName,
-                        tqp.Player.FactionName
+                        tqp.Player.FactionName,
+
+                        // Inlined rather than read through IPlayerRelationshipReader, which answers for one Game at a time.
+                        IsKnownToCaller = tqp.PlayerId == p.Id
+                            || context.PlayerRelationships.Any(r => r.PlayerId == p.Id && r.OtherPlayerId == tqp.PlayerId && r.FirstContactRound != null)
                     })
                     .FirstOrDefault()
             }
@@ -102,9 +107,12 @@ internal sealed class GetMyGamesHandler(
                 YourCampaignOffsetId = r.CampaignOffsetId,
 
                 CurrentTurnPlayerId = r.CurrentTurn?.PlayerId,
-                CurrentTurnRulerLabel = r.CurrentTurn == null
-                    ? null
-                    : $"{r.CurrentTurn.RulerTitle} {r.CurrentTurn.RulerName} ({r.CurrentTurn.FactionName})",
+                CurrentTurnRulerLabel = r.CurrentTurn switch
+                {
+                    null => null,
+                    { IsKnownToCaller: false } => UnknownPeople.DISPLAY_NAME,
+                    _ => $"{r.CurrentTurn.RulerTitle} {r.CurrentTurn.RulerName} ({r.CurrentTurn.FactionName})"
+                },
                 IsYourTurn = r.CurrentTurn != null && r.CurrentTurn.PlayerId == r.YourPlayerId
             })
             .OrderBy(g => g.GameName)];

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useMakeContactMutation } from "@/features/diplomacy/hooks/useMakeContact";
 import type { CampaignMapTilesResponse } from "@/features/map/api/playerCampaignMapApi";
 import type { StructureDisplayInfoDto } from "@/features/map/api/structureDisplayApi";
 import type { ObservedForceTile, TileCell } from "@/features/map/components/TileTypes";
@@ -77,6 +78,8 @@ interface UseForceSelectionOptions {
   gameId: number | undefined;
   playerId: number | undefined;
   openToast: (message: string, variant?: ToastVariant) => void;
+  /** Told who the player was introduced to, once the selection has made contact. */
+  onIntroduced: (playerIds: readonly number[]) => void;
 }
 
 /**
@@ -84,7 +87,7 @@ interface UseForceSelectionOptions {
  * force-selection bar shown for the player's forces on the selected tile. Also derives the context-action toolbar actions
  * for the selection.
  */
-export function useForceSelection({ gameId, playerId, openToast }: UseForceSelectionOptions) {
+export function useForceSelection({ gameId, playerId, openToast, onIntroduced }: UseForceSelectionOptions) {
   const queryClient = useQueryClient();
 
   // A list rather than a single force: the selection bar is a multi-select (ctrl/⌘+click). Ordered by the
@@ -137,6 +140,11 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
   const { mutate: startBattle } = useInitiateBattleMutation(gameId, playerId, {
     onSuccess: () => openToast("Battle has begun!", "warning"),
     onError: (error) => openToast(error instanceof Error ? error.message : "The battle could not be started.", "danger"),
+  });
+
+  const { mutate: makeContact } = useMakeContactMutation(gameId, playerId, {
+    onSuccess: (result) => onIntroduced(result.introducedPlayerIds),
+    onError: (error) => openToast(error instanceof Error ? error.message : "Contact could not be made.", "danger"),
   });
 
   const [cancelActivityPrompt, setCancelActivityPrompt] = useState<CancelActivityPrompt | null>(null);
@@ -508,6 +516,10 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
           startBattle(selectedForceIdList);
           break;
 
+        case "MakeContact":
+          makeContact({ unitInstanceIds: selectedForceIdList, onlyOnSharedTile: false });
+          break;
+
         // No single-force guard: the dialog plans the whole selection at once, since what one force
         // picks up is what another cannot, and goods move between them.
         case "TakeResources":
@@ -530,7 +542,7 @@ export function useForceSelection({ gameId, playerId, openToast }: UseForceSelec
         }
       }
     },
-    [checkReplacement, describeSelection, openToast, selectedForceIdList, selectedForces, startBattle, startFounding, startTakeResources],
+    [checkReplacement, describeSelection, makeContact, openToast, selectedForceIdList, selectedForces, startBattle, startFounding, startTakeResources],
   );
 
   /**

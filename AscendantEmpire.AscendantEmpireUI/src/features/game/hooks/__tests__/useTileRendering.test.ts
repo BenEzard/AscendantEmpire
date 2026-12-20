@@ -302,13 +302,13 @@ describe("useTileRendering ownership tooltip", () => {
   });
 
   /** A claimant with no name in the lookup still has to appear, or the list would silently lose a claimant the border draws. */
-  it("falls back to the player number for a claimant it has no name for", () => {
+  it("lists a claimant the player has not met as an unknown people", () => {
     const title = renderWithTile({
       ...tile(3, 4, true),
       ownership: ownership({ status: "Claimed", claimedByPlayerIds: [1, 99] }),
     });
 
-    expect(title).toContain("Claimed by Rome, Player #99");
+    expect(title).toContain("Claimed by Rome, An Unknown People");
   });
 
   /**

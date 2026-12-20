@@ -1,3 +1,4 @@
+using AscendantEmpire.Application.Features.Diplomacy.Classes;
 using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Turns;
 
@@ -35,6 +36,9 @@ internal sealed record PlayerNotificationTypeMeta(
     string SingularFrame,
     string PluralFrame)
 {
+    // Declared ahead of ByType, which reads it: static fields are set in the order they are written.
+    private static readonly string _FIRST_CONTACT_FRAME = $"First contact: {{0}} have introduced themselves. (+{FirstContactRewards.OtherPoints} Diplomacy experience points)";
+
     /// <summary>
     /// Every kind of notification the read side can compose.
     /// </summary>
@@ -80,5 +84,13 @@ internal sealed record PlayerNotificationTypeMeta(
                 Folds: true,
                 SingularFrame: "New unit template unlocked: {0}",
                 PluralFrame: "New unit templates unlocked: {0}"),
+
+            // Not folding: each line opens its own introduction.
+            [PlayerNotificationType.FirstContact] = new(
+                InformationCategory.Diplomacy,
+                DisplayOrder: 60,
+                Folds: false,
+                SingularFrame: _FIRST_CONTACT_FRAME,
+                PluralFrame: _FIRST_CONTACT_FRAME),
         };
 }

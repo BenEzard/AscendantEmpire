@@ -10,7 +10,7 @@ function notification(
   message: string,
   notificationType: PlayerNotificationType = "TechnologyDiscovered",
 ): PlayerNotification {
-  return { notificationType, category, message, xCoord: null, yCoord: null };
+  return { notificationType, category, message, xCoord: null, yCoord: null, subjectPlayerId: null };
 }
 
 describe("buildInformationalNotificationGroups", () => {
@@ -49,6 +49,23 @@ describe("buildInformationalNotificationGroups", () => {
 
     expect(groups[0].items[0].action).toEqual({ kind: "none" });
     expect(groups[0].items[0].location).toBeUndefined();
+  });
+
+  it("opens the introduction of the people a notification is about", () => {
+    const groups = buildInformationalNotificationGroups([{ ...notification("Diplomacy", "Rome has made contact with you", "FirstContact"), subjectPlayerId: 7 }]);
+
+    expect(groups[0].type).toBe("diplomacy-news");
+    expect(groups[0].items[0].action).toEqual({ kind: "open-introduction", playerId: 7 });
+  });
+
+  it("shows the portrait of the ruler a notification is about, and nothing until it is known", () => {
+    const firstContact = { ...notification("Diplomacy", "Rome has made contact with you", "FirstContact"), subjectPlayerId: 7 };
+
+    const known = buildInformationalNotificationGroups([firstContact], new Map([[7, "/portraits/rome.png"]]));
+    const unknown = buildInformationalNotificationGroups([firstContact], new Map([[7, ""]]));
+
+    expect(known[0].items[0].iconSrc).toBe("/portraits/rome.png");
+    expect(unknown[0].items[0].iconSrc).toBeUndefined();
   });
 
   it("keeps several notifications of one category in one group, in the order the server sent them", () => {

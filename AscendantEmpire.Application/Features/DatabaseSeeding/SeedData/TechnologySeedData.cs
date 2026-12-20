@@ -248,7 +248,9 @@ internal static class TechnologySeedData
                 Code = "Language",
                 DisplayName = "Language",
                 Era = TechnologyEra.Stone,
-                DirectedRequired = 2
+                DirectedRequired = 2,
+                ExperienceRequired = 2,
+                ExperienceTypeCodes = ["Diplomacy"]
             },
             new UpsertTechnologyDto
             {
@@ -768,6 +770,8 @@ internal static class TechnologySeedData
                 Description = "Can: Give gifts",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
+                ExperienceRequired = 9,
+                ExperienceTypeCodes = ["Diplomacy"],
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Language" }

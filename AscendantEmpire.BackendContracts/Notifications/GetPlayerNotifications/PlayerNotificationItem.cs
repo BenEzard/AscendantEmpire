@@ -16,4 +16,6 @@ public record PlayerNotificationItem : IPlayerNotificationItem
     public int? XCoord { get; init; }
 
     public int? YCoord { get; init; }
+
+    public int? SubjectPlayerId { get; init; }
 }

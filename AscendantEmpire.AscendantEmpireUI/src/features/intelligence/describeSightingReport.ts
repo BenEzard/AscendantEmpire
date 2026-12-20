@@ -1,4 +1,5 @@
 import type { MoveDirection } from "@/features/game/api/forceMovementApi";
+import { nameOfPeople } from "@/features/game/unknownPeople";
 import type { MapCoord, SightingReport } from "./api/intelligenceApi";
 
 /**
@@ -34,14 +35,10 @@ export function formatCoord(coord: MapCoord): string {
 /**
  * Names a player, or returns null when the report did not disclose one.
  *
- * A player the players list does not (yet) know is named by number rather than dropped, since knowing it was somebody's is the point of the disclosure.
+ * One the player has not met is named as an unknown people rather than dropped, since knowing it was somebody's is the point of the disclosure.
  */
 function nameOfPlayer(playerId: number | null, context: SightingDescriptionContext): string | null {
-  if (playerId == null) {
-    return null;
-  }
-
-  return context.factionNameByPlayerId?.get(playerId) ?? `Player ${playerId}`;
+  return playerId == null ? null : nameOfPeople(playerId, context.factionNameByPlayerId);
 }
 
 /** "a Watchtower", "an Outpost". */

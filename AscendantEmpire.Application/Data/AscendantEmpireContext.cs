@@ -292,6 +292,11 @@ public class AscendantEmpireContext : DbContext
     /// The enemy Forces each Player has spotted, and when.
     /// </summary>
     public DbSet<PlayerSpottedForce> PlayerSpottedForces { get; set; }
+
+    /// <summary>
+    /// What each Player's people are to every other Player's, starting with whether they have met.
+    /// </summary>
+    public DbSet<PlayerRelationship> PlayerRelationships { get; set; }
     #endregion
 
     #region Auth Schema
@@ -2123,6 +2128,37 @@ public class AscendantEmpireContext : DbContext
 
             entity.HasIndex(e => new { e.GameId, e.PlayerId })
                 .HasDatabaseName("IX_PlayerSpottedForce_Game_Player");
+        });
+
+        modelBuilder.Entity<PlayerRelationship>(entity =>
+        {
+            entity.ToTable("PlayerRelationship", schema);
+
+            entity.HasKey(e => new { e.PlayerId, e.OtherPlayerId });
+
+            entity.Property(e => e.FirstContactRound)
+                .IsConcurrencyToken();
+
+            entity.HasOne<GameIndex>()
+                .WithMany()
+                .HasForeignKey(e => e.GameId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerRelationship_GameIndex_GameId");
+
+            entity.HasOne<Player>()
+                .WithMany()
+                .HasForeignKey(e => e.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerRelationship_Player_PlayerId");
+
+            entity.HasOne<Player>()
+                .WithMany()
+                .HasForeignKey(e => e.OtherPlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerRelationship_Player_OtherPlayerId");
+
+            entity.HasIndex(e => e.GameId)
+                .HasDatabaseName("IX_PlayerRelationship_Game");
         });
 
         #endregion

@@ -1,3 +1,5 @@
+import { nameOfPeople, UNKNOWN_PEOPLE_NAME } from "@/features/game/unknownPeople";
+
 /**
  * What state a campaign map tile is in — the `TileOwnershipStatus` enum's member names, since the API serialises enums as strings.
  *
@@ -68,16 +70,12 @@ const TILE_OWNERSHIP_LABELS: Record<TileOwnershipStatus, string | null> = {
   Abandoned: "Abandoned",
 };
 
-/** A faction's name, or a readable stand-in when the lookup has nothing for that id. */
-function factionName(playerId: number, factionNameByPlayerId: ReadonlyMap<number, string>): string {
-  return factionNameByPlayerId.get(playerId) ?? `Player #${playerId}`;
-}
-
 /**
  * The tile's state as one short line for a tooltip, or null when there is nothing to say.
  *
  * Reads `"Owned by Rome (rebelling)"`, or `"Claimed by Rome, Carthage"` where several players assert the same tile — claims are
- * not exclusive, so the line names every one of them, in the same order their colours appear in the border.
+ * not exclusive, so the line names every one of them, in the same order their colours appear in the border. Claimants the player
+ * has not met are named once between them, so the line does not count strangers.
  *
  * Takes a faction-name lookup rather than resolved names, so the caller does not have to work out the holder itself and get the
  * occupier/owner fallback the wrong way round.
@@ -99,7 +97,8 @@ export function describeTileOwnership(
   // Claimed ground is named from the claimant list rather than from a holder: nobody *holds* a claimed tile, which is the whole
   // difference between a claim and ownership.
   if (ownership.status === "Claimed") {
-    const claimants = ownership.claimedByPlayerIds.map((playerId) => factionName(playerId, factionNameByPlayerId));
+    const names = ownership.claimedByPlayerIds.map((playerId) => nameOfPeople(playerId, factionNameByPlayerId));
+    const claimants = names.filter((name, index) => name !== UNKNOWN_PEOPLE_NAME || names.indexOf(name) === index);
 
     // A claimed tile with no claimants should not arrive — the server resolves that as wilderness — so the bare label is the
     // honest answer rather than a dangling "Claimed by".
@@ -109,7 +108,7 @@ export function describeTileOwnership(
   // The holder, where there is one, falling back to the former owner so an abandoned tile still says whose it was. A disputed
   // tile may have nobody holding it at all, and then the status stands alone.
   const holderId = ownership.effectiveHolderPlayerId ?? ownership.lastOwnedByPlayerId;
-  const holderName = holderId == null ? null : factionName(holderId, factionNameByPlayerId);
+  const holderName = holderId == null ? null : nameOfPeople(holderId, factionNameByPlayerId);
 
   const parts = [holderName == null ? label : `${label} by ${holderName}`];
 

@@ -1,4 +1,6 @@
 ﻿using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Diplomacy.Classes;
+using AscendantEmpire.Application.Features.Diplomacy.Services;
 using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Enums.Turns;
 
@@ -70,6 +72,25 @@ public class CampaignTurnService(
 
             return ServiceResult<CurrentCampaignTurn>.Fail(error);
         }
+    }
+
+    /// <inheritdoc />
+    public async Task<ServiceResult<CurrentCampaignTurn>> GetCurrentCampaignTurnForViewerAsync(int gameId, int viewerPlayerId, CancellationToken cancellationToken = default)
+    {
+        ServiceResult<CurrentCampaignTurn> turnResult = await GetCurrentCampaignTurnAsync(gameId, cancellationToken);
+
+        if (turnResult.SuccessValue is not CurrentCampaignTurn currentTurn || currentTurn.PlayerId == viewerPlayerId)
+        {
+            return turnResult;
+        }
+
+        await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancellationToken);
+
+        IReadOnlySet<int> metPlayerIds = await new PlayerRelationshipReader().GetMetPlayerIdsAsync(context, gameId, viewerPlayerId, cancellationToken);
+
+        return metPlayerIds.Contains(currentTurn.PlayerId)
+            ? turnResult
+            : ServiceResult<CurrentCampaignTurn>.Succeed(currentTurn with { FactionName = UnknownPeople.DISPLAY_NAME });
     }
 
     /// <inheritdoc />

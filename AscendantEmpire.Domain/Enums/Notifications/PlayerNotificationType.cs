@@ -38,5 +38,10 @@ public enum PlayerNotificationType
     /// <summary>
     /// Global unit templates whose body and fitted components the Player has now all unlocked.
     /// </summary>
-    UnitTemplateUnlocked = 5
+    UnitTemplateUnlocked = 5,
+
+    /// <summary>
+    /// Another Player introduced themselves.
+    /// </summary>
+    FirstContact = 6
 }

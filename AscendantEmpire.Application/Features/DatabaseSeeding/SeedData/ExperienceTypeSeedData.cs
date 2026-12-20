@@ -15,10 +15,12 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 /// The families below are the dimensions experience actually arrives along. <b>Biome</b> types are earned by being somewhere - a Force crossing jungle, a
 /// settlement founded on arid ground - and so there is one per real <c>BiomeType</c> member, excluding the two that are not terrain. <b>Extraction</b> is
 /// earned proportionally to what a settlement or camp takes from a tile, <b>Refining</b> by turning one Asset into another, <b>Manufacture</b> by producing
-/// units and equipment, and <b>Husbandry</b> by keeping animals. <b>Exploration</b> stands alone: it is earned by uncovering terrain and belongs to no family.
+/// units and equipment, and <b>Husbandry</b> by keeping animals. <b>Exploration</b> and <b>Diplomacy</b> stand alone, earned by uncovering terrain and by
+/// meeting other peoples, and belong to no family.
 /// </para>
 /// <para>
-/// <b>Exploration and the Biome types have producers; the rest do not yet.</b> The map read earns Exploration, and movement and settling earn a Biome type.
+/// <b>Exploration, Diplomacy and the Biome types have producers; the rest do not yet.</b> The map read earns Exploration, first contact earns Diplomacy, and
+/// movement and settling earn a Biome type.
 /// Extraction, refining, manufacture and husbandry each have to call the experience allocator when they are built, so those families are deliberately
 /// authored ahead of their producers. A code here must match what <c>ExperienceTypeCodes</c> produces - the allocator refuses a batch it cannot resolve.
 /// </para>
@@ -42,6 +44,12 @@ internal static class ExperienceTypeSeedData
                 Code = "Exploration",
                 DisplayName = "Exploration",
                 Description = "Earned by uncovering terrain no unit of yours has seen before."
+            },
+            new UpsertExperienceTypeDto
+            {
+                Code = "Diplomacy",
+                DisplayName = "Diplomacy",
+                Description = "Earned by meeting other peoples and dealing with them."
             },
 
             // --- Biomes ----------------------------------------------------------------

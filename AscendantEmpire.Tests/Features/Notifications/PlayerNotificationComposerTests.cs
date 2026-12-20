@@ -124,6 +124,43 @@ internal class PlayerNotificationComposerTests
         Assert.That(PlayerNotificationComposer.Compose([subjectless], Names()), Is.Empty);
     }
 
+    [Test, Description("A first contact line names the faction and carries the Player behind it, which is what lets the client open their introduction when it is clicked.")]
+    public void ShouldCarryThePlayerAFirstContactNotificationIsAbout()
+    {
+        const int otherPlayerId = 42;
+
+        var row = new PlayerNotification
+        {
+            GameId = 1,
+            PlayerId = 1,
+            RoundNumber = _ROUND_NUMBER,
+            NotificationType = PlayerNotificationType.FirstContact,
+            SubjectType = PlayerNotificationSubjectType.Player,
+            SubjectId = otherPlayerId
+        };
+
+        var names = new Dictionary<(PlayerNotificationSubjectType SubjectType, int SubjectId), string> { [(PlayerNotificationSubjectType.Player, otherPlayerId)] = "The Ember Pact" };
+
+        ComposedPlayerNotification composed = PlayerNotificationComposer.Compose([row], names).Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(composed.Message, Is.EqualTo("First contact: The Ember Pact have introduced themselves. (+9 Diplomacy experience points)"));
+            Assert.That(composed.Category, Is.EqualTo(InformationCategory.Diplomacy));
+            Assert.That(composed.SubjectPlayerId, Is.EqualTo(otherPlayerId));
+        }
+    }
+
+    [Test, Description("An id from any other catalogue is never passed off as a Player's, or clicking a technology would open a stranger's introduction.")]
+    public void ShouldCarryNoPlayerWhenTheSubjectIsNotAPlayer()
+    {
+        IReadOnlyList<ComposedPlayerNotification> composed = PlayerNotificationComposer.Compose(
+            [Row(PlayerNotificationType.TechnologyDiscovered, _POTTERY_ID)],
+            Names((_POTTERY_ID, "Pottery")));
+
+        Assert.That(composed.Single().SubjectPlayerId, Is.Null);
+    }
+
     private static PlayerNotification Row(PlayerNotificationType notificationType, int technologyId)
     {
         return new PlayerNotification
