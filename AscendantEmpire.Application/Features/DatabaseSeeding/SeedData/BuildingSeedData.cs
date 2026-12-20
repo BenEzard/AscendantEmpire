@@ -7,7 +7,7 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 /// The <c>settlement.Building</c> catalogue applied by the database seed.
 /// </summary>
 /// <remarks>
-/// Each storage building grants what <c>SettlementStorageRules</c> grants its tier, because it is what that figure will move to once Settlements can hold buildings.
+/// Each storage building grants what <c>SettlementStorageRules</c> grants its tier, because that figure is intended to move onto the building.
 /// </remarks>
 internal static class BuildingSeedData
 {
@@ -46,7 +46,7 @@ internal static class BuildingSeedData
     /// <summary>
     /// The building that gives a tier its general storage.
     /// </summary>
-    /// <remarks>It has no footprint because every Settlement of the tier will be given one, so it must not use up space the player chooses how to fill.</remarks>
+    /// <remarks>It has no footprint because every Settlement of the tier is given one on completion, so it must not use up space the player chooses how to fill.</remarks>
     /// <param name="buildPointsRequired">Raw Scale-1,000. One turn's work for the tier's founding party.</param>
     /// <param name="maxHitPoints">Raw Scale-1,000. A placeholder, as nothing reads hit points yet.</param>
     /// <param name="storageCapacity">Raw Scale-1,000.</param>

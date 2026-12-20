@@ -1,6 +1,6 @@
 # Buildings
 
-> **Only the catalogue exists.** The `settlement` schema holds the kinds of building, the storage each grants and which of them each player has unlocked. No settlement can hold a building: there are no building instances, no construction process, and nothing reads a building's effects. The rest of this document is design: the parts that are settled, the parts that are a recommendation awaiting a decision, and the questions still open. Each section says which it is.
+> **Only the catalogue and the storage building exist.** The `settlement` schema holds the kinds of building, the storage each grants, which of them each player has unlocked, and the buildings standing in each settlement. The only building a settlement gets is the storage building of its tier, given when the settlement completes. A player cannot construct one, and nothing reads a building's effects. The rest of this document is design: the parts that are settled, the parts that are a recommendation awaiting a decision, and the questions still open. Each section says which it is.
 
 ## What a Building is
 
@@ -40,7 +40,7 @@ maintained through the database seed (`BuildingSeedData`, applied by `UpsertBuil
 | `BuildPointsRequired` | The construction work the building takes, on the same Scale-1,000 raw figure as `Structure.BuildPointsRequired`. |
 | `MaxHitPoints` | The hit points a finished building has. |
 
-A Building instance will be a separate row per settlement, carrying its own construction progress and its own hit points. It is not modelled.
+A building standing in a settlement is a `SettlementBuilding` row, naming its settlement and its kind and carrying its own `BuildPointsProgress` and `HitPoints`. It has no owner column: it belongs to whoever holds the settlement.
 
 Two buildings are seeded, each the storage building of a tier a settler can found:
 
@@ -49,7 +49,9 @@ Two buildings are seeded, each the storage building of a tier a settler can foun
 | Storage Pit | Camp only | 2,000 general | 175, one turn for 25 healthy humans | 0 |
 | Village Centre | Village only | 50,000 general | 1,400, one turn for 200 healthy humans | 0 |
 
-They take up no Construction Capacity because every settlement of the tier will be given one, so they must not use up space the player chooses how to fill.
+`ISettlementCompletionService` gives each settlement the one for its tier when it completes, fully built and undamaged, unless it already has one. `SettlementTierRules` names which. Completion fails if the Buildings seed has not been run. A settlement that completed before this existed has no building.
+
+They take up no Construction Capacity because every settlement of the tier is given one, so they must not use up space the player chooses how to fill.
 
 ## Unlocking
 
@@ -204,7 +206,7 @@ one output — of a model that is already designed.
 
 **Settled.** A flat increase to what a settlement can hold, authored as rows of `BuildingStorageGrant`: the building, the `StorageClass` it gives a store of its own, and the amount. A null class means the generic pool that every class overflows into. A building has at most one row per class, and one that grants no storage has no rows.
 
-**Nothing reads these rows yet.** A settlement's generic pool comes from its tier, through `SettlementStorageRules`. The intention is to move it onto buildings, with each settlement given its storage building automatically, so the Storage Pit and Village Centre grant exactly what their tiers do and a test keeps the two in step. What that move has to settle is under [Open questions](#open-questions).
+**Nothing reads these rows yet.** A settlement's generic pool comes from its tier, through `SettlementStorageRules`. The intention is to move it onto the storage building each settlement is given, so the Storage Pit and Village Centre grant exactly what their tiers do and a test keeps the two in step. What that move has to settle is under [Open questions](#open-questions).
 
 ### Modifier
 
@@ -273,9 +275,8 @@ Steps are not tied one-for-one to tiers, so one tier can hold several. As an ill
 
 ## Open questions
 
-- **Moving storage from the tier to a building.** Three things need settling:
-  - When the building appears. A settlement has no asset bank until its construction completes, so completion is the natural moment.
-  - Settlements that already exist, which need a building added or they lose their storage.
+- **Moving storage from the tier to a building.** Two things need settling:
+  - Completed settlements with no storage building, which need one added or they lose their storage.
   - Growth. A village that becomes a town would keep 50,000 until its Village Centre is upgraded, and a camp that becomes a village would hold both a Storage Pit and a Village Centre, since neither is an upgrade of the other.
 - **Which catalogue level a group cost names** — `AssetCategory`, `AssetGroup`, or a Material Class that
   does not exist yet. See above.

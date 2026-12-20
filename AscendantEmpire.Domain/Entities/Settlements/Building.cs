@@ -14,7 +14,7 @@ namespace AscendantEmpire.Domain.Entities.Settlements;
 /// <para>
 /// <b>Each step of an upgrade path is a row of its own</b>, linked by <see cref="UpgradesFromBuildingId"/>, so one tier can hold several steps. A path may branch but not merge.
 /// </para>
-/// <para>Nothing constructs a building yet. See <c>docs/design/buildings.md</c>.</para>
+/// <para>One standing in a Settlement is a <see cref="SettlementBuilding"/>. A player cannot construct one yet. See <c>docs/design/buildings.md</c>.</para>
 /// </remarks>
 public class Building
 {

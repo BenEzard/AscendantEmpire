@@ -36,6 +36,7 @@ internal static class SettlementTierRules
         {
             ActionType = ForceActionType.EstablishCamp,
             StructureCode = StructureSeedData.CAMP_CODE,
+            StorageBuildingCode = BuildingSeedData.STORAGE_PIT_CODE,
             IsNamed = false,
             MinimumTroops = 25,
             SplitsFromFounder = true
@@ -44,6 +45,7 @@ internal static class SettlementTierRules
         {
             ActionType = ForceActionType.CreateVillage,
             StructureCode = StructureSeedData.VILLAGE_CODE,
+            StorageBuildingCode = BuildingSeedData.VILLAGE_CENTRE_CODE,
             IsNamed = true,
             MinimumTroops = 100,
             SplitsFromFounder = false
@@ -114,6 +116,9 @@ internal sealed record SettlementTierDefinition
 
     /// <summary>The <c>structure.Structures</c> code of the Structure that stands on the tile for this tier.</summary>
     public required string StructureCode { get; init; }
+
+    /// <summary>The <c>settlement.Building</c> code of the storage building a Settlement of this tier is given when it completes.</summary>
+    public required string StorageBuildingCode { get; init; }
 
     /// <summary>
     /// Whether the player names a Settlement of this tier.

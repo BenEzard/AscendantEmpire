@@ -72,6 +72,16 @@ internal sealed class SettlementCompletionService(
 
         await NumberOwnTilesFirstAsync(context, settlements, cancelToken);
 
+        ServiceResultBase buildingResult = await AddStorageBuildingsAsync(context, settlements, cancelToken);
+
+        if (buildingResult.HasSucceeded == false)
+        {
+            logger.LogError("Could not give {Count} completed settlement(s) of Player Id {PlayerId} their storage buildings: {Errors}",
+                settlements.Count, playerId, string.Join("; ", buildingResult.Errors));
+
+            return buildingResult;
+        }
+
         await context.SaveChangesAsync(cancelToken);
 
         foreach (Settlement camp in settlements.Where(settlement => settlement.Tier == SettlementTier.Camp))
@@ -198,6 +208,59 @@ internal sealed class SettlementCompletionService(
             ExpansionOrder = 1,
             Status = SettlementExpansionStatus.Harvested
         }));
+    }
+
+    /// <summary>
+    /// Stands the finished storage building of its tier in each Settlement, unless it already has one.
+    /// </summary>
+    private static async Task<ServiceResultBase> AddStorageBuildingsAsync(AscendantEmpireContext context, IReadOnlyCollection<Settlement> settlements, CancellationToken cancelToken)
+    {
+        Dictionary<int, string> buildingCodeBySettlementId = settlements
+            .Select(settlement => (settlement.Id, Code: SettlementTierRules.For(settlement.Tier)?.StorageBuildingCode))
+            .Where(entry => entry.Code is not null)
+            .ToDictionary(entry => entry.Id, entry => entry.Code!);
+
+        string[] codes = [.. buildingCodeBySettlementId.Values.Distinct()];
+
+        Dictionary<string, Building> buildingByCode = await context.Buildings
+            .AsNoTracking()
+            .Where(building => codes.Contains(building.Code))
+            .ToDictionaryAsync(building => building.Code, StringComparer.OrdinalIgnoreCase, cancelToken);
+
+        string[] missingCodes = [.. codes.Where(code => buildingByCode.ContainsKey(code) == false)];
+
+        if (missingCodes.Length > 0)
+        {
+            return Fail($"Storage building(s) not found in the catalogue: {string.Join(", ", missingCodes)}. Run the Buildings database seed from the Entity Setup Tool.");
+        }
+
+        int[] settlementIds = [.. buildingCodeBySettlementId.Keys];
+
+        var standing = await context.SettlementBuildings
+            .AsNoTracking()
+            .Where(standingBuilding => settlementIds.Contains(standingBuilding.SettlementId))
+            .Select(standingBuilding => new { standingBuilding.SettlementId, standingBuilding.BuildingId })
+            .ToListAsync(cancelToken);
+
+        foreach ((int settlementId, string code) in buildingCodeBySettlementId)
+        {
+            Building building = buildingByCode[code];
+
+            if (standing.Any(existing => existing.SettlementId == settlementId && existing.BuildingId == building.Id))
+            {
+                continue;
+            }
+
+            context.SettlementBuildings.Add(new SettlementBuilding
+            {
+                SettlementId = settlementId,
+                BuildingId = building.Id,
+                BuildPointsProgress = building.BuildPointsRequired,
+                HitPoints = building.MaxHitPoints
+            });
+        }
+
+        return Succeed();
     }
 
     /// <summary>

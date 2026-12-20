@@ -186,6 +186,28 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("The buildings standing in a game's Settlements go with it, and before the Settlements they name, while another game's survive.")]
+    public async Task ShouldRemoveTheGamesSettlementBuildingsWhenItIsDeletedAsync()
+    {
+        int doomedGameId = await SetupGameAsync("Doomed");
+        int survivorGameId = await SetupGameAsync("Survivor");
+
+        await SeedSettlementBuildingAsync(doomedGameId);
+        await SeedSettlementBuildingAsync(survivorGameId);
+
+        Processing job = await ExecuteDeleteAsync(doomedGameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int[] remainingGameIds = await context.SettlementBuildings.Select(b => b.Settlement.GameId).ToArrayAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
+            Assert.That(remainingGameIds, Is.EqualTo(new[] { survivorGameId }));
+        }
+    }
+
     [Test, Description("Battle history goes with its game, and before the battles, turns, tiles and players it names - the step whose absence failed real deletes on the PlayerTurn foreign key.")]
     public async Task ShouldRemoveTheGamesBattleHistoryWhenItIsDeletedAsync()
     {
@@ -1073,6 +1095,29 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             CampaignMapId = tile.CampaignMapId,
             ExpansionOrder = 1,
             Status = SettlementExpansionStatus.Harvested
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Founds a village in the game and stands a finished building in it.
+    /// </summary>
+    private async Task SeedSettlementBuildingAsync(int gameId)
+    {
+        await SeedSettlementExpansionTileAsync(gameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int settlementId = await context.Settlements.Where(s => s.GameId == gameId).Select(s => s.Id).SingleAsync();
+        Building building = await context.Buildings.AsNoTracking().OrderBy(b => b.Id).FirstAsync();
+
+        context.SettlementBuildings.Add(new SettlementBuilding
+        {
+            SettlementId = settlementId,
+            BuildingId = building.Id,
+            BuildPointsProgress = building.BuildPointsRequired,
+            HitPoints = building.MaxHitPoints
         });
 
         await context.SaveChangesAsync();

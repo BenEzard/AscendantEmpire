@@ -121,7 +121,7 @@ What the calibration has to hold is the shape. A camp's pool is a fraction of a 
 delivering to a parent is the point of a camp, large enough that a camp's first turn of production is not thrown
 away before it has one — and each tier above grants more than the one below it.
 
-**A dedicated store is granted by a building**, for one class — the armoury, the fuel dump. A building is something inside a settlement, as against a structure on a map tile (see [Terminology](../Terminology.md)). The [building catalogue](buildings.md) can say what storage a building grants, but no settlement can hold a building yet, so **no settlement has a dedicated store today** and the generic pool is the whole of its capacity. The arithmetic for both levels is built and tested; what is missing is a building standing in a settlement to grant the first level.
+**A dedicated store is granted by a building**, for one class — the armoury, the fuel dump. A building is something inside a settlement, as against a structure on a map tile (see [Terminology](../Terminology.md)). The [building catalogue](buildings.md) can say what storage a building grants, but nothing reads those grants yet, so **no settlement has a dedicated store today** and the generic pool is the whole of its capacity. The arithmetic for both levels is built and tested; what is missing is reading the grants of the buildings standing in a settlement.
 
 **An asset fills its dedicated store first, then the pool, and placement is derived rather than recorded.** What
 sits in the pool is simply what each class holds above its own cap, which does not depend on the order the

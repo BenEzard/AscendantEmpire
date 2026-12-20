@@ -5,7 +5,7 @@ using AscendantEmpire.Application.Features.Settlements.Classes;
 namespace AscendantEmpire.Application.Features.Settlements.Services;
 
 /// <summary>
-/// Makes a Settlement whose Structure has just been finished a working one: its bank, the parent a camp feeds, and its place in the owner's networks.
+/// Makes a Settlement whose Structure has just been finished a working one: its bank, its storage building, the parent a camp feeds, and its place in the owner's networks.
 /// </summary>
 /// <remarks>
 /// Done on completion rather than at founding, so a construction site has no <c>AssetBank</c> and nothing that reads banks can credit it, spend from it or feed a Force
@@ -24,6 +24,9 @@ internal interface ISettlementCompletionService
     /// <para>
     /// A camp may attach to a village completed in the same call, because all of them are saved before any parent is resolved. A Structure that is nobody's Settlement is
     /// ignored, and a Settlement that already has a bank keeps it.
+    /// </para>
+    /// <para>
+    /// Each Settlement is given the storage building of its tier, finished and undamaged, unless it already has one. Fails if the catalogue does not hold that building.
     /// </para>
     /// <para>
     /// A builder's cargo fills its own Settlement's bank first. What does not fit goes to the rest of that Settlement's network, and what fits nowhere is lost.

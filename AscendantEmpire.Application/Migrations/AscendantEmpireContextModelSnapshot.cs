@@ -3273,6 +3273,42 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("Settlements", "settlement");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementBuilding", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<long>("BuildPointsProgress")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("BuildingId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("HitPoints")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SettlementId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BuildingId")
+                        .HasDatabaseName("IX_SettlementBuilding_Building");
+
+                    b.HasIndex("SettlementId", "BuildingId")
+                        .HasDatabaseName("IX_SettlementBuilding_Settlement_Building");
+
+                    b.ToTable("SettlementBuilding", "settlement", t =>
+                        {
+                            t.HasCheckConstraint("CK_SettlementBuilding_BuildPointsProgress", "[BuildPointsProgress] >= 0");
+
+                            t.HasCheckConstraint("CK_SettlementBuilding_HitPoints", "[HitPoints] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementExpansionTile", b =>
                 {
                     b.Property<int>("Id")
@@ -6906,6 +6942,27 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("ParentSettlement");
 
                     b.Navigation("StructureInstance");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementBuilding", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Building", "Building")
+                        .WithMany()
+                        .HasForeignKey("BuildingId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementBuilding_Building_BuildingId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "Settlement")
+                        .WithMany()
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementBuilding_Settlements_SettlementId");
+
+                    b.Navigation("Building");
+
+                    b.Navigation("Settlement");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementExpansionTile", b =>

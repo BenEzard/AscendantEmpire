@@ -258,6 +258,11 @@ public class AscendantEmpireContext : DbContext
     public DbSet<PlayerUnlockedBuilding> PlayerUnlockedBuildings { get; set; }
 
     /// <summary>
+    /// The buildings standing, or being constructed, in each Settlement.
+    /// </summary>
+    public DbSet<SettlementBuilding> SettlementBuildings { get; set; }
+
+    /// <summary>
     /// The raw structure feed: one append-only row per Structure founded, built, captured or razed during a Turn. Lives in the <c>structure</c> schema; written only through
     /// <c>IStructureLifecycleWriter</c>.
     /// </summary>
@@ -3293,6 +3298,36 @@ public class AscendantEmpireContext : DbContext
 
             entity.HasIndex(e => e.BuildingId)
                 .HasDatabaseName("IX_PlayerUnlockedBuilding_Building");
+        });
+
+        modelBuilder.Entity<SettlementBuilding>(entity =>
+        {
+            entity.ToTable("SettlementBuilding", schema, table =>
+            {
+                table.HasCheckConstraint("CK_SettlementBuilding_BuildPointsProgress", "[BuildPointsProgress] >= 0");
+                table.HasCheckConstraint("CK_SettlementBuilding_HitPoints", "[HitPoints] >= 0");
+            });
+
+            entity.HasKey(e => e.Id);
+
+            entity.HasOne(e => e.Settlement)
+                .WithMany()
+                .HasForeignKey(e => e.SettlementId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_SettlementBuilding_Settlements_SettlementId");
+
+            entity.HasOne(e => e.Building)
+                .WithMany()
+                .HasForeignKey(e => e.BuildingId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_SettlementBuilding_Building_BuildingId");
+
+            // Not unique: a building whose co-existence limit allows it may stand more than once in a Settlement.
+            entity.HasIndex(e => new { e.SettlementId, e.BuildingId })
+                .HasDatabaseName("IX_SettlementBuilding_Settlement_Building");
+
+            entity.HasIndex(e => e.BuildingId)
+                .HasDatabaseName("IX_SettlementBuilding_Building");
         });
     }
 

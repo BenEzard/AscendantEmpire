@@ -81,6 +81,7 @@ internal sealed class GameDeleteExecutor(
         "[game].[PlayerKnownForce]",
         "[game].[PlayerKnownStructure]",
         "[settlement].[SettlementExpansionTiles]",
+        "[settlement].[SettlementBuilding]",
         "[settlement].[Settlements]",
         "[game].[StructureInstances]",
         "[turns].[PlayerTurn]",
@@ -320,6 +321,10 @@ internal sealed class GameDeleteExecutor(
             // An expansion row names a Settlement and a tile, so it goes before both. It carries no GameId, so it is scoped through its Settlement.
             ("settlement expansion tiles", () => purge.SettlementExpansionTiles
                 .Where(e => e.Settlement.GameId == gameId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
+            ("settlement buildings", () => purge.SettlementBuildings
+                .Where(b => b.Settlement.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),
 
             // The one cycle in the whole purge, and the only step here that updates rather than deletes.

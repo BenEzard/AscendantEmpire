@@ -1,7 +1,9 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.Settlements.Classes;
+using AscendantEmpire.Application.Features.Settlements.Handlers;
 using AscendantEmpire.Application.Features.Settlements.Services;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
@@ -56,6 +58,11 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
             NullLogger<SettlementCompletionService>.Instance);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        ServiceResultBase buildingsResult = await new UpsertBuildingsHandler(NullLogger<UpsertBuildingsHandler>.Instance, context)
+            .Handle(new UpsertBuildingsRequest(BuildingSeedData.Build()), CancellationToken.None);
+
+        Assert.That(buildingsResult.HasSucceeded, Is.True, () => string.Join("; ", buildingsResult.Errors));
 
         context.Assets.Add(new Asset
         {
@@ -220,6 +227,59 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         Assert.That(await context.SettlementExpansionTiles.CountAsync(), Is.EqualTo(1));
+    }
+
+    [TestCase(SettlementTier.Camp, BuildingSeedData.STORAGE_PIT_CODE, Description = "A finished camp is given a Storage Pit that is fully built and undamaged.")]
+    [TestCase(SettlementTier.Village, BuildingSeedData.VILLAGE_CENTRE_CODE, Description = "A finished village is given a Village Centre that is fully built and undamaged.")]
+    public async Task ShouldGiveAFinishedSettlementItsStorageBuildingAsync(SettlementTier tier, string expectedCode)
+    {
+        await SeedSettlementAsync(_VILLAGE_ID, tier, x: 0);
+
+        await SetUpAsync(_VILLAGE_ID);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        SettlementBuilding standing = await context.SettlementBuildings.AsNoTracking().Include(b => b.Building).SingleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(standing.SettlementId, Is.EqualTo(_VILLAGE_ID));
+            Assert.That(standing.Building.Code, Is.EqualTo(expectedCode));
+            Assert.That(standing.BuildPointsProgress, Is.EqualTo(standing.Building.BuildPointsRequired));
+            Assert.That(standing.HitPoints, Is.EqualTo(standing.Building.MaxHitPoints));
+        }
+    }
+
+    [Test, Description("Completing a settlement again leaves it the one storage building, because no index stops a second.")]
+    public async Task ShouldNotGiveASettlementItsStorageBuildingTwiceAsync()
+    {
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+
+        await SetUpAsync(_VILLAGE_ID);
+        await SetUpAsync(_VILLAGE_ID);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Assert.That(await context.SettlementBuildings.CountAsync(), Is.EqualTo(1));
+    }
+
+    [Test, Description("An unseeded building catalogue fails the completion and names the seed to run, rather than leaving the settlement without its building for good.")]
+    public async Task ShouldFailWhenTheStorageBuildingIsNotInTheCatalogueAsync()
+    {
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.Buildings.RemoveRange(await context.Buildings.ToListAsync());
+        await context.SaveChangesAsync();
+
+        ServiceResultBase result = await _service.SetUpCompletedSettlementsAsync(context, _GAME_ID, _PLAYER_ID, [_VILLAGE_ID], [], []);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(string.Join("; ", result.Errors), Does.Contain(BuildingSeedData.VILLAGE_CENTRE_CODE).And.Contain("Buildings database seed"));
+        }
     }
 
     [Test, Description("A builder's cargo stays in the settlement it built while there is room, rather than being levelled into the emptier banks around it as production is.")]
