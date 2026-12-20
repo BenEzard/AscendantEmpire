@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { NotificationGroupType, NotificationItem } from "./types";
 import { useNotifications } from "./useNotifications";
+import { loadNotificationPanelPinned, saveNotificationPanelPinned } from "./storage/notificationPanelPinStorage";
 import NotificationButton from "./components/NotificationButton";
 import NotificationPanel from "./components/NotificationPanel";
 
@@ -15,41 +16,37 @@ export interface NotificationsHostProps {
 
 export default function NotificationsHost({ toolbarBottomPx, onPanTo, onOpenDialog, onSelectForce, onOpenIntroduction, onPanelOpenChange }: NotificationsHostProps) {
   const { groups, totalCount } = useNotifications();
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState<Set<NotificationGroupType>>(() => new Set());
+  const [pinned, setPinned] = useState(loadNotificationPanelPinned);
+  const [panelOpen, setPanelOpen] = useState(pinned);
+  // Collapsed rather than expanded, so a group arriving while the panel is already open starts expanded like the rest.
+  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<NotificationGroupType>>(() => new Set());
 
   const visible = totalCount > 0;
+  const panelShown = panelOpen && visible;
 
-  // If everything is handled/removed, the panel should not remain visible. Adjusted during render rather than in an effect.
+  // An emptied panel goes back to its default, so a pinned one opens again with the next notification. Adjusted during render rather than in an effect.
   const [seenTotalCount, setSeenTotalCount] = useState(totalCount);
   if (totalCount !== seenTotalCount) {
     setSeenTotalCount(totalCount);
     if (totalCount === 0) {
-      setPanelOpen(false);
-    }
-  }
-
-  // Default expand all groups when panel opens for the first time.
-  const [seenExpansionInputs, setSeenExpansionInputs] = useState({ groups, panelOpen });
-  if (groups !== seenExpansionInputs.groups || panelOpen !== seenExpansionInputs.panelOpen) {
-    setSeenExpansionInputs({ groups, panelOpen });
-    if (panelOpen) {
-      setExpandedGroups((prev) => {
-        if (prev.size > 0) return prev;
-        return new Set(groups.map((g) => g.type));
-      });
+      setPanelOpen(pinned);
     }
   }
 
   useEffect(() => {
-    onPanelOpenChange?.(panelOpen);
-  }, [panelOpen, onPanelOpenChange]);
+    onPanelOpenChange?.(panelShown);
+  }, [panelShown, onPanelOpenChange]);
 
   const togglePanel = useCallback(() => setPanelOpen((v) => !v), []);
   const closePanel = useCallback(() => setPanelOpen(false), []);
 
+  const togglePinned = useCallback(() => {
+    setPinned(!pinned);
+    saveNotificationPanelPinned(!pinned);
+  }, [pinned]);
+
   const onToggleGroup = useCallback((groupType: NotificationGroupType) => {
-    setExpandedGroups((prev) => {
+    setCollapsedGroups((prev) => {
       const next = new Set(prev);
       if (next.has(groupType)) next.delete(groupType);
       else next.add(groupType);
@@ -74,11 +71,13 @@ export default function NotificationsHost({ toolbarBottomPx, onPanTo, onOpenDial
     <>
       <NotificationButton visible={visible} count={totalCount} topPx={topForButton} onClick={togglePanel} />
       <NotificationPanel
-        open={panelOpen && visible}
+        open={panelShown}
+        pinned={pinned}
         topPx={topForPanel}
         groups={groups}
-        expandedGroups={expandedGroups}
+        collapsedGroups={collapsedGroups}
         onToggleGroup={onToggleGroup}
+        onTogglePinned={togglePinned}
         onClose={closePanel}
         onClickItem={onClickItem}
       />

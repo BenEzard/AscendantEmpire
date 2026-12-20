@@ -1,19 +1,32 @@
 import { useMemo } from "react";
-import { FaArrowRight } from "react-icons/fa6";
+import { FaArrowRight, FaThumbtack } from "react-icons/fa6";
 import type { NotificationGroup, NotificationItem, NotificationGroupType } from "../types";
 import NotificationGroupView from "./NotificationGroup";
 
 export interface NotificationPanelProps {
   open: boolean;
+  /** Whether the panel opens by itself when there is something to show. */
+  pinned: boolean;
   topPx: number;
   groups: NotificationGroup[];
-  expandedGroups: ReadonlySet<NotificationGroupType>;
+  collapsedGroups: ReadonlySet<NotificationGroupType>;
   onToggleGroup: (groupType: NotificationGroupType) => void;
+  onTogglePinned: () => void;
   onClose: () => void;
   onClickItem: (item: NotificationItem) => void;
 }
 
-export default function NotificationPanel({ open, topPx, groups, expandedGroups, onToggleGroup, onClose, onClickItem }: NotificationPanelProps) {
+export default function NotificationPanel({
+  open,
+  pinned,
+  topPx,
+  groups,
+  collapsedGroups,
+  onToggleGroup,
+  onTogglePinned,
+  onClose,
+  onClickItem,
+}: NotificationPanelProps) {
   const panelStyle = useMemo(
     () => ({
       position: "fixed" as const,
@@ -39,9 +52,20 @@ export default function NotificationPanel({ open, topPx, groups, expandedGroups,
       aria-hidden={!open}>
       <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-3 py-0.5">
         <div className="text-sm font-semibold">Notifications</div>
-        <button type="button" className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-100" aria-label="Close" onClick={onClose}>
-          <FaArrowRight />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className={["rounded-md px-2 py-1", pinned ? "bg-slate-200 text-slate-900 hover:bg-slate-300" : "text-slate-600 hover:bg-slate-100"].join(" ")}
+            aria-label="Keep notifications open"
+            aria-pressed={pinned}
+            title={pinned ? "Stop opening notifications automatically" : "Open notifications automatically"}
+            onClick={onTogglePinned}>
+            <FaThumbtack className={pinned ? undefined : "rotate-45"} />
+          </button>
+          <button type="button" className="rounded-md px-2 py-1 text-slate-600 hover:bg-slate-100" aria-label="Close" onClick={onClose}>
+            <FaArrowRight />
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-2 py-1">
@@ -50,7 +74,7 @@ export default function NotificationPanel({ open, topPx, groups, expandedGroups,
             <NotificationGroupView
               key={g.type}
               group={g}
-              expanded={expandedGroups.has(g.type)}
+              expanded={!collapsedGroups.has(g.type)}
               onToggle={() => onToggleGroup(g.type)}
               onClickItem={onClickItem}
             />
