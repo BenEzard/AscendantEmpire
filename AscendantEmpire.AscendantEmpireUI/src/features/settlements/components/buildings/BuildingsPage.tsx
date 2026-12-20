@@ -58,8 +58,7 @@ export default function BuildingsPage({ gameId, playerId, settlementId }: Buildi
               {data.buildings.map((building) => (
                 <BuildingCard
                   key={building.buildingId}
-                  name={building.name}
-                  imagePath={building.imagePath}
+                  building={building}
                   isSelected={building.buildingId === selectedBuildingId}
                   onSelect={() => setSelection({ settlementId, buildingId: building.buildingId })}
                 />

@@ -119,20 +119,47 @@ describe("BuildingsPage", () => {
 
     expect(card).toHaveAttribute("aria-pressed", "true");
     expect(focusArea().getByRole("heading", { name: "Village Centre" })).toBeInTheDocument();
-    expect(focusArea().getByText("1 / 1")).toBeInTheDocument();
-    expect(focusArea().getByText("3 / No limit")).toBeInTheDocument();
+  });
+
+  /** The empire's limit wins where there is one, and gold is what tells the two apart. */
+  it.each([
+    { maxNumberInSettlement: null, maxNumberInGame: null, text: "2 / *", limit: "*", isGold: false },
+    { maxNumberInSettlement: 5, maxNumberInGame: null, text: "2 / 5", limit: "5", isGold: false },
+    { maxNumberInSettlement: 5, maxNumberInGame: 8, text: "2 / 8", limit: "8", isGold: true },
+    { maxNumberInSettlement: null, maxNumberInGame: 8, text: "2 / 8", limit: "8", isGold: true },
+  ])("counts the settlement's buildings as $text for limits $maxNumberInSettlement and $maxNumberInGame", async ({ text, limit, isGold, ...limits }) => {
+    getBuildingsMock.mockResolvedValue(buildings({ buildings: [building({ numberInSettlement: 2, ...limits })] }));
+    renderPage();
+
+    const count = within(await screen.findByRole("button", { name: "Village Centre" })).getByTestId("building-count");
+
+    expect(count).toHaveTextContent(text);
+    expect(within(count).getByText(limit).classList.contains("text-amber-600")).toBe(isGold);
+  });
+
+  it.each([
+    { doesAnUpgradeExist: true, label: "Upgrade available", colour: "text-yellow-500" },
+    { doesAnUpgradeExist: false, label: "No upgrade available", colour: "text-slate-300" },
+  ])("shows the upgrade icon as '$label'", async ({ doesAnUpgradeExist, label, colour }) => {
+    getBuildingsMock.mockResolvedValue(buildings({ buildings: [building({ doesAnUpgradeExist })] }));
+    renderPage();
+
+    const card = await screen.findByRole("button", { name: "Village Centre" });
+
+    expect(within(card).getByRole("img", { name: label })).toHaveClass(colour);
   });
 
   /** Rounded down, so the unfinished hut must not read 1,400 / 1,400. */
-  it("shows the build points and health of every building of the selected type", async () => {
+  it("shows build points for an unfinished building and health for a finished one", async () => {
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Hut" }));
 
     const [first, second] = focusArea().getAllByRole("listitem");
 
-    expect(first).toHaveTextContent("1,399 / 1,400");
-    expect(first).toHaveTextContent("250 / 1,000");
-    expect(second).toHaveTextContent("1,400 / 1,400");
+    expect(first).toHaveTextContent("Build points1,399 / 1,400");
+    expect(first).not.toHaveTextContent("Health");
+    expect(second).toHaveTextContent("Health1,000 / 1,000");
+    expect(second).not.toHaveTextContent("Build points");
   });
 
   it("drops the selection when the page moves to another settlement", async () => {
