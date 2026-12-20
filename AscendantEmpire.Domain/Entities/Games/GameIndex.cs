@@ -19,13 +19,17 @@ public class GameIndex
     public required DateTimeOffset CreatedAt { get; set; }
 
     /// <summary>
-    /// Seed used to generate biome diversity in all BattleMaps for this game.
+    /// The game's root seed: every random roll in the game derives from it, so a game is reproducible from it.
     /// </summary>
     /// <remarks>
-    /// Terrain altitude is derived from the shared campaign Perlin field (ensuring
-    /// edge continuity), but biome distribution is seeded per-game so two games on
-    /// the same campaign map produce visually distinct battle maps.
+    /// <para>
+    /// Battle-map biome diversity is seeded from it, so two games on the same campaign map produce visually distinct battle maps; terrain altitude still comes
+    /// from the shared campaign Perlin field, for edge continuity. In-game rolls such as starvation casualties derive their own stream from it through
+    /// <c>GameRandom</c>, never advancing a shared sequence, so adding one cannot change what another produces.
+    /// </para>
+    /// <para>
     /// Always populated — auto-generated randomly if not supplied at game creation.
+    /// </para>
     /// </remarks>
     public required long GenerationSeed { get; set; }
 

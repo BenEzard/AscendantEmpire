@@ -9,7 +9,7 @@ public interface ISetupGame
     int NumberOfPlayers { get; }
     /// <summary>Width and height (in tiles) of every BattleMap generated in this game.</summary>
     int BattleMapSize { get; }
-    /// <summary>Seed for biome diversity in battle maps. Null means generate randomly.</summary>
+    /// <summary>The game's root seed, which battle-map generation and every in-game roll derive from. Null means generate randomly.</summary>
     long? GenerationSeed { get; }
 
     /// <summary>How much Forage each Player's starting Settler carries. Omit for <see cref="StartingResources.None"/>.</summary>
