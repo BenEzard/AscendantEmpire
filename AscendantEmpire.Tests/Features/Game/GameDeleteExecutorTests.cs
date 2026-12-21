@@ -20,6 +20,7 @@ using AscendantEmpire.Domain.Enums.Battle;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Intelligence;
+using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Modifiers;
 using AscendantEmpire.Domain.Enums.Notifications;
@@ -306,6 +307,24 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
             Assert.That(await context.PlayerLabourModifiers.AnyAsync(m => m.GameId == gameId), Is.False);
             Assert.That(await context.CampaignBiomes.CountAsync(), Is.EqualTo(biomesBefore), "Biomes are catalogue data, not the game's.");
+        }
+    }
+
+    [Test, Description("Players' extraction modifiers go with their game, and before the players they name.")]
+    public async Task ShouldRemoveTheGamesPlayerExtractionModifiersWhenItIsDeletedAsync()
+    {
+        int gameId = await SetupGameAsync("Doomed");
+
+        await SeedPlayerExtractionModifiersAsync(gameId);
+
+        Processing job = await ExecuteDeleteAsync(gameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
+            Assert.That(await context.PlayerExtractionModifiers.AnyAsync(m => m.GameId == gameId), Is.False);
         }
     }
 
@@ -1440,6 +1459,22 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         context.PlayerLabourModifiers.AddRange(
             new PlayerLabourModifier { GameId = gameId, PlayerId = playerId, SourceType = ModifierSourceType.Technology, SourceId = 1, BiomeTypeId = null, PercentValue = -100 },
             new PlayerLabourModifier { GameId = gameId, PlayerId = playerId, SourceType = ModifierSourceType.Technology, SourceId = 1, BiomeTypeId = BiomeType.Grassland, FlatValue = -5_000 });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Gives the game's first player an every-method and a Fell extraction modifier, so the rows reach every foreign key the table has.
+    /// </summary>
+    private async Task SeedPlayerExtractionModifiersAsync(int gameId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int playerId = await context.Players.Where(p => p.GameId == gameId).OrderBy(p => p.Id).Select(p => p.Id).FirstAsync();
+
+        context.PlayerExtractionModifiers.AddRange(
+            new PlayerExtractionModifier { GameId = gameId, PlayerId = playerId, SourceType = ModifierSourceType.Technology, SourceId = 1, ExtractionMethod = null, PercentValue = 100 },
+            new PlayerExtractionModifier { GameId = gameId, PlayerId = playerId, SourceType = ModifierSourceType.Technology, SourceId = 1, ExtractionMethod = ExtractionMethod.Fell, FlatValue = 5_000 });
 
         await context.SaveChangesAsync();
     }

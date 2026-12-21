@@ -7,7 +7,9 @@ using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.Depletion.Services;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
+using AscendantEmpire.Application.Features.Settlements.Services;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartRound;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
@@ -15,9 +17,11 @@ using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
+using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Assets;
+using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Modifiers;
 using AscendantEmpire.Domain.Enums.Settlements;
@@ -123,9 +127,149 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             new SupplySetMembershipReader(),
             sightDataReader,
             new CampaignRiverReader(),
+            new SettlementPatchReader(new MapResourceRegenerationReader(), NullLogger<SettlementPatchReader>.Instance),
+            new PlayerExtractionRateReader(),
             _creditService,
             new AssetRoundRecorder(),
             NullLogger<HarvestSettlementTerritory>.Instance);
+    }
+
+    [Test, Description("Pins the strip take on a fully worked tile: a full berry patch (ceiling 1,000, growth 10%) gives 100 regrowth + 20% of its ceiling, banked and recorded, and drops to 700.")]
+    public async Task ShouldBankTheStripTakeOfAPatchOnAWorkedTileAsync()
+    {
+        (int instanceId, int berriesAssetId) = await AddBerryPatchAsync(_VILLAGE_TILE_ID, quantityWhole: 1_000);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        PlayerAssetProduction production = await context.PlayerAssetProductions.SingleAsync(row => row.SettlementId == _VILLAGE_ID && row.AssetId == berriesAssetId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(300)));
+            Assert.That(production.ProducedQuantity, Is.EqualTo(ScaledAmount.FromWhole(300).RawValue));
+            Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(700).RawValue));
+        }
+    }
+
+    [Test, Description("Pins that a patch on a tile nobody works is left alone: 40 workers fill the own tile, so the second Grassland's patch is neither banked nor charged.")]
+    public async Task ShouldLeaveAPatchOnAnUnworkedTileUntouchedAsync()
+    {
+        await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT));
+        (int instanceId, int berriesAssetId) = await AddBerryPatchAsync(_VILLAGE_SECOND_TILE_ID, quantityWhole: 1_000);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId), Is.EqualTo(ScaledAmount.Zero));
+            Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(1_000).RawValue));
+        }
+    }
+
+    [Test, Description("Pins that a half-staffed tile takes half its patch's strip take, since one crew works the tile and its patches together: 20 of 40 workers take 150.")]
+    public async Task ShouldTakeTheStaffedShareOfAPatchOnAPartlyWorkedTileAsync()
+    {
+        await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: 20));
+        (int instanceId, int berriesAssetId) = await AddBerryPatchAsync(_VILLAGE_TILE_ID, quantityWhole: 1_000);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(150)));
+            Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(850).RawValue));
+        }
+    }
+
+    [Test, Description("Pins that a patch holding less than its take gives what it holds and lands on 0, never below, ready for regeneration to class it dormant.")]
+    public async Task ShouldTakeWhatIsLeftAndEmptyAPatchHoldingLessThanItsTakeAsync()
+    {
+        (int instanceId, int berriesAssetId) = await AddBerryPatchAsync(_VILLAGE_TILE_ID, quantityWhole: 50);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(50)));
+            Assert.That(await ReadQuantityAsync(instanceId), Is.Zero);
+        }
+    }
+
+    [Test, Description("Pins Timber's split: a rare wood whose share of the take is under one unit stays on the tile, and the common wood drops by exactly what was banked.")]
+    public async Task ShouldFellOnlyWholeUnitsOfEachWoodInATimberPatchAsync()
+    {
+        int oakAssetId = await AddPatchAssetAsync("Test.Oak");
+        int logAssetId = await AddPatchAssetAsync("Test.Log");
+        int instanceId = await AddTimberPatchAsync(_VILLAGE_TILE_ID, (oakAssetId, 1), (logAssetId, 10_000));
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Dictionary<int, long> amounts = await ReadAmountsAsync(instanceId);
+
+        // A take of 500.05 regrowth + 10% of a 20,000 ceiling: oak's share is 0.25 and stays; the log's is 2,499.8, floored to 2,499.
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, oakAssetId), Is.EqualTo(ScaledAmount.Zero));
+            Assert.That(CreditedTo(_VILLAGE_ID, logAssetId), Is.EqualTo(ScaledAmount.FromWhole(2_499)));
+            Assert.That(amounts[oakAssetId], Is.EqualTo(ScaledAmount.FromWhole(1).RawValue));
+            Assert.That(amounts[logAssetId], Is.EqualTo(ScaledAmount.FromWhole(10_000 - 2_499).RawValue));
+        }
+    }
+
+    [Test, Description("Pins that tools speed the stripping: a +100% Fell modifier doubles Timber's 10% strip rate, so 500 regrowth + 4,000 is felled rather than 500 + 2,000.")]
+    public async Task ShouldStripFasterWithAnExtractionModifierAsync()
+    {
+        int logAssetId = await AddPatchAssetAsync("Test.Log");
+        await AddTimberPatchAsync(_VILLAGE_TILE_ID, (logAssetId, 10_000));
+        await AddExtractionModifierAsync(ExtractionMethod.Fell, percentValue: 100);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Assert.That(CreditedTo(_VILLAGE_ID, logAssetId), Is.EqualTo(ScaledAmount.FromWhole(4_500)));
+    }
+
+    [Test, Description("Pins that a Settlement that could not bank its harvest leaves its patches as they were, since nothing it stripped reached the stores.")]
+    public async Task ShouldNotChargeAPatchWhenTheCreditFailsAsync()
+    {
+        StubCreditService(credit => credit.SettlementId == _VILLAGE_ID
+            ? ServiceResult<IReadOnlyList<AssetCreditPlacement>>.NotFound("No bank.")
+            : ServiceResult<IReadOnlyList<AssetCreditPlacement>>.Succeed(Placements(credit, rawUnplaced: 0)));
+        (int instanceId, _) = await AddBerryPatchAsync(_VILLAGE_TILE_ID, quantityWhole: 1_000);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(1_000).RawValue));
+    }
+
+    [Test, Description("Pins that auto-selection counts a patch: with no diet, ranking is by materials, and a berry patch's 300 outweighs the second Grassland's 80, so the Desert is picked.")]
+    public async Task ShouldPickTheTileWhosePatchMakesItWorthMoreAsync()
+    {
+        await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT + _DESERT_REQUIREMENT));
+        await AddBerryPatchAsync(_VILLAGE_DESERT_TILE_ID, quantityWhole: 1_000);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Dictionary<int, SettlementExpansionTile> rows = await ReadExpansionRowsAsync(_VILLAGE_ID);
+
+        Assert.That(rows.Keys, Is.EquivalentTo(new[] { _VILLAGE_TILE_ID, _VILLAGE_DESERT_TILE_ID }));
+    }
+
+    [Test, Description("Pins that a switched-off yield is lost but still paid for: a deer patch whose hides are off banks only its meat and is charged the whole take.")]
+    public async Task ShouldChargeTheWholeTakeButBankOnlyTheYieldsSwitchedOnAsync()
+    {
+        int meatAssetId = await AddPatchAssetAsync("Test.Meat");
+        int hidesAssetId = await AddPatchAssetAsync("Test.Hides");
+        int instanceId = await AddPatchAsync(_VILLAGE_TILE_ID, "deer", ExtractionMethod.Hunt, quantityWhole: 1_000, (meatAssetId, true), (hidesAssetId, false));
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, meatAssetId), Is.EqualTo(ScaledAmount.FromWhole(300)));
+            Assert.That(CreditedTo(_VILLAGE_ID, hidesAssetId), Is.EqualTo(ScaledAmount.Zero));
+            Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(700).RawValue));
+        }
     }
 
     [Test, Description("Production is recorded against the settlement that harvested it, for its owner and the Round, so the Resource Manager can say where an asset came from.")]
@@ -664,6 +808,157 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         });
 
         await context.SaveChangesAsync();
+    }
+
+    private async Task<int> AddPatchAssetAsync(string code)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var asset = new Asset { Code = code, DisplayName = code, IconPath = "/resources/other/placeholder.svg", IsGradedAsset = false, SortOrder = 0, StorageClassId = 1 };
+        context.Assets.Add(asset);
+
+        await context.SaveChangesAsync();
+
+        return asset.Id;
+    }
+
+    /// <summary>
+    /// A discovered berry patch on the tile: one berry per unit, a ceiling of 1,000 and 10% growth.
+    /// </summary>
+    private async Task<(int InstanceId, int BerriesAssetId)> AddBerryPatchAsync(int tileId, int quantityWhole)
+    {
+        int berriesAssetId = await AddPatchAssetAsync("Test.Berries");
+        int instanceId = await AddPatchAsync(tileId, "berries", ExtractionMethod.Gather, quantityWhole, (berriesAssetId, true));
+
+        return (instanceId, berriesAssetId);
+    }
+
+    /// <summary>
+    /// A discovered single-quantity patch on the tile, one of each yield per unit, with a ceiling of 1,000 and 10% growth on every biome the world seeds.
+    /// </summary>
+    private async Task<int> AddPatchAsync(int tileId, string code, ExtractionMethod method, int quantityWhole, params (int AssetId, bool IsEnabledByDefault)[] yields)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        MapResourceType type = BuildPatchType(code, method, isDistribution: false, ceilingWhole: 1_000, growthPercentage: 0.10m);
+        type.Yields = [.. yields.Select(yield => new MapResourceTypeYield { AssetId = yield.AssetId, AmountPerUnit = ScaledAmount.Scale, IsEnabledByDefault = yield.IsEnabledByDefault })];
+
+        context.MapResourceTypes.Add(type);
+        await context.SaveChangesAsync();
+
+        return await AddDiscoveredInstanceAsync(context, tileId, type.Id, ScaledAmount.FromWhole(quantityWhole).RawValue);
+    }
+
+    /// <summary>
+    /// A discovered Timber Distribution on the tile holding the given woods, with a ceiling of 20,000 and 5% growth.
+    /// </summary>
+    private async Task<int> AddTimberPatchAsync(int tileId, params (int AssetId, int AmountWhole)[] woods)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        MapResourceType type = BuildPatchType("timber", ExtractionMethod.Fell, isDistribution: true, ceilingWhole: 20_000, growthPercentage: 0.05m);
+        context.MapResourceTypes.Add(type);
+        await context.SaveChangesAsync();
+
+        int instanceId = await AddDiscoveredInstanceAsync(context, tileId, type.Id, quantityRaw: null);
+
+        context.MapResourceInstanceAmounts.AddRange(woods.Select(wood => new MapResourceInstanceAmount
+        {
+            GameId = _GAME_ID,
+            MapResourceInstanceId = instanceId,
+            AssetId = wood.AssetId,
+            Amount = ScaledAmount.FromWhole(wood.AmountWhole).RawValue
+        }));
+
+        await context.SaveChangesAsync();
+
+        return instanceId;
+    }
+
+    private static MapResourceType BuildPatchType(string code, ExtractionMethod method, bool isDistribution, long ceilingWhole, decimal growthPercentage)
+    {
+        return new MapResourceType
+        {
+            Code = code,
+            DisplayName = code,
+            Category = new MapResourceCategory { Code = $"{code}-category", DisplayName = "Category", SortOrder = 1 },
+            SortOrder = 1,
+            IsRenewable = true,
+            IsDistribution = isDistribution,
+            ExtractionMethod = method,
+            DiscoveryLikelihood = 1m,
+            Habitats =
+            [
+                .. new[] { BiomeType.Grassland, BiomeType.Coastal, BiomeType.Desert }.Select(biome => new MapResourceHabitat
+                {
+                    BiomeTypeId = biome,
+                    MaximumQuantity = ScaledAmount.FromWhole(ceilingWhole).RawValue,
+                    GrowthPercentage = growthPercentage
+                })
+            ]
+        };
+    }
+
+    private static async Task<int> AddDiscoveredInstanceAsync(AscendantEmpireContext context, int tileId, int mapResourceTypeId, long? quantityRaw)
+    {
+        var instance = new MapResourceInstance
+        {
+            GameId = _GAME_ID,
+            CampaignMapId = tileId,
+            MapResourceTypeId = mapResourceTypeId,
+            Slot = MapResourceInstance.MIN_SLOT,
+            Quantity = quantityRaw,
+            CreatedOnRound = 1
+        };
+
+        context.MapResourceInstances.Add(instance);
+        await context.SaveChangesAsync();
+
+        context.PlayerKnownMapResources.Add(new PlayerKnownMapResource { GameId = _GAME_ID, PlayerId = _PLAYER_ID, MapResourceInstanceId = instance.Id, DiscoveredOnRound = 1 });
+        await context.SaveChangesAsync();
+
+        return instance.Id;
+    }
+
+    private async Task AddExtractionModifierAsync(ExtractionMethod method, int percentValue)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerExtractionModifiers.Add(new PlayerExtractionModifier
+        {
+            GameId = _GAME_ID,
+            PlayerId = _PLAYER_ID,
+            SourceType = ModifierSourceType.Technology,
+            SourceId = 1,
+            ExtractionMethod = method,
+            PercentValue = ScaledPercent.FromWholePercent(percentValue).RawValue
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task<long?> ReadQuantityAsync(int instanceId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.MapResourceInstances.Where(instance => instance.Id == instanceId).Select(instance => instance.Quantity).SingleAsync();
+    }
+
+    private async Task<Dictionary<int, long>> ReadAmountsAsync(int instanceId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.MapResourceInstanceAmounts.Where(amount => amount.MapResourceInstanceId == instanceId).ToDictionaryAsync(amount => amount.AssetId, amount => amount.Amount);
+    }
+
+    /// <summary>
+    /// What the process asked to be credited to one Settlement for one Asset, summed across its territory.
+    /// </summary>
+    private ScaledAmount CreditedTo(int settlementId, int assetId)
+    {
+        return _creditsHandedOver
+            .Where(credit => credit.SettlementId == settlementId && credit.AssetId == assetId)
+            .Aggregate(ScaledAmount.Zero, (total, credit) => total + credit.Amount);
     }
 
     private static TurnPipelineContextData StartRoundContext() =>

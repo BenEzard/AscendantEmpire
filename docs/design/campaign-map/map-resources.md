@@ -66,15 +66,15 @@ behave. Its kinds are set by flags:
   of deer taken are lost. This does not apply to a Distribution: all of its Assets are always
   given.
 
-> Extraction itself is out of scope here, apart from the rules above and the Distribution rules
-> below. In a Player's controlled area it is done by improvements
-> (or from a nearby camp or Settlement, e.g. berries, without an improvement on the tile).
+> In a Player's territory a renewable patch worked by Gather, Hunt, Fell or Fish is extracted by the Settlement working the tile, with no improvement — see [Harvested by a Settlement](#harvested-by-a-settlement). Extraction by improvements, and of stratified seams, is out of scope here.
 
 ## What consumes a MapResource
 
-Two things do. A Force **feeds** from a food patch it is standing on at the end of its turn, which
-happens to it; and a Player can order a Force to **take** a patch into its cargo, which they choose.
-Both lower the instance's own `Quantity`, floored at 0, and neither touches the tile's `Taken`.
+Three things do. A Force **feeds** from a food patch it is standing on at the end of its turn, which happens to it; a Player can order a Force to **take** a patch into its cargo, which they choose; and a Settlement **harvests** the patches on the territory tiles it works at the start of every round. All three lower the instance's own amount, floored at 0, and none touches the tile's `Taken`.
+
+## Harvested by a Settlement
+
+A Settlement working a territory tile takes from the renewable patches on it as part of its harvest, through the same gates as taking a patch into cargo (discovery, research and yield switches), and Distributions included. A patch gives its **regrowth** — what it would grow this round at its current quantity — plus, while the Settlement is **stripping**, a share of its habitat's `MaximumQuantity` set by the owner's strip rate for the type's extraction method, all at the tile's staffed fraction and capped at what the patch holds. A stripped patch runs down over several rounds and then goes dormant under [Exhaustion and survival](#exhaustion-and-survival); a **sustainable** take is the regrowth alone and holds the patch steady. Every Settlement strips until the setting that switches it exists. The rules, the rates and the `PlayerExtractionModifier` that tools raise them through are in [settlements.md](../settlements.md#mapresources-on-the-territory).
 
 ## Feeding from a patch
 
@@ -316,8 +316,7 @@ An Asset at `0` gets no share, so once a wood type is gone from a tile it does n
 
 ### Extraction
 
-Extraction takes from every Asset **in proportion to their current amounts**, and each amount
-taken is **floored to a whole number** (no fractions; what the floor drops is left on the tile).
+Extraction takes from every Asset **in proportion to their current amounts**, and each amount taken is **floored to a whole number** (no fractions; what the floor drops is left on the tile). A Settlement felling the Timber on its territory is the only extractor of a Distribution — see [Harvested by a Settlement](#harvested-by-a-settlement).
 
 Taking 200 from scenario 1 (oak 200, generic 10,000, cedar 30, total 10,230):
 

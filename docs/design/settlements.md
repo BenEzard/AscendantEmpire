@@ -274,7 +274,7 @@ Every **managed** tile carrying this settlement in `CampaignMap.OwnedBySettlemen
 
 ### The take
 
-Territory is **managed land** — see [campaign-map/tile-yield.md](campaign-map/tile-yield.md#managed-and-wild-land): it gives its full yield every round and never depletes. Per tile and for each of the seven resources the settlement takes `yield to the owner × MIN(1, workers ÷ requirement)` — see "Labour" below. The yield is the biome's base with the owner's `PlayerYieldModifier` rows for that resource applied — `Base + Base × ΣPercent + ΣFlat` — plus the river bonus for the four foods ([campaign-map/tile-yield.md](campaign-map/tile-yield.md#rivers)). Nothing is written to the tile: not `Taken`, not `FedOnRound`.
+Territory is **managed land** — see [campaign-map/tile-yield.md](campaign-map/tile-yield.md#managed-and-wild-land): it gives its full yield every round and never depletes. The MapResource patches on it are a stock and do deplete — see "MapResources on the territory" below. Per tile and for each of the seven resources the settlement takes `yield to the owner × MIN(1, workers ÷ requirement)` — see "Labour" below. The yield is the biome's base with the owner's `PlayerYieldModifier` rows for that resource applied — `Base + Base × ΣPercent + ΣFlat` — plus the river bonus for the four foods ([campaign-map/tile-yield.md](campaign-map/tile-yield.md#rivers)). Nothing is written to the tile: not `Taken`, not `FedOnRound`.
 
 A yield modifier, food or material, raises the harvest of every tile in step with its staffing.
 
@@ -294,6 +294,34 @@ Each maps to the generic asset of its kind, the same three the game's starting s
 
 A village banks the material yield of the tiles it works every round, indefinitely.
 
+#### MapResources on the territory
+
+A MapResource patch standing on a worked tile is harvested with it. Unlike the biome yield, a patch is a **stock**: what the settlement takes comes off the patch's own quantity, and the patch regrows at the end of the round by the rules in [campaign-map/map-resources.md](campaign-map/map-resources.md#renewable). The same crew works the tile and its patches, so a patch gives the tile's staffed fraction of its take; it needs no workers of its own.
+
+**Which patches.** The same ones the owner could order a Force to take with Take Resources: discovered by the owner, researched where the type requires research, and with at least one yield the owner has switched on whose Asset a bank can hold. Only **renewable** patches worked by **Gather, Hunt, Fell or Fish** are harvested; a non-renewable patch, a stratified seam (Mine) and Capture are not. A Distribution such as Timber is harvested, though Take Resources cannot take one. A patch on a tile its type has no habitat for is skipped and logged.
+
+**Two take modes.** A patch's **regrowth** is what it would grow this round at its current quantity, `MAX(MINIMUM_GROWTH, quantity × GrowthPercentage)`, counted even at its ceiling where regeneration grows nothing. Then:
+
+- **Strip:** `MIN(quantity, (regrowth + stripRate × MaximumQuantity) × MIN(1, workers ÷ requirement))`. The patch runs down over several rounds, roughly `1 ÷ stripRate` of them from full, then goes dormant and may die under the ordinary dormancy and reseed rules. This is the early game.
+- **Sustainable:** `MIN(quantity, regrowth × MIN(1, workers ÷ requirement))`. The patch holds steady. This is managed land, unlocked by technology.
+
+The ceiling and growth are the habitat's covering the tile, without the owner's `PlayerMapResourceModifier`. **Every settlement strips today.** The mode is meant to be a settlement setting with a Player-wide default, which is still to be built; both rules exist in `SettlementPatchHarvestCalculator`.
+
+**The strip rate** is per extraction method, raised by tools: `Base + Base × ΣPercent + ΣFlat`, floored at 0, from the owner's `PlayerExtractionModifier` rows. A modifier names one method, or none for every method; its flat part is in percentage points. Nothing grants extraction modifiers yet. The bases are placeholders to tune:
+
+| Method | Base strip rate |
+| --- | --- |
+| Gather, Hunt, Fish | 20% of the ceiling |
+| Fell | 10% of the ceiling |
+
+A rate rather than a per-worker amount, because patches worked the same way differ in size by orders of magnitude: a share of the ceiling empties a berry patch and a forest in the same number of rounds.
+
+**What it gives.** A single-quantity patch gives `take × amountPerUnit` of each yield switched on, and is charged the whole take: a yield switched off is extracted and lost. A Distribution's take is shared across its Assets in proportion to their amounts, each share floored to whole units, and it is charged only what the floors give, so a rare wood is only felled once its share reaches a whole unit ([Extraction](campaign-map/map-resources.md#extraction)). The Assets are banked and recorded with the tile's yield, and the patch is charged only once the settlement's credit goes through.
+
+**Forces on the same patch.** No rule of its own. The harvest runs at the start of the round, so a Force taking or feeding from the patch during the round gets what is left, and a Force that strips it lowers what regrows for the settlement next round.
+
+With an example berry patch of ceiling 1,000 and growth 10% on a fully worked tile, stripping at 20% from full takes 300, 277, 254, 232 and then the last 94: exhausted in the fifth round.
+
 ### Labour
 
 **The workers are the healthy people of every status** — civilians, slaves, the interned and prisoners alike. The sick do not work. Effective labour is the sum over groups of `healthy × productivity`, and productivity is 1.0 until rations are modelled.
@@ -311,7 +339,7 @@ A village banks the material yield of the tiles it works every round, indefinite
 
 **Workers fill tiles in expansion order**, own tile first, each up to its requirement before the next gets any. A tile with `W` workers yields `MIN(1, W ÷ requirement)` of its full yield, of every resource it offers: one crew works the whole tile. An occupied or Disputed tile keeps its place in the order but takes nobody, and its workers pass on.
 
-**Auto-selection.** Workers left over once every numbered tile is full go to the best unnumbered tile of the territory, then the next best, until they are placed or the territory runs out. Best is the most food, priced in rations through the people's Food set, then the most materials, then the lowest tile id. A tile picked this way is written to `SettlementExpansionTiles` after the player's picks, like a pick of their own, so it shows on the Territory page and the player can reorder it. Workers still left over after that are spare.
+**Auto-selection.** Workers left over once every numbered tile is full go to the best unnumbered tile of the territory, then the next best, until they are placed or the territory runs out. Best is the most food, priced in rations through the people's Food set, then the most materials, then the lowest tile id. A tile's patches count at their fully staffed strip take this round: food the people eat as rations, anything else as materials. A tile picked this way is written to `SettlementExpansionTiles` after the player's picks, like a pick of their own, so it shows on the Territory page and the player can reorder it. Workers still left over after that are spare.
 
 The allocator is `SettlementWorkAllocation`; `SettlementHarvestCalculator` applies the staffed fraction.
 
@@ -354,7 +382,7 @@ The meal is drawn from the settlement's own bank and then its network, levelled 
 
 ### Not part of this model
 
-- **MapResources on the territory are not harvested.** A patch of berries or timber standing on an owned tile is taken by a Force through `TakeResources` and by nothing else.
+- **Every settlement strips its patches.** The setting that switches a settlement, or a Player by default, to the sustainable take is not built.
 - **Occupation is not written yet.** Nothing sets `OccupiedByPlayerId` in play, so a hostile Force on a territory tile does not yet stop the harvest; a Force on another Player's managed tile feeds as on wild land meanwhile.
 - **Nothing is shown to the player.** What a settlement gathered, and what was wasted, is recorded each round but not read yet — see [Records per round](asset-banks.md#records-per-round).
 - **The surplus funds nothing.** The population eats at the end of the round, but the growth the surplus is meant to fund is not modelled.

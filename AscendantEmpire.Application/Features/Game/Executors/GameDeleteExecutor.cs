@@ -94,6 +94,7 @@ internal sealed class GameDeleteExecutor(
         "[military].[PlayerOfficerRank]",
         "[game].[PlayerYieldModifier]",
         "[game].[PlayerLabourModifier]",
+        "[game].[PlayerExtractionModifier]",
         "[game].[PlayerKnownMapResource]",
         "[game].[PlayerKnownTileAsset]",
         "[game].[TileAsset]",
@@ -473,6 +474,10 @@ internal sealed class GameDeleteExecutor(
                 .ExecuteDeleteAsync(cancellationToken)),
 
             ("player labour modifiers", () => purge.PlayerLabourModifiers
+                .Where(m => m.GameId == gameId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
+            ("player extraction modifiers", () => purge.PlayerExtractionModifiers
                 .Where(m => m.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),
 

@@ -95,6 +95,7 @@ public static class ApplicationStartup
         // Tile sustenance: what a tile yields, whether it can feed what stands on it, and what it regrows.
         services.AddScoped<IPlayerYieldValueReader, PlayerYieldValueReader>();
         services.AddScoped<IPlayerLabourRequirementReader, PlayerLabourRequirementReader>();
+        services.AddScoped<IPlayerExtractionRateReader, PlayerExtractionRateReader>();
         services.AddScoped<IUnderfedForceResolver, StarvationUnderfedForceResolver>();
         services.AddScoped<ITileSupportEvaluator, TileSupportEvaluator>();
         services.AddScoped<IBiomeRegenerationValueReader, BiomeRegenerationValueReader>();
@@ -155,6 +156,7 @@ public static class ApplicationStartup
 
         services.AddScoped<ICampParentResolver, CampParentResolver>();
         services.AddScoped<ISettlementCompletionService, SettlementCompletionService>();
+        services.AddScoped<ISettlementPatchReader, SettlementPatchReader>();
 
         // Force context action pipeline. Display order comes from ForceActionType's value, so registration order here does not matter.
         services.AddScoped<IForceContextActionService, ForceContextActionService>();

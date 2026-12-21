@@ -170,6 +170,7 @@ public class AscendantEmpireContext : DbContext
     public DbSet<PlayerYieldModifier> PlayerYieldModifiers { get; set; }
 
     public DbSet<PlayerLabourModifier> PlayerLabourModifiers { get; set; }
+    public DbSet<PlayerExtractionModifier> PlayerExtractionModifiers { get; set; }
 
     /// <summary>
     /// The Player-neutral Forage, Hunt, Fish and Fodder taken from each campaign map tile that has been fed on, and the last Round it was fed on. Written by the end-of-turn
@@ -1732,6 +1733,37 @@ public class AscendantEmpireContext : DbContext
 
             entity.HasIndex(e => e.GameId)
                 .HasDatabaseName("IX_PlayerLabourModifier_GameId");
+        });
+
+        // One modifier to a Player's strip rate for an extraction method. The same shape as PlayerLabourModifier; the method is an enum with no catalogue table, so no FK.
+        modelBuilder.Entity<PlayerExtractionModifier>(entity =>
+        {
+            entity.ToTable("PlayerExtractionModifier", schema, table => table.HasCheckConstraint(
+                "CK_PlayerExtractionModifier_HasValue",
+                "[FlatValue] <> 0 OR [PercentValue] <> 0"));
+
+            entity.HasKey(e => e.Id);
+
+            entity.HasOne<GameIndex>()
+                .WithMany()
+                .HasForeignKey(e => e.GameId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerExtractionModifier_GameIndex_GameId");
+
+            entity.HasOne<Player>()
+                .WithMany()
+                .HasForeignKey(e => e.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerExtractionModifier_Player_PlayerId");
+
+            // HasFilter(null) so the every-method rows collide too - see UX_PlayerYieldModifier_Player_Source_Resource_Biome.
+            entity.HasIndex(e => new { e.PlayerId, e.SourceType, e.SourceId, e.ExtractionMethod })
+                .IsUnique()
+                .HasFilter(null)
+                .HasDatabaseName("UX_PlayerExtractionModifier_Player_Source_Method");
+
+            entity.HasIndex(e => e.GameId)
+                .HasDatabaseName("IX_PlayerExtractionModifier_GameId");
         });
 
         #region CampaignMapDepletion

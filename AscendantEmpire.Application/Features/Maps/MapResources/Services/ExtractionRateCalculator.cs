@@ -1,0 +1,39 @@
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
+using AscendantEmpire.Domain.Enums.MapResources;
+
+namespace AscendantEmpire.Application.Features.Maps.MapResources.Services;
+
+/// <summary>
+/// The one formula that turns an extraction method's base strip rate and a Player's summed extraction modifiers into the share of a patch's ceiling that Player's
+/// Settlements strip each Round.
+/// </summary>
+/// <remarks>
+/// <c>Base + Base × ΣPercent + ΣFlat</c>, the same shape as <see cref="Biomes.Services.LabourRequirementCalculator"/>, floored at 0. See
+/// <c>docs/superpowers/specs/2026-12-21-settlement-map-resource-harvest-design.md</c>.
+/// </remarks>
+internal static class ExtractionRateCalculator
+{
+    /// <summary>
+    /// Each method a Settlement works, at its share of the ceiling stripped per Round with no modifiers. A method absent here is never worked by a Settlement.
+    /// </summary>
+    /// <remarks>
+    /// Placeholders to tune. Fell is lower so a forest outlasts a berry patch. Mine and Capture are absent: a seam needs a mine, and taking animals alive has rules of
+    /// its own.
+    /// </remarks>
+    public static readonly IReadOnlyDictionary<ExtractionMethod, ScaledPercent> BASE_STRIP_RATES = new Dictionary<ExtractionMethod, ScaledPercent>
+    {
+        [ExtractionMethod.Gather] = ScaledPercent.FromWholePercent(20),
+        [ExtractionMethod.Hunt] = ScaledPercent.FromWholePercent(20),
+        [ExtractionMethod.Fell] = ScaledPercent.FromWholePercent(10),
+        [ExtractionMethod.Fish] = ScaledPercent.FromWholePercent(20)
+    };
+
+    /// <param name="flatTotal">The sum of every applicable modifier's flat part, in percentage points.</param>
+    /// <param name="percentTotal">The sum of every applicable modifier's percentage part, applied to the base only.</param>
+    public static ScaledPercent CalculateStripRate(ScaledPercent baseRate, ScaledPercent flatTotal, ScaledPercent percentTotal)
+    {
+        long rate = checked(baseRate.RawValue + (baseRate.RawValue * percentTotal.RawValue / ScaledPercent.Scale) + flatTotal.RawValue);
+
+        return ScaledPercent.FromRaw(Math.Max(0, rate));
+    }
+}

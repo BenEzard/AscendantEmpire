@@ -1,0 +1,96 @@
+using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
+using AscendantEmpire.Application.Features.Settlements.Classes;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
+
+namespace AscendantEmpire.Tests.Features.Settlements;
+
+/// <summary>
+/// Tests for <see cref="SettlementPatchHarvestCalculator"/>: how much of a MapResource patch a Settlement takes in a Round, and how a Distribution's take splits
+/// into its Assets.
+/// </summary>
+/// <remarks>
+/// No database - the calculator is pure. The patch is the design's berry patch: a ceiling of 1,000 and 10% growth, on a tile needing 40 workers.
+/// </remarks>
+[TestFixture]
+internal class SettlementPatchHarvestCalculatorTests
+{
+    private const long _CEILING = 1_000_000;
+    private const decimal _GROWTH = 0.10m;
+    private const int _REQUIREMENT = 40;
+
+    private static readonly ScaledPercent _STRIP_RATE = ScaledPercent.FromWholePercent(20);
+
+    [Test, Description("Pins that a full, fully staffed patch in strip mode gives its regrowth plus the strip rate's share of the ceiling: 100 + 200.")]
+    public void ShouldTakeTheRegrowthPlusTheStripShareOfTheCeilingWhenStripping()
+    {
+        long take = SettlementPatchHarvestCalculator.CalculateTakeRaw(_CEILING, _CEILING, _GROWTH, _STRIP_RATE, _REQUIREMENT, _REQUIREMENT, PatchTakeMode.Strip);
+
+        Assert.That(take, Is.EqualTo(300_000));
+    }
+
+    [Test, Description("Pins that the take is capped at what the patch holds, so the last 94 of a stripped patch are taken rather than the 209 asked for.")]
+    public void ShouldCapTheTakeAtWhatThePatchHoldsWhenTheStripAsksForMore()
+    {
+        long take = SettlementPatchHarvestCalculator.CalculateTakeRaw(94_000, _CEILING, _GROWTH, _STRIP_RATE, _REQUIREMENT, _REQUIREMENT, PatchTakeMode.Strip);
+
+        Assert.That(take, Is.EqualTo(94_000));
+    }
+
+    [Test, Description("Pins that a half-staffed tile takes half of what a fully staffed one would, since one crew works the tile and its patches together.")]
+    public void ShouldTakeTheStaffedShareWhenTheTileIsPartlyStaffed()
+    {
+        long take = SettlementPatchHarvestCalculator.CalculateTakeRaw(_CEILING, _CEILING, _GROWTH, _STRIP_RATE, 20, _REQUIREMENT, PatchTakeMode.Strip);
+
+        Assert.That(take, Is.EqualTo(150_000));
+    }
+
+    [Test, Description("Pins that sustainable mode takes only the regrowth, ignoring the strip rate, so a managed patch holds steady.")]
+    public void ShouldTakeOnlyTheRegrowthWhenSustainable()
+    {
+        long take = SettlementPatchHarvestCalculator.CalculateTakeRaw(_CEILING, _CEILING, _GROWTH, _STRIP_RATE, _REQUIREMENT, _REQUIREMENT, PatchTakeMode.Sustainable);
+
+        Assert.That(take, Is.EqualTo(100_000));
+    }
+
+    [Test, Description("Pins that the regrowth of a small patch is the minimum growth, the same floor regeneration grows it by.")]
+    public void ShouldCountTheMinimumGrowthAsTheRegrowthOfASmallPatch()
+    {
+        long take = SettlementPatchHarvestCalculator.CalculateTakeRaw(5_000, _CEILING, _GROWTH, ScaledPercent.Zero, _REQUIREMENT, _REQUIREMENT, PatchTakeMode.Sustainable);
+
+        Assert.That(take, Is.EqualTo(1_000));
+    }
+
+    [Test, Description("Pins that a tile with no workers takes nothing from its patches.")]
+    public void ShouldTakeNothingWhenTheTileHasNoWorkers()
+    {
+        long take = SettlementPatchHarvestCalculator.CalculateTakeRaw(_CEILING, _CEILING, _GROWTH, _STRIP_RATE, 0, _REQUIREMENT, PatchTakeMode.Strip);
+
+        Assert.That(take, Is.EqualTo(0));
+    }
+
+    [Test, Description("Pins that an exhausted patch gives nothing, rather than its minimum growth.")]
+    public void ShouldTakeNothingWhenThePatchIsEmpty()
+    {
+        long take = SettlementPatchHarvestCalculator.CalculateTakeRaw(0, _CEILING, _GROWTH, _STRIP_RATE, _REQUIREMENT, _REQUIREMENT, PatchTakeMode.Strip);
+
+        Assert.That(take, Is.EqualTo(0));
+    }
+
+    [Test, Description("Pins the design's Distribution example: 200 from oak 200, generic 10,000, cedar 30 gives oak 3 and generic 195, and cedar's share under one unit stays.")]
+    public void ShouldFloorEachShareOfADistributionTakeToWholeUnits()
+    {
+        IReadOnlyDictionary<int, long> split = SettlementPatchHarvestCalculator.SplitDistributionTake(
+            [new DistributedQuantity { AssetId = 1, Amount = 200_000 }, new DistributedQuantity { AssetId = 2, Amount = 10_000_000 }, new DistributedQuantity { AssetId = 3, Amount = 30_000 }],
+            200_000);
+
+        Assert.That(split, Is.EquivalentTo(new Dictionary<int, long> { [1] = 3_000, [2] = 195_000 }));
+    }
+
+    [Test, Description("Pins that a take larger than the Distribution holds takes everything and no more.")]
+    public void ShouldTakeTheWholeDistributionWhenTheTakeExceedsIt()
+    {
+        IReadOnlyDictionary<int, long> split = SettlementPatchHarvestCalculator.SplitDistributionTake([new DistributedQuantity { AssetId = 1, Amount = 2_000 }], 9_000);
+
+        Assert.That(split, Is.EquivalentTo(new Dictionary<int, long> { [1] = 2_000 }));
+    }
+}
