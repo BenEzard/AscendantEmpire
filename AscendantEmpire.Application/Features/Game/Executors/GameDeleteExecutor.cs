@@ -93,6 +93,7 @@ internal sealed class GameDeleteExecutor(
         "[military].[PlayerOrganisationStructure]",
         "[military].[PlayerOfficerRank]",
         "[game].[PlayerYieldModifier]",
+        "[game].[PlayerLabourModifier]",
         "[game].[PlayerKnownMapResource]",
         "[game].[PlayerKnownTileAsset]",
         "[game].[TileAsset]",
@@ -468,6 +469,10 @@ internal sealed class GameDeleteExecutor(
             // Per-player yield modifiers name the players, so they go before them. The biomes they also name are catalogue data and survive. They carry their own GameId, so need no
             // scoping through the players.
             ("player yield modifiers", () => purge.PlayerYieldModifiers
+                .Where(m => m.GameId == gameId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
+            ("player labour modifiers", () => purge.PlayerLabourModifiers
                 .Where(m => m.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),
 

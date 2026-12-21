@@ -94,6 +94,7 @@ public static class ApplicationStartup
 
         // Tile sustenance: what a tile yields, whether it can feed what stands on it, and what it regrows.
         services.AddScoped<IPlayerYieldValueReader, PlayerYieldValueReader>();
+        services.AddScoped<IPlayerLabourRequirementReader, PlayerLabourRequirementReader>();
         services.AddScoped<IUnderfedForceResolver, StarvationUnderfedForceResolver>();
         services.AddScoped<ITileSupportEvaluator, TileSupportEvaluator>();
         services.AddScoped<IBiomeRegenerationValueReader, BiomeRegenerationValueReader>();

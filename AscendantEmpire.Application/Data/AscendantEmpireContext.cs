@@ -169,6 +169,8 @@ public class AscendantEmpireContext : DbContext
     /// </summary>
     public DbSet<PlayerYieldModifier> PlayerYieldModifiers { get; set; }
 
+    public DbSet<PlayerLabourModifier> PlayerLabourModifiers { get; set; }
+
     /// <summary>
     /// The Player-neutral Forage, Hunt, Fish and Fodder taken from each campaign map tile that has been fed on, and the last Round it was fed on. Written by the end-of-turn
     /// <c>Gathering</c> process.
@@ -1693,6 +1695,44 @@ public class AscendantEmpireContext : DbContext
         });
 
         #endregion
+
+        // One modifier to a Player's labour requirement on a biome. The same shape as PlayerYieldModifier, without a resource.
+        modelBuilder.Entity<PlayerLabourModifier>(entity =>
+        {
+            entity.ToTable("PlayerLabourModifier", schema, table => table.HasCheckConstraint(
+                "CK_PlayerLabourModifier_HasValue",
+                "[FlatValue] <> 0 OR [PercentValue] <> 0"));
+
+            entity.HasKey(e => e.Id);
+
+            entity.HasOne<GameIndex>()
+                .WithMany()
+                .HasForeignKey(e => e.GameId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerLabourModifier_GameIndex_GameId");
+
+            entity.HasOne<Player>()
+                .WithMany()
+                .HasForeignKey(e => e.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerLabourModifier_Player_PlayerId");
+
+            entity.HasOne<CampaignBiome>()
+                .WithMany()
+                .HasForeignKey(e => e.BiomeTypeId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerLabourModifier_CampaignBiome_BiomeTypeId");
+
+            // HasFilter(null) so the every-biome rows collide too - see UX_PlayerYieldModifier_Player_Source_Resource_Biome.
+            entity.HasIndex(e => new { e.PlayerId, e.SourceType, e.SourceId, e.BiomeTypeId })
+                .IsUnique()
+                .HasFilter(null)
+                .HasDatabaseName("UX_PlayerLabourModifier_Player_Source_Biome");
+
+            entity.HasIndex(e => e.GameId)
+                .HasDatabaseName("IX_PlayerLabourModifier_GameId");
+        });
 
         #region CampaignMapDepletion
         // What has been taken from a campaign map tile, by anyone, and the last Round it was fed on. Player-neutral: a Player's available amount is derived from this and their

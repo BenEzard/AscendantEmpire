@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
@@ -15,12 +16,14 @@ using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Settlements;
+using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Modifiers;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
 using AscendantEmpire.Domain.Enums.Turns;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -40,12 +43,17 @@ namespace AscendantEmpire.Tests.Features.Turns.Services.TurnPipeline;
 /// the credits it is handed rather than on bank rows.
 /// </para>
 /// <para>
-/// How much one tile yields is pinned without a database in <c>SettlementHarvestCalculatorTests</c>. What is tested here is the orchestration: which territory
-/// tiles are managed and harvested, that nothing is written to them, and the banking.
+/// How much one tile yields, and how workers are placed, are pinned without a database in <c>SettlementHarvestCalculatorTests</c> and
+/// <c>SettlementWorkAllocationTests</c>. What is tested here is the orchestration: which territory tiles are managed and worked, in what order, what is written back
+/// to the expansion order, that nothing is written to the tiles, and the banking.
 /// </para>
 /// <para>
-/// Grassland is Forage 40, Hunt 70, Fodder 20; Coastal is Fish 100; a legacy Desert has Forage 100 and no Regeneration Percent, which managed land never needs.
-/// The village holds 100 healthy civilians, so every yield is taken in full; the camp holds 50.
+/// Grassland is Forage 40, Hunt 70, Fodder 20, Wood 40, Stone 40 and needs 40 workers; Coastal is Fish 100 and needs 30; a legacy Desert has Forage 100, no
+/// Regeneration Percent, which managed land never needs, and needs 20. The village owns two Grassland tiles, the Coastal and the Desert, which take 130 workers
+/// between them, and holds exactly 130 healthy civilians, so every yield is taken in full. The camp holds 50 on one Grassland tile.
+/// </para>
+/// <para>
+/// No Food set is seeded unless a test says so, so auto-selection ranks tiles by materials alone: the second Grassland tile, then the Coastal and the Desert by tile id.
 /// </para>
 /// </remarks>
 [TestFixture]
@@ -59,7 +67,10 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
     private const int _CAMP_ID = 12;
     private const int _RAZED_VILLAGE_ID = 13;
     private const int _OTHER_GAME_VILLAGE_ID = 14;
-    private const int _VILLAGE_POPULATION = 100;
+    private const int _VILLAGE_POPULATION = 130;
+    private const int _GRASSLAND_REQUIREMENT = 40;
+    private const int _COASTAL_REQUIREMENT = 30;
+    private const int _DESERT_REQUIREMENT = 20;
     private const int _CIVILIANS_ASSET_ID = 900;
     private const int _SLAVES_ASSET_ID = 901;
     private const int _CURRENT_ROUND_NUMBER = 4;
@@ -106,8 +117,10 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         _process = new HarvestSettlementTerritory(
             DbFactory,
             new PlayerYieldValueReader(),
+            new PlayerLabourRequirementReader(),
             new SustenanceAssetReader(),
             new MaterialAssetReader(),
+            new SupplySetMembershipReader(),
             sightDataReader,
             new CampaignRiverReader(),
             _creditService,
@@ -184,26 +197,164 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         });
     }
 
-    [Test, Description("Pins that every status of person works the fields, so 60 civilians and 40 slaves harvest as 100 civilians do.")]
+    [Test, Description("Pins that every status of person works the fields, so 78 civilians and 52 slaves harvest as 130 civilians do.")]
     public async Task ShouldWorkTheFieldsWithEveryHealthyStatusAsync()
     {
         await SetVillagePeopleAsync(
-            Civilians(_PLAYER_ID, healthy: 60),
-            new PopulationSegment { AssetId = _SLAVES_ASSET_ID, NationalityPlayerId = _OTHER_PLAYER_ID, ControlledSinceRound = 2, HealthyCount = 40 });
+            Civilians(_PLAYER_ID, healthy: 78),
+            new PopulationSegment { AssetId = _SLAVES_ASSET_ID, NationalityPlayerId = _OTHER_PLAYER_ID, ControlledSinceRound = 2, HealthyCount = 52 });
 
         await _process.ProcessAsync(StartRoundContext());
 
         Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(40 + 40 + 100)));
     }
 
-    [Test, Description("Pins that only the healthy work, so a village whose people are all sick takes nothing from its fields.")]
+    [Test, Description("Pins that only the healthy work, so a village whose people are all sick takes nothing from its fields and its own tile reads as Planned.")]
     public async Task ShouldHarvestNothingWhenEveryoneIsSickAsync()
     {
         await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: 0, sick: _VILLAGE_POPULATION));
 
         await _process.ProcessAsync(StartRoundContext());
 
-        Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.Zero));
+        Dictionary<int, SettlementExpansionTile> rows = await ReadExpansionRowsAsync(_VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.Zero));
+            Assert.That(rows.Keys, Is.EqualTo(new[] { _VILLAGE_TILE_ID }), "Nobody to place, so no tile is picked.");
+            Assert.That(rows[_VILLAGE_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.Planned));
+        }
+    }
+
+    [Test, Description("Pins that workers fill the player's order before any other tile, so 60 workers on Own, Desert, Grassland work the Desert in full and leave the Grassland Planned.")]
+    public async Task ShouldFillTheExpansionOrderBeforeAnyOtherTileAsync()
+    {
+        await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT + _DESERT_REQUIREMENT));
+        await SetExpansionOrderAsync(_VILLAGE_TILE_ID, _VILLAGE_DESERT_TILE_ID, _VILLAGE_SECOND_TILE_ID);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Dictionary<int, SettlementExpansionTile> rows = await ReadExpansionRowsAsync(_VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(40 + 100)));
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Hunt), Is.EqualTo(ScaledAmount.FromWhole(70)), "Only the own tile's Hunt; the second Grassland is unworked.");
+            Assert.That(rows[_VILLAGE_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.Harvested));
+            Assert.That(rows[_VILLAGE_DESERT_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.Harvested));
+            Assert.That(rows[_VILLAGE_SECOND_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.Planned));
+            Assert.That(rows.ContainsKey(_VILLAGE_WATER_TILE_ID), Is.False, "No worker was left over to pick the Coastal tile.");
+        }
+    }
+
+    [Test, Description("Pins that a tile short of workers yields that share of every resource it offers, so 20 of 40 on Grassland takes half its Forage, Hunt and Wood.")]
+    public async Task ShouldTakeTheStaffedShareWhenATileIsShortOfWorkersAsync()
+    {
+        await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT + 20));
+        await SetExpansionOrderAsync(_VILLAGE_TILE_ID, _VILLAGE_SECOND_TILE_ID);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Dictionary<int, SettlementExpansionTile> rows = await ReadExpansionRowsAsync(_VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(40 + 20)));
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Hunt), Is.EqualTo(ScaledAmount.FromWhole(70 + 35)));
+            Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Wood), Is.EqualTo(ScaledAmount.FromWhole(40 + 20)));
+            Assert.That(rows[_VILLAGE_SECOND_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.PartiallyHarvested));
+        }
+    }
+
+    [Test, Description("Pins that an occupied tile in the order keeps its place but takes nobody, so its workers pass on to the next tile in the order.")]
+    public async Task ShouldPassOverAnOccupiedTileInTheOrderAsync()
+    {
+        await OccupyAsync(_VILLAGE_SECOND_TILE_ID);
+        await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT + _DESERT_REQUIREMENT));
+        await SetExpansionOrderAsync(_VILLAGE_TILE_ID, _VILLAGE_SECOND_TILE_ID, _VILLAGE_DESERT_TILE_ID);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Dictionary<int, SettlementExpansionTile> rows = await ReadExpansionRowsAsync(_VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(40 + 100)));
+            Assert.That(rows[_VILLAGE_SECOND_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.Planned));
+            Assert.That(rows[_VILLAGE_DESERT_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.Harvested));
+        }
+    }
+
+    [Test, Description("Pins that leftover workers pick the tile with the most food in rations, food beating materials and the lower tile id, so the Coastal tile is picked before the Grassland.")]
+    public async Task ShouldPickTheTileWithTheMostFoodWhenWorkersAreLeftOverAsync()
+    {
+        // Forage and Fish are eaten, Hunt is not: the second Grassland offers 40 rations, the Coastal and the Desert 100 each, and the tie goes to the lower id.
+        await SeedDietAsync(SustenanceResource.Forage, SustenanceResource.Fish);
+        await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT + _COASTAL_REQUIREMENT));
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Dictionary<int, SettlementExpansionTile> rows = await ReadExpansionRowsAsync(_VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rows.Keys, Is.EquivalentTo(new[] { _VILLAGE_TILE_ID, _VILLAGE_WATER_TILE_ID }));
+            Assert.That(rows[_VILLAGE_WATER_TILE_ID].ExpansionOrder, Is.EqualTo(2));
+            Assert.That(rows[_VILLAGE_WATER_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.Harvested));
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Fish), Is.EqualTo(ScaledAmount.FromWhole(100)));
+        }
+    }
+
+    [Test, Description("Pins that an auto-pick is written after the player's picks like a pick of their own, so it shows on the Territory page and can be reordered.")]
+    public async Task ShouldAppendTheAutoPickAfterThePlayersPicksAsync()
+    {
+        await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT + _DESERT_REQUIREMENT + _GRASSLAND_REQUIREMENT));
+        await SetExpansionOrderAsync(_VILLAGE_TILE_ID, _VILLAGE_DESERT_TILE_ID);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Dictionary<int, SettlementExpansionTile> rows = await ReadExpansionRowsAsync(_VILLAGE_ID);
+
+        // With no Food set the ranking falls to materials, where the second Grassland's Wood and Stone lead.
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rows[_VILLAGE_SECOND_TILE_ID].ExpansionOrder, Is.EqualTo(3));
+            Assert.That(rows[_VILLAGE_SECOND_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.Harvested));
+            Assert.That(rows.ContainsKey(_VILLAGE_WATER_TILE_ID), Is.False);
+        }
+    }
+
+    [Test, Description("Pins that a settlement completed before the order existed gets its own tile's row as 1, so the order it reads back is the one the harvest worked.")]
+    public async Task ShouldWriteTheOwnTileRowWhenNoneIsStoredAsync()
+    {
+        await _process.ProcessAsync(StartRoundContext());
+
+        Dictionary<int, SettlementExpansionTile> rows = await ReadExpansionRowsAsync(_VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rows[_VILLAGE_TILE_ID].ExpansionOrder, Is.EqualTo(1));
+            Assert.That(rows.Values.Select(row => row.ExpansionOrder), Is.Unique);
+            Assert.That(rows.Values.Select(row => row.Status), Is.All.EqualTo(SettlementExpansionStatus.Harvested), "130 workers fully work all four tiles.");
+        }
+    }
+
+    [Test, Description("Pins that the owner's labour modifier lowers the requirement, so at -50% Grassland 40 workers fully work both Grassland tiles.")]
+    public async Task ShouldApplyTheOwnersLabourModifierAsync()
+    {
+        await AddLabourModifierAsync(_PLAYER_ID, BiomeType.Grassland, percentValue: -50);
+        await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT));
+        await SetExpansionOrderAsync(_VILLAGE_TILE_ID, _VILLAGE_SECOND_TILE_ID);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Dictionary<int, SettlementExpansionTile> rows = await ReadExpansionRowsAsync(_VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(80)));
+            Assert.That(rows[_VILLAGE_SECOND_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.Harvested));
+        }
     }
 
     [Test, Description("Pins that a harvest writes nothing to the tile, since managed land never depletes.")]
@@ -235,12 +386,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
     [Test, Description("Pins that an occupied territory tile is wild and is not harvested.")]
     public async Task ShouldSkipTheTileWhenItIsOccupiedAsync()
     {
-        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
-        {
-            CampaignMap tile = await context.CampaignMaps.FirstAsync(row => row.CampaignMapId == _VILLAGE_SECOND_TILE_ID);
-            tile.OccupiedByPlayerId = _OTHER_PLAYER_ID;
-            await context.SaveChangesAsync();
-        }
+        await OccupyAsync(_VILLAGE_SECOND_TILE_ID);
 
         await _process.ProcessAsync(StartRoundContext());
 
@@ -270,10 +416,10 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         // The village's two grassland tiles and the camp's one; the unowned grassland tile adds nothing.
         Assert.That(_creditsHandedOver.Where(credit => credit.AssetId == _assetIdsByCode[SustenanceResourceAssets.CodesByResource[SustenanceResource.Hunt]])
-            .Aggregate(ScaledAmount.Zero, (total, credit) => total + credit.Amount), Is.EqualTo(ScaledAmount.FromWhole(70 * 2 + 50)));
+            .Aggregate(ScaledAmount.Zero, (total, credit) => total + credit.Amount), Is.EqualTo(ScaledAmount.FromWhole(70 * 3)));
     }
 
-    [Test, Description("Pins that a camp harvests the single tile it stands on, capped by its 50 civilians.")]
+    [Test, Description("Pins that a camp harvests the single tile it stands on, in full since its 50 civilians cover the tile's 40, the other 10 being spare.")]
     public async Task ShouldHarvestOnlyItsOwnTileWhenTheSettlementIsACampAsync()
     {
         await _process.ProcessAsync(StartRoundContext());
@@ -281,7 +427,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         Assert.Multiple(() =>
         {
             Assert.That(CreditedTo(_CAMP_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(40)));
-            Assert.That(CreditedTo(_CAMP_ID, SustenanceResource.Hunt), Is.EqualTo(ScaledAmount.FromWhole(50)), "70 Hunt, but only 50 civilians.");
+            Assert.That(CreditedTo(_CAMP_ID, SustenanceResource.Hunt), Is.EqualTo(ScaledAmount.FromWhole(70)));
             Assert.That(_creditsHandedOver.Where(credit => credit.SettlementId == _CAMP_ID).Select(credit => credit.PlayerId), Is.All.EqualTo(_OTHER_PLAYER_ID));
         });
     }
@@ -405,15 +551,93 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         });
     }
 
-    [Test, Description("Pins that a material take is capped by the civilians working the tile, so a yield above the staffed share banks only the staffed share.")]
-    public async Task ShouldCapTheMaterialTakeAtTheStaffedShareAsync()
+    [Test, Description("Pins that a fully worked tile gives its whole raised yield with no per-worker cap, so +900% Wood banks 400 a Grassland tile.")]
+    public async Task ShouldTakeTheWholeRaisedYieldWhenTheTileIsFullyWorkedAsync()
     {
         await AddYieldModifierAsync(_PLAYER_ID, TileResource.Wood, percentValue: 900);
 
         await _process.ProcessAsync(StartRoundContext());
 
-        // 400 Wood a tile, but the village's civilians work only 100 a tile.
-        Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Wood), Is.EqualTo(ScaledAmount.FromWhole(2 * _VILLAGE_POPULATION * SettlementHarvestCalculator.CIVILIAN_HARVEST_RATE)));
+        Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Wood), Is.EqualTo(ScaledAmount.FromWhole(2 * 400)));
+    }
+
+    private async Task OccupyAsync(int tileId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        CampaignMap tile = await context.CampaignMaps.FirstAsync(row => row.CampaignMapId == tileId);
+        tile.OccupiedByPlayerId = _OTHER_PLAYER_ID;
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Stores the village's expansion order as the player would save it: the tiles numbered from 1, the own tile Harvested and the rest Planned.
+    /// </summary>
+    private async Task SetExpansionOrderAsync(params int[] tileIds)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.SettlementExpansionTiles.AddRange(tileIds.Select((tileId, index) => new SettlementExpansionTile
+        {
+            SettlementId = _VILLAGE_ID,
+            CampaignMapId = tileId,
+            ExpansionOrder = index + 1,
+            Status = tileId == _VILLAGE_TILE_ID ? SettlementExpansionStatus.Harvested : SettlementExpansionStatus.Planned
+        }));
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task<Dictionary<int, SettlementExpansionTile>> ReadExpansionRowsAsync(int settlementId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.SettlementExpansionTiles.Where(row => row.SettlementId == settlementId).ToDictionaryAsync(row => row.CampaignMapId);
+    }
+
+    private async Task AddLabourModifierAsync(int playerId, BiomeType biome, int percentValue)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerLabourModifiers.Add(new PlayerLabourModifier
+        {
+            GameId = _GAME_ID,
+            PlayerId = playerId,
+            SourceType = ModifierSourceType.Technology,
+            SourceId = 1,
+            BiomeTypeId = biome,
+            PercentValue = ScaledPercent.FromWholePercent(percentValue).RawValue
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Gives the human body a Food set of the named resources, each at one per ration, so auto-selection can price a tile's food.
+    /// </summary>
+    private async Task SeedDietAsync(params SustenanceResource[] eaten)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var supplySet = new SupplySet { Code = "human-food", DisplayName = "Human Food", SupplyType = SupplyType.Food };
+        var human = new UnitComponent { Code = UnitComponentSeedData.HUMAN_BODY_CODE, DisplayName = "Human", ComponentType = ComponentType.Body };
+
+        context.SupplySets.Add(supplySet);
+        context.UnitComponents.Add(human);
+
+        await context.SaveChangesAsync();
+
+        context.SupplySetAssets.AddRange(eaten.Select(resource => new SupplySetAsset
+        {
+            SupplySetId = supplySet.Id,
+            AssetId = _assetIdsByCode[SustenanceResourceAssets.CodesByResource[resource]],
+            AmountPerUnit = ScaledAmount.Scale
+        }));
+
+        context.UnitComponentSupplyRequirements.Add(new UnitComponentSupplyRequirement { UnitComponentId = human.Id, SupplySetId = supplySet.Id, Quantity = 1_000 });
+
+        await context.SaveChangesAsync();
     }
 
     private async Task<List<PlayerAssetProduction>> ReadProductionAsync(int settlementId, SustenanceResource resource)
@@ -553,6 +777,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             IsTraversable = true,
             MapEditorHtmlColor = "#7cb342",
             RegenerationPercent = 0.25m,
+            LabourRequirement = _GRASSLAND_REQUIREMENT,
             BaseForageValue = ScaledAmount.FromWhole(40).RawValue,
             BaseHuntValue = ScaledAmount.FromWhole(70).RawValue,
             BaseFishValue = null,
@@ -571,6 +796,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             IsTraversable = true,
             MapEditorHtmlColor = "#1565c0",
             RegenerationPercent = 0.25m,
+            LabourRequirement = _COASTAL_REQUIREMENT,
             BaseForageValue = null,
             BaseHuntValue = null,
             BaseFishValue = ScaledAmount.FromWhole(100).RawValue,
@@ -587,6 +813,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             IsTraversable = true,
             MapEditorHtmlColor = "#e0c068",
             RegenerationPercent = null,
+            LabourRequirement = _DESERT_REQUIREMENT,
             BaseForageValue = ScaledAmount.FromWhole(100).RawValue
         };
 

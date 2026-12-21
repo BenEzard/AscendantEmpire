@@ -48,7 +48,7 @@ export function togglePick(picks: readonly string[], tile: TerritoryTile): reado
  *
  * Picks whose tile is no longer in the territory are dropped and the rest closed up, so a territory that changed under the player never leaves a gap.
  *
- * The settlement's own tile is always Harvested; a pick takes the status the server stored for it, and one not stored yet is Planned.
+ * Each tile takes the status the server stored for it. One not stored yet is Planned, except the settlement's own tile, which is Harvested since it is worked first.
  */
 export function buildExpansionOrder(
   tiles: readonly TerritoryTile[],
@@ -66,6 +66,6 @@ export function buildExpansionOrder(
     y: tile.y,
     number: index + 1,
     isOccupied: tile.isOccupied || enemyTileKeys.has(tileKeyOf(tile)),
-    status: isSettlementTile(tile) ? "Harvested" : (statusByTileKey.get(tileKeyOf(tile)) ?? "Planned"),
+    status: statusByTileKey.get(tileKeyOf(tile)) ?? (isSettlementTile(tile) ? "Harvested" : "Planned"),
   }));
 }

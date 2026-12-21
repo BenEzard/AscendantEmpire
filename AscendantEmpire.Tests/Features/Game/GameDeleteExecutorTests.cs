@@ -288,6 +288,27 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Players' labour modifiers go with their game, and before the players they name, while the biome catalogue they also name survives.")]
+    public async Task ShouldRemoveTheGamesPlayerLabourModifiersWhenItIsDeletedAsync()
+    {
+        int gameId = await SetupGameAsync("Doomed");
+
+        await SeedPlayerLabourModifiersAsync(gameId);
+
+        int biomesBefore = await CountAsync(c => c.CampaignBiomes.CountAsync());
+
+        Processing job = await ExecuteDeleteAsync(gameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
+            Assert.That(await context.PlayerLabourModifiers.AnyAsync(m => m.GameId == gameId), Is.False);
+            Assert.That(await context.CampaignBiomes.CountAsync(), Is.EqualTo(biomesBefore), "Biomes are catalogue data, not the game's.");
+        }
+    }
+
     [Test, Description("Asset banks, their balances and population segments, and the players' reserve policies go with their game, and before the Units and Players they name, while the Asset catalogue survives.")]
     public async Task ShouldRemoveTheGamesAssetBanksWhenItIsDeletedAsync()
     {
@@ -1403,6 +1424,22 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
                 FlatValue = 0,
                 PercentValue = 250
             });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Gives the game's first player an every-biome and a Grassland labour modifier, so the rows reach every foreign key the table has.
+    /// </summary>
+    private async Task SeedPlayerLabourModifiersAsync(int gameId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int playerId = await context.Players.Where(p => p.GameId == gameId).OrderBy(p => p.Id).Select(p => p.Id).FirstAsync();
+
+        context.PlayerLabourModifiers.AddRange(
+            new PlayerLabourModifier { GameId = gameId, PlayerId = playerId, SourceType = ModifierSourceType.Technology, SourceId = 1, BiomeTypeId = null, PercentValue = -100 },
+            new PlayerLabourModifier { GameId = gameId, PlayerId = playerId, SourceType = ModifierSourceType.Technology, SourceId = 1, BiomeTypeId = BiomeType.Grassland, FlatValue = -5_000 });
 
         await context.SaveChangesAsync();
     }

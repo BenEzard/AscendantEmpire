@@ -56,6 +56,15 @@ public class CampaignBiome
     /// </para>
     /// </remarks>
     public decimal? RegenerationPercent { get; set; }
+
+    /// <summary>
+    /// The workers a Settlement needs to work a territory tile of this Biome fully, before the owner's labour modifiers.
+    /// </summary>
+    /// <remarks>
+    /// A tile with fewer workers yields that share of its full yield. Catalogue data, set by the database seed and not by the Biome editor. See "Labour" in
+    /// <c>docs/design/settlements.md</c>.
+    /// </remarks>
+    public int LabourRequirement { get; set; }
     #endregion
 
     #region Map Editor Properties

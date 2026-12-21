@@ -52,11 +52,7 @@ internal class FeedSettlements(
 
         await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
 
-        var diet = await db.UnitComponentSupplyRequirements
-            .Where(requirement => requirement.UnitComponent.Code == UnitComponentSeedData.HUMAN_BODY_CODE)
-            .Where(requirement => requirement.SupplySet.SupplyType == SupplyType.Food)
-            .Select(requirement => new { requirement.SupplySetId, requirement.Quantity })
-            .SingleOrDefaultAsync();
+        SettlementDiet? diet = await SettlementDiet.ReadAsync(db);
 
         if (diet is null)
         {
@@ -69,7 +65,7 @@ internal class FeedSettlements(
             return string.Empty;
         }
 
-        List<SettlementMeal> meals = await ReadMealsAsync(db, context.GameId, diet.Quantity);
+        List<SettlementMeal> meals = await ReadMealsAsync(db, context.GameId, diet.QuantityPerPerson);
 
         if (meals.Count == 0)
         {

@@ -48,6 +48,7 @@ internal class UpsertCampaignMapBiomesHandler(
                 IsWater = b.IsWater,
                 IsTraversable = b.IsTraversable,
                 RegenerationPercent = b.RegenerationPercent,
+                LabourRequirement = b.LabourRequirement,
                 BaseForageValue = b.BaseForageValue,
                 BaseHuntValue = b.BaseHuntValue,
                 BaseFishValue = b.BaseFishValue,
@@ -82,6 +83,7 @@ internal class UpsertCampaignMapBiomesHandler(
             existingBiome.IsWater = updatedValues.IsWater;
             existingBiome.IsTraversable = updatedValues.IsTraversable;
             existingBiome.RegenerationPercent = updatedValues.RegenerationPercent;
+            existingBiome.LabourRequirement = updatedValues.LabourRequirement ?? existingBiome.LabourRequirement;
             // The DTO carries whole numbers from the UI; store them scaled so bonus math keeps precision.
             existingBiome.BaseForageValue = ScaledResourceValue.ToRaw(updatedValues.BaseForageValue);
             existingBiome.BaseHuntValue = ScaledResourceValue.ToRaw(updatedValues.BaseHuntValue);

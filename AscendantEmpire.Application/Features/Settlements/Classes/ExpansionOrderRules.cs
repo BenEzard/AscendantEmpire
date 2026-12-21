@@ -15,8 +15,8 @@ internal readonly record struct ExpansionTileRequest(int X, int Y, int? Campaign
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The Settlement's own tile is always 1, and harvested.</b> It is written on completion, but a Settlement completed before the order existed has no row, so the read
-/// puts it first whatever is stored.
+/// <b>The Settlement's own tile is always 1.</b> It is written on completion, but a Settlement completed before the order existed has no row, so the read puts it
+/// first whatever is stored, as Harvested until a harvest writes its row.
 /// </para>
 /// <para>
 /// <b>Ownership is read, never implied.</b> A stored tile the Settlement no longer owns is left out and the numbers closed up, rather than every ownership write having to
@@ -37,7 +37,7 @@ internal static class ExpansionOrderRules
             .Where(row => row.CampaignMapId != settlementTileId && territoryTileIds.Contains(row.CampaignMapId))
             .OrderBy(row => row.ExpansionOrder);
 
-        return Number(settlementTileId, picks.Select(row => (row.CampaignMapId, row.Status)));
+        return Number(settlementTileId, OwnTileStatus(settlementTileId, stored), picks.Select(row => (row.CampaignMapId, row.Status)));
     }
 
     /// <summary>
@@ -88,14 +88,25 @@ internal static class ExpansionOrderRules
             .Select(tile => tile.CampaignMapId!.Value)
             .Select(tileId => (tileId, statusByTileId.GetValueOrDefault(tileId, SettlementExpansionStatus.Planned)));
 
-        return ServiceResult<IReadOnlyList<ExpansionTileRow>>.Succeed(Number(settlementTileId, picks));
+        return ServiceResult<IReadOnlyList<ExpansionTileRow>>.Succeed(Number(settlementTileId, OwnTileStatus(settlementTileId, stored), picks));
     }
 
-    private static List<ExpansionTileRow> Number(int settlementTileId, IEnumerable<(int CampaignMapId, SettlementExpansionStatus Status)> picks)
+    /// <summary>
+    /// The own tile's status as the last harvest staffed it, or Harvested where no row is stored yet, since a Settlement works its own tile first.
+    /// </summary>
+    private static SettlementExpansionStatus OwnTileStatus(int settlementTileId, IReadOnlyCollection<ExpansionTileRow> stored)
+    {
+        return stored.FirstOrDefault(row => row.CampaignMapId == settlementTileId)?.Status ?? SettlementExpansionStatus.Harvested;
+    }
+
+    private static List<ExpansionTileRow> Number(
+        int settlementTileId,
+        SettlementExpansionStatus ownTileStatus,
+        IEnumerable<(int CampaignMapId, SettlementExpansionStatus Status)> picks)
     {
         return
         [
-            new ExpansionTileRow(settlementTileId, 1, SettlementExpansionStatus.Harvested),
+            new ExpansionTileRow(settlementTileId, 1, ownTileStatus),
             .. picks.Select((pick, index) => new ExpansionTileRow(pick.CampaignMapId, index + 2, pick.Status)),
         ];
     }

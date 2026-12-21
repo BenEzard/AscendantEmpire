@@ -152,7 +152,7 @@ Two processes take a tile's biome yield, and both measure it against the Player'
 | | Force — `Gathering`, end of its Player's turn | Settlement — `HarvestSettlementTerritory`, start of the round |
 | --- | --- | --- |
 | Draws from | The banks within its reach, then the tile unless a Settlement harvests it, then its own load | Every managed tile of its territory not in a Battle |
-| How much it takes | Its need (`individuals × ration`), split across the tile's sources by what each feeds, up to what is available | `MIN(yield, civilians × CIVILIAN_HARVEST_RATE)` per resource |
+| How much it takes | Its need (`individuals × ration`), split across the tile's sources by what each feeds, up to what is available | `yield × MIN(1, workers ÷ labour requirement)` per resource |
 | Measured against | On wild land the standing stock, `MAX(0, yield − Taken)`; on managed land the yield | The yield |
 | Fodder | Not taken: nothing eats it | Taken and banked |
 | Materials | Not taken | Taken |
@@ -160,7 +160,7 @@ Two processes take a tile's biome yield, and both measure it against the Player'
 
 ### Settlement harvest
 
-At the start of every round each Settlement draws from the managed tiles of its territory: per tile and for each of the seven resources, `MIN(yield to the owner, civilians × CIVILIAN_HARVEST_RATE)`, banked into its asset bank. Nothing is written to the tile — not `Taken`, not `FedOnRound` — so the tile is full again next round. A tile with a Battle on it is not harvested. The whole population works every tile (`SettlementWorkAllocation`). See "Harvest" in [../settlements.md](../settlements.md#harvest).
+At the start of every round each Settlement draws from the managed tiles of its territory: per tile and for each of the seven resources, `yield to the owner × MIN(1, workers ÷ labour requirement)`, banked into its asset bank. Nothing is written to the tile — not `Taken`, not `FedOnRound` — so the tile is full again next round. A tile with a Battle on it is not harvested. Workers fill the tiles in expansion order (`SettlementWorkAllocation`). See "Harvest" and "Labour" in [../settlements.md](../settlements.md#harvest).
 
 ### Feeding a Force
 
@@ -509,7 +509,9 @@ Pure and database-free apart from the readers, so the rules are tested on their 
 | File | Role |
 | --- | --- |
 | [HarvestSettlementTerritory.cs](../../../AscendantEmpire.Application/Features/Turns/Services/TurnPipeline/Campaign/StartRound/HarvestSettlementTerritory.cs) | Start of round: harvests every Settlement's managed territory into its bank. |
-| [SettlementHarvestCalculator.cs](../../../AscendantEmpire.Application/Features/Settlements/Classes/SettlementHarvestCalculator.cs) | `MIN(yield, civilians × CIVILIAN_HARVEST_RATE)` per tile and resource. Pure. |
+| [SettlementHarvestCalculator.cs](../../../AscendantEmpire.Application/Features/Settlements/Classes/SettlementHarvestCalculator.cs) | `yield × MIN(1, workers ÷ requirement)` per tile and resource. Pure. |
+| [SettlementWorkAllocation.cs](../../../AscendantEmpire.Application/Features/Settlements/Classes/SettlementWorkAllocation.cs) | Places a Settlement's workers along its expansion order, then on the best unnumbered tiles. Pure. |
+| [PlayerLabourRequirementReader.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/PlayerLabourRequirementReader.cs) | A Player's labour requirement per biome: `LabourRequirement` with their `PlayerLabourModifier` rows applied. |
 
 ### Application — the turn pipeline
 
@@ -596,7 +598,7 @@ The first two are on [BiomesController.cs](../../../AscendantEmpire.Api/Controll
 
 ### Harvesting, at the start of the round (`HarvestSettlementTerritory`)
 
-Each Settlement takes `MIN(yield to the owner, civilians × CIVILIAN_HARVEST_RATE)` per managed territory tile not in a Battle, for each of the seven resources, and banks it. Nothing is written to the tile. The step by step is "Harvest" in [../settlements.md](../settlements.md#harvest).
+Each Settlement takes `yield to the owner × MIN(1, workers ÷ labour requirement)` per managed territory tile not in a Battle, for each of the seven resources, and banks it. Nothing is written to the tile. The step by step is "Harvest" in [../settlements.md](../settlements.md#harvest).
 
 ### Feeding, at the end of a Player's turn (`Gathering`)
 
@@ -671,7 +673,7 @@ Technology is the one source that grants a modifier, so two Players differ on th
 | Force gathering bonuses | One Force's draw | Designed in [Depletion rules](#depletion-rules); not the same thing as a modifier, since it lowers the draw rather than raising the tile. |
 | Terrain improvements (Irrigation, Farm) | The tile an owner improves | No schema; see [infrastructure.md](infrastructure.md). |
 | Equipment chains and productivity rate | — | No schema. |
-| Civilian allocation | Which tiles a Settlement's civilians work | `SettlementWorkAllocation` puts the whole population on every tile. |
+| Labour modifier | The workers a tile needs, per biome or every biome | `PlayerLabourModifier` is read by the harvest; nothing grants rows yet. |
 
 Never per Player: biome bases, Regeneration Percent, the river amounts, and Oasis and Reef.
 

@@ -64,6 +64,7 @@ internal class AddCampaignMapBiomesHandler(
             IsWater = biome.IsWater,
             IsTraversable = biome.IsTraversable,
             RegenerationPercent = biome.RegenerationPercent,
+            LabourRequirement = biome.LabourRequirement ?? AddOrUpdateCampaignMapBiomeDto.DEFAULT_LABOUR_REQUIREMENT,
             // The DTO carries whole numbers from the UI; store them scaled so bonus math keeps precision.
             BaseForageValue = ScaledResourceValue.ToRaw(biome.BaseForageValue),
             BaseHuntValue = ScaledResourceValue.ToRaw(biome.BaseHuntValue),

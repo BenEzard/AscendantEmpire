@@ -247,9 +247,9 @@ The player numbers a settlement's territory tiles in the order it is to expand i
 
 **The settlement's own tile is always 1.** It is written as 1 when construction finishes, in the same transaction as the territory, and the read puts it first whether or not its row exists. The `PUT` takes only the coordinates of the tiles after it, and refuses the whole list if it names the own tile, a tile outside the territory, a tile off the map or a tile twice.
 
-**Each numbered tile carries a status**, Harvested or Planned: whether the settlement works it yet or is still to expand to it. The own tile is Harvested; a new pick is Planned; a tile keeps its status wherever it is moved in the order. Nothing yet moves a tile from Planned to Harvested — that is the population growth this order exists for.
+**The order is where the workers go.** The harvest fills the numbered tiles in order, each up to its labour requirement, and appends tiles of its own when it has workers left — see "Labour" below.
 
-**The status is not read by the harvest.** The harvest still takes the whole territory, so tiles after the first show Planned while they are being harvested.
+**Each numbered tile carries a status**, written by every harvest from the workers it placed there: **Planned** with none, **Partially Harvested** with fewer than the tile's requirement, **Harvested** with the whole requirement. A new pick is Planned until the next harvest; a tile keeps its status wherever it is moved in the order. The status is shown, not read: what a tile yields follows its workers.
 
 **The order never implies ownership.** A numbered tile the settlement has since lost is left out when the order is read, and the numbers close up; the next save rewrites the list without it. A captured settlement keeps its order, which then belongs to whoever holds it.
 
@@ -274,15 +274,15 @@ Every **managed** tile carrying this settlement in `CampaignMap.OwnedBySettlemen
 
 ### The take
 
-Territory is **managed land** — see [campaign-map/tile-yield.md](campaign-map/tile-yield.md#managed-and-wild-land): it gives its full yield every round and never depletes. Per tile and for each of the seven resources the settlement takes `MIN(yield to the owner, the staffed share)`. The yield is the biome's base with the owner's `PlayerYieldModifier` rows for that resource applied — `Base + Base × ΣPercent + ΣFlat` — plus the river bonus for the four foods ([campaign-map/tile-yield.md](campaign-map/tile-yield.md#rivers)). Nothing is written to the tile: not `Taken`, not `FedOnRound`.
+Territory is **managed land** — see [campaign-map/tile-yield.md](campaign-map/tile-yield.md#managed-and-wild-land): it gives its full yield every round and never depletes. Per tile and for each of the seven resources the settlement takes `yield to the owner × MIN(1, workers ÷ requirement)` — see "Labour" below. The yield is the biome's base with the owner's `PlayerYieldModifier` rows for that resource applied — `Base + Base × ΣPercent + ΣFlat` — plus the river bonus for the four foods ([campaign-map/tile-yield.md](campaign-map/tile-yield.md#rivers)). Nothing is written to the tile: not `Taken`, not `FedOnRound`.
 
-A yield modifier, food or material, raises the harvest directly, up to the staffed share.
+A yield modifier, food or material, raises the harvest of every tile in step with its staffing.
 
 #### Materials
 
 **The material bases are what a people gets out before any technology.** A tile with Stone 2 yields 2 a round to a player with no modifiers, and 20 to one holding a +900% Stone modifier. Material grants are authored in `TechnologyYieldModifierGrant` beside the food ones and reach the player through the same reconcile; grants from several technologies sum.
 
-The civilian cap applies to the yield, so a small settlement is limited by its hands: a Settlement of 1 takes at most 1 of each material a tile, however rich the land. A fractional take banks as a fraction.
+A partly worked tile gives the same share of its materials as of its food, since one crew works the whole tile. A fractional take banks as a fraction.
 
 Each maps to the generic asset of its kind, the same three the game's starting stock is denominated in:
 
@@ -292,17 +292,31 @@ Each maps to the generic asset of its kind, the same three the game's starting s
 | Stone | `ConstructionMaterials.Stone.RawRock.GenericRock` |
 | Bone | `RawMaterials.RawMaterials.Bone` |
 
-The yield is its own ceiling, so the staffed share below only ever binds on a very small settlement. A village banks its territory's material yield every round, indefinitely.
+A village banks the material yield of the tiles it works every round, indefinitely.
 
-### Who does the work
+### Labour
 
-**Every healthy person works every tile.** People of every status work the fields — civilians, slaves, the interned and prisoners alike — but the sick do not. A settlement of 100 healthy people staffs each of its nine tiles with 100, and the staffed share of a tile is that number times a flat rate per worker.
+**The workers are the healthy people of every status** — civilians, slaves, the interned and prisoners alike. The sick do not work. Effective labour is the sum over groups of `healthy × productivity`, and productivity is 1.0 until rations are modelled.
 
-> This is deliberately unrealistic, and is the first thing to refine. A population cannot work nine tiles at once, so the cap binds only on a small settlement. It becomes the real constraint once civilians are **allocated** to tiles — a count per settlement and tile, held in its own table rather than on the player-neutral `CampaignMap` row. The allocation is the only part that changes: the harvest already asks one place how many civilians work a tile.
+**Each tile has a labour requirement**: the workers it takes to work it fully. It comes from the biome's `CampaignBiome.LabourRequirement`, set by the database seed and not by the Biome editor, with the owner's `PlayerLabourModifier` rows applied in the same shape as the yield modifiers — `Base + Base × ΣPercent + ΣFlat` — a part-worker rounding up and the result floored at 1. Nothing grants labour modifiers yet; technology that lowers the requirement is still to be authored.
+
+| Biome | Requirement |
+| --- | --- |
+| Desert, Ice | 20 |
+| Coastal, Arid, Tundra | 30 |
+| Grassland, Ocean | 40 |
+| Woodland | 45 |
+| Forest | 50 |
+| Jungle | 60 |
+
+**Workers fill tiles in expansion order**, own tile first, each up to its requirement before the next gets any. A tile with `W` workers yields `MIN(1, W ÷ requirement)` of its full yield, of every resource it offers: one crew works the whole tile. An occupied or Disputed tile keeps its place in the order but takes nobody, and its workers pass on.
+
+**Auto-selection.** Workers left over once every numbered tile is full go to the best unnumbered tile of the territory, then the next best, until they are placed or the territory runs out. Best is the most food, priced in rations through the people's Food set, then the most materials, then the lowest tile id. A tile picked this way is written to `SettlementExpansionTiles` after the player's picks, like a pick of their own, so it shows on the Territory page and the player can reorder it. Workers still left over after that are spare.
+
+The allocator is `SettlementWorkAllocation`; `SettlementHarvestCalculator` applies the staffed fraction.
 
 ### Details
 
-- **The rate per civilian is one unit** of a resource, per tile, per round, so a settlement of 30 takes at most 30 of each resource a tile.
 - **The owner is the Structure's owner** — `StructureInstance.OwnedByPlayerId`, which is where a settlement's ownership lives and what a conquest moves. A captured settlement therefore harvests against its new owner's values from the round after it changes hands, which in practice means its materials at the new owner's yield.
 - **Rounding goes against the settlement**, in thousandths, the same way the tile's own arithmetic rounds against the tile.
 - **Water in a territory harvests normally.** A tile is harvested for whatever its biome has a base value for, so an owned coastal tile gives its Fish and no rule is needed to tell land from water.
@@ -316,17 +330,17 @@ Through `IAssetBankCreditService`, as a credit arriving at the settlement, which
 
 ### A worked example
 
-A village of 100 on nine grassland tiles — Forage 40, Hunt 70, Wood, Stone and Bone 4 each — whose owner has no yield modifiers, with one unit of any food feeding one individual for a turn:
+A village of 100 healthy people on nine grassland tiles — Forage 40, Hunt 70, Wood, Stone and Bone 4 each, 40 workers to work one fully — whose owner has no modifiers, with one unit of any food feeding one person for a round. The first two tiles in the order take 40 workers each and the third the last 20; the other six are Planned.
 
-| | Per tile | Across nine tiles |
-| --- | --- | --- |
-| Forage harvested | 40 | 360 |
-| Hunt harvested | 70 | 630 |
-| Food the population needs | | 100 |
-| **Food banked** | | **890** |
-| Wood, Stone and Bone harvested | 4 each | 36 each |
+| | Tiles 1 and 2 (40 workers) | Tile 3 (20 workers) | In all |
+| --- | --- | --- | --- |
+| Forage harvested | 40 each | 20 | 100 |
+| Hunt harvested | 70 each | 35 | 175 |
+| Food the population eats | | | 100 |
+| **Food left over** | | | **175** |
+| Wood, Stone and Bone harvested | 4 each | 2 each | 10 each |
 
-The tile toolbar shows the same Forage 40, Hunt 70 on each of those tiles every round. Settlement food income is deliberately left high for a later balance pass.
+The tile toolbar shows the full Forage 40, Hunt 70 on each of those tiles; the third is Partially Harvested and gives half of it.
 
 ### Own Forces on territory
 

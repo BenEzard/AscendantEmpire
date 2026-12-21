@@ -38,7 +38,8 @@ namespace AscendantEmpire.Tests.Features.Technologies;
 internal class TechnologyYieldGrantHarvestTests : InMemoryTestBase
 {
     private const int _GAME_ID = 1;
-    private const int _CIVILIANS = 100;
+    // A tile worked by its whole requirement, so the take is the full yield.
+    private const int _FULL_CREW = 30;
     private const string _TECHNOLOGY_CODE = "Test.MaterialYield";
 
     private readonly PlayerTechnologyYieldModifierService _reconciler = new(NullLogger<PlayerTechnologyYieldModifierService>.Instance);
@@ -143,7 +144,7 @@ internal class TechnologyYieldGrantHarvestTests : InMemoryTestBase
 
         PlayerYieldValues values = await _reader.GetValuesAsync(context, _playerId);
 
-        return SettlementHarvestCalculator.CalculateTake(values.GetValue(BiomeType.Tundra, resource), _CIVILIANS);
+        return SettlementHarvestCalculator.CalculateTake(values.GetValue(BiomeType.Tundra, resource), workers: _FULL_CREW, requirement: _FULL_CREW);
     }
 
     private async Task SetStatusAsync(TechnologyStatus status)

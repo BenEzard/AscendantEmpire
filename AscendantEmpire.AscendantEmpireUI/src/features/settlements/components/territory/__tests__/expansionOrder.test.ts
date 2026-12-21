@@ -79,11 +79,18 @@ describe("expansionOrder", () => {
     expect(order.map((pick) => `${pick.tileKey}:${pick.isOccupied}`)).toEqual(["10,10:false", "11,10:true", "10,11:true", "9,10:false"]);
   });
 
-  /** The settlement's own tile is always worked; a pick reads as the server stored it, and one it has not stored yet is still to be expanded to. */
-  it("marks the settlement tile Harvested and an unknown pick Planned", () => {
+  /** With nothing stored the settlement's own tile is worked first, and a pick the server has not stored yet is still to be expanded to. */
+  it("marks an unstored settlement tile Harvested and an unknown pick Planned", () => {
     const order = buildExpansionOrder(TILES, ["11,10", "10,11"], new Set(), new Map([["10,11", "Harvested"]]));
 
     expect(order.map((pick) => `${pick.tileKey}:${pick.status}`)).toEqual(["10,10:Harvested", "11,10:Planned", "10,11:Harvested"]);
+  });
+
+  /** The harvest writes the own tile's staffing too, so a settlement too sick to work it shows it as the server stored it. */
+  it("reads the settlement tile's status from the server when it is stored", () => {
+    const order = buildExpansionOrder(TILES, ["11,10"], new Set(), new Map([["10,10", "PartiallyHarvested"]]));
+
+    expect(order.map((pick) => `${pick.tileKey}:${pick.status}`)).toEqual(["10,10:PartiallyHarvested", "11,10:Planned"]);
   });
 
   /** A tile the territory lost since it was picked has nothing to number, and the rest close up behind it. */

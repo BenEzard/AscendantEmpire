@@ -1,4 +1,12 @@
+import type { ExpansionStatus } from "@/features/settlements/api/settlementExpansionOrderApi";
+
 import type { ExpansionPick } from "./expansionOrder";
+
+const STATUS_LABELS: Record<ExpansionStatus, string> = {
+  Planned: "Planned",
+  PartiallyHarvested: "Partially Harvested",
+  Harvested: "Harvested",
+};
 
 export interface TerritoryExpansionTableProps {
   order: readonly ExpansionPick[];
@@ -35,7 +43,7 @@ export default function TerritoryExpansionTable({ order }: TerritoryExpansionTab
               {pick.x}, {pick.y}
             </td>
             <td className="px-2 py-1 text-right tabular-nums">{pick.number}</td>
-            <td className="px-2 py-1">{pick.status}</td>
+            <td className="px-2 py-1">{STATUS_LABELS[pick.status]}</td>
           </tr>
         ))}
       </tbody>

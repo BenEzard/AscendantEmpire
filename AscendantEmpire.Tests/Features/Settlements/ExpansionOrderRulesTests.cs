@@ -21,6 +21,16 @@ internal class ExpansionOrderRulesTests
         Assert.That(order, Is.EqualTo(new[] { new ExpansionTileRow(_OWN_TILE_ID, 1, SettlementExpansionStatus.Harvested) }));
     }
 
+    [Test, Description("The own tile reads with the status the last harvest stored for it, so a settlement too sick to work shows its own tile as Planned.")]
+    public void ShouldReadTheSettlementTilesStoredStatusWhenItHasARow()
+    {
+        ExpansionTileRow[] stored = [new(_OWN_TILE_ID, 1, SettlementExpansionStatus.Planned)];
+
+        IReadOnlyList<ExpansionTileRow> order = ExpansionOrderRules.Read(_OWN_TILE_ID, stored, new HashSet<int> { _OWN_TILE_ID });
+
+        Assert.That(order.Single().Status, Is.EqualTo(SettlementExpansionStatus.Planned));
+    }
+
     [Test, Description("A tile the settlement has since lost drops out and the numbers close up, so the order never shows a gap or a tile it does not own.")]
     public void ShouldCloseUpTheNumbersWhenAStoredTileLeftTheTerritory()
     {

@@ -42,6 +42,7 @@ internal static class SeededBiomes
             IsWater = seeded.IsWater,
             IsTraversable = seeded.IsTraversable,
             RegenerationPercent = seeded.RegenerationPercent,
+            LabourRequirement = seeded.LabourRequirement ?? AddOrUpdateCampaignMapBiomeDto.DEFAULT_LABOUR_REQUIREMENT,
             IsPaintableOnCampaignMap = seeded.IsPaintableOnCampaignMap,
             MapEditorHtmlColor = seeded.MapEditorHtmlColor,
             CanBeElevated = seeded.CanBeElevated,

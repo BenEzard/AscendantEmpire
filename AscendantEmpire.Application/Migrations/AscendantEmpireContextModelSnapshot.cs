@@ -1577,6 +1577,52 @@ namespace AscendantEmpire.Application.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerLabourModifier", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BiomeTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("FlatValue")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("PercentValue")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SourceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SourceType")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BiomeTypeId");
+
+                    b.HasIndex("GameId")
+                        .HasDatabaseName("IX_PlayerLabourModifier_GameId");
+
+                    b.HasIndex("PlayerId", "SourceType", "SourceId", "BiomeTypeId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlayerLabourModifier_Player_Source_Biome");
+
+                    b.ToTable("PlayerLabourModifier", "game", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlayerLabourModifier_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
+                        });
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerMapResourceModifier", b =>
                 {
                     b.Property<int>("Id")
@@ -2457,6 +2503,9 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Property<bool>("IsWater")
                         .HasColumnType("bit");
+
+                    b.Property<int>("LabourRequirement")
+                        .HasColumnType("int");
 
                     b.Property<string>("MapEditorHtmlColor")
                         .IsRequired()
@@ -6262,6 +6311,29 @@ namespace AscendantEmpire.Application.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("FK_PlayerKnownTileAsset_Player_PlayerId");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerLabourModifier", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
+                        .WithMany()
+                        .HasForeignKey("BiomeTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_PlayerLabourModifier_CampaignBiome_BiomeTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerLabourModifier_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerLabourModifier_Player_PlayerId");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerMapResourceModifier", b =>

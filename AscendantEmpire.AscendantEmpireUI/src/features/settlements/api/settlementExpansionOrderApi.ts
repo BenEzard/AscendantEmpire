@@ -1,7 +1,7 @@
 import { http } from "@/api/http";
 
-/** Whether a numbered tile is harvested yet or still to be expanded to. Stored and shown only: the harvest does not read it until growth is built. */
-export type ExpansionStatus = "Planned" | "Harvested";
+/** How fully a numbered tile was staffed at the last harvest: no workers, fewer than its labour requirement, or the whole requirement. */
+export type ExpansionStatus = "Planned" | "PartiallyHarvested" | "Harvested";
 
 /** One numbered tile of a settlement's expansion order, by world coordinates. */
 export interface ExpansionTile {

@@ -13,6 +13,7 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Enums.Maps;
 
 using Microsoft.EntityFrameworkCore;
@@ -23,17 +24,23 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartRound;
 
 /// <summary>
-/// Draws every Settlement's food and materials off the tiles of its own territory at the start of the Round, and banks what it draws.
+/// Places every Settlement's workers on the tiles of its territory at the start of the Round, draws food and materials off the tiles they work, and banks what
+/// it draws.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The territory is the tiles carrying the Settlement in <see cref="CampaignMap.OwnedBySettlementId"/>, so a camp draws from the single tile it stands on.
-/// A Settlement whose construction has not finished is not harvested for at all. See "Harvest" in <c>docs/design/settlements.md</c>.
+/// A Settlement whose construction has not finished is not harvested for at all. See "Harvest" and "Labour" in <c>docs/design/settlements.md</c>.
 /// </para>
 /// <para>
-/// <b>Territory is managed land</b> (<see cref="ManagedLand"/>): every resource is taken at <c>MIN(owner's yield, civilians × CIVILIAN_HARVEST_RATE)</c>, every
-/// Round, and nothing is written to the tile's <c>Taken</c>. The yield is the biome's base with the owner's yield modifiers, plus the river for food. An occupied
-/// tile is wild and a tile with a Battle on it is Disputed, and neither is harvested.
+/// <b>Labour.</b> The workers are the Settlement's healthy people of every status. They fill tiles in expansion order up to each tile's labour requirement
+/// (<see cref="IPlayerLabourRequirementReader"/>), and any left over append the best unnumbered tiles to the order (<see cref="SettlementWorkAllocation"/>). Each
+/// tile's expansion row is written back with the status its staffing earns, and an appended tile gets a row of its own, like a player's pick.
+/// </para>
+/// <para>
+/// <b>Territory is managed land</b> (<see cref="ManagedLand"/>): a tile gives its owner's yield, river included for food, times the share of its requirement that
+/// is staffed, every Round, and nothing is written to the tile's <c>Taken</c>. An occupied tile is wild and a tile with a Battle on it is Disputed: neither takes
+/// workers nor is harvested.
 /// </para>
 /// <para>
 /// Each Settlement's credit goes over on its own, so one Settlement with no bank does not stop the rest of the Game harvesting.
@@ -45,8 +52,10 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 internal class HarvestSettlementTerritory(
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     IPlayerYieldValueReader yieldValueReader,
+    IPlayerLabourRequirementReader labourRequirementReader,
     ISustenanceAssetReader sustenanceAssetReader,
     IMaterialAssetReader materialAssetReader,
+    ISupplySetMembershipReader supplySetMembershipReader,
     ISightDataReader sightDataReader,
     ICampaignRiverReader campaignRiverReader,
     IAssetBankCreditService creditService,
@@ -75,8 +84,6 @@ internal class HarvestSettlementTerritory(
         //       TakeResources and by nothing else - see "Not part of this model" in docs/design/settlements.md.
         // TODO: The surplus does not fund growth yet. A Settlement's people eat out of the bank at the end of the Round (FeedSettlements), and what the harvest
         //       leaves over is meant to grow them.
-        // TODO: Civilians work every tile at once, which a population cannot do. An allocation - a count per Settlement and tile - replaces
-        //       SettlementWorkAllocation and nothing else.
         // TODO: Rerun risk. The pipeline is not transactional, so if a later start-of-Round process fails and the Round is started again, every Settlement
         //       harvests a second time. Gathering carries the same risk; guard both once the pipeline's retry story is settled.
 
@@ -91,9 +98,10 @@ internal class HarvestSettlementTerritory(
             .Select(settlement => new
             {
                 settlement.Id,
-                // Every status works the fields; only the healthy count.
+                // Every status works the fields; only the healthy count. TODO(RS-69): weight each group by its ration's productivity, 1.0 until rations exist.
                 Workforce = db.PopulationSegments.Where(segment => segment.AssetBank.SettlementId == settlement.Id).Sum(segment => segment.HealthyCount),
-                OwnerPlayerId = settlement.StructureInstance.OwnedByPlayerId
+                OwnerPlayerId = settlement.StructureInstance.OwnedByPlayerId,
+                OwnTileId = settlement.StructureInstance.CampaignMapTileId
             })
             .ToListAsync();
 
@@ -104,8 +112,23 @@ internal class HarvestSettlementTerritory(
 
         int[] settlementIds = [.. settlements.Select(settlement => settlement.Id)];
 
-        // The managed, undisputed territory. The coordinates come back because the rivers that enrich a tile are keyed by them rather than by tile id.
-        List<TerritoryTile> tiles = await db.CampaignMaps
+        // The whole territory, worked or not, since the expansion order is read against it.
+        Dictionary<int, HashSet<int>> territoryIdsBySettlementId = (await db.CampaignMaps
+            .Where(tile => tile.GameId == context.GameId)
+            .Where(tile => tile.OwnedBySettlementId != null && settlementIds.Contains(tile.OwnedBySettlementId.Value))
+            .Select(tile => new { tile.CampaignMapId, SettlementId = tile.OwnedBySettlementId!.Value })
+            .ToListAsync())
+            .GroupBy(tile => tile.SettlementId)
+            .ToDictionary(group => group.Key, group => group.Select(tile => tile.CampaignMapId).ToHashSet());
+
+        if (territoryIdsBySettlementId.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        // The managed, undisputed territory: the tiles that can be worked. The coordinates come back because the rivers that enrich a tile are keyed by them rather
+        // than by tile id.
+        List<TerritoryTile> workableTiles = await db.CampaignMaps
             .Where(tile => tile.GameId == context.GameId)
             .Where(tile => tile.OwnedBySettlementId != null && settlementIds.Contains(tile.OwnedBySettlementId.Value))
             .Where(ManagedLand.IS_MANAGED)
@@ -120,30 +143,37 @@ internal class HarvestSettlementTerritory(
                 tile.Geography.IsWater))
             .ToListAsync();
 
-        if (tiles.Count == 0)
-        {
-            return string.Empty;
-        }
+        // Tracked, because the harvest writes each tile's status back and appends its auto-picks.
+        Dictionary<int, List<SettlementExpansionTile>> expansionRowsBySettlementId = (await db.SettlementExpansionTiles
+            .Where(row => settlementIds.Contains(row.SettlementId))
+            .ToListAsync())
+            .GroupBy(row => row.SettlementId)
+            .ToDictionary(group => group.Key, group => group.ToList());
 
         // Null when the Game's geometry could not be read, which is told apart from "no rivers" below: it must not be mistaken for a tile that lost one.
-        IReadOnlyDictionary<Coord, TileRivers>? riversByCoord = await ReadRiversAsync(db, context.GameId, [.. tiles.Select(tile => new Coord(tile.XCoord, tile.YCoord))]);
+        IReadOnlyDictionary<Coord, TileRivers>? riversByCoord = workableTiles.Count == 0
+            ? null
+            : await ReadRiversAsync(db, context.GameId, [.. workableTiles.Select(tile => new Coord(tile.XCoord, tile.YCoord))]);
 
         // One read per owning Player, however many Settlements they hold.
         var valuesByPlayerId = new Dictionary<int, PlayerYieldValues>();
+        var labourByPlayerId = new Dictionary<int, PlayerLabourRequirements>();
 
         foreach (int playerId in settlements.Select(settlement => settlement.OwnerPlayerId).Distinct())
         {
             valuesByPlayerId[playerId] = await yieldValueReader.GetValuesAsync(db, playerId);
+            labourByPlayerId[playerId] = await labourRequirementReader.GetRequirementsAsync(db, playerId);
         }
 
         IReadOnlyDictionary<SustenanceResource, int> sustenanceAssetIds = await sustenanceAssetReader.GetAssetIdsAsync(db);
         IReadOnlyDictionary<MaterialResource, int> materialAssetIds = await materialAssetReader.GetAssetIdsAsync(db);
+        IReadOnlyDictionary<int, long> rationCostByAssetId = await ReadRationCostsAsync(db, context.GameId);
 
         Dictionary<int, string> resourceNameByAssetId = BuildResourceNames(sustenanceAssetIds, materialAssetIds);
 
-        Dictionary<int, List<TerritoryTile>> tilesBySettlementId = tiles
+        Dictionary<int, List<TerritoryTile>> workableTilesBySettlementId = workableTiles
             .GroupBy(tile => tile.SettlementId)
-            .ToDictionary(group => group.Key, group => group.OrderBy(tile => tile.CampaignMapId).ToList());
+            .ToDictionary(group => group.Key, group => group.ToList());
 
         int harvestedSettlementCount = 0;
         var totalTakenByAssetId = new Dictionary<int, ScaledAmount>();
@@ -151,24 +181,43 @@ internal class HarvestSettlementTerritory(
 
         foreach (var settlement in settlements.OrderBy(settlement => settlement.Id))
         {
-            if (tilesBySettlementId.TryGetValue(settlement.Id, out List<TerritoryTile>? territory) == false)
+            if (territoryIdsBySettlementId.TryGetValue(settlement.Id, out HashSet<int>? territoryIds) == false)
             {
-                // No managed territory: unfinished, or every tile occupied or disputed.
                 continue;
             }
 
-            long civilians = SettlementWorkAllocation.CiviliansOnTile(settlement.Workforce);
             PlayerYieldValues values = valuesByPlayerId[settlement.OwnerPlayerId];
+            PlayerLabourRequirements labour = labourByPlayerId[settlement.OwnerPlayerId];
+
+            Dictionary<int, TileHarvest> fullYieldByTileId = workableTilesBySettlementId.GetValueOrDefault(settlement.Id, [])
+                .ToDictionary(
+                    tile => tile.CampaignMapId,
+                    tile => MeasureFullYield(tile, labour, values, riversByCoord, sustenanceAssetIds, materialAssetIds, rationCostByAssetId));
+
+            List<SettlementExpansionTile> expansionRows = expansionRowsBySettlementId.GetValueOrDefault(settlement.Id, []);
+
+            WorkAllocation allocation = AllocateWorkers(settlement.Workforce, settlement.OwnTileId, territoryIds, expansionRows, fullYieldByTileId);
+
+            WriteExpansionStatuses(db, settlement.Id, allocation, expansionRows);
 
             var takenByAssetId = new Dictionary<int, ScaledAmount>();
 
-            foreach (TerritoryTile tile in territory)
+            foreach (StaffedTile staffed in allocation.Tiles)
             {
-                bool isWater = CampaignTileTerrain.IsWater(tile.BiomeIsWater, tile.GeographyIsWater);
-                TileRivers? rivers = riversByCoord?.GetValueOrDefault(new Coord(tile.XCoord, tile.YCoord));
+                if (fullYieldByTileId.TryGetValue(staffed.CampaignMapId, out TileHarvest? tileYield) == false)
+                {
+                    continue;
+                }
 
-                HarvestSustenance(tile, isWater, rivers, civilians, values, sustenanceAssetIds, takenByAssetId);
-                HarvestMaterials(tile, civilians, values, materialAssetIds, takenByAssetId);
+                foreach ((int assetId, ScaledAmount fullYield) in tileYield.FullYieldByAssetId)
+                {
+                    ScaledAmount take = SettlementHarvestCalculator.CalculateTake(fullYield, staffed.Workers, staffed.Requirement);
+
+                    if (take > ScaledAmount.Zero)
+                    {
+                        takenByAssetId[assetId] = takenByAssetId.GetValueOrDefault(assetId) + take;
+                    }
+                }
             }
 
             AssetCredit[] credits =
@@ -224,12 +273,14 @@ internal class HarvestSettlementTerritory(
             AddInto(totalUnplacedByAssetId, unplacedByAssetId);
 
             logger.LogInformation(
-                "Settlement Id {SettlementId} of Player Id {PlayerId} (workforce {Workforce}) harvested from {TileCount} territory tile(s) in Game Id {GameId}, Round {RoundNumber}: "
-                    + "{Harvested}. Wasted for want of storage: {Wasted}.",
+                "Settlement Id {SettlementId} of Player Id {PlayerId} (workforce {Workforce}, spare {SpareWorkers}) worked {WorkedTileCount} territory tile(s), "
+                    + "{AutoSelectedCount} newly picked, in Game Id {GameId}, Round {RoundNumber}: {Harvested}. Wasted for want of storage: {Wasted}.",
                 settlement.Id,
                 settlement.OwnerPlayerId,
                 settlement.Workforce,
-                territory.Count,
+                allocation.SpareWorkers,
+                allocation.Tiles.Count(tile => tile.Workers > 0),
+                allocation.Tiles.Count(tile => tile.IsAutoSelected),
                 context.GameId,
                 context.CurrentRoundNumber,
                 DescribeAmounts(takenByAssetId, resourceNameByAssetId),
@@ -239,10 +290,10 @@ internal class HarvestSettlementTerritory(
         await db.SaveChangesAsync();
 
         logger.LogInformation(
-            "Harvested {SettlementCount} Settlement(s) across {TileCount} territory tile(s) in Game Id {GameId} at the start of Round {RoundNumber}: "
+            "Harvested {SettlementCount} Settlement(s) across {TileCount} workable territory tile(s) in Game Id {GameId} at the start of Round {RoundNumber}: "
                 + "{Harvested}. Wasted for want of storage: {Wasted}.",
             harvestedSettlementCount,
-            tiles.Count,
+            workableTiles.Count,
             context.GameId,
             context.CurrentRoundNumber,
             DescribeAmounts(totalTakenByAssetId, resourceNameByAssetId),
@@ -252,67 +303,164 @@ internal class HarvestSettlementTerritory(
     }
 
     /// <summary>
-    /// Takes one tile's sustenance for a Settlement, accumulating what is banked.
+    /// Places one Settlement's workers: along its expansion order as it reads against the territory, then on the best unnumbered workable tiles.
     /// </summary>
-    private static void HarvestSustenance(
-        TerritoryTile tile,
-        bool isWater,
-        TileRivers? rivers,
-        long civilians,
-        PlayerYieldValues values,
-        IReadOnlyDictionary<SustenanceResource, int> sustenanceAssetIds,
-        Dictionary<int, ScaledAmount> takenByAssetId)
+    private static WorkAllocation AllocateWorkers(
+        int workforce,
+        int ownTileId,
+        HashSet<int> territoryIds,
+        List<SettlementExpansionTile> expansionRows,
+        Dictionary<int, TileHarvest> fullYieldByTileId)
     {
-        foreach (SustenanceResource resource in _SUSTENANCE_RESOURCES)
+        ExpansionTileRow[] stored = [.. expansionRows.Select(row => new ExpansionTileRow(row.CampaignMapId, row.ExpansionOrder, row.Status))];
+
+        IReadOnlyList<ExpansionTileRow> order = ExpansionOrderRules.Read(ownTileId, stored, territoryIds);
+
+        // A tile that cannot be worked keeps its place but needs nobody, so its requirement is never read.
+        LabourTile[] labourTiles =
+        [
+            .. order.Select(row => fullYieldByTileId.TryGetValue(row.CampaignMapId, out TileHarvest? tile)
+                ? new LabourTile(row.CampaignMapId, tile.Requirement, IsWorkable: true)
+                : new LabourTile(row.CampaignMapId, LabourRequirementCalculator.MINIMUM_REQUIREMENT, IsWorkable: false))
+        ];
+
+        HashSet<int> orderedIds = [.. order.Select(row => row.CampaignMapId)];
+
+        IReadOnlyList<CandidateTile> candidates = SettlementWorkAllocation.RankCandidates(fullYieldByTileId
+            .Where(entry => orderedIds.Contains(entry.Key) == false)
+            .Select(entry => new CandidateTile(entry.Key, entry.Value.Requirement, entry.Value.FoodRations, entry.Value.Materials)));
+
+        return SettlementWorkAllocation.Allocate(workforce, labourTiles, candidates);
+    }
+
+    /// <summary>
+    /// Writes each staffed tile's status onto its expansion row, adding the row where there is none: the own tile of a Settlement completed before the order
+    /// existed, or a tile the allocator appended.
+    /// </summary>
+    /// <remarks>
+    /// Rows are never renumbered here: an appended tile goes after the highest number stored, and the read closes up any gap a lost tile left.
+    /// </remarks>
+    private static void WriteExpansionStatuses(AscendantEmpireContext db, int settlementId, WorkAllocation allocation, List<SettlementExpansionTile> expansionRows)
+    {
+        Dictionary<int, SettlementExpansionTile> rowByTileId = expansionRows.ToDictionary(row => row.CampaignMapId);
+        int nextOrder = expansionRows.Count == 0 ? 2 : Math.Max(2, expansionRows.Max(row => row.ExpansionOrder) + 1);
+
+        for (int index = 0; index < allocation.Tiles.Count; index++)
         {
-            if (sustenanceAssetIds.TryGetValue(resource, out int assetId) == false)
+            StaffedTile staffed = allocation.Tiles[index];
+
+            if (rowByTileId.TryGetValue(staffed.CampaignMapId, out SettlementExpansionTile? row))
             {
-                // A seeding fault, which SustenanceAssetReader documents.
+                row.Status = staffed.Status;
+
                 continue;
             }
 
-            ScaledAmount? yieldValue = RiverSustenanceBonus.Apply(values.GetValue(tile.BiomeTypeId, resource), resource, rivers, isWater);
-            ScaledAmount take = SettlementHarvestCalculator.CalculateTake(yieldValue, civilians);
+            // The read always puts the own tile first.
+            int expansionOrder = index == 0 && staffed.IsAutoSelected == false ? 1 : nextOrder++;
 
-            if (take <= ScaledAmount.Zero)
+            var added = new SettlementExpansionTile
             {
-                continue;
-            }
+                SettlementId = settlementId,
+                CampaignMapId = staffed.CampaignMapId,
+                ExpansionOrder = expansionOrder,
+                Status = staffed.Status
+            };
 
-            takenByAssetId[assetId] = takenByAssetId.GetValueOrDefault(assetId) + take;
+            db.SettlementExpansionTiles.Add(added);
+            expansionRows.Add(added);
         }
     }
 
     /// <summary>
-    /// Takes one tile's materials for a Settlement, accumulating what is banked.
+    /// What one workable tile gives its owner when fully worked, and the workers that takes.
     /// </summary>
-    /// <remarks>
-    /// There is no river bonus, since a river adds only food.
-    /// </remarks>
-    private static void HarvestMaterials(
+    private static TileHarvest MeasureFullYield(
         TerritoryTile tile,
-        long civilians,
+        PlayerLabourRequirements labour,
         PlayerYieldValues values,
+        IReadOnlyDictionary<Coord, TileRivers>? riversByCoord,
+        IReadOnlyDictionary<SustenanceResource, int> sustenanceAssetIds,
         IReadOnlyDictionary<MaterialResource, int> materialAssetIds,
-        Dictionary<int, ScaledAmount> takenByAssetId)
+        IReadOnlyDictionary<int, long> rationCostByAssetId)
     {
+        bool isWater = CampaignTileTerrain.IsWater(tile.BiomeIsWater, tile.GeographyIsWater);
+        TileRivers? rivers = riversByCoord?.GetValueOrDefault(new Coord(tile.XCoord, tile.YCoord));
+
+        var fullYieldByAssetId = new Dictionary<int, ScaledAmount>();
+        ScaledAmount foodRations = ScaledAmount.Zero;
+        ScaledAmount materials = ScaledAmount.Zero;
+
+        foreach (SustenanceResource resource in _SUSTENANCE_RESOURCES)
+        {
+            // A missing Asset is a seeding fault, which SustenanceAssetReader documents.
+            if (sustenanceAssetIds.TryGetValue(resource, out int assetId) == false)
+            {
+                continue;
+            }
+
+            ScaledAmount? yieldValue = RiverSustenanceBonus.Apply(values.GetValue(tile.BiomeTypeId, resource), resource, rivers, isWater);
+
+            if (yieldValue is null || yieldValue.Value <= ScaledAmount.Zero)
+            {
+                continue;
+            }
+
+            fullYieldByAssetId[assetId] = yieldValue.Value;
+
+            // Food the people do not eat, such as fodder, is banked but does not make a tile worth picking for food.
+            if (rationCostByAssetId.TryGetValue(assetId, out long amountPerUnit))
+            {
+                foodRations += new CarriedRation(assetId, yieldValue.Value.RawValue, amountPerUnit).InRations;
+            }
+        }
+
+        // There is no river bonus, since a river adds only food.
         foreach (MaterialResource resource in _MATERIAL_RESOURCES)
         {
+            // A missing Asset is a seeding fault, which IMaterialAssetReader documents.
             if (materialAssetIds.TryGetValue(resource, out int assetId) == false)
             {
-                // A seeding fault, which IMaterialAssetReader documents.
                 continue;
             }
 
-            ScaledAmount take = SettlementHarvestCalculator.CalculateTake(values.GetValue(tile.BiomeTypeId, resource), civilians);
+            ScaledAmount? yieldValue = values.GetValue(tile.BiomeTypeId, resource);
 
-            if (take <= ScaledAmount.Zero)
+            if (yieldValue is null || yieldValue.Value <= ScaledAmount.Zero)
             {
                 continue;
             }
 
-            takenByAssetId[assetId] = takenByAssetId.GetValueOrDefault(assetId) + take;
+            fullYieldByAssetId[assetId] = yieldValue.Value;
+            materials += yieldValue.Value;
         }
+
+        return new TileHarvest(labour.GetRequirement(tile.BiomeTypeId), fullYieldByAssetId, foodRations, materials);
+    }
+
+    /// <summary>
+    /// What one ration of the people's Food set costs in each of its Assets, or nothing where the diet is not seeded.
+    /// </summary>
+    /// <remarks>
+    /// Only auto-selection reads this, to rank tiles by food. Without it every tile scores no food and the ranking falls to materials, which is worth a warning
+    /// but not a reason to stop the harvest.
+    /// </remarks>
+    private async Task<IReadOnlyDictionary<int, long>> ReadRationCostsAsync(AscendantEmpireContext db, int gameId)
+    {
+        SettlementDiet? diet = await SettlementDiet.ReadAsync(db);
+
+        if (diet is null)
+        {
+            logger.LogWarning(
+                "The people's Food set was not found while harvesting Settlement territory in Game Id {GameId}, so no tile was ranked by its food when picking new tiles.",
+                gameId);
+
+            return new Dictionary<int, long>();
+        }
+
+        IReadOnlyDictionary<int, IReadOnlyDictionary<int, long>> amountsPerUnitBySetId = await supplySetMembershipReader.GetAmountsPerUnitAsync(db, [diet.SupplySetId]);
+
+        return amountsPerUnitBySetId.GetValueOrDefault(diet.SupplySetId) ?? new Dictionary<int, long>();
     }
 
     /// <summary>
@@ -396,4 +544,9 @@ internal class HarvestSettlementTerritory(
         BiomeType BiomeTypeId,
         bool BiomeIsWater,
         bool GeographyIsWater);
+
+    /// <summary>
+    /// One workable tile fully worked: the workers it takes, its owner's full yield of each Asset, and the scores auto-selection ranks it by.
+    /// </summary>
+    private sealed record TileHarvest(int Requirement, IReadOnlyDictionary<int, ScaledAmount> FullYieldByAssetId, ScaledAmount FoodRations, ScaledAmount Materials);
 }

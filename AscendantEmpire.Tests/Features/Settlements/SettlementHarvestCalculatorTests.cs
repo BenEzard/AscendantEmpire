@@ -5,73 +5,65 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 namespace AscendantEmpire.Tests.Features.Settlements;
 
 /// <summary>
-/// Tests for <see cref="SettlementHarvestCalculator"/> and <see cref="SettlementWorkAllocation"/>: how much of one resource a Settlement takes off one of its territory tiles in a Round.
+/// Tests for <see cref="SettlementHarvestCalculator"/>: how much of one resource a Settlement takes off one of its territory tiles in a Round.
 /// </summary>
 /// <remarks>
-/// No database - both are pure. Which tiles are harvested, and where what is taken is banked, are covered in <c>HarvestSettlementTerritoryTests</c>. The food figures are
-/// untouched Grassland: Forage 40, Hunt 70, Fodder 100. The material cases are Tundra Stone, with a base of 2 that a +900% modifier lifts to 20.
+/// No database - the calculator is pure. Which tiles are worked, and where what is taken is banked, are covered in <c>HarvestSettlementTerritoryTests</c>. The tile
+/// needs 40 workers, Grassland's seeded requirement.
 /// </remarks>
 [TestFixture]
 internal class SettlementHarvestCalculatorTests
 {
-    private const int _POPULATION = 100;
+    private const int _REQUIREMENT = 40;
 
-    private static readonly ScaledAmount _TUNDRA_STONE = ScaledAmount.FromWhole(2);
-
-    private static readonly ScaledPercent _MATERIAL_MODIFIER_PERCENT = ScaledPercent.FromWholePercent(900);
-
-    [TestCase(40, 40, Description = "Pins that a Settlement of 100 takes Grassland's whole Forage of 40, since managed land gives its full yield.")]
-    [TestCase(70, 70, Description = "Pins that a Settlement of 100 takes Grassland's whole Hunt of 70.")]
-    [TestCase(100, 100, Description = "Pins that a Settlement of 100 takes Grassland's whole Fodder of 100, the staffed share and the yield being equal.")]
-    public void ShouldTakeTheWholeYieldWhenTheCiviliansCanWorkIt(int yieldValue, int expected)
+    [TestCase(40, Description = "Pins that a tile worked by exactly its requirement gives its whole yield.")]
+    [TestCase(400, Description = "Pins that workers beyond the requirement add nothing, since one crew works the whole tile.")]
+    public void ShouldTakeTheWholeYieldWhenTheTileIsFullyStaffed(long workers)
     {
-        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(ScaledAmount.FromWhole(yieldValue), SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
+        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(ScaledAmount.FromWhole(70), workers, _REQUIREMENT);
+
+        Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(70)));
+    }
+
+    [TestCase(10, 25, Description = "Pins that a quarter of the requirement takes a quarter of a yield of 100.")]
+    [TestCase(30, 75, Description = "Pins that three quarters of the requirement takes three quarters of a yield of 100.")]
+    public void ShouldTakeTheStaffedShareWhenTheTileIsPartlyStaffed(long workers, int expected)
+    {
+        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(ScaledAmount.FromWhole(100), workers, _REQUIREMENT);
 
         Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(expected)));
     }
 
-    [TestCase(40, Description = "Pins that a Settlement of 30 is capped at 30 Forage by its civilians.")]
-    [TestCase(70, Description = "Pins that a Settlement of 30 is capped at 30 Hunt by its civilians.")]
-    [TestCase(100, Description = "Pins that a Settlement of 30 is capped at 30 Fodder by its civilians.")]
-    public void ShouldCapTheTakeAtTheStaffedShareWhenThePopulationIsSmall(int yieldValue)
+    [Test, Description("Pins that a staffed share keeps its fraction, so one worker of 40 on a yield of 70 takes 1.75 rather than rounding to a whole unit.")]
+    public void ShouldKeepTheFractionWhenTheStaffedShareIsNotWhole()
     {
-        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(ScaledAmount.FromWhole(yieldValue), SettlementWorkAllocation.CiviliansOnTile(30));
+        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(ScaledAmount.FromWhole(70), workers: 1, _REQUIREMENT);
 
-        Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(30 * SettlementHarvestCalculator.CIVILIAN_HARVEST_RATE)));
+        Assert.That(take, Is.EqualTo(ScaledAmount.FromDecimal(1.75m)));
     }
 
-    [Test, Description("Pins that a +20% Forage modifier reaches the Settlement through the yield, so Grassland Forage of 40 banks 48.")]
-    public void ShouldTakeTheRaisedYieldWhenASustenanceModifierApplies()
+    [Test, Description("Pins that a +20% Forage modifier reaches the Settlement through the yield, so a fully worked Grassland Forage of 40 banks 48.")]
+    public void ShouldTakeTheRaisedYieldWhenAModifierApplies()
     {
         ScaledAmount? yieldValue = YieldValueCalculator.CalculateEffectiveValue(ScaledAmount.FromWhole(40), ScaledAmount.Zero, ScaledPercent.FromWholePercent(20));
 
-        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(yieldValue, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
+        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(yieldValue, _REQUIREMENT, _REQUIREMENT);
 
         Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(48)));
     }
 
-    [Test, Description("Pins that with no modifier a Settlement on Tundra takes the land's Stone of 2 every Round.")]
-    public void ShouldTakeTheBaseMaterialYieldWhenNoModifierApplies()
+    [Test, Description("Pins that a tile nobody works gives nothing, rather than falling back on the yield.")]
+    public void ShouldTakeNothingWhenNobodyWorksTheTile()
     {
-        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(_TUNDRA_STONE, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
+        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(ScaledAmount.FromWhole(70), workers: 0, _REQUIREMENT);
 
-        Assert.That(take, Is.EqualTo(_TUNDRA_STONE));
+        Assert.That(take, Is.EqualTo(ScaledAmount.Zero));
     }
 
-    [Test, Description("Pins that a +900% Stone modifier reaches the Settlement through the yield, so Tundra Stone becomes 20 a Round.")]
-    public void ShouldTakeTheRaisedYieldWhenAMaterialModifierApplies()
+    [Test, Description("Pins that a negative worker count, which only corrupt data could give, takes nothing rather than a negative amount.")]
+    public void ShouldTakeNothingWhenTheWorkersAreNegative()
     {
-        ScaledAmount? yieldValue = YieldValueCalculator.CalculateEffectiveValue(_TUNDRA_STONE, ScaledAmount.Zero, _MATERIAL_MODIFIER_PERCENT);
-
-        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(yieldValue, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
-
-        Assert.That(take, Is.EqualTo(ScaledAmount.FromWhole(20)));
-    }
-
-    [Test, Description("Pins that a Settlement with nobody in it harvests nothing, rather than falling back on the yield.")]
-    public void ShouldTakeNothingWhenThePopulationIsZero()
-    {
-        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(ScaledAmount.FromWhole(70), SettlementWorkAllocation.CiviliansOnTile(0));
+        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(ScaledAmount.FromWhole(70), workers: -5, _REQUIREMENT);
 
         Assert.That(take, Is.EqualTo(ScaledAmount.Zero));
     }
@@ -79,7 +71,7 @@ internal class SettlementHarvestCalculatorTests
     [Test, Description("Pins that a resource the biome does not have is not harvested at all.")]
     public void ShouldTakeNothingWhenTheResourceIsAbsentFromTheBiome()
     {
-        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(yieldValue: null, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
+        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(yieldValue: null, _REQUIREMENT, _REQUIREMENT);
 
         Assert.That(take, Is.EqualTo(ScaledAmount.Zero));
     }
@@ -87,20 +79,8 @@ internal class SettlementHarvestCalculatorTests
     [Test, Description("Pins that a yield of nothing takes nothing and never a negative amount.")]
     public void ShouldTakeNothingWhenTheYieldIsZero()
     {
-        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(ScaledAmount.Zero, SettlementWorkAllocation.CiviliansOnTile(_POPULATION));
+        ScaledAmount take = SettlementHarvestCalculator.CalculateTake(ScaledAmount.Zero, _REQUIREMENT, _REQUIREMENT);
 
         Assert.That(take, Is.EqualTo(ScaledAmount.Zero));
-    }
-
-    [Test, Description("Pins the current simplification - the whole population works every tile - which is the one thing a per-tile allocation would replace.")]
-    public void ShouldStaffATileWithTheWholePopulationWhenTheSettlementIsInhabited()
-    {
-        Assert.That(SettlementWorkAllocation.CiviliansOnTile(_POPULATION), Is.EqualTo(_POPULATION));
-    }
-
-    [Test, Description("Pins that a population below zero staffs nothing, so corrupt data cannot produce a negative harvest.")]
-    public void ShouldStaffNobodyWhenThePopulationIsNegative()
-    {
-        Assert.That(SettlementWorkAllocation.CiviliansOnTile(-5), Is.EqualTo(0));
     }
 }

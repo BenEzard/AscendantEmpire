@@ -15,6 +15,10 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 /// editor. The upsert handler scales them by 1,000 (via <c>ScaledResourceValue.ToRaw</c>) when it writes
 /// the row, so they must NOT be pre-scaled here.
 /// </para>
+/// <para>
+/// <c>LabourRequirement</c> is set here and nowhere else: the Biome editor leaves it alone. The figures are placeholders, tuned so a village of 100 fully works two
+/// or three Grassland tiles.
+/// </para>
 /// </remarks>
 internal static class BiomeSeedData
 {
@@ -29,6 +33,7 @@ internal static class BiomeSeedData
             {
                 BiomeType = BiomeType.Unknown,
                 Name = "Unknown",
+                LabourRequirement = 40,
                 MovementCost = 1m,
                 DoesBlockSight = true,
                 IsWater = false,
@@ -43,6 +48,7 @@ internal static class BiomeSeedData
             {
                 BiomeType = BiomeType.Coastal,
                 Name = "Coastal",
+                LabourRequirement = 30,
                 MovementCost = 1m,
                 DoesBlockSight = false,
                 IsWater = true,
@@ -58,6 +64,7 @@ internal static class BiomeSeedData
             {
                 BiomeType = BiomeType.Ocean,
                 Name = "Ocean",
+                LabourRequirement = 40,
                 MovementCost = 1m,
                 DoesBlockSight = false,
                 IsWater = true,
@@ -73,6 +80,7 @@ internal static class BiomeSeedData
             {
                 BiomeType = BiomeType.Desert,
                 Name = "Desert",
+                LabourRequirement = 20,
                 MovementCost = 1.1m,
                 DoesBlockSight = false,
                 IsWater = false,
@@ -91,6 +99,7 @@ internal static class BiomeSeedData
             {
                 BiomeType = BiomeType.Arid,
                 Name = "Arid",
+                LabourRequirement = 30,
                 MovementCost = 1m,
                 DoesBlockSight = false,
                 IsWater = false,
@@ -110,6 +119,7 @@ internal static class BiomeSeedData
             {
                 BiomeType = BiomeType.Ice,
                 Name = "Ice",
+                LabourRequirement = 20,
                 MovementCost = 1m,
                 DoesBlockSight = false,
                 IsWater = false,
@@ -126,6 +136,7 @@ internal static class BiomeSeedData
             {
                 BiomeType = BiomeType.Tundra,
                 Name = "Tundra",
+                LabourRequirement = 30,
                 MovementCost = 1m,
                 DoesBlockSight = false,
                 IsWater = false,
@@ -145,6 +156,7 @@ internal static class BiomeSeedData
             {
                 BiomeType = BiomeType.Grassland,
                 Name = "Grassland",
+                LabourRequirement = 40,
                 MovementCost = 1m,
                 DoesBlockSight = false,
                 IsWater = false,
@@ -164,6 +176,7 @@ internal static class BiomeSeedData
             {
                 BiomeType = BiomeType.Forest,
                 Name = "Forest",
+                LabourRequirement = 50,
                 MovementCost = 2m,
                 DoesBlockSight = true,
                 IsWater = false,
@@ -183,6 +196,7 @@ internal static class BiomeSeedData
             {
                 BiomeType = BiomeType.Jungle,
                 Name = "Jungle",
+                LabourRequirement = 60,
                 MovementCost = 3m,
                 DoesBlockSight = true,
                 IsWater = false,
@@ -202,6 +216,7 @@ internal static class BiomeSeedData
             {
                 BiomeType = BiomeType.Woodland,
                 Name = "Woodland",
+                LabourRequirement = 45,
                 MovementCost = 1m,
                 DoesBlockSight = false,
                 IsWater = false,
@@ -221,6 +236,7 @@ internal static class BiomeSeedData
             {
                 BiomeType = BiomeType.Void,
                 Name = "Void",
+                LabourRequirement = 40,
                 MovementCost = 99m,
                 DoesBlockSight = true,
                 IsWater = false,

@@ -1,20 +1,23 @@
 namespace AscendantEmpire.Domain.Enums.Settlements;
 
 /// <summary>
-/// Whether a numbered tile of a Settlement's expansion order is being harvested yet, or is still to be expanded to.
+/// How fully a numbered tile of a Settlement's expansion order was staffed at the last harvest.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Stored and shown only: the harvest takes the whole territory whatever this says, until population growth is built and advances tiles from
-/// <see cref="Planned"/> to <see cref="Harvested"/> in order. See "Expansion order" in <c>docs/design/settlements.md</c>.
+/// Written by the harvest from the workers it placed on the tile, and only shown otherwise: what is drawn off a tile follows its workers, not this. See "Labour" in
+/// <c>docs/design/settlements.md</c>.
 /// </para>
 /// <para>Values are assigned explicitly and must never be renumbered: they are persisted on every expansion row.</para>
 /// </remarks>
 public enum SettlementExpansionStatus
 {
-    /// <summary>Picked by the player, and still to be expanded to.</summary>
+    /// <summary>No workers: picked by the player and still to be expanded to, or left unworked for want of people.</summary>
     Planned = 1,
 
-    /// <summary>Worked by the Settlement. Its own tile is harvested from the moment it is complete.</summary>
+    /// <summary>Worked by as many people as its labour requirement asks for.</summary>
     Harvested = 2,
+
+    /// <summary>Worked, but by fewer people than its labour requirement asks for, so it yields that share of its full yield.</summary>
+    PartiallyHarvested = 3,
 }
