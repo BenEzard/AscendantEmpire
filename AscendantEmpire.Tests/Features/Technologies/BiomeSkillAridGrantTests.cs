@@ -28,8 +28,9 @@ namespace AscendantEmpire.Tests.Features.Technologies;
 /// answer. A test that hand-built the grant rows would pass with no grant authored at all.
 /// </para>
 /// <para>
-/// Arid's Hunt and Forage bases are 30 whole units each, so a twenty percent bonus is a clean 36. Desert carries no Hunt base, which is what pins the rule
-/// that no modifier gives a resource to a biome that does not have it.
+/// The seeded grant is only held to raising Arid's Hunt and Forage, not to its authored size. The summing and inert cases add their own +20% grants to
+/// Technologies that carry no Arid Hunt grant of their own, so 30 becomes a clean 36 per grant. Desert carries no Hunt base, which is what pins the rule that no
+/// modifier gives a resource to a biome that does not have it.
 /// </para>
 /// <para>
 /// <b>None of this raises a Settlement's harvest.</b> <c>SettlementHarvestCalculator.CalculateSustenanceTake</c> takes the least of available, regrowth and the
@@ -43,7 +44,7 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
     private const int _GAME_ID = 1;
     private const string _BIOME_SKILL_ARID = "BiomeSkillArid";
     private const string _SECOND_GRANTING_TECHNOLOGY = "BiomeExpertiseArid";
-    private const string _ALL_BIOMES_TECHNOLOGY = "Acclimitisation";
+    private const string _FIRST_GRANTING_TECHNOLOGY = "Acclimitisation";
 
     private readonly PlayerYieldValueReader _reader = new();
 
@@ -81,7 +82,7 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
             .Handle(new UpsertTechnologiesRequest(TechnologySeedData.Build()), CancellationToken.None));
     }
 
-    [Test, Description("Discovering Biome Skill - Arid raises the Player's Hunt and Forage on Arid by a fifth, which is what the Technology is for.")]
+    [Test, Description("Discovering Biome Skill - Arid raises the Player's Hunt and Forage on Arid above the biome's base, which is what the Technology is for.")]
     public async Task ShouldRaiseHuntAndForageOnAridWhenBiomeSkillAridIsDiscovered()
     {
         await DiscoverAsync(_BIOME_SKILL_ARID);
@@ -90,8 +91,8 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(values.GetValue(BiomeType.Arid, SustenanceResource.Hunt), Is.EqualTo(ScaledAmount.FromWhole(36)));
-            Assert.That(values.GetValue(BiomeType.Arid, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(36)));
+            Assert.That(values.GetValue(BiomeType.Arid, SustenanceResource.Hunt), Is.GreaterThan(ScaledAmount.FromWhole(30)));
+            Assert.That(values.GetValue(BiomeType.Arid, SustenanceResource.Forage), Is.GreaterThan(ScaledAmount.FromWhole(30)));
         }
     }
 
@@ -139,8 +140,8 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
     [Test, Description("An all-biomes Hunt bonus leaves a biome with no Hunt base null rather than zero, because no modifier gives a resource a biome lacks.")]
     public async Task ShouldBeInertWhereBiomeHasNoBase()
     {
-        await AddAllBiomesHuntGrantAsync(_ALL_BIOMES_TECHNOLOGY);
-        await DiscoverAsync(_ALL_BIOMES_TECHNOLOGY);
+        await AddAllBiomesHuntGrantAsync(_FIRST_GRANTING_TECHNOLOGY);
+        await DiscoverAsync(_FIRST_GRANTING_TECHNOLOGY);
 
         PlayerYieldValues values = await ReconcileAndReadAsync();
 
@@ -154,8 +155,9 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
     [Test, Description("Two technologies granting the same resource and biome sum their percentages rather than compounding, so two fifths of 30 is 42.")]
     public async Task ShouldSumBothWhenTwoTechnologiesGrantTheSameResourceAndBiome()
     {
+        await AddAridHuntGrantAsync(_FIRST_GRANTING_TECHNOLOGY);
         await AddAridHuntGrantAsync(_SECOND_GRANTING_TECHNOLOGY);
-        await DiscoverAsync(_BIOME_SKILL_ARID);
+        await DiscoverAsync(_FIRST_GRANTING_TECHNOLOGY);
         await DiscoverAsync(_SECOND_GRANTING_TECHNOLOGY);
 
         PlayerYieldValues values = await ReconcileAndReadAsync();
@@ -236,7 +238,7 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
     }
 
     /// <summary>
-    /// Gives a second Technology the same +20% Hunt on Arid, so the summing rule can be seen through the reader.
+    /// Gives a Technology +20% Hunt on Arid, so the summing rule can be seen through the reader with figures the test owns.
     /// </summary>
     private async Task AddAridHuntGrantAsync(string technologyCode)
     {

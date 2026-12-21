@@ -39,9 +39,8 @@ it("adds the chosen Asset", async () => {
 });
 
 it("stops offering more once the weapon names the most it can", () => {
-  renderEditor([option(SLING_SHOT.code), option(ARROWS.code), option(BULLETS.code)]);
+  renderEditor(Array.from({ length: MAX_AMMUNITION_OPTIONS }, (_, index) => option(`Weapons.Ammunition.Test${index}`)));
 
-  expect(MAX_AMMUNITION_OPTIONS).toBe(3);
   expect(screen.getByLabelText("Add ammunition")).toBeDisabled();
 });
 

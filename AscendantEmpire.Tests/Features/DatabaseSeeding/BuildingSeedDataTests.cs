@@ -1,6 +1,5 @@
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.Settlements.Classes;
-using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.BackendContracts.Settlements.UpsertBuildings;
 using AscendantEmpire.Domain.Enums.Settlements;
 
@@ -12,12 +11,6 @@ namespace AscendantEmpire.Tests.Features.DatabaseSeeding;
 [TestFixture]
 internal class BuildingSeedDataTests
 {
-    /// <summary>The human body's Power, as <c>UnitComponentSeedData</c> authors it, raw Scale-1,000.</summary>
-    private const long _HUMAN_BODY_POWER_RAW = 7_000;
-
-    /// <summary>The human body's campaign movement allowance, as authored, raw Scale-1,000.</summary>
-    private const long _HUMAN_CAMPAIGN_MOVEMENT_RAW = 1_000;
-
     [Test, Description("No two buildings share a code, because the upsert matches on it and refuses a request that repeats one.")]
     public void ShouldGiveEveryBuildingADistinctCode()
     {
@@ -55,31 +48,15 @@ internal class BuildingSeedDataTests
         }
     }
 
-    [Test, Description("Each storage building is one turn's work for the healthy humans its tier is calibrated on.")]
-    [TestCase(BuildingSeedData.STORAGE_PIT_CODE, 25)]
-    [TestCase(BuildingSeedData.VILLAGE_CENTRE_CODE, 200)]
-    public void ShouldTakeOneTurnForTheSettlementsFoundingParty(string code, int healthyCount)
-    {
-        long rate = ConstructionRateCalculator.CalculateBuildPointsPerTurn(
-            _HUMAN_BODY_POWER_RAW,
-            healthyCount,
-            campaignMovementRemainingRaw: _HUMAN_CAMPAIGN_MOVEMENT_RAW,
-            campaignMovementPointsRaw: _HUMAN_CAMPAIGN_MOVEMENT_RAW);
-
-        // Equal rather than "finishes in one turn", which any smaller figure would also satisfy.
-        Assert.That(Find(code).BuildPointsRequired, Is.EqualTo(rate));
-    }
-
-    [Test, Description("Each storage building takes up no space and stands once per settlement in any number of settlements, since every settlement of its tier will be given one.")]
+    [Test, Description("Each storage building stands once per settlement with no empire-wide cap, since every completed settlement of its tier is granted one.")]
     [TestCase(BuildingSeedData.STORAGE_PIT_CODE)]
     [TestCase(BuildingSeedData.VILLAGE_CENTRE_CODE)]
-    public void ShouldLetEverySettlementHoldOneStorageBuilding(string code)
+    public void ShouldAllowOneStorageBuildingPerSettlementWithNoEmpireCap(string code)
     {
         UpsertBuildingDto building = Find(code);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(building.Footprint, Is.Zero);
             Assert.That(building.CoExistInSettlement, Is.EqualTo(1));
             Assert.That(building.CoExistInEmpire, Is.Null);
         }

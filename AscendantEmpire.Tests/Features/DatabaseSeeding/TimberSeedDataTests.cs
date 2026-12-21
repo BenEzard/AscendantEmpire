@@ -89,12 +89,12 @@ internal class TimberSeedDataTests
         });
     }
 
-    [Test, Description("Timber offers 45 mixes — ten bamboo-free archetypes and five jungle ones, each at three sizes — which is the count the step reports.")]
-    public void ShouldGenerateAScenarioPerArchetypeAndBand()
+    [Test, Description("The step reports as many items as Timber generates scenarios, and each scenario has its own name so the editor's dropdown can tell them apart.")]
+    public void ShouldReportEveryGeneratedScenarioUnderItsOwnName()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(_timber.DistributionScenarios, Has.Count.EqualTo(45));
+            Assert.That(_timber.DistributionScenarios, Is.Not.Empty);
             Assert.That(_timberSeed.ItemCount, Is.EqualTo(_timber.DistributionScenarios.Count));
             Assert.That(_timber.DistributionScenarios.Select(scenario => scenario.DisplayName), Is.Unique, "Two scenarios would be indistinguishable in the editor's dropdown.");
         });

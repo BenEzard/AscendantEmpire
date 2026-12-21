@@ -113,12 +113,17 @@ internal class SpottingRulesTests
         Assert.That(SpottingRules.ChanceOfBeingSpotted(command, [Watcher(100, 1)]), Is.EqualTo(1.0));
     }
 
-    [Test, Description("The design multiplier never falls below 0.1, so no amount of camouflage makes a Force vanish entirely.")]
-    public void ShouldFloorTheDesignMultiplierAtATenth()
+    [Test, Description("The design multiplier has a floor, so no amount of camouflage makes a Force vanish entirely and piling on more past it hides nothing further.")]
+    public void ShouldFloorTheDesignMultiplier()
     {
-        double exposure = SpottingRules.ExposureOf(Subject(BiomeType.Grassland, CampaignMapGeographyType.Flat, Unit(100, totalVisibility: -5_000)));
+        double heavilyCamouflaged = SpottingRules.ExposureOf(Subject(BiomeType.Grassland, CampaignMapGeographyType.Flat, Unit(100, totalVisibility: -5_000)));
+        double furtherCamouflaged = SpottingRules.ExposureOf(Subject(BiomeType.Grassland, CampaignMapGeographyType.Flat, Unit(100, totalVisibility: -50_000)));
 
-        Assert.That(exposure, Is.EqualTo(10).Within(0.0001));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(heavilyCamouflaged, Is.GreaterThan(0));
+            Assert.That(furtherCamouflaged, Is.EqualTo(heavilyCamouflaged));
+        }
     }
 
     [Test, Description("A Command took no actions only if every member did, since one Unit acting is enough to draw the eye to all of them.")]
@@ -137,13 +142,24 @@ internal class SpottingRulesTests
     [Test, Description("Hilly ground multiplies on top of the biome's cover, so a hilly forest hides better than either alone.")]
     public void ShouldMultiplyHillyGroundOnTopOfTheBiome()
     {
-        Assert.That(SpottingRules.ExposureOf(Subject(BiomeType.Forest, CampaignMapGeographyType.Hilly, Unit(100))), Is.EqualTo(28).Within(0.0001));
+        double hillyForest = SpottingRules.ExposureOf(Subject(BiomeType.Forest, CampaignMapGeographyType.Hilly, Unit(100)));
+        double flatForest = SpottingRules.ExposureOf(Subject(BiomeType.Forest, CampaignMapGeographyType.Flat, Unit(100)));
+        double hillyGrassland = SpottingRules.ExposureOf(Subject(BiomeType.Grassland, CampaignMapGeographyType.Hilly, Unit(100)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(hillyForest, Is.LessThan(flatForest));
+            Assert.That(hillyForest, Is.LessThan(hillyGrassland));
+        }
     }
 
-    [Test, Description("Mountainous ground halves exposure, which only a flier can be standing on.")]
-    public void ShouldHalveExposureOnMountainousGround()
+    [Test, Description("Mountainous ground hides a Force better than flat ground does, which only a flier can be standing on.")]
+    public void ShouldLowerExposureOnMountainousGround()
     {
-        Assert.That(SpottingRules.ExposureOf(Subject(BiomeType.Grassland, CampaignMapGeographyType.Mountainous, Unit(100))), Is.EqualTo(50).Within(0.0001));
+        double mountainous = SpottingRules.ExposureOf(Subject(BiomeType.Grassland, CampaignMapGeographyType.Mountainous, Unit(100)));
+        double flat = SpottingRules.ExposureOf(Subject(BiomeType.Grassland, CampaignMapGeographyType.Flat, Unit(100)));
+
+        Assert.That(mountainous, Is.LessThan(flat));
     }
 
     [Test, Description("The roll is seeded from the Game, the Round, the coalition and the Force, so asking twice gives the same answer and a re-run never changes a result.")]

@@ -3,9 +3,7 @@ using AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.Technologies.Classes;
 using AscendantEmpire.BackendContracts.Technologies;
-using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.System;
-using AscendantEmpire.Domain.Enums.Technologies;
 
 namespace AscendantEmpire.Tests.Features.DatabaseSeeding;
 
@@ -17,9 +15,9 @@ namespace AscendantEmpire.Tests.Features.DatabaseSeeding;
 /// No database — <see cref="TechnologySeedData"/> is a static builder and every check here is over the payload it returns, before any handler sees it.
 /// </para>
 /// <para>
-/// These pin what the catalogue cannot enforce for itself: which technologies a Player may research in their first Round, that every experience type a
-/// technology names actually exists, and that the prerequisite graph is well formed. All of it used to be guaranteed by the generator that wrote this file; now
-/// that it is authored by hand, these tests are what stands in its place. The sibling fixtures do the same for the starter Assets and unit templates.
+/// These pin what the catalogue cannot enforce for itself: that every experience type a technology names actually exists, and that the prerequisite graph is well
+/// formed. All of it used to be guaranteed by the generator that wrote this file; now that it is authored by hand, these tests are what stands in its place. The
+/// sibling fixtures do the same for the starter Assets and unit templates.
 /// </para>
 /// <para>
 /// The graph checks deliberately repeat validation <c>UpsertTechnologiesHandler</c> already performs on every request. The handler's own fixture needs a
@@ -33,33 +31,8 @@ namespace AscendantEmpire.Tests.Features.DatabaseSeeding;
 [TestFixture]
 internal class TechnologySeedDataTests
 {
-    /// <summary>
-    /// The technologies a Player may research in their first Round, which is every technology authored without a prerequisite.
-    /// </summary>
-    /// <remarks>
-    /// Spelled out here rather than in <see cref="TechnologySeedData"/> because this is the design intent the catalogue is measured against, not a value the
-    /// catalogue holds — the seed data classes carry rows and nothing else.
-    /// </remarks>
-    private static readonly string[] _STARTING_AVAILABLE_TECHNOLOGY_CODES =
-    [
-        "PrimitiveCrafting1",
-        "IntensiveGathering",
-        "Language",
-        "NaturalExploration"
-    ];
-
     private readonly IReadOnlyCollection<UpsertTechnologyDto> _technologies = TechnologySeedData.Build();
     private readonly IReadOnlyCollection<UpsertExperienceTypeDto> _experienceTypes = ExperienceTypeSeedData.Build();
-
-    [Test, Description("Exactly the six intended technologies are authored without a prerequisite, since that is what decides a Player's opening research choice.")]
-    public void ShouldLeaveOnlyTheStartingTechnologiesWithoutPrerequisites()
-    {
-        string[] withoutPrerequisites = [.. _technologies
-            .Where(technology => technology.Prerequisites.Count == 0)
-            .Select(technology => technology.Code)];
-
-        Assert.That(withoutPrerequisites, Is.EquivalentTo(_STARTING_AVAILABLE_TECHNOLOGY_CODES));
-    }
 
     [Test, Description("Every experience type code a technology names resolves to a seeded ExperienceType, so a typo fails here rather than rejecting the whole seed batch.")]
     public void ShouldResolveEveryExperienceTypeCodeAgainstTheSeededCatalogue()
@@ -74,17 +47,13 @@ internal class TechnologySeedDataTests
         Assert.That(undefinedCodes, Is.Empty, $"Experience type codes named by a technology but not seeded: {string.Join(", ", undefinedCodes)}");
     }
 
-    [TestCase("Language", 2, Description = "Language is open from the first Round and much of the tree sits behind it, so an introduction only nudges it along.")]
-    [TestCase("EarlyDiplomacy", 9, Description = "One introduction fills Early Diplomacy's experience bucket for either side of it.")]
-    public void ShouldFeedDiplomacyExperienceIntoTheTechnologiesFirstContactTeaches(string code, int required)
+    [TestCase("Language", Description = "First contact teaches Language, so an introduction feeds its experience.")]
+    [TestCase("EarlyDiplomacy", Description = "First contact teaches Early Diplomacy, so an introduction feeds its experience.")]
+    public void ShouldFeedDiplomacyExperienceIntoTheTechnologiesFirstContactTeaches(string code)
     {
         UpsertTechnologyDto technology = _technologies.Single(candidate => candidate.Code == code);
 
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(technology.ExperienceTypeCodes, Is.EqualTo(new[] { ExperienceTypeCodes.DIPLOMACY }));
-            Assert.That(technology.ExperienceRequired, Is.EqualTo(required));
-        }
+        Assert.That(technology.ExperienceTypeCodes, Is.EqualTo(new[] { ExperienceTypeCodes.DIPLOMACY }));
     }
 
     [Test, Description("Every starter technology code game setup demands resolves to a seeded Technology, which guards a set that is empty today but breaks game creation the moment it is not.")]
@@ -217,43 +186,6 @@ internal class TechnologySeedDataTests
             .Order()];
 
         Assert.That(undiscoverableCodes, Is.Empty, $"Technologies in or behind a prerequisite cycle: {string.Join(", ", undiscoverableCodes)}");
-    }
-
-    [TestCase("Arid", BiomeType.Arid, null, Description = "The Arid skills wait for Settlements on Arid.")]
-    [TestCase("Forest", BiomeType.Forest, null, Description = "The Forest skills wait for Settlements on Forest.")]
-    [TestCase("Grassland", BiomeType.Grassland, null, Description = "The Grassland skills wait for Settlements on Grassland.")]
-    [TestCase("Jungle", BiomeType.Jungle, null, Description = "The Jungle skills wait for Settlements on Jungle.")]
-    [TestCase("Woodland", BiomeType.Woodland, null, Description = "The Woodland skills wait for Settlements on Woodland.")]
-    [TestCase("Desert", BiomeType.Desert, null, Description = "The Desert skills wait for Settlements on Desert.")]
-    [TestCase("Hilly", null, CampaignMapGeographyType.Hilly, Description = "The Hilly skills wait for Settlements on Hilly ground.")]
-    [TestCase("Plain", null, CampaignMapGeographyType.Flat, Description = "The Plain skills wait for Settlements on Flat ground, which is what the map calls a plain.")]
-    public void ShouldRequireSettlementsForEachBiomeAndTerrainTechnology(string suffix, BiomeType? biome, CampaignMapGeographyType? geography)
-    {
-        string family = biome is null ? "Terrain" : "Biome";
-
-        List<(string Code, int RequiredCount)> expectations = [($"{family}Skill{suffix}", 1), ($"{family}Mastery{suffix}", 5)];
-
-        // Desert has no Expertise.
-        if (biome != BiomeType.Desert)
-        {
-            expectations.Add(($"{family}Expertise{suffix}", 3));
-        }
-
-        using (Assert.EnterMultipleScope())
-        {
-            foreach ((string code, int requiredCount) in expectations)
-            {
-                UpsertTechnologyRequirementDto expected = new()
-                {
-                    Kind = TechnologyRequirementKind.SettlementCount,
-                    RequiredCount = requiredCount,
-                    BiomeTypeId = biome,
-                    CampaignMapGeographyTypeId = geography
-                };
-
-                Assert.That(_technologies.Single(technology => technology.Code == code).Requirements, Is.EqualTo(new[] { expected }), code);
-            }
-        }
     }
 
     [Test, Description("Every authored requirement needs at least one of what it counts, because the upsert rejects the whole batch otherwise.")]

@@ -97,38 +97,35 @@ internal class SettlementTierRulesTests
         Assert.That(SettlementTierRules.TryGetTerritoryRadius(SettlementTier.City, out _), Is.False);
     }
 
-    [TestCase(SettlementTier.Camp, true, 5, Description = "A camp has room for little.")]
-    [TestCase(SettlementTier.Village, true, 20, Description = "A village has room for more.")]
-    [TestCase(SettlementTier.City, false, 0, Description = "A grown tier has no authored capacity and says so.")]
+    [TestCase(SettlementTier.Camp, Description = "A camp has room to build in.")]
+    [TestCase(SettlementTier.Village, Description = "A village has room to build in.")]
     [Test, Description("Construction capacity is a figure of the tier, and is what the Buildings page measures the settlement's footprint against.")]
-    public void ShouldGiveEachFoundableTierAConstructionCapacity(SettlementTier tier, bool expectedToBeAuthored, int expectedCapacity)
+    public void ShouldGiveEachFoundableTierAConstructionCapacity(SettlementTier tier)
     {
         bool isAuthored = SettlementTierRules.TryGetConstructionCapacity(tier, out int capacity);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(isAuthored, Is.EqualTo(expectedToBeAuthored));
-            Assert.That(capacity, Is.EqualTo(expectedCapacity));
+            Assert.That(isAuthored, Is.True);
+            Assert.That(capacity, Is.GreaterThan(0));
         }
     }
 
-    [Test, Description("The minimum each tier demands is the number the settle handler deducts, so both ends read one authored value rather than two that can drift.")]
-    public void ShouldAuthorATroopMinimumForEveryFoundableTier()
+    [Test, Description("A grown tier has no authored construction capacity and says so rather than answering zero.")]
+    public void ShouldRefuseAConstructionCapacityForATierThatHasNone()
     {
-        Assert.Multiple(() =>
-        {
-            Assert.That(SettlementTierRules.For(SettlementTier.Camp)!.MinimumTroops, Is.EqualTo(25));
-            Assert.That(SettlementTierRules.For(SettlementTier.Village)!.MinimumTroops, Is.EqualTo(100));
-        });
+        Assert.That(SettlementTierRules.TryGetConstructionCapacity(SettlementTier.City, out _), Is.False);
     }
 
-    [TestCase(49, false, Description = "One short of twice the minimum.")]
-    [TestCase(50, true, Description = "Exactly twice it, where what is left could still found another camp.")]
-    [TestCase(51, true, Description = "Anything above that.")]
+    [TestCase(-1, false, Description = "One short of twice the minimum.")]
+    [TestCase(0, true, Description = "Exactly twice it, where what is left could still found another camp.")]
+    [TestCase(1, true, Description = "Anything above that.")]
     [Test, Description("A camp splits off a Force holding at least twice the minimum and is consumed by anything smaller, so the boundary sits where the remainder is still a legal founding party.")]
-    public void ShouldSplitACampFromAForceOfAtLeastTwiceTheMinimum(int totalStrength, bool expectedToSurvive)
+    public void ShouldSplitACampFromAForceOfAtLeastTwiceTheMinimum(int offsetFromTwiceTheMinimum, bool expectedToSurvive)
     {
-        Assert.That(SettlementTierRules.For(SettlementTier.Camp)!.WouldSurviveFounding(totalStrength), Is.EqualTo(expectedToSurvive));
+        SettlementTierDefinition camp = SettlementTierRules.For(SettlementTier.Camp)!;
+
+        Assert.That(camp.WouldSurviveFounding((camp.MinimumTroops * 2) + offsetFromTwiceTheMinimum), Is.EqualTo(expectedToSurvive));
     }
 
     [Test, Description("A camp stored in another casing is still recognised as splitting from its founder, since a re-cased Structure code keeps its stored casing.")]

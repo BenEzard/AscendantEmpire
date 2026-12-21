@@ -1,5 +1,4 @@
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
-using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.BackendContracts.Structures;
 using AscendantEmpire.Domain.Enums.Structures;
 
@@ -15,12 +14,6 @@ namespace AscendantEmpire.Tests.Features.DatabaseSeeding;
 [TestFixture]
 internal class StructureSeedDataTests
 {
-    /// <summary>The human body's Power, as <c>UnitComponentSeedData</c> authors it: 7.0, raw Scale-1,000.</summary>
-    private const long _HUMAN_BODY_POWER_RAW = 7_000;
-
-    /// <summary>The human body's campaign movement allowance, as authored: 1.0, raw Scale-1,000.</summary>
-    private const long _HUMAN_CAMPAIGN_MOVEMENT_RAW = 1_000;
-
     private const string _TOTEM_POLE_CODE = "wooden-totem-pole";
 
     [Test, Description("No two catalogue rows share a code, because the code is what the upsert matches on and a duplicate would make one row overwrite the other.")]
@@ -36,59 +29,6 @@ internal class StructureSeedDataTests
         {
             Assert.That(structure.BuildPointsRequired, Is.GreaterThanOrEqualTo(0), $"{structure.Code} takes {structure.BuildPointsRequired} points of work.");
         }
-    }
-
-    /// <summary>
-    /// The calibration the whole build system is anchored on, asserted as the arithmetic rather than as the numbers: 200 healthy humans on a full Turn finish a village in
-    /// two Turns, and the 25 who are the smallest Force that may establish a camp finish one in a single Turn. Change a Power or a point total and this is what catches it.
-    /// </summary>
-    [Test, Description("A village takes two turns for 200 healthy humans on full movement, and a camp one turn for the 25 that are the smallest force allowed to establish one.")]
-    public void ShouldCalibrateTheTwoSettlementTiersAgainstAHumanForce()
-    {
-        Dictionary<string, UpsertStructureDto> byCode = StructureSeedData.Build().ToDictionary(structure => structure.Code);
-
-        long villageRate = ConstructionRateCalculator.CalculateBuildPointsPerTurn(
-            _HUMAN_BODY_POWER_RAW,
-            healthyCount: 200,
-            campaignMovementRemainingRaw: _HUMAN_CAMPAIGN_MOVEMENT_RAW,
-            campaignMovementPointsRaw: _HUMAN_CAMPAIGN_MOVEMENT_RAW);
-
-        long campRate = ConstructionRateCalculator.CalculateBuildPointsPerTurn(
-            _HUMAN_BODY_POWER_RAW,
-            healthyCount: 25,
-            campaignMovementRemainingRaw: _HUMAN_CAMPAIGN_MOVEMENT_RAW,
-            campaignMovementPointsRaw: _HUMAN_CAMPAIGN_MOVEMENT_RAW);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(
-                ConstructionRateCalculator.CalculateTurnsToComplete(byCode[StructureSeedData.VILLAGE_CODE].BuildPointsRequired, villageRate),
-                Is.EqualTo(2),
-                "200 healthy humans on a full turn should found a village in two turns.");
-
-            Assert.That(
-                ConstructionRateCalculator.CalculateTurnsToComplete(byCode[StructureSeedData.CAMP_CODE].BuildPointsRequired, campRate),
-                Is.EqualTo(1),
-                "The smallest force allowed a camp should establish one in a single turn.");
-        }
-    }
-
-    [Test, Description("Halving the force, or spending half its movement, doubles how long a village takes — the lever the whole points model exists to give.")]
-    [TestCase(100, 1_000, 4, Description = "Half the force, a full turn.")]
-    [TestCase(200, 500, 4, Description = "The whole force, half a turn spent.")]
-    [TestCase(100, 500, 8, Description = "Half the force and half a turn.")]
-    [TestCase(400, 1_000, 1, Description = "Twice the force finishes within one turn.")]
-    public void ShouldTakeLongerForASmallerOrMoreTravelledForce(int healthyCount, long movementRemainingRaw, int expectedTurns)
-    {
-        long villageBuildPoints = StructureSeedData.Build().Single(s => s.Code == StructureSeedData.VILLAGE_CODE).BuildPointsRequired;
-
-        long rate = ConstructionRateCalculator.CalculateBuildPointsPerTurn(
-            _HUMAN_BODY_POWER_RAW,
-            healthyCount,
-            movementRemainingRaw,
-            _HUMAN_CAMPAIGN_MOVEMENT_RAW);
-
-        Assert.That(ConstructionRateCalculator.CalculateTurnsToComplete(villageBuildPoints, rate), Is.EqualTo(expectedTurns));
     }
 
     [Test, Description("Both settlement tiers take the tile's Primary slot, which is what makes founding one displace whatever else held it.")]

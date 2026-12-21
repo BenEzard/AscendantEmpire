@@ -110,17 +110,19 @@ internal class TileSupportForecasterTests
         Assert.That(support, Is.EqualTo(new TileSupport(TileSupportLevel.Plenty, null)));
     }
 
-    [TestCase(230, 5, Description = "230 a Turn leaves 600, 520, 440, 360, 280 then 200: the sixth Turn goes short, so exactly the last Turn shown.")]
-    [TestCase(220, null, Description = "220 a Turn leaves 250 for a sixth Turn, so it lasts beyond the forecast.")]
-    public void ShouldStopTheForecastAfterTheLastTurnShown(int need, int? expectedTurns)
+    [TestCase(false, Description = "A need that goes short on the Turn after the last one shown reports exactly that last Turn.")]
+    [TestCase(true, Description = "A need still met on the Turn after the last one shown lasts beyond the forecast.")]
+    public void ShouldStopTheForecastAfterTheLastTurnShown(bool lastsBeyondTheForecast)
     {
-        TileSupport? support = ForecastGrassland(ScaledAmount.FromWhole(need), regenerationPercent: 0.25m);
+        // The pool of 600 regrows 150 a Turn, so a Turn's deficit d leaves 600 - (t - 1)d for Turn t, which feeds a need of 150 + d while (t - 1)d <= 450.
+        const int pool = 600;
+        const int regrowth = 150;
+        int turnsShown = TileSupportForecaster.MAX_FORECAST_TURNS;
+        int deficit = (pool - regrowth) / (lastsBeyondTheForecast ? turnsShown + 1 : turnsShown);
 
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(TileSupportForecaster.MAX_FORECAST_TURNS, Is.EqualTo(5), "The cases above are worked out for a forecast of five Turns.");
-            Assert.That(support, Is.EqualTo(new TileSupport(TileSupportLevel.Plenty, expectedTurns)));
-        }
+        TileSupport? support = ForecastGrassland(ScaledAmount.FromWhole(regrowth + deficit), regenerationPercent: 0.25m);
+
+        Assert.That(support, Is.EqualTo(new TileSupport(TileSupportLevel.Plenty, lastsBeyondTheForecast ? null : turnsShown)));
     }
 
     [Test, Description("Forage taken above the Player's value is paid off by regrowth before any shows, so only the Hunt feeds: one Turn, where a tile at the Player's value would give more.")]

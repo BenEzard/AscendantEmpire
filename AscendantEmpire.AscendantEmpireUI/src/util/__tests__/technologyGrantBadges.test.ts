@@ -230,10 +230,9 @@ describe("the kind vocabulary", () => {
   });
 
   it("describes every kind in words for the legend", () => {
-    expect(GRANT_BADGE_KINDS.unlock.description).toBe("Unlocks something");
-    expect(GRANT_BADGE_KINDS.obsolete.description).toBe("Retires something");
-    expect(GRANT_BADGE_KINDS.yield.description).toBe("Tile yield modifier");
-    expect(GRANT_BADGE_KINDS.rank.description).toBe("Unlocks an officer rank");
+    for (const kind of Object.values(GRANT_BADGE_KINDS)) {
+      expect(kind.description.trim()).not.toBe("");
+    }
   });
 
   it("keeps the tree's letter at eight pixels and scales with the square", () => {

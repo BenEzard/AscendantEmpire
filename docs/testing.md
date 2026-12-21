@@ -158,6 +158,23 @@ guards a window that has already closed, and it will sit there being green for t
 Before writing a test about configuration, ask **when** it could fail. If the answer is "only before a
 migration that has already run", it is not protecting anything.
 
+### A tuning value or authored content
+
+Seed data and rule tables (`*SeedData`, `*Rules`) hold the game's balance: build points, troop minimums, capacities, footprints, experience costs, which technologies start open, how many scenarios a resource generates. Those numbers will be retuned, and the person retuning them is making exactly the deliberate change described above. A test that pins one only adds work to each retune and never catches a mistake.
+
+```csharp
+// Not worth writing: the only edit that fails it is a deliberate rebalance.
+Assert.That(SettlementTierRules.For(SettlementTier.Camp)!.MinimumTroops, Is.EqualTo(25));
+Assert.That(building.Footprint, Is.Zero);
+Assert.That(_timber.DistributionScenarios, Has.Count.EqualTo(45));
+```
+
+Test what has to hold **whatever the numbers are**: codes are unique, every code one seed names resolves in another, values fit their columns, the prerequisite graph is acyclic, a scenario never exceeds its biome's ceiling, the code that consumes the value can live with it (a storage building granted to every settlement must be allowed once per settlement with no empire cap). Prefer a comparison to a computed figure: "a hilly forest hides better than flat forest" survives a retune where "a hilly forest's exposure is 28" does not.
+
+When a test's expectation depends on a constant, derive it from that constant rather than repeating its value: build the fixture from `MAX_AMMUNITION_OPTIONS` and put the boundary at `MinimumTroops * 2`, instead of asserting the constant equals 3 so that hand-worked literals stay valid. Use `Is.Not.Empty`, not an exact count, to stop a loop over seeded rows passing vacuously.
+
+A pin is justified only when the number is itself a written design decision kept elsewhere. The calibration table in `SpottingRulesTests` mirrors the one in `docs/design/campaign-map/vision.md`, and its fixture says so. Name that document in the fixture's remarks, or don't pin the number.
+
 ### What is worth asserting instead
 
 The narrow case that can be worth a test is a rule the mapping **enforces** that nothing in code enforces,
