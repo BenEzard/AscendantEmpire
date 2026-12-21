@@ -121,13 +121,13 @@ internal sealed class CarriedFoodConsumptionService(
         ArgumentNullException.ThrowIfNull(draws);
         ArgumentNullException.ThrowIfNull(amountsPerUnitBySetId);
 
-        var fedByForceId = new Dictionary<int, ScaledAmount>();
+        var fedByEaterId = new Dictionary<int, ScaledAmount>();
 
-        List<TerritoryFoodDraw> wanting = [.. draws.Where(draw => draw.Need > ScaledAmount.Zero).OrderBy(draw => draw.UnitInstanceId)];
+        List<TerritoryFoodDraw> wanting = [.. draws.Where(draw => draw.Need > ScaledAmount.Zero).OrderBy(draw => draw.EaterId)];
 
         if (wanting.Count == 0)
         {
-            return fedByForceId;
+            return fedByEaterId;
         }
 
         // Tracked, because these rows are about to be written.
@@ -140,7 +140,7 @@ internal sealed class CarriedFoodConsumptionService(
 
         if (banks.Count == 0)
         {
-            return fedByForceId;
+            return fedByEaterId;
         }
 
         foreach (TerritoryFoodDraw draw in wanting)
@@ -175,20 +175,20 @@ internal sealed class CarriedFoodConsumptionService(
 
             if (fed > ScaledAmount.Zero)
             {
-                fedByForceId.Add(draw.UnitInstanceId, fed);
+                fedByEaterId.Add(draw.EaterId, fed);
             }
         }
 
-        if (fedByForceId.Count > 0)
+        if (fedByEaterId.Count > 0)
         {
             logger.LogInformation(
-                "Fed {ForceCount} Force(s) belonging to Player Id {PlayerId} on their own Settlement territory out of Settlement banks: {TotalFed} ration(s).",
-                fedByForceId.Count,
+                "Fed {EaterCount} eater(s) belonging to Player Id {PlayerId} out of Settlement banks: {TotalFed} ration(s).",
+                fedByEaterId.Count,
                 playerId,
-                fedByForceId.Values.Aggregate(ScaledAmount.Zero, (sum, fed) => sum + fed).ToDecimal());
+                fedByEaterId.Values.Aggregate(ScaledAmount.Zero, (sum, fed) => sum + fed).ToDecimal());
         }
 
-        return fedByForceId;
+        return fedByEaterId;
     }
 
     /// <summary>

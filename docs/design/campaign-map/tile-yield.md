@@ -694,7 +694,6 @@ Nothing in the codebase yet corresponds to:
 - **Scorched earth**, including what it sets `Taken` to.
 - **Force gathering bonuses** reducing what a Force draws from a tile.
 - **Fodder** for mounted units: a body's fuel set is compiled onto its template alongside its food, but nothing spends fuel yet.
-- **A Settlement's population eating** from its bank.
 - **Patch growth in the forecast**: the support forecast does not model a MapResource's regrowth, so it counts a patch as a stock that only ever falls.
 - **Settlements harvesting patches**: a Settlement's harvest takes only the biome yield.
 - **Hidden Forces**: a hidden Force feeding raises the shared `Taken`, which signals that it is there.

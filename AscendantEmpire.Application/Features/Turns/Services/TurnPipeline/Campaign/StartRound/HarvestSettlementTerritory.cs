@@ -73,8 +73,8 @@ internal class HarvestSettlementTerritory(
 
         // TODO: The MapResources standing on a territory tile are not harvested. A patch of berries or timber on owned ground is taken by a Force through
         //       TakeResources and by nothing else - see "Not part of this model" in docs/design/settlements.md.
-        // TODO: Nothing consumes the harvest. A Settlement's people are meant to eat out of the bank at the end of the Round, and the surplus is meant to
-        //       fund growth.
+        // TODO: The surplus does not fund growth yet. A Settlement's people eat out of the bank at the end of the Round (FeedSettlements), and what the harvest
+        //       leaves over is meant to grow them.
         // TODO: Civilians work every tile at once, which a population cannot do. An allocation - a count per Settlement and tile - replaces
         //       SettlementWorkAllocation and nothing else.
         // TODO: Rerun risk. The pipeline is not transactional, so if a later start-of-Round process fails and the Round is started again, every Settlement

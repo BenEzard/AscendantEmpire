@@ -205,6 +205,7 @@ public static class ApplicationStartup
         services.AddScoped<IEndCampaignRoundProcess, RegenerateTileSustenance>();
         services.AddScoped<IEndCampaignRoundProcess, RegenerateMapResources>();
         services.AddScoped<IEndCampaignRoundProcess, ResolveTileTerritory>();
+        services.AddScoped<IEndCampaignRoundProcess, FeedSettlements>();
         services.AddScoped<IEndCampaignRoundProcess, RecordAssetTotals>();
         services.AddScoped<IEndCampaignRoundProcess, EvaluateVictoryConditions>();
 

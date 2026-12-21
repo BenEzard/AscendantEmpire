@@ -19,6 +19,9 @@ public enum RandomPurpose
     /// <summary>Deaths and injuries taken by a Force that went short of food at the end of its owner's Turn.</summary>
     StarvationCasualties = 1000,
 
+    /// <summary>Deaths and sickness taken by a Settlement's people when their end-of-Round meal could not be covered.</summary>
+    SettlementStarvationCasualties = 1001,
+
     /// <summary>The quantity a single-quantity MapResource instance is created with, where the map editor did not set one itself.</summary>
     MapResourceInitialQuantity = 2000,
 

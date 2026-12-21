@@ -263,7 +263,7 @@ At the **start of every Campaign Round**, before any player's turn, as the first
 
 Gathering at the start of the round and eating at the end of it is the shape of a round: resources are gathered first, and units and populations are fed out of what was gathered.
 
-The population eats out of the bank at the **end** of the round, not off the tiles, which is what makes the harvest the thing a settlement lives on. Neither that meal nor the growth it is meant to fund is built — see "Not part of this model" below.
+The population eats out of the bank at the **end** of the round, not off the tiles, which is what makes the harvest the thing a settlement lives on — see "The meal" below. The growth the surplus is meant to fund is not built.
 
 ### What is harvested
 
@@ -332,12 +332,18 @@ The tile toolbar shows the same Forage 40, Hunt 70 on each of those tiles every 
 
 A settlement's own Forces standing on its territory eat from its bank, then its network, then their own loads — not from the tile — see [campaign-map/tile-yield.md](campaign-map/tile-yield.md#feeding-a-force). The harvest and those Forces therefore never compete for a tile.
 
+### The meal
+
+At the **end of every Campaign Round** (`FeedSettlements`, after the borders are settled and before the asset totals are recorded), everyone in every finished settlement eats: healthy and sick, every status. What one person eats is the standard human body's food requirement — the seeded `human-food` set at the body's per-person quantity — so a settlement's people and a Force of the same people eat alike. Every group gets a full ration until rations are modelled.
+
+The meal is drawn from the settlement's own bank and then its network, levelled across the set's Assets in rations, and recorded as the holder's usage for the round. Only what neither can cover is a shortfall: it makes people sick and then kills them, on the same footing as an underfed Force, with each group losing in proportion to its headcount. A group left with nobody is deleted.
+
 ### Not part of this model
 
 - **MapResources on the territory are not harvested.** A patch of berries or timber standing on an owned tile is taken by a Force through `TakeResources` and by nothing else.
 - **Occupation is not written yet.** Nothing sets `OccupiedByPlayerId` in play, so a hostile Force on a territory tile does not yet stop the harvest; a Force on another Player's managed tile feeds as on wild land meanwhile.
 - **Nothing is shown to the player.** What a settlement gathered, and what was wasted, is recorded each round but not read yet — see [Records per round](asset-banks.md#records-per-round).
-- **Nothing consumes the harvest.** The population's food requirement above is what it will eat at the end of the round, out of the bank, and the growth the surplus is meant to fund is not modelled.
+- **The surplus funds nothing.** The population eats at the end of the round, but the growth the surplus is meant to fund is not modelled.
 
 ## Asset banks
 

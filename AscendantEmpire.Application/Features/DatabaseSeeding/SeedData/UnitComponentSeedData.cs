@@ -29,6 +29,11 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 internal static class UnitComponentSeedData
 {
     /// <summary>
+    /// The standard human body, whose food requirement is also what a Settlement's people eat.
+    /// </summary>
+    public const string HUMAN_BODY_CODE = "human";
+
+    /// <summary>
     /// What one human costs in food per turn — one unit of the <c>human-food</c> set, scaled.
     /// </summary>
     /// <remarks>
@@ -82,7 +87,7 @@ internal static class UnitComponentSeedData
     {
         return new UnitComponentDto
         {
-            Code = "human",
+            Code = HUMAN_BODY_CODE,
             DisplayName = "Human",
             Description = "A human with opposable thumbs, as impressive as they are.",
             ComponentType = ComponentType.Body,
