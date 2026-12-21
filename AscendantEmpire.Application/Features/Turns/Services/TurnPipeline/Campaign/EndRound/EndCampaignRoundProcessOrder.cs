@@ -18,7 +18,7 @@ internal enum EndCampaignRoundProcessOrder
     /// <summary>The Round's borders are settled on the state the rest of the Round left behind, and before anyone is judged to have won on them.</summary>
     ResolveTileTerritory = 17500,
 
-    /// <summary>A Settlement's people eat once the Round's spending is over, before growth is judged on what is left and before the totals are written down.</summary>
+    /// <summary>A Settlement's people eat once the Round's spending is over, then grow on the Round's surplus, before the totals are written down.</summary>
     FeedSettlements = 18000,
 
     /// <summary>What every Player holds is written down once the Round's captures and spending are over, and before a victory can end the Game.</summary>

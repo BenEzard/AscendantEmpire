@@ -263,7 +263,7 @@ At the **start of every Campaign Round**, before any player's turn, as the first
 
 Gathering at the start of the round and eating at the end of it is the shape of a round: resources are gathered first, and units and populations are fed out of what was gathered.
 
-The population eats out of the bank at the **end** of the round, not off the tiles, which is what makes the harvest the thing a settlement lives on — see "The meal" below. The growth the surplus is meant to fund is not built.
+The population eats out of the bank at the **end** of the round, not off the tiles, which is what makes the harvest the thing a settlement lives on — see "The meal" below. What the harvest leaves over grows the population — see "Growth" below.
 
 ### What is harvested
 
@@ -380,12 +380,23 @@ At the **end of every Campaign Round** (`FeedSettlements`, after the borders are
 
 The meal is drawn from the settlement's own bank and then its network, levelled across the set's Assets in rations, and recorded as the holder's usage for the round. Only what neither can cover is a shortfall: it makes people sick and then kills them, on the same footing as an underfed Force, with each group losing in proportion to its headcount. A group left with nobody is deleted.
 
+### Growth
+
+Straight after the meal, in the same process, every settlement **fed in full** grows on its own surplus. A settlement that went short by any amount does not grow that round, so it never starves and grows in the same step.
+
+**The surplus is a flow, not the stock**: this round's food produced by the settlement, from the round records and priced in rations through the people's Food set, less the meal it has just eaten. What was lost for want of storage counts, and so does a harvest recorded for the owner it had before a conquest this round; anything outside the Food set does not. The surplus is a signal only: growth withdraws nothing from the bank, and the new people's own meals from the next round are the cost. A zero or negative surplus grows nobody, and shrinking happens only through starvation.
+
+**New people** = `MIN(⌊surplus ÷ FOOD_PER_NEW_PERSON⌋, MAX(1, ⌊eligibleHealthy × MAX_GROWTH_RATE⌋))`, with 10 rations a person and a growth rate of 3%. The cap's floor of 1 lets a small settlement grow; the food still binds, so less than a whole person's surplus grows nobody. Every status but prisoners of war can grow, and only the healthy count towards the cap.
+
+**The new people are shared across the groups that can grow by healthy headcount**, rounded down per group, the remainder to the largest group. They are born healthy and take their parents' status and nationality. Civilians join their own row. A subjugated group's children join the row of the same status and nationality under control from this round, so they serve the full term before any conversion; a group captured this round shares that row.
+
+In the worked example above, the village's surplus of 175 rations would buy 17 people, but the cap allows 3, so the village grows to 103. The arithmetic is `SettlementGrowthCalculator`.
+
 ### Not part of this model
 
 - **Every settlement strips its patches.** The setting that switches a settlement, or a Player by default, to the sustainable take is not built.
 - **Occupation is not written yet.** Nothing sets `OccupiedByPlayerId` in play, so a hostile Force on a territory tile does not yet stop the harvest; a Force on another Player's managed tile feeds as on wild land meanwhile.
 - **Nothing is shown to the player.** What a settlement gathered, and what was wasted, is recorded each round but not read yet — see [Records per round](asset-banks.md#records-per-round).
-- **The surplus funds nothing.** The population eats at the end of the round, but the growth the surplus is meant to fund is not modelled.
 
 ## Asset banks
 

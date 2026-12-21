@@ -1,7 +1,9 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.Maps.Depletion.Services;
+using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndRound;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
@@ -39,6 +41,9 @@ internal class FeedSettlementsTests : InMemoryTestBase
     private const int _ROUND_NUMBER = 4;
     private const int _CIVILIANS_ASSET_ID = 900;
     private const int _SLAVES_ASSET_ID = 901;
+    private const int _PRISONERS_ASSET_ID = 902;
+    private const int _WOOD_ASSET_ID = 903;
+    private const int _OTHER_PLAYER_ID = 2;
 
     private FeedSettlements _process = null!;
     private int _gameId;
@@ -72,6 +77,34 @@ internal class FeedSettlementsTests : InMemoryTestBase
         };
 
         context.GameIndex.Add(game);
+
+        // The prisoners are found by their code, which is how growth tells them apart. The wood is outside the Food set, so it feeds nobody.
+        int storageClassId = await context.StorageClasses.Select(storageClass => storageClass.Id).SingleAsync();
+        int metaCategoryId = await context.AssetMetaCategories.Select(category => category.Id).SingleAsync();
+
+        context.Assets.AddRange(
+            new Asset
+            {
+                Id = _PRISONERS_ASSET_ID,
+                Code = PopulationAssetCodes.PRISONERS_OF_WAR,
+                DisplayName = "Prisoners of War",
+                IconPath = "/icon.png",
+                IsGradedAsset = false,
+                SortOrder = 100,
+                AssetMetaCategoryId = metaCategoryId,
+                StorageClassId = storageClassId
+            },
+            new Asset
+            {
+                Id = _WOOD_ASSET_ID,
+                Code = "Materials.Wood",
+                DisplayName = "Wood",
+                IconPath = "/icon.png",
+                IsGradedAsset = false,
+                SortOrder = 101,
+                AssetMetaCategoryId = metaCategoryId,
+                StorageClassId = storageClassId
+            });
 
         await context.SaveChangesAsync();
 
@@ -191,14 +224,204 @@ internal class FeedSettlementsTests : InMemoryTestBase
         Assert.That(await HeldAsync(bankId), Is.EqualTo(100));
     }
 
+    [Test, Description("A Settlement fed in full grows by what its own harvest left over this Round, and growth spends none of the bank.")]
+    public async Task ShouldGrowCiviliansOnTheRoundsSurplusAsync()
+    {
+        int bankId = await AddVillageAsync(_VILLAGE_ID, berries: 1_000, Civilians(healthy: 100));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 100 + SettlementGrowthCalculator.FOOD_PER_NEW_PERSON);
+
+        await FeedAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (101, 0) }));
+            Assert.That(await HeldAsync(bankId), Is.EqualTo(900));
+        }
+    }
+
+    [Test, Description("A Settlement that went short of its meal by any amount does not grow that Round, so it never starves and grows in the same step.")]
+    public async Task ShouldNotGrowASettlementThatWentShortAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 999, Civilians(healthy: 1_000));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 1_000 + (SettlementGrowthCalculator.FOOD_PER_NEW_PERSON * 50));
+
+        await FeedAsync();
+
+        // A thousandth short is below starvation's threshold, so nobody is harmed either: the headcount stands exactly.
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (1_000, 0) }));
+    }
+
+    [Test, Description("Food lost for want of storage still counts as produced, since the surplus is a signal of what the land gave, not of what was kept.")]
+    public async Task ShouldCountFoodLostForWantOfStorageAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 100, Civilians(healthy: 100));
+        long produced = 100 + SettlementGrowthCalculator.FOOD_PER_NEW_PERSON;
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced, lost: produced);
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (101, 0) }));
+    }
+
+    [Test, Description("Only what the people eat counts towards the surplus, so a harvest of materials outside the Food set grows nobody.")]
+    public async Task ShouldIgnoreProductionOutsideTheFoodSetAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 100, Civilians(healthy: 100));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 100);
+        await AddProductionAsync(_VILLAGE_ID, _WOOD_ASSET_ID, produced: SettlementGrowthCalculator.FOOD_PER_NEW_PERSON * 10);
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (100, 0) }));
+    }
+
+    [Test, Description("The surplus is this Round's flow, so an earlier Round's harvest grows nobody now.")]
+    public async Task ShouldCountOnlyThisRoundsProductionAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 100, Civilians(healthy: 100));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: SettlementGrowthCalculator.FOOD_PER_NEW_PERSON * 50, roundNumber: _ROUND_NUMBER - 1);
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (100, 0) }));
+    }
+
+    [Test, Description("The harvest is the Settlement's whoever recorded it, so production under the owner it had before a conquest this Round still counts.")]
+    public async Task ShouldCountProductionRecordedUnderAPreviousOwnerAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 1_000, Civilians(healthy: 100));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 100 + SettlementGrowthCalculator.FOOD_PER_NEW_PERSON, playerId: _OTHER_PLAYER_ID);
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (101, 0) }));
+    }
+
+    [Test, Description("Prisoners of war never grow, so a Settlement holding only prisoners adds nobody however much it harvested.")]
+    public async Task ShouldNeverGrowPrisonersOfWarAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 50, Prisoners(healthy: 50));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 50 + (SettlementGrowthCalculator.FOOD_PER_NEW_PERSON * 50));
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (50, 0) }));
+    }
+
+    [Test, Description("New people are shared across the groups that can grow by healthy headcount, and the prisoners neither count towards the cap nor gain any.")]
+    public async Task ShouldShareTheNewPeopleAcrossEligibleGroupsAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 1_500, Civilians(healthy: 600), Slaves(healthy: 400), Prisoners(healthy: 500));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 1_500 + (SettlementGrowthCalculator.FOOD_PER_NEW_PERSON * 1_000));
+
+        await FeedAsync();
+
+        // A thousand eligible people grow by the rate's whole per-thousand figure.
+        int[] expected = SettlementGrowthCalculator.DistributeNewPopulationToGroups(SettlementGrowthCalculator.MAX_GROWTH_RATE_PER_THOUSAND, [600, 400]);
+        List<PopulationSegment> groups = await ReadGroupsAsync(_VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(groups.Single(group => group.AssetId == _CIVILIANS_ASSET_ID).HealthyCount, Is.EqualTo(600 + expected[0]));
+            Assert.That(groups.Single(group => group.AssetId == _SLAVES_ASSET_ID && group.ControlledSinceRound == 1).HealthyCount, Is.EqualTo(400));
+            Assert.That(groups.Single(group => group.AssetId == _SLAVES_ASSET_ID && group.ControlledSinceRound == _ROUND_NUMBER).HealthyCount, Is.EqualTo(expected[1]));
+            Assert.That(groups.Single(group => group.AssetId == _PRISONERS_ASSET_ID).HealthyCount, Is.EqualTo(500));
+        }
+    }
+
+    [Test, Description("A subjugated group's children are a new row of the same status and nationality controlled from this Round, so they serve the full term.")]
+    public async Task ShouldPutSubjugatedChildrenInANewRowForThisRoundAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 100, Slaves(healthy: 100));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 100 + SettlementGrowthCalculator.FOOD_PER_NEW_PERSON);
+
+        await FeedAsync();
+
+        List<PopulationSegment> groups = await ReadGroupsAsync(_VILLAGE_ID);
+        PopulationSegment children = groups.Single(group => group.ControlledSinceRound == _ROUND_NUMBER);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(groups.Single(group => group.ControlledSinceRound == 1).HealthyCount, Is.EqualTo(100));
+            Assert.That(children.AssetId, Is.EqualTo(_SLAVES_ASSET_ID));
+            Assert.That(children.NationalityPlayerId, Is.EqualTo(_OTHER_PLAYER_ID));
+            Assert.That((children.HealthyCount, children.SickCount), Is.EqualTo((1, 0)));
+        }
+    }
+
+    [Test, Description("Children join a row of the same status and nationality captured this Round rather than duplicating it, as the segment's unique key requires.")]
+    public async Task ShouldAddToARowCapturedThisRoundAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 150, Slaves(healthy: 100), Slaves(healthy: 50, controlledSinceRound: _ROUND_NUMBER));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 150 + SettlementGrowthCalculator.FOOD_PER_NEW_PERSON);
+
+        await FeedAsync();
+
+        List<PopulationSegment> groups = await ReadGroupsAsync(_VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(groups, Has.Count.EqualTo(2));
+            Assert.That(groups.Single(group => group.ControlledSinceRound == 1).HealthyCount, Is.EqualTo(100));
+            Assert.That(groups.Single(group => group.ControlledSinceRound == _ROUND_NUMBER).HealthyCount, Is.EqualTo(51));
+        }
+    }
+
+    [Test, Description("Only the healthy count towards growth, so a Settlement of the sick adds nobody however much it harvested.")]
+    public async Task ShouldNotGrowOnTheSickAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 50, Civilians(healthy: 0, sick: 50));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 50 + (SettlementGrowthCalculator.FOOD_PER_NEW_PERSON * 50));
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (0, 50) }));
+    }
+
     private static PopulationSegment Civilians(int healthy, int sick = 0)
     {
         return new PopulationSegment { AssetId = _CIVILIANS_ASSET_ID, NationalityPlayerId = _PLAYER_ID, HealthyCount = healthy, SickCount = sick };
     }
 
-    private static PopulationSegment Slaves(int healthy)
+    private static PopulationSegment Slaves(int healthy, int controlledSinceRound = 1)
     {
-        return new PopulationSegment { AssetId = _SLAVES_ASSET_ID, NationalityPlayerId = 2, ControlledSinceRound = 1, HealthyCount = healthy };
+        return new PopulationSegment { AssetId = _SLAVES_ASSET_ID, NationalityPlayerId = _OTHER_PLAYER_ID, ControlledSinceRound = controlledSinceRound, HealthyCount = healthy };
+    }
+
+    private static PopulationSegment Prisoners(int healthy)
+    {
+        return new PopulationSegment { AssetId = _PRISONERS_ASSET_ID, NationalityPlayerId = _OTHER_PLAYER_ID, ControlledSinceRound = 1, HealthyCount = healthy };
+    }
+
+    /// <summary>
+    /// Records what a Settlement produced in a Round, in whole units, as the harvest would.
+    /// </summary>
+    private async Task AddProductionAsync(int settlementId, int assetId, long produced, long lost = 0, int playerId = _PLAYER_ID, int roundNumber = _ROUND_NUMBER)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerAssetProductions.Add(new PlayerAssetProduction
+        {
+            PlayerId = playerId,
+            RoundNumber = roundNumber,
+            AssetId = assetId,
+            SettlementId = settlementId,
+            ProducedQuantity = ScaledAmount.FromWhole(produced).RawValue,
+            LostQuantity = ScaledAmount.FromWhole(lost).RawValue
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task<List<PopulationSegment>> ReadGroupsAsync(int settlementId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.PopulationSegments
+            .AsNoTracking()
+            .Where(segment => segment.AssetBank.SettlementId == settlementId)
+            .OrderBy(segment => segment.Id)
+            .ToListAsync();
     }
 
     private Task<int> AddVillageAsync(int settlementId, long berries, params PopulationSegment[] people)

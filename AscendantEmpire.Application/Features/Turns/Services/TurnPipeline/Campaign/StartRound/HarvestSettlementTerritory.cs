@@ -91,8 +91,6 @@ internal class HarvestSettlementTerritory(
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        // TODO: The surplus does not fund growth yet. A Settlement's people eat out of the bank at the end of the Round (FeedSettlements), and what the harvest
-        //       leaves over is meant to grow them.
         // TODO: Rerun risk. The pipeline is not transactional, so if a later start-of-Round process fails and the Round is started again, every Settlement
         //       harvests a second time. Gathering carries the same risk; guard both once the pipeline's retry story is settled.
 

@@ -17,7 +17,8 @@ using Microsoft.Extensions.Logging;
 namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndRound;
 
 /// <summary>
-/// Feeds every Settlement's people at the end of the Round, out of its own bank and then its network, and starves them only for what neither could cover.
+/// Feeds every Settlement's people at the end of the Round, out of its own bank and then its network, and starves them only for what neither could cover; then
+/// grows every Settlement fed in full by what its own harvest left over.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -30,7 +31,11 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// (<see cref="StarvationCasualtyCalculator"/>), spread across the Settlement's groups by headcount. A group left with nobody is deleted.
 /// </para>
 /// <para>
-/// See "The meal" in <c>docs/superpowers/specs/2026-12-21-settlement-population-loop-design.md</c>.
+/// <b>Growth</b> is the meal's second phase, since it needs the meal's groups, its need and who went short. A Settlement short by any amount does not grow;
+/// the rest grow on this Round's recorded harvest less the meal (<see cref="SettlementGrowthCalculator"/>).
+/// </para>
+/// <para>
+/// See "The meal" and "Growth" in <c>docs/superpowers/specs/2026-12-21-settlement-population-loop-design.md</c>.
 /// </para>
 /// </remarks>
 internal class FeedSettlements(
@@ -47,8 +52,8 @@ internal class FeedSettlements(
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        // TODO: Rerun risk. The pipeline is not transactional, so a retried end of Round feeds every Settlement a second time, as the harvest and Gathering
-        //       would. Guard all three once the pipeline's retry story is settled.
+        // TODO: Rerun risk. The pipeline is not transactional, so a retried end of Round feeds and grows every Settlement a second time, as the harvest and
+        //       Gathering would. Guard all three once the pipeline's retry story is settled.
 
         await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
 
@@ -104,16 +109,153 @@ internal class FeedSettlements(
             await StarveAsync(db, context.GameId, context.CurrentRoundNumber, hungry);
         }
 
+        // Starving and growing in the same step would be the boom-and-starve cycle the design rules out, so going short by any amount stops growth.
+        HashSet<int> wentShortIds = [.. hungry.Select(entry => entry.Meal.SettlementId)];
+        SettlementMeal[] fedInFull = [.. meals.Where(meal => wentShortIds.Contains(meal.SettlementId) == false)];
+        IReadOnlyDictionary<int, long> rationCostByAssetId = amountsPerUnitBySetId.GetValueOrDefault(diet.SupplySetId) ?? new Dictionary<int, long>();
+
+        int born = await GrowAsync(db, context.GameId, context.CurrentRoundNumber, fedInFull, rationCostByAssetId);
+
         await db.SaveChangesAsync();
 
         logger.LogInformation(
-            "Fed {SettlementCount} Settlement(s) in Game Id {GameId} at the end of Round {RoundNumber}; {HungryCount} went short.",
+            "Fed {SettlementCount} Settlement(s) in Game Id {GameId} at the end of Round {RoundNumber}; {HungryCount} went short, and {Born} people were born.",
             meals.Count,
             context.GameId,
             context.CurrentRoundNumber,
-            hungry.Count);
+            hungry.Count,
+            born);
 
         return string.Empty;
+    }
+
+    /// <summary>
+    /// Grows every Settlement fed in full by what its own harvest left over this Round, and returns how many people were born.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The surplus is this Round's production in the round records, priced in rations through the Food set, less the meal just eaten. What was lost for want of
+    /// storage counts, since the surplus is a signal of what the land gave rather than a stock: nothing is withdrawn, and the new people's own meals are the cost.
+    /// The records are read whoever they were recorded for, so a Settlement conquered this Round still counts its own harvest.
+    /// </para>
+    /// <para>
+    /// Prisoners of war never grow, and only the healthy count. A subjugated group's children are its status and nationality under control from this Round, so
+    /// they serve the full term. Stages, never saves.
+    /// </para>
+    /// </remarks>
+    private async Task<int> GrowAsync(AscendantEmpireContext db, int gameId, int roundNumber, IReadOnlyList<SettlementMeal> fedInFull, IReadOnlyDictionary<int, long> rationCostByAssetId)
+    {
+        if (fedInFull.Count == 0)
+        {
+            return 0;
+        }
+
+        int[] settlementIds = [.. fedInFull.Select(meal => meal.SettlementId)];
+
+        var production = await db.PlayerAssetProductions
+            .Where(row => row.RoundNumber == roundNumber)
+            .Where(row => settlementIds.Contains(row.SettlementId))
+            .GroupBy(row => new { row.SettlementId, row.AssetId })
+            .Select(group => new { group.Key.SettlementId, group.Key.AssetId, ProducedRaw = group.Sum(row => row.ProducedQuantity) })
+            .ToListAsync();
+
+        Dictionary<int, ScaledAmount> producedRationsBySettlementId = production
+            .Where(row => rationCostByAssetId.ContainsKey(row.AssetId))
+            .GroupBy(row => row.SettlementId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Aggregate(ScaledAmount.Zero, (sum, row) => sum + new CarriedRation(row.AssetId, row.ProducedRaw, rationCostByAssetId[row.AssetId]).InRations));
+
+        int? prisonersAssetId = await db.Assets
+            .Where(asset => asset.Code == PopulationAssetCodes.PRISONERS_OF_WAR)
+            .Select(asset => (int?)asset.Id)
+            .SingleOrDefaultAsync();
+
+        if (prisonersAssetId is null)
+        {
+            logger.LogWarning(
+                "The '{AssetCode}' asset was not found, so no group was kept from growing as prisoners of war in Game Id {GameId} at the end of Round {RoundNumber}.",
+                PopulationAssetCodes.PRISONERS_OF_WAR,
+                gameId,
+                roundNumber);
+        }
+
+        int born = 0;
+
+        foreach (SettlementMeal meal in fedInFull)
+        {
+            ScaledAmount surplus = producedRationsBySettlementId.GetValueOrDefault(meal.SettlementId, ScaledAmount.Zero) - meal.Need;
+
+            PopulationSegment[] parents = [.. meal.Groups.Where(group => group.AssetId != prisonersAssetId && group.HealthyCount > 0).OrderBy(group => group.Id)];
+
+            int newPeople = SettlementGrowthCalculator.CalculateNewPeople(surplus, parents.Sum(group => group.HealthyCount));
+
+            if (newPeople == 0)
+            {
+                continue;
+            }
+
+            int[] shares = SettlementGrowthCalculator.DistributeNewPopulationToGroups(newPeople, [.. parents.Select(group => group.HealthyCount)]);
+
+            for (int index = 0; index < parents.Length; index++)
+            {
+                if (shares[index] > 0)
+                {
+                    FindOrAddChildrenGroup(db, meal, parents[index], roundNumber).HealthyCount += shares[index];
+                }
+            }
+
+            born += newPeople;
+
+            logger.LogInformation(
+                "Settlement Id {SettlementId} in Game Id {GameId} grew by {Born} at the end of Round {RoundNumber} on a surplus of {Surplus}.",
+                meal.SettlementId,
+                gameId,
+                newPeople,
+                roundNumber,
+                surplus.ToDecimal());
+        }
+
+        return born;
+    }
+
+    /// <summary>
+    /// The group a parent group's children join: the parent itself for civilians, otherwise the same status and nationality under control from this Round.
+    /// </summary>
+    /// <remarks>
+    /// One row per (bank, status, nationality, control round), so children join a group captured this Round, and the children of two older groups alike share
+    /// one row. A row added here joins <see cref="SettlementMeal.Groups"/> so the next parent finds it.
+    /// </remarks>
+    private static PopulationSegment FindOrAddChildrenGroup(AscendantEmpireContext db, SettlementMeal meal, PopulationSegment parent, int roundNumber)
+    {
+        if (parent.ControlledSinceRound is null)
+        {
+            return parent;
+        }
+
+        PopulationSegment? existing = meal.Groups.FirstOrDefault(group =>
+            group.AssetBankId == parent.AssetBankId
+            && group.AssetId == parent.AssetId
+            && group.NationalityPlayerId == parent.NationalityPlayerId
+            && group.ControlledSinceRound == roundNumber);
+
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var children = new PopulationSegment
+        {
+            AssetBankId = parent.AssetBankId,
+            AssetId = parent.AssetId,
+            NationalityPlayerId = parent.NationalityPlayerId,
+            ControlledSinceRound = roundNumber
+        };
+
+        db.PopulationSegments.Add(children);
+        meal.Groups.Add(children);
+
+        return children;
     }
 
     /// <summary>
