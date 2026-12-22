@@ -53,19 +53,6 @@ const sustenance = (overrides: Partial<TileSustenance> = {}): TileSustenance => 
 };
 
 describe("TileToolbar", () => {
-  it("offers View Battle Map only when there is one", () => {
-    const tile = { x: 3, y: 4, terrainLabel: "Grassland, Hills" };
-    const onViewBattleMap = vi.fn();
-
-    const { rerender } = render(<TileToolbar tile={tile} />);
-    expect(screen.queryByRole("button", { name: "View Battle Map" })).not.toBeInTheDocument();
-
-    rerender(<TileToolbar tile={tile} onViewBattleMap={onViewBattleMap} />);
-    fireEvent.click(screen.getByRole("button", { name: "View Battle Map" }));
-
-    expect(onViewBattleMap).toHaveBeenCalledOnce();
-  });
-
   it("renders nothing without a tile", () => {
     render(<TileToolbar tile={null} />);
 
@@ -173,13 +160,16 @@ describe("TileToolbar", () => {
     expect(screen.queryByLabelText(/^Sustenance /)).not.toBeInTheDocument();
   });
 
-  /** Terrain first, then what the player can feed on, then the coordinates — the order a player reasons about a tile in. */
-  it("lays the lines out as terrain, sustenance, then coordinates", () => {
+  /** Terrain first with the coordinates beside it, then what the player can feed on — the order a player reasons about a tile in. */
+  it("lays the lines out as terrain beside coordinates, then sustenance", () => {
     render(<TileToolbar tile={{ x: 3, y: 4, terrainLabel: "Grassland, Flat", sustenance: sustenance({ foodSources: [biome("Forage", 400)] }) }} />);
 
-    const lineClasses = Array.from(screen.getByLabelText("Tile toolbar").children).map((line) => line.className);
+    const toolbar = screen.getByLabelText("Tile toolbar");
+    const lineClasses = Array.from(toolbar.children).map((line) => line.className);
+    const headingClasses = Array.from(toolbar.querySelector(".tile-toolbar__heading")!.children).map((part) => part.className);
 
-    expect(lineClasses).toEqual(["tile-toolbar__terrain", "tile-toolbar__amounts", "tile-toolbar__coordinates"]);
+    expect(lineClasses).toEqual(["tile-toolbar__heading", "tile-toolbar__amounts"]);
+    expect(headingClasses).toEqual(["tile-toolbar__terrain", "tile-toolbar__coordinates"]);
   });
 
   /** Hovering the apple is the only place the parts are shown, so this pins the sum the tooltip spells out and the order it lists them in. */
@@ -359,11 +349,7 @@ describe("TileToolbar", () => {
 
     const toolbar = screen.getByLabelText("Tile toolbar");
 
-    expect(Array.from(toolbar.children).map((line) => line.className)).toEqual([
-      "tile-toolbar__terrain",
-      "tile-toolbar__amounts",
-      "tile-toolbar__coordinates",
-    ]);
+    expect(Array.from(toolbar.children).map((line) => line.className)).toEqual(["tile-toolbar__heading", "tile-toolbar__amounts"]);
 
     expect(Array.from(toolbar.querySelector(".tile-toolbar__amounts")!.children).map((group) => group.className)).toEqual([
       "tile-toolbar__sustenance",

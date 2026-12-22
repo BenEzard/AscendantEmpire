@@ -58,17 +58,17 @@ interface MaterialFigure {
 export interface TileToolbarProps {
   /** The tile the player last clicked, or null when there is nothing to describe (renders nothing). */
   tile: TileToolbarTile | null;
-  /** Opens the tile's battle map. Omitted for a tile with none the player can view. */
+  /** Opens the tile's battle map. Omitted for a tile with none the player can view. Not yet drawn anywhere on the bar. */
   onViewBattleMap?: () => void;
 }
 
 /**
- * Describes the tile the player last clicked: its coordinates, its terrain and, when it is in sight, the food and materials it yields them.
+ * Describes the tile the player last clicked: its terrain and coordinates and, when it is in sight, the food and materials it yields them.
  * Docked to the left of the force selection bar, replacing the toast a tile click used to raise — a toast vanished before the
  * player had finished reasoning about the tile, where this stays up until another tile is clicked.
  *
- * Laid out as lines, most useful first: the terrain ("Grassland, Hills"), then the sustenance, then the MapResources found here, then the coordinates. A
- * line with nothing to show is simply absent, so the bar shrinks rather than leaving a gap.
+ * Laid out as lines, most useful first: the terrain ("Grassland, Hills") with the coordinates in small print beside it, then the sustenance and the MapResources
+ * found here. A line with nothing to show is simply absent, so the bar shrinks rather than leaving a gap.
  *
  * The sustenance line carries at most two figures: the apple, which is how many individuals everything on this tile feeds for a turn, and fodder, which is
  * kept apart from it because it feeds their animals rather than them. The apple is in individuals rather than amounts because the assets behind it are
@@ -100,7 +100,7 @@ export interface TileToolbarProps {
  *
  * A presenter, like its neighbours in the dock: it holds no state and makes no decisions.
  */
-export default function TileToolbar({ tile, onViewBattleMap }: TileToolbarProps) {
+export default function TileToolbar({ tile }: TileToolbarProps) {
   if (tile == null) {
     return null;
   }
@@ -117,7 +117,9 @@ export default function TileToolbar({ tile, onViewBattleMap }: TileToolbarProps)
 
   // What the total is made of, named and added up the way the player would say it: "Forage (400) + Berries (~359)". Serves as the apple's tooltip, and is
   // folded into the item's label below for screen readers, which cannot hover it.
-  const sustenanceBreakdownLabel = foodSources.map((source) => `${source.label} (${formatAmount(source.individualsFed, source.isEstimated)})`).join(" + ");
+  const sustenanceBreakdownLabel = foodSources
+    .map((source) => `${source.label} (${formatAmount(source.individualsFed, source.isEstimated)})`)
+    .join(" + ");
 
   // Nothing takes materials from wild land, so there they are what the tile would yield once managed rather than anything remaining.
   const landLabel = sustenance?.isManaged ? "Managed land" : "Wild land";
@@ -146,17 +148,19 @@ export default function TileToolbar({ tile, onViewBattleMap }: TileToolbarProps)
     // The level is named for screen readers through aria-description rather than a native title: a title would raise a browser tooltip on top of the
     // resource tooltips inside the bar.
     <div className={className} aria-label="Tile toolbar" aria-description={supportLevel == null ? undefined : SUPPORT_LEVEL_LABELS[supportLevel]}>
-      <span className="tile-toolbar__terrain">{tile.terrainLabel}</span>
+      <span className="tile-toolbar__heading">
+        <span className="tile-toolbar__terrain">{tile.terrainLabel}</span>
+        <span className="tile-toolbar__coordinates">
+          ({tile.x}, {tile.y})
+        </span>
+      </span>
       {/* One line for every figure the tile offers, so the resources sit beside the food rather than under it. Absent when the tile offers none. */}
       {(hasFoodTotal || fodderAmount != null || materials.length > 0 || mapResources.length > 0) && (
         <span className="tile-toolbar__amounts">
           {(hasFoodTotal || fodderAmount != null) && (
             <span className="tile-toolbar__sustenance" aria-label="Sustenance available">
               {hasFoodTotal && (
-                <span
-                  className="tile-toolbar__sustenance-item"
-                  aria-label={`Sustenance ${sustenanceSpokenAmount}, ${sustenanceTooltip}`}
-                >
+                <span className="tile-toolbar__sustenance-item" aria-label={`Sustenance ${sustenanceSpokenAmount}, ${sustenanceTooltip}`}>
                   {/* One tooltip over the icon and its total together, exactly as fodder has: hovering either names the resources the total came from. */}
                   <Tooltip content={sustenanceTooltip} className="tile-toolbar__sustenance-stack">
                     {/* A bitmap rather than a react-icons glyph, so unlike its neighbour it keeps its own colours instead of taking the bar's text colour. */}
@@ -239,14 +243,6 @@ export default function TileToolbar({ tile, onViewBattleMap }: TileToolbarProps)
             </span>
           )}
         </span>
-      )}
-      <span className="tile-toolbar__coordinates">
-        ({tile.x}, {tile.y})
-      </span>
-      {onViewBattleMap && (
-        <button type="button" className="tile-toolbar__battle-map" onClick={onViewBattleMap}>
-          View Battle Map
-        </button>
       )}
     </div>
   );

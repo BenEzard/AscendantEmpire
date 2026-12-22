@@ -15,6 +15,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Alert, ConfirmDialog, Spinner } from "@/components/ui";
 import UnitDesigner from "@/features/unitdesign/UnitDesigner";
 import DomesticAdvisorDialog from "@/features/game/advisors/domestic/DomesticAdvisorDialog";
+import ForeignAdvisorDialog from "@/features/game/advisors/foreign/ForeignAdvisorDialog";
+import type { GamePlayer } from "@/features/game/api/gamePlayersApi";
 import MilitaryAdvisorDialog from "@/features/game/advisors/military/MilitaryAdvisorDialog";
 import ScienceAdvisorDialog from "@/features/game/advisors/science/ScienceAdvisorDialog";
 import BattleMapScreen from "./battleMap/BattleMapScreen";
@@ -89,6 +91,7 @@ const NO_PLAYER_NOTIFICATIONS: PlayerNotification[] = [];
 const NO_POSSIBLE_ACTIONS: PossibleAction[] = [];
 
 const NOBODY: readonly number[] = [];
+const NO_GAME_PLAYERS: readonly GamePlayer[] = [];
 
 function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
@@ -96,6 +99,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const [showMilitaryAdvisor, setShowMilitaryAdvisor] = useState(false);
   const [showScienceAdvisor, setShowScienceAdvisor] = useState(false);
   const [showDomesticAdvisor, setShowDomesticAdvisor] = useState(false);
+  const [showForeignAdvisor, setShowForeignAdvisor] = useState(false);
 
   // Set once the player has been shown what they have outstanding, so the next press of End Turn ends the turn regardless. Disarmed again whenever
   // the turn ends or the player moves a force, because either makes the list they were shown out of date.
@@ -156,6 +160,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
       setShowMilitaryAdvisor(false);
       setShowScienceAdvisor(false);
       setShowDomesticAdvisor(false);
+      setShowForeignAdvisor(false);
       setShowVisionSettings(false);
     },
     [openBattleMap, closeAssetPanels, setShowVisionSettings],
@@ -657,6 +662,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const closeScienceAdvisor = useCallback(() => setShowScienceAdvisor(false), []);
   const toggleDomesticAdvisor = useCallback(() => setShowDomesticAdvisor((shown) => !shown), []);
   const closeDomesticAdvisor = useCallback(() => setShowDomesticAdvisor(false), []);
+  const toggleForeignAdvisor = useCallback(() => setShowForeignAdvisor((shown) => !shown), []);
+  const closeForeignAdvisor = useCallback(() => setShowForeignAdvisor(false), []);
 
   // Dismiss the advisors and the end-turn prompt when the game closes — their toolbar buttons
   // are disabled without an open game, so an already-open dialog would otherwise be left showing stale,
@@ -669,6 +676,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
       setShowMilitaryAdvisor(false);
       setShowScienceAdvisor(false);
       setShowDomesticAdvisor(false);
+      setShowForeignAdvisor(false);
       // The panel empties on its own — its query is disabled without a game — so only the arming needs clearing here.
       setEndTurnArmed(false);
       // Coordinates from one game mean nothing in the next, whose map may not even be the same size.
@@ -736,6 +744,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     onToggleScienceAdvisor: toggleScienceAdvisor,
     domesticAdvisorActive: showDomesticAdvisor,
     onToggleDomesticAdvisor: toggleDomesticAdvisor,
+    foreignAdvisorActive: showForeignAdvisor,
+    onToggleForeignAdvisor: toggleForeignAdvisor,
     // Remove in F-18.
     onEndTurnAndSwitchPlayer: endTurnAndSwitchPlayer,
     onEndRoundAndReturnToPlayer: endRoundAndReturnToPlayer,
@@ -860,6 +870,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
         <ScienceAdvisorDialog show={showScienceAdvisor} onClose={closeScienceAdvisor} gameId={gameId ?? undefined} playerId={playerId ?? undefined} />
 
         <DomesticAdvisorDialog show={showDomesticAdvisor} onClose={closeDomesticAdvisor} />
+        <ForeignAdvisorDialog show={showForeignAdvisor} onClose={closeForeignAdvisor} players={gamePlayers ?? NO_GAME_PLAYERS} playerId={playerId ?? undefined} />
 
         {/* Opens by itself. Keyed on the tile, so moving on to the next encounter moves focus into it. */}
         <EncounterDialog

@@ -508,6 +508,13 @@ body {
   backdrop-filter: blur(8px);
 }
 
+/* The terrain with the coordinates beside it, sharing a baseline though the coordinates are set much smaller. */
+.tile-toolbar__heading {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
 /* What the player could feed on here: icon + amount pairs on their own line, packed tight so the bar stays narrow. */
 .tile-toolbar__sustenance {
   display: flex;
@@ -591,15 +598,6 @@ body {
   color: #475569;
   /* Fixed-width digits, so the bar doesn't jitter in width as the player clicks between (9, 4) and (10, 4). */
   font-variant-numeric: tabular-nums;
-}
-
-/* Takes the bar's text colour, so it stays readable on every support level's background. */
-.tile-toolbar__battle-map {
-  padding: 1px 6px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 /* Support levels: whether the tile can feed the forces on it (or, for the hover marker, the selected forces if they moved there). The toolbar and the

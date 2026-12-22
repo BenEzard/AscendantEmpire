@@ -40,6 +40,8 @@ function renderToolbar(assetMetaCategories: PlayerAssetMetaCategory[], overrides
       onToggleScienceAdvisor: noop,
       domesticAdvisorActive: true,
       onToggleDomesticAdvisor: noop,
+      foreignAdvisorActive: false,
+      onToggleForeignAdvisor: noop,
       onEndTurnAndSwitchPlayer: noop,
       onEndRoundAndReturnToPlayer: noop,
       devSwitchInProgress: false,
@@ -76,6 +78,14 @@ describe("useGameToolbar", () => {
 
     expect(domestic?.tooltip).toBe("Domestic Advisor");
     expect(domestic?.active).toBe(true);
+  });
+
+  it("offers the Foreign Advisor among the advisors, pressed while its dialog is open", () => {
+    const groups = renderToolbar([], { foreignAdvisorActive: true });
+
+    const foreign = groups.find((group) => group.caption === "Advisors")?.buttons.find((button) => button.key === "foreign-advisor");
+
+    expect(foreign).toMatchObject({ tooltip: "Foreign Advisor", active: true });
   });
 
   it("offers the battle vision check only while a battle map is open", () => {
