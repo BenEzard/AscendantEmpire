@@ -1,4 +1,3 @@
-using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.Domain.Enums.Maps;
@@ -6,7 +5,7 @@ using AscendantEmpire.Domain.Enums.Maps;
 namespace AscendantEmpire.Application.MapGeneration.Landscape;
 
 /// <summary>
-/// The campaign tiles a Battle Map is generated from: the tile itself and every tile around it.
+/// The campaign tiles a Battle Map is generated from: the tile itself and every tile within <see cref="TERRAIN_REACH"/> of it.
 /// </summary>
 /// <remarks>
 /// Tiles are asked for by plain coordinates that may run off the map. On an axis that wraps they come round to the far side. On one that doesn't, terrain repeats the
@@ -14,6 +13,11 @@ namespace AscendantEmpire.Application.MapGeneration.Landscape;
 /// </remarks>
 internal sealed class CampaignNeighbourhood
 {
+    /// <summary>
+    /// How many tiles away terrain is shaped from: the tiles next to the Battle Map's own, and the neighbours that decide where their ranges run.
+    /// </summary>
+    internal const int TERRAIN_REACH = 2;
+
     private readonly IReadOnlyDictionary<Coord, CampaignLandscapeTile> _tilesByCoord;
 
     internal CampaignNeighbourhood(Coord centre, CampaignMapGeometry geometry, IReadOnlyDictionary<Coord, CampaignLandscapeTile> tilesByCoord)
@@ -32,20 +36,24 @@ internal sealed class CampaignNeighbourhood
     internal CampaignMapGeometry Geometry { get; }
 
     /// <summary>
-    /// Which tiles have to be loaded to generate the Battle Map of <paramref name="centre"/>.
+    /// Every tile on the map within <paramref name="reach"/> of <paramref name="centre"/>, itself included. Generating its Battle Map takes <see cref="TERRAIN_REACH"/>.
     /// </summary>
-    internal static IReadOnlyCollection<Coord> GetCoordsToLoad(Coord centre, CampaignMapGeometry geometry)
+    internal static IReadOnlyCollection<Coord> GetCoordsToLoad(Coord centre, CampaignMapGeometry geometry, int reach)
     {
         ArgumentNullException.ThrowIfNull(centre);
         ArgumentNullException.ThrowIfNull(geometry);
+        ArgumentOutOfRangeException.ThrowIfNegative(reach);
 
-        HashSet<Coord> coords = [centre];
+        HashSet<Coord> coords = [];
 
-        foreach (MoveDirection direction in Enum.GetValues<MoveDirection>())
+        for (int y = centre.Y - reach; y <= centre.Y + reach; y++)
         {
-            if (MapDirections.TryGetNeighbour(centre, direction, geometry.Width, geometry.Height, geometry.WrapsHorizontally, geometry.WrapsVertically, out Coord? neighbour))
+            for (int x = centre.X - reach; x <= centre.X + reach; x++)
             {
-                coords.Add(neighbour!);
+                if (!IsOffTheMap(geometry, x, y))
+                {
+                    coords.Add(new Coord(LandscapeMath.Modulo(x, geometry.Width), LandscapeMath.Modulo(y, geometry.Height)));
+                }
             }
         }
 
@@ -77,9 +85,14 @@ internal sealed class CampaignNeighbourhood
         return IsOffTheMap(tileX, tileY) ? RiverWidth.None : GetTile(tileX, tileY).EastRiver;
     }
 
-    private bool IsOffTheMap(int tileX, int tileY)
+    internal bool IsOffTheMap(int tileX, int tileY)
     {
-        return (!Geometry.WrapsHorizontally && (tileX < 0 || tileX >= Geometry.Width))
-            || (!Geometry.WrapsVertically && (tileY < 0 || tileY >= Geometry.Height));
+        return IsOffTheMap(Geometry, tileX, tileY);
+    }
+
+    private static bool IsOffTheMap(CampaignMapGeometry geometry, int tileX, int tileY)
+    {
+        return (!geometry.WrapsHorizontally && (tileX < 0 || tileX >= geometry.Width))
+            || (!geometry.WrapsVertically && (tileY < 0 || tileY >= geometry.Height));
     }
 }

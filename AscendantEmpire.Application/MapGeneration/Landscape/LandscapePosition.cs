@@ -10,6 +10,29 @@ namespace AscendantEmpire.Application.MapGeneration.Landscape;
 internal readonly record struct LandscapePosition(int TileX, int TileY, double FractionX, double FractionY)
 {
     /// <summary>
+    /// The four campaign tiles whose centres surround a point: <paramref name="Left"/> and the column after it, and <paramref name="Top"/> and the row below it.
+    /// </summary>
+    /// <param name="AcrossX">How far the point is towards the right-hand centres, eased at both ends.</param>
+    /// <param name="AcrossY">How far the point is towards the lower centres, eased at both ends.</param>
+    internal readonly record struct Surroundings(int Left, int Top, double AcrossX, double AcrossY);
+
+    internal Surroundings GetSurroundings()
+    {
+        (int left, double acrossX) = GetSpan(TileX, FractionX);
+        (int top, double acrossY) = GetSpan(TileY, FractionY);
+
+        return new Surroundings(left, top, acrossX, acrossY);
+    }
+
+    /// <summary>
+    /// The tile whose centre comes before a point, and how far the point is towards the next one.
+    /// </summary>
+    private static (int Tile, double Across) GetSpan(int tile, double fraction)
+    {
+        return fraction < 0.5 ? (tile - 1, LandscapeMath.Ease(fraction + 0.5)) : (tile, LandscapeMath.Ease(fraction - 0.5));
+    }
+
+    /// <summary>
     /// The centre of a cell.
     /// </summary>
     /// <param name="cellX">The cell's column, where a cell is one battle tile and cells are numbered across the whole campaign map.</param>

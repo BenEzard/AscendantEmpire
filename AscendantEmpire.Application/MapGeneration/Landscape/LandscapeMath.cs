@@ -1,7 +1,7 @@
 namespace AscendantEmpire.Application.MapGeneration.Landscape;
 
 /// <summary>
-/// The whole-number arithmetic the landscape is addressed and seeded with.
+/// The arithmetic the landscape is addressed, seeded and blended with.
 /// </summary>
 internal static class LandscapeMath
 {
@@ -31,6 +31,16 @@ internal static class LandscapeMath
         ulong position = ((ulong)(uint)first << 32) | (uint)second;
 
         return Mix(Mix(unchecked((ulong)seed)) ^ position);
+    }
+
+    /// <summary>
+    /// Eases a value from 0 to 1 so that it starts and stops gently. Anything outside that range is held at the nearer end.
+    /// </summary>
+    internal static double Ease(double value)
+    {
+        double held = Math.Clamp(value, 0, 1);
+
+        return held * held * (3 - (2 * held));
     }
 
     // The SplitMix64 finaliser.

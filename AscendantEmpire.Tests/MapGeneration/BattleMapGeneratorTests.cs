@@ -170,12 +170,229 @@ internal class BattleMapGeneratorTests(int size)
         Assert.That(steps.Count(step => step >= 3) / (double)steps.Length, Is.GreaterThan(0).And.AtMost(0.03));
     }
 
-    [Test, Description("Mountains are treated as hills until they have terrain of their own.")]
-    public void MountainousMatchesHilly()
+    [Test, Description("Mountains have no ranges yet, so they are mostly high ground with broad peaks and no foothills.")]
+    public void MountainousKeepsItsShape()
     {
-        BattleMapAltitude[] mountainous = GenerateAltitudes(Map().Fill(BiomeType.Grassland, CampaignMapGeographyType.Mountainous).Build(2, 2));
+        BattleMapAltitude[] altitudes = GenerateAltitudes(Map().Fill(BiomeType.Grassland, CampaignMapGeographyType.Mountainous).Build(2, 2));
 
-        Assert.That(mountainous, Is.EqualTo(GenerateAltitudes(Map().Fill(BiomeType.Grassland, CampaignMapGeographyType.Hilly).Build(2, 2))));
+        Assert.That(Share(altitudes, BattleMapAltitude.Medium), Is.InRange(0.4, 0.5));
+        Assert.That(Share(altitudes, BattleMapAltitude.Peak), Is.InRange(0.07, 0.15));
+    }
+
+    [Test, Description("A range runs up to a Mountainous tile but never changes its ground, whatever stands around it.")]
+    public void MountainousGroundIgnoresRanges()
+    {
+        CampaignNeighbourhood amongHills = Map().Fill(BiomeType.Grassland, CampaignMapGeographyType.Hilly).Set(2, 2, BiomeType.Grassland, CampaignMapGeographyType.Mountainous).Build(2, 2);
+        CampaignNeighbourhood amongMountains = Map().Fill(BiomeType.Grassland, CampaignMapGeographyType.Mountainous).Build(2, 2);
+
+        foreach (long seed in Seeds)
+        {
+            Assert.That(Inside(Generate(seed, amongHills).Altitudes), Is.EqualTo(Inside(Generate(seed, amongMountains).Altitudes)), $"Seed {seed}.");
+        }
+    }
+
+    /// <summary>The part of a map inside its border.</summary>
+    private BattleMapAltitude[] Inside(BattleMapAltitude[] altitudes)
+    {
+        return [.. altitudes.Where((_, index) => Math.Min(index % size, index / size) >= BORDER_WIDTH && Math.Max(index % size, index / size) < size - BORDER_WIDTH)];
+    }
+
+    private static NeighbourhoodBuilder LineOfHills()
+    {
+        NeighbourhoodBuilder map = Map();
+
+        for (int x = 0; x < 5; x++)
+        {
+            map.Set(x, 2, BiomeType.Grassland, CampaignMapGeographyType.Hilly);
+        }
+
+        return map;
+    }
+
+    [Test, Description("A range stands above low foothills, which is what makes it read as a line instead of one more hill among many.")]
+    public void ALineStandsAboveItsFoothills()
+    {
+        BattleMapAltitude[] altitudes = GenerateAltitudes(LineOfHills().Build(2, 2));
+
+        Assert.That(Share(altitudes, BattleMapAltitude.Ground), Is.GreaterThan(0.1));
+        Assert.That(altitudes.Count(altitude => altitude >= BattleMapAltitude.VeryHigh) / (double)altitudes.Length, Is.GreaterThan(0.05));
+    }
+
+    [Test, Description("Lowering the ground beside a range adds no water, and raising the range never dams a river.")]
+    public void RangesAddNoStrayWater()
+    {
+        CampaignNeighbourhood neighbourhood = LineOfHills().River(2, 2, RiverEdgeSide.East, RiverWidth.Large).Build(2, 2);
+        int inner = size - _OVERLAP;
+        int firstCell = (2 * inner) - BORDER_WIDTH;
+
+        foreach (long seed in Seeds)
+        {
+            BattleMapAltitude[] altitudes = Generate(seed, neighbourhood).Altitudes;
+            LandscapeRivers rivers = new(seed, inner, neighbourhood);
+            bool[] isRiver = [.. Enumerable.Range(0, altitudes.Length).Select(index => rivers.GetDepth(firstCell + (index % size), firstCell + (index / size)) is not null)];
+
+            Assert.That(altitudes.Select(altitude => altitude < BattleMapAltitude.Ground), Is.EqualTo(isRiver), $"Seed {seed}.");
+        }
+    }
+
+    [Test, Description("Whatever mix of country a map holds, every tile it shares with a neighbour is the same in both, diagonals and wrapped edges included.")]
+    public void RandomCountryMeetsItsNeighbours([Values] bool wraps)
+    {
+        const int mapSize = 5;
+        CampaignMapGeographyType[] choices =
+        [
+            CampaignMapGeographyType.Hilly, CampaignMapGeographyType.Hilly, CampaignMapGeographyType.Hilly,
+            CampaignMapGeographyType.Mountainous, CampaignMapGeographyType.Flat, CampaignMapGeographyType.ShallowWater
+        ];
+        Random random = new(1);
+        int inner = size - _OVERLAP;
+
+        for (int seed = 1; seed <= 6; seed++)
+        {
+            NeighbourhoodBuilder map = new(mapSize, mapSize, wraps);
+
+            for (int index = 0; index < mapSize * mapSize; index++)
+            {
+                CampaignMapGeographyType geography = choices[random.Next(choices.Length)];
+                map.Set(index % mapSize, index / mapSize, geography == CampaignMapGeographyType.ShallowWater ? BiomeType.Coastal : BiomeType.Grassland, geography);
+            }
+
+            for (int y = 0; y < mapSize; y++)
+            {
+                map.River(2, y, RiverEdgeSide.East, RiverWidth.Large);
+            }
+
+            BattleMapAltitude[][] maps = [.. Enumerable.Range(0, mapSize * mapSize).Select(index => Generate(seed, map.Build(index % mapSize, index / mapSize)).Altitudes)];
+
+            for (int index = 0; index < maps.Length; index++)
+            {
+                foreach ((int stepX, int stepY) in new[] { (1, 0), (0, 1), (1, 1), (-1, 1) })
+                {
+                    int nextX = (index % mapSize) + stepX;
+                    int nextY = (index / mapSize) + stepY;
+
+                    if (!wraps && (nextX < 0 || nextX >= mapSize || nextY >= mapSize))
+                    {
+                        continue;
+                    }
+
+                    BattleMapAltitude[] there = maps[(LandscapeMath.Modulo(nextY, mapSize) * mapSize) + LandscapeMath.Modulo(nextX, mapSize)];
+
+                    Assert.That(Window(there, -stepX * inner, -stepY * inner), Is.EqualTo(Window(maps[index], stepX * inner, stepY * inner)), $"Seed {seed}, tile {index}, step ({stepX}, {stepY}).");
+                }
+            }
+        }
+    }
+
+    /// <summary>The part of a map that would still be on it if it were moved by an offset.</summary>
+    private BattleMapAltitude[] Window(BattleMapAltitude[] altitudes, int offsetX, int offsetY)
+    {
+        return [.. altitudes.Where((_, index) => (index % size) - offsetX >= 0 && (index % size) - offsetX < size && (index / size) - offsetY >= 0 && (index / size) - offsetY < size)];
+    }
+
+    [Test, Description("Every pass lets a Unit through to the far side of the range without climbing a cliff, or a range would be a wall.")]
+    public void EveryPassCanBeCrossed()
+    {
+        const int seedCount = 200;
+        NeighbourhoodBuilder map = LineOfHills();
+        int inner = size - _OVERLAP;
+        int passCount = 0;
+
+        for (int seed = 1; seed <= seedCount; seed++)
+        {
+            LandscapeTerrain[] terrains = [new(seed, inner, map.Build(2, 2)), new(seed, inner, map.Build(3, 2))];
+
+            foreach (LandscapeRanges.Ridge ridge in new LandscapeRanges(seed, inner, map.Build(2, 2)).GetRidges(2, 2).Where(ridge => ridge.End.X > 1))
+            {
+                foreach (double pass in ridge.Passes)
+                {
+                    Assert.That(IsOpen(ridge, pass, terrains), Is.True, $"Seed {seed}, pass at {pass}.");
+                    passCount++;
+                }
+            }
+        }
+
+        Assert.That(passCount, Is.GreaterThan(seedCount / 2));
+    }
+
+    [Test, Description("The ridge dips at its passes, so they can be seen on the map as the way through.")]
+    public void PassesAreLowerThanTheRidge()
+    {
+        NeighbourhoodBuilder map = LineOfHills();
+        int inner = size - _OVERLAP;
+        List<int> atPasses = [];
+        List<int> elsewhere = [];
+
+        for (int seed = 1; seed <= 200; seed++)
+        {
+            LandscapeTerrain[] terrains = [new(seed, inner, map.Build(2, 2)), new(seed, inner, map.Build(3, 2))];
+
+            foreach (LandscapeRanges.Ridge ridge in new LandscapeRanges(seed, inner, map.Build(2, 2)).GetRidges(2, 2).Where(ridge => ridge.End.X > 1 && ridge.Passes.Count == 1))
+            {
+                double pass = ridge.Passes[0];
+
+                atPasses.Add(AltitudeAlong(ridge, pass, terrains));
+                elsewhere.Add(AltitudeAlong(ridge, pass < 0.5 ? pass + 0.25 : pass - 0.25, terrains));
+            }
+        }
+
+        Assert.That(elsewhere.Average() - atPasses.Average(), Is.GreaterThan(1));
+
+        int AltitudeAlong(LandscapeRanges.Ridge ridge, double along, LandscapeTerrain[] terrains)
+        {
+            int x = (int)((ridge.Start.X + (along * (ridge.End.X - ridge.Start.X))) * inner);
+            int y = (int)((ridge.Start.Y + (along * (ridge.End.Y - ridge.Start.Y))) * inner);
+
+            return terrains[x / inner].GetAltitude((2 * inner) + x, (2 * inner) + y);
+        }
+    }
+
+    /// <summary>
+    /// Whether the ground at a pass can be walked from one side of its ridge to the other. The ridge starts on tile (2, 2) and ends on tile (3, 2).
+    /// </summary>
+    private bool IsOpen(LandscapeRanges.Ridge ridge, double pass, LandscapeTerrain[] terrains)
+    {
+        const double halfCorridor = 0.15;
+        const double furthestAcross = 0.36;
+        const double isPastTheFoot = 0.28;
+
+        int inner = size - _OVERLAP;
+        double lengthX = ridge.End.X - ridge.Start.X;
+        double lengthY = ridge.End.Y - ridge.Start.Y;
+        double length = Math.Sqrt((lengthX * lengthX) + (lengthY * lengthY));
+        Dictionary<(int X, int Y), (int Altitude, double Across)> corridor = [];
+
+        for (int y = -inner; y < inner * 2; y++)
+        {
+            for (int x = 0; x < inner * 2; x++)
+            {
+                double fromStartX = ((x + 0.5) / inner) - ridge.Start.X;
+                double fromStartY = ((y + 0.5) / inner) - ridge.Start.Y;
+                double along = ((fromStartX * lengthX) + (fromStartY * lengthY)) / length;
+                double across = ((fromStartY * lengthX) - (fromStartX * lengthY)) / length;
+
+                if (Math.Abs(along - (pass * length)) < halfCorridor && Math.Abs(across) < furthestAcross)
+                {
+                    corridor[(x, y)] = (terrains[x / inner].GetAltitude((2 * inner) + x, (2 * inner) + y), across);
+                }
+            }
+        }
+
+        HashSet<(int X, int Y)> reached = [.. corridor.Where(cell => cell.Value.Across < -isPastTheFoot).Select(cell => cell.Key)];
+        Queue<(int X, int Y)> queue = new(reached);
+
+        while (queue.TryDequeue(out (int X, int Y) cell))
+        {
+            foreach ((int X, int Y) next in new[] { (cell.X - 1, cell.Y), (cell.X + 1, cell.Y), (cell.X, cell.Y - 1), (cell.X, cell.Y + 1) })
+            {
+                if (corridor.TryGetValue(next, out (int Altitude, double Across) there) && Math.Abs(there.Altitude - corridor[cell].Altitude) < 3 && reached.Add(next))
+                {
+                    queue.Enqueue(next);
+                }
+            }
+        }
+
+        return reached.Any(cell => corridor[cell].Across > isPastTheFoot);
     }
 
     [Test, Description("Open ocean is deep water from edge to edge, so one such map is as good as another.")]

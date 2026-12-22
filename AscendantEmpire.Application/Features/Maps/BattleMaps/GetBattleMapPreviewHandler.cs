@@ -79,7 +79,7 @@ internal sealed class GetBattleMapPreviewHandler(
             WrapsHorizontally: index.HorizontalWrap,
             WrapsVertically: index.VerticalWrap);
 
-        IReadOnlyCollection<Coord> coords = CampaignNeighbourhood.GetCoordsToLoad(centre, geometry);
+        IReadOnlyCollection<Coord> coords = CampaignNeighbourhood.GetCoordsToLoad(centre, geometry, CampaignNeighbourhood.TERRAIN_REACH);
         int[] columns = [.. coords.Select(coord => coord.X).Distinct()];
         int[] rows = [.. coords.Select(coord => coord.Y).Distinct()];
 

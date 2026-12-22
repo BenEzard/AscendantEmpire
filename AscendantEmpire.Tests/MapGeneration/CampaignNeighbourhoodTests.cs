@@ -24,7 +24,19 @@ internal class CampaignNeighbourhoodTests
     {
         IEnumerable<Coord> expected = Enumerable.Range(1, 3).SelectMany(y => Enumerable.Range(1, 3).Select(x => new Coord(x, y)));
 
-        Assert.That(CampaignNeighbourhood.GetCoordsToLoad(new Coord(2, 2), Geometry(wraps: false)), Is.EquivalentTo(expected));
+        Assert.That(CampaignNeighbourhood.GetCoordsToLoad(new Coord(2, 2), Geometry(wraps: false), reach: 1), Is.EquivalentTo(expected));
+    }
+
+    [TestCase(3, 3, false, 25, Description = "A tile's ranges depend on its own neighbours, so terrain needs every tile up to two away.")]
+    [TestCase(0, 0, false, 9, Description = "Two away from a corner that does not wrap, only the tiles on the map are asked for.")]
+    [TestCase(0, 0, true, 25, Description = "Two away from a corner that wraps, the block is whole again, reaching round to the far side.")]
+    public void TerrainLoadsTilesTwoAway(int x, int y, bool wraps, int expected)
+    {
+        CampaignMapGeometry geometry = new(CampaignMapOffsetId: 1, Width: 7, Height: 7, WrapsHorizontally: wraps, WrapsVertically: wraps);
+        IReadOnlyCollection<Coord> coords = CampaignNeighbourhood.GetCoordsToLoad(new Coord(x, y), geometry, CampaignNeighbourhood.TERRAIN_REACH);
+
+        Assert.That(coords, Has.Count.EqualTo(expected));
+        Assert.That(coords.Contains(new Coord(5, 5)), Is.EqualTo(x == 3 || wraps));
     }
 
     [Test, Description("A corner of a map that does not wrap asks only for tiles that exist, so the load cannot come back short.")]
@@ -32,13 +44,13 @@ internal class CampaignNeighbourhoodTests
     {
         Coord[] expected = [new(0, 0), new(1, 0), new(0, 1), new(1, 1)];
 
-        Assert.That(CampaignNeighbourhood.GetCoordsToLoad(new Coord(0, 0), Geometry(wraps: false)), Is.EquivalentTo(expected));
+        Assert.That(CampaignNeighbourhood.GetCoordsToLoad(new Coord(0, 0), Geometry(wraps: false), reach: 1), Is.EquivalentTo(expected));
     }
 
     [Test, Description("A corner of a wrapping map reaches round to the far side, which is where its neighbours really are.")]
     public void CornerOfAWrappingMapLoadsTheFarSide()
     {
-        IReadOnlyCollection<Coord> coords = CampaignNeighbourhood.GetCoordsToLoad(new Coord(0, 0), Geometry(wraps: true));
+        IReadOnlyCollection<Coord> coords = CampaignNeighbourhood.GetCoordsToLoad(new Coord(0, 0), Geometry(wraps: true), reach: 1);
 
         Assert.That(coords, Has.Count.EqualTo(9));
         Assert.That(coords, Is.SupersetOf(new Coord[] { new(4, 3), new(4, 0), new(0, 3) }));

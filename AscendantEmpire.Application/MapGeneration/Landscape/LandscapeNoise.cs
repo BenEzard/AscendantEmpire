@@ -20,6 +20,14 @@ internal sealed class LandscapeNoise(long seed, CampaignMapGeometry geometry)
         [.. Enumerable.Range(0, _GRADIENT_COUNT).Select(index => Math.SinCos(Math.Tau * index / _GRADIENT_COUNT)).Select(angle => (angle.Cos, angle.Sin))];
 
     /// <summary>
+    /// The noise for one purpose. Each layer number gives noise unrelated to the others, and must not be used twice.
+    /// </summary>
+    internal static LandscapeNoise ForLayer(long seed, int layer, CampaignMapGeometry geometry)
+    {
+        return new LandscapeNoise(unchecked((long)LandscapeMath.Hash(seed, layer, 0)), geometry);
+    }
+
+    /// <summary>
     /// The noise at a point, between -1 and 1.
     /// </summary>
     /// <param name="position">Where to sample. The tile may lie off the map.</param>

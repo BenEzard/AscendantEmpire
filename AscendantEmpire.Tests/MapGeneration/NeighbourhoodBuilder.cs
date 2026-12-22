@@ -58,7 +58,8 @@ internal sealed class NeighbourhoodBuilder
     internal CampaignNeighbourhood Build(int centreX, int centreY)
     {
         Coord centre = new(centreX, centreY);
-        Dictionary<Coord, CampaignLandscapeTile> block = CampaignNeighbourhood.GetCoordsToLoad(centre, _geometry).ToDictionary(coord => coord, coord => _tiles[coord]);
+        Dictionary<Coord, CampaignLandscapeTile> block = CampaignNeighbourhood.GetCoordsToLoad(centre, _geometry, CampaignNeighbourhood.TERRAIN_REACH)
+            .ToDictionary(coord => coord, coord => _tiles[coord]);
 
         return new CampaignNeighbourhood(centre, _geometry, block);
     }

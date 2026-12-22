@@ -179,7 +179,7 @@ Triggered by `GenerateBattleMapRequest(GameId, CampaignMapId)` via `GenerateBatt
 2. **Load** `GameIndex` (for `BattleMapSize`, `GenerationSeed`, `CampaignMapIndexId`, and the map's dimensions and wrapping).
 3. **Load** the `game.CampaignMap` tile.
 4. **Load** `mapgallery.CampaignMapGalleryIndex` (for the campaign map's seed in `PropertiesJson`).
-5. **Load the tiles around it** from `game.CampaignMap`, with their terrain and rivers.
+5. **Load the tiles up to two away** from `game.CampaignMap`, with their terrain and rivers.
 6. **Generate** using `BattleMapGenerator.Generate(seed, battleSize, neighbourhood)`.
 7. **Persist** — insert `BattleMapIndex` row (status `Creating`), bulk-insert all tiles via `SqlBulkCopy`, then update status to `Complete`.
 
@@ -196,7 +196,7 @@ cellY = cy * inner + by - 2
 
 The outer 2 tiles on each side of a battle map therefore belong to the neighbouring campaign tiles, and are part of `BattleMapSize`. Height and biome are worked out for each cell from its position alone, so two neighbouring battle maps are identical wherever they overlap.
 
-The generator reads the campaign tile and every tile around it, diagonals included. On an axis that wraps, the neighbours come from the far side of the map and the noise joins up across the wrap. On an axis that doesn't, terrain beyond the edge repeats the nearest tile, and has no rivers.
+The generator reads the campaign tile and every tile up to two away, diagonals included. The tiles next to it shape its ground, and the ones beyond help decide where [ranges](#ranges) run. On an axis that wraps, the neighbours come from the far side of the map and the noise joins up across the wrap. On an axis that doesn't, terrain beyond the edge repeats the nearest tile, and has no rivers.
 
 ### Seed
 
@@ -211,11 +211,28 @@ Each campaign tile sets a base height and a roughness at its centre. Between cen
 | DeepWater | -2.4 | 0.2 | Deep water throughout |
 | ShallowWater | -1.2 | 0.9 | Mostly shallow, with deeper patches |
 | Flat, Unknown | 0.1 | 1.1 | Mostly level, with gentle rises |
-| Hilly, Mountainous | 2.0 | 3.2 | Every height above water, with occasional bluffs that make cliffs |
+| Hilly | 2.0 | 3.2 | Rounded hills of every height above water, with occasional bluffs that make cliffs. Lower and gentler beside a [range](#ranges) |
+| Mountainous | 2.0 | 3.2 | As rounded hills, and never changed by a range |
 
 A tile stored as Flat or Unknown with a water biome counts as water: `Ocean` as DeepWater and `Coastal` as ShallowWater. Untouched sea on a blank map is stored this way.
 
 Water appears only near a water tile or along a river, and dry land only near a land tile. A difference of 3 or more between tiles that share an edge is a cliff.
+
+### Ranges
+
+Some Hilly tiles carry long ranges and the rest are rounded hills. `LandscapeRanges` decides which, from the seed and the tiles around them. A **high** tile is Hilly or Mountainous, and two high tiles that touch, diagonals included, can be joined by a ridge as long as one of them is Hilly.
+
+| Where the Hilly tiles are | What they look like |
+|---|---|
+| In a line, straight or diagonal | About 9 joins in 10 carry the range on to the next tile. |
+| In a block | About half the tiles carry a range. Each 3 × 3 area of the campaign map either has a direction its ranges run in, or is left mostly rounded, so a small block can have hardly any ranges. |
+| Alone | Rounded hills. One in five also has a short ridge of its own. |
+
+Ranges differ in height, width, bends and spurs. One side of each join has steep stretches that make cliffs. Every join has one or two passes, where the ridge dips and the cliffs stop, so Units always have a way through.
+
+The ground beside a range is lower and gentler than rounded hills. Where a range ends, both change back gradually. A range fades out just before the edge of a Mountainous tile, so that tile's ground is the same with or without one. Rivers cut through a range as they do through any hill. Beyond the edge of a map that does not wrap, no tile is high, so no range runs off it.
+
+Whether two tiles are joined depends only on them and the tiles that touch both. Each end can work that out from its own neighbours, so overlapping battle maps always agree.
 
 ### Biomes
 

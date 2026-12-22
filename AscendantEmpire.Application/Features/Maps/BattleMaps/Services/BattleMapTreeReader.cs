@@ -19,6 +19,9 @@ namespace AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 /// <inheritdoc cref="IBattleMapTreeReader"/>
 internal sealed class BattleMapTreeReader(ILogger<BattleMapTreeReader> logger, IMapResourceRegenerationReader regenerationReader) : IBattleMapTreeReader
 {
+    /// <summary>How many tiles away woods can take their timber from. No tile further off is ever near enough.</summary>
+    private const int _TREE_REACH = 1;
+
     /// <inheritdoc />
     public async Task<ServiceResult<IReadOnlyList<bool>>> GetTreesAsync(
         AscendantEmpireContext context,
@@ -96,7 +99,7 @@ internal sealed class BattleMapTreeReader(ILogger<BattleMapTreeReader> logger, I
         CampaignMapGeometry geometry,
         CancellationToken cancelToken)
     {
-        IReadOnlyCollection<Coord> coords = CampaignNeighbourhood.GetCoordsToLoad(centre, geometry);
+        IReadOnlyCollection<Coord> coords = CampaignNeighbourhood.GetCoordsToLoad(centre, geometry, _TREE_REACH);
         int[] columns = [.. coords.Select(coord => coord.X).Distinct()];
         int[] rows = [.. coords.Select(coord => coord.Y).Distinct()];
 
