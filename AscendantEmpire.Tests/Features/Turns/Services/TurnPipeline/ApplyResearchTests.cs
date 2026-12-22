@@ -3,6 +3,7 @@ using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndTurn;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
+using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Settlements;
@@ -63,6 +64,9 @@ internal class ApplyResearchTests : InMemoryTestBase
     /// <summary>The code the derived movement rule earns against, so a tile step can be followed all the way into a bucket.</summary>
     private const string _JUNGLE_CODE = "Biome.Jungle";
 
+    private const int _GRANTED_ASSET_ID = 300;
+    private const int _GRANTED_META_CATEGORY_ID = 400;
+
     private ApplyResearch _process = null!;
 
     [SetUp]
@@ -74,6 +78,7 @@ internal class ApplyResearchTests : InMemoryTestBase
             new PlayerTechnologyYieldModifierService(NullLogger<PlayerTechnologyYieldModifierService>.Instance),
             new PlayerOfficerRankUnlockService(NullLogger<PlayerOfficerRankUnlockService>.Instance),
             new PlayerUnitUnlockService(NullLogger<PlayerUnitUnlockService>.Instance),
+            new PlayerAssetUnlockService(NullLogger<PlayerAssetUnlockService>.Instance),
             new ExperienceAllocator(NullLogger<ExperienceAllocator>.Instance),
             new ExperienceAccrualReader(NullLogger<ExperienceAccrualReader>.Instance),
             NullLogger<ApplyResearch>.Instance);
@@ -739,6 +744,78 @@ internal class ApplyResearchTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("A discovery unlocks the Asset it grants together with its meta-category, since without that second row the Asset could never be shown.")]
+    public async Task ShouldUnlockGrantedAssetAndItsMetaCategoryWhenProjectCompletesAsync()
+    {
+        await AddGrantedAssetAsync();
+        await AddProjectAsync(directedRequired: 100);
+        await AddResearchStateAsync(unspentDirectedPoints: 100, currentTechnologyId: _PROJECT_ID);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+        PlayerUnlockedAsset[] assets = await verify.PlayerUnlockedAssets.ToArrayAsync();
+        PlayerUnlockedAssetMetaCategory[] metaCategories = await verify.PlayerUnlockedAssetMetaCategories.ToArrayAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(assets.Select(unlock => (unlock.PlayerId, unlock.AssetId, unlock.UnlockedOnRound)), Is.EqualTo(new[] { (_PLAYER_ID, _GRANTED_ASSET_ID, _CURRENT_ROUND_NUMBER) }));
+            Assert.That(
+                metaCategories.Select(unlock => (unlock.PlayerId, unlock.AssetMetaCategoryId, unlock.UnlockedOnRound)),
+                Is.EqualTo(new[] { (_PLAYER_ID, _GRANTED_META_CATEGORY_ID, _CURRENT_ROUND_NUMBER) }));
+        }
+    }
+
+    [Test, Description("Unlock rows the Player already holds are left exactly as they are, so a later discovery neither duplicates nor re-dates them.")]
+    public async Task ShouldLeaveExistingAssetUnlocksAloneWhenProjectCompletesAsync()
+    {
+        await AddGrantedAssetAsync();
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.PlayerUnlockedAssets.Add(new PlayerUnlockedAsset { PlayerId = _PLAYER_ID, AssetId = _GRANTED_ASSET_ID, UnlockedOnRound = 1 });
+            context.PlayerUnlockedAssetMetaCategories.Add(new PlayerUnlockedAssetMetaCategory
+            {
+                PlayerId = _PLAYER_ID,
+                AssetMetaCategoryId = _GRANTED_META_CATEGORY_ID,
+                UnlockedOnRound = 1
+            });
+
+            await context.SaveChangesAsync();
+        }
+
+        await AddProjectAsync(directedRequired: 100);
+        await AddResearchStateAsync(unspentDirectedPoints: 100, currentTechnologyId: _PROJECT_ID);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await verify.PlayerUnlockedAssets.Select(unlock => unlock.UnlockedOnRound).ToArrayAsync(), Is.EqualTo(new[] { 1 }));
+            Assert.That(await verify.PlayerUnlockedAssetMetaCategories.Select(unlock => unlock.UnlockedOnRound).ToArrayAsync(), Is.EqualTo(new[] { 1 }));
+        }
+    }
+
+    [Test, Description("An Asset granted by a technology the Player has not discovered stays locked when a different one completes.")]
+    public async Task ShouldNotUnlockAnAssetGrantedByAnUndiscoveredTechnologyAsync()
+    {
+        await AddGrantedAssetAsync(technologyId: _DEPENDENT_ID);
+        await AddProjectAsync(directedRequired: 100);
+        await AddResearchStateAsync(unspentDirectedPoints: 100, currentTechnologyId: _PROJECT_ID);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await verify.PlayerUnlockedAssets.AnyAsync(), Is.False);
+            Assert.That(await verify.PlayerUnlockedAssetMetaCategories.AnyAsync(), Is.False);
+        }
+    }
+
     [Test, Description("The dependents a discovery opened up are written as TechnologiesAvailable rows, one per technology, which is what the read folds into a single line.")]
     public async Task ShouldWriteAvailableRowsWhenDiscoveryOpensDependentsAsync()
     {
@@ -1113,6 +1190,45 @@ internal class ApplyResearchTests : InMemoryTestBase
             BiomeTypeId = biomeTypeId,
             FlatValue = 0,
             PercentValue = ScaledPercent.FromWholePercent(percentValue).RawValue
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Adds an Asset in a meta-category of its own, granted by the given technology.
+    /// </summary>
+    private async Task AddGrantedAssetAsync(int technologyId = _PROJECT_ID)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.AssetMetaCategories.Add(new AssetMetaCategory
+        {
+            Id = _GRANTED_META_CATEGORY_ID,
+            Code = "ConsumerGoods",
+            DisplayName = "Consumer Goods",
+            SortOrder = 1,
+            IconPath = "/icon.png"
+        });
+
+        context.Assets.Add(new Asset
+        {
+            Id = _GRANTED_ASSET_ID,
+            Code = "ConsumerGoods.ConsumerGoods.Basket",
+            DisplayName = "Basket",
+            IconPath = "/icon.png",
+            IsGradedAsset = false,
+            SortOrder = 1,
+            AssetMetaCategoryId = _GRANTED_META_CATEGORY_ID,
+            StorageClassId = 1
+        });
+
+        context.TechnologyGrants.Add(new TechnologyGrant
+        {
+            TechnologyId = technologyId,
+            TargetType = TechnologyGrantTargetType.Asset,
+            TargetId = _GRANTED_ASSET_ID,
+            GrantEffect = TechnologyGrantEffect.Unlock
         });
 
         await context.SaveChangesAsync();

@@ -59,6 +59,11 @@ internal static class AssetSeedData
     public const string ARTILLERY_ROUNDS = "Weapons.Ammunition.ArtilleryRounds";
 
     /// <summary>
+    /// The Basket, spelled out because <c>TechnologySeedData</c> grants it by code.
+    /// </summary>
+    public const string BASKET = "ConsumerGoods.ConsumerGoods.Basket";
+
+    /// <summary>
     /// The artwork for the three armed services. One per service, and used once each, unlike the population icons above.
     /// </summary>
     private const string _ARMY_ICON = "/resources/other/army.svg";
@@ -98,6 +103,7 @@ internal static class AssetSeedData
             BuildWeapons(),
             BuildRawMaterials(),
             BuildFoodstuffs(),
+            BuildConsumerGoods(),
             BuildSociety()
         ];
     }
@@ -741,6 +747,37 @@ internal static class AssetSeedData
                             Description = "Toxic substances derived from plants, animals, or minerals.",
                             IsNaturallyOccurring = true
                         },
+                    ]
+                }
+            ]
+        };
+    }
+
+    private static UpsertAssetMetaCategoryDto BuildConsumerGoods()
+    {
+        return new UpsertAssetMetaCategoryDto
+        {
+            Code = "ConsumerGoods",
+            DisplayName = "Consumer Goods",
+            IconPath = "/resources/consumer-goods/basket_40px.png",
+            Categories =
+            [
+                new UpsertAssetCategoryDto
+                {
+                    Code = "ConsumerGoods.ConsumerGoods",
+                    DisplayName = "Consumer Goods",
+                    CategoryType = AssetCategoryType.StandaloneAssets,
+                    Assets =
+                    [
+                        new UpsertAssetDto
+                        {
+                            Code = BASKET,
+                            DisplayName = "Basket",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
+                            IconPath = "/resources/consumer-goods/basket_40px.png",
+                            StorageClassCode = StorageClassSeedData.SUNDRIES,
+                            Description = "A sturdy container woven from grasses and reeds. Baskets are used to gather, carry and store the goods of everyday life."
+                        }
                     ]
                 }
             ]

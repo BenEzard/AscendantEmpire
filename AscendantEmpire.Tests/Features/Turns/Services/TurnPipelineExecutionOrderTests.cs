@@ -86,6 +86,7 @@ public class TurnPipelineExecutionOrderTests
             Substitute.For<IPlayerTechnologyYieldModifierService>(),
             Substitute.For<IPlayerOfficerRankUnlockService>(),
             Substitute.For<IPlayerUnitUnlockService>(),
+            Substitute.For<IPlayerAssetUnlockService>(),
             Substitute.For<IExperienceAllocator>(),
             Substitute.For<IExperienceAccrualReader>(),
             NullLogger<ApplyResearch>.Instance),

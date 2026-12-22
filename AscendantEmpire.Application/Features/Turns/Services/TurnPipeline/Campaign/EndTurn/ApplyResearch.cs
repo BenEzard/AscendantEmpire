@@ -42,6 +42,7 @@ internal class ApplyResearch(
     IPlayerTechnologyYieldModifierService yieldModifierService,
     IPlayerOfficerRankUnlockService officerRankUnlockService,
     IPlayerUnitUnlockService unitUnlockService,
+    IPlayerAssetUnlockService assetUnlockService,
     IExperienceAllocator experienceAllocator,
     IExperienceAccrualReader experienceAccrualReader,
     ILogger<ApplyResearch> logger) : IEndCampaignTurnProcess
@@ -61,8 +62,8 @@ internal class ApplyResearch(
         // TODO: PlayerResearchState.NextTechnologyId is not promoted when the current project completes. That belongs with the selection prompt rather than with
         //       the TechnologyDiscovered notification this step raises; until it lands the Player is prompted to choose again by ResearchSelectionCheck.
         //
-        // TODO: Only UnitComponent TechnologyGrant rows are applied on discovery (with the global templates they complete). Asset, meta-category and map
-        //       resource grants, and every Obsolete grant, still do nothing. Yield modifier grants are applied, by their own reconciler.
+        // TODO: Only UnitComponent and Asset TechnologyGrant rows are applied on discovery (with the global templates and meta-categories that follow from them).
+        //       Meta-category and map resource grants, and every Obsolete grant, still do nothing. Yield modifier grants are applied, by their own reconciler.
 
         if (context.PlayerId is null)
         {
@@ -134,6 +135,8 @@ internal class ApplyResearch(
             UnitUnlockResult unitUnlocks = await unitUnlockService.ReconcileAsync(db, playerId, context.CurrentRoundNumber, CancellationToken.None);
             news.UnlockedUnitComponentIds.UnionWith(unitUnlocks.UnitComponentIds);
             news.UnlockedUnitTemplateIds.UnionWith(unitUnlocks.UnitTemplateIds);
+
+            await assetUnlockService.ReconcileAsync(db, playerId, context.CurrentRoundNumber, CancellationToken.None);
         }
 
         WriteNotifications(db, context, playerId, news);

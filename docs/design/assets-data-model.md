@@ -98,6 +98,8 @@ weapon names the Asset it fires outright and has no quality model to pick a grad
 | `PlayerUnlockedAsset` | `(PlayerId, AssetId)` | The Asset is unlocked for that Player. No row means they have never had it. `ObsoleteOnRound` is future-dated: the Asset is available while it is null *or* still ahead of the current Round. |
 | `PlayerUnlockedAssetMetaCategory` | `(PlayerId, AssetMetaCategoryId)` | Makes the meta-category eligible for the Player's Assets toolbar: no row, no icon. It is drawn only while something available sits beneath it. Categories and groups have no unlock rows — they are shown when they hold at least one available Asset. |
 
+Rows come from a new game's starter set and from discovering a technology that grants the Asset, which unlocks the Asset's meta-category with it. See [technology.md](technology.md#data-model).
+
 These say what a Player can *see*, not what they *hold*. What a Player holds is not in this schema at all: a banked
 figure lives in `AssetBankBalance`, a player-level one on the row that already owns it, people in `PopulationSegment` rows, and a derived one nowhere.
 `Asset.StorageScope` says which, and `GetPlayerAssetsHandler` resolves it at read time. The six fields beside

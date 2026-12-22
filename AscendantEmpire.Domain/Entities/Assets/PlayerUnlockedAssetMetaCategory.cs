@@ -7,9 +7,8 @@ namespace AscendantEmpire.Domain.Entities.Assets;
 /// </summary>
 /// <remarks>
 /// <para>
-/// This is the outer gate on whether the meta-category's icon appears in the game's Assets toolbar group: no row, no icon. Rows are populated by the
-/// (future) Technology system - "Construction Materials" appearing once one of its precedent technologies is discovered - and until then by a new game's starter
-/// set and the development-only unlock endpoint. Composite primary key on (PlayerId, AssetMetaCategoryId).
+/// This is the outer gate on whether the meta-category's icon appears in the game's Assets toolbar group: no row, no icon. Rows are populated by a
+/// new game's starter set, by discovering a technology that grants an Asset beneath the meta-category, and by the development-only unlock endpoint. Composite primary key on (PlayerId, AssetMetaCategoryId).
 /// </para>
 /// <para>
 /// The categories and groups beneath a meta-category have no unlock rows of their own. They are shown when they hold at least one available Asset and hidden
