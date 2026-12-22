@@ -1,0 +1,169 @@
+// The Battle Map screen: when it asks the server for a map, which answer it shows, and what stays on screen when a request fails.
+
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+import { getCampaignMapBiomes } from "@/api/biomesApi";
+import { getNewGameSettings } from "@/features/matchmaker/api/gameSettingsApi";
+import type { Biome } from "@/types/map/Biome";
+import { getBattleMapPreview, type BattleMapPreview, type BattleMapPreviewParams } from "../../../api/battleMapPreviewApi";
+import BattleMapView from "../BattleMapView";
+
+vi.mock("@/api/biomesApi", () => ({ getCampaignMapBiomes: vi.fn() }));
+vi.mock("@/features/matchmaker/api/gameSettingsApi", () => ({ getNewGameSettings: vi.fn() }));
+vi.mock("../../../api/battleMapPreviewApi", () => ({ getBattleMapPreview: vi.fn() }));
+
+/** A tiny map whose first tile has the given height, so one answer can be told from another. */
+function mapOf(params: BattleMapPreviewParams, altitudeLevel: number): BattleMapPreview {
+  return {
+    size: 2,
+    seed: params.seed,
+    tiles: [
+      { x: 0, y: 0, altitudeLevel, biomeTypeId: "Grassland" },
+      { x: 1, y: 0, altitudeLevel: 0, biomeTypeId: "Grassland" },
+      { x: 0, y: 1, altitudeLevel: 0, biomeTypeId: "Grassland" },
+      { x: 1, y: 1, altitudeLevel: -1, biomeTypeId: "Grassland" },
+    ],
+  };
+}
+
+const firstTile = (altitudeLevel: number) => `(0, 0); Grassland, height ${altitudeLevel}`;
+
+const preview = vi.mocked(getBattleMapPreview);
+
+async function renderView() {
+  const onClose = vi.fn();
+  const onChoiceChange = vi.fn();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <BattleMapView
+        mapId={7}
+        tile={{ x: 3, y: 4, description: "Grassland, Flat" }}
+        initial={{ seed: "11", size: 36 }}
+        onChoiceChange={onChoiceChange}
+        onClose={onClose}
+      />
+    </QueryClientProvider>,
+  );
+
+  await screen.findByRole("slider", { name: "Size" });
+
+  return { onClose, onChoiceChange };
+}
+
+const seedInput = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Seed" });
+const click = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  preview.mockReset();
+  preview.mockImplementation(async (params) => mapOf(params, 1));
+  vi.mocked(getCampaignMapBiomes).mockResolvedValue([{ biomeType: "Grassland", name: "Grassland", mapEditorHtmlColor: "#90ee90" } as Biome]);
+  vi.mocked(getNewGameSettings).mockResolvedValue({
+    minimumPlayersPerGame: 2,
+    maximumPlayersPerGame: 18,
+    battleMapSettings: { minimumBattleMapSize: 18, maximumBattleMapSize: 51, defaultBattleMapSize: 51, battleMapSizeIncrement: 3 },
+    technologySettings: { baseResearchPoints: 100, technologySpeedMultiplierPercent: 1000, technologyFuzzinessPercent: 0 },
+  });
+});
+
+describe("BattleMapView", () => {
+  it("opens on the seed and size it is given", async () => {
+    await renderView();
+
+    expect(await screen.findByTitle(firstTile(1))).toBeInTheDocument();
+    expect(screen.getByTitle("(1, 1); Grassland, height -1")).toBeInTheDocument();
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0][0]).toEqual({ mapId: 7, x: 3, y: 4, seed: "11", size: 36 });
+  });
+
+  it("waits for Generate before asking for a typed seed", async () => {
+    const { onChoiceChange } = await renderView();
+
+    fireEvent.change(seedInput(), { target: { value: "9007199254740993" } });
+    expect(preview).toHaveBeenCalledTimes(1);
+
+    await click("Generate");
+
+    await waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
+    expect(preview.mock.calls[1][0].seed).toBe("9007199254740993");
+    expect(onChoiceChange).toHaveBeenLastCalledWith({ seed: "9007199254740993", size: 36 });
+  });
+
+  it("refuses an invalid seed", async () => {
+    await renderView();
+
+    fireEvent.change(seedInput(), { target: { value: "abc" } });
+    await click("Generate");
+
+    expect(screen.getByText("Seed must be a whole number.")).toBeInTheDocument();
+    expect(preview).toHaveBeenCalledTimes(1);
+  });
+
+  it("generates at once on Random, with the seed it shows", async () => {
+    await renderView();
+
+    await click("Random");
+
+    await waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
+    expect(preview.mock.calls[1][0].seed).toBe(seedInput().value);
+    expect(seedInput().value).not.toBe("11");
+  });
+
+  it("shows only the latest answer, even when an earlier one arrives after it", async () => {
+    await renderView();
+    await screen.findByTitle(firstTile(1));
+
+    const answers: ((map: BattleMapPreview) => void)[] = [];
+    preview.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+
+    await click("Random");
+    await click("Random");
+    await waitFor(() => expect(answers).toHaveLength(2));
+
+    await act(async () => answers[1](mapOf(preview.mock.calls[2][0], 3)));
+    await act(async () => answers[0](mapOf(preview.mock.calls[1][0], 2)));
+
+    expect(await screen.findByTitle(firstTile(3))).toBeInTheDocument();
+    expect(screen.queryByTitle(firstTile(2))).not.toBeInTheDocument();
+  });
+
+  it("keeps the last map when a request fails, and tries the same seed again on Generate", async () => {
+    await renderView();
+    await screen.findByTitle(firstTile(1));
+
+    preview.mockRejectedValueOnce(new Error("Server stopped"));
+    await click("Random");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Server stopped");
+    expect(screen.getByTitle(firstTile(1))).toBeInTheDocument();
+
+    preview.mockImplementation(async (params) => mapOf(params, 4));
+    await click("Generate");
+
+    expect(await screen.findByTitle(firstTile(4))).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows height numbers only when they are switched on", async () => {
+    await renderView();
+    await screen.findByTitle(firstTile(1));
+
+    expect(screen.queryByText("-1")).not.toBeInTheDocument();
+
+    await click("Height numbers");
+
+    expect(screen.getByText("-1")).toBeInTheDocument();
+  });
+
+  it("goes back to the campaign map", async () => {
+    const { onClose } = await renderView();
+
+    await click("Campaign Map");
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

@@ -11,7 +11,7 @@ namespace AscendantEmpire.Domain.Entities.Maps.BattleMaps;
 ///
 /// The BattleMap grid is BattleMapSize × BattleMapSize (configured per game on GameIndex).
 /// Each tile has:
-///   - AltitudeLevel: terrain height in the battle (-1 = below water, 0–4 = above water)
+///   - AltitudeLevel: terrain height in the battle (negative = water, 0 and up = land)
 ///   - BiomeTypeId:   the local biome (may differ from the parent CampaignMap tile's biome
 ///                    to create fine-grained variety within the battle area)
 ///
@@ -36,8 +36,7 @@ public class BattleMap
 
     /// <summary>
     /// Terrain altitude for this tile.
-    /// Stored as int to match the BattleMapAltitude enum values (-1 to 4).
-    /// Adjacent tiles may differ by more than 1, representing cliffs.
+    /// Stored as the int value of <see cref="BattleMapAltitude"/>.
     /// </summary>
     public int AltitudeLevel { get; set; }
 

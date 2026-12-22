@@ -4,6 +4,7 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Battles.Services;
 using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.Application.Features.Maps.BattleMaps;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Players.Handlers;
@@ -96,13 +97,12 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
 
         await SeedGameAsync(mapWidth: _MAP_WIDTH, mapHeight: _MAP_HEIGHT, numberOfPlayers: _NUMBER_OF_PLAYERS);
 
-        // The shared fixture seeds the gallery with no master seed, which the campaign map is fine without but the battle map generator is not.
         await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
         {
             CampaignMapGalleryIndex galleryIndex = await seed.CampaignMapGalleryIndex.SingleAsync(cmi => cmi.Id == _galleryIndexId);
             galleryIndex.PropertiesJson = """{"seed":"123456789"}""";
 
-            // The shared fixture seeds only the Unknown and Grassland biomes, but the generator scatters variants (Woodland, Arid, ...) across a battle map. Its bulk copy skips constraint
+            // The shared fixture seeds only the Unknown and Grassland biomes, but the generator gives rivers and shores a water biome. Its bulk copy skips constraint
             // checks, so those tiles are written regardless; copying their biomes into a player's view is a checked update, and would break the foreign key without the catalogue rows a real
             // database seeds for every BiomeType.
             HashSet<BiomeType> seededBiomes = [.. await seed.CampaignBiomes.Select(b => b.BiomeTypeId).ToListAsync()];
@@ -315,14 +315,8 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
     [Test, Description("A battle map that cannot be generated refuses the attack before anything is written, so the Force does not move onto a tile it cannot fight on.")]
     public async Task ShouldRefuseTheAttackWhenTheBattleMapCannotBeGeneratedAsync()
     {
-        // Take the master seed away again, so the generator has nothing to build terrain from.
-        await using (AscendantEmpireContext edit = await DbFactory.CreateDbContextAsync())
-        {
-            CampaignMapGalleryIndex galleryIndex = await edit.CampaignMapGalleryIndex.SingleAsync(cmi => cmi.Id == _galleryIndexId);
-            galleryIndex.PropertiesJson = "{}";
-
-            await edit.SaveChangesAsync();
-        }
+        _mediator = Substitute.For<IMediator>();
+        _mediator.Send(Arg.Any<GenerateBattleMapRequest>(), Arg.Any<CancellationToken>()).Returns(ServiceResult<int>.Fail("No battle map today."));
 
         ServiceResult<int> result = await StepAndCommenceAsync(RealBattleWriter(), _playerTurnId, MoveDirection.East);
 

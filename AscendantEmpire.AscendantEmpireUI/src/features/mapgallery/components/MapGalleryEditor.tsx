@@ -33,6 +33,9 @@ import { useBrushTool } from "../hooks/useBrushTool";
 import { useTileRendering } from "../hooks/useTileRendering";
 import { useCampaignMapStartPositionsQuery, usePutCampaignMapStartPositionsMutation } from "../hooks/useCampaignMapStartPositions";
 import MapPropertiesDialog from "./MapPropertiesDialog";
+import BattleMapView from "./battleMap/BattleMapView";
+import ViewBattleMapDialog from "./battleMap/ViewBattleMapDialog";
+import { useBattleMapSession } from "../hooks/useBattleMapSession";
 import { useUpdateCampaignMapRiversMutation } from "../hooks/useUpdateCampaignMapRivers";
 import { currentWidthOf, toCanonicalEdge, type MapEdgeGeometry, type TileEdgeRef } from "../tools/riverEdgePicking";
 import type { DrawableRiverWidth } from "@/components/map/riverStrokes";
@@ -90,6 +93,17 @@ function MapGalleryEditor() {
   // Which map is open + the in-flight generation, with tile-cache lifecycle.
   const { openMapIndex, setOpenMapIndex, generation, setGeneration, openMap, closeMap } = useMapEditorSession();
 
+  const {
+    choosingTile,
+    setChoosingTile,
+    openTile: battleMapTile,
+    lastChoice: battleMapChoice,
+    setLastChoice: setBattleMapChoice,
+    viewBattleMap,
+    closeBattleMap,
+    campaignGridRef,
+  } = useBattleMapSession();
+
   // Tools are only available when a map is open; opening one arms the default tool. Adjusted during render, not in an effect, so the toolbar never
   // paints a frame with the old tool.
   // Starts from no map, so a session that mounts with one already open still arms the default tool.
@@ -97,6 +111,7 @@ function MapGalleryEditor() {
   if (openMapIndex !== toolMapIndex) {
     setToolMapIndex(openMapIndex);
     setActiveTool((tool) => (openMapIndex == null ? null : (tool ?? "inspect")));
+    closeBattleMap();
   }
 
   const mapDims = useMemo(
@@ -354,6 +369,14 @@ function MapGalleryEditor() {
         return;
       }
 
+      if (activeTool === "battleMap") {
+        const biomeName = (t.biomeTypeId && biomeNameByType.get(t.biomeTypeId)) ?? "(no biome)";
+        const geographyName = (t.geographyTypeId && geographyNameByType.get(t.geographyTypeId)) ?? "(no geography)";
+
+        setChoosingTile({ x: t.x, y: t.y, description: `${biomeName}, ${geographyName}` });
+        return;
+      }
+
       if (activeTool === "paint") {
         if (!openMapIndex) {
           openToast("No map opened.", "warning");
@@ -432,6 +455,7 @@ function MapGalleryEditor() {
       openToast,
       biomeNameByType,
       geographyNameByType,
+      setChoosingTile,
       openMapIndex,
       biomeMapSelection,
       geographyMapSelection,
@@ -522,51 +546,67 @@ function MapGalleryEditor() {
 
   return (
     <>
-      <ToolBar
-        groups={toolBarGroups}
-        containerClassName="toolbar flex justify-start border-b border-slate-200 bg-stone-100 sticky top-0 z-10"
-      />
+      {battleMapTile && battleMapChoice && openMapIndex && (
+        <BattleMapView
+          mapId={openMapIndex.campaignMapGalleryIndexId}
+          tile={battleMapTile}
+          initial={battleMapChoice}
+          onChoiceChange={setBattleMapChoice}
+          onClose={closeBattleMap}
+        />
+      )}
 
-      {biomeError && <Alert variant="danger">Biomes failed: {biomeError.message}</Alert>}
-      {geographyError && <Alert variant="danger">Geographies failed: {geographyError.message}</Alert>}
-      {mapResourcesError && <Alert variant="danger">MapResources failed: {mapResourcesError.message}</Alert>}
-      {galleryMapResourcesError && <Alert variant="danger">Placed MapResources failed: {galleryMapResourcesError.message}</Alert>}
-      {startPositionsError && <Alert variant="danger">Start positions failed: {startPositionsError.message}</Alert>}
+      {/* Hidden rather than unmounted while a Battle Map is open, so the campaign map comes back as it was left. */}
+      <div hidden={battleMapTile != null}>
+        <ToolBar
+          groups={toolBarGroups}
+          containerClassName="toolbar flex justify-start border-b border-slate-200 bg-stone-100 sticky top-0 z-10"
+        />
 
-      {/* ====== Opened map display ====== */}
-      <div className="mt-3">
-        {openMapIndex == null ? (
-          <Alert variant="secondary" className="mb-0">
-            No map opened. Use <strong>File → Open</strong>.
-          </Alert>
-        ) : (
-          <>
-            {tilesError && <Alert variant="danger">Failed to load tiles: {tilesError.message}</Alert>}
+        {biomeError && <Alert variant="danger">Biomes failed: {biomeError.message}</Alert>}
+        {geographyError && <Alert variant="danger">Geographies failed: {geographyError.message}</Alert>}
+        {mapResourcesError && <Alert variant="danger">MapResources failed: {mapResourcesError.message}</Alert>}
+        {galleryMapResourcesError && <Alert variant="danger">Placed MapResources failed: {galleryMapResourcesError.message}</Alert>}
+        {startPositionsError && <Alert variant="danger">Start positions failed: {startPositionsError.message}</Alert>}
 
-            {tiles2d && (
-              <TileGrid
-                width={openMapIndex.width}
-                height={openMapIndex.height}
-                tiles2d={tiles2d}
-                geographies={geographiesList}
-                onTileClick={onTileClick}
-                onTileHover={activeTool === "paint" ? handleTileHover : undefined}
-                onTileHoverEnd={activeTool === "paint" ? handleTileHoverEnd : undefined}
-                getTileStyle={getTileStyle}
-                getTileTitle={getTileTitle}
-                startPositionKeys={startPositionKeys}
-                mapResourceMarkers={mapResourceMarkers}
-                // Only wired while the River tool is on: the picker sits over the grid and takes the clicks, which is what the tool
-                // wants and what every other tool must not have happen to it.
-                onRiverEdgeClick={activeTool === "river" ? onRiverEdgeClick : undefined}
-                onRiverEdgeHover={activeTool === "river" ? setHoveredRiverEdge : undefined}
-                hoveredRiverEdge={hoveredRiverEdge}
-                hoveredRiverEdgeErases={hoverWouldErase}
-              />
-            )}
-          </>
-        )}
+        {/* ====== Opened map display ====== */}
+        <div className="mt-3">
+          {openMapIndex == null ? (
+            <Alert variant="secondary" className="mb-0">
+              No map opened. Use <strong>File → Open</strong>.
+            </Alert>
+          ) : (
+            <>
+              {tilesError && <Alert variant="danger">Failed to load tiles: {tilesError.message}</Alert>}
+
+              {tiles2d && (
+                <TileGrid
+                  width={openMapIndex.width}
+                  height={openMapIndex.height}
+                  tiles2d={tiles2d}
+                  geographies={geographiesList}
+                  containerRef={campaignGridRef}
+                  onTileClick={onTileClick}
+                  onTileHover={activeTool === "paint" ? handleTileHover : undefined}
+                  onTileHoverEnd={activeTool === "paint" ? handleTileHoverEnd : undefined}
+                  getTileStyle={getTileStyle}
+                  getTileTitle={getTileTitle}
+                  startPositionKeys={startPositionKeys}
+                  mapResourceMarkers={mapResourceMarkers}
+                  // Only wired while the River tool is on: the picker sits over the grid and takes the clicks, which is what the tool
+                  // wants and what every other tool must not have happen to it.
+                  onRiverEdgeClick={activeTool === "river" ? onRiverEdgeClick : undefined}
+                  onRiverEdgeHover={activeTool === "river" ? setHoveredRiverEdge : undefined}
+                  hoveredRiverEdge={hoveredRiverEdge}
+                  hoveredRiverEdgeErases={hoverWouldErase}
+                />
+              )}
+            </>
+          )}
+        </div>
       </div>
+
+      <ViewBattleMapDialog tile={choosingTile} initial={battleMapChoice} onCancel={() => setChoosingTile(null)} onView={viewBattleMap} />
 
       {/* Read-only: both catalogues are authored in the Entity Setup Tool, so the editor only looks them up. */}
       <BiomeListDialog show={activeDialog === "biomes"} biomes={biomes ?? []} onClose={() => setActiveDialog(null)} />

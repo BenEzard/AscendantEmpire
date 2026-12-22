@@ -122,6 +122,7 @@ public sealed class EndpointAuthorizationTests
         ["PUT /map-gallery/{id}/map-resources/{placementId}"] = PermissionType.MapEditor,
         ["DELETE /map-gallery/{id}/map-resources/{placementId}"] = PermissionType.MapEditor,
         ["PUT /map-gallery/{id}/rivers"] = PermissionType.MapEditor,
+        ["GET /map-gallery/{id}/tiles/{x}/{y}/battle-map-preview"] = PermissionType.MapEditor,
         ["DELETE /map-resources/types/{code}"] = PermissionType.MapEditor,
         ["DELETE /map-resources/categories/{code}"] = PermissionType.MapEditor,
     };

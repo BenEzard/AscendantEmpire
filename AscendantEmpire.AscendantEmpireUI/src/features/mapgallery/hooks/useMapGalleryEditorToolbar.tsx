@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { FaCheck, FaFish, FaMountain, FaRegFolderOpen, FaTree, FaWater } from "react-icons/fa6";
 import { BiExport, BiLocationPlus } from "react-icons/bi";
+import { LuSwords } from "react-icons/lu";
 import { SlClose } from "react-icons/sl";
 import { VscNewFile } from "react-icons/vsc";
 import { FaPaintBrush } from "react-icons/fa";
@@ -489,6 +490,7 @@ export function useMapGalleryEditorToolbar(args: Args): ToolBarGroup[] {
               items={[
                 { type: "button", key: "inspect", icon: <HiMagnifyingGlass />, tooltip: "Inspection" },
                 { type: "button", key: "startPosition", icon: <BiLocationPlus />, tooltip: "Start Positions" },
+                { type: "button", key: "battleMap", icon: <LuSwords />, tooltip: "View Battle Map" },
                 {
                   type: "dropbutton",
                   key: "paint",

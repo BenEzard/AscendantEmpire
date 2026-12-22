@@ -57,8 +57,7 @@ internal class BattleMapTileIdAllocationTests : GameSqlServerTestBase
     }
 
     /// <summary>
-    /// Sets a game up and gives its gallery map the master seed the battle map generator needs. The shared fixture seeds PropertiesJson as an empty object, which
-    /// is enough for the campaign map but makes battle generation fail with "Master seed not found".
+    /// Sets a game up and gives its gallery map a master seed, as a generated campaign map has. The shared fixture seeds PropertiesJson as an empty object.
     /// </summary>
     private async Task SeedFixtureAsync()
     {
@@ -131,6 +130,22 @@ internal class BattleMapTileIdAllocationTests : GameSqlServerTestBase
                 Assert.That(tile.Id, Is.EqualTo(expectedId), $"Battle tile ({tile.XCoord}, {tile.YCoord}) should be at offset + y * size + x.");
             }
         }
+    }
+
+    [Test, Description("A hand-drawn campaign map has no Perlin seed, and a battle on it must still get a battle map.")]
+    public async Task MapWithNoPerlinSeedStillGeneratesAsync()
+    {
+        await SeedGameAsync(mapWidth: _MAP_WIDTH, mapHeight: _MAP_HEIGHT, numberOfPlayers: 2);
+
+        int gameId = await CreateGameAsync("Hand Drawn Map Game");
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        CampaignMap campaignTile = await context.CampaignMaps.Where(cm => cm.GameId == gameId).OrderBy(cm => cm.CampaignMapId).FirstAsync();
+
+        int battleMapIndexId = await GenerateBattleMapAsync(gameId, campaignTile.CampaignMapId);
+
+        Assert.That(await context.BattleMap.CountAsync(tile => tile.BattleMapIndexId == battleMapIndexId), Is.EqualTo(_BATTLE_MAP_SIZE * _BATTLE_MAP_SIZE));
     }
 
     [Test, Description("A second battle map is numbered from where the first one ended, so the two blocks neither overlap nor leave a gap.")]

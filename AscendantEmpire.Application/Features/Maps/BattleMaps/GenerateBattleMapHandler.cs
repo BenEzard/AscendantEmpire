@@ -1,10 +1,13 @@
 using System.Data;
-using System.Text.Json;
 
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.MapGeneration;
+using AscendantEmpire.Application.MapGeneration.Landscape;
+using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
@@ -29,10 +32,9 @@ namespace AscendantEmpire.Application.Features.Maps.BattleMaps;
 ///   battle.BattleMapIndex — one row describing this BattleMap (FK to game.CampaignMap)
 ///   battle.BattleMap      — one row per battle tile (BattleMapSize × BattleMapSize)
 ///
-/// Terrain altitude is derived from the shared campaign Perlin field (using the campaign
-/// master seed) so adjacent tiles have continuous terrain edges.  Biome diversity uses
-/// GameIndex.GenerationSeed so two games on the same campaign map produce different
-/// biome distributions.
+/// Terrain comes from one landscape covering the whole campaign map, so neighbouring
+/// BattleMaps meet exactly.  Its seed includes GameIndex.GenerationSeed, so two games on
+/// the same campaign map are fought over different land.
 /// </summary>
 public record GenerateBattleMapRequest(
     int GameId,
@@ -44,11 +46,8 @@ internal sealed class GenerateBattleMapHandler(
     AscendantEmpireContext context
 ) : IRequestHandler<GenerateBattleMapRequest, ServiceResult<int>>
 {
-    private readonly BattleMapGenerator _generator = new();
-
     public async Task<ServiceResult<int>> Handle(GenerateBattleMapRequest request, CancellationToken cancellationToken)
     {
-        // ── Guard: already generated? ─────────────────────────────────────
         BattleMapIndex? existing = await context.BattleMapIndex
             .AsNoTracking()
             .FirstOrDefaultAsync(
@@ -84,7 +83,6 @@ internal sealed class GenerateBattleMapHandler(
                 .ExecuteDeleteAsync(cancellationToken);
         }
 
-        // ── Load the game index ───────────────────────────────────────────
         GameIndex? gameIndex = await context.GameIndex
             .AsNoTracking()
             .FirstOrDefaultAsync(g => g.Id == request.GameId, cancellationToken);
@@ -94,7 +92,6 @@ internal sealed class GenerateBattleMapHandler(
             return ServiceResult<int>.Fail($"GameIndex {request.GameId} not found.");
         }
 
-        // ── Load the campaign tile from the game's map ────────────────────
         CampaignMap? tile = await context.CampaignMaps
             .AsNoTracking()
             .FirstOrDefaultAsync(
@@ -106,11 +103,7 @@ internal sealed class GenerateBattleMapHandler(
             return ServiceResult<int>.Fail($"CampaignMap {request.CampaignMapId} not found for game {request.GameId}.");
         }
 
-        int tileX = tile.XCoord;
-        int tileY = tile.YCoord;
-
-        // ── Load the parent campaign map gallery index ────────────────────
-        // Required for the master seed, which drives terrain continuity and lives nowhere else. The map dimensions are deliberately not taken from here: one
+        // Required for the campaign map's own seed, which lives nowhere else. The map dimensions are deliberately not taken from here: one
         // gallery row is shared by every game copied from it and can be edited afterwards, so the game's own snapshot is what describes this game's map.
         CampaignMapGalleryIndex? campaignIndex = await context.CampaignMapGalleryIndex
             .AsNoTracking()
@@ -121,68 +114,16 @@ internal sealed class GenerateBattleMapHandler(
             return ServiceResult<int>.Fail($"CampaignMapGalleryIndex {gameIndex.CampaignMapIndexId} not found.");
         }
 
-        // ── Parse the master seed from PropertiesJson ─────────────────────
-        Dictionary<string, string>? props = JsonSerializer.Deserialize<Dictionary<string, string>>(campaignIndex.PropertiesJson);
+        CampaignNeighbourhood neighbourhood = await LoadNeighbourhoodAsync(gameIndex, new Coord(tile.XCoord, tile.YCoord), cancellationToken);
+        long seed = BattleMapSeed.Combine(campaignIndex.PropertiesJson, gameIndex.GenerationSeed);
 
-        if (props is null)
-        {
-            return ServiceResult<int>.Fail("CampaignMapGalleryIndex.PropertiesJson is missing or invalid.");
-        }
+        BattleMapGenerator.BattleMapData data = BattleMapGenerator.Generate(seed, gameIndex.BattleMapSize, neighbourhood);
 
-        if (!props.TryGetValue("seed", out var seedStr) || !long.TryParse(seedStr, out long masterSeed))
-        {
-            return ServiceResult<int>.Fail("Master seed not found in PropertiesJson. Was the campaign map generated with PerlinNoiseV1?");
-        }
-
-        // ── Load orthogonal neighbours' geography from game.CampaignMap ───
-        // Required so the edge-blending pass can bias altitude near shared edges.
-        // Null means no neighbour exists (edge of the campaign map).
-        // Order: [Left, Right, Up, Down]
-        int[] neighbourDx = [-1, 1, 0,  0];
-        int[] neighbourDy = [ 0, 0, -1, 1];
-
-        var neighbourGeos = new CampaignMapGeographyType?[4];
-        for (int i = 0; i < 4; i++)
-        {
-            int nx = tileX + neighbourDx[i];
-            int ny = tileY + neighbourDy[i];
-
-            if (nx < 0 || nx >= gameIndex.MapWidth || ny < 0 || ny >= gameIndex.MapHeight)
-            {
-                // No neighbour at this edge — leave null.
-                continue;
-            }
-
-            CampaignMap? neighbour = await context.CampaignMaps
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    cm => cm.GameId == request.GameId && cm.XCoord == nx && cm.YCoord == ny,
-                    cancellationToken);
-
-            neighbourGeos[i] = neighbour?.CampaignMapGeographyTypeId;
-        }
-
-        // ── Run the generator ─────────────────────────────────────────────
-        BattleMapGenerator.BattleMapData data = _generator.Generate(
-            masterSeed:     masterSeed,
-            gameSeed:       gameIndex.GenerationSeed,
-            camX:           tileX,
-            camY:           tileY,
-            battleSize:     gameIndex.BattleMapSize,
-            campaignWidth:  gameIndex.MapWidth,
-            campaignHeight: gameIndex.MapHeight,
-            tileGeo:        tile.CampaignMapGeographyTypeId,
-            tileBiome:      tile.BiomeTypeId,
-            neighbourGeo:   neighbourGeos);
-
-        // ── Persist the BattleMapIndex row ────────────────────────────────
         int battleMapIndexId = await InsertBattleMapIndexAsync(request.CampaignMapId, cancellationToken);
 
-        // ── Bulk-insert all BattleMap tiles ───────────────────────────────
         // Reserving the id range and writing the tiles happen together, inside one transaction, so the range cannot be handed out twice.
         int tileStartId = await BulkInsertBattleTilesAsync(battleMapIndexId, gameIndex.BattleMapSize, data.Altitudes, data.Biomes, cancellationToken);
 
-        // ── Mark the index row as Complete ────────────────────────────────
         await context.BattleMapIndex
             .Where(bmi => bmi.Id == battleMapIndexId)
             .ExecuteUpdateAsync(set => set
@@ -194,9 +135,33 @@ internal sealed class GenerateBattleMapHandler(
         return ServiceResult<int>.Succeed(battleMapIndexId);
     }
 
-    // ──────────────────────────────────────────────────────────────────────────
-    // Database helpers
-    // ──────────────────────────────────────────────────────────────────────────
+    /// <summary>
+    /// Loads a campaign tile and the tiles around it from the game's own map, which is what the Battle Map's terrain is shaped by.
+    /// </summary>
+    private async Task<CampaignNeighbourhood> LoadNeighbourhoodAsync(GameIndex gameIndex, Coord centre, CancellationToken cancellationToken)
+    {
+        CampaignMapGeometry geometry = new(
+            CampaignMapOffsetId: gameIndex.CampaignMapOffsetId,
+            Width: gameIndex.MapWidth,
+            Height: gameIndex.MapHeight,
+            WrapsHorizontally: gameIndex.HorizontalWrap,
+            WrapsVertically: gameIndex.VerticalWrap);
+
+        IReadOnlyCollection<Coord> coords = CampaignNeighbourhood.GetCoordsToLoad(centre, geometry);
+        int[] columns = [.. coords.Select(coord => coord.X).Distinct()];
+        int[] rows = [.. coords.Select(coord => coord.Y).Distinct()];
+
+        Dictionary<Coord, CampaignLandscapeTile> tilesByCoord = await context.CampaignMaps
+            .AsNoTracking()
+            .Where(tile => tile.GameId == gameIndex.Id && columns.Contains(tile.XCoord) && rows.Contains(tile.YCoord))
+            .Select(tile => new { tile.XCoord, tile.YCoord, tile.BiomeTypeId, tile.CampaignMapGeographyTypeId, tile.SouthRiver, tile.EastRiver })
+            .ToDictionaryAsync(
+                tile => new Coord(tile.XCoord, tile.YCoord),
+                tile => new CampaignLandscapeTile(tile.BiomeTypeId, tile.CampaignMapGeographyTypeId, tile.SouthRiver, tile.EastRiver),
+                cancellationToken);
+
+        return new CampaignNeighbourhood(centre, geometry, tilesByCoord);
+    }
 
     /// <summary>
     /// Inserts a BattleMapIndex row with status Creating and returns its Id.

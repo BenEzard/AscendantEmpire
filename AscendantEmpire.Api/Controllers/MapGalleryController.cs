@@ -4,11 +4,14 @@ using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Options;
 using AscendantEmpire.Application.Features.Maps;
+using AscendantEmpire.Application.Features.Maps.BattleMaps;
+using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Classes;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Handlers;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Handlers;
 using AscendantEmpire.Application.MapGeneration;
+using AscendantEmpire.BackendContracts.MapGallery.GetBattleMapPreview;
 using AscendantEmpire.BackendContracts.MapGallery.GetCampaignMapStartPositions;
 using AscendantEmpire.BackendContracts.MapGallery.GetCampaignMapTiles;
 using AscendantEmpire.BackendContracts.MapGallery.PutCampaignMapStartPositions;
@@ -21,6 +24,7 @@ using AscendantEmpire.Domain.Enums.Authentication;
 using AscendantEmpire.Domain.Enums.Processing;
 using AscendantEmpire.Domain.Enums.System;
 using AscendantEmpire.FrontendContracts;
+using AscendantEmpire.FrontendContracts.MapGallery.GetBattleMapPreview;
 using AscendantEmpire.FrontendContracts.MapGallery.GetCampaignMapGalleryIndex;
 using AscendantEmpire.FrontendContracts.MapGallery.GetCampaignMapStartPositions;
 using AscendantEmpire.FrontendContracts.MapGallery.GetCampaignMapTiles;
@@ -31,6 +35,7 @@ using AscendantEmpire.FrontendContracts.MapResources.GalleryPlacements;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
@@ -168,6 +173,44 @@ public class MapGalleryController : ControllerBase
                 CampaignMapGalleryIndexId = id,
                 Tiles = contractTiles
             };
+        });
+    }
+
+    /// <summary>
+    /// Generate the Battle Map a tile would have in a game with the given seed and size, without saving it
+    /// </summary>
+    /// <response code="200">The generated Battle Map</response>
+    /// <response code="400">The seed is missing, or the size is not one a game could have</response>
+    /// <response code="404">Campaign Map not found, or the tile is not on it</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [Authorize(Policy = nameof(PermissionType.MapEditor))]
+    [HttpGet("{id:int}/tiles/{x:int}/{y:int}/battle-map-preview")]
+    [ProducesResponseType(typeof(IBattleMapPreview), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetBattleMapPreviewAsync(
+        [FromServices] IMediator mediator,
+        int id,
+        int x,
+        int y,
+        [FromQuery, BindRequired] long seed,
+        [FromQuery, BindRequired] int size,
+        CancellationToken cancelToken)
+    {
+        ServiceResult<DTBattleMapPreview> response = await mediator.Send(new GetBattleMapPreviewRequest(id, x, y, seed, size), cancelToken);
+
+        return response.ToActionResult(preview => new BattleMapPreview
+        {
+            Size = preview.Size,
+            Seed = preview.Seed,
+            Tiles = [.. preview.Tiles.Select(tile => new BattleMapPreviewTile
+            {
+                X = tile.X,
+                Y = tile.Y,
+                AltitudeLevel = tile.AltitudeLevel,
+                BiomeTypeId = tile.BiomeTypeId
+            })]
         });
     }
 

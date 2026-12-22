@@ -22,6 +22,28 @@ public class BattleMapSettings
     /// from all four together. Keep it a factor of both bounds, or the slider's top notch will be a size the save then refuses.
     /// </remarks>
     public int BattleMapSizeIncrement { get; set; }
+
+    /// <summary>
+    /// Everything wrong with a battle map size, or nothing when it is allowed.
+    /// </summary>
+    /// <remarks>
+    /// Every fault is reported, so that a size which is both out of range and off the step is not sent back for a second refusal.
+    /// </remarks>
+    /// <param name="size">The size asked for.</param>
+    /// <param name="propertyName">What the caller's request calls the size, for the messages.</param>
+    public IEnumerable<string> GetSizeErrors(int size, string propertyName)
+    {
+        if (size < MinimumBattleMapSize || size > MaximumBattleMapSize)
+        {
+            yield return $"{propertyName} must be between {MinimumBattleMapSize} and {MaximumBattleMapSize}.";
+        }
+
+        // A section that omits the increment binds it to zero, which cannot be divided by.
+        if (BattleMapSizeIncrement > 0 && size % BattleMapSizeIncrement != 0)
+        {
+            yield return $"{propertyName} must be divisible by {BattleMapSizeIncrement}.";
+        }
+    }
 }
 
 public class TechnologySettings

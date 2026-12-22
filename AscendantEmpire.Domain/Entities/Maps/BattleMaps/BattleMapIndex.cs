@@ -14,10 +14,9 @@ namespace AscendantEmpire.Domain.Entities.Maps.BattleMaps;
 /// tile) and stored here for reuse in subsequent battles on the same tile within the
 /// same game.
 ///
-/// Each game generates its own battle maps independently — two games on the same
-/// campaign map will produce different biome distributions because the biome diversity
-/// pass uses GameIndex.GenerationSeed.  Terrain altitude is still derived from the
-/// shared campaign Perlin field, ensuring seamless edges between adjacent battle tiles.
+/// Each game generates its own battle maps, seeded in part by GameIndex.GenerationSeed,
+/// so two games on the same campaign map are fought over different land. Within a game,
+/// neighbouring battle maps are identical where they overlap.
 /// </summary>
 public class BattleMapIndex
 {

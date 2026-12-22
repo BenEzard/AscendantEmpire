@@ -25,6 +25,8 @@ export interface TileGridProps {
   height: number;
   tiles2d: TileCell[][];
   geographies: Geography[];
+  /** The scrolling container, for a caller that keeps the scroll position. */
+  containerRef?: React.Ref<HTMLDivElement>;
   onTileClick?: (tile: TileCell) => void;
   onTileHover?: (tile: TileCell) => void;
   onTileHoverEnd?: () => void;
@@ -63,6 +65,7 @@ const TileGrid = React.memo(function TileGrid({
   height,
   tiles2d,
   geographies,
+  containerRef,
   onTileClick,
   onTileHover,
   onTileHoverEnd,
@@ -140,7 +143,7 @@ const TileGrid = React.memo(function TileGrid({
   );
 
   return (
-    <div style={CONTAINER_STYLE} onMouseLeave={onTileHoverEnd}>
+    <div ref={containerRef} style={CONTAINER_STYLE} onMouseLeave={onTileHoverEnd}>
       <div style={OVERLAY_LAYER_STYLE}>
         <div style={gridStyle}>
           {flat.map((t) => {

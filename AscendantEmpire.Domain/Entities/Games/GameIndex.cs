@@ -23,9 +23,8 @@ public class GameIndex
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Battle-map biome diversity is seeded from it, so two games on the same campaign map produce visually distinct battle maps; terrain altitude still comes
-    /// from the shared campaign Perlin field, for edge continuity. In-game rolls such as starvation casualties derive their own stream from it through
-    /// <c>GameRandom</c>, never advancing a shared sequence, so adding one cannot change what another produces.
+    /// Battle maps are generated from it together with the campaign map's own seed, so two games on the same campaign map are fought over different land.
+    /// In-game rolls such as starvation casualties derive their own stream from it through <c>GameRandom</c>, never advancing a shared sequence, so adding one cannot change what another produces.
     /// </para>
     /// <para>
     /// Always populated — auto-generated randomly if not supplied at game creation.

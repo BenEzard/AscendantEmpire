@@ -52,6 +52,8 @@ If the attacker enters from the south, the opposite (north) side has a **safe-zo
 that reaches it is added to a **safe list**. Who may move where within the boundaries, and what being safe
 means, is in [unit-movement.md](units/unit-movement.md#boundaries-and-the-safe-zone).
 
+The boundary is generated and is part of the battle map's size, but its movement rules, including the corner voids, are not enforced yet. A river on the campaign map runs along the line between the boundary and tile E. How it is drawn is in [Rivers](../campaign-and-battle-maps.md#rivers).
+
 ### Geography type
 
 If the geography is hilly, individual hills are rendered — opening up vantage points, blind spots
@@ -60,8 +62,7 @@ movement and sight penalties.
 
 ### Altitude
 
-Altitude is the average altitude of the tile; the difference between adjacent battle tiles sets the
-incline steepness, which affects movement — see [unit-movement.md](units/unit-movement.md#terrain).
+Altitude is the average altitude of the tile, from -2 (deep water) through 0 (ground) to 5 (peak). The difference between adjacent battle tiles sets the incline steepness: 1 is moderate, 2 is steep, and 3 or more is a cliff. Steepness affects movement — see [unit-movement.md](units/unit-movement.md#terrain).
 
 Even a **plain** is generated with small tree outcrops, rocks, or other features to make battle more
 interesting. Coastal waters may have reefs, sandbanks, tiny islands, or occasional shipwrecks.

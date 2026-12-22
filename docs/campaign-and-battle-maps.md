@@ -82,7 +82,7 @@ One row per game. Relevant fields for maps:
 |---|---|
 | `CampaignMapIndexId` | FK to `mapgallery.CampaignMapGalleryIndex` — which gallery map this game is using |
 | `HorizontalWrap`, `VerticalWrap` | The game creator's wrapping choice (overrides the gallery recommendation) |
-| `GenerationSeed` | `long` — seed used for biome diversity in all battle maps generated for this game. Always populated; auto-generated randomly if not supplied at game creation. |
+| `GenerationSeed` | `long` — part of the [landscape seed](#seed) of every battle map generated for this game. Always populated; auto-generated randomly if not supplied at game creation. |
 | `BattleMapSize` | `int` — width and height (in tiles) of every battle map in this game. Square. The allowed sizes are configuration, not a fixed rule: `GameSettings:BattleMapSettings` in `appsettings.json` gives the bounds and the increment every size must be a multiple of (shipped as 18–51 in steps of 3), and `SetupGameHandler` refuses anything outside them. |
 
 ---
@@ -93,14 +93,14 @@ The `PerlinNoiseV1` engine produces maps via `AddCampaignMapHandler` → `Perlin
 
 ### Key concepts
 
-**Noise field**: A domain-warped FBM (Fractal Brownian Motion) Perlin noise field is used for altitude. The same field is later reused by the battle map generator to guarantee edge continuity.
+**Noise field**: A domain-warped FBM (Fractal Brownian Motion) Perlin noise field is used for altitude. Battle maps have a noise field of their own.
 
 **Geography assignment**: Noise values are thresholded to assign `CampaignMapGeographyType`:
 - DeepWater, ShallowWater, Flat, Hilly, Mountainous
 
 **Biome assignment**: Biome is determined by geography type combined with optional climate modifiers (`poles`, `equator`) and altitude-relative position.
 
-**PropertiesJson**: The master seed and all generation parameters are persisted in `CampaignMapGalleryIndex.PropertiesJson`. The battle map generator reads `seed` from this JSON to reproduce the same noise field later.
+**PropertiesJson**: The master seed and all generation parameters are persisted in `CampaignMapGalleryIndex.PropertiesJson`. The battle map generator uses `seed` from this JSON as part of its [landscape seed](#seed).
 
 ---
 
@@ -108,10 +108,7 @@ The `PerlinNoiseV1` engine produces maps via `AddCampaignMapHandler` → `Perlin
 
 ### Design intent
 
-Battle maps are not stored in a shared gallery — they are per-game. Two games built on the same campaign map will have different biome distributions in their battle maps, but identical altitude topology (because altitude is derived from the shared campaign Perlin field).
-
-- **Altitude** — sourced from a Perlin noise field seeded with `masterSeed ^ GameIndex.GenerationSeed`. Both adjacent tiles within a game share this combined seed, so edge continuity is preserved. Different games produce different altitude topology for the same campaign tile.
-- **Biome diversity** — sourced from `GameIndex.GenerationSeed` XOR-mixed with tile coordinates. This makes each game's battles feel distinct.
+Battle maps are not stored in a shared gallery — they are per-game. Two games built on the same campaign map are fought over different land, because each game's `GenerationSeed` is part of the landscape seed. Within a game, neighbouring battle maps always meet.
 
 ### `battle.BattleMapIndex`
 
@@ -140,7 +137,7 @@ tile(x, y).Id = BattleMapOffsetId + (y * BattleMapSize + x)
 | `Id` | Manual PK |
 | `BattleMapIndexId` | FK → `battle.BattleMapIndex.Id` |
 | `XCoord`, `YCoord` | Position within the battle map (0-based) |
-| `AltitudeLevel` | `BattleMapAltitude` enum: `BelowWater=-1`, `Ground=0`, `Low=1`, `Medium=2`, `High=3`, `Peak=4` |
+| `AltitudeLevel` | `BattleMapAltitude` enum: `DeepWater=-2`, `ShallowWater=-1`, `Ground=0`, `Low=1`, `Medium=2`, `High=3`, `VeryHigh=4`, `Peak=5` |
 | `BiomeTypeId` | FK → `map.CampaignBiomes` |
 
 Indexes:
@@ -179,65 +176,67 @@ Triggered by `GenerateBattleMapRequest(GameId, CampaignMapId)` via `GenerateBatt
 **Steps:**
 
 1. **Guard** — if `battle.BattleMapIndex` already exists for this `CampaignMapId` with status `Complete`, return the existing Id immediately.
-2. **Load** `GameIndex` (for `BattleMapSize`, `GenerationSeed`, `CampaignMapIndexId`).
-3. **Load** `game.CampaignMap` (for `XCoord`, `YCoord`, `BiomeTypeId`, `CampaignMapGeographyTypeId`).
-4. **Load** `mapgallery.CampaignMapGalleryIndex` (for `masterSeed` from `PropertiesJson`, and `Width`/`Height` for bounds checking).
-5. **Load neighbour geography** — the four orthogonal `game.CampaignMap` neighbours. Used for edge blending.
-6. **Generate** using `BattleMapGenerator.Generate(masterSeed, gameSeed, ...)`.
+2. **Load** `GameIndex` (for `BattleMapSize`, `GenerationSeed`, `CampaignMapIndexId`, and the map's dimensions and wrapping).
+3. **Load** the `game.CampaignMap` tile.
+4. **Load** `mapgallery.CampaignMapGalleryIndex` (for the campaign map's seed in `PropertiesJson`).
+5. **Load the tiles around it** from `game.CampaignMap`, with their terrain and rivers.
+6. **Generate** using `BattleMapGenerator.Generate(seed, battleSize, neighbourhood)`.
 7. **Persist** — insert `BattleMapIndex` row (status `Creating`), bulk-insert all tiles via `SqlBulkCopy`, then update status to `Complete`.
 
-### Noise and edge continuity
+A saved battle map is never regenerated. Pushing out changes to a campaign map leaves the battle maps a game already has as they are, so a new battle map beside an old one may not meet it.
 
-The battle map samples a Perlin noise field seeded with `masterSeed ^ gameSeed`. The sampling coordinates zoom into the campaign tile's sub-region:
+### One continuous landscape
+
+Every battle map is a window onto one landscape that covers the whole campaign map (`MapGeneration/Landscape`). The landscape is divided into cells, one per battle tile. A campaign tile is `inner = BattleMapSize - 4` cells across, and battle tile `(bx, by)` of campaign tile `(cx, cy)` shows this cell:
 
 ```
-noiseX = camX + (bx + 0.5) / battleSize
-noiseY = camY + (by + 0.5) / battleSize
+cellX = cx * inner + bx - 2
+cellY = cy * inner + by - 2
 ```
 
-Tile `(camX, camY)` samples the noise domain at `x ∈ [camX, camX+1)`. Because all tiles within the same game share the same `masterSeed ^ gameSeed`, adjacent battle maps share identical noise values at their shared edge — the seam is invisible. Different games produce different altitude topology for the same campaign tile.
+The outer 2 tiles on each side of a battle map therefore belong to the neighbouring campaign tiles, and are part of `BattleMapSize`. Height and biome are worked out for each cell from its position alone, so two neighbouring battle maps are identical wherever they overlap.
 
-### Neighbour blending
+The generator reads the campaign tile and every tile around it, diagonals included. On an axis that wraps, the neighbours come from the far side of the map and the noise joins up across the wrap. On an axis that doesn't, terrain beyond the edge repeats the nearest tile, and has no rivers.
 
-The four orthogonal campaign tile neighbours contribute a gradient to the edges of the battle map. A Mountainous neighbour raises altitude near that edge; a Flat or water neighbour lowers it. The blend falls off over the first 20% of the tile width/height.
+### Seed
 
-Bias values per geography type:
-- `DeepWater`: −0.30
-- `ShallowWater`: −0.15
-- `Flat`: 0.00
-- `Hilly`: +0.20
-- `Mountainous`: +0.45
+The landscape seed is the campaign map's own seed (`seed` in `PropertiesJson`) XOR `GameIndex.GenerationSeed`. A campaign map with no seed, such as a hand-drawn one, counts as 0, so the game's seed decides alone.
 
-### Altitude classification
+### Height
 
-Altitude thresholds vary by the campaign tile's own geography type:
+Each campaign tile sets a base height and a roughness at its centre. Between centres both are blended smoothly, and noise scaled by the roughness is added. Heights are not stretched to fill a battle map.
 
-| Geography | Ground | Low | Medium | High | Peak |
-|---|---|---|---|---|---|
-| Flat | < 0.55 | < 0.85 | < 0.95 | < 0.99 | ≥ 0.99 |
-| Hilly | < 0.20 | < 0.55 | < 0.80 | < 0.95 | ≥ 0.95 |
-| ShallowWater | < 0.70 | < 0.90 | < 0.97 | < 0.99 | ≥ 0.99 |
-| DeepWater | < 0.90 | < 0.97 | < 0.99 | < 1.00 | — |
+| Geography | Base height | Roughness | Result |
+|---|---|---|---|
+| DeepWater | -2.4 | 0.2 | Deep water throughout |
+| ShallowWater | -1.2 | 0.9 | Mostly shallow, with deeper patches |
+| Flat, Unknown | 0.1 | 1.1 | Mostly level, with gentle rises |
+| Hilly, Mountainous | 2.0 | 3.2 | Every height above water, with occasional bluffs that make cliffs |
 
-Water tiles with `Ground` altitude are reclassified as `BelowWater`.
+A tile stored as Flat or Unknown with a water biome counts as water: `Ocean` as DeepWater and `Coastal` as ShallowWater. Untouched sea on a blank map is stored this way.
 
-### Biome diversity
+Water appears only near a water tile or along a river, and dry land only near a land tile. A difference of 3 or more between tiles that share an edge is a cliff.
 
-A separate fine-scale noise pass (seeded from `gameSeed ^ (camX * prime1) ^ (camY * prime2)`) adds patches of compatible biomes within the tile. The campaign biome is the majority; variants are chosen from a compatibility matrix:
+### Biomes
 
-| Campaign Biome | Possible Variants |
-|---|---|
-| Grassland | Grassland, Woodland, Arid |
-| Forest | Forest, Woodland, Grassland |
-| Woodland | Woodland, Forest, Grassland |
-| Jungle | Jungle, Forest, Woodland |
-| Arid | Arid, Grassland, Desert |
-| Desert | Desert, Arid |
-| Tundra | Tundra, Grassland |
-| Ice | Ice, Tundra |
-| Coastal / Ocean | Coastal / Ocean (no variants) |
+Shallow water is always `Coastal` and deep water always `Ocean`. Land takes the biome of its campaign tile, with a ragged border where one biome meets another, so a neighbour's biome comes in only from its own side. Dry ground on a tile with a water biome takes the biome of the nearest land.
 
-`BelowWater` tiles always receive `Coastal` biome regardless of the campaign biome.
+### Rivers
+
+A campaign river runs along the edge between two tiles, so on the battle map it runs along the line between the inner tiles and the border, wandering from one side of that line to the other.
+
+| River | Width | Depth |
+|---|---|---|
+| Medium | 1–2 tiles | Shallow |
+| Large | 3–4 tiles | Deep, with a shallow tile on each side |
+
+A river is never broken, and its banks rise by at most one level per tile. A Medium river leaves the outermost row of the border dry, except where it meets another river or the sea.
+
+A river that reaches the corner of a water tile always runs out to open water. Near a corner the shore may fall on either side, so the river carries on as a channel into the water tile, as far as its centre: along the edge between two water tiles, or diagonally across a water tile with land on both sides.
+
+### Previewing in the Map Editor
+
+`GET /map-gallery/{id}/tiles/{x}/{y}/battle-map-preview?seed=&size=` generates the battle map a tile would have and saves nothing. It needs the Map Editor permission. `seed` stands for the game's `GenerationSeed`, so a game's own seed and size give the battle map that game would generate. `size` follows the same rules as `BattleMapSize`. The seed is returned as text, because a JavaScript number cannot hold every `long` exactly.
 
 ---
 
