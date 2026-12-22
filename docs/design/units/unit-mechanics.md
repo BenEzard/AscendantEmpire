@@ -27,18 +27,16 @@ the attacker's confer additional defensive penalties:
 
 ## Vision: fog of war
 
-There is fog of war over most of the battle map. (Exception: no fog of war for ocean or coastal,
-unless land impedes the view.)
+Not built yet (BM-6). The battle map has the campaign map's three states, unexplored, explored and Watched ([fog-of-war.md](../../fog-of-war.md#the-two-states)), but its own sight rules.
 
-- When the battle tile is within their own territory, defenders get **perfect vision initially**
-  (the whole battle map). As the enemy moves in, that vision is lost on those tiles — e.g. if a unit
-  moves onto A1 then A2, the defender can't see what else subsequently moved onto those tiles unless
-  within its normal field of vision.
+- **Range:** a Unit sees its Sight × 5 in battle tiles, plus a bonus for standing on high ground. Water follows the same rules as land, so open sea has fog too.
+- **Line of sight:** higher ground and trees block the view, and a depression hides what is in it. A tree is seen but hides what is behind it, unless the viewer is high enough to see over. A Unit among trees can see out.
+- **No detection:** an enemy on a Watched tile is always shown. The [spotting roll](../campaign-map/vision.md#spotting) belongs to the campaign map only.
+- **Explored ground** is shared by all of a Player's Forces and kept for good. The owner of the campaign tile starts with the whole battle map explored, which shows the ground but not the enemies on it.
+- **Watched ground** is shared only within a Command. A Unit in no Command sees only for itself, so what is drawn depends on which Force is selected, and with nothing selected no enemies are shown. (E.g. an Egyptian cavalry Unit on a hilltop sees two enemies in the valley. When the Player switches to an *unaffiliated* Egyptian infantry Unit, those enemies are no longer shown. The Player may remember where they were, but it's harder.)
 - Specialists attached to a Force can affect vision and other stats.
-- Units **in the same Command share vision**. Units that are not in a Command see only their own
-  vision. (E.g. an Egyptian cavalry unit on a hilltop sees two enemies in the valley; when the turn
-  switches to an *unaffiliated* Egyptian infantry, that infantry can't see where those enemies were
-  — the player may remember, but it's harder.)
+
+What later features add to this is in [Vision: later plans](../battlefield-maps.md#vision-later-plans).
 
 ## Strength
 

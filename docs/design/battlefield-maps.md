@@ -21,9 +21,11 @@ A battle occurs when an empire moves a Force onto a tile holding another (non-al
 
 On the first battle on a tile, a **battlefield map is generated**; subsequent battles reuse it.
 
-Each side gets its own fog-of-war view of the battlefield map when the battle starts. A player whose settled territory (or an ally's) holds the tile, or who has an ambushing unit there, is meant to see the whole map from the outset — what counts as holding the tile is in [campaign-map/tile-ownership.md](campaign-map/tile-ownership.md), and what an ambusher sees is in [Ambush and recon battles](#ambush-and-recon-battles). That rule isn't built yet: today the player whose turn it is (the attacker) sees the whole map, and the defenders see none of it. See [Player Battle Map](../campaign-and-battle-maps.md#player-battle-map-gameplayerbattlemap).
-Where a tile is ocean surrounded by ocean, the same battle map is reused to reduce redundancy. (A
-similar "base" system on land could reduce generation and storage too.)
+Each side gets its own fog-of-war view of the battlefield map when the battle starts. The player who owns the tile is meant to start with the whole map explored: its ground, but not the enemies on it. What counts as owning the tile is in [campaign-map/tile-ownership.md](campaign-map/tile-ownership.md), and what an ambusher sees is in [Ambush and recon battles](#ambush-and-recon-battles). That rule isn't built yet (BM-6): today the player whose turn it is (the attacker) has the whole map explored, and the defenders have none of it. See [Player Battle Map](../campaign-and-battle-maps.md#player-battle-map-gameplayerbattlemap).
+
+What a Unit can see during the battle is in [Vision: fog of war](units/unit-mechanics.md#vision-fog-of-war), and what later features add is in [Vision: later plans](#vision-later-plans).
+
+> Open question: where a tile is ocean surrounded by ocean, one battle map could be reused to reduce redundancy. Units and explored ground are saved against a map's own tiles, so sharing one would need those kept apart per campaign tile first.
 
 ## Features of a battle map
 
@@ -59,6 +61,10 @@ The boundary is generated and is part of the battle map's size, but its movement
 If the geography is hilly, individual hills are rendered — opening up vantage points, blind spots
 (valleys), and strategic locations (hilltops). Assets like forests are rendered and impose
 movement and sight penalties.
+
+### Trees
+
+The rules are built ([Trees](../campaign-and-battle-maps.md#trees)), and the trees appear in the game with BM-6. Trees stand on Forest, Jungle and Woodland battle tiles in proportion to the timber left on the campaign tile, so not every such tile has one. Felling thins them in a fixed order and regrowth brings the same ones back. They are worked out each time the map is loaded, and they block the view ([Vision: fog of war](units/unit-mechanics.md#vision-fog-of-war)).
 
 ### Altitude
 
@@ -118,6 +124,21 @@ units are within range.
 
 **Persistence:** fortifications built *during* combat do **not** remain after the battle. Any
 *destruction* of pre-existing fortifications **is** kept after a battle.
+
+### Vision: later plans
+
+None of this is built, and none of it is part of BM-6. Each rule belongs to the feature it depends on.
+
+| Depends on | Rule |
+| --- | --- |
+| Fortifying | A defender that has been fortifying the tile starts with the whole battle map explored, as the tile's owner does, because it has spent time learning the ground. |
+| Fortifying | Fortified Units have positions set before the battle, and watch the map from them. |
+| Structures on battle maps | Full exploration includes the structures that stood there when the battle began. |
+| Structures on battle maps | Some structures are **active**, such as turrets, and watch the map themselves. What they watch is shown whichever Force is selected, and also when none is. A structure can be selected as a Force can. |
+| Alliances | An ally of the tile's owner also starts with the whole battle map explored. |
+| Day/night and weather | Night and bad weather reduce Sight. Sight range is worked out in one place so that this can be added there. |
+
+Battle maps have no detection, to keep them simple. If hiding on a battle map is wanted later, it should be much less forgiving than on the campaign map: only a small Force of 5 troops or fewer could stay hidden, with a chance of at most 50% depending on Detection and Visibility, and only for a short time. Camouflaged snipers are the example.
 
 ## How a battle works
 

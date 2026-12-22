@@ -20,15 +20,19 @@ Where a definition rules out a near-synonym, the ban is part of the definition. 
 
 ## Vision — who sees what
 
-* `Observer` - anything that watches the campaign map: a Unit, a Command or a Structure. Each brings its own Sight and Detection. Never "watcher".
+* `Observer` - anything that watches the campaign map or a battle map: a Unit, a Command or a Structure. Each brings its own Sight and Detection. Never "watcher".
 
-* `Sight` - how far an Observer sees terrain, Structures and assets, in tiles. It never reveals a Force on its own.
+* `Sight` - how far an Observer sees terrain, Structures and assets, in tiles. On the campaign map it never reveals a Force on its own. On a battle map it is multiplied to suit the smaller tiles, and does reveal Forces.
 
-* `Detection` - how well an Observer spots enemy Forces within its Sight. Structures detect as well as Forces do.
+* `Explored` - ground a Player has seen at least once, on either map. They know its terrain for good. The opposite is **unexplored**. Ground is **fully explored** when a Player knows all of a map's terrain, which says nothing about the enemies on it. Never "full vision" or "perfect vision" for this.
+
+* `Watched` - ground an Observer can see right now, on either map. It ends when the Observer leaves or its view is blocked. On the campaign map it is shared by all of a Player's Observers. On a battle map it belongs to one Command or lone Unit.
+
+* `Detection` - how well an Observer spots enemy Forces within its Sight. Structures detect as well as Forces do. Campaign map only: a battle map has no detection.
 
 * `Visibility` - how easily a Force is spotted: the counterpart of Detection, summed from its Unit Components into `TotalVisibility`. Never "Disturbance" or "signature".
 
-* `Spotted` - the state of an enemy Force a Player can currently see on the map. Hiding is the default: a Force in an Observer's Sight is not shown until a spotting roll succeeds, rolled every round, and once spotted it stays spotted until it leaves every Sight of that Player and their allies. Never "detected" or "discovered" for the state.
+* `Spotted` - the state of an enemy Force a Player can currently see on the campaign map. Hiding is the default: a Force in an Observer's Sight is not shown until a spotting roll succeeds, rolled every round, and once spotted it stays spotted until it leaves every Sight of that Player and their allies. Never "detected" or "discovered" for the state.
 
 ## Diplomacy — who knows whom
 

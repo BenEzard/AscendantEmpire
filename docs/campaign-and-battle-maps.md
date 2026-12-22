@@ -234,6 +234,18 @@ A river is never broken, and its banks rise by at most one level per tile. A Med
 
 A river that reaches the corner of a water tile always runs out to open water. Near a corner the shore may fall on either side, so the river carries on as a channel into the water tile, as far as its centre: along the edge between two water tiles, or diagonally across a water tile with land on both sides.
 
+### Trees
+
+Forest, Jungle and Woodland battle tiles can hold a tree. `BattleMapTreeReader` works out where trees stand from the saved battle map and the timber on the campaign map now. Nothing is stored, so the trees always match the timber left.
+
+Each battle tile takes its timber from the nearest campaign tile with the same biome, starting with the one it lies in. Woods that spill over a ragged biome border therefore thin with the forest they came from. Only campaign tiles within `BattleMapSize - 6` battle tiles count, just under one campaign tile away, so that overlapping battle maps always choose from the same ones. If none that close has the biome, as can happen once a map is repainted, the battle tile has no tree.
+
+A campaign tile's coverage is its total Timber as a share of the `MaximumQuantity` of the habitat covering it, up to 1. A tile with no Timber has a coverage of 0.
+
+Every tile of the landscape has a fixed place in the felling order, from 0 up to 1, taken from the landscape seed and its position. Its tree stands while its place is below the coverage. Felling thins a forest in that order, regrowth brings the same trees back, and battle maps that share ground agree about its trees.
+
+The Map Editor preview shows no trees, because the amount of timber on each tile is only decided when a game is created.
+
 ### Previewing in the Map Editor
 
 `GET /map-gallery/{id}/tiles/{x}/{y}/battle-map-preview?seed=&size=` generates the battle map a tile would have and saves nothing. It needs the Map Editor permission. `seed` stands for the game's `GenerationSeed`, so a game's own seed and size give the battle map that game would generate. `size` follows the same rules as `BattleMapSize`. The seed is returned as text, because a JavaScript number cannot hold every `long` exactly.
