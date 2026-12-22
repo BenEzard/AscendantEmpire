@@ -1,4 +1,6 @@
+using AscendantEmpire.Application.Features.Domestic.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
+using AscendantEmpire.Domain.Enums.Assets;
 
 namespace AscendantEmpire.Application.Features.Settlements.Classes;
 
@@ -48,6 +50,16 @@ internal static class SettlementGrowthCalculator
         long cap = Math.Max(1, eligibleHealthy * (long)MAX_GROWTH_RATE_PER_THOUSAND / _PER_THOUSAND);
 
         return (int)Math.Min(affordable, cap);
+    }
+
+    /// <summary>
+    /// Cuts each group's share of the new people by the fertility of its ration, rounded down.
+    /// </summary>
+    /// <remarks>Children cut away are simply not born; the surplus was never spent, so nothing is refunded.</remarks>
+    /// <returns>The children of each group, in the order given.</returns>
+    public static int[] ApplyFertility(IReadOnlyList<int> shares, IReadOnlyList<Ration> rations)
+    {
+        return [.. shares.Select((share, index) => (int)((long)share * RationEffects.FertilityPerThousand(rations[index]) / RationEffects.PER_THOUSAND))];
     }
 
     /// <summary>

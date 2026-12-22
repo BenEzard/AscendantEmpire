@@ -328,7 +328,7 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("Asset banks, their balances and population segments, and the players' reserve policies go with their game, and before the Units and Players they name, while the Asset catalogue survives.")]
+    [Test, Description("Asset banks, their balances and population segments, and the players' reserve policies and rations go with their game, and before the Units and Players they name, while the Asset catalogue survives.")]
     public async Task ShouldRemoveTheGamesAssetBanksWhenItIsDeletedAsync()
     {
         int doomedGameId = await SetupGameAsync("Doomed");
@@ -353,6 +353,8 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             Assert.That(await context.AssetBankBalances.CountAsync(), Is.EqualTo(1));
             Assert.That(await context.PopulationSegments.CountAsync(), Is.EqualTo(1), "The bank could not have gone while a population segment still named it.");
             Assert.That(await context.PlayerStrategicReservePolicies.CountAsync(), Is.EqualTo(1));
+            Assert.That(await context.PlayerPopulationRations.CountAsync(), Is.EqualTo(1));
+            Assert.That(await context.PlayerEdicts.CountAsync(), Is.EqualTo(1));
             Assert.That(await context.Assets.CountAsync(), Is.EqualTo(assetsBefore), "Assets are catalogue data, not the game's.");
         }
     }
@@ -1511,6 +1513,14 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             TargetQuantity = 1_000,
             DiversionPercent = 10
         });
+        context.PlayerPopulationRations.Add(new PlayerPopulationRation
+        {
+            PlayerId = playerId,
+            AssetId = assetId,
+            NationalityPlayerId = playerId,
+            Ration = Ration.Half
+        });
+        context.PlayerEdicts.Add(new PlayerEdicts { PlayerId = playerId, ForceRation = Ration.Half });
 
         await context.SaveChangesAsync();
 

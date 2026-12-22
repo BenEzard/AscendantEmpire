@@ -324,7 +324,7 @@ With an example berry patch of ceiling 1,000 and growth 10% on a fully worked ti
 
 ### Labour
 
-**The workers are the healthy people of every status** — civilians, slaves, the interned and prisoners alike. The sick do not work. Effective labour is the sum over groups of `healthy × productivity`, and productivity is 1.0 until rations are modelled.
+**The workers are the healthy people of every status** — civilians, slaves, the interned and prisoners alike. The sick do not work. Effective labour is the sum over groups of `healthy × productivity`, where productivity comes from the ration the holder feeds the group (see [Rations](#rations)), rounded down once over the settlement rather than per group.
 
 **Each tile has a labour requirement**: the workers it takes to work it fully. It comes from the biome's `CampaignBiome.LabourRequirement`, set by the database seed and not by the Biome editor, with the owner's `PlayerLabourModifier` rows applied in the same shape as the yield modifiers — `Base + Base × ΣPercent + ΣFlat` — a part-worker rounding up and the result floored at 1. Nothing grants labour modifiers yet; technology that lowers the requirement is still to be authored.
 
@@ -376,7 +376,7 @@ A settlement's own Forces standing on its territory eat from its bank, then its 
 
 ### The meal
 
-At the **end of every Campaign Round** (`FeedSettlements`, after the borders are settled and before the asset totals are recorded), everyone in every finished settlement eats: healthy and sick, every status. What one person eats is the standard human body's food requirement — the seeded `human-food` set at the body's per-person quantity — so a settlement's people and a Force of the same people eat alike. Every group gets a full ration until rations are modelled.
+At the **end of every Campaign Round** (`FeedSettlements`, after the borders are settled and before the asset totals are recorded), everyone in every finished settlement eats: healthy and sick, every status. What one person eats is the standard human body's food requirement — the seeded `human-food` set at the body's per-person quantity — so a settlement's people and a Force of the same people eat alike. Each group eats that times its ration, and a group fed its ration in full has gone short of nothing.
 
 The meal is drawn from the settlement's own bank and then its network, levelled across the set's Assets in rations, and recorded as the holder's usage for the round. Only what neither can cover is a shortfall: it makes people sick and then kills them, on the same footing as an underfed Force, with each group losing in proportion to its headcount. A group left with nobody is deleted.
 
@@ -384,13 +384,29 @@ The meal is drawn from the settlement's own bank and then its network, levelled 
 
 Straight after the meal, in the same process, every settlement **fed in full** grows on its own surplus. A settlement that went short by any amount does not grow that round, so it never starves and grows in the same step.
 
-**The surplus is a flow, not the stock**: this round's food produced by the settlement, from the round records and priced in rations through the people's Food set, less the meal it has just eaten. What was lost for want of storage counts, and so does a harvest recorded for the owner it had before a conquest this round; anything outside the Food set does not. The surplus is a signal only: growth withdraws nothing from the bank, and the new people's own meals from the next round are the cost. A zero or negative surplus grows nobody, and shrinking happens only through starvation.
+**The surplus is a flow, not the stock**: this round's food produced by the settlement, from the round records and priced in rations through the people's Food set, less the meal it has just eaten or less a full meal where that is more, so a short ration never buys children and a generous one still costs them. What was lost for want of storage counts, and so does a harvest recorded for the owner it had before a conquest this round; anything outside the Food set does not. The surplus is a signal only: growth withdraws nothing from the bank, and the new people's own meals from the next round are the cost. A zero or negative surplus grows nobody, and shrinking happens only through starvation.
 
 **New people** = `MIN(⌊surplus ÷ FOOD_PER_NEW_PERSON⌋, MAX(1, ⌊eligibleHealthy × MAX_GROWTH_RATE⌋))`, with 10 rations a person and a growth rate of 3%. The cap's floor of 1 lets a small settlement grow; the food still binds, so less than a whole person's surplus grows nobody. Every status but prisoners of war can grow, and only the healthy count towards the cap.
 
-**The new people are shared across the groups that can grow by healthy headcount**, rounded down per group, the remainder to the largest group. They are born healthy and take their parents' status and nationality. Civilians join their own row. A subjugated group's children join the row of the same status and nationality under control from this round, so they serve the full term before any conversion; a group captured this round shares that row.
+**The new people are shared across the groups that can grow by healthy headcount**, rounded down per group, the remainder to the largest group. Each group's share is then cut by its ration's fertility, rounded down; children cut away are simply not born. They are born healthy and take their parents' status and nationality. Civilians join their own row. A subjugated group's children join the row of the same status and nationality under control from this round, so they serve the full term before any conversion; a group captured this round shares that row.
 
 In the worked example above, the village's surplus of 175 rations would buy 17 people, but the cap allows 3, so the village grows to 103. The arithmetic is `SettlementGrowthCalculator`.
+
+### Rations
+
+A player sets, on the Domestic Advisor's Edicts page, the share of its food requirement each group is fed: their Forces, their Civilians, and each subjugated status and nationality they hold. A ration belongs to the holder — the bank's player — and covers every round's row of that status and nationality. No setting means a full ration. Rations are stored in `PlayerPopulationRation` and, for Forces, `PlayerEdicts`.
+
+A ration scales what the group eats, how much it works and how many children it has. The tables are `RationEffects`, starting values to tune:
+
+| Ration | Productivity | Fertility |
+| --- | --- | --- |
+| ×0.25 | 0.4 | 0 |
+| ×0.5 | 0.7 | 0.25 |
+| ×0.75 | 0.9 | 0.6 |
+| ×1 | 1.0 | 1.0 |
+| ×1.25 | 1.05 | 1.0 |
+
+A Force's ration scales only what it eats. Sickness and discontent from a short ration are RS-75.
 
 ### Not part of this model
 

@@ -1,7 +1,7 @@
 ﻿import { useMemo } from "react";
 import { FaChessKnight, FaPersonWalkingArrowRight, FaRegFolderOpen } from "react-icons/fa6";
 import { GoEye, GoEyeClosed } from "react-icons/go";
-import { GiMicroscope, GiRank3 } from "react-icons/gi";
+import { GiFamilyHouse, GiMicroscope, GiRank3 } from "react-icons/gi";
 import { GrCaretNext, GrPowerCycle } from "react-icons/gr";
 import { SlClose } from "react-icons/sl";
 import type { ToolBarGroup } from "@/components/ui/toolbar/Toolbar";
@@ -31,6 +31,8 @@ interface UseGameToolbarArgs {
   onToggleMilitaryAdvisor: () => void;
   scienceAdvisorActive: boolean;
   onToggleScienceAdvisor: () => void;
+  domesticAdvisorActive: boolean;
+  onToggleDomesticAdvisor: () => void;
   /** Remove in F-18. Ends this player's turn and continues as whoever plays next. */
   onEndTurnAndSwitchPlayer: () => void;
   /** Remove in F-18. Ends every turn until it is this player's turn again, and continues as them. */
@@ -59,6 +61,8 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
     onToggleMilitaryAdvisor,
     scienceAdvisorActive,
     onToggleScienceAdvisor,
+    domesticAdvisorActive,
+    onToggleDomesticAdvisor,
     onEndTurnAndSwitchPlayer,
     onEndRoundAndReturnToPlayer,
     devSwitchInProgress,
@@ -191,6 +195,14 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
             active: scienceAdvisorActive,
             onClick: onToggleScienceAdvisor,
           },
+          {
+            key: "domestic-advisor",
+            icon: <GiFamilyHouse />,
+            tooltip: "Domestic Advisor",
+            disabled: !gameOpen,
+            active: domesticAdvisorActive,
+            onClick: onToggleDomesticAdvisor,
+          },
         ],
       },
     ];
@@ -216,6 +228,8 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
       onToggleMilitaryAdvisor,
       scienceAdvisorActive,
       onToggleScienceAdvisor,
+      domesticAdvisorActive,
+      onToggleDomesticAdvisor,
       onEndTurnAndSwitchPlayer,
       onEndRoundAndReturnToPlayer,
       devSwitchInProgress,

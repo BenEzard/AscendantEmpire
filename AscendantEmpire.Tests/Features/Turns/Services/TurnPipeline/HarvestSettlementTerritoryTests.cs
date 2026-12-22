@@ -3,6 +3,8 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
+using AscendantEmpire.Application.Features.Domestic.Classes;
+using AscendantEmpire.Application.Features.Domestic.Services;
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
@@ -122,6 +124,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             DbFactory,
             new PlayerYieldValueReader(),
             new PlayerLabourRequirementReader(),
+            new PlayerRationReader(),
             new SustenanceAssetReader(),
             new MaterialAssetReader(),
             new SupplySetMembershipReader(),
@@ -351,6 +354,44 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         await _process.ProcessAsync(StartRoundContext());
 
         Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(40 + 40 + 100)));
+    }
+
+    [Test, Description("A group on a short ration works less, so slaves on a quarter ration staff the own tile by their productivity rather than their headcount.")]
+    public async Task ShouldWorkFewerTilesWhenTheSlavesAreOnAShortRationAsync()
+    {
+        const int civilians = _GRASSLAND_REQUIREMENT / 2;
+        const int slaves = _GRASSLAND_REQUIREMENT / 2;
+
+        await SetVillagePeopleAsync(
+            Civilians(_PLAYER_ID, healthy: civilians),
+            new PopulationSegment { AssetId = _SLAVES_ASSET_ID, NationalityPlayerId = _OTHER_PLAYER_ID, ControlledSinceRound = 2, HealthyCount = slaves });
+        await SetPopulationRationAsync(_PLAYER_ID, _SLAVES_ASSET_ID, _OTHER_PLAYER_ID, Ration.Quarter);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        int workforce = RationedWorkforce.Calculate([(civilians, Ration.Full), (slaves, Ration.Quarter)]);
+        Dictionary<int, SettlementExpansionTile> rows = await ReadExpansionRowsAsync(_VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(workforce, Is.LessThan(civilians + slaves), "The fixture needs the ration to cost workers.");
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(SettlementHarvestCalculator.CalculateTake(ScaledAmount.FromWhole(40), workforce, _GRASSLAND_REQUIREMENT)));
+            Assert.That(rows[_VILLAGE_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.PartiallyHarvested));
+        }
+    }
+
+    [Test, Description("A ration belongs to whoever holds the people, so after a conquest moves the bank the conqueror's rations set the workforce, not the old owner's.")]
+    public async Task ShouldUseTheHoldersRationsWhenTheSettlementChangedHandsAsync()
+    {
+        await SetVillagePeopleAsync(Civilians(_OTHER_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT));
+        await SetVillageBankHolderAsync(_OTHER_PLAYER_ID);
+        await SetPopulationRationAsync(_OTHER_PLAYER_ID, _CIVILIANS_ASSET_ID, _OTHER_PLAYER_ID, Ration.Half);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        int workforce = RationedWorkforce.Calculate([(_GRASSLAND_REQUIREMENT, Ration.Half)]);
+
+        Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(SettlementHarvestCalculator.CalculateTake(ScaledAmount.FromWhole(40), workforce, _GRASSLAND_REQUIREMENT)));
     }
 
     [Test, Description("Pins that only the healthy work, so a village whose people are all sick takes nothing from its fields and its own tile reads as Planned.")]
@@ -1244,6 +1285,28 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         context.PopulationSegments.RemoveRange(bank.PopulationSegments);
         bank.PopulationSegments = [.. people];
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task SetPopulationRationAsync(int playerId, int assetId, int nationalityPlayerId, Ration ration)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerPopulationRations.Add(new PlayerPopulationRation { PlayerId = playerId, AssetId = assetId, NationalityPlayerId = nationalityPlayerId, Ration = ration });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Moves the village's bank, and the people in it, to another holder, as a conquest does; the Structure keeps its owner.
+    /// </summary>
+    private async Task SetVillageBankHolderAsync(int playerId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        AssetBank bank = await context.AssetBanks.SingleAsync(b => b.SettlementId == _VILLAGE_ID);
+        bank.PlayerId = playerId;
 
         await context.SaveChangesAsync();
     }

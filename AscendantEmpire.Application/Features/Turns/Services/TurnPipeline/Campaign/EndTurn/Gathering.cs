@@ -5,6 +5,8 @@ using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Domestic.Classes;
+using AscendantEmpire.Application.Features.Domestic.Services;
 using AscendantEmpire.Application.Features.Maps.Depletion.Classes;
 using AscendantEmpire.Application.Features.Maps.Depletion.Services;
 using AscendantEmpire.Application.Features.Units.Classes;
@@ -13,6 +15,7 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Maps;
 
 using Microsoft.EntityFrameworkCore;
@@ -26,7 +29,8 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </summary>
 /// <remarks>
 /// <para>
-/// What a Force needs comes from its design: the body's food <c>SupplySet</c> and the quantity of it one individual costs, compiled onto the template. What
+/// What a Force needs comes from its design: the body's food <c>SupplySet</c> and the quantity of it one individual costs, compiled onto the template, times
+/// the ration the Player feeds their Forces (<see cref="RationEffects"/>). What
 /// the tile offers is everything whose Asset that set holds - its biome's own Forage, Hunt and Fish, and the MapResource patches on it - with each Asset
 /// priced by the set, so a tile of berries feeds fewer individuals than a tile of game. The sources are built by <see cref="TileFoodSources"/>, split by
 /// <see cref="FoodExtractionCalculator"/> and spent by <see cref="IFoodConsumptionService"/>; any shortfall is spread across the tile's Forces by
@@ -65,6 +69,7 @@ internal class Gathering(
     IPlayerYieldValueReader yieldValueReader,
     ISustenanceAssetReader sustenanceAssetReader,
     ISupplySetMembershipReader supplySetMembershipReader,
+    IPlayerRationReader rationReader,
     ITileFoodStockReader tileFoodStockReader,
     IFoodConsumptionService foodConsumptionService,
     ICarriedFoodConsumptionService carriedFoodConsumptionService,
@@ -123,10 +128,16 @@ internal class Gathering(
             })
             .ToListAsync();
 
+        Ration forceRation = (await rationReader.GetRationsAsync(db, [playerId]))[playerId].ForceRation;
+
         // A design that states no food need eats nothing, which is not the same as eating nothing because the tile is bare.
         var feedingForces = forces
             .Where(f => f.FoodSupplySetId is not null && f.FoodQuantity is > 0)
-            .Select(f => new FeedingForce(f.Id, f.CampaignMapTileId, f.FoodSupplySetId!.Value, ScaledAmount.FromRaw(f.Individuals * f.FoodQuantity!.Value)))
+            .Select(f => new FeedingForce(
+                f.Id,
+                f.CampaignMapTileId,
+                f.FoodSupplySetId!.Value,
+                RationEffects.ScaleMeal(ScaledAmount.FromRaw(f.Individuals * f.FoodQuantity!.Value), forceRation)))
             .ToList();
 
         if (feedingForces.Count == 0)

@@ -574,6 +574,15 @@ internal sealed class GameDeleteExecutor(
                 .Where(p => playerIds.Contains(p.PlayerId))
                 .ExecuteDeleteAsync(cancellationToken)),
 
+            // A nationality is a Player of the same game, so scoping by the holder catches every row naming one.
+            ("player population rations", () => purge.PlayerPopulationRations
+                .Where(r => playerIds.Contains(r.PlayerId))
+                .ExecuteDeleteAsync(cancellationToken)),
+
+            ("player edicts", () => purge.PlayerEdicts
+                .Where(e => playerIds.Contains(e.PlayerId))
+                .ExecuteDeleteAsync(cancellationToken)),
+
             ("players", () => purge.Players
                 .Where(p => p.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),

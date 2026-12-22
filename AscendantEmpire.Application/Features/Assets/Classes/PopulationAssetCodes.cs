@@ -16,6 +16,15 @@ internal static class PopulationAssetCodes
     /// </summary>
     public const string PRISONERS_OF_WAR = "Society.ForeignPopulation.Subjugated.PoW";
 
+    public const string SLAVES = "Society.ForeignPopulation.Subjugated.Slaves";
+
+    public const string INTERNED = "Society.ForeignPopulation.Subjugated.Interned";
+
+    /// <summary>
+    /// Every status a holder can keep another Player's people under.
+    /// </summary>
+    public static readonly IReadOnlyList<string> SUBJUGATED = [SLAVES, INTERNED, PRISONERS_OF_WAR];
+
     /// <summary>
     /// The id of the Civilians asset.
     /// </summary>

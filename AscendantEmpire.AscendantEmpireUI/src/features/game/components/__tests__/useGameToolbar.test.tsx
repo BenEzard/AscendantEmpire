@@ -34,6 +34,8 @@ function renderToolbar(assetMetaCategories: PlayerAssetMetaCategory[]): ToolBarG
       onToggleMilitaryAdvisor: noop,
       scienceAdvisorActive: false,
       onToggleScienceAdvisor: noop,
+      domesticAdvisorActive: true,
+      onToggleDomesticAdvisor: noop,
       onEndTurnAndSwitchPlayer: noop,
       onEndRoundAndReturnToPlayer: noop,
       devSwitchInProgress: false,
@@ -58,5 +60,14 @@ describe("useGameToolbar", () => {
     const groups = renderToolbar([CONSTRUCTION]);
 
     expect(groups.find((group) => group.caption === "Resources")?.buttons).toHaveLength(1);
+  });
+
+  it("offers the Domestic Advisor beside the other advisors, pressed while its dialog is open", () => {
+    const groups = renderToolbar([]);
+
+    const domestic = groups.find((group) => group.caption === "Advisors")?.buttons.find((button) => button.key === "domestic-advisor");
+
+    expect(domestic?.tooltip).toBe("Domestic Advisor");
+    expect(domestic?.active).toBe(true);
   });
 });

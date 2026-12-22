@@ -165,6 +165,9 @@ public sealed class EndpointAuthorizationTests
         "GET /map-gallery/{id}/start-positions",
         "GET /map-gallery/{id}/preview",
 
+        "GET /domestic/edicts",
+        "PUT /domestic/edicts",
+
         "GET /military/officer-ranks",
         "PUT /military/officer-ranks",
         "GET /military/organisation-tags",
@@ -182,6 +185,7 @@ public sealed class EndpointAuthorizationTests
         "GET /settlements/{settlementId}/territory",
         "GET /settlements/{settlementId}/expansion-order",
         "PUT /settlements/{settlementId}/expansion-order",
+        "GET /settlements/{settlementId}/buildings",
 
         "GET /system/status",
 
@@ -196,6 +200,10 @@ public sealed class EndpointAuthorizationTests
         "POST /force-orders/cancel-activity",
         "POST /force-orders/split",
         "POST /force-orders/take-resources",
+        "POST /force-orders/initiate-battle",
+        "POST /force-orders/make-contact",
+        "GET /force-orders/encounters",
+        "POST /force-orders/encounters/answer",
         "GET /force-orders/actions",
         "GET /force-orders/actions/split-force/options",
         "GET /force-orders/actions/take-resources/options",

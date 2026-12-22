@@ -2,6 +2,8 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
+using AscendantEmpire.Application.Features.Domestic.Classes;
+using AscendantEmpire.Application.Features.Domestic.Services;
 using AscendantEmpire.Application.Features.Maps.Depletion.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Units.Classes;
@@ -23,7 +25,8 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// <remarks>
 /// <para>
 /// <b>Everyone eats</b>, healthy and sick, of every status. What one person eats is the standard human body's food requirement: its Food <c>SupplySet</c> at
-/// its per-person quantity, read from the catalogue so a Settlement and a Force of the same people eat the same thing.
+/// its per-person quantity, read from the catalogue so a Settlement and a Force of the same people eat the same thing. Each group eats that times the ration
+/// its holder feeds it (<see cref="RationEffects"/>), and a group fed its ration in full has gone short of nothing.
 /// </para>
 /// <para>
 /// The draw is <see cref="ICarriedFoodConsumptionService.ConsumeFromSettlementsAsync"/>, which levels the set's Assets in rations and records what is eaten as
@@ -32,7 +35,8 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </para>
 /// <para>
 /// <b>Growth</b> is the meal's second phase, since it needs the meal's groups, its need and who went short. A Settlement short by any amount does not grow;
-/// the rest grow on this Round's recorded harvest less the meal (<see cref="SettlementGrowthCalculator"/>).
+/// the rest grow on this Round's recorded harvest less the meal, or less a full meal where that is more (<see cref="SettlementGrowthCalculator"/>). Each group's
+/// share of the children is then cut by its ration's fertility.
 /// </para>
 /// <para>
 /// See "The meal" and "Growth" in <c>docs/superpowers/specs/2026-12-21-settlement-population-loop-design.md</c>.
@@ -41,6 +45,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 internal class FeedSettlements(
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     ISupplySetMembershipReader supplySetMembershipReader,
+    IPlayerRationReader rationReader,
     ICarriedFoodConsumptionService foodConsumptionService,
     ILogger<FeedSettlements> logger) : IEndCampaignRoundProcess
 {
@@ -184,7 +189,8 @@ internal class FeedSettlements(
 
         foreach (SettlementMeal meal in fedInFull)
         {
-            ScaledAmount surplus = producedRationsBySettlementId.GetValueOrDefault(meal.SettlementId, ScaledAmount.Zero) - meal.Need;
+            // Against at least a full meal, so a short ration never buys children, while a generous one still costs them.
+            ScaledAmount surplus = producedRationsBySettlementId.GetValueOrDefault(meal.SettlementId, ScaledAmount.Zero) - (meal.Need > meal.FullNeed ? meal.Need : meal.FullNeed);
 
             PopulationSegment[] parents = [.. meal.Groups.Where(group => group.AssetId != prisonersAssetId && group.HealthyCount > 0).OrderBy(group => group.Id)];
 
@@ -195,7 +201,9 @@ internal class FeedSettlements(
                 continue;
             }
 
-            int[] shares = SettlementGrowthCalculator.DistributeNewPopulationToGroups(newPeople, [.. parents.Select(group => group.HealthyCount)]);
+            int[] shares = SettlementGrowthCalculator.ApplyFertility(
+                SettlementGrowthCalculator.DistributeNewPopulationToGroups(newPeople, [.. parents.Select(group => group.HealthyCount)]),
+                [.. parents.Select(group => RationOf(meal.Rations, group))]);
 
             for (int index = 0; index < parents.Length; index++)
             {
@@ -203,6 +211,13 @@ internal class FeedSettlements(
                 {
                     FindOrAddChildrenGroup(db, meal, parents[index], roundNumber).HealthyCount += shares[index];
                 }
+            }
+
+            newPeople = shares.Sum();
+
+            if (newPeople == 0)
+            {
+                continue;
             }
 
             born += newPeople;
@@ -261,8 +276,8 @@ internal class FeedSettlements(
     /// <summary>
     /// Every finished, standing Settlement in the Game with anybody in it, its groups, and what they need to eat this Round.
     /// </summary>
-    /// <remarks>Tracked, because a group that starves is written back.</remarks>
-    private static async Task<List<SettlementMeal>> ReadMealsAsync(AscendantEmpireContext db, int gameId, long quantityPerPerson)
+    /// <remarks>Tracked, because a group that starves is written back. Each group eats the ration its holder, the bank's Player, feeds it.</remarks>
+    private async Task<List<SettlementMeal>> ReadMealsAsync(AscendantEmpireContext db, int gameId, long quantityPerPerson)
     {
         int[] settlementIds = await db.Settlements
             .WhereComplete()
@@ -284,26 +299,39 @@ internal class FeedSettlements(
             .OrderBy(segment => segment.Id)
             .ToListAsync();
 
+        IReadOnlyDictionary<int, PlayerRations> rationsByPlayerId = await rationReader.GetRationsAsync(db, [.. segments.Select(segment => segment.AssetBank.PlayerId).Distinct()]);
+
         return
         [
             .. segments
                 .GroupBy(segment => (SettlementId: segment.AssetBank.SettlementId!.Value, segment.AssetBank.PlayerId))
                 .OrderBy(group => group.Key.SettlementId)
-                .Select(group => new SettlementMeal(
-                    group.Key.SettlementId,
-                    group.Key.PlayerId,
-                    [.. group],
-                    group.Aggregate(ScaledAmount.Zero, (sum, segment) => sum + MealFor(segment, quantityPerPerson))))
+                .Select(group =>
+                {
+                    PlayerRations rations = rationsByPlayerId[group.Key.PlayerId];
+
+                    return new SettlementMeal(
+                        group.Key.SettlementId,
+                        group.Key.PlayerId,
+                        [.. group],
+                        group.Aggregate(ScaledAmount.Zero, (sum, segment) => sum + RationEffects.ScaleMeal(FullMealFor(segment, quantityPerPerson), RationOf(rations, segment))),
+                        group.Aggregate(ScaledAmount.Zero, (sum, segment) => sum + FullMealFor(segment, quantityPerPerson)),
+                        rations);
+                })
         ];
     }
 
     /// <summary>
-    /// What one group eats in a Round: everybody in it, healthy and sick, at the per-person quantity.
+    /// What one group eats in a Round on a full ration: everybody in it, healthy and sick, at the per-person quantity.
     /// </summary>
-    /// <remarks>TODO: RS-69 scales this by the group's ration, which is a full one until then.</remarks>
-    private static ScaledAmount MealFor(PopulationSegment segment, long quantityPerPerson)
+    private static ScaledAmount FullMealFor(PopulationSegment segment, long quantityPerPerson)
     {
         return ScaledAmount.FromRaw((long)(segment.HealthyCount + segment.SickCount) * quantityPerPerson);
+    }
+
+    private static Ration RationOf(PlayerRations rations, PopulationSegment segment)
+    {
+        return rations.For(segment.AssetId, segment.NationalityPlayerId);
     }
 
     /// <summary>
@@ -387,6 +415,8 @@ internal class FeedSettlements(
 
     /// <param name="PlayerId">The Player holding the Settlement's bank, who pays for the meal.</param>
     /// <param name="Groups">The Settlement's population groups, tracked.</param>
-    /// <param name="Need">What all of them eat this Round, in rations of the human Food set.</param>
-    private sealed record SettlementMeal(int SettlementId, int PlayerId, List<PopulationSegment> Groups, ScaledAmount Need);
+    /// <param name="Need">What all of them eat this Round on their rations, in rations of the human Food set.</param>
+    /// <param name="FullNeed">What all of them would eat on a full ration, which the surplus is measured against at least.</param>
+    /// <param name="Rations">The holder's rations, which every group here shares.</param>
+    private sealed record SettlementMeal(int SettlementId, int PlayerId, List<PopulationSegment> Groups, ScaledAmount Need, ScaledAmount FullNeed, PlayerRations Rations);
 }

@@ -2,6 +2,8 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
+using AscendantEmpire.Application.Features.Domestic.Classes;
+using AscendantEmpire.Application.Features.Domestic.Services;
 using AscendantEmpire.Application.Features.Maps.Depletion.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
@@ -117,6 +119,7 @@ internal class FeedSettlementsTests : InMemoryTestBase
         _process = new FeedSettlements(
             DbFactory,
             new SupplySetMembershipReader(),
+            new PlayerRationReader(),
             new CarriedFoodConsumptionService(new AssetRoundRecorder(), NullLogger<CarriedFoodConsumptionService>.Instance),
             NullLogger<FeedSettlements>.Instance);
     }
@@ -376,6 +379,95 @@ internal class FeedSettlementsTests : InMemoryTestBase
         await FeedAsync();
 
         Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (0, 50) }));
+    }
+
+    [Test, Description("A group on a short ration eats that share of its meal, and being fed its ration in full it goes short of nothing.")]
+    public async Task ShouldDrawTheRationedMealWhenTheGroupIsOnAShortRationAsync()
+    {
+        int bankId = await AddVillageAsync(_VILLAGE_ID, berries: 100, Civilians(healthy: 40));
+        await SetRationAsync(_CIVILIANS_ASSET_ID, _PLAYER_ID, Ration.Half);
+
+        await FeedAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await HeldAsync(bankId), Is.EqualTo(100 - RationEffects.ScaleMeal(ScaledAmount.FromWhole(40), Ration.Half).ToWholeRoundedDown()));
+            Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (40, 0) }));
+        }
+    }
+
+    [Test, Description("The surplus is measured against at least a full meal, so a short ration saves food in the bank but never buys children.")]
+    public async Task ShouldNotGrowFasterWhenTheSettlementIsOnAShortRationAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 1_000, Civilians(healthy: 100));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 100 + SettlementGrowthCalculator.FOOD_PER_NEW_PERSON);
+        await SetRationAsync(_CIVILIANS_ASSET_ID, _PLAYER_ID, Ration.Half);
+
+        await FeedAsync();
+
+        // A full meal leaves one child's worth, which the half ration's fertility then cuts.
+        int children = SettlementGrowthCalculator.ApplyFertility([1], [Ration.Half])[0];
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (100 + children, 0) }));
+    }
+
+    [Test, Description("A generous meal is food the harvest no longer leaves over, so it comes out of the surplus that pays for children.")]
+    public async Task ShouldChargeTheGenerousMealAgainstTheSurplusAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 1_000, Civilians(healthy: 100));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 100 + SettlementGrowthCalculator.FOOD_PER_NEW_PERSON);
+        await SetRationAsync(_CIVILIANS_ASSET_ID, _PLAYER_ID, Ration.Generous);
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (100, 0) }));
+    }
+
+    [Test, Description("A Settlement whose every group is starved of children by its ration grows nobody, however large its surplus.")]
+    public async Task ShouldGrowNobodyWhenEveryGroupIsOnAQuarterRationAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 1_000, Civilians(healthy: 100), Slaves(healthy: 100));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 200 + (SettlementGrowthCalculator.FOOD_PER_NEW_PERSON * 100));
+        await SetRationAsync(_CIVILIANS_ASSET_ID, _PLAYER_ID, Ration.Quarter);
+        await SetRationAsync(_SLAVES_ASSET_ID, _OTHER_PLAYER_ID, Ration.Quarter);
+
+        await FeedAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(RationEffects.FertilityPerThousand(Ration.Quarter), Is.Zero, "The fixture needs a quarter ration to bear no children.");
+            Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (100, 0), (100, 0) }));
+        }
+    }
+
+    [Test, Description("Fertility is per group, so slaves on a short ration lose their children while the well-fed civilians keep theirs.")]
+    public async Task ShouldStillGrowTheWellFedGroupWhenTheSlavesAreOnAShortRationAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 1_000, Civilians(healthy: 600), Slaves(healthy: 400));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 1_000 + (SettlementGrowthCalculator.FOOD_PER_NEW_PERSON * 1_000));
+        await SetRationAsync(_SLAVES_ASSET_ID, _OTHER_PLAYER_ID, Ration.Quarter);
+
+        await FeedAsync();
+
+        int[] shares = SettlementGrowthCalculator.DistributeNewPopulationToGroups(SettlementGrowthCalculator.MAX_GROWTH_RATE_PER_THOUSAND, [600, 400]);
+        int[] born = SettlementGrowthCalculator.ApplyFertility(shares, [Ration.Full, Ration.Quarter]);
+        List<PopulationSegment> groups = await ReadGroupsAsync(_VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(groups.Single(group => group.AssetId == _CIVILIANS_ASSET_ID).HealthyCount, Is.EqualTo(600 + born[0]));
+            Assert.That(groups.Where(group => group.AssetId == _SLAVES_ASSET_ID && group.ControlledSinceRound == _ROUND_NUMBER).Sum(group => group.HealthyCount), Is.EqualTo(born[1]));
+            Assert.That(born[1], Is.LessThan(shares[1]), "The fixture needs the short ration to cost the slaves children.");
+        }
+    }
+
+    private async Task SetRationAsync(int assetId, int nationalityPlayerId, Ration ration)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerPopulationRations.Add(new PlayerPopulationRation { PlayerId = _PLAYER_ID, AssetId = assetId, NationalityPlayerId = nationalityPlayerId, Ration = ration });
+
+        await context.SaveChangesAsync();
     }
 
     private static PopulationSegment Civilians(int healthy, int sick = 0)

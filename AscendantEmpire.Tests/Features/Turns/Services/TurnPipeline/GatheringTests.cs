@@ -1,5 +1,7 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Domestic.Classes;
+using AscendantEmpire.Application.Features.Domestic.Services;
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
@@ -156,6 +158,7 @@ internal class GatheringTests : InMemoryTestBase
             new PlayerYieldValueReader(),
             new SustenanceAssetReader(),
             new SupplySetMembershipReader(),
+            new PlayerRationReader(),
             new TileFoodStockReader(),
             new FoodConsumptionService(NullLogger<FoodConsumptionService>.Instance),
             new CarriedFoodConsumptionService(new AssetRoundRecorder(), NullLogger<CarriedFoodConsumptionService>.Instance),
@@ -550,6 +553,42 @@ internal class GatheringTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("A Force on a short ration eats that share of its need, so it takes that much less off the tile it stands on.")]
+    public async Task ShouldTakeLessOffTheTileWhenTheForcesAreOnAShortRationAsync()
+    {
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 100);
+        await SetForceRationAsync(Ration.Half);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        CampaignMapDepletion depletion = await ReloadDepletionAsync(_GRASSLAND_TILE_ID);
+
+        Assert.That(depletion.ForageTaken + depletion.HuntTaken, Is.EqualTo(RationEffects.ScaleMeal(ScaledAmount.FromWhole(100), Ration.Half).RawValue));
+    }
+
+    [Test, Description("The ration is the Force's need wherever it feeds, so on its own territory it draws only that share from the Settlement's bank.")]
+    public async Task ShouldDrawTheRationedNeedFromTheSettlementBankAsync()
+    {
+        int berriesAssetId = _design.AssetIdsByCode[FoodDesignSeed.BERRIES_ASSET_CODE];
+
+        await SetOwnershipAsync(_GRASSLAND_TILE_ID, _PLAYER_ID, ownedBySettlementId: 50, occupiedByPlayerId: null);
+        await AddSettlementBankAsync(settlementId: 50, Guid.NewGuid(), berriesAssetId, quantity: 1_000);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 1_000);
+        await SetForceRationAsync(Ration.Half);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        ScaledAmount need = RationEffects.ScaleMeal(ScaledAmount.FromWhole(1_000), Ration.Half);
+        ForceFeedingResult result = SingleResolvedResult();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Fed, Is.EqualTo(need));
+            Assert.That(result.Shortfall, Is.EqualTo(ScaledAmount.Zero));
+            Assert.That(await SettlementQuantityAsync(50, berriesAssetId), Is.EqualTo((ScaledAmount.FromWhole(1_000) - need).RawValue));
+        }
+    }
+
     [Test, Description("What Forces eat out of Settlement banks is the Player's usage for the Round, in one row however many Forces and banks; what they eat of their own load is not.")]
     public async Task ShouldRecordOnlyWhatCameOutOfSettlementBanksAsUsageAsync()
     {
@@ -904,6 +943,15 @@ internal class GatheringTests : InMemoryTestBase
             AssetId = entry.Key,
             Quantity = ScaledAmount.FromWhole(entry.Value).RawValue
         }));
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task SetForceRationAsync(Ration ration)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerEdicts.Add(new PlayerEdicts { PlayerId = _PLAYER_ID, ForceRation = ration });
 
         await context.SaveChangesAsync();
     }

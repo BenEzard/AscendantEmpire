@@ -2,6 +2,8 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Domestic.Classes;
+using AscendantEmpire.Application.Features.Domestic.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions.Strategies;
 using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
@@ -37,7 +39,8 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// A Settlement whose construction has not finished is not harvested for at all. See "Harvest" and "Labour" in <c>docs/design/settlements.md</c>.
 /// </para>
 /// <para>
-/// <b>Labour.</b> The workers are the Settlement's healthy people of every status. They fill tiles in expansion order up to each tile's labour requirement
+/// <b>Labour.</b> The workers are the Settlement's healthy people of every status, each group weighted by the productivity of the ration its holder feeds it
+/// (<see cref="RationedWorkforce"/>). They fill tiles in expansion order up to each tile's labour requirement
 /// (<see cref="IPlayerLabourRequirementReader"/>), and any left over append the best unnumbered tiles to the order (<see cref="SettlementWorkAllocation"/>). Each
 /// tile's expansion row is written back with the status its staffing earns, and an appended tile gets a row of its own, like a player's pick.
 /// </para>
@@ -62,6 +65,7 @@ internal class HarvestSettlementTerritory(
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     IPlayerYieldValueReader yieldValueReader,
     IPlayerLabourRequirementReader labourRequirementReader,
+    IPlayerRationReader rationReader,
     ISustenanceAssetReader sustenanceAssetReader,
     IMaterialAssetReader materialAssetReader,
     ISupplySetMembershipReader supplySetMembershipReader,
@@ -105,8 +109,6 @@ internal class HarvestSettlementTerritory(
             .Select(settlement => new
             {
                 settlement.Id,
-                // Every status works the fields; only the healthy count. TODO(RS-69): weight each group by its ration's productivity, 1.0 until rations exist.
-                Workforce = db.PopulationSegments.Where(segment => segment.AssetBank.SettlementId == settlement.Id).Sum(segment => segment.HealthyCount),
                 OwnerPlayerId = settlement.StructureInstance.OwnedByPlayerId,
                 OwnTileId = settlement.StructureInstance.CampaignMapTileId
             })
@@ -118,6 +120,8 @@ internal class HarvestSettlementTerritory(
         }
 
         int[] settlementIds = [.. settlements.Select(settlement => settlement.Id)];
+
+        Dictionary<int, int> workforceBySettlementId = await ReadWorkforcesAsync(db, settlementIds);
 
         // The whole territory, worked or not, since the expansion order is read against it.
         Dictionary<int, HashSet<int>> territoryIdsBySettlementId = (await db.CampaignMaps
@@ -231,8 +235,9 @@ internal class HarvestSettlementTerritory(
                         rationCostByAssetId));
 
             List<SettlementExpansionTile> expansionRows = expansionRowsBySettlementId.GetValueOrDefault(settlement.Id, []);
+            int workforce = workforceBySettlementId.GetValueOrDefault(settlement.Id);
 
-            WorkAllocation allocation = AllocateWorkers(settlement.Workforce, settlement.OwnTileId, territoryIds, expansionRows, fullYieldByTileId);
+            WorkAllocation allocation = AllocateWorkers(workforce, settlement.OwnTileId, territoryIds, expansionRows, fullYieldByTileId);
 
             WriteExpansionStatuses(db, settlement.Id, allocation, expansionRows);
 
@@ -333,7 +338,7 @@ internal class HarvestSettlementTerritory(
                     + "{AutoSelectedCount} newly picked, in Game Id {GameId}, Round {RoundNumber}: {Harvested}. Wasted for want of storage: {Wasted}.",
                 settlement.Id,
                 settlement.OwnerPlayerId,
-                settlement.Workforce,
+                workforce,
                 allocation.SpareWorkers,
                 allocation.Tiles.Count(tile => tile.Workers > 0),
                 allocation.Tiles.Count(tile => tile.IsAutoSelected),
@@ -356,6 +361,38 @@ internal class HarvestSettlementTerritory(
             DescribeAmounts(totalUnplacedByAssetId, resourceNameByAssetId));
 
         return string.Empty;
+    }
+
+    /// <summary>
+    /// Each Settlement's workers: the healthy people of every status, each group weighted by the productivity of the ration its holder feeds it.
+    /// </summary>
+    /// <remarks>
+    /// The holder is the bank's Player rather than the Structure's owner, since a ration belongs to whoever holds the people. A Settlement with nobody in it is
+    /// absent.
+    /// </remarks>
+    private async Task<Dictionary<int, int>> ReadWorkforcesAsync(AscendantEmpireContext db, int[] settlementIds)
+    {
+        var groups = await db.PopulationSegments
+            .Where(segment => segment.AssetBank.SettlementId != null && settlementIds.Contains(segment.AssetBank.SettlementId.Value))
+            .Where(segment => segment.HealthyCount > 0)
+            .Select(segment => new
+            {
+                SettlementId = segment.AssetBank.SettlementId!.Value,
+                HolderPlayerId = segment.AssetBank.PlayerId,
+                segment.AssetId,
+                segment.NationalityPlayerId,
+                segment.HealthyCount
+            })
+            .ToListAsync();
+
+        IReadOnlyDictionary<int, PlayerRations> rationsByPlayerId = await rationReader.GetRationsAsync(db, [.. groups.Select(group => group.HolderPlayerId).Distinct()]);
+
+        return groups
+            .GroupBy(group => group.SettlementId)
+            .ToDictionary(
+                settlement => settlement.Key,
+                settlement => RationedWorkforce.Calculate(settlement.Select(group =>
+                    (group.HealthyCount, rationsByPlayerId[group.HolderPlayerId].For(group.AssetId, group.NationalityPlayerId)))));
     }
 
     /// <summary>

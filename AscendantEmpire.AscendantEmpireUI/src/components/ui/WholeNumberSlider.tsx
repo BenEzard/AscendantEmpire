@@ -24,6 +24,8 @@ export interface WholeNumberSliderProps {
   ariaLabel?: string;
   /** Appended to the readout, e.g. "Rounds". Singular/plural is the caller's business; omit it for a bare number. */
   unitLabel?: string;
+  /** Shows each notch as something other than its number, e.g. a ration step's "×0.75"; also read out as the knob's value. Replaces `unitLabel`. */
+  formatValue?: (value: number) => string;
 }
 
 /**
@@ -38,7 +40,10 @@ export interface WholeNumberSliderProps {
  * invalid value can be produced, so a caller using this needs no range or step validation, and no error message behind it.
  * </remarks>
  */
-export default function WholeNumberSlider({ value, onChange, min, max, step = 1, disabled, ariaLabel, unitLabel }: WholeNumberSliderProps) {
+export default function WholeNumberSlider({ value, onChange, min, max, step = 1, disabled, ariaLabel, unitLabel, formatValue }: WholeNumberSliderProps) {
+  const current = value ?? min;
+  const readout = formatValue ? formatValue(current) : `${current}${unitLabel ? ` ${unitLabel}` : ""}`;
+
   return (
     <div className="flex items-center gap-3">
       <input
@@ -47,16 +52,16 @@ export default function WholeNumberSlider({ value, onChange, min, max, step = 1,
         min={min}
         max={max}
         className="w-full disabled:opacity-50"
-        value={value ?? min}
+        value={current}
         aria-label={ariaLabel}
+        aria-valuetext={formatValue ? readout : undefined}
         disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value))}
       />
       {/* Fixed width so the track does not shift as the number gains or loses a digit while being dragged. Wide enough for the longest unit label
           its callers use. */}
       <span className={`w-20 shrink-0 text-right text-sm tabular-nums ${disabled ? "text-slate-400" : "text-slate-700"}`}>
-        {value ?? min}
-        {unitLabel ? ` ${unitLabel}` : ""}
+        {readout}
       </span>
     </div>
   );

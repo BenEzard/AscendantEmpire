@@ -376,6 +376,16 @@ public class AscendantEmpireContext : DbContext
     public DbSet<PlayerStrategicReservePolicy> PlayerStrategicReservePolicies { get; set; }
 
     /// <summary>
+    /// The ration each Player feeds each status and nationality of the people they hold, where they have set one.
+    /// </summary>
+    public DbSet<PlayerPopulationRation> PlayerPopulationRations { get; set; }
+
+    /// <summary>
+    /// Each Player's standing empire-wide orders, where they have saved any.
+    /// </summary>
+    public DbSet<PlayerEdicts> PlayerEdicts { get; set; }
+
+    /// <summary>
     /// What each Settlement produced of each Asset, Round by Round.
     /// </summary>
     public DbSet<PlayerAssetProduction> PlayerAssetProductions { get; set; }
@@ -983,6 +993,36 @@ public class AscendantEmpireContext : DbContext
                 .HasDatabaseName("IX_PlayerStrategicReservePolicy_Asset");
         });
 
+        modelBuilder.Entity<PlayerPopulationRation>(entity =>
+        {
+            entity.ToTable("PlayerPopulationRation", schema, table => table.HasCheckConstraint(
+                "CK_PlayerPopulationRation_Ration",
+                RationCheckSql("Ration")));
+
+            // A segment's key less its control round, so one ration covers every round's row of a status and nationality.
+            entity.HasKey(x => new { x.PlayerId, x.AssetId, x.NationalityPlayerId });
+
+            entity.Property(x => x.Ration).HasConversion<int>().IsRequired();
+
+            entity.HasOne(x => x.Player)
+                .WithMany()
+                .HasForeignKey(x => x.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerPopulationRation_Player_PlayerId");
+
+            entity.HasOne(x => x.Asset)
+                .WithMany()
+                .HasForeignKey(x => x.AssetId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerPopulationRation_Asset_AssetId");
+
+            entity.HasOne(x => x.Nationality)
+                .WithMany()
+                .HasForeignKey(x => x.NationalityPlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerPopulationRation_Player_NationalityPlayerId");
+        });
+
         modelBuilder.Entity<PlayerAssetProduction>(entity =>
         {
             entity.ToTable("PlayerAssetProduction", schema);
@@ -1491,10 +1531,27 @@ public class AscendantEmpireContext : DbContext
         #endregion
 
         #region Player
+        modelBuilder.Entity<PlayerEdicts>(entity =>
+        {
+            entity.ToTable("PlayerEdicts", schema, table => table.HasCheckConstraint(
+                "CK_PlayerEdicts_ForceRation",
+                RationCheckSql("ForceRation")));
+
+            entity.HasKey(x => x.PlayerId);
+
+            entity.Property(x => x.ForceRation).HasConversion<int>().IsRequired();
+
+            entity.HasOne(x => x.Player)
+                .WithOne()
+                .HasForeignKey<PlayerEdicts>(x => x.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerEdicts_Player_PlayerId");
+        });
+
         modelBuilder.Entity<Player>(entity =>
         {
             entity.ToTable("Player", schema);
-           
+
             entity.HasOne(p => p.Game)
                 .WithMany(g => g.Players)
                 .HasForeignKey(p => p.GameId)
@@ -5382,5 +5439,13 @@ public class AscendantEmpireContext : DbContext
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// A check that the column holds one of the <see cref="Ration"/> steps, such as <c>[Ration] IN (25, 50, 75, 100, 125)</c>.
+    /// </summary>
+    private static string RationCheckSql(string column)
+    {
+        return $"[{column}] IN ({string.Join(", ", Enum.GetValues<Ration>().Select(ration => (int)ration))})";
     }
 }

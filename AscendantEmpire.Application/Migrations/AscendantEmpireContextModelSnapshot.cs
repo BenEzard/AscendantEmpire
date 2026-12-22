@@ -370,6 +370,32 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerAssetUsage", "assets");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerPopulationRation", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("NationalityPlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Ration")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerId", "AssetId", "NationalityPlayerId");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("NationalityPlayerId");
+
+                    b.ToTable("PlayerPopulationRation", "assets", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlayerPopulationRation_Ration", "[Ration] IN (25, 50, 75, 100, 125)");
+                        });
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerStrategicReservePolicy", b =>
                 {
                     b.Property<int>("PlayerId")
@@ -1361,6 +1387,22 @@ namespace AscendantEmpire.Application.Migrations
                     b.HasIndex("PlayerId");
 
                     b.ToTable("PlayerCampaignMap", "game");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerEdicts", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ForceRation")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerId");
+
+                    b.ToTable("PlayerEdicts", "game", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlayerEdicts_ForceRation", "[ForceRation] IN (25, 50, 75, 100, 125)");
+                        });
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerExtractionModifier", b =>
@@ -5701,6 +5743,36 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Player");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerPopulationRation", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerPopulationRation_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Nationality")
+                        .WithMany()
+                        .HasForeignKey("NationalityPlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerPopulationRation_Player_NationalityPlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerPopulationRation_Player_PlayerId");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("Nationality");
+
+                    b.Navigation("Player");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerStrategicReservePolicy", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
@@ -6201,6 +6273,18 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Game");
 
                     b.Navigation("Geography");
+
+                    b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerEdicts", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithOne()
+                        .HasForeignKey("AscendantEmpire.Domain.Entities.Games.PlayerEdicts", "PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerEdicts_Player_PlayerId");
 
                     b.Navigation("Player");
                 });

@@ -13,6 +13,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert, ConfirmDialog, Spinner } from "@/components/ui";
 import UnitDesigner from "@/features/unitdesign/UnitDesigner";
+import DomesticAdvisorDialog from "@/features/game/advisors/domestic/DomesticAdvisorDialog";
 import MilitaryAdvisorDialog from "@/features/game/advisors/military/MilitaryAdvisorDialog";
 import ScienceAdvisorDialog from "@/features/game/advisors/science/ScienceAdvisorDialog";
 import BattleDialog from "./BattleDialog";
@@ -91,6 +92,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const [notificationPanelOpen, setNotificationPanelOpen] = useState(false);
   const [showMilitaryAdvisor, setShowMilitaryAdvisor] = useState(false);
   const [showScienceAdvisor, setShowScienceAdvisor] = useState(false);
+  const [showDomesticAdvisor, setShowDomesticAdvisor] = useState(false);
 
   // Set once the player has been shown what they have outstanding, so the next press of End Turn ends the turn regardless. Disarmed again whenever
   // the turn ends or the player moves a force, because either makes the list they were shown out of date.
@@ -619,6 +621,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const closeMilitaryAdvisor = useCallback(() => setShowMilitaryAdvisor(false), []);
   const toggleScienceAdvisor = useCallback(() => setShowScienceAdvisor((shown) => !shown), []);
   const closeScienceAdvisor = useCallback(() => setShowScienceAdvisor(false), []);
+  const toggleDomesticAdvisor = useCallback(() => setShowDomesticAdvisor((shown) => !shown), []);
+  const closeDomesticAdvisor = useCallback(() => setShowDomesticAdvisor(false), []);
 
   // Dismiss the advisors and the end-turn prompt when the game closes — their toolbar buttons
   // are disabled without an open game, so an already-open dialog would otherwise be left showing stale,
@@ -630,6 +634,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     if (gameSelection == null) {
       setShowMilitaryAdvisor(false);
       setShowScienceAdvisor(false);
+      setShowDomesticAdvisor(false);
       // The panel empties on its own — its query is disabled without a game — so only the arming needs clearing here.
       setEndTurnArmed(false);
       // Coordinates from one game mean nothing in the next, whose map may not even be the same size.
@@ -692,6 +697,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     onToggleMilitaryAdvisor: toggleMilitaryAdvisor,
     scienceAdvisorActive: showScienceAdvisor,
     onToggleScienceAdvisor: toggleScienceAdvisor,
+    domesticAdvisorActive: showDomesticAdvisor,
+    onToggleDomesticAdvisor: toggleDomesticAdvisor,
     // Remove in F-18.
     onEndTurnAndSwitchPlayer: endTurnAndSwitchPlayer,
     onEndRoundAndReturnToPlayer: endRoundAndReturnToPlayer,
@@ -814,6 +821,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
 
         {/* The ids only scope the research query's cache; the request itself takes the game and player from the game token. */}
         <ScienceAdvisorDialog show={showScienceAdvisor} onClose={closeScienceAdvisor} gameId={gameId ?? undefined} playerId={playerId ?? undefined} />
+
+        <DomesticAdvisorDialog show={showDomesticAdvisor} onClose={closeDomesticAdvisor} />
 
         {/* Opened from a force's Battle button on the context action toolbar. */}
         <BattleDialog show={battleDialogForceId != null} forceId={battleDialogForceId} onClose={closeBattleDialog} />

@@ -5,6 +5,7 @@ using AscendantEmpire.Application.Features.Battles.Services;
 using AscendantEmpire.Application.Features.DatabaseSeeding.Executors;
 using AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 using AscendantEmpire.Application.Features.Diplomacy.Services;
+using AscendantEmpire.Application.Features.Domestic.Services;
 using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Application.Features.Game.Executors;
@@ -95,6 +96,7 @@ public static class ApplicationStartup
         // Tile sustenance: what a tile yields, whether it can feed what stands on it, and what it regrows.
         services.AddScoped<IPlayerYieldValueReader, PlayerYieldValueReader>();
         services.AddScoped<IPlayerLabourRequirementReader, PlayerLabourRequirementReader>();
+        services.AddScoped<IPlayerRationReader, PlayerRationReader>();
         services.AddScoped<IPlayerExtractionRateReader, PlayerExtractionRateReader>();
         services.AddScoped<IUnderfedForceResolver, StarvationUnderfedForceResolver>();
         services.AddScoped<ITileSupportEvaluator, TileSupportEvaluator>();

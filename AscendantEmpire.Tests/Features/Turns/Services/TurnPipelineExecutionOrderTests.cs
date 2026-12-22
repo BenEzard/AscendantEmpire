@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Domestic.Services;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.Intelligence.Services;
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
@@ -56,6 +57,7 @@ public class TurnPipelineExecutionOrderTests
             Substitute.For<IPlayerYieldValueReader>(),
             Substitute.For<ISustenanceAssetReader>(),
             Substitute.For<ISupplySetMembershipReader>(),
+            Substitute.For<IPlayerRationReader>(),
             Substitute.For<ITileFoodStockReader>(),
             Substitute.For<IFoodConsumptionService>(),
             Substitute.For<ICarriedFoodConsumptionService>(),
@@ -113,6 +115,7 @@ public class TurnPipelineExecutionOrderTests
             new FeedSettlements(
                 _dbFactory,
                 Substitute.For<ISupplySetMembershipReader>(),
+                Substitute.For<IPlayerRationReader>(),
                 Substitute.For<ICarriedFoodConsumptionService>(),
                 NullLogger<FeedSettlements>.Instance),
             new RecordAssetTotals(_dbFactory, NullLogger<RecordAssetTotals>.Instance),

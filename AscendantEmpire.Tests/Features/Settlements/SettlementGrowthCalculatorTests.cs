@@ -1,5 +1,7 @@
+using AscendantEmpire.Application.Features.Domestic.Classes;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
+using AscendantEmpire.Domain.Enums.Assets;
 
 using static AscendantEmpire.Application.Features.Settlements.Classes.SettlementGrowthCalculator;
 
@@ -81,6 +83,22 @@ internal class SettlementGrowthCalculatorTests
             Assert.That(DistributeNewPopulationToGroups(1, [10, 30, 20]), Is.EqualTo(new[] { 0, 1, 0 }));
             Assert.That(DistributeNewPopulationToGroups(5, [1, 1, 1]), Is.EqualTo(new[] { 3, 1, 1 }));
         }
+    }
+
+    [Test, Description("A full ration is growth as it ran before rations, so every group keeps its whole share.")]
+    public void ShouldLeaveSharesAloneWhenEveryGroupIsOnAFullRation()
+    {
+        Assert.That(ApplyFertility([6, 3, 1], [Ration.Full, Ration.Full, Ration.Full]), Is.EqualTo(new[] { 6, 3, 1 }));
+    }
+
+    [Test, Description("Each group's children are cut by its own ration, so a short ration on one group leaves the others' children alone.")]
+    public void ShouldCutEachGroupsChildrenByItsOwnRation()
+    {
+        int[] shares = [100, 100, 100];
+
+        int[] expected = [100, 100 * RationEffects.FertilityPerThousand(Ration.Half) / RationEffects.PER_THOUSAND, 100 * RationEffects.FertilityPerThousand(Ration.ThreeQuarters) / RationEffects.PER_THOUSAND];
+
+        Assert.That(ApplyFertility(shares, [Ration.Full, Ration.Half, Ration.ThreeQuarters]), Is.EqualTo(expected));
     }
 
     [Test, Description("Pins that sharing nobody gives every group nothing.")]
