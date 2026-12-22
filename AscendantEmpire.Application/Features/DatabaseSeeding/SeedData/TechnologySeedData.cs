@@ -1859,7 +1859,7 @@ internal static class TechnologySeedData
             {
                 Code = "Weaving",
                 DisplayName = "Weaving",
-                Description = "Gives: Baskets Bonus: Foraging rate",
+                Description = "Bonus: Foraging rate",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 ExperienceRequired = 2,
@@ -1867,7 +1867,8 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "GrassTools" }
-                ]
+                ],
+                Grants = [new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.BASKET }]
             },
             new UpsertTechnologyDto
             {

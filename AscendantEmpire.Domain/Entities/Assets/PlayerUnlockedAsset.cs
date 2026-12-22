@@ -7,8 +7,8 @@ namespace AscendantEmpire.Domain.Entities.Assets;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The presence of a row means the Asset is unlocked for that Player; no row means they have never had it. Rows are populated by the (future) Technology
-/// system, and until then by a new game's starter set and the development-only unlock endpoint. Composite primary key on (PlayerId, AssetId).
+/// The presence of a row means the Asset is unlocked for that Player; no row means they have never had it. Rows are populated by a new
+/// game's starter set, by discovering a technology that grants the Asset, and by the development-only unlock endpoint. Composite primary key on (PlayerId, AssetId).
 /// </para>
 /// <para>
 /// <b><see cref="ObsoleteOnRound"/> is future-dated.</b> It is the Round availability <i>ends</i>, not a marker that it already has, so an Asset is available

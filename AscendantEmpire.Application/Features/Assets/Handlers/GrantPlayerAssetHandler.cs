@@ -32,7 +32,7 @@ public record GrantPlayerAssetRequest(
 /// </summary>
 /// <remarks>
 /// <para>
-/// Without this the unlock path cannot be exercised at all — a new game grants its starter set and nothing ever changes it. An unlock only makes a meta-category
+/// Without this an unlock can only be exercised by researching a technology that grants the Asset, and most Assets have none. An unlock only makes a meta-category
 /// eligible, so for one whose Assets are all banked the icon follows the Player's stock rather than this call. Reached only through <c>DevController</c>, which
 /// is dropped from the application model outside Development.
 /// </para>

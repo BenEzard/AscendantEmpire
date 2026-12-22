@@ -93,9 +93,9 @@ internal class GameSetupService(
     /// The <c>assets.AssetMetaCategory</c> codes every Player starts the game with unlocked, and so which icons their Assets toolbar group shows.
     /// </summary>
     /// <remarks>
-    /// All five, so none of them has to be unlocked later. Which Assets sit under each one is <see cref="StarterAssetCodes"/>. An unlock row only makes an
-    /// icon eligible: the toolbar draws one once the Player holds something beneath it, so a new game opens showing Society - whose figures are counters
-    /// rather than stock - and gains the other four as their Settlement banks fill.
+    /// Every one that holds a starter Asset; the rest are unlocked by the first technology to grant an Asset beneath them. Which Assets sit under each one is
+    /// <see cref="StarterAssetCodes"/>. An unlock row only makes an icon eligible: the toolbar draws one once the Player holds something beneath it, so a new
+    /// game opens showing Society - whose figures are counters rather than stock - and gains the others as their Settlement banks fill.
     /// </remarks>
     public static readonly string[] StarterAssetMetaCategoryCodes = ["ConstructionMaterials", "Weapons", "RawMaterials", "Foodstuffs", "Society"];
 

@@ -73,7 +73,7 @@ internal class BiomeSkillAridGrantTests : InMemoryTestBase
 
         _playerId = player.Id;
 
-        await SeededGrantTargets.AddUnitComponentsAsync(context);
+        await SeededGrantTargets.AddAsync(context);
 
         await UpsertAsync(new UpsertExperienceTypesHandler(NullLogger<UpsertExperienceTypesHandler>.Instance, context)
             .Handle(new UpsertExperienceTypesRequest(ExperienceTypeSeedData.Build()), CancellationToken.None));

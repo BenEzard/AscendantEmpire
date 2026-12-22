@@ -358,7 +358,7 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
         _context.CampaignBiomes.AddRange(SeededBiomes.BuildAllExcept());
         _context.CampaignGeographies.AddRange(SeededGeographies.BuildAll());
         await _context.SaveChangesAsync();
-        await SeededGrantTargets.AddUnitComponentsAsync(_context);
+        await SeededGrantTargets.AddAsync(_context);
         await UpsertTechnologiesAsync(TechnologySeedData.Build());
 
         IReadOnlyCollection<CatalogueTechnology> catalogue = await GetAsync();
