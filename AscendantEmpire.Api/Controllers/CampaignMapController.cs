@@ -1,6 +1,7 @@
 ﻿using AscendantEmpire.Api.Utilities;
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
+using AscendantEmpire.Application.Features.Maps.BattleMaps;
 using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Features.Maps.Biomes.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
@@ -12,6 +13,7 @@ using AscendantEmpire.Application.Features.Maps.MapResources.Handlers;
 using AscendantEmpire.Application.Features.Maps.TileAssets.Classes;
 using AscendantEmpire.Application.Features.Maps.TileAssets.Handlers;
 using AscendantEmpire.BackendContracts.Biomes;
+using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerBattleMap;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.BackendContracts.MapResources.GetPlayerMapResources;
 using AscendantEmpire.BackendContracts.TileAssets.GetPlayerTileAssets;
@@ -19,6 +21,7 @@ using AscendantEmpire.FrontendContracts;
 using AscendantEmpire.FrontendContracts.Biomes.GetTileSupportLevels;
 using AscendantEmpire.FrontendContracts.Biomes.GetTileSustenance;
 using AscendantEmpire.FrontendContracts.CampaignMaps;
+using AscendantEmpire.FrontendContracts.CampaignMaps.GetPlayerBattleMap;
 using AscendantEmpire.FrontendContracts.MapResources.GetPlayerMapResources;
 using AscendantEmpire.FrontendContracts.TileAssets.GetPlayerTileAssets;
 
@@ -157,6 +160,63 @@ public class CampaignMapController : ControllerBase
             })],
             SupportLevel = contract.SupportLevel
         });
+    }
+
+    /// <summary>
+    /// Get the battle map of one tile of the Campaign Map, as far as the Player knows it.
+    /// </summary>
+    /// <remarks>
+    /// Marks what the Player's Units on it can see as explored. Unexplored tiles carry only their position, and an enemy is sent only under the Commands and lone Units that can see it.
+    /// </remarks>
+    /// <response code="200">The Player's view of the battle map</response>
+    /// <response code="400">Validation error, or the battle map could not be read</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">The Player has no view of a battle map there, whether or not one exists</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpGet("player/tiles/{x:int}/{y:int}/battle-map")]
+    [ProducesResponseType(typeof(IPlayerBattleMapView), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetPlayerBattleMapAsync(
+        [FromServices] IMediator mediator,
+        int x,
+        int y,
+        CancellationToken cancelToken)
+    {
+        // Game and player come from the token: what a Player has explored and can see is their own.
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResult<PlayerBattleMapView> response = await mediator.Send(new GetPlayerBattleMapRequest(gameId, playerId, x, y), cancelToken);
+
+        return response.ToActionResult(contract => (IPlayerBattleMapView)contract);
+    }
+
+    /// <summary>
+    /// Get the tiles of the Campaign Map whose battle map the Player can open.
+    /// </summary>
+    /// <response code="200">Every tile the Player has fought on, or an empty list</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpGet("player/battle-maps")]
+    [ProducesResponseType(typeof(IPlayerBattleMapTiles), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetPlayerBattleMapTilesAsync([FromServices] IMediator mediator, CancellationToken cancelToken)
+    {
+        // Game and player come from the token: where a Player has fought is theirs to know.
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResult<PlayerBattleMapTiles> response = await mediator.Send(new GetPlayerBattleMapTilesRequest(gameId, playerId), cancelToken);
+
+        return response.ToActionResult(contract => (IPlayerBattleMapTiles)contract);
     }
 
     /// <summary>

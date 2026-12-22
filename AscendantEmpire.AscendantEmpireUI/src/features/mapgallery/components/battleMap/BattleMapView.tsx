@@ -1,4 +1,5 @@
 import { useState } from "react";
+import BattleMapGrid from "@/components/map/BattleMapGrid";
 import { Alert, Spinner, ToolBar } from "@/components/ui";
 import { useNewGameSettingsQuery } from "@/features/matchmaker/hooks/useNewGameSettings";
 import { useCampaignMapBiomesQuery } from "@/hooks/useCampaignMapBiomes";
@@ -8,7 +9,6 @@ import { useBattleMapPreview } from "../../hooks/useBattleMapPreview";
 import { useBattleMapToolbar } from "../../hooks/useBattleMapToolbar";
 import { randomSeed, seedError } from "../../tools/battleMapSeed";
 import type { BattleMapChoice, BattleMapTile } from "../../types/BattleMapTypes";
-import BattleMapGrid from "./BattleMapGrid";
 
 /** One shared empty list, so the grid is not redrawn while the biomes load. */
 const NO_BIOMES: Biome[] = [];
@@ -99,7 +99,7 @@ export default function BattleMapView({ mapId, tile, initial, onChoiceChange, on
         </div>
       )}
 
-      <div className="mt-3">{map && <BattleMapGrid map={map} biomes={biomes ?? NO_BIOMES} showNumbers={showNumbers} />}</div>
+      <div className="mt-3">{map && <BattleMapGrid size={map.size} tiles={map.tiles} biomes={biomes ?? NO_BIOMES} showNumbers={showNumbers} />}</div>
     </>
   );
 }

@@ -1,0 +1,48 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  getBattleMapVision,
+  getPlayerBattleMap,
+  getPlayerBattleMapTiles,
+  type BattleMapPosition,
+  type BattleMapVision,
+  type BattleMapVisionParams,
+  type PlayerBattleMap,
+} from "@/features/game/api/playerBattleMapApi";
+
+/** Covers every battle map the player has open or cached. */
+export const PLAYER_BATTLE_MAP_KEY_PREFIX = ["playerBattleMap"] as const;
+
+export const playerBattleMapTilesKey = (gameId: number | undefined, playerId: number | undefined) => ["playerBattleMapTiles", gameId, playerId] as const;
+
+/** Never cached after it closes, so reopening a map cannot show the enemies of the last visit first. */
+export function usePlayerBattleMapQuery(gameId: number | undefined, playerId: number | undefined, x: number, y: number) {
+  return useQuery<PlayerBattleMap, Error>({
+    queryKey: [...PLAYER_BATTLE_MAP_KEY_PREFIX, gameId, playerId, x, y],
+    enabled: gameId != null && playerId != null,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    queryFn: ({ signal }) => getPlayerBattleMap(x, y, signal),
+  });
+}
+
+/** Refetched on every focus, however fresh, because another player can start a battle while this tab sits in the background. */
+export function usePlayerBattleMapTilesQuery(gameId: number | undefined, playerId: number | undefined, enabled: boolean) {
+  return useQuery<BattleMapPosition[], Error>({
+    queryKey: playerBattleMapTilesKey(gameId, playerId),
+    enabled: enabled && gameId != null && playerId != null,
+    refetchOnWindowFocus: "always",
+    queryFn: () => getPlayerBattleMapTiles(),
+  });
+}
+
+/** Keeps the last answer on screen while the next one loads. Null asks for nothing. */
+export function useBattleMapVisionQuery(params: BattleMapVisionParams | null) {
+  return useQuery<BattleMapVision, Error>({
+    queryKey: ["battleMapVision", params],
+    enabled: params != null,
+    retry: false,
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) => getBattleMapVision(params!, signal),
+  });
+}

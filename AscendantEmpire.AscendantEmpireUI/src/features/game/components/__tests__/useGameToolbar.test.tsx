@@ -1,5 +1,6 @@
-import { renderHook } from "@testing-library/react";
-import type { ToolBarGroup } from "@/components/ui/toolbar/Toolbar";
+import { render, renderHook, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import ToolBar, { type ToolBarButton, type ToolBarGroup } from "@/components/ui/toolbar/Toolbar";
 import type { PlayerAssetMetaCategory } from "@/features/game/api/playerAssetsApi";
 import { useGameToolbar } from "../useGameToolbar";
 
@@ -14,16 +15,19 @@ const CONSTRUCTION: PlayerAssetMetaCategory = {
 
 const noop = () => {};
 
-function renderToolbar(assetMetaCategories: PlayerAssetMetaCategory[]): ToolBarGroup[] {
+function renderToolbar(assetMetaCategories: PlayerAssetMetaCategory[], overrides: Partial<Parameters<typeof useGameToolbar>[0]> = {}): ToolBarGroup[] {
   const { result } = renderHook(() =>
     useGameToolbar({
       gameOpen: true,
+      battleMapOpen: false,
       onOpenGame: noop,
       onCloseGame: noop,
       onClearVision: noop,
       visionActive: false,
       onToggleVision: noop,
       onOpenVisionSettings: noop,
+      checkBattleVisionActive: false,
+      onToggleCheckBattleVision: noop,
       assetMetaCategories,
       openAssetMetaCategoryCode: null,
       onToggleAssetPanel: noop,
@@ -39,11 +43,14 @@ function renderToolbar(assetMetaCategories: PlayerAssetMetaCategory[]): ToolBarG
       onEndTurnAndSwitchPlayer: noop,
       onEndRoundAndReturnToPlayer: noop,
       devSwitchInProgress: false,
+      ...overrides,
     }),
   );
 
   return result.current;
 }
+
+const buttonIn = (groups: ToolBarGroup[], key: string): ToolBarButton | undefined => groups.flatMap((group) => group.buttons).find((button) => button.key === key);
 
 /**
  * The Resources group is built entirely from the Player's unlocked meta-categories, and the server withholds one whose panel would be empty. A
@@ -69,5 +76,41 @@ describe("useGameToolbar", () => {
 
     expect(domestic?.tooltip).toBe("Domestic Advisor");
     expect(domestic?.active).toBe(true);
+  });
+
+  it("offers the battle vision check only while a battle map is open", () => {
+    expect(buttonIn(renderToolbar([]), "check-battle-vision")).toBeUndefined();
+
+    const button = buttonIn(renderToolbar([], { battleMapOpen: true, checkBattleVisionActive: true }), "check-battle-vision");
+
+    expect(button).toMatchObject({ tooltip: "Check Battle Vision", active: true });
+    expect(button?.disabled).toBeFalsy();
+  });
+
+  it("disables the campaign's controls while a battle map is open", () => {
+    const groups = renderToolbar([CONSTRUCTION], { battleMapOpen: true });
+
+    const enabled = groups.flatMap((group) => group.buttons).filter((button) => !button.disabled);
+
+    expect(enabled.map((button) => button.key)).toEqual(["game-menu", "check-battle-vision"]);
+    expect(buttonIn(groups, "end-turn")?.tooltip).toBe("End Turn (return to the campaign map to end your campaign turn)");
+    expect(buttonIn(groups, "unit-design")?.tooltip).toBe("Unit Design (return to the campaign map to use this)");
+  });
+
+  it("keeps the campaign's controls as they were with no battle map open", () => {
+    const endTurn = buttonIn(renderToolbar([]), "end-turn");
+
+    expect(endTurn?.disabled).toBe(false);
+    expect(endTurn?.tooltip).toBe("End Turn");
+  });
+
+  it("keeps Open and Close working while a battle map is open", async () => {
+    render(<ToolBar groups={renderToolbar([], { battleMapOpen: true })} />);
+
+    await userEvent.click(screen.getByRole("button", { name: /Game/ }));
+
+    expect(screen.getByText("Open").closest("button")).toBeEnabled();
+    expect(screen.getByText("Close").closest("button")).toBeEnabled();
+    expect(screen.getByText("Clear Vision").closest("button")).toBeDisabled();
   });
 });

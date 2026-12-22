@@ -7,11 +7,9 @@ const LAYER_STYLE: React.CSSProperties = { position: "absolute", left: 0, top: 0
 const CLIFF_COLOUR = "#2c2c2c";
 
 export interface HeightReliefLayerProps {
-  /** The height of every tile, indexed `[y][x]`. */
-  altitudes: readonly (readonly number[])[];
+  /** The height of every tile, indexed `[y][x]`, or null where it is unknown. */
+  altitudes: readonly (readonly (number | null)[])[];
   tileSizePx: number;
-  /** Writes each tile's height on it. */
-  showNumbers?: boolean;
 }
 
 /**
@@ -19,10 +17,10 @@ export interface HeightReliefLayerProps {
  *
  * Knows nothing about where the heights came from, so any map with heights can use it. It never takes a pointer event from the tiles underneath.
  */
-const HeightReliefLayer = React.memo(function HeightReliefLayer({ altitudes, tileSizePx, showNumbers = false }: HeightReliefLayerProps) {
+const HeightReliefLayer = React.memo(function HeightReliefLayer({ altitudes, tileSizePx }:HeightReliefLayerProps) {
   const { bands, cliffs } = React.useMemo(() => buildHeightRelief(altitudes, tileSizePx), [altitudes, tileSizePx]);
 
-  const tiles = altitudes.flatMap((row, y) => row.map((altitude, x) => ({ key: `${x},${y}`, x, y, altitude })));
+  const tiles = altitudes.flatMap((row, y) => row.flatMap((altitude, x) => (altitude == null ? [] : [{ key: `${x},${y}`, x, y, altitude }])));
 
   return (
     <svg
@@ -63,26 +61,7 @@ const HeightReliefLayer = React.memo(function HeightReliefLayer({ altitudes, til
         {cliffs.map((cliff) => (
           <path key={cliff.key} d={cliff.path} data-cliff={cliff.key} />
         ))}
-      </g>
-
-      {showNumbers && (
-        <g
-          fill="#1f2937"
-          stroke="#fff"
-          strokeWidth={3}
-          paintOrder="stroke"
-          fontSize={tileSizePx * 0.32}
-          fontWeight={600}
-          textAnchor="middle"
-          dominantBaseline="central">
-          {tiles.map((tile) => (
-            <text key={tile.key} x={(tile.x + 0.5) * tileSizePx} y={(tile.y + 0.5) * tileSizePx}>
-              {tile.altitude}
-            </text>
-          ))}
-        </g>
-      )}
-    </svg>
+      </g>    </svg>
   );
 });
 

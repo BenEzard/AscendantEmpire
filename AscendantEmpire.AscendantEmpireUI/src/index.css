@@ -593,6 +593,15 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Takes the bar's text colour, so it stays readable on every support level's background. */
+.tile-toolbar__battle-map {
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* Support levels: whether the tile can feed the forces on it (or, for the hover marker, the selected forces if they moved there). The toolbar and the
    marker share one set of colours, so a level always reads the same in both. Plain available ÷ need — regrowth is not counted. */
 :root {

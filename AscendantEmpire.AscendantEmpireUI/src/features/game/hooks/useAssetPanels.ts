@@ -171,6 +171,12 @@ export function useAssetPanels({ gameId, playerId, enabled }: UseAssetPanelsArgs
     setShowAssetManager(true);
   }, []);
 
+  /** Closes the open panel and the asset manager, for when the screen under them is about to change. */
+  const closeAll = useCallback(() => {
+    setOpenMetaCategoryCode(null);
+    setShowAssetManager(false);
+  }, []);
+
   /**
    * Re-orders one group's assets after a drag, by patching the cached tree rather than holding an order of its own.
    *
@@ -250,6 +256,7 @@ export function useAssetPanels({ gameId, playerId, enabled }: UseAssetPanelsArgs
     openPanelIsClickable,
     toggleAssetPanel,
     openAssetManager,
+    closeAll,
     reorderGroupTickers,
     overlayRef,
     overlayTop,

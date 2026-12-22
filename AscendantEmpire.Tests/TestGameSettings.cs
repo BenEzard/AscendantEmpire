@@ -33,6 +33,7 @@ public static class TestGameSettings
     public const int MAXIMUM_BATTLE_MAP_SIZE = 51;
     public const int DEFAULT_BATTLE_MAP_SIZE = 51;
     public const int BATTLE_MAP_SIZE_INCREMENT = 3;
+    public const int BATTLEFIELD_SIGHT_MULTIPLIER = 3;
 
     public const int BASE_RESEARCH_POINTS = 100;
     public const long TECHNOLOGY_SPEED_MULTIPLIER_PERCENT = 1_000;
@@ -52,7 +53,8 @@ public static class TestGameSettings
                 MinimumBattleMapSize = MINIMUM_BATTLE_MAP_SIZE,
                 MaximumBattleMapSize = MAXIMUM_BATTLE_MAP_SIZE,
                 DefaultBattleMapSize = DEFAULT_BATTLE_MAP_SIZE,
-                BattleMapSizeIncrement = BATTLE_MAP_SIZE_INCREMENT
+                BattleMapSizeIncrement = BATTLE_MAP_SIZE_INCREMENT,
+                BattlefieldSightMultiplier = BATTLEFIELD_SIGHT_MULTIPLIER
             },
             TechnologySettings = new TechnologySettings
             {

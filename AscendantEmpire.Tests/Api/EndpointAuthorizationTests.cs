@@ -150,6 +150,8 @@ public sealed class EndpointAuthorizationTests
 
         "POST /campaign-map/player",
         "POST /campaign-map/player/clear",
+        "GET /campaign-map/player/battle-maps",
+        "GET /campaign-map/player/tiles/{x}/{y}/battle-map",
         "GET /campaign-map/player/tiles/{x}/{y}/sustenance",
         "GET /campaign-map/player/tiles/support",
         "GET /campaign-map/player/map-resources",

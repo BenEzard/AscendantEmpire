@@ -4,7 +4,7 @@ import { buildHeightRelief, heightLightening, type HeightBand } from "../heightR
 
 const TILE_PX = 50;
 
-const relief = (altitudes: number[][]) => buildHeightRelief(altitudes, TILE_PX);
+const relief = (altitudes: (number | null)[][]) => buildHeightRelief(altitudes, TILE_PX);
 
 describe("buildHeightRelief", () => {
   it.each<[string, number[][], Omit<HeightBand, "key">]>([
@@ -32,6 +32,22 @@ describe("buildHeightRelief", () => {
 
   it("draws nothing between tiles of the same height", () => {
     expect(relief([[2, 2]])).toEqual({ bands: [], cliffs: [] });
+  });
+
+  it("draws nothing against a tile whose height is unknown", () => {
+    expect(
+      relief([
+        [5, null],
+        [null, 0],
+      ]),
+    ).toEqual({ bands: [], cliffs: [] });
+  });
+
+  it("still marks the edges between known tiles", () => {
+    const { bands, cliffs } = relief([[3, 0, null]]);
+
+    expect(bands.map((band) => band.key)).toEqual(["1,0,west"]);
+    expect(cliffs.map((cliff) => cliff.key)).toEqual(["1,0,west"]);
   });
 
   it("gives every shape its own key where several edges meet", () => {

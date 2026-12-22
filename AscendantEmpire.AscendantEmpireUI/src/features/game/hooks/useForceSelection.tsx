@@ -14,6 +14,7 @@ import { useForceContextActionsQuery } from "./useForceContextActions";
 import type { ForceContextAction } from "../api/forceContextActionsApi";
 import type { CancelForceActivityResult } from "../api/cancelForceActivityApi";
 import { useCancelForceActivityMutation } from "./useCancelForceActivity";
+import type { OpenBattleMap } from "./useBattleMapView";
 import { useInitiateBattleMutation } from "./useInitiateBattle";
 import { isNamedTier, STRUCTURE_CODE_BY_TIER, type FoundableSettlementTier } from "../api/settleForceApi";
 import { describeFounding, useSettleForceMutation } from "./useSettleForce";
@@ -80,6 +81,8 @@ interface UseForceSelectionOptions {
   openToast: (message: string, variant?: ToastVariant) => void;
   /** Told who the player was introduced to, once the selection has made contact. */
   onIntroduced: (playerIds: readonly number[]) => void;
+  /** Opens the battle map a selected force is fighting on. */
+  onOpenBattle: (battle: OpenBattleMap) => void;
 }
 
 /**
@@ -87,7 +90,7 @@ interface UseForceSelectionOptions {
  * force-selection bar shown for the player's forces on the selected tile. Also derives the context-action toolbar actions
  * for the selection.
  */
-export function useForceSelection({ gameId, playerId, openToast, onIntroduced }: UseForceSelectionOptions) {
+export function useForceSelection({ gameId, playerId, openToast, onIntroduced, onOpenBattle }: UseForceSelectionOptions) {
   const queryClient = useQueryClient();
 
   // A list rather than a single force: the selection bar is a multi-select (ctrl/⌘+click). Ordered by the
@@ -105,12 +108,8 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced }:
   // and on again like any other entry.
   const [forceSelectionTile, setForceSelectionTile] = useState<ForceSelectionToolbarTile | null>(null);
 
-  // The force whose battle the Battle dialog is showing, or null while the dialog is closed. Held here rather than in GameUI
-  // because it is opened by a toolbar action, and this hook is what turns those actions into interactions.
-  const [battleDialogForceId, setBattleDialogForceId] = useState<number | null>(null);
-
-  // Which settlement tier the create-settlement dialog was opened for, or null while it is closed. Held here for the same
-  // reason as the battle dialog above: a toolbar action opens it, and turning actions into interactions is this hook's job.
+  // Which settlement tier the create-settlement dialog was opened for, or null while it is closed. Held here rather than in GameUI
+  // because a toolbar action opens it, and turning actions into interactions is this hook's job.
   //
   // Only ever a named tier. A camp carries no name, so there is nothing to open a dialog for and its button founds outright.
   const [settlementDialogTier, setSettlementDialogTier] = useState<FoundableSettlementTier | null>(null);
@@ -118,7 +117,7 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced }:
   // Set while the player is being asked whether a new settlement may replace what stands on the tile. Null closes the dialog.
   const [replaceStructurePrompt, setReplaceStructurePrompt] = useState<ReplaceStructurePrompt | null>(null);
 
-  // The force the split dialog is carving up, or null while it is closed. Held here for the same reason as the two dialogs
+  // The force the split dialog is carving up, or null while it is closed. Held here for the same reason as the dialog
   // above: a toolbar action opens it, and turning actions into interactions is this hook's job.
   //
   // Only ever one force. The dialog divides a single force into groups, and a selection of several would need a tree and a
@@ -201,7 +200,6 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced }:
       setVisibleForceIdsByTile({});
       setTileByForceId({});
       setForceSelectionTile(null);
-      setBattleDialogForceId(null);
       setSettlementDialogTier(null);
       setReplaceStructurePrompt(null);
       setSplitDialogForceId(null);
@@ -209,9 +207,6 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced }:
       setCancelActivityPrompt(null);
     }
   }
-
-  /** Closes the Battle dialog. */
-  const closeBattleDialog = useCallback(() => setBattleDialogForceId(null), []);
 
   /** Closes the create-settlement dialog. */
   const closeSettlementDialog = useCallback(() => setSettlementDialogTier(null), []);
@@ -506,11 +501,16 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced }:
           break;
         }
 
-        case "Battle":
-          // One dialog shows one battle, so it opens for the first force in the selection. The backend only enables the
-          // button when every selected force is in battle, and the dialog itself is still a placeholder (COMM-1).
-          setBattleDialogForceId(selectedForces[0].id);
+        case "Battle": {
+          // The API only offers this when every selected force is in battle, and one map shows one battle.
+          const unitId = selectedForces[0].id;
+          const battleTile = tileByForceId[unitId];
+
+          if (battleTile != null) {
+            onOpenBattle({ x: battleTile.x, y: battleTile.y, unitId });
+          }
           break;
+        }
 
         case "InitiateBattle":
           startBattle(selectedForceIdList);
@@ -542,7 +542,7 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced }:
         }
       }
     },
-    [checkReplacement, describeSelection, makeContact, openToast, selectedForceIdList, selectedForces, startBattle, startFounding, startTakeResources],
+    [checkReplacement, describeSelection, makeContact, onOpenBattle, openToast, selectedForceIdList, selectedForces, startBattle, startFounding, startTakeResources, tileByForceId],
   );
 
   /**
@@ -626,8 +626,6 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced }:
     getForceToStep,
     getStepToTile,
     onForceMoved,
-    battleDialogForceId,
-    closeBattleDialog,
     settlementDialogTier,
     closeSettlementDialog,
     replaceStructurePrompt,

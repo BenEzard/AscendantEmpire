@@ -6,6 +6,7 @@ using AscendantEmpire.Application.Features.Maps.BattleMaps;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
@@ -28,7 +29,8 @@ internal sealed class BattleEngagementService(
     IBattleLifecycleWriter battleLifecycleWriter,
     IPlayerBattleMapService playerBattleMapService,
     ICampaignOwnershipReader campaignOwnershipReader,
-    ISpottedForceReader spottedForceReader) : IBattleEngagementService
+    ISpottedForceReader spottedForceReader,
+    ICampaignTurnService campaignTurnService) : IBattleEngagementService
 {
     /// <inheritdoc />
     public async Task<ServiceResult<int>> CommenceAsync(AscendantEmpireContext context, BattleEngagement engagement, CancellationToken cancelToken = default)
@@ -192,24 +194,26 @@ internal sealed class BattleEngagementService(
                 return ServiceResult<int>.Fail(commenceResult.Errors.Prepend(error));
             }
 
-            // TODO: Full exploration vision of the battle map belongs to a Player whose settled territory - or an ally's - holds the tile, or who has an ambushing Force on it. Territory,
-            //  alliances and ambushes are not modelled yet, so for now the Player whose Turn it is - the attacker - sees the whole battlefield and the defenders see none of it.
-            //
-            // Granted after the Battle is recorded, still inside the one transaction: a Battle that could not be recorded reveals nothing, and a reveal that fails takes the Battle with it.
-            ServiceResult<int> visionResult = await playerBattleMapService.GrantFullVisionAsync(context, battleMapIndexId, attackerPlayerId, engagement.PlayerTurnId, cancelToken);
-
-            if (visionResult.HasSucceeded == false)
+            // Allies, ambushes and sharing vision come later: see "Vision: later plans" in docs/design/battlefield-maps.md.
+            // Still inside the one transaction, so a reveal that fails takes the Battle with it.
+            if (tileOwnership.OwnedByPlayerId is int ownerPlayerId && sidePlayerIds.Contains(ownerPlayerId))
             {
-                const string error = "The battlefield could not be revealed to the attacker, so the battle has not begun.";
+                ServiceResult<int> visionResult = await ExploreForOwnerAsync(context, engagement.GameId, battleMapIndexId, ownerPlayerId, cancelToken);
 
-                logger.LogWarning(
-                    "{Error} Game Id: {GameId}, Campaign Map Tile Id: {CampaignMapTileId}. Errors: {Errors}",
-                    error,
-                    engagement.GameId,
-                    engagement.CampaignMapTileId,
-                    string.Join("; ", visionResult.Errors));
+                if (visionResult.HasSucceeded == false)
+                {
+                    const string error = "The battlefield could not be revealed to the tile's owner, so the battle has not begun.";
 
-                return ServiceResult<int>.Fail(visionResult.Errors.Prepend(error));
+                    logger.LogWarning(
+                        "{Error} Game Id: {GameId}, Campaign Map Tile Id: {CampaignMapTileId}, Owner Player Id: {OwnerPlayerId}. Errors: {Errors}",
+                        error,
+                        engagement.GameId,
+                        engagement.CampaignMapTileId,
+                        ownerPlayerId,
+                        string.Join("; ", visionResult.Errors));
+
+                    return ServiceResult<int>.Fail(visionResult.Errors.Prepend(error));
+                }
             }
 
             if (ownTransaction is not null)
@@ -244,6 +248,24 @@ internal sealed class BattleEngagementService(
 
             return ServiceResult<int>.Fail(error);
         }
+    }
+
+    /// <summary>
+    /// Explores the whole battle map for the owner of its tile, who knows their own ground.
+    /// </summary>
+    /// <remarks>
+    /// Stamped with the owner's own Turn, as their later reads will be. The attacker's could be newer, and "last seen" would then go backwards.
+    /// </remarks>
+    private async Task<ServiceResult<int>> ExploreForOwnerAsync(AscendantEmpireContext context, int gameId, int battleMapIndexId, int ownerPlayerId, CancellationToken cancelToken)
+    {
+        ServiceResult<int> turnResult = await campaignTurnService.GetObservationTurnIdAsync(context, gameId, ownerPlayerId, cancelToken);
+
+        if (turnResult.HasSucceeded == false)
+        {
+            return turnResult;
+        }
+
+        return await playerBattleMapService.GrantFullVisionAsync(context, battleMapIndexId, ownerPlayerId, turnResult.SuccessValue, cancelToken);
     }
 
     /// <summary>

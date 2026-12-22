@@ -1,0 +1,245 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+import { getBattleMapVision, getPlayerBattleMap } from "@/features/game/api/playerBattleMapApi";
+import { PLAYER_BATTLE_MAP_KEY_PREFIX } from "@/features/game/hooks/usePlayerBattleMap";
+import BattleMapScreen, { type BattleMapScreenProps } from "../BattleMapScreen";
+import { playerBattleMap, SIZE } from "./battleMapFixtures";
+
+vi.mock("@/features/game/api/playerBattleMapApi", () => ({ getPlayerBattleMap: vi.fn(), getPlayerBattleMapTiles: vi.fn(), getBattleMapVision: vi.fn() }));
+vi.mock("@/hooks/useCampaignMapBiomes", () => ({ useCampaignMapBiomesQuery: () => ({ data: [], error: null }) }));
+
+const getPlayerBattleMapMock = vi.mocked(getPlayerBattleMap);
+const getBattleMapVisionMock = vi.mocked(getBattleMapVision);
+
+const LONE_UNIT = "Settler, 1 troops";
+const COMMAND_UNIT = "Settler, 2 troops";
+const ROMAN_ENEMY = "Rome: Spearman, 40 troops";
+const UNKNOWN_ENEMY = "An Unknown People: Spearman, 40 troops";
+
+let queryClient: QueryClient;
+
+const renderScreen = (overrides: Partial<BattleMapScreenProps> = {}) => {
+  const props: BattleMapScreenProps = {
+    gameId: 1,
+    playerId: 10,
+    tile: { x: 12, y: 13 },
+    initialUnitId: null,
+    isCheckingVision: false,
+    toolbarBottomPx: 0,
+    factionNameByPlayerId: new Map([[20, "Rome"]]),
+    unitNameByUnitTemplateId: new Map([
+      [4, "Settler"],
+      [5, "Spearman"],
+    ]),
+    onClose: vi.fn(),
+    ...overrides,
+  };
+
+  const withClient = (current: BattleMapScreenProps) => (
+    <QueryClientProvider client={queryClient}>
+      <BattleMapScreen {...current} />
+    </QueryClientProvider>
+  );
+
+  const { rerender } = render(withClient(props));
+
+  return { props, update: (changes: Partial<BattleMapScreenProps>) => rerender(withClient({ ...props, ...changes })) };
+};
+
+const fogCount = (state: "unexplored" | "unwatched") => document.querySelectorAll(`[data-fog="${state}"]`).length;
+const tileAt = (x: number, y: number) => screen.getByTitle(new RegExp(`^\\(${x}, ${y}\\);`));
+
+describe("BattleMapScreen", () => {
+  beforeEach(() => {
+    queryClient = new QueryClient();
+    getPlayerBattleMapMock.mockReset().mockResolvedValue(playerBattleMap());
+    getBattleMapVisionMock.mockReset().mockResolvedValue({
+      size: SIZE,
+      range: 10,
+      tiles: Array.from({ length: SIZE * SIZE }, (_, index) => ({
+        x: index % SIZE,
+        y: Math.floor(index / SIZE),
+        biomeTypeId: "Grassland" as const,
+        altitudeLevel: 0,
+        hasTree: false,
+        isWatched: index < 3,
+      })),
+    });
+  });
+
+  it("opens with the Force's view already selected", async () => {
+    renderScreen({ initialUnitId: 1 });
+
+    expect(await screen.findByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: ROMAN_ENEMY })).toBeInTheDocument();
+    expect(getPlayerBattleMapMock).toHaveBeenCalledWith(12, 13, expect.anything());
+  });
+
+  it("brings the Force it was opened from into view, and leaves the scroll alone after that", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderScreen({ initialUnitId: 1 });
+
+    expect(await screen.findByRole("button", { name: LONE_UNIT })).toBe(scrollIntoView.mock.contexts[0]);
+
+    fireEvent.click(screen.getByRole("button", { name: COMMAND_UNIT }));
+    await act(() => queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX }));
+
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the way back in reach below the toolbar", () => {
+    renderScreen({ toolbarBottomPx: 90 });
+
+    expect(screen.getByRole("banner")).toHaveStyle({ position: "sticky", top: "90px" });
+  });
+
+  it("opens from the tile with explored ground under haze and no enemies", async () => {
+    renderScreen();
+
+    await screen.findByRole("button", { name: LONE_UNIT });
+
+    expect(fogCount("unexplored")).toBe(1);
+    expect(fogCount("unwatched")).toBe(SIZE * SIZE - 1);
+    expect(screen.queryByRole("button", { name: /Spearman/ })).not.toBeInTheDocument();
+  });
+
+  it("changes what is watched with the selection", async () => {
+    renderScreen({ initialUnitId: 1 });
+
+    fireEvent.click(await screen.findByRole("button", { name: COMMAND_UNIT }));
+
+    expect(screen.queryByRole("button", { name: ROMAN_ENEMY })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: UNKNOWN_ENEMY })).toBeInTheDocument();
+  });
+
+  it("clears the selection on empty ground", async () => {
+    renderScreen({ initialUnitId: 1 });
+    await screen.findByRole("button", { name: LONE_UNIT });
+
+    fireEvent.click(tileAt(0, 0));
+
+    expect(screen.queryByRole("button", { name: /Spearman/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("keeps the selection when an enemy is clicked", async () => {
+    renderScreen({ initialUnitId: 1 });
+
+    fireEvent.click(await screen.findByRole("button", { name: ROMAN_ENEMY }));
+
+    expect(screen.getByRole("button", { name: ROMAN_ENEMY })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("drops the selection when the Unit has gone after a reload", async () => {
+    renderScreen({ initialUnitId: 1 });
+    await screen.findByRole("button", { name: ROMAN_ENEMY });
+
+    const { units, observers } = playerBattleMap();
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: units.slice(1), observers: observers.slice(1) }));
+    await act(() => queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX }));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: LONE_UNIT })).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /Spearman/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("offers a retry and a way back when the map cannot load", async () => {
+    getPlayerBattleMapMock.mockRejectedValueOnce(new Error("There is no battle map for you to view on this tile."));
+    const { props } = renderScreen();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("There is no battle map for you to view on this tile.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Campaign Map" }));
+    expect(props.onClose).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: LONE_UNIT })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows heights only when asked", async () => {
+    renderScreen();
+    await screen.findByRole("button", { name: LONE_UNIT });
+
+    expect(screen.queryByTestId("height-numbers")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Heights" }));
+
+    expect(screen.getByTestId("height-numbers").querySelectorAll("text")).toHaveLength(SIZE * SIZE - 1);
+  });
+
+  it("checks the vision from a clicked tile", async () => {
+    renderScreen({ isCheckingVision: true, initialUnitId: 1 });
+    await screen.findByRole("button", { name: LONE_UNIT });
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Sight" }), { target: { value: "2" } });
+    fireEvent.click(tileAt(4, 5));
+
+    await waitFor(() => expect(fogCount("unexplored")).toBe(0));
+    expect(getBattleMapVisionMock).toHaveBeenCalledExactlyOnceWith({ x: 12, y: 13, battleX: 4, battleY: 5, sight: 2 }, expect.anything());
+    expect(fogCount("unwatched")).toBe(SIZE * SIZE - 3);
+    expect(screen.queryByRole("button", { name: /Spearman/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: LONE_UNIT })).toBeInTheDocument();
+  });
+
+  it("outlines the seen tiles only while a vision check is shown", async () => {
+    const { update } = renderScreen({ isCheckingVision: true, initialUnitId: 1 });
+    await screen.findByRole("button", { name: LONE_UNIT });
+    expect(screen.queryByTestId("tile-outline")).not.toBeInTheDocument();
+
+    fireEvent.click(tileAt(4, 5));
+    expect(await screen.findByTestId("tile-outline")).toBeInTheDocument();
+
+    update({ isCheckingVision: false });
+    expect(screen.queryByTestId("tile-outline")).not.toBeInTheDocument();
+  });
+
+  it("circles the clicked tile until the tool is turned off", async () => {
+    const { update } = renderScreen({ isCheckingVision: true });
+    await screen.findByRole("button", { name: LONE_UNIT });
+    expect(screen.queryByTestId("tile-circle")).not.toBeInTheDocument();
+
+    fireEvent.click(tileAt(4, 5));
+    expect(screen.getByTestId("tile-circle")).toHaveStyle({ left: "200px", top: "250px", pointerEvents: "none" });
+
+    fireEvent.click(screen.getByRole("button", { name: LONE_UNIT }));
+    expect(screen.getByTestId("tile-circle")).toHaveStyle({ left: "50px", top: "150px" });
+
+    update({ isCheckingVision: false });
+    expect(screen.queryByTestId("tile-circle")).not.toBeInTheDocument();
+  });
+
+  it("checks the vision from a clicked Unit's tile", async () => {
+    renderScreen({ isCheckingVision: true });
+
+    fireEvent.click(await screen.findByRole("button", { name: LONE_UNIT }));
+
+    await waitFor(() => expect(getBattleMapVisionMock).toHaveBeenCalledWith(expect.objectContaining({ battleX: 1, battleY: 3 }), expect.anything()));
+  });
+
+  it("asks for nothing while the Sight is not usable", async () => {
+    renderScreen({ isCheckingVision: true });
+    await screen.findByRole("button", { name: LONE_UNIT });
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Sight" }), { target: { value: "" } });
+    fireEvent.click(tileAt(4, 5));
+
+    expect(getBattleMapVisionMock).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the Player's own view when the tool is turned off", async () => {
+    const { update } = renderScreen({ isCheckingVision: true, initialUnitId: 1 });
+    await screen.findByRole("button", { name: LONE_UNIT });
+    fireEvent.click(tileAt(4, 5));
+    await waitFor(() => expect(fogCount("unexplored")).toBe(0));
+
+    update({ isCheckingVision: false });
+
+    expect(fogCount("unexplored")).toBe(1);
+    expect(screen.getByRole("button", { name: ROMAN_ENEMY })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+  });
+});

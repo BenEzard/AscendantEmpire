@@ -157,6 +157,17 @@ is unaffected.
 
 The player's own forces are never hidden by this: a force always sees the tile it occupies.
 
+## The battle map
+
+A battle map has the same three states, with its own sight rules ([Vision](campaign-and-battle-maps.md#vision)) and its own read, `GetPlayerBattleMapHandler`. Exploring is a side effect of that read too: it stamps `FirstSeenOnTurnId` on `game.PlayerBattleMap` for whatever the player's Units can see, then builds the response.
+
+- **Explored** belongs to the player. A tile's biome, height and tree are null until they have explored it.
+- **Watched** belongs to an observer: one of the player's Commands, or a Unit in no Command. Each observer carries its own `watchedTiles` and the enemies standing on them.
+
+The client keeps the observers apart, unlike on the campaign map, because Forces do not share what they watch on a battle map. `selectBattleMapView` takes the observer of the selected Force and nothing else, so an enemy one Force can see is not drawn while another is selected. With nothing selected, no ground is watched and no enemies are drawn.
+
+`BattleMapScreen` never keeps a closed battle map in its cache, so opening one again cannot show the enemies of the last visit first.
+
 ## The bug this shape exists to prevent
 
 Before F-11 the client had one boolean where the model has two facts. Fog was drawn from the observer

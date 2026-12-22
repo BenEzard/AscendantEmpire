@@ -19,6 +19,7 @@ function renderNumpadMovement(overrides: Partial<Parameters<typeof useNumpadMove
   const view = renderHook(() =>
     useNumpadMovement({
       enabled: true,
+      isMapHidden: false,
       selectedForceCount: 1,
       onStep,
       onUnsupportedSelection,
@@ -30,6 +31,15 @@ function renderNumpadMovement(overrides: Partial<Parameters<typeof useNumpadMove
 }
 
 describe("useNumpadMovement", () => {
+  it("moves nothing while the campaign map is hidden", () => {
+    const { onStep } = renderNumpadMovement({ isMapHidden: true });
+
+    const event = pressKey("Numpad6");
+
+    expect(onStep).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
   it("maps each numpad key to the direction it sits in on the pad", () => {
     // Pinned as a table rather than through the DOM: this mapping is the whole point of the hook, and getting north
     // and south the wrong way round would send every force the opposite way with nothing to catch it.
@@ -142,7 +152,7 @@ describe("useNumpadMovement", () => {
 
     const { rerender } = renderHook(
       ({ count }: { count: number }) =>
-        useNumpadMovement({ enabled: true, selectedForceCount: count, onStep, onUnsupportedSelection }),
+        useNumpadMovement({ enabled: true, isMapHidden: false, selectedForceCount: count, onStep, onUnsupportedSelection }),
       { initialProps: { count: 1 } },
     );
 

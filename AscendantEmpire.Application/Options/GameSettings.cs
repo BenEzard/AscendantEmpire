@@ -24,6 +24,11 @@ public class BattleMapSettings
     public int BattleMapSizeIncrement { get; set; }
 
     /// <summary>
+    /// How many battle tiles a Unit sees for each point of its Sight, before its height is added.
+    /// </summary>
+    public int BattlefieldSightMultiplier { get; set; }
+
+    /// <summary>
     /// Everything wrong with a battle map size, or nothing when it is allowed.
     /// </summary>
     /// <remarks>

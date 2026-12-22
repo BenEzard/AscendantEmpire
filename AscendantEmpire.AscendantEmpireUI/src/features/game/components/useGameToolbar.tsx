@@ -4,21 +4,40 @@ import { GoEye, GoEyeClosed } from "react-icons/go";
 import { GiFamilyHouse, GiMicroscope, GiRank3 } from "react-icons/gi";
 import { GrCaretNext, GrPowerCycle } from "react-icons/gr";
 import { SlClose } from "react-icons/sl";
-import type { ToolBarGroup } from "@/components/ui/toolbar/Toolbar";
+import type { ToolBarButton, ToolBarGroup } from "@/components/ui/toolbar/Toolbar";
 import { HamburgerMenu } from "@/components/ui";
 import { useAccountMenu } from "@/features/auth/hooks/useAccountMenu";
 import type { PlayerAssetMetaCategory } from "@/features/game/api/playerAssetsApi";
 import { buildAssetToolbarButtons } from "./assetToolbarButtons";
 import { SHOW_DEV_HOT_SEAT_BUTTONS } from "./devHotSeat";
+import { SHOW_DEV_API_TOOLS } from "./devTools";
+
+/** What still works while a battle map is shown in place of the campaign map. The game menu disables its own items. */
+const BATTLE_MAP_BUTTON_KEYS: ReadonlySet<string> = new Set(["game-menu", "check-battle-vision"]);
+
+/** Disables a campaign control while a battle map is open. The name stays first in the tooltip, which is also the button's accessible name. */
+function disableForBattleMap(button: ToolBarButton): ToolBarButton {
+  if (BATTLE_MAP_BUTTON_KEYS.has(button.key)) {
+    return button;
+  }
+
+  const purpose = button.key === "end-turn" ? "end your campaign turn" : "use this";
+
+  return { ...button, disabled: true, tooltip: `${button.tooltip} (return to the campaign map to ${purpose})`, onMiddleClick: undefined };
+}
 
 interface UseGameToolbarArgs {
   gameOpen: boolean;
+  /** Whether a battle map is shown in place of the campaign map, which disables the campaign's controls. */
+  battleMapOpen: boolean;
   onOpenGame: () => void;
   onCloseGame: () => void;
   onClearVision: () => void;
   visionActive: boolean;
   onToggleVision: () => void;
   onOpenVisionSettings: () => void;
+  checkBattleVisionActive: boolean;
+  onToggleCheckBattleVision: () => void;
   /** The meta-categories the Player has unlocked, one toolbar button each, in the order the API returned them. */
   assetMetaCategories: PlayerAssetMetaCategory[];
   /** Code of the meta-category whose panel is open, so its button shows as pressed. */
@@ -45,12 +64,15 @@ interface UseGameToolbarArgs {
 export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
   const {
     gameOpen,
+    battleMapOpen,
     onOpenGame,
     onCloseGame,
     onClearVision,
     visionActive,
     onToggleVision,
     onOpenVisionSettings,
+    checkBattleVisionActive,
+    onToggleCheckBattleVision,
     assetMetaCategories,
     openAssetMetaCategoryCode,
     onToggleAssetPanel,
@@ -76,7 +98,7 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
     // withholds a meta-category whose panel would hold nothing, so this is already only what the player can usefully open.
     const assetButtons = buildAssetToolbarButtons(assetMetaCategories, openAssetMetaCategoryCode, onToggleAssetPanel);
 
-    return [
+    const groups: ToolBarGroup[] = [
       {
         caption: "Game",
         buttons: [
@@ -104,7 +126,7 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
                         icon: <GoEyeClosed />,
                         label: "Clear Vision",
                         tooltip: "Clear Vision",
-                        disabled: !gameOpen,
+                        disabled: !gameOpen || battleMapOpen,
                         onClick: onClearVision,
                       },
                     ],
@@ -130,6 +152,17 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
             onMiddleClick: onOpenVisionSettings,
             middleClickHint: "settings",
           },
+          ...(battleMapOpen && SHOW_DEV_API_TOOLS
+            ? [
+                {
+                  key: "check-battle-vision",
+                  icon: <GoEye />,
+                  tooltip: "Check Battle Vision",
+                  active: checkBattleVisionActive,
+                  onClick: onToggleCheckBattleVision,
+                },
+              ]
+            : []),
           // Remove in F-18. Both hot-seat buttons, and the spread that conditionally includes them, go with the endpoint they call.
           ...(SHOW_DEV_HOT_SEAT_BUTTONS
             ? [
@@ -206,10 +239,16 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
         ],
       },
     ];
+
+    // Over the finished groups, so a button added later is covered too.
+    return battleMapOpen ? groups.map((group) => ({ ...group, buttons: group.buttons.map(disableForBattleMap) })) : groups;
   },
     // onEndTurnAndSwitchPlayer, onEndRoundAndReturnToPlayer and devSwitchInProgress: remove in F-18.
     [
       gameOpen,
+      battleMapOpen,
+      checkBattleVisionActive,
+      onToggleCheckBattleVision,
       onOpenGame,
       onCloseGame,
       onClearVision,

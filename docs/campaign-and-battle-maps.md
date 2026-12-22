@@ -165,7 +165,7 @@ Rows exist only for Players who have fought on the map. When a Battle commences,
 Indexes:
 - Non-unique on `(PlayerId, BattleMapIndexId)`
 
-**Who can see the battle map.** Today the Player whose Turn it is when the Battle starts (the attacker) is given full vision of the whole map, and the defenders start with none. The intended rule gives full vision to a Player whose settled territory, or an ally's, holds the tile, or who has an ambushing Force on it. Territory, alliances and ambushes aren't modelled yet, so that rule is a TODO in `BattleEngagementService`. The territory model is designed in [design/campaign-map/tile-ownership.md](design/campaign-map/tile-ownership.md), and ambush in [design/campaign-map/vision.md](design/campaign-map/vision.md#ambush-and-recon).
+**Who can see the battle map.** Only a Player who has fought on it. If one of the sides owns the campaign tile when the Battle starts, `BattleEngagementService` marks the whole map explored for them, attacking or defending. Owning means `OwnedByPlayerId`: a claim or an occupation is not enough. Every other side starts with only what it explored in an earlier Battle there. After that, each time a Player reads the map it explores whatever their Units on it can see ([Vision](#vision)). What allies and ambushers will see is designed in [battlefield-maps.md](design/battlefield-maps.md#vision-later-plans).
 
 ### Battle Map Generation (`BattleMapGenerator`)
 
@@ -245,6 +245,24 @@ A campaign tile's coverage is its total Timber as a share of the `MaximumQuantit
 Every tile of the landscape has a fixed place in the felling order, from 0 up to 1, taken from the landscape seed and its position. Its tree stands while its place is below the coverage. Felling thins a forest in that order, regrowth brings the same trees back, and battle maps that share ground agree about its trees.
 
 The Map Editor preview shows no trees, because the amount of timber on each tile is only decided when a game is created.
+
+### Vision
+
+What a Unit sees on a battle map is worked out on every read by `BattleFieldOfView`, and only the explored ground is stored. The rules are its own, not the campaign map's: they count height and trees, and a battle map never wraps.
+
+**Range.** `Sight × BattlefieldSightMultiplier + height bonus`, rounded down, in battle tiles. A diagonal step counts as one tile. The bonus is the altitude the Unit stands on, or 0 below ground. The multiplier is `GameSettings:BattleMapSettings:BattlefieldSightMultiplier` (shipped as 5).
+
+**Line of sight.** The eye and the target are both half a level above their tile. Water, shallow or deep, counts as level with the ground (height 0), so a flat shore never hides it. A tile between them blocks the view when its top is at or above the line joining them, and a tree adds 2 levels to the top of its tile. The two ends never block, so a tree is seen but hides what is behind it, and a Unit among trees can see out.
+
+**Who shares what.** Explored ground is shared by all of a Player's Forces. Watched ground, and the enemies on it, are shared only within a Command, so a Unit in no Command sees for itself alone.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /campaign-map/player/tiles/{x}/{y}/battle-map` | The battle map as the Player knows it. Explores what their Units see, then returns every tile, the Player's own Units, and an observer for each Command and lone Unit with its Watched tiles and the enemies on them. An unexplored tile is sent with nothing but its position. Answers `404` in the same words whether the tile has no battle map or the Player has not fought on it. |
+| `GET /campaign-map/player/battle-maps` | The campaign tiles whose battle map the Player can open. |
+| `GET /dev/battle-map-vision?x=&y=&battleX=&battleY=&sight=` | Development only. The whole battle map, marked with what a Unit of that Sight would see from one tile. Saves nothing. |
+
+How the client draws it is in [Fog of War](fog-of-war.md#the-battle-map).
 
 ### Previewing in the Map Editor
 

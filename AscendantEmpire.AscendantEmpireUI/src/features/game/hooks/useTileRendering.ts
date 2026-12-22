@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import { UNEXPLORED_FOG_COLOUR, UNWATCHED_HAZE_COLOUR } from "@/components/map/fogColours";
 import type { Biome, BiomeType } from "@/types/map/Biome";
 import type { CampaignMapGeographyType, Geography } from "@/types/map/Geography";
 import type { TileCell } from "@/features/map/components/TileTypes";
@@ -17,14 +18,14 @@ interface UseTileRenderingOptions {
  * Ground the player has never been to. Near-opaque, because there is nothing underneath worth showing: an unexplored tile has no
  * real biome, so what it hides is a placeholder rather than terrain.
  */
-const UNEXPLORED_FOG = "linear-gradient(rgba(48, 48, 48, 0.9), rgba(48, 48, 48, 0.9)), ";
+const UNEXPLORED_FOG = `linear-gradient(${UNEXPLORED_FOG_COLOUR}, ${UNEXPLORED_FOG_COLOUR}), `;
 
 /**
  * Ground the player has explored but has nothing watching right now. A light haze, deliberately much weaker than the fog above:
  * the terrain under it is real and the player is meant to read it, while still being able to tell at a glance that what they are
  * looking at is memory rather than a live view.
  */
-const UNWATCHED_HAZE = "linear-gradient(rgba(90, 90, 90, 0.35), rgba(90, 90, 90, 0.35)), ";
+const UNWATCHED_HAZE = `linear-gradient(${UNWATCHED_HAZE_COLOUR}, ${UNWATCHED_HAZE_COLOUR}), `;
 
 /**
  * Builds the biome/geography lookup maps and the per-tile appearance accessors for the

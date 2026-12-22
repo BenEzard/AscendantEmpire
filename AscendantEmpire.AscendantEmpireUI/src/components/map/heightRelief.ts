@@ -39,9 +39,9 @@ export function heightLightening(altitude: number): number {
  * Light falls from the north-west. The lower tile of each pair carries the mark: a shadow where the higher ground is to its north or west, and a
  * lit edge where it is to the south or east.
  *
- * @param altitudes Indexed `[y][x]`.
+ * @param altitudes Indexed `[y][x]`, with null where the height is unknown. Nothing is drawn against such a tile, so its height is not given away.
  */
-export function buildHeightRelief(altitudes: readonly (readonly number[])[], tileSizePx: number): { bands: HeightBand[]; cliffs: CliffMark[] } {
+export function buildHeightRelief(altitudes: readonly (readonly (number | null)[])[], tileSizePx: number): { bands: HeightBand[]; cliffs: CliffMark[] } {
   const bands: HeightBand[] = [];
   const cliffs: CliffMark[] = [];
 
@@ -57,18 +57,22 @@ export function buildHeightRelief(altitudes: readonly (readonly number[])[], til
 
   altitudes.forEach((row, y) => {
     row.forEach((altitude, x) => {
+      if (altitude == null) {
+        return;
+      }
+
       const east = row[x + 1];
       const south = altitudes[y + 1]?.[x];
 
-      if (east !== undefined && altitude > east) {
+      if (east != null && altitude > east) {
         addEdge(x + 1, y, "west", altitude - east);
-      } else if (east !== undefined && altitude < east) {
+      } else if (east != null && altitude < east) {
         addEdge(x, y, "east", east - altitude);
       }
 
-      if (south !== undefined && altitude > south) {
+      if (south != null && altitude > south) {
         addEdge(x, y + 1, "north", altitude - south);
-      } else if (south !== undefined && altitude < south) {
+      } else if (south != null && altitude < south) {
         addEdge(x, y, "south", south - altitude);
       }
     });

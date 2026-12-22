@@ -225,6 +225,18 @@ describe("useAssetPanels", () => {
     expect(result.current.manageableTickers.map((ticker) => ticker.code)).toEqual(["AlphaCategory.One", "BetaCategory.One"]);
   });
 
+  it("closes both the panel and the asset manager when asked to close everything", async () => {
+    const { result } = renderPanels();
+    await waitFor(() => expect(result.current.metaCategories).toHaveLength(2));
+    act(() => result.current.toggleAssetPanel("Alpha"));
+    act(() => result.current.setShowAssetManager(true));
+
+    act(() => result.current.closeAll());
+
+    expect(result.current.openMetaCategoryCode).toBeNull();
+    expect(result.current.showAssetManager).toBe(false);
+  });
+
   it("opens the asset manager on nothing when a ticker carries no code", async () => {
     // AssetPanel passes null for a ticker the catalogue gave no code, which the dialog shows as its placeholder entry rather than refusing to open.
     const { result } = renderPanels();

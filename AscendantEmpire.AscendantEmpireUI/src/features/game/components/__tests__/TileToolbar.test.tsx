@@ -53,6 +53,19 @@ const sustenance = (overrides: Partial<TileSustenance> = {}): TileSustenance => 
 };
 
 describe("TileToolbar", () => {
+  it("offers View Battle Map only when there is one", () => {
+    const tile = { x: 3, y: 4, terrainLabel: "Grassland, Hills" };
+    const onViewBattleMap = vi.fn();
+
+    const { rerender } = render(<TileToolbar tile={tile} />);
+    expect(screen.queryByRole("button", { name: "View Battle Map" })).not.toBeInTheDocument();
+
+    rerender(<TileToolbar tile={tile} onViewBattleMap={onViewBattleMap} />);
+    fireEvent.click(screen.getByRole("button", { name: "View Battle Map" }));
+
+    expect(onViewBattleMap).toHaveBeenCalledOnce();
+  });
+
   it("renders nothing without a tile", () => {
     render(<TileToolbar tile={null} />);
 

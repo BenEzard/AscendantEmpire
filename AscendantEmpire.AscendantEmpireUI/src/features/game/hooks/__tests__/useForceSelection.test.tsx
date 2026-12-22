@@ -9,6 +9,7 @@ import { structureDisplayInfoKey, type StructureDisplayLookup } from "@/features
 import type { ToastVariant } from "@/hooks/useToast";
 import { getForceContextActions } from "../../api/forceContextActionsApi";
 import type { StepForceResponse } from "../../api/forceMovementApi";
+import type { OpenBattleMap } from "../useBattleMapView";
 import { useForceSelection } from "../useForceSelection";
 
 // The hook queries the backend for the selection's context actions. Those are the toolbar's business, not
@@ -123,8 +124,9 @@ function renderForceSelection(
   openToast: (message: string, variant?: ToastVariant) => void = vi.fn(),
   queryClient?: QueryClient,
   onIntroduced: (playerIds: readonly number[]) => void = vi.fn(),
+  onOpenBattle: (battle: OpenBattleMap) => void = vi.fn(),
 ) {
-  return renderHook(() => useForceSelection({ gameId: 1, playerId: THIS_PLAYER_ID, openToast, onIntroduced }), {
+  return renderHook(() => useForceSelection({ gameId: 1, playerId: THIS_PLAYER_ID, openToast, onIntroduced, onOpenBattle }), {
     wrapper:
       queryClient == null
         ? wrapper
@@ -648,17 +650,17 @@ describe("useForceSelection", () => {
   });
 
   /**
-   * The Battle button is backend-driven like every other action; what the hook owns is turning a press into the dialog opening
-   * for the right force, and closing it again.
+   * The Battle button is backend-driven like every other action; what the hook owns is turning a press into the right battle map opening.
    */
   describe("the Battle action", () => {
-    it("opens the battle dialog for the selected force, and closes it again", async () => {
+    it("opens the battle map for the selected force, on the tile it stands on", async () => {
       // Only this test's selection is in battle, so the backend offers the Battle action for it.
       vi.mocked(getForceContextActions).mockResolvedValueOnce([
         { actionType: "Battle", label: "Battle", displayOrder: 1300, isEnabled: true, disabledReasons: [] },
       ]);
 
-      const { result } = renderForceSelection();
+      const onOpenBattle = vi.fn();
+      const { result } = renderForceSelection(undefined, undefined, undefined, onOpenBattle);
 
       act(() => {
         result.current.selectForceFromTile(tile([force({ id: 7 })]));
@@ -667,15 +669,9 @@ describe("useForceSelection", () => {
       // The actions arrive asynchronously from the (mocked) query.
       await waitFor(() => expect(result.current.contextActionToolbarActions.map((action) => action.key)).toEqual(["Battle"]));
 
-      expect(result.current.battleDialogForceId).toBeNull();
-
       act(() => result.current.contextActionToolbarActions[0].onClick());
 
-      expect(result.current.battleDialogForceId).toBe(7);
-
-      act(() => result.current.closeBattleDialog());
-
-      expect(result.current.battleDialogForceId).toBeNull();
+      expect(onOpenBattle).toHaveBeenCalledExactlyOnceWith({ x: 3, y: 4, unitId: 7 });
     });
   });
 

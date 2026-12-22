@@ -17,17 +17,6 @@ describe("HeightReliefLayer", () => {
     expect(layer.querySelectorAll("[data-cliff]")).toHaveLength(2);
   });
 
-  it("shows height numbers only when asked", () => {
-    const { rerender } = render(<HeightReliefLayer altitudes={ALTITUDES} tileSizePx={50} />);
-
-    expect(screen.queryByText("-2")).not.toBeInTheDocument();
-
-    rerender(<HeightReliefLayer altitudes={ALTITUDES} tileSizePx={50} showNumbers />);
-
-    expect(screen.getByText("-2")).toBeInTheDocument();
-    expect(screen.getByText("3")).toBeInTheDocument();
-  });
-
   it("never takes a pointer event from the tiles underneath", () => {
     render(<HeightReliefLayer altitudes={ALTITUDES} tileSizePx={50} />);
 

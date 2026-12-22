@@ -1,0 +1,529 @@
+using System.Text.Json;
+
+using AscendantEmpire.Application.Common;
+using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.Application.Features.Maps.BattleMaps;
+using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
+using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
+using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerBattleMap;
+using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
+using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.FrontendContracts.CampaignMaps.GetPlayerBattleMap;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+using NSubstitute;
+
+using static AscendantEmpire.Application.Common.ServiceResultBase;
+
+namespace AscendantEmpire.Tests.Features.Maps.BattleMaps;
+
+/// <summary>
+/// Tests for a Player's read of a battle map: what they explore by looking, and what they are told.
+/// </summary>
+/// <remarks>
+/// <para>
+/// On SQL Server because the read explores with <c>ExecuteUpdateAsync</c>, which the in-memory provider cannot run.
+/// </para>
+/// <para>
+/// The map is written by hand: level, open grassland. Every Unit has a range of <see cref="_RANGE"/>, so on that ground it sees a plain square.
+/// </para>
+/// </remarks>
+[TestFixture]
+internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
+{
+    private const int _SIZE = TestGameSettings.MINIMUM_BATTLE_MAP_SIZE;
+    private const int _RANGE = TestGameSettings.BATTLEFIELD_SIGHT_MULTIPLIER;
+    private const int _SQUARE_SEEN = ((2 * _RANGE) + 1) * ((2 * _RANGE) + 1);
+    private const int _FIRST_BATTLE_TILE_ID = 10_000;
+    private const int _OTHER_FIRST_BATTLE_TILE_ID = 20_000;
+    private const long _SIGHT_OF_ONE = 1_000;
+
+    private int _gameId;
+    private int _playerId;
+    private int _enemyPlayerId;
+    private int _playerTurnId;
+    private int _settlerTemplateId;
+    private int _tileId;
+    private int _otherTileId;
+    private int _battleMapIndexId;
+
+    private CapturingLogger<GetPlayerBattleMapHandler> _logger = null!;
+
+    [SetUp]
+    public async Task SetUpBattleMapAsync()
+    {
+        _logger = new CapturingLogger<GetPlayerBattleMapHandler>();
+
+        await SeedGameAsync(mapWidth: 4, mapHeight: 4, numberOfPlayers: 2);
+
+        ServiceResult<int> setupResult = await _service.SetupGameAsync(
+            new SetupGameRequest(GalleryMapId: _galleryIndexId, GameName: "Battle Map Game", NumberOfPlayers: 2, BattleMapSize: _SIZE, GenerationSeed: 7),
+            CancellationToken.None);
+
+        Assert.That(setupResult.HasSucceeded, Is.True, () => string.Join("; ", setupResult.Errors));
+
+        _gameId = setupResult.SuccessValue;
+        _playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int[] playerIds = await context.Players.Where(player => player.GameId == _gameId).OrderBy(player => player.Id).Select(player => player.Id).ToArrayAsync();
+        (_playerId, _enemyPlayerId) = (playerIds[0], playerIds[1]);
+
+        _settlerTemplateId = await context.UnitTemplates.Where(template => template.Code == "SETTLER").Select(template => template.Id).SingleAsync();
+        await SetSightAsync(context, _SIGHT_OF_ONE);
+
+        _tileId = await TileIdAsync(context, x: 2, y: 2);
+        _otherTileId = await TileIdAsync(context, x: 3, y: 3);
+        _battleMapIndexId = await AddBattleMapAsync(context, _tileId, _FIRST_BATTLE_TILE_ID, _SIZE);
+    }
+
+    [Test, Description("Looking at the map explores what the Player's Units see: those tiles come back with their ground, and are remembered as seen this Turn.")]
+    public async Task ShouldExploreWhatItsUnitsSeeAsync()
+    {
+        await AddUnitAsync(_playerId, x: 4, y: 9);
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+        List<PlayerBattleMap> explored = await verify.PlayerBattleMaps.Where(row => row.PlayerId == _playerId && row.FirstSeenOnTurnId != null).ToListAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ExploredTiles(view), Is.EquivalentTo(SquareAround(4, 9)));
+            Assert.That(view.Tiles.Where(tile => tile.BiomeTypeId != null), Has.All.Matches<IPlayerBattleMapTile>(tile =>
+                tile.BiomeTypeId == BiomeType.Grassland && tile.AltitudeLevel == 0 && tile.HasTree == false));
+
+            Assert.That(explored.Select(row => (row.XCoord, row.YCoord)), Is.EquivalentTo(SquareAround(4, 9)));
+            Assert.That(explored, Has.All.Matches<PlayerBattleMap>(row =>
+                row.BiomeTypeId == BiomeType.Grassland && row.AltitudeLevel == 0 && row.FirstSeenOnTurnId == _playerTurnId && row.LastSeenOnTurnId == _playerTurnId));
+            Assert.That(await verify.PlayerBattleMaps.AnyAsync(row => row.PlayerId == _enemyPlayerId && row.FirstSeenOnTurnId != null), Is.False, "Only the reader explores.");
+        }
+    }
+
+    [Test, Description("Unexplored tiles are sent as positions and nothing else, so the client never holds what the Player should not know.")]
+    public async Task ShouldSendNothingAboutUnexploredGroundAsync()
+    {
+        await AddUnitAsync(_playerId, x: 4, y: 9);
+
+        PlayerBattleMapView view = await ReadAsync();
+        HashSet<(int X, int Y)> seen = [.. SquareAround(4, 9)];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(view.Size, Is.EqualTo(_SIZE));
+            Assert.That(view.Tiles.Select(tile => (tile.X, tile.Y)), Is.EqualTo(Enumerable.Range(0, _SIZE * _SIZE).Select(position => (position % _SIZE, position / _SIZE))));
+            Assert.That(view.Tiles.Where(tile => !seen.Contains((tile.X, tile.Y))), Has.All.Matches<IPlayerBattleMapTile>(tile =>
+                tile.BiomeTypeId == null && tile.AltitudeLevel == null && tile.HasTree == null));
+        }
+    }
+
+    [Test, Description("Ground stays explored once the Unit that saw it has moved on, but is no longer watched.")]
+    public async Task ShouldKeepExploredGroundOnceUnwatchedAsync()
+    {
+        int unitId = await AddUnitAsync(_playerId, x: 4, y: 9);
+        await ReadAsync();
+
+        int laterTurnId;
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await context.UnitInstances.Where(unit => unit.Id == unitId).ExecuteUpdateAsync(set => set.SetProperty(unit => unit.BattleMapTileId, (int?)BattleTileId(12, 9)));
+            laterTurnId = await OpenNextTurnAsync(context);
+        }
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+        PlayerBattleMap first = await verify.PlayerBattleMaps.SingleAsync(row => row.PlayerId == _playerId && row.BattleMapId == BattleTileId(4, 9));
+        PlayerBattleMap second = await verify.PlayerBattleMaps.SingleAsync(row => row.PlayerId == _playerId && row.BattleMapId == BattleTileId(12, 9));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ExploredTiles(view), Is.EquivalentTo(SquareAround(4, 9).Concat(SquareAround(12, 9))));
+            Assert.That(WatchedBy(view.Observers.Single()), Is.EquivalentTo(SquareAround(12, 9)));
+            Assert.That((first.FirstSeenOnTurnId, first.LastSeenOnTurnId), Is.EqualTo(((int?)_playerTurnId, (int?)_playerTurnId)));
+            Assert.That(second.FirstSeenOnTurnId, Is.EqualTo(laterTurnId));
+        }
+    }
+
+    [Test, Description("Ground seen again keeps the Turn it was first seen in, and moves on the Turn it was last seen in.")]
+    public async Task ShouldKeepTheTurnGroundWasFirstSeenInAsync()
+    {
+        await AddUnitAsync(_playerId, x: 4, y: 9);
+        await ReadAsync();
+
+        int laterTurnId;
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            laterTurnId = await OpenNextTurnAsync(context);
+        }
+
+        await ReadAsync();
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+        PlayerBattleMap row = await verify.PlayerBattleMaps.SingleAsync(row => row.PlayerId == _playerId && row.BattleMapId == BattleTileId(4, 9));
+
+        Assert.That((row.FirstSeenOnTurnId, row.LastSeenOnTurnId), Is.EqualTo(((int?)_playerTurnId, (int?)laterTurnId)));
+    }
+
+    [Test, Description("Units in one Command share what they watch, and share it with nobody else.")]
+    public async Task ShouldShareWatchedGroundWithinACommandOnlyAsync()
+    {
+        int commandId = await AddCommandAsync();
+        int loneUnitId = await AddUnitAsync(_playerId, x: 4, y: 9);
+        await AddUnitAsync(_playerId, x: 12, y: 9, commandId);
+        await AddUnitAsync(_playerId, x: 13, y: 9, commandId);
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(view.Observers.Select(observer => (observer.RecordType, observer.Id)), Is.EquivalentTo(new[] { (RecordType.Unit, loneUnitId), (RecordType.Command, commandId) }));
+            Assert.That(WatchedBy(view.Observers.Single(observer => observer.RecordType == RecordType.Unit)), Is.EquivalentTo(SquareAround(4, 9)));
+            Assert.That(WatchedBy(view.Observers.Single(observer => observer.RecordType == RecordType.Command)), Is.EquivalentTo(SquareAround(12, 9).Union(SquareAround(13, 9))));
+        }
+    }
+
+    [Test, Description("An enemy is sent under the Force that sees it and no other, so the client cannot show it while another is selected.")]
+    public async Task ShouldShowAnEnemyOnlyToTheObserverThatSeesItAsync()
+    {
+        int seeingUnitId = await AddUnitAsync(_playerId, x: 4, y: 9);
+        int farUnitId = await AddUnitAsync(_playerId, x: 14, y: 3);
+        int enemyId = await AddUnitAsync(_enemyPlayerId, x: 6, y: 9, healthy: 40, injured: 10);
+
+        PlayerBattleMapView view = await ReadAsync();
+        IBattleMapUnit enemy = view.Observers.Single(observer => observer.Id == seeingUnitId).Enemies.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(view.Observers.Single(observer => observer.Id == farUnitId).Enemies, Is.Empty);
+            Assert.That(enemy, Is.EqualTo(new BattleMapUnit
+            {
+                Id = enemyId,
+                X = 6,
+                Y = 9,
+                OwnerPlayerId = _enemyPlayerId,
+                UnitTemplateId = _settlerTemplateId,
+                HealthyTroops = 40,
+                InjuredTroops = 10,
+                InitialStrength = 50
+            }));
+        }
+    }
+
+    [Test, Description("An enemy out of everyone's sight is nowhere in the response, not even as an id.")]
+    public async Task ShouldNotSendAnEnemyNobodySeesAsync()
+    {
+        int ownUnitId = await AddUnitAsync(_playerId, x: 4, y: 9);
+        int enemyId = await AddUnitAsync(_enemyPlayerId, x: 15, y: 9);
+
+        string json = JsonSerializer.Serialize<IPlayerBattleMapView>(await ReadAsync());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(json, Does.Contain($"\"Id\":{ownUnitId},"), "The search has to be able to find a Unit that is sent.");
+            Assert.That(json, Does.Not.Contain($"\"Id\":{enemyId},"));
+        }
+    }
+
+    [Test, Description("An enemy in range but behind a tree is not sent.")]
+    public async Task ShouldNotSendAnEnemyBehindATreeAsync()
+    {
+        await AddUnitAsync(_playerId, x: 4, y: 9);
+        await AddUnitAsync(_enemyPlayerId, x: 6, y: 9);
+
+        bool[] trees = new bool[_SIZE * _SIZE];
+        trees[(9 * _SIZE) + 5] = true;
+
+        PlayerBattleMapView view = await ReadAsync(TreeReaderReturning(ServiceResult<IReadOnlyList<bool>>.Succeed(trees)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(view.Observers.Single().Enemies, Is.Empty);
+            Assert.That(view.Tiles.Single(tile => tile is { X: 5, Y: 9 }).HasTree, Is.True, "The tree itself is seen.");
+        }
+    }
+
+    [Test, Description("A battle map has no spotting roll: an enemy in sight is shown even if the Player never spotted it on the campaign map.")]
+    public async Task ShouldShowAnEnemyNeverSpottedOnTheCampaignMapAsync()
+    {
+        await AddUnitAsync(_playerId, x: 4, y: 9);
+        int enemyId = await AddUnitAsync(_enemyPlayerId, x: 6, y: 9);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            Assert.That(await context.PlayerSpottedForces.AnyAsync(spotting => spotting.UnitInstanceId == enemyId), Is.False);
+        }
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        Assert.That(view.Observers.Single().Enemies.Select(enemy => enemy.Id), Is.EqualTo(new[] { enemyId }));
+    }
+
+    [Test, Description("The Player always knows where their own Units are, and which Command each is in.")]
+    public async Task ShouldAlwaysSendThePlayersOwnUnitsAsync()
+    {
+        int commandId = await AddCommandAsync();
+        int loneUnitId = await AddUnitAsync(_playerId, x: 4, y: 9);
+        int commandedUnitId = await AddUnitAsync(_playerId, x: 14, y: 3, commandId);
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        Assert.That(view.Units.Select(unit => (unit.Id, unit.X, unit.Y, unit.OwnerPlayerId, unit.CommandId)), Is.EquivalentTo(new[]
+        {
+            (loneUnitId, 4, 9, _playerId, (int?)null),
+            (commandedUnitId, 14, 3, _playerId, (int?)commandId)
+        }));
+    }
+
+    [Test, Description("A Unit with no troops left is not on the field: it is not shown, and it sees nothing.")]
+    public async Task ShouldLeaveOutWipedOutUnitsAsync()
+    {
+        int unitId = await AddUnitAsync(_playerId, x: 4, y: 9);
+        await AddUnitAsync(_playerId, x: 14, y: 3, healthy: 0);
+        await AddUnitAsync(_enemyPlayerId, x: 6, y: 9, healthy: 0);
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(view.Units.Select(unit => unit.Id), Is.EqualTo(new[] { unitId }));
+            Assert.That(view.Observers.Single().Enemies, Is.Empty);
+            Assert.That(ExploredTiles(view), Is.EquivalentTo(SquareAround(4, 9)));
+        }
+    }
+
+    [Test, Description("A Unit whose battle tile belongs to another map is logged and left out, rather than failing the read for everybody else.")]
+    public async Task ShouldLogAUnitThatIsNotOnTheMapAsync()
+    {
+        int unitId = await AddUnitAsync(_playerId, x: 4, y: 9);
+        int strayUnitId;
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddBattleMapAsync(context, _otherTileId, _OTHER_FIRST_BATTLE_TILE_ID, _SIZE);
+            strayUnitId = await AddUnitAsync(_playerId, battleTileId: _OTHER_FIRST_BATTLE_TILE_ID);
+        }
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(view.Observers.Select(observer => observer.Id), Is.EqualTo(new[] { unitId }));
+            Assert.That(view.Units.Select(unit => unit.Id), Is.EqualTo(new[] { unitId }));
+            Assert.That(_logger.Entries, Has.Some.Matches<CapturedLogEntry>(entry => entry.Level == LogLevel.Warning && entry.Message.Contains(strayUnitId.ToString())));
+        }
+    }
+
+    [Test, Description("After the battle the map still opens with what was explored, and nothing watched.")]
+    public async Task ShouldStillOpenAfterTheBattleAsync()
+    {
+        int[] exploredIds = [.. Enumerable.Range(0, 5).Select(x => BattleTileId(x, 0))];
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            ServiceResult<int> explored = await BuildPlayerBattleMapService().ExploreAsync(context, _battleMapIndexId, _playerId, exploredIds, _playerTurnId);
+
+            Assert.That(explored.SuccessValue, Is.EqualTo(exploredIds.Length));
+        }
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ExploredTiles(view), Is.EquivalentTo(Enumerable.Range(0, 5).Select(x => (x, 0))));
+            Assert.That(view.Observers, Is.Empty);
+            Assert.That(view.Units, Is.Empty);
+        }
+    }
+
+    [TestCase(2, 2, Description = "A battle map the Player has no view of is refused, without reading it.")]
+    [TestCase(1, 1, Description = "A tile with no battle map is refused in the same words, so asking never reveals where others have fought.")]
+    public async Task ShouldGiveTheSameAnswerWithNoMapAsWithoutAViewAsync(int x, int y)
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await context.PlayerBattleMaps.Where(row => row.PlayerId == _playerId).ExecuteDeleteAsync();
+        }
+
+        IBattleMapTreeReader treeReader = TreeReaderReturning(ServiceResult<IReadOnlyList<bool>>.Fail("The trees cannot be read."));
+
+        ServiceResult<PlayerBattleMapView> result = await BuildHandler(treeReader).Handle(new GetPlayerBattleMapRequest(_gameId, _playerId, x, y), CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.NotFound));
+            Assert.That(result.Errors, Is.EqualTo(new[] { BattleMapTerrain.NOT_FOUND_MESSAGE }));
+        }
+
+        await treeReader.DidNotReceive().GetTreesAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyList<BiomeType>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Test, Description("One Unit can see the whole of the largest map at once, which is more tiles than SQL Server takes as parameters.")]
+    public async Task ShouldExploreAWholeLargeMapAtOnceAsync()
+    {
+        const int size = TestGameSettings.MAXIMUM_BATTLE_MAP_SIZE;
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await context.GameIndex.Where(game => game.Id == _gameId).ExecuteUpdateAsync(set => set.SetProperty(game => game.BattleMapSize, size));
+            await SetSightAsync(context, 60_000);
+            await AddBattleMapAsync(context, _otherTileId, _OTHER_FIRST_BATTLE_TILE_ID, size);
+        }
+
+        await AddUnitAsync(_playerId, battleTileId: _OTHER_FIRST_BATTLE_TILE_ID, campaignTileId: _otherTileId);
+
+        PlayerBattleMapView view = await ReadAsync(x: 3, y: 3);
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ExploredTiles(view).Count(), Is.EqualTo(size * size));
+            Assert.That(await verify.PlayerBattleMaps.CountAsync(row => row.PlayerId == _playerId && row.LastSeenOnTurnId == _playerTurnId), Is.EqualTo(size * size));
+        }
+    }
+
+    private static int BattleTileId(int x, int y) => _FIRST_BATTLE_TILE_ID + (y * _SIZE) + x;
+
+    private static IEnumerable<(int X, int Y)> SquareAround(int centreX, int centreY)
+    {
+        return Enumerable.Range(0, _SQUARE_SEEN).Select(index => (centreX - _RANGE + (index % ((2 * _RANGE) + 1)), centreY - _RANGE + (index / ((2 * _RANGE) + 1))));
+    }
+
+    private static IEnumerable<(int X, int Y)> ExploredTiles(PlayerBattleMapView view)
+    {
+        return view.Tiles.Where(tile => tile.BiomeTypeId != null).Select(tile => (tile.X, tile.Y));
+    }
+
+    private static IEnumerable<(int X, int Y)> WatchedBy(IBattleMapObserver observer)
+    {
+        return observer.WatchedTiles.Select(tile => (tile.X, tile.Y));
+    }
+
+    private static PlayerBattleMapService BuildPlayerBattleMapService() => new(NullLogger<PlayerBattleMapService>.Instance);
+
+    private static IBattleMapTreeReader TreeReaderReturning(ServiceResult<IReadOnlyList<bool>> result)
+    {
+        IBattleMapTreeReader treeReader = Substitute.For<IBattleMapTreeReader>();
+        treeReader.GetTreesAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyList<BiomeType>>(), Arg.Any<CancellationToken>()).Returns(result);
+
+        return treeReader;
+    }
+
+    private GetPlayerBattleMapHandler BuildHandler(IBattleMapTreeReader? treeReader = null)
+    {
+        return new GetPlayerBattleMapHandler(
+            _logger,
+            DbFactory,
+            new BattleMapTerrainReader(
+                NullLogger<BattleMapTerrainReader>.Instance,
+                treeReader ?? new BattleMapTreeReader(NullLogger<BattleMapTreeReader>.Instance, new MapResourceRegenerationReader())),
+            BuildPlayerBattleMapService(),
+            new CampaignTurnService(NullLogger<CampaignTurnService>.Instance, DbFactory),
+            TestGameSettings.Create());
+    }
+
+    private async Task<PlayerBattleMapView> ReadAsync(IBattleMapTreeReader? treeReader = null, int x = 2, int y = 2)
+    {
+        ServiceResult<PlayerBattleMapView> result = await BuildHandler(treeReader).Handle(new GetPlayerBattleMapRequest(_gameId, _playerId, x, y), CancellationToken.None);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        return result.SuccessValue!;
+    }
+
+    private async Task<int> TileIdAsync(AscendantEmpireContext context, int x, int y)
+    {
+        return await context.CampaignMaps.Where(tile => tile.GameId == _gameId && tile.XCoord == x && tile.YCoord == y).Select(tile => tile.CampaignMapId).SingleAsync();
+    }
+
+    private async Task SetSightAsync(AscendantEmpireContext context, long sightRaw)
+    {
+        await context.CompiledUnitTemplates.Where(compiled => compiled.UnitTemplateId == _settlerTemplateId).ExecuteUpdateAsync(set => set.SetProperty(compiled => compiled.TotalSight, sightRaw));
+    }
+
+    /// <summary>Writes a level, open battle map, and gives both Players an unexplored view of it.</summary>
+    private async Task<int> AddBattleMapAsync(AscendantEmpireContext context, int campaignTileId, int firstBattleTileId, int size)
+    {
+        BattleMapIndex index = new() { CampaignMapId = campaignTileId, BattleMapOffsetId = firstBattleTileId, GenerationStatus = MapCreationStatus.Complete };
+        context.BattleMapIndex.Add(index);
+        await context.SaveChangesAsync();
+
+        context.BattleMap.AddRange(BattleMapTestData.NewBattleTiles(index.Id, firstBattleTileId, size));
+        await context.SaveChangesAsync();
+
+        ServiceResult<int> initialised = await BuildPlayerBattleMapService().InitialiseAsync(context, _gameId, index.Id, [_playerId, _enemyPlayerId]);
+
+        Assert.That(initialised.HasSucceeded, Is.True, () => string.Join("; ", initialised.Errors));
+
+        return index.Id;
+    }
+
+    private Task<int> AddUnitAsync(int playerId, int x, int y, int? commandId = null, int healthy = 50, int injured = 0)
+    {
+        return AddUnitAsync(playerId, BattleTileId(x, y), commandId: commandId, healthy: healthy, injured: injured);
+    }
+
+    private async Task<int> AddUnitAsync(int playerId, int battleTileId, int? campaignTileId = null, int? commandId = null, int healthy = 50, int injured = 0)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance unit = new()
+        {
+            GameId = _gameId,
+            PlayerId = playerId,
+            PopulationAssetId = _civiliansAssetId,
+            NationalityPlayerId = playerId,
+            CampaignMapTileId = campaignTileId ?? _tileId,
+            BattleMapTileId = battleTileId,
+            CommandId = commandId,
+            UnitTemplateId = _settlerTemplateId,
+            InitialStrength = 50,
+            HealthyCount = healthy,
+            InjuredCount = injured,
+            CampaignMovementRemaining = 0
+        };
+
+        context.UnitInstances.Add(unit);
+        await context.SaveChangesAsync();
+
+        return unit.Id;
+    }
+
+    private async Task<int> AddCommandAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Command command = new() { GameId = _gameId, OwnerPlayerId = _playerId, CampaignMapTileId = _tileId };
+        context.Commands.Add(command);
+        await context.SaveChangesAsync();
+
+        return command.Id;
+    }
+
+    /// <summary>Ends the open Turn and opens the same Player's next one, a Round later.</summary>
+    private async Task<int> OpenNextTurnAsync(AscendantEmpireContext context)
+    {
+        var current = await context.PlayerTurns.Where(turn => turn.Id == _playerTurnId).Select(turn => new { turn.TurnQueueId, turn.RoundNumber }).SingleAsync();
+        await context.PlayerTurns.Where(turn => turn.Id == _playerTurnId).ExecuteUpdateAsync(set => set.SetProperty(turn => turn.EndedAt, (DateTimeOffset?)DateTimeOffset.UtcNow));
+
+        ServiceResult<int> opened = await new PlayerTurnService(NullLogger<PlayerTurnService>.Instance, DbFactory)
+            .OpenPlayerTurnAsync(context, current.TurnQueueId, _playerId, current.RoundNumber + 1);
+
+        Assert.That(opened.HasSucceeded, Is.True, () => string.Join("; ", opened.Errors));
+
+        return opened.SuccessValue;
+    }
+}

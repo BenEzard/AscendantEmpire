@@ -58,6 +58,8 @@ interface MaterialFigure {
 export interface TileToolbarProps {
   /** The tile the player last clicked, or null when there is nothing to describe (renders nothing). */
   tile: TileToolbarTile | null;
+  /** Opens the tile's battle map. Omitted for a tile with none the player can view. */
+  onViewBattleMap?: () => void;
 }
 
 /**
@@ -98,7 +100,7 @@ export interface TileToolbarProps {
  *
  * A presenter, like its neighbours in the dock: it holds no state and makes no decisions.
  */
-export default function TileToolbar({ tile }: TileToolbarProps) {
+export default function TileToolbar({ tile, onViewBattleMap }: TileToolbarProps) {
   if (tile == null) {
     return null;
   }
@@ -241,6 +243,11 @@ export default function TileToolbar({ tile }: TileToolbarProps) {
       <span className="tile-toolbar__coordinates">
         ({tile.x}, {tile.y})
       </span>
+      {onViewBattleMap && (
+        <button type="button" className="tile-toolbar__battle-map" onClick={onViewBattleMap}>
+          View Battle Map
+        </button>
+      )}
     </div>
   );
 }

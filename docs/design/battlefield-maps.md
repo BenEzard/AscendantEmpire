@@ -21,7 +21,7 @@ A battle occurs when an empire moves a Force onto a tile holding another (non-al
 
 On the first battle on a tile, a **battlefield map is generated**; subsequent battles reuse it.
 
-Each side gets its own fog-of-war view of the battlefield map when the battle starts. The player who owns the tile is meant to start with the whole map explored: its ground, but not the enemies on it. What counts as owning the tile is in [campaign-map/tile-ownership.md](campaign-map/tile-ownership.md), and what an ambusher sees is in [Ambush and recon battles](#ambush-and-recon-battles). That rule isn't built yet (BM-6): today the player whose turn it is (the attacker) has the whole map explored, and the defenders have none of it. See [Player Battle Map](../campaign-and-battle-maps.md#player-battle-map-gameplayerbattlemap).
+Each side gets its own fog-of-war view of the battlefield map when the battle starts. A player fighting on a tile they own starts with the whole map explored: its ground, but not the enemies on it. Everybody else starts with none of it, apart from what they explored in an earlier battle there. What counts as owning the tile is in [campaign-map/tile-ownership.md](campaign-map/tile-ownership.md), and what an ambusher sees is in [Ambush and recon battles](#ambush-and-recon-battles). See [Player Battle Map](../campaign-and-battle-maps.md#player-battle-map-gameplayerbattlemap).
 
 What a Unit can see during the battle is in [Vision: fog of war](units/unit-mechanics.md#vision-fog-of-war), and what later features add is in [Vision: later plans](#vision-later-plans).
 
@@ -64,7 +64,7 @@ movement and sight penalties.
 
 ### Trees
 
-The rules are built ([Trees](../campaign-and-battle-maps.md#trees)), and the trees appear in the game with BM-6. Trees stand on Forest, Jungle and Woodland battle tiles in proportion to the timber left on the campaign tile, so not every such tile has one. Felling thins them in a fixed order and regrowth brings the same ones back. They are worked out each time the map is loaded, and they block the view ([Vision: fog of war](units/unit-mechanics.md#vision-fog-of-war)).
+Trees stand on Forest, Jungle and Woodland battle tiles in proportion to the timber left on the campaign tile, so not every such tile has one. Felling thins them in a fixed order and regrowth brings the same ones back. They are worked out each time the map is loaded, and they block the view ([Vision: fog of war](units/unit-mechanics.md#vision-fog-of-war)). How they are placed is in [Trees](../campaign-and-battle-maps.md#trees).
 
 ### Altitude
 
@@ -127,7 +127,7 @@ units are within range.
 
 ### Vision: later plans
 
-None of this is built, and none of it is part of BM-6. Each rule belongs to the feature it depends on.
+None of this is built. Each rule belongs to the feature it depends on.
 
 | Depends on | Rule |
 | --- | --- |

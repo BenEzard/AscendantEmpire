@@ -5,12 +5,16 @@ using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Features.Authentication.Classes;
 using AscendantEmpire.Application.Features.Authentication.Services;
 using AscendantEmpire.Application.Features.Assets.Handlers;
+using AscendantEmpire.Application.Features.Maps.BattleMaps;
 using AscendantEmpire.Application.Features.Turns.Handlers;
+using AscendantEmpire.BackendContracts.CampaignMaps.GetBattleMapVision;
 using AscendantEmpire.Domain.Enums.Authentication;
 using AscendantEmpire.FrontendContracts;
+using AscendantEmpire.FrontendContracts.CampaignMaps.GetBattleMapVision;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.Options;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
@@ -30,6 +34,7 @@ namespace AscendantEmpire.Api.Controllers;
 /// <list type="bullet">
 ///   <item><description><c>end-turn-and-switch-player</c> and <see cref="DTDevSwitchPlayerResult"/> go in F-18, with the frontend Dev Tools buttons that call them.</description></item>
 ///   <item><description>the <c>player-assets</c> actions and their request types go when the Technology system takes over the unlock rows.</description></item>
+///   <item><description><c>battle-map-vision</c> stays: it checks the sight rules, and stands in for nothing.</description></item>
 /// </list>
 /// </para>
 /// </remarks>
@@ -212,6 +217,51 @@ public class DevController : ControllerBase
             cancelToken);
 
         return response.ToActionResult();
+    }
+
+    /// <summary>
+    /// Show a whole battle map, marked with what a Unit of the given Sight would see from one of its tiles.
+    /// </summary>
+    /// <remarks>
+    /// Works by the same rules as a real Unit's sight, and saves nothing. Unlike the Player's own read it holds nothing back, so any generated battle map in the Game can be checked.
+    /// </remarks>
+    /// <param name="mediator">Mediator used to dispatch the request.</param>
+    /// <param name="x">The campaign tile's column.</param>
+    /// <param name="y">The campaign tile's row.</param>
+    /// <param name="battleX">The column of the battle tile to look from.</param>
+    /// <param name="battleY">The row of the battle tile to look from.</param>
+    /// <param name="sight">The Unit's Sight, before its height is counted.</param>
+    /// <param name="cancelToken">Cancellation token.</param>
+    /// <response code="200">The whole battle map, with the tiles in sight marked</response>
+    /// <response code="400">A value is missing or out of range</response>
+    /// <response code="401">Missing or invalid token</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">The campaign tile has no battle map</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpGet("battle-map-vision")]
+    [ProducesResponseType(typeof(IBattleMapVision), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetBattleMapVisionAsync(
+        [FromServices] IMediator mediator,
+        [FromQuery, BindRequired] int x,
+        [FromQuery, BindRequired] int y,
+        [FromQuery, BindRequired] int battleX,
+        [FromQuery, BindRequired] int battleY,
+        [FromQuery, BindRequired] decimal sight,
+        CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out _, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResult<BattleMapVision> response = await mediator.Send(new GetBattleMapVisionRequest(gameId, x, y, battleX, battleY, sight), cancelToken);
+
+        return response.ToActionResult(contract => (IBattleMapVision)contract);
     }
 }
 

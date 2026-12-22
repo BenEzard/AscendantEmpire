@@ -10,6 +10,11 @@ namespace AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 /// <inheritdoc cref="IPlayerBattleMapService" />
 internal sealed class PlayerBattleMapService(ILogger<PlayerBattleMapService> logger) : IPlayerBattleMapService
 {
+    /// <summary>
+    /// SQL Server takes at most 2,100 parameters, and a large map has more tiles than that.
+    /// </summary>
+    private const int _TILES_PER_STATEMENT = 1_000;
+
     /// <inheritdoc />
     public async Task<ServiceResult<int>> InitialiseAsync(AscendantEmpireContext context, int gameId, int battleMapIndexId, IReadOnlyCollection<int> playerIds, CancellationToken cancelToken = default)
     {
@@ -99,6 +104,36 @@ internal sealed class PlayerBattleMapService(ILogger<PlayerBattleMapService> log
             logger.LogError("{Error} Player Turn Id: {PlayerTurnId}.", error, playerTurnId);
 
             return ServiceResult<int>.Fail(error);
+        }
+
+        return ServiceResult<int>.Succeed(updated);
+    }
+
+    /// <inheritdoc />
+    public async Task<ServiceResult<int>> ExploreAsync(
+        AscendantEmpireContext context,
+        int battleMapIndexId,
+        int playerId,
+        IReadOnlyCollection<int> battleMapIds,
+        int playerTurnId,
+        CancellationToken cancelToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(battleMapIds);
+
+        int updated = 0;
+
+        foreach (int[] chunk in battleMapIds.Distinct().Chunk(_TILES_PER_STATEMENT))
+        {
+            updated += await context.PlayerBattleMaps
+                .Where(view => view.PlayerId == playerId && view.BattleMapIndexId == battleMapIndexId && chunk.Contains(view.BattleMapId))
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(view => view.BiomeTypeId, view => context.BattleMap.Where(tile => tile.Id == view.BattleMapId).Select(tile => tile.BiomeTypeId).First())
+                        .SetProperty(view => view.AltitudeLevel, view => context.BattleMap.Where(tile => tile.Id == view.BattleMapId).Select(tile => (int?)tile.AltitudeLevel).First())
+                        .SetProperty(view => view.FirstSeenOnTurnId, view => view.FirstSeenOnTurnId ?? playerTurnId)
+                        .SetProperty(view => view.LastSeenOnTurnId, playerTurnId),
+                    cancelToken);
         }
 
         return ServiceResult<int>.Succeed(updated);

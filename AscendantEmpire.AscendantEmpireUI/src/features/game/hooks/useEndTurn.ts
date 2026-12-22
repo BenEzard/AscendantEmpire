@@ -12,6 +12,7 @@ import { currentCampaignTurnKey } from "./useCurrentCampaignTurn";
 import { campaignPossibleActionsKey } from "./useCampaignPossibleActions";
 import { gamePlayersKey } from "./useGamePlayers";
 import { playerAssetsKey } from "./usePlayerAssets";
+import { PLAYER_BATTLE_MAP_KEY_PREFIX, playerBattleMapTilesKey } from "./usePlayerBattleMap";
 import { PLAYER_ASSET_HISTORY_KEY_PREFIX } from "./usePlayerAssetHistory";
 
 /**
@@ -89,6 +90,10 @@ export function useEndTurnMutation(
         // MapResource quantities grow back and are extracted from as the round turns, and the player's sight has moved with their forces, so both the
         // estimates and which resources carry one are stale.
         queryClient.invalidateQueries({ queryKey: playerMapResourcesKey(gameId, playerId) });
+
+        // The turns between this one and the player's next may start a battle, or change what is seen on one already open.
+        queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX });
+        queryClient.invalidateQueries({ queryKey: playerBattleMapTilesKey(gameId, playerId) });
       }
 
       opts?.onSuccess?.(outcome);

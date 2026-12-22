@@ -79,7 +79,7 @@ public enum ForceActionType
     /// it greyed out, because there is nothing it could ever do to make the button work other than be attacked.
     /// </para>
     /// <para>
-    /// What the button opens is still to be designed; today it is a placeholder dialog. See COMM-1.
+    /// The button opens the battle map, with the Force selected on it.
     /// </para>
     /// </remarks>
     Battle = 1300,

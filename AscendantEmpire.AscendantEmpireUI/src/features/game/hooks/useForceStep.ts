@@ -6,6 +6,7 @@ import type { CampaignMapTilesResponse } from "@/features/map/api/playerCampaign
 import { TILE_SUSTENANCE_KEY_PREFIX } from "@/features/map/hooks/useTileSustenance";
 import { TILE_SUPPORT_KEY_PREFIX } from "@/features/map/hooks/useTileSupportLevels";
 import { playerMapResourcesKey } from "@/features/map/hooks/usePlayerMapResources";
+import { PLAYER_BATTLE_MAP_KEY_PREFIX, playerBattleMapTilesKey } from "./usePlayerBattleMap";
 
 /**
  * Steps a single force one tile and folds the result back into the cached map.
@@ -54,6 +55,11 @@ export function useForceStepMutation(
 
       // The step may have come upon an enemy, or left one behind.
       queryClient.invalidateQueries({ queryKey: openEncountersKey(gameId, playerId) });
+
+      if (data.startedBattle) {
+        queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX });
+        queryClient.invalidateQueries({ queryKey: playerBattleMapTilesKey(gameId, playerId) });
+      }
 
       opts?.onSuccess?.(data);
     },

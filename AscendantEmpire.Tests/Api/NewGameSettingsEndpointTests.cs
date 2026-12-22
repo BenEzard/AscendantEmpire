@@ -3,8 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using AscendantEmpire.Application.Options;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace AscendantEmpire.Tests.Api;
 
@@ -76,6 +79,14 @@ public sealed class NewGameSettingsEndpointTests
             Assert.That(technologySettings["technologyFuzzinessPercent"]!.GetValue<long>(),
                 Is.EqualTo(configuration.GetValue<long>("GameSettings:TechnologySettings:TechnologyFuzzinessPercent")));
         }
+    }
+
+    [Test, Description("The battlefield Sight multiplier is configured, since a missing one binds to 0 and quietly blinds every Unit on a battle map.")]
+    public void BattlefieldSightMultiplier_IsConfigured()
+    {
+        GameSettings settings = _factory.Services.GetRequiredService<IOptions<GameSettings>>().Value;
+
+        Assert.That(settings.BattleMapSettings.BattlefieldSightMultiplier, Is.GreaterThan(0));
     }
 
     [Test, Description("The default battle map size the dialog opens on is itself a size the save would accept, so the form never starts out invalid.")]

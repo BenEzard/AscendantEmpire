@@ -9,7 +9,7 @@ namespace AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Works through the caller's context, so every write joins whatever transaction the caller already has open. Both methods run a single set-based SQL statement per Player rather than
+/// Works through the caller's context, so every write joins whatever transaction the caller already has open. Every method runs set-based statements rather than
 /// tracking entities: a 60 x 60 battle map is 3,600 rows for each Player.
 /// </para>
 /// <para>
@@ -40,4 +40,21 @@ public interface IPlayerBattleMapService
     /// <param name="playerTurnId">The Turn the sighting is recorded against.</param>
     /// <returns>How many rows were updated.</returns>
     Task<ServiceResult<int>> GrantFullVisionAsync(AscendantEmpireContext context, int battleMapIndexId, int playerId, int playerTurnId, CancellationToken cancelToken = default);
+
+    /// <summary>
+    /// Explores the given tiles of the battle map for one Player, as seen during the given Turn.
+    /// </summary>
+    /// <remarks>
+    /// Writes each tile exactly as <see cref="GrantFullVisionAsync"/> does. No tiles is not an error: a Player with no Units left on the map sees nothing.
+    /// </remarks>
+    /// <param name="battleMapIds">The tiles seen.</param>
+    /// <param name="playerTurnId">The Turn the sighting is recorded against.</param>
+    /// <returns>How many rows were updated.</returns>
+    Task<ServiceResult<int>> ExploreAsync(
+        AscendantEmpireContext context,
+        int battleMapIndexId,
+        int playerId,
+        IReadOnlyCollection<int> battleMapIds,
+        int playerTurnId,
+        CancellationToken cancelToken = default);
 }

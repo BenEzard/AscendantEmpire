@@ -10,13 +10,14 @@ import { useCampaignMapBiomesQuery } from "@/hooks/useCampaignMapBiomes";
 import { useCampaignMapGeographiesQuery } from "@/hooks/useCampaignMapGeographies";
 import { useUnitDisplayInfoQuery } from "@/features/map/hooks/useUnitDisplayInfo";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert, ConfirmDialog, Spinner } from "@/components/ui";
 import UnitDesigner from "@/features/unitdesign/UnitDesigner";
 import DomesticAdvisorDialog from "@/features/game/advisors/domestic/DomesticAdvisorDialog";
 import MilitaryAdvisorDialog from "@/features/game/advisors/military/MilitaryAdvisorDialog";
 import ScienceAdvisorDialog from "@/features/game/advisors/science/ScienceAdvisorDialog";
-import BattleDialog from "./BattleDialog";
+import BattleMapScreen from "./battleMap/BattleMapScreen";
 import CreateSettlementDialog from "./CreateSettlementDialog";
 import ReplaceStructureDialog from "./ReplaceStructureDialog";
 import SettlementManagerDialog from "./SettlementManagerDialog";
@@ -52,6 +53,8 @@ import type { MoveDirection } from "../api/forceMovementApi";
 import type { PossibleAction } from "../api/turnApi";
 import { useTileRendering } from "../hooks/useTileRendering";
 import { useAssetPanels } from "../hooks/useAssetPanels";
+import { useBattleMapView, type OpenBattleMap } from "../hooks/useBattleMapView";
+import { usePlayerBattleMapTilesQuery } from "../hooks/usePlayerBattleMap";
 import { useGameToolbar } from "./useGameToolbar";
 import AssetPanel from "./AssetPanel";
 import { describeRiverStep } from "./describeRiverStep";
@@ -138,6 +141,33 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     sendVisionRequest,
   } = useVisionTool({ gameId, playerId, openToast });
 
+  const assets = useAssetPanels({ gameId, playerId, enabled: tilesEnabled });
+  const { closeAll: closeAssetPanels } = assets;
+
+  const { battleMap, openBattleMap, closeBattleMap, isCheckingVision, toggleCheckVision } = useBattleMapView(gameId, tileGridContainerRef);
+  const { data: battleMapTiles } = usePlayerBattleMapTilesQuery(gameId, playerId, tilesEnabled);
+
+  // The campaign's panels close with its map, since the buttons that would close them are disabled until the player returns.
+  const showBattleMap = useCallback(
+    (map: OpenBattleMap) => {
+      openBattleMap(map);
+      closeAssetPanels();
+      setActivePanel(null);
+      setShowMilitaryAdvisor(false);
+      setShowScienceAdvisor(false);
+      setShowDomesticAdvisor(false);
+      setShowVisionSettings(false);
+    },
+    [openBattleMap, closeAssetPanels, setShowVisionSettings],
+  );
+
+  // Flushed, so the campaign map is on screen and scrolled back before the caller pans or selects on it.
+  const returnToCampaignMap = useCallback(() => {
+    if (battleMap != null) {
+      flushSync(closeBattleMap);
+    }
+  }, [battleMap, closeBattleMap]);
+
   const {
     selectedForces,
     selectedForceIds,
@@ -151,8 +181,6 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     getForceToStep,
     getStepToTile,
     onForceMoved,
-    battleDialogForceId,
-    closeBattleDialog,
     settlementDialogTier,
     closeSettlementDialog,
     replaceStructurePrompt,
@@ -167,7 +195,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     isCancellingActivity,
     confirmCancelActivity,
     closeCancelActivityDialog,
-  } = useForceSelection({ gameId, playerId, openToast, onIntroduced: setIntroducedPlayerIds });
+  } = useForceSelection({ gameId, playerId, openToast, onIntroduced: setIntroducedPlayerIds, onOpenBattle: showBattleMap });
 
   const {
     encounter,
@@ -269,8 +297,6 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     [getStepToTile, onSingleForceOnly, openToast, mutateStepForce],
   );
 
-  const assets = useAssetPanels({ gameId, playerId, enabled: tilesEnabled });
-
   // --- Map data ---
   const { data: biomes } = useCampaignMapBiomesQuery();
   const { data: geographies } = useCampaignMapGeographiesQuery();
@@ -326,6 +352,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   // These open by themselves mid-walk, so the next key press would otherwise march the force away from the question.
   useNumpadMovement({
     enabled: tilesEnabled && encounter == null && !isIntroducing,
+    isMapHidden: battleMap != null,
     selectedForceCount: selectedForces.length,
     onStep: onNumpadStep,
     onUnsupportedSelection: onSingleForceOnly,
@@ -513,8 +540,13 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const getMapResources = useCallback((tile: TileCell) => mapResourcesByTileKey.get(`${tile.x},${tile.y}`), [mapResourcesByTileKey]);
   const getTileAssets = useCallback((tile: TileCell) => tileAssetsByTileKey.get(`${tile.x},${tile.y}`), [tileAssetsByTileKey]);
 
+  const hasInspectedBattleMap =
+    inspectedTileCoords != null && battleMapTiles?.some((tile) => tile.x === inspectedTileCoords.x && tile.y === inspectedTileCoords.y) === true;
+
   // --- Map panning (used by the notifications panel) ---
   const panMapTo = useCallback((x: number, y: number) => {
+    returnToCampaignMap();
+
     const el = tileGridContainerRef.current;
     if (!el) return;
 
@@ -544,7 +576,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
         behavior: "smooth",
       });
     }
-  }, []);
+  }, [returnToCampaignMap]);
 
   const openNotificationDialog = useCallback(
     (dialog: "unit-orders" | "trade" | "city" | "research") => {
@@ -555,13 +587,14 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
       // for a player who already had it up. The setter goes straight in rather than through the toggle callbacks below,
       // which are declared after this one.
       if (dialog === "research") {
+        returnToCampaignMap();
         setShowScienceAdvisor(true);
         return;
       }
 
       openToast(`Open dialog: ${dialog}`, "info");
     },
-    [openToast],
+    [openToast, returnToCampaignMap],
   );
 
   // Selects the notified force on its tile, exactly as clicking that force in the selection bar would after clicking the tile.
@@ -572,10 +605,11 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
         return;
       }
 
+      returnToCampaignMap();
       selectForceFromTile(cell, forceId);
       setInspectedTileCoords({ x, y });
     },
-    [tiles2d, selectForceFromTile],
+    [tiles2d, returnToCampaignMap, selectForceFromTile],
   );
 
   // --- Tile click: vision + force selection + tile toolbar ---
@@ -681,12 +715,15 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
 
   const toolBarGroups = useGameToolbar({
     gameOpen: gameSelection != null,
+    battleMapOpen: battleMap != null,
     onOpenGame: openOpenGame,
     onCloseGame: closeGame,
     onClearVision: clearVision,
     visionActive: visionActiveTool === "vision",
     onToggleVision: toggleVisionTool,
     onOpenVisionSettings: openVisionSettings,
+    checkBattleVisionActive: isCheckingVision,
+    onToggleCheckBattleVision: toggleCheckVision,
     assetMetaCategories: assets.metaCategories,
     openAssetMetaCategoryCode: assets.openMetaCategoryCode,
     onToggleAssetPanel: assets.toggleAssetPanel,
@@ -824,9 +861,6 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
 
         <DomesticAdvisorDialog show={showDomesticAdvisor} onClose={closeDomesticAdvisor} />
 
-        {/* Opened from a force's Battle button on the context action toolbar. */}
-        <BattleDialog show={battleDialogForceId != null} forceId={battleDialogForceId} onClose={closeBattleDialog} />
-
         {/* Opens by itself. Keyed on the tile, so moving on to the next encounter moves focus into it. */}
         <EncounterDialog
           key={encounter?.campaignMapTileId}
@@ -931,12 +965,17 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
             describe. The second condition matters: ctrl+clicking the last selected force empties the selection, and if
             the dock unmounted on that the bar would vanish out from under the cursor that was clicking in it, leaving the
             player to go back to the map to recover it. With a tile still set, the bar stays and the action toolbar
-            simply empties. The third is what lets a tile with no forces on it still show the tile bar on its own. */}
-        {(selectedForces.length > 0 || forceSelectionTile != null || tileToolbarTile != null) && (
+            simply empties. The third is what lets a tile with no forces on it still show the tile bar on its own.
+
+            Left out over a battle map, whose selection is its own. */}
+        {battleMap == null && (selectedForces.length > 0 || forceSelectionTile != null || tileToolbarTile != null) && (
           <div className="command-dock">
             <ContextActionToolbar visible={contextActionToolbarActions.length > 0} actions={contextActionToolbarActions} />
             <div className="command-dock__row">
-              <TileToolbar tile={tileToolbarTile} />
+              <TileToolbar
+                tile={tileToolbarTile}
+                onViewBattleMap={hasInspectedBattleMap && inspectedTileCoords != null ? () => showBattleMap({ ...inspectedTileCoords, unitId: null }) : undefined}
+              />
               <ForceSelectionToolbar
                 visible={forceSelectionTile != null}
                 tile={forceSelectionTile}
@@ -952,6 +991,22 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
         {toastElement}
 
         <div className="flex flex-col grow min-h-0">
+          {battleMap != null && (
+            <BattleMapScreen
+              key={`${battleMap.x},${battleMap.y}`}
+              gameId={gameId}
+              playerId={playerId}
+              tile={battleMap}
+              initialUnitId={battleMap.unitId}
+              isCheckingVision={isCheckingVision}
+              toolbarBottomPx={toolbarBottomPx}
+              factionNameByPlayerId={factionNameByPlayerId}
+              unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
+              unitNameByUnitTemplateId={unitNameByUnitTemplateId}
+              onClose={closeBattleMap}
+            />
+          )}
+
           {activePanel === "unit-design" ? (
             <UnitDesigner
               onClose={() => setActivePanel(null)}
@@ -959,7 +1014,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
               onSaveError={(msg) => openToast(msg, "danger")}
             />
           ) : (
-            <div className="mt-3">
+            // Hidden rather than unmounted under a battle map, so returning does not draw the whole map again.
+            <div className="mt-3" hidden={battleMap != null}>
               {gameSelection == null ? (
                 <Alert variant="secondary" className="mb-0">
                   No game opened. Use <strong>Game → Open</strong>.

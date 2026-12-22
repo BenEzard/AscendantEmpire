@@ -31,12 +31,15 @@ const DIRECTION_BY_KEY_CODE: Readonly<Record<string, MoveDirection>> = {
  */
 export function useNumpadMovement({
   enabled,
+  isMapHidden,
   selectedForceCount,
   onStep,
   onUnsupportedSelection,
 }: {
   /** Whether the map is showing a game at all. */
   enabled: boolean;
+  /** Whether a battle map is shown in place of the campaign map, where a step would move a force the player cannot see. */
+  isMapHidden: boolean;
   selectedForceCount: number;
   onStep: (direction: MoveDirection) => void;
   onUnsupportedSelection: () => void;
@@ -70,13 +73,15 @@ export function useNumpadMovement({
   });
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || isMapHidden) {
+      return;
+    }
 
     const handler = (event: KeyboardEvent) => handleKeyDown(event);
 
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [enabled]);
+  }, [enabled, isMapHidden]);
 }
 
 /** Exposed for tests, so the key-to-direction mapping can be pinned without simulating a keyboard. */

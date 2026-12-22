@@ -5,6 +5,7 @@ import { postEndCampaignTurn, type EndCampaignTurnOutcome } from "@/features/gam
 import { playerNotificationsKey } from "@/features/notifications/hooks/useNotificationsQuery";
 import { useEndTurnMutation } from "../useEndTurn";
 import { gamePlayersKey } from "../useGamePlayers";
+import { PLAYER_BATTLE_MAP_KEY_PREFIX, playerBattleMapTilesKey } from "../usePlayerBattleMap";
 
 vi.mock("@/features/game/api/turnApi", () => ({
   postEndCampaignTurn: vi.fn(),
@@ -58,6 +59,21 @@ describe("useEndTurnMutation", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: gamePlayersKey(GAME_ID, PLAYER_ID) });
+  });
+
+  it.each([true, false])("reloads the battle map and the list of them only when the turn ends (ended: %s)", async (turnEnded) => {
+    postEndCampaignTurnMock.mockResolvedValue(anOutcome(turnEnded));
+    const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
+
+    const { result } = renderHook(() => useEndTurnMutation(GAME_ID, PLAYER_ID), { wrapper });
+    result.current.mutate(false);
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    const invalidated = invalidateQueries.mock.calls.map(([filters]) => filters?.queryKey);
+    const battleMapKeys = [PLAYER_BATTLE_MAP_KEY_PREFIX, playerBattleMapTilesKey(GAME_ID, PLAYER_ID)];
+
+    expect(invalidated.filter((key) => battleMapKeys.some((battleMapKey) => JSON.stringify(battleMapKey) === JSON.stringify(key)))).toHaveLength(turnEnded ? 2 : 0);
   });
 
   it("leaves the digest alone when the turn did not end, because nothing on the server moved", async () => {

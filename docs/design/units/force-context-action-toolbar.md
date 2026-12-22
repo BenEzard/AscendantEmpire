@@ -16,7 +16,7 @@ This is the design for the toolbar as a whole. It offers **Split Force**, **Crea
 | Multi-Force selection — a toolbar that judges the whole selection | Built — see [Aggregating over a selection](#aggregating-over-a-selection) |
 | Split Force — availability | Built — see [The Split Force strategy](#the-split-force-strategy) |
 | Create Village and Establish Camp — availability, gated on capability tags | Built — see [The settlement strategies](#the-settlement-strategies--create-village-and-establish-camp-ud-56) |
-| Battle — availability, and a placeholder dialog | Built — see [The Battle strategy](#the-battle-strategy-comm-1) |
+| Battle — availability, and opening the battle map | Built — see [The Battle strategy](#the-battle-strategy-comm-1) |
 | Initiate Battle — availability and the attack endpoint | Built — **CM-82**, see [The Initiate Battle strategy](#the-initiate-battle-strategy-cm-82) |
 | Make Contact — availability, the contact endpoint and the introduction card | Built — **D-1**, see [The Make Contact strategy](#the-make-contact-strategy-d-1) |
 | Manage Cargo — availability, options endpoint, write handler and dialog | Built — **F-34**, **F-42**, **F-40** and **RS-60**, see [The Manage Cargo strategy](#the-manage-cargo-strategy-f-34) |
@@ -388,8 +388,7 @@ Force's battle map tile rather than by looking for an open `Battle` on its campa
 also what refuses the Force a campaign step, and the two must never disagree. With several Forces selected,
 the aggregator's usual rules apply: the button is enabled only when every selected Force is in battle.
 
-Clicking it opens `BattleDialog` for the first selected Force. What that dialog shows is still to be
-designed, so today it is a placeholder.
+Clicking it opens the [battle map](../../campaign-and-battle-maps.md#vision) in place of the campaign map, with the first selected Force selected on it. A battle map the Player has already fought on can also be opened from its tile, with **View Battle Map** on the tile toolbar, which selects nothing.
 
 A Force only has a battle map tile once a battle has started — see [unit-movement.md](unit-movement.md#battles-on-entry) and [Spotting and battle](../campaign-map/vision.md#spotting-and-battle). A Force in battle stays on the campaign map (`GetPlayerCampaignMapHandler` includes battle-map Forces), which is what lets it be clicked at all.
 

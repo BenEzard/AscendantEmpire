@@ -82,6 +82,7 @@ public static class ApplicationStartup
         services.AddScoped<IBattleEntryDirectionReader, BattleEntryDirectionReader>();
         services.AddScoped<IPlayerBattleMapService, PlayerBattleMapService>();
         services.AddScoped<IBattleMapTreeReader, BattleMapTreeReader>();
+        services.AddScoped<IBattleMapTerrainReader, BattleMapTerrainReader>();
 
         // Campaign map vision, rivers, ownership and territory.
         services.AddScoped<ISightDataReader, SightDataReader>();

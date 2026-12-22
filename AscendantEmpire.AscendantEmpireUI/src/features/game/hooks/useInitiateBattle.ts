@@ -7,6 +7,7 @@ import { playerMapResourcesKey } from "@/features/map/hooks/usePlayerMapResource
 import { TILE_SUPPORT_KEY_PREFIX } from "@/features/map/hooks/useTileSupportLevels";
 import { TILE_SUSTENANCE_KEY_PREFIX } from "@/features/map/hooks/useTileSustenance";
 import { campaignPossibleActionsKey } from "./useCampaignPossibleActions";
+import { PLAYER_BATTLE_MAP_KEY_PREFIX, playerBattleMapTilesKey } from "./usePlayerBattleMap";
 
 /** Attacks the enemies sharing the forces' tile, and refreshes everything a battle starting may have changed. */
 export function useInitiateBattleMutation(
@@ -25,6 +26,9 @@ export function useInitiateBattleMutation(
       queryClient.invalidateQueries({ queryKey: TILE_SUPPORT_KEY_PREFIX });
       queryClient.invalidateQueries({ queryKey: knownForcesKey(gameId, playerId) });
       queryClient.invalidateQueries({ queryKey: sightingReportsKey(gameId, playerId) });
+
+      queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX });
+      queryClient.invalidateQueries({ queryKey: playerBattleMapTilesKey(gameId, playerId) });
 
       // The forces are in battle now, so their actions and the needs-orders list are both out of date.
       queryClient.invalidateQueries({ queryKey: ["forceContextActions"] });

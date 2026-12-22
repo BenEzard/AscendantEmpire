@@ -14,6 +14,7 @@ using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
+using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Battle;
 using AscendantEmpire.Domain.Enums.Forces;
@@ -231,9 +232,18 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("Starting a Battle gives each side a view of the whole battle map - fully explored for the attacker whose Turn it is, unexplored for the defender - and a bystander none.")]
-    public async Task ShouldGiveEachSideAViewOfTheBattleMapWithFullVisionForTheAttackerAsync()
+    [TestCase(true, Description = "An attacker who owns the tile knows its ground, so they start with the whole battle map explored.")]
+    [TestCase(false, Description = "A defender who owns the tile starts with it explored, as of their own last Turn rather than the attacker's.")]
+    public async Task ShouldExploreTheWholeMapForTheTilesOwnerAsync(bool isAttackerTheOwner)
     {
+        int defenderTurnId = await AddEndedTurnAsync(_defendingPlayerId);
+
+        (int ownerId, int otherId, int ownerTurnId) = isAttackerTheOwner
+            ? (_attackingPlayerId, _defendingPlayerId, _playerTurnId)
+            : (_defendingPlayerId, _attackingPlayerId, defenderTurnId);
+
+        await SetTileControllerAsync(_targetTileId, ownerId);
+
         ServiceResult<int> result = await StepAndCommenceAsync(RealBattleWriter(), _playerTurnId, MoveDirection.East);
 
         Assert.That(result.HasSucceeded, Is.True, () => FailureOf(result));
@@ -243,38 +253,55 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
         BattleMapIndex battleMap = await verify.BattleMapIndex.SingleAsync(index => index.CampaignMapId == _targetTileId);
         Dictionary<int, BattleMap> tilesById = await verify.BattleMap.Where(tile => tile.BattleMapIndexId == battleMap.Id).ToDictionaryAsync(tile => tile.Id);
 
-        List<PlayerBattleMap> attackerView = await verify.PlayerBattleMaps.Where(view => view.PlayerId == _attackingPlayerId).ToListAsync();
-        List<PlayerBattleMap> defenderView = await verify.PlayerBattleMaps.Where(view => view.PlayerId == _defendingPlayerId).ToListAsync();
+        List<PlayerBattleMap> ownerView = await verify.PlayerBattleMaps.Where(view => view.PlayerId == ownerId).ToListAsync();
+        List<PlayerBattleMap> otherView = await verify.PlayerBattleMaps.Where(view => view.PlayerId == otherId).ToListAsync();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(attackerView, Has.Count.EqualTo(_BATTLE_MAP_SIZE * _BATTLE_MAP_SIZE), "One row per battle tile for the attacker.");
-            Assert.That(defenderView, Has.Count.EqualTo(_BATTLE_MAP_SIZE * _BATTLE_MAP_SIZE), "And for the defender.");
+            Assert.That(ownerView, Has.Count.EqualTo(_BATTLE_MAP_SIZE * _BATTLE_MAP_SIZE), "One row per battle tile for the owner.");
+            Assert.That(otherView, Has.Count.EqualTo(_BATTLE_MAP_SIZE * _BATTLE_MAP_SIZE), "And for the other side.");
             Assert.That(await verify.PlayerBattleMaps.AnyAsync(view => view.PlayerId == _bystandingPlayerId), Is.False, "A Player with no part in the Battle has no view of its map.");
 
-            Assert.That(attackerView.Concat(defenderView), Has.All.Matches<PlayerBattleMap>(view => view.GameId == _gameId && view.BattleMapIndexId == battleMap.Id && tilesById.ContainsKey(view.BattleMapId)),
+            Assert.That(ownerView.Concat(otherView), Has.All.Matches<PlayerBattleMap>(view =>
+                view.GameId == _gameId
+                && view.BattleMapIndexId == battleMap.Id
+                && view.XCoord == tilesById[view.BattleMapId].XCoord
+                && view.YCoord == tilesById[view.BattleMapId].YCoord),
                 "Every row describes a tile of the map the Battle is fought on.");
 
-            // The attacker's rows are the ground exactly as it is, seen during the Turn the attack was made in.
-            Assert.That(attackerView, Has.All.Matches<PlayerBattleMap>(view =>
-                view.XCoord == tilesById[view.BattleMapId].XCoord
-                && view.YCoord == tilesById[view.BattleMapId].YCoord
-                && view.BiomeTypeId == tilesById[view.BattleMapId].BiomeTypeId
+            Assert.That(ownerView, Has.All.Matches<PlayerBattleMap>(view =>
+                view.BiomeTypeId == tilesById[view.BattleMapId].BiomeTypeId
                 && view.AltitudeLevel == tilesById[view.BattleMapId].AltitudeLevel
-                && view.FirstSeenOnTurnId == _playerTurnId
-                && view.LastSeenOnTurnId == _playerTurnId),
-                "The attacker has explored the whole battle map.");
+                && view.FirstSeenOnTurnId == ownerTurnId
+                && view.LastSeenOnTurnId == ownerTurnId),
+                "The owner has explored the whole battle map.");
 
-            // The defender's rows know where each tile is and nothing else about it.
-            Assert.That(defenderView, Has.All.Matches<PlayerBattleMap>(view =>
-                view.XCoord == tilesById[view.BattleMapId].XCoord
-                && view.YCoord == tilesById[view.BattleMapId].YCoord
-                && view.BiomeTypeId == BiomeType.Unknown
-                && view.AltitudeLevel == null
-                && view.FirstSeenOnTurnId == null
-                && view.LastSeenOnTurnId == null),
-                "The defender has explored none of it.");
+            Assert.That(otherView, Has.All.Matches<PlayerBattleMap>(view => IsUnexplored(view)), "The other side has explored none of it.");
         }
+    }
+
+    [TestCase(false, Description = "On unowned ground neither side knows the battlefield.")]
+    [TestCase(true, Description = "A tile owned by somebody not fighting reveals nothing, to them or to either side.")]
+    public async Task ShouldExploreNothingWhenNoSideOwnsTheTileAsync(bool isBystanderTheOwner)
+    {
+        if (isBystanderTheOwner)
+        {
+            await SetTileControllerAsync(_targetTileId, _bystandingPlayerId);
+        }
+
+        await AssertNobodyHasExploredAsync(await StepAndCommenceAsync(RealBattleWriter(), _playerTurnId, MoveDirection.East));
+    }
+
+    [Test, Description("Claiming a tile is not owning it, so a claim alone does not reveal the battlefield.")]
+    public async Task ShouldNotTreatAClaimAsOwnershipAsync()
+    {
+        await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
+        {
+            seed.CampaignMapClaims.Add(new CampaignMapClaim { CampaignMapId = _targetTileId, PlayerId = _attackingPlayerId, GameId = _gameId });
+            await seed.SaveChangesAsync();
+        }
+
+        await AssertNobodyHasExploredAsync(await StepAndCommenceAsync(RealBattleWriter(), _playerTurnId, MoveDirection.East));
     }
 
     [Test, Description("When the Battle's history cannot be written, the move, the starting tiles and every side's view of the map roll back with it, so a Force is never left on the tile unrecorded.")]
@@ -493,7 +520,48 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             battleWriter,
             new PlayerBattleMapService(NullLogger<PlayerBattleMapService>.Instance),
             new CampaignOwnershipReader(),
-            new SpottedForceReader());
+            new SpottedForceReader(),
+            new CampaignTurnService(NullLogger<CampaignTurnService>.Instance, DbFactory));
+    }
+
+    private async Task AssertNobodyHasExploredAsync(ServiceResult<int> result)
+    {
+        Assert.That(result.HasSucceeded, Is.True, () => FailureOf(result));
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        List<PlayerBattleMap> views = await verify.PlayerBattleMaps.ToListAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(views.Select(view => view.PlayerId).Distinct(), Is.EquivalentTo(new[] { _attackingPlayerId, _defendingPlayerId }));
+            Assert.That(views, Has.All.Matches<PlayerBattleMap>(view => IsUnexplored(view)));
+        }
+    }
+
+    /// <summary>Gives a Player a finished Turn from the Round before, and returns its id.</summary>
+    private async Task<int> AddEndedTurnAsync(int playerId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        PlayerTurn turn = new()
+        {
+            TurnQueueId = await context.PlayerTurns.Where(open => open.Id == _playerTurnId).Select(open => open.TurnQueueId).SingleAsync(),
+            PlayerId = playerId,
+            RoundNumber = _roundNumber - 1,
+            StartedAt = DateTimeOffset.UtcNow.AddHours(-2),
+            EndedAt = DateTimeOffset.UtcNow.AddHours(-1)
+        };
+
+        context.PlayerTurns.Add(turn);
+        await context.SaveChangesAsync();
+
+        return turn.Id;
+    }
+
+    private static bool IsUnexplored(PlayerBattleMap view)
+    {
+        return view.BiomeTypeId == BiomeType.Unknown && view.AltitudeLevel == null && view.FirstSeenOnTurnId == null && view.LastSeenOnTurnId == null;
     }
 
     private PlayerSpottedForce Spotting(int playerId, int unitInstanceId)
