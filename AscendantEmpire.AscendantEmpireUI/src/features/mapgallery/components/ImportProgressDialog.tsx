@@ -41,6 +41,7 @@ export default function ImportProgressDialog({
       status={status}
       successMessage={`Import complete. The new map has been added to the gallery.`}
       errorMessage={importPhase.phase === "error" ? importPhase.message : undefined}
+      warnings={importPhase.phase === "done" ? importPhase.warnings : undefined}
       onClose={onClose}
     />
   );

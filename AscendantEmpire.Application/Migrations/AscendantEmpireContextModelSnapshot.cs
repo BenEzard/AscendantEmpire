@@ -622,6 +622,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.PrimitiveCollection<string>("Warnings")
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("ProcessingId");
 
                     b.HasIndex("ProcessType")

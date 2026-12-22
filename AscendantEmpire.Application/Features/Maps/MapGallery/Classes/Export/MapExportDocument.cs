@@ -51,4 +51,12 @@ public class MapExportDocument
     /// as well as by the importer. Empty, or absent altogether in a 1.0 document, means a map with no rivers.
     /// </remarks>
     public IReadOnlyList<MapExportRiverEdge> Rivers { get; init; } = [];
+
+    /// <summary>
+    /// The MapResources placed on the map's tiles, ordered by <see cref="MapExportMapResource.RelativeId"/> and then slot.
+    /// </summary>
+    /// <remarks>
+    /// Absent in a document written before placements were exported, which imports as a map with none.
+    /// </remarks>
+    public IReadOnlyList<MapExportMapResource> MapResources { get; init; } = [];
 }

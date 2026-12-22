@@ -160,6 +160,8 @@ slots are already taken by other MapResources gains no Timber. Which Biomes coun
 habitats rather than named in code, so a habitat added in the MapResource Type Manager takes effect with
 no code change.
 
+**Placements travel with an exported map**, naming their type by code and their pinned scenario by number, so they survive a catalogue with different ids. An import skips a placement the importing catalogue cannot hold (a type or scenario it lacks, or no habitat for the tile) and lists it as a warning when the import completes. Push Out leaves placements alone: a game owns its instances once created, so changing the map's placements never reaches ongoing games.
+
 Each game created from the map starts with an instance of every placement. Its starting quantity is
 the one the editor set, if any; otherwise it is rolled from the `InitialQuantity` range when the game
 is created. A Distribution instead starts at its scenario's amounts (the editor may pin a scenario,
@@ -722,6 +724,6 @@ has nothing to improve. No research item is generated for a type found on sight.
 | `SurvivalRounds` and `ReseedLikelihood` are on the MapResourceType, so a stripped jungle and a stripped woodland must recover at the same rate. They are habitat-shaped values, and moving them onto `MapResourceHabitat` alongside `GrowthPercentage` would let dormancy vary by Biome for every renewable type. | [Exhaustion and survival](#exhaustion-and-survival) |
 | Nothing checks that a scenario pinned on a gallery placement is weighted in that tile's Biome, so a bamboo scenario can be pinned onto a Forest tile. Habitat compatibility is checked per type, which cannot see it. | `UpdateGalleryMapResourceHandler` |
 | A Distribution instance's total is not stored. `MapResourceInstance.Quantity` is null and the total is summed from `MapResourceInstanceAmount` wherever it is needed, including growth. | [Instances](#instances) |
-| Importing a map creates its tiles but none of the placements their Biomes imply, so an imported Forest map starts with no Timber until a tile is repainted. Generation and the editor's Biome brush both pre-assign it; import has no equivalent pass, and the export document carries no placements to restore either. | `MapImportExecutor` |
+| Importing an export that carries no placements creates its tiles without the ones their Biomes imply, so an imported Forest map starts with no Timber until a tile is repainted. Generation and the editor's Biome brush both pre-assign it; import only restores the placements the document lists. | `MapImportExecutor` |
 | A habitat naming no Geography can still land on a tile of the wrong water-ness. A tile is water when either its Biome or its Geography is, so a land type whose habitat names a land Biome and Any Geography covers a water Geography painted inside that Biome. The catalogue rule cannot close it: the habitat names nothing wrong. It belongs where an instance is placed, which is also where the Biome-implied placement rules already read the tile. | `BiomeImpliedResourceRules` |
 | Not every MapResourceType is seeded. The seed's **Map Resources** target writes the resources registered in `MapResourceTypeSeedData`; anything it does not cover is authored by hand in the MapResource Type Manager. Adding one is a seed-data file plus a line of that registry. | `MapResourceTypeSeedData` |

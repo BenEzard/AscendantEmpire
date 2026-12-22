@@ -665,6 +665,7 @@ function MapGalleryEditor() {
           </>
         }>
         <p>Pushing out map updates can be destructive to ongoing games. Are you sure you want to do this?</p>
+        <p className="mt-2">MapResource placements are not pushed out: ongoing games keep the MapResources they already have.</p>
       </Modal>
 
       {(tilesLoading || tilesFetching) && (

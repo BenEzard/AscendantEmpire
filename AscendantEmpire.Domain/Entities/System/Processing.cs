@@ -38,4 +38,9 @@ public class Processing
     /// JSON bag of context specific to the process type (e.g. <c>{ "mapGalleryIndexId": 5 }</c>).
     /// </summary>
     public string? MetadataJson { get; set; }
+
+    /// <summary>
+    /// What a completed process had to skip, for the person who ran it, or <see langword="null"/> when it skipped nothing.
+    /// </summary>
+    public List<string>? Warnings { get; set; }
 }

@@ -93,6 +93,28 @@ describe("when the operation completes", () => {
 
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it("lists warnings and stays open, so what was skipped survives long enough to be read", () => {
+    const onClose = vi.fn();
+
+    render(
+      <ProgressOperationDialog
+        open
+        title="Importing"
+        operationLabel="Working…"
+        progressPercent={100}
+        status="done"
+        warnings={["Coal was skipped at (1,0): no habitat."]}
+        onClose={onClose}
+      />,
+    );
+
+    expect(screen.getByText("Coal was skipped at (1,0): no habitat.")).toBeInTheDocument();
+
+    runOutTheAutoCloseDelay();
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });
 
 describe("when the operation fails", () => {

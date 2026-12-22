@@ -17,4 +17,9 @@ public class DTProcessingStatus
     public DateTime StartedAt { get; init; }
     public DateTime? CompletedAt { get; init; }
     public string? ErrorMessage { get; init; }
+
+    /// <summary>
+    /// What a completed process had to skip. Empty when nothing was.
+    /// </summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
 }

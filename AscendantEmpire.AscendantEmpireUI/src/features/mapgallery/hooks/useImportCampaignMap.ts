@@ -7,7 +7,7 @@ export type ImportPhase =
   | { phase: "idle" }
   | { phase: "starting" }
   | { phase: "polling"; processId: number }
-  | { phase: "done" }
+  | { phase: "done"; warnings: string[] }
   | { phase: "error"; message: string };
 
 export interface UseImportCampaignMapResult {
@@ -50,7 +50,7 @@ export function useImportCampaignMap(): UseImportCampaignMapResult {
   if (importPhase.phase === "polling") {
     if (poll.phase === "done") {
       setProgressPercent(100);
-      setImportPhase({ phase: "done" });
+      setImportPhase({ phase: "done", warnings: poll.data?.warnings ?? [] });
     } else {
       if (progressPercent !== poll.progressPercent) {
         setProgressPercent(poll.progressPercent);

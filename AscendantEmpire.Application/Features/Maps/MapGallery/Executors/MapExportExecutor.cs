@@ -5,8 +5,10 @@ using AscendantEmpire.Application.BackgroundServices;
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Classes.Export;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Application.Options;
+using AscendantEmpire.BackendContracts.MapResources.GalleryPlacements;
 using AscendantEmpire.Domain.Entities.BackgroundProcessing;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Enums.Maps;
@@ -90,10 +92,12 @@ internal sealed class MapExportExecutor(
                 .AsNoTracking()
                 .ToListAsync(cancellationToken);
 
+            List<MapExportMapResource> mapResources = await LoadMapResourcesAsync(index, cancellationToken);
+
             await UpdateProgressAsync(processing, 60, cancellationToken);
 
             // Build the export document.
-            MapExportDocument document = BuildDocument(index, tiles, biomes, geographies, startPositions);
+            MapExportDocument document = BuildDocument(index, tiles, biomes, geographies, startPositions, mapResources);
 
             await UpdateProgressAsync(processing, 80, cancellationToken);
 
@@ -126,12 +130,33 @@ internal sealed class MapExportExecutor(
         }
     }
 
+    /// <summary>
+    /// The map's MapResource placements, named by type code and scenario number rather than by id.
+    /// </summary>
+    private async Task<List<MapExportMapResource>> LoadMapResourcesAsync(CampaignMapGalleryIndex index, CancellationToken cancellationToken)
+    {
+        List<GalleryMapResource> placements = await GalleryMapResourceQueries.ReadAsync(context, index.Id, placementId: null, cancellationToken);
+
+        Dictionary<int, string> codesByTypeId = await context.MapResourceTypes
+            .ToDictionaryAsync(type => type.Id, type => type.Code, cancellationToken);
+
+        return [.. placements.Select(placement => new MapExportMapResource
+        {
+            RelativeId = placement.YCoord * index.Width + placement.XCoord,
+            Slot = placement.Slot,
+            MapResourceTypeCode = codesByTypeId[placement.MapResourceTypeId],
+            InitialQuantity = placement.InitialQuantity,
+            DistributionScenarioNumber = placement.DistributionScenarioNumber
+        })];
+    }
+
     private static MapExportDocument BuildDocument(
         CampaignMapGalleryIndex index,
         IEnumerable<CampaignMapGallery> tiles,
         IEnumerable<CampaignBiome> biomes,
         IEnumerable<CampaignGeography> geographies,
-        IEnumerable<CampaignMapStartPosition> startPositions)
+        IEnumerable<CampaignMapStartPosition> startPositions,
+        IReadOnlyList<MapExportMapResource> mapResources)
     {
         // Build tile list ordered by relativeId = Y * Width + X
         List<MapExportTile> exportTiles = [.. tiles
@@ -224,7 +249,8 @@ internal sealed class MapExportExecutor(
             Biomes = exportBiomes,
             Geographies = exportGeographies,
             StartPositions = exportStartPositions,
-            Rivers = exportRivers
+            Rivers = exportRivers,
+            MapResources = mapResources
         };
     }
 

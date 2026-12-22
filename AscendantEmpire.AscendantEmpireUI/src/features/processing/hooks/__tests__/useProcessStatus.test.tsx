@@ -39,6 +39,7 @@ function aStatus(status: ProcessingStatusName, overrides: Partial<ProcessingStat
     startedAt: "2026-10-21T08:40:00Z",
     completedAt: null,
     errorMessage: null,
+    warnings: [],
     ...overrides,
   };
 }

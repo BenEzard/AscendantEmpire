@@ -35,6 +35,8 @@ export interface ProcessingStatusDto {
   completedAt: string | null;
   /** The account of the failure given by the server. Only populated once status is "Failed". */
   errorMessage: string | null;
+  /** What a completed process had to skip. Empty when nothing was. */
+  warnings: string[];
 }
 
 /**

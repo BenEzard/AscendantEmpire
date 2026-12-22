@@ -15,6 +15,7 @@ using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.Geographies.AddCampaignMapGeography;
 using AscendantEmpire.Domain.Entities.BackgroundProcessing;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
+using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Processing;
 using AscendantEmpire.Domain.Enums.System;
@@ -94,7 +95,10 @@ internal sealed class MapImportExecutor(
 
             // --- Tiles --------------------------------------------------------------------
             await ImportTilesAsync(document, newIndex, cancellationToken);
-            await UpdateProgressAsync(processing, 85, cancellationToken);
+            await UpdateProgressAsync(processing, 80, cancellationToken);
+
+            List<string> warnings = await ImportMapResourcesAsync(document, newIndex, cancellationToken);
+            await UpdateProgressAsync(processing, 90, cancellationToken);
 
             // --- Start positions ----------------------------------------------------------
             await ImportStartPositionsAsync(document, newIndex.Id, cancellationToken);
@@ -108,6 +112,7 @@ internal sealed class MapImportExecutor(
             processing.ProgressPercent = 100;
             processing.CompletedAt = DateTime.UtcNow;
             processing.ResultReference = newIndex.Id.ToString();
+            processing.Warnings = warnings.Count == 0 ? null : warnings;
             await context.SaveChangesAsync(cancellationToken);
 
             logger.LogInformation(
@@ -534,6 +539,146 @@ internal sealed class MapImportExecutor(
         await context.SaveChangesAsync(cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Recreates the document's MapResource placements on the imported tiles, skipping any this database's catalogue cannot hold.
+    /// </summary>
+    /// <remarks>
+    /// A placement is held to the rules the map editor places under, but one that breaks them is skipped rather than failing the import: the catalogue is this
+    /// database's own, so a good export can name a type or scenario it lacks.
+    /// </remarks>
+    /// <returns>A warning for each type and reason that placements were skipped for.</returns>
+    private async Task<List<string>> ImportMapResourcesAsync(MapExportDocument document, CampaignMapGalleryIndex newIndex, CancellationToken cancellationToken)
+    {
+        if (document.MapResources.Count == 0)
+        {
+            return [];
+        }
+
+        Dictionary<(int X, int Y), CampaignMapGallery> tilesByPosition = await context.CampaignMapGallery
+            .AsNoTracking()
+            .Where(tile => tile.CampaignMapGalleryIndexId == newIndex.Id)
+            .ToDictionaryAsync(tile => (tile.XCoord, tile.YCoord), cancellationToken);
+
+        List<MapResourceType> types = await context.MapResourceTypes
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(type => type.Habitats)
+            .Include(type => type.DistributionScenarios)
+            .ToListAsync(cancellationToken);
+
+        // Case-insensitive to match the database's default collation.
+        Dictionary<string, MapResourceType> typesByCode = types.ToDictionary(type => type.Code, StringComparer.OrdinalIgnoreCase);
+
+        HashSet<(int TileId, byte Slot)> takenSlots = [];
+        HashSet<(int TileId, int TypeId)> placedTypes = [];
+        List<(string TypeName, string Reason, int X, int Y)> skipped = [];
+
+        foreach (MapExportMapResource placement in document.MapResources)
+        {
+            (int x, int y) = FromRelativeId(placement.RelativeId, newIndex.Width);
+            tilesByPosition.TryGetValue((x, y), out CampaignMapGallery? tile);
+            typesByCode.TryGetValue(placement.MapResourceTypeCode, out MapResourceType? type);
+
+            string? reason = FindPlacementProblem(placement, tile, type);
+
+            if (reason == null && takenSlots.Contains((tile!.CampaignMapGalleryId, placement.Slot)))
+            {
+                reason = "the slot is already taken";
+            }
+
+            if (reason == null && placedTypes.Contains((tile!.CampaignMapGalleryId, type!.Id)))
+            {
+                reason = "the tile already has it";
+            }
+
+            if (reason != null)
+            {
+                skipped.Add((type?.DisplayName ?? placement.MapResourceTypeCode, reason, x, y));
+                continue;
+            }
+
+            takenSlots.Add((tile!.CampaignMapGalleryId, placement.Slot));
+            placedTypes.Add((tile.CampaignMapGalleryId, type!.Id));
+
+            context.CampaignMapGalleryResources.Add(new CampaignMapGalleryResource
+            {
+                CampaignMapGalleryId = tile.CampaignMapGalleryId,
+                MapResourceTypeId = type.Id,
+                Slot = placement.Slot,
+                InitialQuantity = ScaledResourceValue.ToRaw(placement.InitialQuantity),
+                MapResourceDistributionScenarioId = type.DistributionScenarios
+                    .SingleOrDefault(scenario => scenario.ScenarioNumber == placement.DistributionScenarioNumber)?.Id
+            });
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        return [.. skipped
+            .GroupBy(skip => (skip.TypeName, skip.Reason))
+            .Select(group => DescribeSkipped(group.Key.TypeName, group.Key.Reason, [.. group.Select(skip => (skip.X, skip.Y))]))];
+    }
+
+    /// <summary>
+    /// Why the placement cannot exist on the tile in this database, or <see langword="null"/> when it can.
+    /// </summary>
+    private static string? FindPlacementProblem(MapExportMapResource placement, CampaignMapGallery? tile, MapResourceType? type)
+    {
+        if (type == null)
+        {
+            return "this database has no such MapResourceType";
+        }
+
+        if (tile == null)
+        {
+            return "the map has no such tile";
+        }
+
+        if (placement.Slot is < CampaignMapGalleryResource.MIN_SLOT or > CampaignMapGalleryResource.MAX_SLOT)
+        {
+            return $"slot {placement.Slot} does not exist";
+        }
+
+        bool hasHabitat = type.Habitats.Any(habitat =>
+            habitat.BiomeTypeId == tile.BiomeTypeId
+            && (habitat.CampaignMapGeographyTypeId == null || habitat.CampaignMapGeographyTypeId == tile.CampaignMapGeographyTypeId));
+
+        if (hasHabitat == false)
+        {
+            return "it has no habitat for the tile's Biome and Geography";
+        }
+
+        if (placement.DistributionScenarioNumber != null
+            && (type.IsDistribution == false || type.DistributionScenarios.Any(scenario => scenario.ScenarioNumber == placement.DistributionScenarioNumber) == false))
+        {
+            return $"it has no scenario {placement.DistributionScenarioNumber} in this database";
+        }
+
+        if (placement.InitialQuantity != null && (type.IsDistribution || type.IsStratified))
+        {
+            return "it does not start from a single quantity in this database";
+        }
+
+        if (placement.InitialQuantity < 0)
+        {
+            return "its starting quantity is negative";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// One warning for every tile a type was skipped on for the same reason, since a missing type can be on hundreds of them.
+    /// </summary>
+    private static string DescribeSkipped(string typeName, string reason, IReadOnlyList<(int X, int Y)> positions)
+    {
+        const int maxListedTiles = 5;
+
+        string listed = string.Join(", ", positions.Take(maxListedTiles).Select(position => $"({position.X},{position.Y})"));
+        string more = positions.Count > maxListedTiles ? $" and {positions.Count - maxListedTiles} more" : string.Empty;
+
+        return $"{typeName} was skipped at {listed}{more}: {reason}.";
     }
 
     /// <summary>

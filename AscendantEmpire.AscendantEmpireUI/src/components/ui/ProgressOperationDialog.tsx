@@ -17,6 +17,8 @@ export interface ProgressOperationDialogProps {
   successMessage?: string;
   /** Shown inside a danger Alert when status === "error". */
   errorMessage?: string;
+  /** Listed under the success Alert when status === "done". Any at all keeps the dialog open until dismissed. */
+  warnings?: readonly string[];
   onClose: () => void;
 }
 
@@ -26,7 +28,7 @@ export interface ProgressOperationDialogProps {
  *
  * Once the operation completes — the bar reaches 100, or the caller reports "done" — there is nothing
  * left to cancel, so the footer button becomes "Complete" and the dialog closes itself after a short
- * pause. A failure never auto-closes: the error has to be read, and dismissed deliberately.
+ * pause. A failure, or a success with warnings, never auto-closes: it has to be read, and dismissed deliberately.
  */
 export default function ProgressOperationDialog({
   open,
@@ -36,8 +38,10 @@ export default function ProgressOperationDialog({
   status,
   successMessage,
   errorMessage,
+  warnings = [],
   onClose,
 }: ProgressOperationDialogProps) {
+  const hasWarnings = warnings.length > 0;
   const clamped = Math.min(Math.max(progressPercent, 0), 100);
 
   // Completion is either the end of the caller's state machine ("done") or a full bar while still
@@ -50,7 +54,7 @@ export default function ProgressOperationDialog({
   const closeOnCompletion = useEffectEvent(() => onClose());
 
   useEffect(() => {
-    if (!open || !isComplete) {
+    if (!open || !isComplete || hasWarnings) {
       return;
     }
 
@@ -58,7 +62,7 @@ export default function ProgressOperationDialog({
 
     // Clears on unmount, on close, and if the operation somehow leaves the completed state.
     return () => window.clearTimeout(timer);
-  }, [open, isComplete]);
+  }, [open, isComplete, hasWarnings]);
 
   // "Cancel" is only honest while the operation can still be abandoned; past that the button only dismisses.
   const closeButtonLabel = status === "error" ? "Close" : isComplete ? "Complete" : "Cancel";
@@ -92,6 +96,16 @@ export default function ProgressOperationDialog({
 
         {status === "done" && (
           <Alert variant="success">{successMessage ?? "Operation completed successfully."}</Alert>
+        )}
+
+        {status === "done" && hasWarnings && (
+          <Alert variant="warning" className="max-h-60 overflow-y-auto">
+            <ul className="list-disc pl-4">
+              {warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          </Alert>
         )}
 
         {status === "error" && (

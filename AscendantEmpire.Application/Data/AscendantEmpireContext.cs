@@ -3620,6 +3620,9 @@ public class AscendantEmpireContext : DbContext
             entity.Property(x => x.ErrorMessage)
                 .HasColumnType("nvarchar(max)");
 
+            entity.PrimitiveCollection(x => x.Warnings)
+                .HasColumnType("nvarchar(max)");
+
             entity.HasIndex(x => x.Status)
                 .HasDatabaseName("IX_Processing_Status");
 

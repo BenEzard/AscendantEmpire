@@ -44,7 +44,8 @@ internal class GetProcessingStatusHandler(
             ProgressPercent = processing.ProgressPercent,
             StartedAt = processing.StartedAt,
             CompletedAt = processing.CompletedAt,
-            ErrorMessage = processing.ErrorMessage
+            ErrorMessage = processing.ErrorMessage,
+            Warnings = processing.Warnings ?? []
         };
 
         return ServiceResult<DTProcessingStatus>.Succeed(dto);
