@@ -62,6 +62,14 @@ internal static class StarterTemplateSeedData
                 },
                 new CatalogueTemplateDto
                 {
+                    Code = "spearman",
+                    DisplayName = "Spearman",
+                    MapImagePath = "ancient-spearman_40px.png",
+                    BaseCode = "human",
+                    SlotComponentCodes = new Dictionary<string, string> { ["slot-1"] = "primitive-spear" },
+                },
+                new CatalogueTemplateDto
+                {
                     Code = "blowgunner",
                     DisplayName = "Blowgunner",
                     MapImagePath = "blowdart_40px.png",

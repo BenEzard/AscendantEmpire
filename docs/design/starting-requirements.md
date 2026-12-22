@@ -172,16 +172,16 @@ is the body plus one fitted component:
 | Map Image | `settlers_40px.png` | `tracker_40px.png` |
 | Resolves to | Settler tag → Unled, 100 | Scout tag → Unled, 1 |
 
-The seed also writes two armed templates the catalogue starts with, both on the `human` base with the weapon in `slot-1` (Primary Weapon):
+The seed also writes the armed templates the catalogue starts with, all on the `human` base with the weapon in `slot-1` (Primary Weapon):
 
-| | Warrior | Blowgunner |
-| --- | --- | --- |
-| Code | `warrior` | `blowgunner` |
-| `slot-1` (Primary Weapon) | `club` | `blow-pipe` |
-| Map Image | `primitive-man-with-club_40px.png` | `blowdart_40px.png` |
-| Resolves to | Infantry tag → Commissioned | Ranged tag → Commissioned |
+| | Warrior | Spearman | Blowgunner |
+| --- | --- | --- | --- |
+| Code | `warrior` | `spearman` | `blowgunner` |
+| `slot-1` (Primary Weapon) | `club` | `primitive-spear` | `blow-pipe` |
+| Map Image | `primitive-man-with-club_40px.png` | `ancient-spearman_40px.png` | `blowdart_40px.png` |
+| Resolves to | Infantry tag → Commissioned | Infantry tag, from the body → Commissioned | Ranged tag → Commissioned |
 
-Neither is a starter: game setup spawns only the codes it demands, and neither resolves to an unled organisation it could size a spawn from.
+None is a starter: game setup spawns only the codes it demands, and none resolves to an unled organisation it could size a spawn from.
 
 Game setup looks for the codes `SETTLER` and `SCOUT`. **Matching is case-insensitive**, which is what lets the
 lower-case seeded codes satisfy it — and it matters for hand-authoring too, because the Unit Designer derives
