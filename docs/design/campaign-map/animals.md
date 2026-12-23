@@ -63,10 +63,11 @@ Meats are kept **separate for food variety**: a diet drawn from several meats wi
 | Venison | Deer, antelope, reindeer |
 | Camelid Meat | Camel, guanaco, vicuña |
 | Poultry | Every bird: game birds, junglefowl, ducks, geese, turkey, pigeon, ostrich, peafowl |
-| Small Game Meat | Rabbit, fur-bearers, turtle, crocodile |
-| Big Game Meat | Elephant, mammoth, hippo, rhino, bear, giraffe |
+| Small Game Meat | Rabbit, fur-bearers, turtle, crocodile, primates |
+| Canine Meat | Wolf, dog |
+| Big Game Meat | Elephant, mammoth, hippo, rhino, bear, giraffe, big cats |
 
-Big Game Meat stands for megafauna as a whole: a megafauna meat is not a distinct dish worth its own variety bonus. Every meat is a member of the human-food supply set.
+Big Game Meat stands for megafauna and the big cats as a whole: meat from either is rarely eaten and not a distinct dish worth its own variety bonus. Every meat is a member of the human-food supply set.
 
 ### Unlocking a meat
 
@@ -75,7 +76,7 @@ A hunting technology grants each meat, chosen by the **size of the animal**:
 | Technology | Meats |
 | --- | --- |
 | Small Game Hunting | Poultry, Small Game Meat |
-| Medium Game Hunting | Mutton, Goat Meat, Venison |
+| Medium Game Hunting | Mutton, Goat Meat, Venison, Canine Meat |
 | Large Game Hunting | Equine Meat, Camelid Meat, Beef, Big Game Meat |
 
 A meat shared by animals of different sizes sits in the tier of its **largest** animal: Equine Meat is Large Game Hunting because of the horse, though the donkey alone would be Medium.
@@ -92,7 +93,7 @@ Every meat must be granted by something. A meat nothing grants is one the Player
 | Feathers | Off | As Hides, for birds. |
 | By-products | Varies | Ivory, Furs, Antler, Horn, Fat, Blubber, Oil, Shell, Honey, Wax, Silk. Each is added by the first animal that needs it. |
 
-An animal with no food value (wolf, raptors, primates) yields no meat at all.
+An animal kept for something other than food still yields meat when hunted, if people ate it: wolves and dogs were eaten. Only an animal with no real food value (raptors, parrots) yields no meat.
 
 ## Not part of seeding
 
