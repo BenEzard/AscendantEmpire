@@ -1553,6 +1553,7 @@ internal static class TechnologySeedData
                 Grants =
                 [
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.MUTTON },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.GOAT_MEAT },
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.EQUINE_MEAT }
                 ]
             },
