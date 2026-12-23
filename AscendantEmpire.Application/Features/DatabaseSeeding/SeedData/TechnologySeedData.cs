@@ -1549,6 +1549,11 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" }
+                ],
+                Grants =
+                [
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.MUTTON },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.EQUINE_MEAT }
                 ]
             },
             new UpsertTechnologyDto
@@ -3116,6 +3121,11 @@ internal static class TechnologySeedData
                         PrerequisiteTechnologyCode = "SpearThrowers",
                         PrerequisiteKind = TechnologyPrerequisiteKind.Optional
                     },
+                ],
+                Grants =
+                [
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.CAMEL_MEAT },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.ELEPHANT_MEAT }
                 ]
             },
             new UpsertTechnologyDto

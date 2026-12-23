@@ -9,7 +9,7 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Hunted for <see cref="AssetSeedData.HORSE_MEAT"/>, bone and hides until a domestication technology moves the herd to Capture (RS-89), which is when it yields
+/// Hunted for <see cref="AssetSeedData.EQUINE_MEAT"/>, bone and hides until a domestication technology moves the herd to Capture (RS-89), which is when it yields
 /// the live <see cref="AssetSeedData.HORSE"/>. The live Asset is seeded already but no yield names it yet.
 /// </para>
 /// <para>
@@ -66,7 +66,7 @@ internal sealed class HorsesSeedData : IMapResourceTypeSeed
 
     public string Code => "horses";
 
-    public IReadOnlyCollection<string> AssetCodes => [AssetSeedData.HORSE_MEAT, _BONE_ASSET, _HIDES_ASSET];
+    public IReadOnlyCollection<string> AssetCodes => [AssetSeedData.EQUINE_MEAT, _BONE_ASSET, _HIDES_ASSET];
 
     public int ItemCount => AssetCodes.Count;
 
@@ -105,7 +105,7 @@ internal sealed class HorsesSeedData : IMapResourceTypeSeed
             [
                 new MapResourceTypeYieldDto
                 {
-                    AssetId = assetIdsByCode[AssetSeedData.HORSE_MEAT],
+                    AssetId = assetIdsByCode[AssetSeedData.EQUINE_MEAT],
                     AmountPerUnit = _MEAT_PER_HORSE,
                     IsEnabledByDefault = true
                 },

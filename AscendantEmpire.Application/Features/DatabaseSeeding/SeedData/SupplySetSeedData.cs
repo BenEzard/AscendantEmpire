@@ -45,7 +45,7 @@ internal static class SupplySetSeedData
                     Member(assetCode: "Foodstuffs.Meat.Fish"),
                     Member(assetCode: "Foodstuffs.Meat.Shellfish"),
                     Member(assetCode: AssetSeedData.CAMEL_MEAT),
-                    Member(assetCode: AssetSeedData.HORSE_MEAT),
+                    Member(assetCode: AssetSeedData.EQUINE_MEAT),
                     Member(assetCode: AssetSeedData.MUTTON),
                     Member(assetCode: AssetSeedData.ELEPHANT_MEAT),
 

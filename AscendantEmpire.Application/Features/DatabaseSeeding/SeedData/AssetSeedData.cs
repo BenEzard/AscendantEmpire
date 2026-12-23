@@ -64,12 +64,16 @@ internal static class AssetSeedData
     public const string BASKET = "ConsumerGoods.ConsumerGoods.Basket";
 
     /// <summary>
-    /// A herd animal's live Asset and its meat, spelled out because the herd's MapResourceType seed names them by code.
+    /// A herd animal's live Asset and its meat, spelled out because the herd's MapResourceType seed and the hunting technology granting the meat name them by code.
     /// </summary>
+    /// <remarks>
+    /// Meats are kept apart for food variety, but close kin share one: horses and donkeys both yield <see cref="EQUINE_MEAT"/>.
+    /// </remarks>
     public const string CAMEL = "Livestock.Livestock.Camel";
     public const string CAMEL_MEAT = "Foodstuffs.Meat.CamelMeat";
     public const string HORSE = "Livestock.Livestock.Horse";
-    public const string HORSE_MEAT = "Foodstuffs.Meat.HorseMeat";
+    public const string DONKEY = "Livestock.Livestock.Donkey";
+    public const string EQUINE_MEAT = "Foodstuffs.Meat.EquineMeat";
     public const string SHEEP = "Livestock.Livestock.Sheep";
     public const string MUTTON = "Foodstuffs.Meat.Mutton";
     public const string ELEPHANT = "Livestock.Livestock.Elephant";
@@ -679,12 +683,12 @@ internal static class AssetSeedData
                         },
                         new UpsertAssetDto
                         {
-                            Code = HORSE_MEAT,
-                            DisplayName = "Horse Meat",
+                            Code = EQUINE_MEAT,
+                            DisplayName = "Equine Meat",
                             CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             IconPath = "/resources/food/meat-02_40px.png",
                             StorageClassCode = StorageClassSeedData.LARDER,
-                            Description = "Rich, sweet meat butchered from a wild horse run down on the open plain.",
+                            Description = "Lean, sweetish meat butchered from wild horses and asses run down on the plain or in the dry scrub.",
                             IsNaturallyOccurring = true
                         },
                         new UpsertAssetDto
@@ -871,6 +875,16 @@ internal static class AssetSeedData
                             IconPath = "/resources/animals/elephant_40px.png",
                             StorageClassCode = StorageClassSeedData.PENS,
                             Description = "The great beast of the savanna and the jungle. Tamed for heavy labour, hauling timber and stone, and as a towering mount of war.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
+                            Code = DONKEY,
+                            DisplayName = "Donkey",
+                            CarryingWeight = _HEAVY_CARRYING_WEIGHT,
+                            IconPath = "/resources/animals/donkey_40px.png",
+                            StorageClassCode = StorageClassSeedData.PENS,
+                            Description = "A patient, sure-footed beast of the dry country. Bred for the pack train, the plough and the mill, and content on the poorest grazing.",
                             IsNaturallyOccurring = true
                         }
                     ]
