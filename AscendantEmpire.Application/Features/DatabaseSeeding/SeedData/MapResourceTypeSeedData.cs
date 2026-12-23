@@ -34,7 +34,8 @@ internal static class MapResourceTypeSeedData
         new IncenseSeedData(),
         new FishSeedData(),
         new CamelsSeedData(),
-        new HorsesSeedData()
+        new HorsesSeedData(),
+        new SheepSeedData()
     ];
 
     /// <summary>

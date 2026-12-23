@@ -70,6 +70,8 @@ internal static class AssetSeedData
     public const string CAMEL_MEAT = "Foodstuffs.Meat.CamelMeat";
     public const string HORSE = "Livestock.Livestock.Horse";
     public const string HORSE_MEAT = "Foodstuffs.Meat.HorseMeat";
+    public const string SHEEP = "Livestock.Livestock.Sheep";
+    public const string MUTTON = "Foodstuffs.Meat.Mutton";
 
     /// <summary>
     /// The artwork for the three armed services. One per service, and used once each, unlike the population icons above.
@@ -675,6 +677,16 @@ internal static class AssetSeedData
                             Description = "Rich, sweet meat butchered from a wild horse run down on the open plain.",
                             IsNaturallyOccurring = true
                         },
+                        new UpsertAssetDto
+                        {
+                            Code = MUTTON,
+                            DisplayName = "Mutton",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
+                            IconPath = "/resources/food/meat-02_40px.png",
+                            StorageClassCode = StorageClassSeedData.LARDER,
+                            Description = "Fatty, strong-flavoured meat butchered from a wild sheep taken on the pasture.",
+                            IsNaturallyOccurring = true
+                        },
                     ]
                 },
                 new UpsertAssetCategoryDto
@@ -819,6 +831,16 @@ internal static class AssetSeedData
                             IconPath = "/resources/animals/horse1_40px.png",
                             StorageClassCode = StorageClassSeedData.PENS,
                             Description = "A swift grazer of the open plains. Bred for riding, draught and the pack train, and the making of any mounted force.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
+                            Code = SHEEP,
+                            DisplayName = "Sheep",
+                            CarryingWeight = _HEAVY_CARRYING_WEIGHT,
+                            IconPath = "/resources/animals/sheep_40px.png",
+                            StorageClassCode = StorageClassSeedData.PENS,
+                            Description = "A hardy flock animal of the grasslands. Bred for wool, milk and meat, and quick to multiply under a shepherd's care.",
                             IsNaturallyOccurring = true
                         }
                     ]
