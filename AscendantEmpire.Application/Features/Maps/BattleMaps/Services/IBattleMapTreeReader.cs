@@ -6,7 +6,7 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 
 /// <summary>
-/// Works out which tiles of a saved Battle Map have a tree, from the timber left on the campaign map.
+/// Works out which tiles of a saved Battle Map have a tree, from the timber left on the campaign map and the clusters on open ground.
 /// </summary>
 /// <remarks>
 /// Trees are never stored, so each read shows the timber as it stands now. Reads through the caller's context.

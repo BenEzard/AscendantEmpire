@@ -253,7 +253,7 @@ A river that reaches the corner of a water tile always runs out to open water. N
 
 ### Trees
 
-Forest, Jungle and Woodland battle tiles can hold a tree. `BattleMapTreeReader` works out where trees stand from the saved battle map and the timber on the campaign map now. Nothing is stored, so the trees always match the timber left.
+Forest, Jungle and Woodland battle tiles can hold a tree from timber, and open ground can hold a cluster (below). `BattleMapTreeReader` works out where trees stand from the saved battle map and the timber on the campaign map now. Nothing is stored, so the trees always match the timber left.
 
 Each battle tile takes its timber from the nearest campaign tile with the same biome, starting with the one it lies in. Woods that spill over a ragged biome border therefore thin with the forest they came from. Only campaign tiles within `BattleMapSize - 6` battle tiles count, just under one campaign tile away, so that overlapping battle maps always choose from the same ones. If none that close has the biome, as can happen once a map is repainted, the battle tile has no tree.
 
@@ -262,6 +262,20 @@ A campaign tile's coverage is its total Timber as a share of the `MaximumQuantit
 Every tile of the landscape has a fixed place in the felling order, from 0 up to 1, taken from the landscape seed and its position. Its tree stands while its place is below the coverage. Felling thins a forest in that order, regrowth brings the same trees back, and battle maps that share ground agree about its trees.
 
 The Map Editor preview shows no trees, because the amount of timber on each tile is only decided when a game is created.
+
+#### Clusters on open ground
+
+Grassland, Arid and Tundra battle tiles can hold small clusters of trees. They are battlefield scenery only: the campaign map knows nothing of them, they hold no timber, and they never thin or regrow. Desert, Ice and water have none, and wooded biomes keep to their timber, so a felled forest is still bare.
+
+`LandscapeTreeClusters` cuts the landscape into squares 12 tiles across, and each square may hold one cluster, centred somewhere within it. A cluster's tiles are ranked outwards from its centre, within 2 tiles, with a little jitter so that they are not all the same shape. A tile's tree stands when its rank is within the cluster's size:
+
+| Biome | Chance a square has a cluster | Trees |
+|---|---|---|
+| Grassland | 35% | 4 to 10 |
+| Arid | 15% | 1 to 3 |
+| Tundra | 15% | 1 to 3, or 4 to 6 for one in five |
+
+All of this comes from the landscape seed, the tile's position and the tile's own biome, so nothing is stored and battle maps that share ground agree about its trees. A cluster that crosses into another biome takes that biome's size there, so it thins out or stops at the border. Clusters block the view like any other tree, and the ground keeps its own biome.
 
 ### Vision
 

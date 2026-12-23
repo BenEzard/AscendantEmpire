@@ -55,7 +55,7 @@ internal sealed class BattleMapTreeReader(ILogger<BattleMapTreeReader> logger, I
             return ServiceResult<IReadOnlyList<bool>>.NotFound($"Campaign tile {campaignMapId} not found for game {gameId}.");
         }
 
-        if (!biomes.Any(LandscapeTrees.IsWooded))
+        if (!biomes.Any(LandscapeTrees.CanHoldTree))
         {
             return ServiceResult<IReadOnlyList<bool>>.Succeed(new bool[biomes.Count]);
         }

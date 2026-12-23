@@ -312,15 +312,31 @@ internal class BattleMapTreeReaderTests : InMemoryTestBase
         Assert.That(await ReadCentreAsync(context), Has.None.True);
     }
 
-    [Test, Description("Open ground on a full forest tile stays open.")]
-    public async Task ShouldLeaveOpenGroundBareAsync()
+    [Test, Description("Barren ground on a full forest tile stays bare.")]
+    public async Task ShouldLeaveBarrenGroundBareAsync()
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         int timberId = await AddTypeAsync(context, MapResourceTypeCodes.TIMBER);
         await AddInstanceAsync(context, timberId, [(_OAK_ASSET_ID, _CEILING)]);
 
-        Assert.That(await ReadCentreAsync(context, [.. Enumerable.Repeat(BiomeType.Grassland, _SIZE * _SIZE)]), Has.None.True);
+        Assert.That(await ReadCentreAsync(context, [.. Enumerable.Repeat(BiomeType.Desert, _SIZE * _SIZE)]), Has.None.True);
+    }
+
+    [Test, Description("A Battle Map of open ground shows its clusters of trees from the landscape seed, though the catalogue has no Timber.")]
+    public async Task ShouldShowClustersOnOpenGroundAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        BiomeType[] grassland = [.. Enumerable.Repeat(BiomeType.Grassland, _SIZE * _SIZE)];
+        long seed = BattleMapSeed.Combine(_PROPERTIES_JSON, _GENERATION_SEED);
+        CampaignMapGeometry geometry = new(_MAP_OFFSET, _MAP_LENGTH, _MAP_LENGTH, WrapsHorizontally: false, WrapsVertically: false);
+        int firstCell = _INNER - _BORDER;
+        bool[] expected = [.. Enumerable.Range(0, _SIZE * _SIZE)
+            .Select(position => LandscapeTreeClusters.HasTree(seed, firstCell + (position % _SIZE), firstCell + (position / _SIZE), _INNER, geometry, BiomeType.Grassland))];
+
+        Assert.That(expected, Has.Some.True, "The seed puts at least one cluster on the map.");
+        Assert.That(await ReadCentreAsync(context, grassland), Is.EqualTo(expected));
     }
 
     [TestCase(9_999, Description = "A tile that does not exist is reported as not found.")]

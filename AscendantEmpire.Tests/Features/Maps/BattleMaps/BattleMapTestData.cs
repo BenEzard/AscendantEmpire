@@ -56,9 +56,9 @@ internal static class BattleMapTestData
     }
 
     /// <summary>
-    /// A square of grassland in row order, level unless <paramref name="altitudeAt"/> says otherwise.
+    /// A square of one biome in row order, grassland unless <paramref name="biome"/> says otherwise, and level unless <paramref name="altitudeAt"/> does.
     /// </summary>
-    public static IEnumerable<BattleMap> NewBattleTiles(int battleMapIndexId, int firstBattleTileId, int size, Func<int, int>? altitudeAt = null)
+    public static IEnumerable<BattleMap> NewBattleTiles(int battleMapIndexId, int firstBattleTileId, int size, Func<int, int>? altitudeAt = null, BiomeType biome = BiomeType.Grassland)
     {
         return Enumerable.Range(0, size * size).Select(position => new BattleMap
         {
@@ -66,7 +66,7 @@ internal static class BattleMapTestData
             BattleMapIndexId = battleMapIndexId,
             XCoord = position % size,
             YCoord = position / size,
-            BiomeTypeId = BiomeType.Grassland,
+            BiomeTypeId = biome,
             AltitudeLevel = altitudeAt?.Invoke(position) ?? 0
         });
     }

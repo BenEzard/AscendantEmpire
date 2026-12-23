@@ -106,11 +106,11 @@ internal class LandscapeTreesTests
         Assert.That(after.Count(isTree => isTree), Is.LessThan(before.Count(isTree => isTree)));
     }
 
-    [TestCase(BiomeType.Grassland, Description = "Open ground holds no trees.")]
     [TestCase(BiomeType.Coastal, Description = "Shallow water and riverbeds hold no trees.")]
     [TestCase(BiomeType.Ocean, Description = "Deep water holds no trees.")]
     [TestCase(BiomeType.Desert, Description = "Desert holds no trees.")]
-    public void OnlyWoodedBiomesHoldTrees(BiomeType biome)
+    [TestCase(BiomeType.Ice, Description = "Ice holds no trees.")]
+    public void BarrenBiomesHoldNoTrees(BiomeType biome)
     {
         Assert.That(PlaceUniform(coverage: 1, biome: biome), Has.None.True);
     }

@@ -15,6 +15,9 @@ const TREE_ICONS: Partial<Record<BiomeType, { icon: IconType; colour: string }>>
   Forest: { icon: FaTree, colour: "#14532d" },
   Jungle: { icon: PiTreePalmFill, colour: "#166534" },
   Woodland: { icon: BsTreeFill, colour: "#3f6212" },
+  Grassland: { icon: BsTreeFill, colour: "#4d7c0f" },
+  Tundra: { icon: FaTree, colour: "#2f4f3a" },
+  Arid: { icon: PiTreePalmFill, colour: "#65712b" },
 };
 
 export interface StandingTree {

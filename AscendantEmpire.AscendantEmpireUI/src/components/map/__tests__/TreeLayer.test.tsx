@@ -31,8 +31,21 @@ describe("TreeLayer", () => {
     expect(tree).toHaveAttribute("height", "30");
   });
 
+  it("draws the clusters on open ground in their own colours", () => {
+    const layer = renderTrees([
+      { x: 0, y: 0, biomeType: "Grassland" },
+      { x: 1, y: 0, biomeType: "Tundra" },
+      { x: 2, y: 0, biomeType: "Arid" },
+    ]);
+
+    const trees = [...layer.querySelectorAll("[data-tree]")];
+
+    expect(trees.map((tree) => tree.getAttribute("data-tree"))).toEqual(["Grassland", "Tundra", "Arid"]);
+    expect(new Set(trees.map((tree) => tree.getAttribute("color"))).size).toBe(3);
+  });
+
   it("draws nothing for a biome with no trees", () => {
-    expect(renderTrees([{ x: 0, y: 0, biomeType: "Grassland" }]).querySelector("[data-tree]")).toBeNull();
+    expect(renderTrees([{ x: 0, y: 0, biomeType: "Desert" }]).querySelector("[data-tree]")).toBeNull();
   });
 
   it("never takes a pointer event from the tiles underneath", () => {

@@ -9,7 +9,7 @@ namespace AscendantEmpire.Application.MapGeneration.Landscape;
 /// </summary>
 /// <remarks>
 /// Every cell of the landscape has a fixed place in the felling order, and its tree stands while the timber left reaches that place. Felling therefore thins a forest and
-/// regrowth brings the same trees back, with nothing stored. See "Trees" in <c>docs/campaign-and-battle-maps.md</c>.
+/// regrowth brings the same trees back, with nothing stored. Open ground takes its trees from <see cref="LandscapeTreeClusters"/> instead. See "Trees" in <c>docs/campaign-and-battle-maps.md</c>.
 /// </remarks>
 internal static class LandscapeTrees
 {
@@ -22,6 +22,14 @@ internal static class LandscapeTrees
     internal static bool IsWooded(BiomeType biome)
     {
         return biome is BiomeType.Forest or BiomeType.Jungle or BiomeType.Woodland;
+    }
+
+    /// <summary>
+    /// Whether a tile of this biome can have a tree, either from the timber of a wooded biome or as part of a cluster on open ground.
+    /// </summary>
+    internal static bool CanHoldTree(BiomeType biome)
+    {
+        return IsWooded(biome) || LandscapeTreeClusters.CanHoldCluster(biome);
     }
 
     /// <summary>
@@ -78,13 +86,15 @@ internal static class LandscapeTrees
 
         for (int index = 0; index < trees.Length; index++)
         {
-            if (!IsWooded(biomes[index]))
-            {
-                continue;
-            }
-
             int cellX = firstCellX + (index % battleSize);
             int cellY = firstCellY + (index / battleSize);
+
+            if (!IsWooded(biomes[index]))
+            {
+                trees[index] = LandscapeTreeClusters.HasTree(seed, cellX, cellY, inner, geometry, biomes[index]);
+
+                continue;
+            }
 
             trees[index] = GetFellingPlace(seed, cellX, cellY, inner, geometry) < GetCoverage(cellX, cellY, inner, biomes[index], nearbyTiles);
         }

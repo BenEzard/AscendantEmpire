@@ -34,7 +34,7 @@ namespace AscendantEmpire.Tests.Features.Maps.BattleMaps;
 /// On SQL Server because the read explores with <c>ExecuteUpdateAsync</c>, which the in-memory provider cannot run.
 /// </para>
 /// <para>
-/// The map is written by hand: level, open grassland. Every Unit has a range of <see cref="_RANGE"/>, so on that ground it sees a plain square.
+/// The map is written by hand: level desert, which holds no trees. Every Unit has a range of <see cref="_RANGE"/>, so on that ground it sees a plain square.
 /// </para>
 /// </remarks>
 [TestFixture]
@@ -101,11 +101,11 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         {
             Assert.That(ExploredTiles(view), Is.EquivalentTo(SquareAround(4, 9)));
             Assert.That(view.Tiles.Where(tile => tile.BiomeTypeId != null), Has.All.Matches<IPlayerBattleMapTile>(tile =>
-                tile.BiomeTypeId == BiomeType.Grassland && tile.AltitudeLevel == 0 && tile.HasTree == false));
+                tile.BiomeTypeId == BiomeType.Desert && tile.AltitudeLevel == 0 && tile.HasTree == false));
 
             Assert.That(explored.Select(row => (row.XCoord, row.YCoord)), Is.EquivalentTo(SquareAround(4, 9)));
             Assert.That(explored, Has.All.Matches<PlayerBattleMap>(row =>
-                row.BiomeTypeId == BiomeType.Grassland && row.AltitudeLevel == 0 && row.FirstSeenOnTurnId == _playerTurnId && row.LastSeenOnTurnId == _playerTurnId));
+                row.BiomeTypeId == BiomeType.Desert && row.AltitudeLevel == 0 && row.FirstSeenOnTurnId == _playerTurnId && row.LastSeenOnTurnId == _playerTurnId));
             Assert.That(await verify.PlayerBattleMaps.AnyAsync(row => row.PlayerId == _enemyPlayerId && row.FirstSeenOnTurnId != null), Is.False, "Only the reader explores.");
         }
     }
@@ -454,14 +454,14 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         await context.CompiledUnitTemplates.Where(compiled => compiled.UnitTemplateId == _settlerTemplateId).ExecuteUpdateAsync(set => set.SetProperty(compiled => compiled.TotalSight, sightRaw));
     }
 
-    /// <summary>Writes a level, open battle map, and gives both Players an unexplored view of it.</summary>
+    /// <summary>Writes a level, treeless battle map, and gives both Players an unexplored view of it.</summary>
     private async Task<int> AddBattleMapAsync(AscendantEmpireContext context, int campaignTileId, int firstBattleTileId, int size)
     {
         BattleMapIndex index = new() { CampaignMapId = campaignTileId, BattleMapOffsetId = firstBattleTileId, GenerationStatus = MapCreationStatus.Complete };
         context.BattleMapIndex.Add(index);
         await context.SaveChangesAsync();
 
-        context.BattleMap.AddRange(BattleMapTestData.NewBattleTiles(index.Id, firstBattleTileId, size));
+        context.BattleMap.AddRange(BattleMapTestData.NewBattleTiles(index.Id, firstBattleTileId, size, biome: BiomeType.Desert));
         await context.SaveChangesAsync();
 
         ServiceResult<int> initialised = await BuildPlayerBattleMapService().InitialiseAsync(context, _gameId, index.Id, [_playerId, _enemyPlayerId]);
