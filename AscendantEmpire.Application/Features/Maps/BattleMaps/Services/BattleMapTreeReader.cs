@@ -28,10 +28,12 @@ internal sealed class BattleMapTreeReader(ILogger<BattleMapTreeReader> logger, I
         int gameId,
         int campaignMapId,
         IReadOnlyList<BiomeType> biomes,
+        IReadOnlyList<BattleMapBiomeType> battleMapBiomes,
         CancellationToken cancelToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(biomes);
+        ArgumentNullException.ThrowIfNull(battleMapBiomes);
 
         GameIndex? game = await context.GameIndex.AsNoTracking().SingleOrDefaultAsync(row => row.Id == gameId, cancelToken);
 
@@ -83,7 +85,7 @@ internal sealed class BattleMapTreeReader(ILogger<BattleMapTreeReader> logger, I
         Dictionary<Coord, TreeCover> coverByCoord = await GetCoverAsync(context, gameId, centre, geometry, cancelToken);
         long seed = BattleMapSeed.Combine(propertiesJson, game.GenerationSeed);
 
-        return ServiceResult<IReadOnlyList<bool>>.Succeed(LandscapeTrees.Place(seed, game.BattleMapSize, centre, geometry, biomes, coverByCoord));
+        return ServiceResult<IReadOnlyList<bool>>.Succeed(LandscapeTrees.Place(seed, game.BattleMapSize, centre, geometry, biomes, battleMapBiomes, coverByCoord));
     }
 
     /// <summary>

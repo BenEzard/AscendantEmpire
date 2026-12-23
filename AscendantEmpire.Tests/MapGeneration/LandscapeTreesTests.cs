@@ -34,6 +34,11 @@ internal class LandscapeTreesTests
         return [.. Enumerable.Repeat(biome, size * size)];
     }
 
+    private static BattleMapBiomeType[] Plain(BiomeType biome, int size = _SIZE)
+    {
+        return [.. Enumerable.Repeat(LandscapeSubBiomes.GetPlain(biome), size * size)];
+    }
+
     /// <summary>
     /// A Battle Map of one biome, on a campaign map of that same biome with the same timber everywhere.
     /// </summary>
@@ -41,7 +46,7 @@ internal class LandscapeTreesTests
     {
         CampaignMapGeometry map = geometry ?? Geometry();
 
-        return LandscapeTrees.Place(_SEED, size, centre ?? _CENTRE, map, Biomes(biome, size), CoverEverywhere(map, biome, coverage));
+        return LandscapeTrees.Place(_SEED, size, centre ?? _CENTRE, map, Biomes(biome, size), Plain(biome, size), CoverEverywhere(map, biome, coverage));
     }
 
     /// <summary>
@@ -62,7 +67,7 @@ internal class LandscapeTreesTests
         cover[new Coord(0, 1)] = new TreeCover(BiomeType.Forest, westCoverage);
         cover[new Coord(2, 1)] = new TreeCover(BiomeType.Forest, eastCoverage);
 
-        return LandscapeTrees.Place(_SEED, _SIZE, _CENTRE, geometry, Biomes(BiomeType.Forest), cover);
+        return LandscapeTrees.Place(_SEED, _SIZE, _CENTRE, geometry, Biomes(BiomeType.Forest), Plain(BiomeType.Forest), cover);
     }
 
     private static int PositionOf(int x, int y)
@@ -149,8 +154,8 @@ internal class LandscapeTreesTests
         Dictionary<Coord, TreeCover> cover = CoverEverywhere(geometry, BiomeType.Grassland, 0);
         cover[new Coord(3, 1)] = new TreeCover(BiomeType.Forest, 1);
 
-        bool[] west = LandscapeTrees.Place(_SEED, _SIZE, new Coord(1, 1), geometry, Biomes(BiomeType.Forest), cover);
-        bool[] east = LandscapeTrees.Place(_SEED, _SIZE, new Coord(2, 1), geometry, Biomes(BiomeType.Forest), cover);
+        bool[] west = LandscapeTrees.Place(_SEED, _SIZE, new Coord(1, 1), geometry, Biomes(BiomeType.Forest), Plain(BiomeType.Forest), cover);
+        bool[] east = LandscapeTrees.Place(_SEED, _SIZE, new Coord(2, 1), geometry, Biomes(BiomeType.Forest), Plain(BiomeType.Forest), cover);
 
         Assert.That(SharedColumns(west, _INNER), Is.EqualTo(SharedColumns(east, 0)));
         Assert.That(east, Has.Some.True, "The forest still reaches the ground beside it.");
@@ -167,8 +172,8 @@ internal class LandscapeTreesTests
             cover[new Coord(3, y)] = new TreeCover(BiomeType.Forest, 1);
         }
 
-        bool[] lastColumn = LandscapeTrees.Place(_SEED, _SIZE, new Coord(3, 1), wrapping, Biomes(BiomeType.Forest), cover);
-        bool[] firstColumn = LandscapeTrees.Place(_SEED, _SIZE, new Coord(0, 1), wrapping, Biomes(BiomeType.Forest), cover);
+        bool[] lastColumn = LandscapeTrees.Place(_SEED, _SIZE, new Coord(3, 1), wrapping, Biomes(BiomeType.Forest), Plain(BiomeType.Forest), cover);
+        bool[] firstColumn = LandscapeTrees.Place(_SEED, _SIZE, new Coord(0, 1), wrapping, Biomes(BiomeType.Forest), Plain(BiomeType.Forest), cover);
         bool[] expected = [.. Enumerable.Range(0, _SIZE * _SHARED_TILES).Select(position => position % _SHARED_TILES < _SHARED_TILES / 2)];
 
         Assert.That(SharedColumns(lastColumn, _INNER), Is.EqualTo(expected));
@@ -182,8 +187,8 @@ internal class LandscapeTreesTests
         Dictionary<Coord, TreeCover> cover = CoverEverywhere(geometry, BiomeType.Forest, 0)
             .ToDictionary(pair => pair.Key, pair => new TreeCover(BiomeType.Forest, ((pair.Key.X * 3) + pair.Key.Y) % 5 / 4.0));
 
-        bool[] upperLeft = LandscapeTrees.Place(_SEED, _SIZE, new Coord(1, 1), geometry, Biomes(BiomeType.Forest), cover);
-        bool[] lowerRight = LandscapeTrees.Place(_SEED, _SIZE, new Coord(2, 2), geometry, Biomes(BiomeType.Forest), cover);
+        bool[] upperLeft = LandscapeTrees.Place(_SEED, _SIZE, new Coord(1, 1), geometry, Biomes(BiomeType.Forest), Plain(BiomeType.Forest), cover);
+        bool[] lowerRight = LandscapeTrees.Place(_SEED, _SIZE, new Coord(2, 2), geometry, Biomes(BiomeType.Forest), Plain(BiomeType.Forest), cover);
 
         Assert.That(
             SharedColumns(upperLeft, _INNER).Skip(_INNER * _SHARED_TILES),
@@ -204,7 +209,7 @@ internal class LandscapeTreesTests
             cover[new Coord(winnerX, winnerY)] = new TreeCover(BiomeType.Forest, winnerCoverage);
             cover[new Coord(loserX, loserY)] = new TreeCover(BiomeType.Forest, loserCoverage);
 
-            return LandscapeTrees.Place(_SEED, size, _CENTRE, geometry, Biomes(BiomeType.Forest, size), cover)[(y * size) + x];
+            return LandscapeTrees.Place(_SEED, size, _CENTRE, geometry, Biomes(BiomeType.Forest, size), Plain(BiomeType.Forest, size), cover)[(y * size) + x];
         }
 
         Assert.That(HasTree(winnerCoverage: 1, loserCoverage: 0), Is.True);
@@ -232,7 +237,7 @@ internal class LandscapeTreesTests
     {
         CampaignMapGeometry geometry = Geometry();
 
-        bool[] trees = LandscapeTrees.Place(_SEED, _SIZE, _CENTRE, geometry, Biomes(BiomeType.Jungle), CoverEverywhere(geometry, BiomeType.Forest, 1));
+        bool[] trees = LandscapeTrees.Place(_SEED, _SIZE, _CENTRE, geometry, Biomes(BiomeType.Jungle), Plain(BiomeType.Jungle), CoverEverywhere(geometry, BiomeType.Forest, 1));
 
         Assert.That(trees, Has.None.True);
     }
@@ -244,7 +249,32 @@ internal class LandscapeTreesTests
         BiomeType[] oneShort = [.. Biomes(BiomeType.Forest).Skip(1)];
 
         Assert.That(
-            () => LandscapeTrees.Place(_SEED, _SIZE, _CENTRE, geometry, oneShort, CoverEverywhere(geometry, BiomeType.Forest, 1)),
+            () => LandscapeTrees.Place(_SEED, _SIZE, _CENTRE, geometry, oneShort, Plain(BiomeType.Forest), CoverEverywhere(geometry, BiomeType.Forest, 1)),
             Throws.ArgumentException);
+    }
+
+    [Test, Description("Ground cover that does not match the biomes tile for tile is a caller's mistake, and would clear trees from the wrong tiles.")]
+    public void GroundCoverMustFillTheMap()
+    {
+        CampaignMapGeometry geometry = Geometry();
+        BattleMapBiomeType[] oneShort = [.. Plain(BiomeType.Forest).Skip(1)];
+
+        Assert.That(
+            () => LandscapeTrees.Place(_SEED, _SIZE, _CENTRE, geometry, Biomes(BiomeType.Forest), oneShort, CoverEverywhere(geometry, BiomeType.Forest, 1)),
+            Throws.ArgumentException);
+    }
+
+    [Test, Description("A Clearing stands in a forest with full timber but holds no trees, while the forest around it keeps its own.")]
+    public void TreelessGroundCoverHasNoTrees()
+    {
+        CampaignMapGeometry geometry = Geometry();
+        BattleMapBiomeType[] cover = Plain(BiomeType.Forest);
+        cover[0] = BattleMapBiomeType.Clearing;
+        cover[1] = BattleMapBiomeType.Thicket;
+
+        bool[] trees = LandscapeTrees.Place(_SEED, _SIZE, _CENTRE, geometry, Biomes(BiomeType.Forest), cover, CoverEverywhere(geometry, BiomeType.Forest, 1));
+
+        Assert.That(trees[0], Is.False);
+        Assert.That(trees[1], Is.True);
     }
 }

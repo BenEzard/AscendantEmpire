@@ -1,4 +1,5 @@
 import { http } from "@/api/http";
+import type { BattleMapBiomeType } from "@/types/map/BattleMapBiome";
 import type { BiomeType } from "@/types/map/Biome";
 
 export interface BattleMapPosition {
@@ -9,6 +10,7 @@ export interface BattleMapPosition {
 /** Everything but the position is null until the player has explored the tile. */
 export interface PlayerBattleMapTile extends BattleMapPosition {
   biomeTypeId: BiomeType | null;
+  battleMapBiomeTypeId: BattleMapBiomeType | null;
   altitudeLevel: number | null;
   hasTree: boolean | null;
 }
@@ -44,6 +46,7 @@ export interface PlayerBattleMap {
 
 export interface BattleMapVisionTile extends BattleMapPosition {
   biomeTypeId: BiomeType;
+  battleMapBiomeTypeId: BattleMapBiomeType;
   altitudeLevel: number;
   hasTree: boolean;
   isWatched: boolean;

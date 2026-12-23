@@ -44,6 +44,7 @@ export const playerBattleMap = (overrides: Partial<PlayerBattleMap> = {}): Playe
       x: index % SIZE,
       y: Math.floor(index / SIZE),
       biomeTypeId: isExplored ? ("Grassland" as const) : null,
+      battleMapBiomeTypeId: isExplored ? ("Grassland" as const) : null,
       altitudeLevel: isExplored ? 0 : null,
       hasTree: isExplored ? false : null,
     };

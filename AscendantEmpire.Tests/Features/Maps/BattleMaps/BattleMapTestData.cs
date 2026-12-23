@@ -67,6 +67,7 @@ internal static class BattleMapTestData
             XCoord = position % size,
             YCoord = position / size,
             BiomeTypeId = biome,
+            BattleMapBiomeTypeId = (BattleMapBiomeType)(int)biome,
             AltitudeLevel = altitudeAt?.Invoke(position) ?? 0
         });
     }

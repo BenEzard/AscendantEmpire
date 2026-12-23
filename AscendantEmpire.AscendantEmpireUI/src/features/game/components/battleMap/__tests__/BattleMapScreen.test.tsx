@@ -61,6 +61,7 @@ describe("BattleMapScreen", () => {
         x: index % SIZE,
         y: Math.floor(index / SIZE),
         biomeTypeId: "Grassland" as const,
+        battleMapBiomeTypeId: "Grassland" as const,
         altitudeLevel: 0,
         hasTree: false,
         isWatched: index < 3,

@@ -1,0 +1,37 @@
+/**
+ * The detailed ground cover of a Battle Map tile — the C# `BattleMapBiomeType` enum's member names, which the API sends instead of numbers. The plain members
+ * share their names with `BiomeType`; the rest are sub-biomes scattered over them, and Ford, a crossable stretch of river.
+ */
+export type BattleMapBiomeType =
+  | "Unknown"
+  | "Coastal"
+  | "Ocean"
+  | "Desert"
+  | "Arid"
+  | "Ice"
+  | "Tundra"
+  | "Grassland"
+  | "Forest"
+  | "Jungle"
+  | "Woodland"
+  | "Void"
+  | "Beach"
+  | "RockyShore"
+  | "SaltMarsh"
+  | "Shallows"
+  | "Reef"
+  | "Mangrove"
+  | "DuneSea"
+  | "SaltFlat"
+  | "Wadi"
+  | "Oasis"
+  | "Scrub"
+  | "DeepSnow"
+  | "CrevasseField"
+  | "Bog"
+  | "TallGrass"
+  | "Marsh"
+  | "Thicket"
+  | "Clearing"
+  | "WaterBody"
+  | "Ford";

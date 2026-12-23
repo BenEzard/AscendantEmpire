@@ -11,6 +11,7 @@ using AscendantEmpire.Application.Features.Settlements.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Games;
@@ -325,6 +326,18 @@ public class GameSqlServerTestBase : SqlServerTestBase
                 IsPaintableOnCampaignMap = true,
                 CanBeElevated = true
             });
+        }
+
+        // Every battle tile and Player view names a battle-map biome, Unknown included, so the whole catalogue goes in as a real database seeds it.
+        if (!ctx.BattleMapBiomes.Any())
+        {
+            ctx.BattleMapBiomes.AddRange(BattleMapBiomeSeedData.Build().Select(row => new BattleMapBiome
+            {
+                BattleMapBiomeTypeId = row.BattleMapBiomeType,
+                Name = row.Name,
+                MapEditorHtmlColor = row.MapEditorHtmlColor,
+                MapEditorIcon = row.MapEditorIcon
+            }));
         }
 
         if (!ctx.CampaignGeographies.Any(g => g.CampaignMapGeographyTypeId == CampaignMapGeographyType.Unknown))

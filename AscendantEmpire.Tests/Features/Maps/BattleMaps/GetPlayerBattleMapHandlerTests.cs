@@ -367,7 +367,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
             Assert.That(result.Errors, Is.EqualTo(new[] { BattleMapTerrain.NOT_FOUND_MESSAGE }));
         }
 
-        await treeReader.DidNotReceive().GetTreesAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyList<BiomeType>>(), Arg.Any<CancellationToken>());
+        await treeReader.DidNotReceive().GetTreesAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyList<BiomeType>>(), Arg.Any<IReadOnlyList<BattleMapBiomeType>>(), Arg.Any<CancellationToken>());
     }
 
     [Test, Description("One Unit can see the whole of the largest map at once, which is more tiles than SQL Server takes as parameters.")]
@@ -417,7 +417,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
     private static IBattleMapTreeReader TreeReaderReturning(ServiceResult<IReadOnlyList<bool>> result)
     {
         IBattleMapTreeReader treeReader = Substitute.For<IBattleMapTreeReader>();
-        treeReader.GetTreesAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyList<BiomeType>>(), Arg.Any<CancellationToken>()).Returns(result);
+        treeReader.GetTreesAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyList<BiomeType>>(), Arg.Any<IReadOnlyList<BattleMapBiomeType>>(), Arg.Any<CancellationToken>()).Returns(result);
 
         return treeReader;
     }

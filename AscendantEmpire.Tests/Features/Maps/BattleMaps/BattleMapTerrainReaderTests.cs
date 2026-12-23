@@ -34,7 +34,13 @@ internal class BattleMapTerrainReaderTests : InMemoryTestBase
     public void SetUpReader()
     {
         _treeReader = Substitute.For<IBattleMapTreeReader>();
-        _treeReader.GetTreesAsync(Arg.Any<AscendantEmpireContext>(), _GAME_ID, _CAMPAIGN_TILE_ID, Arg.Any<IReadOnlyList<BiomeType>>(), Arg.Any<CancellationToken>())
+        _treeReader.GetTreesAsync(
+                Arg.Any<AscendantEmpireContext>(),
+                _GAME_ID,
+                _CAMPAIGN_TILE_ID,
+                Arg.Any<IReadOnlyList<BiomeType>>(),
+                Arg.Any<IReadOnlyList<BattleMapBiomeType>>(),
+                Arg.Any<CancellationToken>())
             .Returns(ServiceResult<IReadOnlyList<bool>>.Succeed([.. Enumerable.Range(0, _SIZE * _SIZE).Select(HasTree)]));
 
         _logger = new CapturingLogger<BattleMapTerrainReader>();
@@ -57,6 +63,7 @@ internal class BattleMapTerrainReaderTests : InMemoryTestBase
             X: position % _SIZE,
             Y: position / _SIZE,
             BiomeTypeId: BiomeAt(position),
+            BattleMapBiomeTypeId: GroundCoverAt(position),
             AltitudeLevel: position,
             HasTree: HasTree(position)))];
 
@@ -75,6 +82,7 @@ internal class BattleMapTerrainReaderTests : InMemoryTestBase
             _GAME_ID,
             _CAMPAIGN_TILE_ID,
             Arg.Is<IReadOnlyList<BiomeType>>(biomes => biomes.SequenceEqual(expected.Select(tile => tile.BiomeTypeId))),
+            Arg.Is<IReadOnlyList<BattleMapBiomeType>>(covers => covers.SequenceEqual(expected.Select(tile => tile.BattleMapBiomeTypeId))),
             Arg.Any<CancellationToken>());
     }
 
@@ -108,7 +116,13 @@ internal class BattleMapTerrainReaderTests : InMemoryTestBase
     public async Task ShouldFailWhenTheTreesCannotBeReadAsync()
     {
         await SeedAsync();
-        _treeReader.GetTreesAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyList<BiomeType>>(), Arg.Any<CancellationToken>())
+        _treeReader.GetTreesAsync(
+                Arg.Any<AscendantEmpireContext>(),
+                Arg.Any<int>(),
+                Arg.Any<int>(),
+                Arg.Any<IReadOnlyList<BiomeType>>(),
+                Arg.Any<IReadOnlyList<BattleMapBiomeType>>(),
+                Arg.Any<CancellationToken>())
             .Returns(ServiceResult<IReadOnlyList<bool>>.NotFound("No gallery map."));
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -125,6 +139,8 @@ internal class BattleMapTerrainReaderTests : InMemoryTestBase
     private static bool HasTree(int position) => position % 5 == 0;
 
     private static BiomeType BiomeAt(int position) => position % 3 == 0 ? BiomeType.Forest : BiomeType.Grassland;
+
+    private static BattleMapBiomeType GroundCoverAt(int position) => position % 3 == 0 ? BattleMapBiomeType.Clearing : BattleMapBiomeType.TallGrass;
 
     private static void AssertNotFound(ServiceResult<BattleMapTerrain> result)
     {
@@ -144,6 +160,7 @@ internal class BattleMapTerrainReaderTests : InMemoryTestBase
         foreach (BattleMap tile in tiles)
         {
             tile.BiomeTypeId = BiomeAt(tile.AltitudeLevel);
+            tile.BattleMapBiomeTypeId = GroundCoverAt(tile.AltitudeLevel);
         }
 
         context.GameIndex.AddRange(BattleMapTestData.NewGame(_GAME_ID, _SIZE), BattleMapTestData.NewGame(_OTHER_GAME_ID, _SIZE));

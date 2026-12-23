@@ -1366,6 +1366,11 @@ public class AscendantEmpireContext : DbContext
                   .HasForeignKey(x => x.BiomeTypeId)
                   .IsRequired();
 
+            entity.HasOne(x => x.BattleMapBiome)
+                  .WithMany()
+                  .HasForeignKey(x => x.BattleMapBiomeTypeId)
+                  .IsRequired();
+
             // Unique tile within each battle map.
             entity.HasIndex(x => new { x.BattleMapIndexId, x.XCoord, x.YCoord })
                   .IsUnique();
@@ -1690,6 +1695,12 @@ public class AscendantEmpireContext : DbContext
                 .HasForeignKey(e => e.BiomeTypeId)
                 .OnDelete(DeleteBehavior.NoAction)
                 .HasConstraintName("FK_PlayerBattleMap_CampaignBiome_BiomeTypeId");
+
+            entity.HasOne<BattleMapBiome>()
+                .WithMany()
+                .HasForeignKey(e => e.BattleMapBiomeTypeId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerBattleMap_BattleMapBiome_BattleMapBiomeTypeId");
 
             entity.HasOne<PlayerTurn>()
                 .WithMany()

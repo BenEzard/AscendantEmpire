@@ -104,7 +104,12 @@ internal class BattleMapTreeReaderPersistenceTests : GameSqlServerTestBase
         BattleMapTreeReader reader = new(NullLogger<BattleMapTreeReader>.Instance, new MapResourceRegenerationReader());
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        ServiceResult<IReadOnlyList<bool>> result = await reader.GetTreesAsync(context, _gameId, _centreTileId, [.. Enumerable.Repeat(BiomeType.Forest, _SIZE * _SIZE)]);
+        ServiceResult<IReadOnlyList<bool>> result = await reader.GetTreesAsync(
+            context,
+            _gameId,
+            _centreTileId,
+            [.. Enumerable.Repeat(BiomeType.Forest, _SIZE * _SIZE)],
+            [.. Enumerable.Repeat(BattleMapBiomeType.Forest, _SIZE * _SIZE)]);
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
 

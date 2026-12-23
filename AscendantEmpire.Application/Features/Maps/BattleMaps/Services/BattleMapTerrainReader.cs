@@ -38,7 +38,7 @@ internal sealed class BattleMapTerrainReader(ILogger<BattleMapTerrainReader> log
             .Where(tile => tile.BattleMapIndexId == map.Id)
             .OrderBy(tile => tile.YCoord)
             .ThenBy(tile => tile.XCoord)
-            .Select(tile => new { tile.Id, tile.XCoord, tile.YCoord, tile.BiomeTypeId, tile.AltitudeLevel })
+            .Select(tile => new { tile.Id, tile.XCoord, tile.YCoord, tile.BiomeTypeId, tile.BattleMapBiomeTypeId, tile.AltitudeLevel })
             .ToListAsync(cancelToken);
 
         if (rows.Count != size * size)
@@ -54,7 +54,13 @@ internal sealed class BattleMapTerrainReader(ILogger<BattleMapTerrainReader> log
             return ServiceResult<BattleMapTerrain>.NotFound(BattleMapTerrain.NOT_FOUND_MESSAGE);
         }
 
-        ServiceResult<IReadOnlyList<bool>> treesResult = await treeReader.GetTreesAsync(context, gameId, map.CampaignMapId, [.. rows.Select(row => row.BiomeTypeId)], cancelToken);
+        ServiceResult<IReadOnlyList<bool>> treesResult = await treeReader.GetTreesAsync(
+            context,
+            gameId,
+            map.CampaignMapId,
+            [.. rows.Select(row => row.BiomeTypeId)],
+            [.. rows.Select(row => row.BattleMapBiomeTypeId)],
+            cancelToken);
 
         // The map exists by now, so whatever the tree reader could not find is a fault rather than a missing map.
         if (treesResult.HasSucceeded == false)
@@ -67,7 +73,7 @@ internal sealed class BattleMapTerrainReader(ILogger<BattleMapTerrainReader> log
         return ServiceResult<BattleMapTerrain>.Succeed(new BattleMapTerrain(
             map.CampaignMapId,
             map.Id,
-            Tiles: [.. rows.Select((row, position) => new BattleMapTerrainTile(row.Id, row.XCoord, row.YCoord, row.BiomeTypeId, row.AltitudeLevel, trees[position]))],
+            Tiles: [.. rows.Select((row, position) => new BattleMapTerrainTile(row.Id, row.XCoord, row.YCoord, row.BiomeTypeId, row.BattleMapBiomeTypeId, row.AltitudeLevel, trees[position]))],
             Grid: new BattleSightGrid(size, Altitudes: [.. rows.Select(row => row.AltitudeLevel)], trees)));
     }
 }

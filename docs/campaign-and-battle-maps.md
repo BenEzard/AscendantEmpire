@@ -138,12 +138,13 @@ tile(x, y).Id = BattleMapOffsetId + (y * BattleMapSize + x)
 | `BattleMapIndexId` | FK → `battle.BattleMapIndex.Id` |
 | `XCoord`, `YCoord` | Position within the battle map (0-based) |
 | `AltitudeLevel` | `BattleMapAltitude` enum: `DeepWater=-2`, `ShallowWater=-1`, `Ground=0`, `Low=1`, `Medium=2`, `High=3`, `VeryHigh=4`, `Peak=5` |
-| `BiomeTypeId` | FK → `map.CampaignBiomes` |
+| `BiomeTypeId` | FK → `map.CampaignBiomes`: the campaign biome the ground belongs to, which trees and timber are worked out from |
+| `BattleMapBiomeTypeId` | FK → `map.BattleMapBiomes`: the detailed [ground cover](#ground-cover). Kept beside `BiomeTypeId` because several sub-biomes appear under more than one campaign biome |
 
 Indexes:
 - Unique composite on `(BattleMapIndexId, XCoord, YCoord)`
 - Non-unique on `BattleMapIndexId` (for bulk tile retrieval)
-- Non-unique on `BiomeTypeId`
+- Non-unique on `BiomeTypeId` and on `BattleMapBiomeTypeId`
 
 ### Player Battle Map (`game.PlayerBattleMap`)
 
@@ -158,6 +159,7 @@ Rows exist only for Players who have fought on the map. When a Battle commences,
 | `BattleMapIndexId` | FK → `battle.BattleMapIndex`, for reading or updating one Player's whole map at once. |
 | `XCoord`, `YCoord` | Copied from the tile when the row is created. |
 | `BiomeTypeId` | `Unknown` until the tile is first seen, then copied from the tile. |
+| `BattleMapBiomeTypeId` | `Unknown` until the tile is first seen, then copied from the tile. |
 | `AltitudeLevel` | `NULL` until the tile is first seen, then copied from the tile. Nullable because `BattleMapAltitude.Ground` is 0. |
 | `FirstSeenOnTurnId` | FK → `turns.PlayerTurn`. `NULL` until the Player first sees the tile. **This is `IsExplored`**, as on the campaign map. |
 | `LastSeenOnTurnId` | FK → `turns.PlayerTurn`. The Turn of the most recent sighting. |
@@ -238,6 +240,25 @@ Whether two tiles are joined depends only on them and the tiles that touch both.
 
 Shallow water is always `Coastal` and deep water always `Ocean`. Land takes the biome of its campaign tile, with a ragged border where one biome meets another, so a neighbour's biome comes in only from its own side. Dry ground on a tile with a water biome takes the biome of the nearest land.
 
+### Ground cover
+
+Every battle tile also has a battle-map biome from the `map.BattleMapBiomes` catalogue. Most tiles have the plain row of their campaign biome, which shares its number. The rest have a sub-biome scattered over it, such as Tall Grass on Grassland or Thicket in a forest, or a ford. Ground cover changes nothing yet: its effects on movement and sight are later work (BM-12).
+
+`LandscapeSubBiomes` places the sub-biomes. The landscape is cut into squares of 8 cells, and each square may hold one ragged, round patch. Each rule in `LandscapeSubBiomes.RULES` gives a sub-biome, the campaign biomes it may appear under, its share, its patch radius, its altitude range, and its setting:
+
+| Setting | Where |
+|---|---|
+| Anywhere | Any ground the rule allows, but never a river |
+| Shoreline | Land within 2 tiles of sea, which is water that is not a river |
+| RiverBank | Land beside a river |
+| SeaWater | Water that is not a river |
+
+A rule's share is roughly how much of the ground it may appear on it covers. The shares under any one campaign biome add up to no more than a quarter. A cell joins a patch only where the rule's altitude and setting allow, so Mangrove stays at the waterline and a Crevasse Field stays high up. Beach, Rocky Shore, Salt Marsh, Salt Flat, Clearing, Water Body and Ford never hold a tree.
+
+`LandscapeFords` places the fords. A campaign tile owns the rivers on its east and south edges. With a river there, it has one ford 10% of the time and two 3% of the time. A ford is a short stretch of river cells, made shallow if they were deep, well away from the corners of its edge. It shows on the two battle maps either side of the river.
+
+Like height and biome, all of this comes from the seed and each cell's own position, height and nearby water, so overlapping battle maps agree. The Map Editor preview shows the same ground cover.
+
 ### Rivers
 
 A campaign river runs along the edge between two tiles, so on the battle map it runs along the line between the inner tiles and the border, wandering from one side of that line to the other.
@@ -253,7 +274,7 @@ A river that reaches the corner of a water tile always runs out to open water. N
 
 ### Trees
 
-Forest, Jungle and Woodland battle tiles can hold a tree from timber, and open ground can hold a cluster (below). `BattleMapTreeReader` works out where trees stand from the saved battle map and the timber on the campaign map now. Nothing is stored, so the trees always match the timber left.
+Forest, Jungle and Woodland battle tiles can hold a tree from timber, and open ground can hold a cluster (below). `BattleMapTreeReader` works out where trees stand from the saved battle map and the timber on the campaign map now. Nothing is stored, so the trees always match the timber left. A tile whose [ground cover](#ground-cover) holds no tree has none, whatever its timber.
 
 Each battle tile takes its timber from the nearest campaign tile with the same biome, starting with the one it lies in. Woods that spill over a ragged biome border therefore thin with the forest they came from. Only campaign tiles within `BattleMapSize - 6` battle tiles count, just under one campaign tile away, so that overlapping battle maps always choose from the same ones. If none that close has the biome, as can happen once a map is repainted, the battle tile has no tree.
 

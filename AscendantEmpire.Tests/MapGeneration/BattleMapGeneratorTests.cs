@@ -44,14 +44,19 @@ internal class BattleMapGeneratorTests(int size)
         return [.. Seeds.SelectMany(seed => Generate(seed, neighbourhood).Altitudes)];
     }
 
-    private (BattleMapAltitude, BiomeType)[] Columns(BattleMapData map, int first)
+    private (BattleMapAltitude, BiomeType, BattleMapBiomeType)[] Columns(BattleMapData map, int first)
     {
-        return [.. Enumerable.Range(0, size).SelectMany(y => Enumerable.Range(first, _OVERLAP).Select(x => (map.Altitudes[(y * size) + x], map.Biomes[(y * size) + x])))];
+        return [.. Enumerable.Range(0, size).SelectMany(y => Enumerable.Range(first, _OVERLAP).Select(x => Tile(map, (y * size) + x)))];
     }
 
-    private (BattleMapAltitude, BiomeType)[] Rows(BattleMapData map, int first)
+    private (BattleMapAltitude, BiomeType, BattleMapBiomeType)[] Rows(BattleMapData map, int first)
     {
-        return [.. Enumerable.Range(first, _OVERLAP).SelectMany(y => Enumerable.Range(0, size).Select(x => (map.Altitudes[(y * size) + x], map.Biomes[(y * size) + x])))];
+        return [.. Enumerable.Range(first, _OVERLAP).SelectMany(y => Enumerable.Range(0, size).Select(x => Tile(map, (y * size) + x)))];
+    }
+
+    private static (BattleMapAltitude, BiomeType, BattleMapBiomeType) Tile(BattleMapData map, int index)
+    {
+        return (map.Altitudes[index], map.Biomes[index], map.BattleMapBiomes[index]);
     }
 
     /// <summary>The height difference between every pair of tiles that share an edge.</summary>
@@ -393,6 +398,71 @@ internal class BattleMapGeneratorTests(int size)
         }
 
         return reached.Any(cell => corridor[cell].Across > isPastTheFoot);
+    }
+
+    [Test, Description("Every tile's ground cover is its biome's plain row, a ford, or a sub-biome whose rule allows that biome, altitude and setting, so no Mangrove sits up a hill.")]
+    public void GroundCoverFollowsItsRules()
+    {
+        NeighbourhoodBuilder map = Map()
+            .Fill(BiomeType.Jungle, CampaignMapGeographyType.Hilly)
+            .Set(2, 2, BiomeType.Grassland, CampaignMapGeographyType.Flat)
+            .Set(3, 2, BiomeType.Coastal, CampaignMapGeographyType.ShallowWater)
+            .Set(1, 2, BiomeType.Ice, CampaignMapGeographyType.Mountainous)
+            .Set(2, 3, BiomeType.Desert, CampaignMapGeographyType.Flat)
+            .River(2, 2, RiverEdgeSide.South, RiverWidth.Large);
+
+        foreach (long seed in Seeds)
+        {
+            BattleMapData data = Generate(seed, map.Build(2, 2));
+
+            for (int index = 0; index < data.BattleMapBiomes.Length; index++)
+            {
+                BattleMapBiomeType cover = data.BattleMapBiomes[index];
+                int altitude = (int)data.Altitudes[index];
+
+                if (cover == LandscapeSubBiomes.GetPlain(data.Biomes[index]))
+                {
+                    continue;
+                }
+
+                if (cover == BattleMapBiomeType.Ford)
+                {
+                    Assert.That(data.Altitudes[index], Is.EqualTo(BattleMapAltitude.ShallowWater), $"Seed {seed}, tile {index}: a ford is wadeable.");
+                    continue;
+                }
+
+                Assert.That(
+                    LandscapeSubBiomes.RULES.Any(rule => rule.Biome == cover && rule.Under.Contains(data.Biomes[index]) && altitude >= rule.Lowest && altitude <= rule.Highest),
+                    Is.True,
+                    $"Seed {seed}, tile {index}: {cover} on {data.Biomes[index]} at altitude {altitude}.");
+            }
+        }
+    }
+
+    [TestCase(BiomeType.Grassland, CampaignMapGeographyType.Flat, Description = "Open grassland keeps most of its plain ground while still gaining some sub-biomes.")]
+    [TestCase(BiomeType.Forest, CampaignMapGeographyType.Hilly, Description = "Hilly forest keeps most of its plain ground while still gaining some sub-biomes.")]
+    [TestCase(BiomeType.Desert, CampaignMapGeographyType.Flat, Description = "Desert keeps most of its plain ground while still gaining some sub-biomes.")]
+    public void SubBiomesCoverAboutAQuarterAtMost(BiomeType biome, CampaignMapGeographyType geography)
+    {
+        CampaignNeighbourhood neighbourhood = Map().Fill(biome, geography).Build(2, 2);
+        BattleMapBiomeType[] covers = [.. Seeds.SelectMany(seed => Generate(seed, neighbourhood).BattleMapBiomes)];
+
+        double share = covers.Count(cover => cover != LandscapeSubBiomes.GetPlain(biome)) / (double)covers.Length;
+
+        Assert.That(share, Is.InRange(0.03, 0.27));
+    }
+
+    [Test, Description("Fords are rare and only ever lie on a river, so most river maps have none and a map with no river never does.")]
+    public void FordsAreRareAndOnlyOnRivers()
+    {
+        NeighbourhoodBuilder river = Map().Fill(BiomeType.Grassland, CampaignMapGeographyType.Flat).River(2, 2, RiverEdgeSide.East, RiverWidth.Large);
+        NeighbourhoodBuilder dry = Map().Fill(BiomeType.Grassland, CampaignMapGeographyType.Flat);
+        long[] seeds = [.. Enumerable.Range(1, 200).Select(seed => (long)seed)];
+
+        int riverMapsWithFords = seeds.Count(seed => Generate(seed, river.Build(2, 2)).BattleMapBiomes.Contains(BattleMapBiomeType.Ford));
+
+        Assert.That(riverMapsWithFords, Is.InRange(10, 45));
+        Assert.That(seeds.Take(_SEED_COUNT).Any(seed => Generate(seed, dry.Build(2, 2)).BattleMapBiomes.Contains(BattleMapBiomeType.Ford)), Is.False);
     }
 
     [Test, Description("Open ocean is deep water from edge to edge, so one such map is as good as another.")]

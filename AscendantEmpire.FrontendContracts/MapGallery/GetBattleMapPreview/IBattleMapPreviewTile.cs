@@ -11,4 +11,7 @@ public interface IBattleMapPreviewTile
     int AltitudeLevel { get; }
 
     BiomeType BiomeTypeId { get; }
+
+    /// <summary>The detailed ground cover: a sub-biome, a ford, or the plain row of <see cref="BiomeTypeId"/>.</summary>
+    BattleMapBiomeType BattleMapBiomeTypeId { get; }
 }

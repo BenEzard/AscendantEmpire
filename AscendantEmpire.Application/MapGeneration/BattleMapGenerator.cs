@@ -23,7 +23,9 @@ internal static class BattleMapGenerator
     /// <summary>
     /// A Battle Map's tiles, row by row from the north-west corner: tile (x, y) is at <c>y * size + x</c>.
     /// </summary>
-    internal sealed record BattleMapData(BattleMapAltitude[] Altitudes, BiomeType[] Biomes);
+    /// <param name="Biomes">Each tile's campaign biome, which trees are worked out from.</param>
+    /// <param name="BattleMapBiomes">Each tile's detailed ground cover.</param>
+    internal sealed record BattleMapData(BattleMapAltitude[] Altitudes, BiomeType[] Biomes, BattleMapBiomeType[] BattleMapBiomes);
 
     /// <param name="seed">The landscape seed. Every Battle Map in a game must share it, or their edges will not meet.</param>
     /// <param name="battleSize">The width and height of the map, border included.</param>
@@ -41,19 +43,83 @@ internal static class BattleMapGenerator
         LandscapeTerrain terrain = new(seed, inner, neighbourhood);
         BattleMapAltitude[] altitudes = new BattleMapAltitude[battleSize * battleSize];
         BiomeType[] biomes = new BiomeType[battleSize * battleSize];
+        BattleMapBiomeType[] battleMapBiomes = new BattleMapBiomeType[battleSize * battleSize];
+
+        // The water around a cell decides some sub-biomes, so the window reaches past the map by as far as a cell looks.
+        int margin = Math.Max(LandscapeSubBiomes.SHORE_REACH, LandscapeSubBiomes.BANK_REACH);
+        int windowSize = battleSize + (margin * 2);
+        int[] windowAltitudes = new int[windowSize * windowSize];
+        bool[] windowRivers = new bool[windowSize * windowSize];
+
+        for (int y = 0; y < windowSize; y++)
+        {
+            for (int x = 0; x < windowSize; x++)
+            {
+                int cellX = firstCellX - margin + x;
+                int cellY = firstCellY - margin + y;
+
+                windowAltitudes[(y * windowSize) + x] = terrain.GetAltitude(cellX, cellY);
+                windowRivers[(y * windowSize) + x] = terrain.IsRiver(cellX, cellY);
+            }
+        }
+
+        HashSet<(int X, int Y)> fords = LandscapeFords.Find(seed, inner, neighbourhood, firstCellX, firstCellY, battleSize, terrain.IsRiver);
 
         for (int y = 0; y < battleSize; y++)
         {
             for (int x = 0; x < battleSize; x++)
             {
                 int index = (y * battleSize) + x;
-                int altitude = terrain.GetAltitude(firstCellX + x, firstCellY + y);
+                int cellX = firstCellX + x;
+                int cellY = firstCellY + y;
+                int windowIndex = ((y + margin) * windowSize) + x + margin;
+                int altitude = windowAltitudes[windowIndex];
+
+                if (fords.Contains((cellX, cellY)))
+                {
+                    altitude = Math.Max(altitude, (int)BattleMapAltitude.ShallowWater);
+                    battleMapBiomes[index] = BattleMapBiomeType.Ford;
+                }
 
                 altitudes[index] = (BattleMapAltitude)altitude;
-                biomes[index] = terrain.GetBiome(firstCellX + x, firstCellY + y, altitude);
+                biomes[index] = terrain.GetBiome(cellX, cellY, altitude);
+
+                if (battleMapBiomes[index] != BattleMapBiomeType.Ford)
+                {
+                    LandscapeSubBiomes.SubBiomeSite site = new(
+                        biomes[index],
+                        altitude,
+                        IsRiver: windowRivers[windowIndex],
+                        NearSea: IsNear(windowAltitudes, windowRivers, windowSize, x + margin, y + margin, LandscapeSubBiomes.SHORE_REACH, isSea: true),
+                        NearRiver: IsNear(windowAltitudes, windowRivers, windowSize, x + margin, y + margin, LandscapeSubBiomes.BANK_REACH, isSea: false));
+
+                    battleMapBiomes[index] = LandscapeSubBiomes.Choose(seed, cellX, cellY, inner, neighbourhood.Geometry, site);
+                }
             }
         }
 
-        return new BattleMapData(altitudes, biomes);
+        return new BattleMapData(altitudes, biomes, battleMapBiomes);
+    }
+
+    /// <summary>
+    /// Whether sea, or a river, lies within <paramref name="reach"/> cells of a window cell.
+    /// </summary>
+    private static bool IsNear(int[] altitudes, bool[] rivers, int windowSize, int windowX, int windowY, int reach, bool isSea)
+    {
+        for (int y = windowY - reach; y <= windowY + reach; y++)
+        {
+            for (int x = windowX - reach; x <= windowX + reach; x++)
+            {
+                int index = (y * windowSize) + x;
+                bool matches = isSea ? altitudes[index] < 0 && !rivers[index] : rivers[index];
+
+                if (matches)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

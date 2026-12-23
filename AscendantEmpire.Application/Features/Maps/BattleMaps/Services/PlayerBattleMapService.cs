@@ -31,7 +31,7 @@ internal sealed class PlayerBattleMapService(ILogger<PlayerBattleMapService> log
         // One statement per Player. Battles have a handful of sides at most, and a single interpolated statement cannot carry a list of ids as parameters.
         foreach (int playerId in playerIds.Distinct().Order())
         {
-            // Copies the tile's coordinates and leaves everything a Player learns by looking - biome, altitude, when they saw it - unknown. BiomeTypeId 0 is BiomeType.Unknown, which has a
+            // Copies the tile's coordinates and leaves everything a Player learns by looking - biome, altitude, when they saw it - unknown. Both biome columns' 0 is Unknown, which has a
             // catalogue row, exactly as game setup relies on for PlayerCampaignMap.
             //
             // NOT EXISTS keeps a Player's rows from an earlier Battle on the same persistent map, along with whatever they explored during it, and also means the primary key is never hit.
@@ -45,6 +45,7 @@ internal sealed class PlayerBattleMapService(ILogger<PlayerBattleMapService> log
                     [XCoord],
                     [YCoord],
                     [BiomeTypeId],
+                    [BattleMapBiomeTypeId],
                     [AltitudeLevel],
                     [FirstSeenOnTurnId],
                     [LastSeenOnTurnId]
@@ -56,6 +57,7 @@ internal sealed class PlayerBattleMapService(ILogger<PlayerBattleMapService> log
                     bm.[BattleMapIndexId],
                     bm.[XCoord],
                     bm.[YCoord],
+                    CAST(0 AS INT),
                     CAST(0 AS INT),
                     NULL,
                     NULL,
@@ -88,6 +90,7 @@ internal sealed class PlayerBattleMapService(ILogger<PlayerBattleMapService> log
             UPDATE pbm
             SET
                 pbm.[BiomeTypeId] = bm.[BiomeTypeId],
+                pbm.[BattleMapBiomeTypeId] = bm.[BattleMapBiomeTypeId],
                 pbm.[AltitudeLevel] = bm.[AltitudeLevel],
                 pbm.[FirstSeenOnTurnId] = COALESCE(pbm.[FirstSeenOnTurnId], {playerTurnId}),
                 pbm.[LastSeenOnTurnId] = {playerTurnId}
@@ -130,6 +133,9 @@ internal sealed class PlayerBattleMapService(ILogger<PlayerBattleMapService> log
                 .ExecuteUpdateAsync(
                     setters => setters
                         .SetProperty(view => view.BiomeTypeId, view => context.BattleMap.Where(tile => tile.Id == view.BattleMapId).Select(tile => tile.BiomeTypeId).First())
+                        .SetProperty(
+                            view => view.BattleMapBiomeTypeId,
+                            view => context.BattleMap.Where(tile => tile.Id == view.BattleMapId).Select(tile => tile.BattleMapBiomeTypeId).First())
                         .SetProperty(view => view.AltitudeLevel, view => context.BattleMap.Where(tile => tile.Id == view.BattleMapId).Select(tile => (int?)tile.AltitudeLevel).First())
                         .SetProperty(view => view.FirstSeenOnTurnId, view => view.FirstSeenOnTurnId ?? playerTurnId)
                         .SetProperty(view => view.LastSeenOnTurnId, playerTurnId),

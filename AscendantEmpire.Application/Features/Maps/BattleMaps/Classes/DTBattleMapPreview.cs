@@ -10,4 +10,4 @@ namespace AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
 /// <param name="Tiles">Every tile, row by row from the north-west corner.</param>
 public sealed record DTBattleMapPreview(int Size, string Seed, IReadOnlyList<DTBattleMapPreviewTile> Tiles);
 
-public readonly record struct DTBattleMapPreviewTile(int X, int Y, int AltitudeLevel, BiomeType BiomeTypeId);
+public readonly record struct DTBattleMapPreviewTile(int X, int Y, int AltitudeLevel, BiomeType BiomeTypeId, BattleMapBiomeType BattleMapBiomeTypeId);

@@ -152,12 +152,13 @@ internal class LandscapeTreeClustersTests
     {
         CampaignMapGeometry geometry = new(CampaignMapOffsetId: 1, Width: 4, Height: 3, WrapsHorizontally: false, WrapsVertically: false);
         BiomeType[] biomes = [.. Enumerable.Repeat(BiomeType.Grassland, 51 * 51)];
+        BattleMapBiomeType[] plain = [.. Enumerable.Repeat(BattleMapBiomeType.Grassland, 51 * 51)];
 
         bool[] Place(double coverage)
         {
             Dictionary<Coord, TreeCover> cover = Enumerable.Range(0, 12).ToDictionary(position => new Coord(position % 4, position / 4), _ => new TreeCover(BiomeType.Forest, coverage));
 
-            return LandscapeTrees.Place(_SEED, 51, new Coord(1, 1), geometry, biomes, cover);
+            return LandscapeTrees.Place(_SEED, 51, new Coord(1, 1), geometry, biomes, plain, cover);
         }
 
         Assert.That(Place(0), Has.Some.True);
@@ -190,10 +191,11 @@ internal class LandscapeTreeClustersTests
         const int shared = 4;
         CampaignMapGeometry geometry = new(CampaignMapOffsetId: 1, Width: 4, Height: 3, WrapsHorizontally: false, WrapsVertically: false);
         BiomeType[] biomes = [.. Enumerable.Repeat(BiomeType.Grassland, size * size)];
+        BattleMapBiomeType[] plain = [.. Enumerable.Repeat(BattleMapBiomeType.Grassland, size * size)];
         Dictionary<Coord, TreeCover> noCover = [];
 
-        bool[] west = LandscapeTrees.Place(_SEED, size, new Coord(1, 1), geometry, biomes, noCover);
-        bool[] east = LandscapeTrees.Place(_SEED, size, new Coord(2, 1), geometry, biomes, noCover);
+        bool[] west = LandscapeTrees.Place(_SEED, size, new Coord(1, 1), geometry, biomes, plain, noCover);
+        bool[] east = LandscapeTrees.Place(_SEED, size, new Coord(2, 1), geometry, biomes, plain, noCover);
 
         bool[] Shared(bool[] trees, int firstColumn) => [.. trees.Where((_, position) => position % size >= firstColumn && position % size < firstColumn + shared)];
 

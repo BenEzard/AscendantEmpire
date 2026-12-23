@@ -1305,6 +1305,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int?>("AltitudeLevel")
                         .HasColumnType("int");
 
+                    b.Property<int>("BattleMapBiomeTypeId")
+                        .HasColumnType("int");
+
                     b.Property<int>("BattleMapIndexId")
                         .HasColumnType("int");
 
@@ -1327,6 +1330,8 @@ namespace AscendantEmpire.Application.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("PlayerId", "BattleMapId");
+
+                    b.HasIndex("BattleMapBiomeTypeId");
 
                     b.HasIndex("BattleMapId");
 
@@ -2494,6 +2499,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("AltitudeLevel")
                         .HasColumnType("int");
 
+                    b.Property<int>("BattleMapBiomeTypeId")
+                        .HasColumnType("int");
+
                     b.Property<int>("BattleMapIndexId")
                         .HasColumnType("int");
 
@@ -2507,6 +2515,8 @@ namespace AscendantEmpire.Application.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BattleMapBiomeTypeId");
 
                     b.HasIndex("BattleMapIndexId");
 
@@ -6212,6 +6222,13 @@ namespace AscendantEmpire.Application.Migrations
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerBattleMap", b =>
                 {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMapBiome", null)
+                        .WithMany()
+                        .HasForeignKey("BattleMapBiomeTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerBattleMap_BattleMapBiome_BattleMapBiomeTypeId");
+
                     b.HasOne("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMap", null)
                         .WithMany()
                         .HasForeignKey("BattleMapId")
@@ -6890,6 +6907,12 @@ namespace AscendantEmpire.Application.Migrations
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMap", b =>
                 {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMapBiome", "BattleMapBiome")
+                        .WithMany()
+                        .HasForeignKey("BattleMapBiomeTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMapIndex", "Index")
                         .WithMany()
                         .HasForeignKey("BattleMapIndexId")
@@ -6901,6 +6924,8 @@ namespace AscendantEmpire.Application.Migrations
                         .HasForeignKey("BiomeTypeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("BattleMapBiome");
 
                     b.Navigation("Biome");
 

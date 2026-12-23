@@ -55,26 +55,31 @@ internal static class LandscapeTrees
     /// <param name="seed">The landscape seed.</param>
     /// <param name="battleSize">The width and height of the Battle Map.</param>
     /// <param name="centre">The campaign tile the Battle Map belongs to.</param>
-    /// <param name="biomes">The Battle Map's biomes, row by row.</param>
+    /// <param name="biomes">The Battle Map's campaign biomes, row by row.</param>
+    /// <param name="battleMapBiomes">The Battle Map's detailed ground cover, row by row. A tile whose cover holds no trees has none.</param>
     /// <param name="coverByCoord">The campaign tile and those around it. One left out has no say in where trees stand.</param>
     /// <returns>Whether each tile has a tree, in the order of <paramref name="biomes"/>.</returns>
-    /// <exception cref="ArgumentException">There is not exactly one biome for each tile.</exception>
+    /// <exception cref="ArgumentException">There is not exactly one biome and one ground cover for each tile.</exception>
     internal static bool[] Place(
         long seed,
         int battleSize,
         Coord centre,
         CampaignMapGeometry geometry,
         IReadOnlyList<BiomeType> biomes,
+        IReadOnlyList<BattleMapBiomeType> battleMapBiomes,
         IReadOnlyDictionary<Coord, TreeCover> coverByCoord)
     {
         ArgumentNullException.ThrowIfNull(centre);
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(biomes);
+        ArgumentNullException.ThrowIfNull(battleMapBiomes);
         ArgumentNullException.ThrowIfNull(coverByCoord);
 
-        if (biomes.Count != battleSize * battleSize)
+        if (biomes.Count != battleSize * battleSize || battleMapBiomes.Count != biomes.Count)
         {
-            throw new ArgumentException($"A Battle Map of size {battleSize} has {battleSize * battleSize} tiles, but {biomes.Count} biomes were given.", nameof(biomes));
+            throw new ArgumentException(
+                $"A Battle Map of size {battleSize} has {battleSize * battleSize} tiles, but {biomes.Count} biomes and {battleMapBiomes.Count} ground covers were given.",
+                nameof(biomes));
         }
 
         int inner = battleSize - (BattleMapGenerator.BORDER_WIDTH * 2);
@@ -88,6 +93,11 @@ internal static class LandscapeTrees
         {
             int cellX = firstCellX + (index % battleSize);
             int cellY = firstCellY + (index / battleSize);
+
+            if (LandscapeSubBiomes.SuppressesTrees(battleMapBiomes[index]))
+            {
+                continue;
+            }
 
             if (!IsWooded(biomes[index]))
             {

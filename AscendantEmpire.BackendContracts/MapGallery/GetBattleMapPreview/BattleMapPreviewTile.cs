@@ -9,4 +9,5 @@ public record BattleMapPreviewTile : IBattleMapPreviewTile
     public int Y { get; init; }
     public int AltitudeLevel { get; init; }
     public BiomeType BiomeTypeId { get; init; }
+    public BattleMapBiomeType BattleMapBiomeTypeId { get; init; }
 }

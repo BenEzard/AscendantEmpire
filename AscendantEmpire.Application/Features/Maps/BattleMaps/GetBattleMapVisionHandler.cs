@@ -75,6 +75,7 @@ internal sealed class GetBattleMapVisionHandler(
                 X = tile.X,
                 Y = tile.Y,
                 BiomeTypeId = tile.BiomeTypeId,
+                BattleMapBiomeTypeId = tile.BattleMapBiomeTypeId,
                 AltitudeLevel = tile.AltitudeLevel,
                 HasTree = tile.HasTree,
                 IsWatched = watched.Contains(position)

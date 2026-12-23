@@ -64,7 +64,8 @@ internal sealed class GetBattleMapPreviewHandler(
                 X: position % request.Size,
                 Y: position / request.Size,
                 AltitudeLevel: (int)altitude,
-                BiomeTypeId: data.Biomes[position]))
+                BiomeTypeId: data.Biomes[position],
+                BattleMapBiomeTypeId: data.BattleMapBiomes[position]))
         ];
 
         return ServiceResult<DTBattleMapPreview>.Succeed(new DTBattleMapPreview(request.Size, request.Seed.ToString(CultureInfo.InvariantCulture), tiles));

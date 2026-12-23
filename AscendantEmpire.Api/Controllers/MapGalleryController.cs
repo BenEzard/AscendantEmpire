@@ -209,7 +209,8 @@ public class MapGalleryController : ControllerBase
                 X = tile.X,
                 Y = tile.Y,
                 AltitudeLevel = tile.AltitudeLevel,
-                BiomeTypeId = tile.BiomeTypeId
+                BiomeTypeId = tile.BiomeTypeId,
+                BattleMapBiomeTypeId = tile.BattleMapBiomeTypeId
             })]
         });
     }

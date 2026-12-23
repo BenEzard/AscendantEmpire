@@ -122,7 +122,7 @@ internal sealed class GenerateBattleMapHandler(
         int battleMapIndexId = await InsertBattleMapIndexAsync(request.CampaignMapId, cancellationToken);
 
         // Reserving the id range and writing the tiles happen together, inside one transaction, so the range cannot be handed out twice.
-        int tileStartId = await BulkInsertBattleTilesAsync(battleMapIndexId, gameIndex.BattleMapSize, data.Altitudes, data.Biomes, cancellationToken);
+        int tileStartId = await BulkInsertBattleTilesAsync(battleMapIndexId, gameIndex.BattleMapSize, data, cancellationToken);
 
         await context.BattleMapIndex
             .Where(bmi => bmi.Id == battleMapIndexId)
@@ -225,12 +225,7 @@ internal sealed class GenerateBattleMapHandler(
     /// Tiles are written in (Y, X) order with ids assigned from the reserved start, which is what makes <c>BattleMapOffsetId + (y * Size + x)</c> address a tile.
     /// </remarks>
     /// <returns>The id of the first tile written, to be recorded as the BattleMap's offset.</returns>
-    private async Task<int> BulkInsertBattleTilesAsync(
-        int                  battleMapIndexId,
-        int                  size,
-        BattleMapAltitude[]  altitudes,
-        BiomeType[]          biomes,
-        CancellationToken    cancellationToken)
+    private async Task<int> BulkInsertBattleTilesAsync(int battleMapIndexId, int size, BattleMapGenerator.BattleMapData data, CancellationToken cancellationToken)
     {
         await using var connection = new SqlConnection(context.Database.GetConnectionString());
         await connection.OpenAsync(cancellationToken);
@@ -248,6 +243,7 @@ internal sealed class GenerateBattleMapHandler(
         table.Columns.Add("YCoord",           typeof(int));
         table.Columns.Add("AltitudeLevel",    typeof(int));
         table.Columns.Add("BiomeTypeId",      typeof(int));
+        table.Columns.Add("BattleMapBiomeTypeId", typeof(int));
 
         int id = startId;
         for (int y = 0; y < size; y++)
@@ -260,8 +256,9 @@ internal sealed class GenerateBattleMapHandler(
                     battleMapIndexId,
                     x,
                     y,
-                    (int)altitudes[idx],
-                    (int)biomes[idx]
+                    (int)data.Altitudes[idx],
+                    (int)data.Biomes[idx],
+                    (int)data.BattleMapBiomes[idx]
                 );
             }
         }
@@ -278,6 +275,7 @@ internal sealed class GenerateBattleMapHandler(
         bulkCopy.ColumnMappings.Add("YCoord",           "YCoord");
         bulkCopy.ColumnMappings.Add("AltitudeLevel",    "AltitudeLevel");
         bulkCopy.ColumnMappings.Add("BiomeTypeId",      "BiomeTypeId");
+        bulkCopy.ColumnMappings.Add("BattleMapBiomeTypeId", "BattleMapBiomeTypeId");
 
         await bulkCopy.WriteToServerAsync(table, cancellationToken);
 

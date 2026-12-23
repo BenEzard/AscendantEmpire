@@ -17,12 +17,14 @@ internal interface IBattleMapTreeReader
     /// Whether each tile of the Battle Map has a tree, in the order of <paramref name="biomes"/>.
     /// </summary>
     /// <param name="campaignMapId">The campaign tile the Battle Map belongs to.</param>
-    /// <param name="biomes">The Battle Map's saved biomes, row by row.</param>
+    /// <param name="biomes">The Battle Map's saved campaign biomes, row by row.</param>
+    /// <param name="battleMapBiomes">The Battle Map's saved ground cover, in the same order.</param>
     /// <returns>Not found when the Game has no such tile.</returns>
     Task<ServiceResult<IReadOnlyList<bool>>> GetTreesAsync(
         AscendantEmpireContext context,
         int gameId,
         int campaignMapId,
         IReadOnlyList<BiomeType> biomes,
+        IReadOnlyList<BattleMapBiomeType> battleMapBiomes,
         CancellationToken cancelToken = default);
 }

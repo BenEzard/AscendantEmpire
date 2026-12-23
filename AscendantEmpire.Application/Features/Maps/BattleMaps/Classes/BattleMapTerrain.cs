@@ -5,7 +5,7 @@ namespace AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
 /// <summary>
 /// One tile of a saved battle map, as it really is rather than as any Player knows it.
 /// </summary>
-internal readonly record struct BattleMapTerrainTile(int Id, int X, int Y, BiomeType BiomeTypeId, int AltitudeLevel, bool HasTree);
+internal readonly record struct BattleMapTerrainTile(int Id, int X, int Y, BiomeType BiomeTypeId, BattleMapBiomeType BattleMapBiomeTypeId, int AltitudeLevel, bool HasTree);
 
 /// <summary>
 /// A finished battle map's ground, with its trees.

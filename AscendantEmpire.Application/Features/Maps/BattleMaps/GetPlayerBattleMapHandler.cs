@@ -204,6 +204,7 @@ internal sealed class GetPlayerBattleMapHandler(
             X = tile.X,
             Y = tile.Y,
             BiomeTypeId = isExplored ? tile.BiomeTypeId : null,
+            BattleMapBiomeTypeId = isExplored ? tile.BattleMapBiomeTypeId : null,
             AltitudeLevel = isExplored ? tile.AltitudeLevel : null,
             HasTree = isExplored ? tile.HasTree : null
         };

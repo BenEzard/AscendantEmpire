@@ -79,6 +79,11 @@ internal sealed class LandscapeTerrain(long seed, int inner, CampaignNeighbourho
         return land > 0 && _rivers.GetBankLimit(cellX, cellY) is int limit ? Math.Min(land, limit) : land;
     }
 
+    internal bool IsRiver(int cellX, int cellY)
+    {
+        return _rivers.GetDepth(cellX, cellY) is not null;
+    }
+
     /// <param name="altitude">The cell's altitude, from <see cref="GetAltitude"/>.</param>
     internal BiomeType GetBiome(int cellX, int cellY, int altitude)
     {

@@ -40,14 +40,25 @@ public class BattleMap
     /// </summary>
     public int AltitudeLevel { get; set; }
 
-    /// <summary>FK to map.CampaignBiomes.</summary>
+    /// <summary>
+    /// FK to map.CampaignBiomes: the campaign biome the ground belongs to, which trees and timber are worked out from.
+    /// </summary>
     public BiomeType BiomeTypeId { get; set; }
 
-    // ── Navigation properties ────────────────────────────────────────────────
+    /// <summary>
+    /// FK to map.BattleMapBiomes: the detailed ground cover, which is the plain row of <see cref="BiomeTypeId"/> unless a sub-biome or a ford lies here.
+    /// </summary>
+    /// <remarks>
+    /// Kept beside <see cref="BiomeTypeId"/> rather than replacing it, because several sub-biomes appear under more than one campaign biome and could not tell which on their own.
+    /// </remarks>
+    public BattleMapBiomeType BattleMapBiomeTypeId { get; set; }
 
     [ForeignKey(nameof(BattleMapIndexId))]
     public BattleMapIndex? Index { get; set; }
 
     [ForeignKey(nameof(BiomeTypeId))]
     public CampaignBiome? Biome { get; set; }
+
+    [ForeignKey(nameof(BattleMapBiomeTypeId))]
+    public BattleMapBiome? BattleMapBiome { get; set; }
 }

@@ -189,7 +189,8 @@ internal class BattleMapTreeReaderTests : InMemoryTestBase
 
     private async Task<bool[]> ReadCentreAsync(AscendantEmpireContext context, BiomeType[]? biomes = null)
     {
-        ServiceResult<IReadOnlyList<bool>> result = await _reader.GetTreesAsync(context, _GAME_ID, _CENTRE_TILE_ID, biomes ?? _FOREST);
+        BiomeType[] read = biomes ?? _FOREST;
+        ServiceResult<IReadOnlyList<bool>> result = await _reader.GetTreesAsync(context, _GAME_ID, _CENTRE_TILE_ID, read, [.. read.Select(LandscapeSubBiomes.GetPlain)]);
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
         Assert.That(result.SuccessValue, Has.Count.EqualTo(_SIZE * _SIZE));
@@ -345,7 +346,7 @@ internal class BattleMapTreeReaderTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        ServiceResult<IReadOnlyList<bool>> result = await _reader.GetTreesAsync(context, _GAME_ID, campaignMapId, _FOREST);
+        ServiceResult<IReadOnlyList<bool>> result = await _reader.GetTreesAsync(context, _GAME_ID, campaignMapId, _FOREST, [.. _FOREST.Select(LandscapeSubBiomes.GetPlain)]);
 
         Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.NotFound));
     }

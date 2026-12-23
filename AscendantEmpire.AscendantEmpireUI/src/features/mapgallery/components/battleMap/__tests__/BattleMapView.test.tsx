@@ -20,10 +20,10 @@ function mapOf(params: BattleMapPreviewParams, altitudeLevel: number): BattleMap
     size: 2,
     seed: params.seed,
     tiles: [
-      { x: 0, y: 0, altitudeLevel, biomeTypeId: "Grassland" },
-      { x: 1, y: 0, altitudeLevel: 0, biomeTypeId: "Grassland" },
-      { x: 0, y: 1, altitudeLevel: 0, biomeTypeId: "Grassland" },
-      { x: 1, y: 1, altitudeLevel: -1, biomeTypeId: "Grassland" },
+      { x: 0, y: 0, altitudeLevel, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Grassland" },
+      { x: 1, y: 0, altitudeLevel: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Grassland" },
+      { x: 0, y: 1, altitudeLevel: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Grassland" },
+      { x: 1, y: 1, altitudeLevel: -1, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Shallows" },
     ],
   };
 }

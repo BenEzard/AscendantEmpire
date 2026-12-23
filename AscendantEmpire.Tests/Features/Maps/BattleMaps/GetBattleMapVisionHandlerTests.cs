@@ -108,7 +108,7 @@ internal class GetBattleMapVisionHandlerTests : InMemoryTestBase
     private async Task<ServiceResult<BattleMapVision>> ReadAsync(int x = 1, int battleX = 9, int battleY = 9, decimal sight = 1)
     {
         IBattleMapTreeReader treeReader = Substitute.For<IBattleMapTreeReader>();
-        treeReader.GetTreesAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyList<BiomeType>>(), Arg.Any<CancellationToken>())
+        treeReader.GetTreesAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyList<BiomeType>>(), Arg.Any<IReadOnlyList<BattleMapBiomeType>>(), Arg.Any<CancellationToken>())
             .Returns(ServiceResult<IReadOnlyList<bool>>.Succeed(_trees));
 
         GetBattleMapVisionHandler handler = new(DbFactory, new BattleMapTerrainReader(NullLogger<BattleMapTerrainReader>.Instance, treeReader), TestGameSettings.Create());

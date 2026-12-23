@@ -1,4 +1,5 @@
 import { http } from "@/api/http";
+import type { BattleMapBiomeType } from "@/types/map/BattleMapBiome";
 import type { BiomeType } from "@/types/map/Biome";
 
 export interface BattleMapPreviewTile {
@@ -6,6 +7,7 @@ export interface BattleMapPreviewTile {
   y: number;
   altitudeLevel: number;
   biomeTypeId: BiomeType;
+  battleMapBiomeTypeId: BattleMapBiomeType;
 }
 
 export interface BattleMapPreview {

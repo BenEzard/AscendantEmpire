@@ -62,6 +62,14 @@ public class PlayerBattleMap
     public BiomeType BiomeTypeId { get; set; }
 
     /// <summary>
+    /// The tile's detailed ground cover as this Player knows it.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="BattleMapBiomeType.Unknown"/> until the tile is first seen.
+    /// </remarks>
+    public BattleMapBiomeType BattleMapBiomeTypeId { get; set; }
+
+    /// <summary>
     /// The tile's altitude as this Player knows it, or <see langword="null"/> until the tile is first seen.
     /// </summary>
     /// <remarks>

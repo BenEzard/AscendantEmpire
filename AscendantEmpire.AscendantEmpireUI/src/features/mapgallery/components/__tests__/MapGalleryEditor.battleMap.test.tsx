@@ -99,7 +99,7 @@ beforeEach(() => {
   vi.mocked(getBattleMapPreview).mockImplementation(async ({ seed }) => ({
     size: 1,
     seed,
-    tiles: [{ x: 0, y: 0, altitudeLevel: 2, biomeTypeId: "Grassland" }],
+    tiles: [{ x: 0, y: 0, altitudeLevel: 2, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Grassland" }],
   }));
 });
 
