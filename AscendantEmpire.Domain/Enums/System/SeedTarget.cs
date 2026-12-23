@@ -22,7 +22,7 @@ public enum SeedTarget
     Geographies = 1,
 
     /// <summary>
-    /// The <c>map.CampaignBiomes</c> catalogue — the cover/asset half of a tile's terrain.
+    /// The <c>map.CampaignBiomes</c> catalogue — the cover/asset half of a tile's terrain — and the <c>map.BattleMapBiomes</c> catalogue.
     /// </summary>
     Biomes = 2,
 

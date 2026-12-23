@@ -28,7 +28,7 @@ Each part is a `SeedTarget` (`AscendantEmpire.Domain/Enums/System/SeedTarget.cs`
 | Target | Group | Depends on | Writes |
 |---|---|---|---|
 | `Geographies` | Map | — | `map.CampaignGeographies` |
-| `Biomes` | Map | — | `map.CampaignBiomes` |
+| `Biomes` | Map | — | `map.CampaignBiomes` and `map.BattleMapBiomes` — two independent catalogues seeded together |
 | `MapResourceCategories` | Map | — | `map.MapResourceCategory` |
 | `TagTypes` | Unit Design | — | `unitdesigns.TagType` |
 | `Tags` | Unit Design | `TagTypes` | `unitdesigns.Tag` |

@@ -61,6 +61,11 @@ public class AscendantEmpireContext : DbContext
     public DbSet<CampaignBiome> CampaignBiomes { get; set; }
 
     /// <summary>
+    /// The detailed biomes a Battle Map tile can have.
+    /// </summary>
+    public DbSet<BattleMapBiome> BattleMapBiomes { get; set; }
+
+    /// <summary>
     /// Default set of Geographies on Campaign Maps.
     /// </summary>
     public DbSet<CampaignGeography> CampaignGeographies { get; set; }
@@ -2923,6 +2928,11 @@ public class AscendantEmpireContext : DbContext
         });
 
         #endregion
+
+        modelBuilder.Entity<BattleMapBiome>(entity =>
+        {
+            entity.ToTable("BattleMapBiomes", schema);
+        });
 
         #region CampaignGeographies
         modelBuilder.Entity<CampaignGeography>(entity =>

@@ -2518,6 +2518,29 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("BattleMap", "battle");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMapBiome", b =>
+                {
+                    b.Property<int>("BattleMapBiomeTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MapEditorHtmlColor")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("MapEditorIcon")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("BattleMapBiomeTypeId");
+
+                    b.ToTable("BattleMapBiomes", "map");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMapIndex", b =>
                 {
                     b.Property<int>("Id")
