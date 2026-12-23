@@ -68,6 +68,8 @@ internal static class AssetSeedData
     /// </summary>
     public const string CAMEL = "Livestock.Livestock.Camel";
     public const string CAMEL_MEAT = "Foodstuffs.Meat.CamelMeat";
+    public const string HORSE = "Livestock.Livestock.Horse";
+    public const string HORSE_MEAT = "Foodstuffs.Meat.HorseMeat";
 
     /// <summary>
     /// The artwork for the three armed services. One per service, and used once each, unlike the population icons above.
@@ -663,6 +665,16 @@ internal static class AssetSeedData
                             Description = "Lean, dark meat butchered from a camel brought down in the scrub or the open desert.",
                             IsNaturallyOccurring = true
                         },
+                        new UpsertAssetDto
+                        {
+                            Code = HORSE_MEAT,
+                            DisplayName = "Horse Meat",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
+                            IconPath = "/resources/food/meat-02_40px.png",
+                            StorageClassCode = StorageClassSeedData.LARDER,
+                            Description = "Rich, sweet meat butchered from a wild horse run down on the open plain.",
+                            IsNaturallyOccurring = true
+                        },
                     ]
                 },
                 new UpsertAssetCategoryDto
@@ -797,6 +809,16 @@ internal static class AssetSeedData
                             IconPath = "/resources/animals/camel_40px.png",
                             StorageClassCode = StorageClassSeedData.PENS,
                             Description = "A hardy beast of the dry country that goes days without water. Bred for milk, wool and hides, and as a mount and pack animal for the desert crossings.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
+                            Code = HORSE,
+                            DisplayName = "Horse",
+                            CarryingWeight = _BULK_CARRYING_WEIGHT,
+                            IconPath = "/resources/animals/horse1_40px.png",
+                            StorageClassCode = StorageClassSeedData.PENS,
+                            Description = "A swift grazer of the open plains. Bred for riding, draught and the pack train, and the making of any mounted force.",
                             IsNaturallyOccurring = true
                         }
                     ]
