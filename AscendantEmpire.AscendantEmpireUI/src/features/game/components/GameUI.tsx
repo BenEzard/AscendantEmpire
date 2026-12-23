@@ -3,7 +3,7 @@ import CurrentTurnRulerIndicator from "@/features/game/components/CurrentTurnRul
 import AssetManagerDialog from "@/features/game/assets/manager/AssetManagerDialog";
 import { usePlayerCampaignMapTilesQuery } from "@/features/map/hooks/useCampaignMapTiles";
 import TileGrid, { TILE_SIZE_PX } from "@/features/map/components/TileGrid";
-import type { TileAssetMarker, TileCell } from "@/features/map/components/TileTypes";
+import type { ObservedStructureTile, TileAssetMarker, TileCell } from "@/features/map/components/TileTypes";
 import type { SettlementTier } from "@/types/map/SettlementTier";
 import { buildTiles2d, type TileCellSourceMap } from "@/features/map/util/buildTiles2d";
 import { useCampaignMapBiomesQuery } from "@/hooks/useCampaignMapBiomes";
@@ -35,6 +35,7 @@ import VisionSettingsOffcanvas from "./VisionSettingsOffcanvas";
 import { enterGame } from "@/features/auth/api/authApi";
 import ContextActionToolbar from "./ContextActionToolbar";
 import ForceSelectionToolbar from "./ForceSelectionToolbar";
+import SettlementSelectionToolbar from "./SettlementSelectionToolbar";
 import TileToolbar, { type TileToolbarTile } from "./TileToolbar";
 import NotificationsHost from "@/features/notifications/NotificationsHost";
 import { NotificationsProvider } from "@/features/notifications/useNotifications";
@@ -501,6 +502,21 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     return { x: cell.x, y: cell.y, terrainLabel: getTileTerrainLabel(cell), sustenance, mapResources };
   }, [inspectedTileCoords, tiles2d, getTileTerrainLabel, isInspectedTileObserved, inspectedTileSustenance, mapResourcesByTileKey]);
 
+  // The settlement the settlement bar draws, anyone's, built or building. Gated on live sight for the reason the double click below gives.
+  const inspectedSettlement = useMemo<{ settlement: ObservedStructureTile; canOpen: boolean } | null>(() => {
+    if (inspectedTileCoords == null || tiles2d == null || !isInspectedTileObserved) {
+      return null;
+    }
+
+    const cell = tiles2d[inspectedTileCoords.y]?.[inspectedTileCoords.x];
+    const settlement = cell?.structures?.find((structure) => structure.settlementName != null);
+    if (cell == null || settlement == null) {
+      return null;
+    }
+
+    return { settlement, canOpen: ownedSettlementOnTile(cell, playerId) != null };
+  }, [inspectedTileCoords, tiles2d, isInspectedTileObserved, playerId]);
+
   // --- Hover marker: could the hovered tile feed the selected forces? ---
   // Where the pointer is, held outside React state so hovering never re-renders this page or the grid — only the marker subscribes to it. The store's
   // setter keeps one identity, so the grid's hover handler never changes.
@@ -637,6 +653,12 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   // Gated on live sight for the same reason the tile only draws a structure while it is watched: the tiles cache keeps whatever
   // was last seen, so without this a remembered settlement on fogged ground would open a dialog over nothing the player can see.
   // Anything else — bare ground, a rival's city — does nothing at all, and the double click is simply the two clicks it is made of.
+  const openSettlementManager = useCallback((settlement: ObservedStructureTile) => {
+    if (settlement.settlementName != null) {
+      setManagedSettlement({ id: settlement.settlementId, name: settlement.settlementName, tier: settlement.settlementTier });
+    }
+  }, []);
+
   const onTileDoubleClick = useCallback(
     (t: TileCell) => {
       if (!isTileObserved(t)) {
@@ -644,11 +666,11 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
       }
 
       const settlement = ownedSettlementOnTile(t, playerId);
-      if (settlement?.settlementName != null) {
-        setManagedSettlement({ id: settlement.settlementId, name: settlement.settlementName, tier: settlement.settlementTier });
+      if (settlement != null) {
+        openSettlementManager(settlement);
       }
     },
-    [isTileObserved, playerId],
+    [isTileObserved, playerId, openSettlementManager],
   );
 
   const closeSettlementManager = useCallback(() => setManagedSettlement(null), []);
@@ -969,8 +991,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
         />
 
         {/* The bars stack in one fixed column, so the bottom row sits under the action toolbar without either needing
-            to know the other's height. The bottom row puts the tile bar to the left of the selection bar, centred as a
-            pair.
+            to know the other's height. The bottom row puts the tile bar on the left, then the settlement bar when the
+            tile has a settlement in sight, then the force selection bar, centred together.
 
             Mounted while anything is selected, the selection bar has a tile to offer, *or* the tile bar has a tile to
             describe. The second condition matters: ctrl+clicking the last selected force empties the selection, and if
@@ -986,6 +1008,11 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
               <TileToolbar
                 tile={tileToolbarTile}
                 onViewBattleMap={hasInspectedBattleMap && inspectedTileCoords != null ? () => showBattleMap({ ...inspectedTileCoords, unitId: null }) : undefined}
+              />
+              <SettlementSelectionToolbar
+                settlement={inspectedSettlement?.settlement ?? null}
+                canOpen={inspectedSettlement?.canOpen ?? false}
+                onOpen={openSettlementManager}
               />
               <ForceSelectionToolbar
                 visible={forceSelectionTile != null}

@@ -896,3 +896,68 @@ body {
   margin-top: 2px;
   white-space: nowrap;
 }
+
+/* The settlement on the selected tile, between the tile bar and the force bar. Shares the force bar's chrome, and its entry
+   the force entry's, so the row reads as one strip. */
+.settlement-selection-toolbar {
+  display: flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  padding: 2px;
+  border: 1px solid rgba(15, 23, 42, 0.15);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.18);
+  backdrop-filter: blur(8px);
+}
+
+.settlement-selection-toolbar__entry {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 6px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(248, 250, 252, 0.98), rgba(226, 232, 240, 0.92));
+  color: #0f172a;
+}
+
+.settlement-selection-toolbar__entry--openable {
+  cursor: pointer;
+}
+
+.settlement-selection-toolbar__entry--openable:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-selection-wash) 98%, transparent),
+    color-mix(in srgb, var(--color-selection-tint) 12%, transparent)
+  );
+  border-color: color-mix(in srgb, var(--color-selection) 40%, transparent);
+}
+
+/* ObservedStructure is position: absolute; inset: 8%, so it needs a sized, relative box — sized inline to TILE_SIZE_PX. */
+.settlement-selection-toolbar__marker {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.settlement-selection-toolbar__name {
+  max-width: 88px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1;
+  color: #475569;
+}
+
+.settlement-selection-toolbar__status {
+  font-size: 0.6rem;
+  font-weight: 500;
+  line-height: 1;
+  color: #94a3b8;
+  white-space: nowrap;
+}
