@@ -743,6 +743,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   // Remove in F-18. Ends the turn and brings the client back up as the next player, so one developer can play every seat.
   const { endTurnAndSwitchPlayer, endRoundAndReturnToPlayer, isSwitching } = useDevEndTurnSwitch({ openToast });
 
+  const unitDesignOpen = activePanel === "unit-design";
+
   const toolBarGroups = useGameToolbar({
     gameOpen: gameSelection != null,
     battleMapOpen: battleMap != null,
@@ -757,7 +759,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     assetMetaCategories: assets.metaCategories,
     openAssetMetaCategoryCode: assets.openMetaCategoryCode,
     onToggleAssetPanel: assets.toggleAssetPanel,
-    unitDesignActive: activePanel === "unit-design",
+    unitDesignActive: unitDesignOpen,
     onToggleUnitDesign: toggleUnitDesign,
     onEndTurn,
     militaryAdvisorActive: showMilitaryAdvisor,
@@ -783,7 +785,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
       unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
       portraitPathByPlayerId={portraitPathByPlayerId}>
       <div className="flex flex-col" style={{ minHeight: "100vh", paddingRight: notificationPanelOpen ? "20vw" : undefined }}>
-        <div ref={toolbarRef} className="fixed left-0 right-0 z-[1070]" style={{ top: topOffset }}>
+        <div ref={toolbarRef} className="fixed left-0 right-0 z-(--z-game-toolbar)" style={{ top: topOffset }}>
           <ToolBar
             groups={toolBarGroups}
             trailing={
@@ -798,28 +800,67 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
         {/* Spacer so content doesn't slide under the fixed toolbar (toolbar height only, tab strip is handled by App) */}
         <div style={{ height: Math.max(0, toolbarBottomPx - topOffset) }} />
 
-        {gameSelection != null && (
-          <NotificationsHost
-            toolbarBottomPx={toolbarBottomPx}
-            onPanTo={panMapTo}
-            onOpenDialog={openNotificationDialog}
-            onSelectForce={selectNotifiedForce}
-            onOpenIntroduction={openIntroduction}
-            onPanelOpenChange={setNotificationPanelOpen}
-          />
-        )}
+        {/* Everything that floats over the map. A game panel covers it, so it is made inert while one is open. */}
+        <div inert={unitDesignOpen}>
+          {gameSelection != null && (
+            <NotificationsHost
+              toolbarBottomPx={toolbarBottomPx}
+              onPanTo={panMapTo}
+              onOpenDialog={openNotificationDialog}
+              onSelectForce={selectNotifiedForce}
+              onOpenIntroduction={openIntroduction}
+              onPanelOpenChange={setNotificationPanelOpen}
+            />
+          )}
 
-        {assets.openMetaCategory != null && (
-          <AssetPanel
-            overlayRef={assets.overlayRef}
-            top={assets.overlayTop}
-            left={assets.overlayLeft}
-            categories={assets.openCategories}
-            isClickable={assets.openPanelIsClickable}
-            onReorderGroupTickers={assets.reorderGroupTickers}
-            onClickAsset={assets.openAssetManager}
-          />
-        )}
+          {assets.openMetaCategory != null && (
+            <AssetPanel
+              overlayRef={assets.overlayRef}
+              top={assets.overlayTop}
+              left={assets.overlayLeft}
+              categories={assets.openCategories}
+              isClickable={assets.openPanelIsClickable}
+              onReorderGroupTickers={assets.reorderGroupTickers}
+              onClickAsset={assets.openAssetManager}
+            />
+          )}
+
+          {/* The bars stack in one fixed column, so the bottom row sits under the action toolbar without either needing
+              to know the other's height. The bottom row puts the tile bar on the left, then the settlement bar when the
+              tile has a settlement in sight, then the force selection bar, centred together.
+
+              Mounted while anything is selected, the selection bar has a tile to offer, *or* the tile bar has a tile to
+              describe. The second condition matters: ctrl+clicking the last selected force empties the selection, and if
+              the dock unmounted on that the bar would vanish out from under the cursor that was clicking in it, leaving the
+              player to go back to the map to recover it. With a tile still set, the bar stays and the action toolbar
+              simply empties. The third is what lets a tile with no forces on it still show the tile bar on its own.
+
+              Left out over a battle map, whose selection is its own. */}
+          {battleMap == null && (selectedForces.length > 0 || forceSelectionTile != null || tileToolbarTile != null) && (
+            <div className="command-dock">
+              <ContextActionToolbar visible={contextActionToolbarActions.length > 0} actions={contextActionToolbarActions} />
+              <div className="command-dock__row">
+                <TileToolbar
+                  tile={tileToolbarTile}
+                  onViewBattleMap={hasInspectedBattleMap && inspectedTileCoords != null ? () => showBattleMap({ ...inspectedTileCoords, unitId: null }) : undefined}
+                />
+                <SettlementSelectionToolbar
+                  settlement={inspectedSettlement?.settlement ?? null}
+                  canOpen={inspectedSettlement?.canOpen ?? false}
+                  onOpen={openSettlementManager}
+                />
+                <ForceSelectionToolbar
+                  visible={forceSelectionTile != null}
+                  tile={forceSelectionTile}
+                  selectedForceIds={selectedForceIds}
+                  unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
+                  unitNameByUnitTemplateId={unitNameByUnitTemplateId}
+                  onSelect={chooseForce}
+                />
+              </div>
+            </div>
+          )}
+        </div>
 
         <VisionSettingsOffcanvas
           show={showVisionSettings}
@@ -990,45 +1031,19 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
           onCancel={closeCancelActivityDialog}
         />
 
-        {/* The bars stack in one fixed column, so the bottom row sits under the action toolbar without either needing
-            to know the other's height. The bottom row puts the tile bar on the left, then the settlement bar when the
-            tile has a settlement in sight, then the force selection bar, centred together.
+        {toastElement}
 
-            Mounted while anything is selected, the selection bar has a tile to offer, *or* the tile bar has a tile to
-            describe. The second condition matters: ctrl+clicking the last selected force empties the selection, and if
-            the dock unmounted on that the bar would vanish out from under the cursor that was clicking in it, leaving the
-            player to go back to the map to recover it. With a tile still set, the bar stays and the action toolbar
-            simply empties. The third is what lets a tile with no forces on it still show the tile bar on its own.
-
-            Left out over a battle map, whose selection is its own. */}
-        {battleMap == null && (selectedForces.length > 0 || forceSelectionTile != null || tileToolbarTile != null) && (
-          <div className="command-dock">
-            <ContextActionToolbar visible={contextActionToolbarActions.length > 0} actions={contextActionToolbarActions} />
-            <div className="command-dock__row">
-              <TileToolbar
-                tile={tileToolbarTile}
-                onViewBattleMap={hasInspectedBattleMap && inspectedTileCoords != null ? () => showBattleMap({ ...inspectedTileCoords, unitId: null }) : undefined}
-              />
-              <SettlementSelectionToolbar
-                settlement={inspectedSettlement?.settlement ?? null}
-                canOpen={inspectedSettlement?.canOpen ?? false}
-                onOpen={openSettlementManager}
-              />
-              <ForceSelectionToolbar
-                visible={forceSelectionTile != null}
-                tile={forceSelectionTile}
-                selectedForceIds={selectedForceIds}
-                unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
-                unitNameByUnitTemplateId={unitNameByUnitTemplateId}
-                onSelect={chooseForce}
-              />
-            </div>
+        {unitDesignOpen && (
+          <div className="fixed inset-x-0 bottom-0 z-(--z-game-panel) flex flex-col" style={{ top: toolbarBottomPx }}>
+            <UnitDesigner
+              onClose={() => setActivePanel(null)}
+              onSaveSuccess={(msg) => openToast(msg, "success")}
+              onSaveError={(msg) => openToast(msg, "danger")}
+            />
           </div>
         )}
 
-        {toastElement}
-
-        <div className="flex flex-col grow min-h-0">
+        <div className="flex flex-col grow min-h-0" inert={unitDesignOpen}>
           {battleMap != null && (
             <BattleMapScreen
               key={`${battleMap.x},${battleMap.y}`}
@@ -1045,13 +1060,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
             />
           )}
 
-          {activePanel === "unit-design" ? (
-            <UnitDesigner
-              onClose={() => setActivePanel(null)}
-              onSaveSuccess={(msg) => openToast(msg, "success")}
-              onSaveError={(msg) => openToast(msg, "danger")}
-            />
-          ) : (
+          {!unitDesignOpen && (
             // Hidden rather than unmounted under a battle map, so returning does not draw the whole map again.
             <div className="mt-3" hidden={battleMap != null}>
               {gameSelection == null ? (

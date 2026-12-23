@@ -19,6 +19,21 @@
   --color-selection-wash: #fefce8; /* The near-white base a selected surface sits on. */
 }
 
+/* The one stacking scale for everything that floats. Use a layer, never a raw number: anything new on the game screen
+   that floats over the map belongs on --z-hud, which keeps it under a game panel such as the Unit Designer.
+   Utilities read these as z-(--z-hud); hand-written rules as var(--z-hud). */
+:root {
+  --z-drawer: 1050;
+  --z-hud: 1060;
+  --z-game-panel: 1065;
+  --z-game-toolbar: 1070;
+  --z-modal: 1080;
+  --z-modal-popover: 1090;
+  --z-toast: 1100;
+  --z-popover: 1150;
+  --z-tooltip: 1200;
+}
+
 .nav-item-selected {
   background-color: var(--nav-selected-bg);
 }
@@ -455,7 +470,7 @@ body {
   left: 50%;
   bottom: 16px;
   transform: translateX(-50%);
-  z-index: 1060;
+  z-index: var(--z-hud);
   display: flex;
   flex-direction: column;
   align-items: center;

@@ -24,7 +24,7 @@ export default function AssetPanel({ overlayRef, top, left, categories, onReorde
         top,
         left,
         transform: undefined,
-        zIndex: 1050,
+        zIndex: "var(--z-drawer)",
         background: "rgba(255, 255, 255, 0.96)",
         border: "1px solid rgba(0, 0, 0, 0.12)",
         borderRadius: "8px",

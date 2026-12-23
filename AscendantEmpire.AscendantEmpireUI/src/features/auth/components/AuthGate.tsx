@@ -35,9 +35,9 @@ export default function AuthGate({ children, showAccountPill = false }: AuthGate
     <>
       {children}
 
-      {/* Sits above the game toolbar (z-1070) so it stays reachable. */}
+      {/* Sits above the game toolbar (--z-game-toolbar) so it stays reachable. */}
       {showAccountPill && (
-        <div className="fixed bottom-2 left-2 z-[1080] flex items-center gap-2 rounded-full border border-slate-200 bg-white/90 px-3 py-1 text-sm shadow-sm backdrop-blur">
+        <div className="fixed bottom-2 left-2 z-(--z-modal) flex items-center gap-2 rounded-full border border-slate-200 bg-white/90 px-3 py-1 text-sm shadow-sm backdrop-blur">
           <span className="text-slate-600">
             Signed in as <strong>{auth.username}</strong>
           </span>

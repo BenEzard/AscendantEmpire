@@ -363,9 +363,9 @@ export function CompactComboBox<TValue extends number | string>({
             ref={listRef}
             id={`${ariaLabel}-options`}
             role="listbox"
-            // Above the dialog (z-[1080]) for the same reason Tooltip's bubble is: portaled to the body, it is a sibling of the modal rather
+            // Above the dialog (--z-modal) for the same reason Tooltip's bubble is: portaled to the body, it is a sibling of the modal rather
             // than nested inside it, so a lower z-index would put it behind.
-            className="fixed z-[1090] max-h-56 overflow-auto rounded border border-slate-300 bg-white py-1 text-xs shadow-md"
+            className="fixed z-(--z-modal-popover) max-h-56 overflow-auto rounded border border-slate-300 bg-white py-1 text-xs shadow-md"
             style={{ top: listStyle.top, left: listStyle.left, width: listStyle.width }}>
             {filteredOptions.length === 0 ? (
               <div className="px-2 py-1.5 text-slate-500">{emptyHint}</div>
