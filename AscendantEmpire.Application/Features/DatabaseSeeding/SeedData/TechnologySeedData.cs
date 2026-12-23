@@ -1493,6 +1493,8 @@ internal static class TechnologySeedData
                 Description = "Gives: Raw Hides",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
+                ExperienceRequired = 3,
+                ExperienceTypeCodes = ["Extraction.Hunting"],
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "BoneTools" },

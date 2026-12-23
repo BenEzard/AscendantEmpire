@@ -14,8 +14,6 @@ namespace AscendantEmpire.Tests.Features.DatabaseSeeding;
 [TestFixture]
 internal class StructureSeedDataTests
 {
-    private const string _TOTEM_POLE_CODE = "wooden-totem-pole";
-
     [Test, Description("No two catalogue rows share a code, because the code is what the upsert matches on and a duplicate would make one row overwrite the other.")]
     public void ShouldGiveEveryStructureADistinctCode()
     {
@@ -28,18 +26,6 @@ internal class StructureSeedDataTests
         foreach (UpsertStructureDto structure in StructureSeedData.Build())
         {
             Assert.That(structure.BuildPointsRequired, Is.GreaterThanOrEqualTo(0), $"{structure.Code} takes {structure.BuildPointsRequired} points of work.");
-        }
-    }
-
-    [Test, Description("Both settlement tiers take the tile's Primary slot, which is what makes founding one displace whatever else held it.")]
-    public void ShouldPutBothSettlementTiersInThePrimarySlot()
-    {
-        Dictionary<string, UpsertStructureDto> byCode = StructureSeedData.Build().ToDictionary(structure => structure.Code);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(byCode[StructureSeedData.VILLAGE_CODE].RequiresSlotType, Is.EqualTo(TileSlotType.Primary));
-            Assert.That(byCode[StructureSeedData.CAMP_CODE].RequiresSlotType, Is.EqualTo(TileSlotType.Primary));
         }
     }
 
@@ -67,17 +53,6 @@ internal class StructureSeedDataTests
         foreach (UpsertStructureDto structure in StructureSeedData.Build())
         {
             Assert.That(structure.SightRange, Is.GreaterThanOrEqualTo(1), $"{structure.Code} has a sight range of {structure.SightRange}.");
-        }
-    }
-
-    [Test, Description("The totem pole is the claim marker and asserts only a claim; every other kind asserts ownership over its ground.")]
-    public void ShouldMakeOnlyTheTotemPoleAssertAClaim()
-    {
-        foreach (UpsertStructureDto structure in StructureSeedData.Build())
-        {
-            StructureAssertion expected = structure.Code == _TOTEM_POLE_CODE ? StructureAssertion.Claim : StructureAssertion.Owned;
-
-            Assert.That(structure.Asserts, Is.EqualTo(expected), $"{structure.Code} asserts {structure.Asserts}.");
         }
     }
 

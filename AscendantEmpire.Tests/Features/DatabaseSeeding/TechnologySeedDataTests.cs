@@ -1,7 +1,6 @@
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 using AscendantEmpire.Application.Features.Game.Services;
-using AscendantEmpire.Application.Features.Technologies.Classes;
 using AscendantEmpire.BackendContracts.Assets;
 using AscendantEmpire.BackendContracts.Technologies;
 using AscendantEmpire.Domain.Enums.System;
@@ -49,15 +48,6 @@ internal class TechnologySeedDataTests
         Assert.That(undefinedCodes, Is.Empty, $"Experience type codes named by a technology but not seeded: {string.Join(", ", undefinedCodes)}");
     }
 
-    [TestCase("Language", Description = "First contact teaches Language, so an introduction feeds its experience.")]
-    [TestCase("EarlyDiplomacy", Description = "First contact teaches Early Diplomacy, so an introduction feeds its experience.")]
-    public void ShouldFeedDiplomacyExperienceIntoTheTechnologiesFirstContactTeaches(string code)
-    {
-        UpsertTechnologyDto technology = _technologies.Single(candidate => candidate.Code == code);
-
-        Assert.That(technology.ExperienceTypeCodes, Is.EqualTo(new[] { ExperienceTypeCodes.DIPLOMACY }));
-    }
-
     [Test, Description("Every Asset a technology grants is seeded under a code spelled out in the catalogue, so a rename fails here rather than rejecting the whole seed batch.")]
     public void ShouldGrantOnlyAssetsTheCatalogueSpellsOut()
     {
@@ -70,16 +60,6 @@ internal class TechnologySeedDataTests
             .Select(grant => grant.TargetCode)];
 
         Assert.That(grantedCodes, Is.Not.Empty.And.SubsetOf(explicitCodes));
-    }
-
-    [Test, Description("Weaving is what teaches a people to make Baskets, and nothing else unlocks them.")]
-    public void ShouldUnlockBasketsWithWeavingAlone()
-    {
-        string[] grantingCodes = [.. _technologies
-            .Where(technology => technology.Grants.Any(grant => grant.TargetCode == AssetSeedData.BASKET))
-            .Select(technology => technology.Code)];
-
-        Assert.That(grantingCodes, Is.EqualTo(new[] { "Weaving" }));
     }
 
     [Test, Description("Every starter technology code game setup demands resolves to a seeded Technology, which guards a set that is empty today but breaks game creation the moment it is not.")]

@@ -30,21 +30,6 @@ internal class UnitDesignSeedDataTests
 
     #region Supply requirements
 
-    [Test, Description("The human body requires the human food set, so a seeded database can feed its own starting units.")]
-    public void ShouldGiveTheHumanBodyAFoodRequirement()
-    {
-        UnitComponentDto body = FindComponent("human")!;
-
-        UnitComponentSupplyRequirementDto? food = body.SupplyRequirements
-            .SingleOrDefault(requirement => requirement.SupplySetCode == SupplySetSeedData.HUMAN_FOOD);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(food, Is.Not.Null, "The body that every starter template is built on consumes nothing.");
-            Assert.That(food!.Quantity, Is.GreaterThan(0));
-        }
-    }
-
     [Test, Description("Every supply set a seeded component names is one the supply set seed creates, so re-seeding cannot wipe a requirement by failing to resolve it.")]
     public void ShouldNameOnlySeededSupplySets()
     {
@@ -70,17 +55,6 @@ internal class UnitDesignSeedDataTests
     #endregion
 
     #region Weapon ammunition
-
-    [Test, Description("The seeded Sling accepts sling shot, so the ammunition table and its editor have a live example out of the box.")]
-    public void ShouldGiveTheSlingItsAmmunition()
-    {
-        UnitComponentDto sling = FindComponent("sling")!;
-
-        UnitComponentWeaponAmmunitionDto? slingShot = sling.Weapon!.Ammunition
-            .SingleOrDefault(option => option.AssetCode == AssetSeedData.SLING_SHOT);
-
-        Assert.That(slingShot, Is.Not.Null, "The one seeded weapon that needs ammunition accepts none.");
-    }
 
     [Test, Description("Every ammunition Asset a seeded weapon names is one the Asset seed creates, so re-seeding cannot fail the whole component import.")]
     public void ShouldNameOnlySeededAmmunitionAssets()

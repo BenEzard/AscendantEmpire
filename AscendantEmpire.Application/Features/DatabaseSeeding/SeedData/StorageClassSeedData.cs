@@ -28,7 +28,7 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 /// that capacity, <c>Asset.Weight</c> and population segments will all come to mean something by.
 /// </para>
 /// <para>
-/// There is no sort order: eight fixed classes order themselves alphabetically by display name, which is the order they are declared in below.
+/// There is no sort order: the fixed classes order themselves alphabetically by display name, which is the order they are declared in below.
 /// </para>
 /// </remarks>
 internal static class StorageClassSeedData
@@ -38,6 +38,7 @@ internal static class StorageClassSeedData
     public const string GRANARY = "Granary";
     public const string INTANGIBLE = "Intangible";
     public const string LARDER = "Larder";
+    public const string PENS = "Pens";
     public const string PEOPLE = "People";
     public const string STORAGE_YARD = "StorageYard";
     public const string SUNDRIES = "Sundries";
@@ -73,6 +74,11 @@ internal static class StorageClassSeedData
             {
                 Code = LARDER,
                 DisplayName = "Larder"
+            },
+            new UpsertStorageClassDto
+            {
+                Code = PENS,
+                DisplayName = "Pens"
             },
             new UpsertStorageClassDto
             {

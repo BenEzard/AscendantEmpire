@@ -64,6 +64,12 @@ internal static class AssetSeedData
     public const string BASKET = "ConsumerGoods.ConsumerGoods.Basket";
 
     /// <summary>
+    /// A herd animal's live Asset and its meat, spelled out because the herd's MapResourceType seed names them by code.
+    /// </summary>
+    public const string CAMEL = "Livestock.Livestock.Camel";
+    public const string CAMEL_MEAT = "Foodstuffs.Meat.CamelMeat";
+
+    /// <summary>
     /// The artwork for the three armed services. One per service, and used once each, unlike the population icons above.
     /// </summary>
     private const string _ARMY_ICON = "/resources/other/army.svg";
@@ -103,6 +109,7 @@ internal static class AssetSeedData
             BuildWeapons(),
             BuildRawMaterials(),
             BuildFoodstuffs(),
+            BuildLivestock(),
             BuildConsumerGoods(),
             BuildSociety()
         ];
@@ -646,6 +653,16 @@ internal static class AssetSeedData
                             Description = "Mussels, clams, oysters and crabs prised off the tideline.",
                             IsNaturallyOccurring = true
                         },
+                        new UpsertAssetDto
+                        {
+                            Code = CAMEL_MEAT,
+                            DisplayName = "Camel Meat",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
+                            IconPath = "/resources/food/meat-02_40px.png",
+                            StorageClassCode = StorageClassSeedData.LARDER,
+                            Description = "Lean, dark meat butchered from a camel brought down in the scrub or the open desert.",
+                            IsNaturallyOccurring = true
+                        },
                     ]
                 },
                 new UpsertAssetCategoryDto
@@ -747,6 +764,41 @@ internal static class AssetSeedData
                             Description = "Toxic substances derived from plants, animals, or minerals.",
                             IsNaturallyOccurring = true
                         },
+                    ]
+                }
+            ]
+        };
+    }
+
+    /// <summary>
+    /// Live animals, kept in pens rather than stores. Nothing yields them yet: the herds they come from are hunted for meat until RS-89 adds Capture.
+    /// </summary>
+    private static UpsertAssetMetaCategoryDto BuildLivestock()
+    {
+        return new UpsertAssetMetaCategoryDto
+        {
+            Code = "Livestock",
+            DisplayName = "Livestock",
+            IconPath = "/resources/animals/camel_40px.png",
+            Categories =
+            [
+                new UpsertAssetCategoryDto
+                {
+                    Code = "Livestock.Livestock",
+                    DisplayName = "Livestock",
+                    CategoryType = AssetCategoryType.StandaloneAssets,
+                    Assets =
+                    [
+                        new UpsertAssetDto
+                        {
+                            Code = CAMEL,
+                            DisplayName = "Camel",
+                            CarryingWeight = _BULK_CARRYING_WEIGHT,
+                            IconPath = "/resources/animals/camel_40px.png",
+                            StorageClassCode = StorageClassSeedData.PENS,
+                            Description = "A hardy beast of the dry country that goes days without water. Bred for milk, wool and hides, and as a mount and pack animal for the desert crossings.",
+                            IsNaturallyOccurring = true
+                        }
                     ]
                 }
             ]

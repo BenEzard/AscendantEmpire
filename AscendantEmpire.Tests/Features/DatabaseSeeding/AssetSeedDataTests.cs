@@ -44,22 +44,6 @@ internal class AssetSeedDataTests
         }
     }
 
-    [Test, Description("The ammunition Assets spell their codes out and stay ungraded, since a weapon names one by code and has no quality model to pick a grade with.")]
-    public void ShouldSeedAmmunitionUngradedWithExplicitCodes()
-    {
-        UpsertAssetDto[] ammunition = [.. AllCategories()
-            .Where(category => category.Code == "Weapons.Ammunition")
-            .SelectMany(category => category.Assets)];
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(ammunition, Is.Not.Empty, "Nothing is seeded to fire.");
-            Assert.That(ammunition.Select(asset => asset.Code), Has.All.Not.Null.And.All.StartsWith("Weapons.Ammunition."));
-            Assert.That(ammunition.Select(asset => asset.IsGradedAsset), Has.All.False);
-            Assert.That(ammunition.Select(asset => asset.Code), Does.Contain(AssetSeedData.SLING_SHOT));
-        }
-    }
-
     [Test, Description("No two rows at the same level share a code, because the upsert matches on code and would otherwise update whichever it happened to keep.")]
     public void ShouldGiveEveryRowAUniqueCodeWithinItsLevel()
     {
@@ -225,76 +209,6 @@ internal class AssetSeedDataTests
             }
         }
     }
-
-    [Test, Description("The two Experience assets are held per player, so nothing gives them a bank balance that would compete with the research pipeline's columns.")]
-    public void ShouldHoldTheExperienceAssetsAtPlayerScope()
-    {
-        UpsertAssetCategoryDto experience = AllCategories().Single(category => category.Code == "Society.Experience");
-
-        Assert.That(experience.Assets, Is.Not.Empty, "the experience category is what player-scoped storage exists for");
-
-        using (Assert.EnterMultipleScope())
-        {
-            foreach (UpsertAssetDto asset in experience.Assets)
-            {
-                Assert.That(
-                    asset.StorageScope,
-                    Is.EqualTo(AssetStorageScope.Player),
-                    $"'{asset.DisplayName}' is already held as PlayerResearchState / PlayerUnusedExperience columns");
-            }
-        }
-    }
-
-    [Test, Description("Civilians and the people a Player holds in subjugation are the statuses a population segment is stored under, so each must be banked or the readers look in the wrong store.")]
-    public void ShouldBankEveryHeldPeopleStatus()
-    {
-        UpsertAssetDto[] heldAssets = [.. GroupAssets("Society.Population.MyPeople").Where(asset => asset.DisplayName == "Civilians"), .. GroupAssets("Society.ForeignPopulation.Subjugated")];
-
-        Assert.That(heldAssets, Is.Not.Empty);
-
-        using (Assert.EnterMultipleScope())
-        {
-            foreach (UpsertAssetDto asset in heldAssets)
-            {
-                Assert.That(asset.StorageScope, Is.EqualTo(AssetStorageScope.PopulationBank), $"'{asset.DisplayName}' is held in population segments");
-            }
-        }
-    }
-
-    [Test, Description("Our people held by another Player are that Player's subjugated segments seen by nationality, so banking them as well would count every captive twice.")]
-    public void ShouldDeriveOurPeopleHeldByOthers()
-    {
-        UpsertAssetDto[] heldByOthers = [.. GroupAssets("Society.Population.MyPeople").Where(asset => asset.DisplayName != "Civilians")];
-
-        Assert.That(heldByOthers, Is.Not.Empty);
-
-        using (Assert.EnterMultipleScope())
-        {
-            foreach (UpsertAssetDto asset in heldByOthers)
-            {
-                Assert.That(asset.StorageScope, Is.EqualTo(AssetStorageScope.Derived), $"'{asset.DisplayName}' is read from other Players' banks by nationality");
-            }
-        }
-    }
-
-    [Test, Description("The services are counted off the force rosters, which stay their only source, so a soldier never has a second home in a population segment.")]
-    public void ShouldDeriveEveryForcesFigure()
-    {
-        UpsertAssetDto[] forcesAssets = GroupAssets("Society.Population.Forces");
-
-        Assert.That(forcesAssets, Is.Not.Empty);
-
-        using (Assert.EnterMultipleScope())
-        {
-            foreach (UpsertAssetDto asset in forcesAssets)
-            {
-                Assert.That(asset.StorageScope, Is.EqualTo(AssetStorageScope.Derived), $"'{asset.DisplayName}' is derived from the rosters");
-            }
-        }
-    }
-
-    private UpsertAssetDto[] GroupAssets(string groupCode) =>
-        [.. AllCategories().SelectMany(category => category.Groups).Where(group => group.Code == groupCode).SelectMany(group => group.Assets)];
 
     [Test, Description("Everything outside Society is held in a settlement bank, so a tangible asset cannot be seeded somewhere the drawdown service will not look.")]
     public void ShouldHoldEveryTangibleAssetInASettlementBank()

@@ -1,7 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
-using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Enums.Settlements;
 
@@ -17,7 +17,7 @@ namespace AscendantEmpire.Tests.Features.Game.Services;
 /// </remarks>
 internal class StarterBuildingUnlockTests : GameSqlServerTestBase
 {
-    [Test, Description("Every Player starts with the Storage Pit and Village Centre unlocked from round 0, with no obsolescence, and nothing else.")]
+    [Test, Description("Every Player starts with exactly the starter buildings unlocked from round 0, with no obsolescence, and nothing else in the catalogue.")]
     public async Task SetupUnlocksTheStarterBuildingsForEveryPlayerAsync()
     {
         await SeedGameAsync(mapWidth: 2, mapHeight: 2, numberOfPlayers: 2);
@@ -51,7 +51,7 @@ internal class StarterBuildingUnlockTests : GameSqlServerTestBase
             {
                 Assert.That(
                     unlocks.Where(unlock => unlock.PlayerId == playerId).Select(unlock => unlock.Building.Code),
-                    Is.EquivalentTo(new[] { BuildingSeedData.STORAGE_PIT_CODE, BuildingSeedData.VILLAGE_CENTRE_CODE }));
+                    Is.EquivalentTo(GameSetupService.StarterBuildingCodes));
             }
 
             Assert.That(unlocks.Select(unlock => unlock.UnlockedOnRound), Is.All.Zero);
@@ -77,7 +77,11 @@ internal class StarterBuildingUnlockTests : GameSqlServerTestBase
         {
             Assert.That(result.HasSucceeded, Is.False);
             Assert.That(errors, Does.Contain("Starter building(s) not found").And.Contain("Buildings database seed"));
-            Assert.That(errors, Does.Contain(BuildingSeedData.STORAGE_PIT_CODE).And.Contain(BuildingSeedData.VILLAGE_CENTRE_CODE));
+
+            foreach (string code in GameSetupService.StarterBuildingCodes)
+            {
+                Assert.That(errors, Does.Contain(code));
+            }
         }
     }
 

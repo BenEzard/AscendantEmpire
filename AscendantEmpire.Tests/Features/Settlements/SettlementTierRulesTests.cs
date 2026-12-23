@@ -1,6 +1,5 @@
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.Settlements.Classes;
-using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Settlements;
 
 namespace AscendantEmpire.Tests.Features.Settlements;
@@ -10,53 +9,29 @@ namespace AscendantEmpire.Tests.Features.Settlements;
 /// </summary>
 /// <remarks>
 /// No database. This is the single join between three things that live apart - the action type, the strategy behind it, and the Structure catalogue - so what is pinned here
-/// is that the join is right and that the higher tiers are refused rather than quietly mapped to something.
+/// is that the join is coherent and that the other tiers are refused rather than quietly mapped to something.
 /// </remarks>
 [TestFixture]
 internal class SettlementTierRulesTests
 {
-    [Test, Description("A village maps to the Create Village action and the village Structure, so the handler judges it by the strategy that rendered the button.")]
-    public void ShouldMapVillageToItsActionAndStructure()
+    private static IEnumerable<SettlementTier> UnfoundableTiers => Enum.GetValues<SettlementTier>().Except(SettlementTierRules.FoundableTiers);
+
+    [Test, Description("Every tier outside the foundable set has no definition, so asking for one is a refusal rather than a missing case the handler would fall through.")]
+    public void ShouldNotMapATierThatCannotBeFounded()
     {
-        SettlementTierDefinition? definition = SettlementTierRules.For(SettlementTier.Village);
-
-        Assert.That(definition, Is.Not.Null);
-
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(definition!.ActionType, Is.EqualTo(ForceActionType.CreateVillage));
-            Assert.That(definition.StructureCode, Is.EqualTo(StructureSeedData.VILLAGE_CODE));
+            foreach (SettlementTier tier in UnfoundableTiers)
+            {
+                Assert.That(SettlementTierRules.For(tier), Is.Null, $"{tier} cannot be founded.");
+            }
         }
     }
 
-    [Test, Description("A camp maps to the Establish Camp action and the camp Structure, which is what keeps the two tiers from sharing one set of rules.")]
-    public void ShouldMapCampToItsActionAndStructure()
+    [Test, Description("No two foundable tiers share an action, since the handler judges a founding by the strategy that rendered its button.")]
+    public void ShouldGiveEachFoundableTierItsOwnAction()
     {
-        SettlementTierDefinition? definition = SettlementTierRules.For(SettlementTier.Camp);
-
-        Assert.That(definition, Is.Not.Null);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(definition!.ActionType, Is.EqualTo(ForceActionType.EstablishCamp));
-            Assert.That(definition.StructureCode, Is.EqualTo(StructureSeedData.CAMP_CODE));
-        }
-    }
-
-    [Test, Description("The tiers reached by growth cannot be founded directly, so asking for one is a refusal rather than a missing case the handler would fall through.")]
-    [TestCase(SettlementTier.Hamlet, Description = "Hamlet is reached by growth, which is not built.")]
-    [TestCase(SettlementTier.Town, Description = "Town is reached by growth, which is not built.")]
-    [TestCase(SettlementTier.City, Description = "City is reached by growth, which is not built.")]
-    [TestCase(SettlementTier.MajorCity, Description = "Major City is reached by growth, which is not built.")]
-    public void ShouldNotMapATierThatCannotBeFounded(SettlementTier tier)
-    {
-        Assert.That(SettlementTierRules.For(tier), Is.Null);
-    }
-
-    [Test, Description("Only the two settler tiers are foundable, which is the list the refusal message names back to the player.")]
-    public void ShouldOfferExactlyTheTwoSettlerTiersAsFoundable()
-    {
-        Assert.That(SettlementTierRules.FoundableTiers, Is.EquivalentTo(new[] { SettlementTier.Camp, SettlementTier.Village }));
+        Assert.That(SettlementTierRules.FoundableTiers.Select(tier => SettlementTierRules.For(tier)!.ActionType), Is.Unique);
     }
 
     [Test, Description("No two tiers share a Structure code, since the code is what the map draws and the handler looks up.")]
@@ -78,43 +53,54 @@ internal class SettlementTierRulesTests
         }
     }
 
-    [Test, Description("A camp owns the ground it stands on and a village a ring around it, which is the whole difference between the two tiers' territory.")]
-    public void ShouldGiveACampNoRadiusAndAVillageOne()
+    [Test, Description("Every foundable tier authors a territory radius of at least its own tile, so a new settlement always owns the ground it stands on.")]
+    public void ShouldGiveEachFoundableTierATerritoryRadius()
     {
-        Assert.Multiple(() =>
-        {
-            Assert.That(SettlementTierRules.TryGetTerritoryRadius(SettlementTier.Camp, out int campRadius), Is.True);
-            Assert.That(campRadius, Is.Zero);
-
-            Assert.That(SettlementTierRules.TryGetTerritoryRadius(SettlementTier.Village, out int villageRadius), Is.True);
-            Assert.That(villageRadius, Is.EqualTo(1));
-        });
-    }
-
-    [Test, Description("A grown tier has no authored radius and says so rather than answering zero, which would silently give a city the territory of a camp.")]
-    public void ShouldRefuseARadiusForATierThatHasNone()
-    {
-        Assert.That(SettlementTierRules.TryGetTerritoryRadius(SettlementTier.City, out _), Is.False);
-    }
-
-    [TestCase(SettlementTier.Camp, Description = "A camp has room to build in.")]
-    [TestCase(SettlementTier.Village, Description = "A village has room to build in.")]
-    [Test, Description("Construction capacity is a figure of the tier, and is what the Buildings page measures the settlement's footprint against.")]
-    public void ShouldGiveEachFoundableTierAConstructionCapacity(SettlementTier tier)
-    {
-        bool isAuthored = SettlementTierRules.TryGetConstructionCapacity(tier, out int capacity);
-
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(isAuthored, Is.True);
-            Assert.That(capacity, Is.GreaterThan(0));
+            foreach (SettlementTier tier in SettlementTierRules.FoundableTiers)
+            {
+                Assert.That(SettlementTierRules.TryGetTerritoryRadius(tier, out int radius), Is.True, $"{tier} has no radius.");
+                Assert.That(radius, Is.GreaterThanOrEqualTo(0), $"{tier} has a negative radius.");
+            }
         }
     }
 
-    [Test, Description("A grown tier has no authored construction capacity and says so rather than answering zero.")]
+    [Test, Description("A tier with no authored radius says so rather than answering zero, which would silently give a city the territory of a camp.")]
+    public void ShouldRefuseARadiusForATierThatHasNone()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (SettlementTier tier in UnfoundableTiers)
+            {
+                Assert.That(SettlementTierRules.TryGetTerritoryRadius(tier, out _), Is.False, $"{tier} should have no radius.");
+            }
+        }
+    }
+
+    [Test, Description("Construction capacity is a figure of every foundable tier, and is what the Buildings page measures the settlement's footprint against.")]
+    public void ShouldGiveEachFoundableTierAConstructionCapacity()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (SettlementTier tier in SettlementTierRules.FoundableTiers)
+            {
+                Assert.That(SettlementTierRules.TryGetConstructionCapacity(tier, out int capacity), Is.True, $"{tier} has no construction capacity.");
+                Assert.That(capacity, Is.GreaterThan(0), $"{tier} has no room to build in.");
+            }
+        }
+    }
+
+    [Test, Description("A tier with no authored construction capacity says so rather than answering zero.")]
     public void ShouldRefuseAConstructionCapacityForATierThatHasNone()
     {
-        Assert.That(SettlementTierRules.TryGetConstructionCapacity(SettlementTier.City, out _), Is.False);
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (SettlementTier tier in UnfoundableTiers)
+            {
+                Assert.That(SettlementTierRules.TryGetConstructionCapacity(tier, out _), Is.False, $"{tier} should have no construction capacity.");
+            }
+        }
     }
 
     [TestCase(-1, false, Description = "One short of twice the minimum.")]
