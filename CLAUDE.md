@@ -68,4 +68,4 @@ prefixes, and `SCREAMING_SNAKE_CASE` reserved for module-level constants.
   the work (or General, id 11, if none fits), and ask if it's unclear.
 - Task codes (e.g. `G-133`) are assigned by the server and never reused — never invent one.
   Report the returned code back to me.
-- Use `POST /tasks/bulk` when adding more than one task; it's atomic and a single round-trip.
+- Use the batch create, `POST /tasks` with a JSON array, when adding more than one task; it's atomic and a single round-trip.
