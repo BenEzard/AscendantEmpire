@@ -1,6 +1,9 @@
 import React from "react";
 import ObservedForce from "@/features/map/components/ObservedForce";
-import type { Biome, BiomeType } from "@/types/map/Biome";
+import type { BattleMapBiome, BattleMapBiomeType } from "@/types/map/BattleMapBiome";
+import type { BiomeType } from "@/types/map/Biome";
+import BattleMapLegend from "./BattleMapLegend";
+import BiomeTextureLayer, { hasBiomeTexture, type TexturedTile } from "./BiomeTextureLayer";
 import FogLayer, { type FoggedTile } from "./FogLayer";
 import HeightNumbersLayer from "./HeightNumbersLayer";
 import HeightReliefLayer from "./HeightReliefLayer";
@@ -9,7 +12,7 @@ import TreeLayer from "./TreeLayer";
 
 const TILE_SIZE_PX = 50;
 
-const CONTAINER_STYLE: React.CSSProperties = { overflow: "auto", border: "1px solid rgba(0,0,0,0.125)" };
+const CONTAINER_STYLE: React.CSSProperties = { overflow: "auto", border: "1px solid rgba(0,0,0,0.125)", flex: "1 1 auto", minWidth: 0 };
 const OVERLAY_LAYER_STYLE: React.CSSProperties = { position: "relative", width: "fit-content" };
 
 /** How many tiles on each side belong to the neighbouring campaign tiles. Matches `BORDER_WIDTH` in the server's `BattleMapGenerator`. */
@@ -44,7 +47,10 @@ const NO_UNITS: readonly BattleMapGridUnit[] = [];
 export interface BattleMapGridTile {
   x: number;
   y: number;
+  /** The campaign family, which decides the kind of tree. */
   biomeTypeId: BiomeType | null;
+  /** The detailed ground cover, which decides the fill, texture and name. */
+  battleMapBiomeTypeId: BattleMapBiomeType | null;
   altitudeLevel: number | null;
   hasTree?: boolean | null;
 }
@@ -64,7 +70,8 @@ export interface BattleMapGridUnit {
 export interface BattleMapGridProps {
   size: number;
   tiles: readonly BattleMapGridTile[];
-  biomes: Biome[];
+  /** The Battle Map Biome catalogue. */
+  biomes: readonly BattleMapBiome[];
   showNumbers: boolean;
   /** Tiles in sight, as `"x,y"`. Omitted means there is no fog, as in the Map Editor. */
   watchedTileKeys?: ReadonlySet<string>;
@@ -81,7 +88,7 @@ export interface BattleMapGridProps {
   onUnitClick?: (unitId: number) => void;
 }
 
-/** A Battle Map as a grid of biome-coloured tiles, with its heights and trees drawn over them, then any fog, then any Units. */
+/** A Battle Map as a grid of biome-coloured, textured tiles, with its heights and trees drawn over them, then any fog, then any Units; and a legend beside it. */
 const BattleMapGrid = React.memo(function BattleMapGrid({
   size,
   tiles,
@@ -104,7 +111,26 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
     initialUnitRef.current?.scrollIntoView?.({ block: "center", inline: "center" });
   }, []);
 
-  const biomeByType = React.useMemo(() => new Map(biomes.map((biome) => [biome.biomeType, biome])), [biomes]);
+  // Pattern ids are document-wide, so each grid gets its own; useId's colons are not safe inside url(#…).
+  const textureIdPrefix = `biome-texture${React.useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+
+  const biomeByType = React.useMemo(() => new Map(biomes.map((biome) => [biome.battleMapBiomeType, biome])), [biomes]);
+
+  const texturedTiles = React.useMemo(
+    () =>
+      tiles.flatMap<TexturedTile>((tile) => {
+        const icon = tile.battleMapBiomeTypeId == null ? null : biomeByType.get(tile.battleMapBiomeTypeId)?.mapEditorIcon;
+
+        return hasBiomeTexture(icon) ? [{ x: tile.x, y: tile.y, icon }] : [];
+      }),
+    [tiles, biomeByType],
+  );
+
+  const legendBiomes = React.useMemo(() => {
+    const present = new Set(tiles.map((tile) => tile.battleMapBiomeTypeId));
+
+    return biomes.filter((biome) => present.has(biome.battleMapBiomeType));
+  }, [tiles, biomes]);
 
   const altitudes = React.useMemo(() => {
     const rows = Array.from({ length: size }, () => new Array<number | null>(size).fill(null));
@@ -139,7 +165,7 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
   const tileElements = React.useMemo(
     () =>
       tiles.map((tile) => {
-        const biome = tile.biomeTypeId == null ? undefined : biomeByType.get(tile.biomeTypeId);
+        const biome = tile.battleMapBiomeTypeId == null ? undefined : biomeByType.get(tile.battleMapBiomeTypeId);
         const description = tile.biomeTypeId == null ? "Unexplored" : `${biome?.name ?? "(unknown biome)"}, height ${tile.altitudeLevel}`;
 
         return (
@@ -160,58 +186,62 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
   );
 
   return (
-    <div style={CONTAINER_STYLE}>
-      <div style={OVERLAY_LAYER_STYLE}>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: `repeat(${size}, ${TILE_SIZE_PX}px)`,
-            gridTemplateRows: `repeat(${size}, ${TILE_SIZE_PX}px)`,
-          }}>
-          {tileElements}
-        </div>
-
-        <HeightReliefLayer altitudes={altitudes} tileSizePx={TILE_SIZE_PX} />
-        <TreeLayer trees={trees} columns={size} rows={size} tileSizePx={TILE_SIZE_PX} />
-        {showNumbers && <HeightNumbersLayer altitudes={altitudes} tileSizePx={TILE_SIZE_PX} />}
-        {watchedTileKeys != null && <FogLayer tiles={foggedTiles} columns={size} rows={size} tileSizePx={TILE_SIZE_PX} />}
-
-        <div style={GAMEPLAY_AREA_STYLE} aria-hidden="true" data-testid="gameplay-area" />
-        {outlinedTileKeys != null && <TileOutlineLayer tileKeys={outlinedTileKeys} columns={size} rows={size} tileSizePx={TILE_SIZE_PX} />}
-
-        {units.map((unit) => {
-          const isSelected = selectedUnitIds?.has(unit.id) ?? false;
-
-          return (
-            <button
-              key={unit.id}
-              ref={unit.id === initialUnitId ? initialUnitRef : undefined}
-              type="button"
-              className="absolute cursor-pointer border-0 bg-transparent p-0"
-              style={{ left: unit.x * TILE_SIZE_PX, top: unit.y * TILE_SIZE_PX, width: TILE_SIZE_PX, height: TILE_SIZE_PX }}
-              title={unit.label}
-              aria-label={unit.label}
-              aria-pressed={isSelected}
-              onClick={onUnitClick && (() => onUnitClick(unit.id))}>
-              <ObservedForce
-                force={unit}
-                unitInstanceCount={1}
-                isSelected={isSelected}
-                unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
-                hasFallbackImage
-              />
-            </button>
-          );
-        })}
-
-        {circledTile != null && (
+    <div className="flex items-start gap-3">
+      <div style={CONTAINER_STYLE}>
+        <div style={OVERLAY_LAYER_STYLE}>
           <div
-            style={{ ...TILE_CIRCLE_STYLE, left: circledTile.x * TILE_SIZE_PX, top: circledTile.y * TILE_SIZE_PX }}
-            aria-hidden="true"
-            data-testid="tile-circle"
-          />
-        )}
+            style={{
+              display: "grid",
+              gridTemplateColumns: `repeat(${size}, ${TILE_SIZE_PX}px)`,
+              gridTemplateRows: `repeat(${size}, ${TILE_SIZE_PX}px)`,
+            }}>
+            {tileElements}
+          </div>
+
+          <BiomeTextureLayer tiles={texturedTiles} columns={size} rows={size} tileSizePx={TILE_SIZE_PX} idPrefix={textureIdPrefix} />
+          <HeightReliefLayer altitudes={altitudes} tileSizePx={TILE_SIZE_PX} />
+          <TreeLayer trees={trees} columns={size} rows={size} tileSizePx={TILE_SIZE_PX} />
+          {showNumbers && <HeightNumbersLayer altitudes={altitudes} tileSizePx={TILE_SIZE_PX} />}
+          {watchedTileKeys != null && <FogLayer tiles={foggedTiles} columns={size} rows={size} tileSizePx={TILE_SIZE_PX} />}
+
+          <div style={GAMEPLAY_AREA_STYLE} aria-hidden="true" data-testid="gameplay-area" />
+          {outlinedTileKeys != null && <TileOutlineLayer tileKeys={outlinedTileKeys} columns={size} rows={size} tileSizePx={TILE_SIZE_PX} />}
+
+          {units.map((unit) => {
+            const isSelected = selectedUnitIds?.has(unit.id) ?? false;
+
+            return (
+              <button
+                key={unit.id}
+                ref={unit.id === initialUnitId ? initialUnitRef : undefined}
+                type="button"
+                className="absolute cursor-pointer border-0 bg-transparent p-0"
+                style={{ left: unit.x * TILE_SIZE_PX, top: unit.y * TILE_SIZE_PX, width: TILE_SIZE_PX, height: TILE_SIZE_PX }}
+                title={unit.label}
+                aria-label={unit.label}
+                aria-pressed={isSelected}
+                onClick={onUnitClick && (() => onUnitClick(unit.id))}>
+                <ObservedForce
+                  force={unit}
+                  unitInstanceCount={1}
+                  isSelected={isSelected}
+                  unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
+                  hasFallbackImage
+                />
+              </button>
+            );
+          })}
+
+          {circledTile != null && (
+            <div
+              style={{ ...TILE_CIRCLE_STYLE, left: circledTile.x * TILE_SIZE_PX, top: circledTile.y * TILE_SIZE_PX }}
+              aria-hidden="true"
+              data-testid="tile-circle"
+            />
+          )}
+        </div>
       </div>
+      {legendBiomes.length > 0 && <BattleMapLegend biomes={legendBiomes} textureIdPrefix={textureIdPrefix} />}
     </div>
   );
 });

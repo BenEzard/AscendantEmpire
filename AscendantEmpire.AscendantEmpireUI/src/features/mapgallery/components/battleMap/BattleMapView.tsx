@@ -2,8 +2,8 @@ import { useState } from "react";
 import BattleMapGrid from "@/components/map/BattleMapGrid";
 import { Alert, Spinner, ToolBar } from "@/components/ui";
 import { useNewGameSettingsQuery } from "@/features/matchmaker/hooks/useNewGameSettings";
-import { useCampaignMapBiomesQuery } from "@/hooks/useCampaignMapBiomes";
-import type { Biome } from "@/types/map/Biome";
+import { useBattleMapBiomesQuery } from "@/hooks/useBattleMapBiomes";
+import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import { apiErrorMessages } from "@/util/apiErrors";
 import { useBattleMapPreview } from "../../hooks/useBattleMapPreview";
 import { useBattleMapToolbar } from "../../hooks/useBattleMapToolbar";
@@ -11,7 +11,7 @@ import { randomSeed, seedError } from "../../tools/battleMapSeed";
 import type { BattleMapChoice, BattleMapTile } from "../../types/BattleMapTypes";
 
 /** One shared empty list, so the grid is not redrawn while the biomes load. */
-const NO_BIOMES: Biome[] = [];
+const NO_BIOMES: BattleMapBiome[] = [];
 
 export interface BattleMapViewProps {
   mapId: number;
@@ -30,7 +30,7 @@ export default function BattleMapView({ mapId, tile, initial, onChoiceChange, on
   const [hasTriedToGenerate, setHasTriedToGenerate] = useState(false);
   const [showNumbers, setShowNumbers] = useState(false);
 
-  const { data: biomes, error: biomeError } = useCampaignMapBiomesQuery();
+  const { data: biomes, error: biomeError } = useBattleMapBiomesQuery();
   const { data: settings } = useNewGameSettingsQuery(true);
   const { map, error, isFetching, refetch } = useBattleMapPreview({ mapId, x: tile.x, y: tile.y, ...request });
 

@@ -35,3 +35,12 @@ export type BattleMapBiomeType =
   | "Clearing"
   | "WaterBody"
   | "Ford";
+
+/** One row of the Battle Map Biome catalogue: how a tile of that biome is drawn. */
+export type BattleMapBiome = {
+  battleMapBiomeType: BattleMapBiomeType;
+  name: string;
+  mapEditorHtmlColor: string;
+  /** The texture drawn over the fill, e.g. "Reeds"; null for a plain fill. */
+  mapEditorIcon: string | null;
+};

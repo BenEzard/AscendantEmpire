@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
+import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import BattleMapGrid, { type BattleMapGridTile, type BattleMapGridUnit } from "../BattleMapGrid";
 
 const SIZE = 6;
@@ -9,9 +10,17 @@ const TILES: BattleMapGridTile[] = Array.from({ length: SIZE * SIZE }, (_, index
   y: Math.floor(index / SIZE),
   altitudeLevel: 0,
   biomeTypeId: "Grassland" as const,
+  battleMapBiomeTypeId: "Grassland" as const,
 }));
 
-const UNEXPLORED = { biomeTypeId: null, altitudeLevel: null, hasTree: null };
+const UNEXPLORED = { biomeTypeId: null, battleMapBiomeTypeId: null, altitudeLevel: null, hasTree: null };
+
+const CATALOGUE: BattleMapBiome[] = [
+  { battleMapBiomeType: "Grassland", name: "Grassland", mapEditorHtmlColor: "#98c760", mapEditorIcon: null },
+  { battleMapBiomeType: "Forest", name: "Forest", mapEditorHtmlColor: "#066114", mapEditorIcon: null },
+  { battleMapBiomeType: "Marsh", name: "Marsh", mapEditorHtmlColor: "#6f9a6a", mapEditorIcon: "Reeds" },
+  { battleMapBiomeType: "Thicket", name: "Thicket", mapEditorHtmlColor: "#6b5a40", mapEditorIcon: "Hatch" },
+];
 
 const unit = (overrides: Partial<BattleMapGridUnit>): BattleMapGridUnit => ({
   id: 7,
@@ -49,8 +58,8 @@ describe("BattleMapGrid", () => {
   it("fogs each tile by what is known of it", () => {
     const tiles: BattleMapGridTile[] = [
       { x: 0, y: 0, ...UNEXPLORED },
-      { x: 1, y: 0, biomeTypeId: "Grassland", altitudeLevel: 0 },
-      { x: 0, y: 1, biomeTypeId: "Grassland", altitudeLevel: 0 },
+      { x: 1, y: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Grassland", altitudeLevel: 0 },
+      { x: 0, y: 1, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Grassland", altitudeLevel: 0 },
     ];
 
     const { container } = render(<BattleMapGrid size={2} tiles={tiles} biomes={[]} showNumbers={false} watchedTileKeys={new Set(["0,1"])} />);
@@ -66,7 +75,7 @@ describe("BattleMapGrid", () => {
   });
 
   it("writes the heights over the trees", () => {
-    const tiles: BattleMapGridTile[] = [{ x: 0, y: 0, biomeTypeId: "Forest", altitudeLevel: 2, hasTree: true }];
+    const tiles: BattleMapGridTile[] = [{ x: 0, y: 0, biomeTypeId: "Forest", battleMapBiomeTypeId: "Forest", altitudeLevel: 2, hasTree: true }];
     render(<BattleMapGrid size={1} tiles={tiles} biomes={[]} showNumbers />);
 
     const order = screen.getByTestId("tree-layer").compareDocumentPosition(screen.getByTestId("height-numbers"));
@@ -75,8 +84,72 @@ describe("BattleMapGrid", () => {
     expect(screen.getByText("2")).toBeInTheDocument();
   });
 
+  it("fills and names a sub-biome tile from the battle-map catalogue", () => {
+    const tiles: BattleMapGridTile[] = [{ x: 0, y: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Marsh", altitudeLevel: 3 }];
+    render(<BattleMapGrid size={1} tiles={tiles} biomes={CATALOGUE} showNumbers={false} />);
+
+    expect(screen.getByTitle("(0, 0); Marsh, height 3")).toHaveStyle({ background: "#6f9a6a" });
+  });
+
+  it("still draws unexplored tiles as fog, with no texture", () => {
+    const { container } = render(<BattleMapGrid size={1} tiles={[{ x: 0, y: 0, ...UNEXPLORED }]} biomes={CATALOGUE} showNumbers={false} watchedTileKeys={new Set()} />);
+
+    expect(fogStates(container)).toEqual(["unexplored"]);
+    expect(container.querySelectorAll("[data-texture]")).toHaveLength(0);
+  });
+
+  it("textures a tile whose biome has an icon, and leaves a plain one bare", () => {
+    const tiles: BattleMapGridTile[] = [
+      { x: 0, y: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Marsh", altitudeLevel: 0 },
+      { x: 1, y: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Grassland", altitudeLevel: 0 },
+    ];
+    render(<BattleMapGrid size={2} tiles={tiles} biomes={CATALOGUE} showNumbers={false} />);
+
+    const textures = [...screen.getByTestId("biome-texture-layer").querySelectorAll("rect[data-texture]")];
+
+    expect(textures.map((texture) => [texture.getAttribute("data-texture"), texture.getAttribute("x"), texture.getAttribute("width")])).toEqual([["Reeds", "0", "50"]]);
+  });
+
+  it("draws a row of like textured tiles as one rectangle from one shared pattern", () => {
+    const tiles: BattleMapGridTile[] = [0, 1, 2].map((x) => ({ x, y: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Marsh", altitudeLevel: 0 }));
+    render(<BattleMapGrid size={3} tiles={tiles} biomes={CATALOGUE} showNumbers={false} />);
+
+    const layer = screen.getByTestId("biome-texture-layer");
+
+    expect(layer.querySelectorAll("rect[data-texture]")).toHaveLength(1);
+    expect(layer.querySelector("rect[data-texture]")).toHaveAttribute("width", "150");
+    expect(layer.querySelectorAll("pattern")).toHaveLength(1);
+  });
+
+  it("chooses a tree by the tile's campaign family, so a Thicket under Forest still grows forest trees", () => {
+    const tiles: BattleMapGridTile[] = [{ x: 0, y: 0, biomeTypeId: "Forest", battleMapBiomeTypeId: "Thicket", altitudeLevel: 0, hasTree: true }];
+    const { container } = render(<BattleMapGrid size={1} tiles={tiles} biomes={CATALOGUE} showNumbers={false} />);
+
+    expect(container.querySelector("[data-tree]")).toHaveAttribute("data-tree", "Forest");
+  });
+
+  it("lists in the legend each biome on the explored tiles, in catalogue order, and hides the list on request", () => {
+    const tiles: BattleMapGridTile[] = [
+      { x: 0, y: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Marsh", altitudeLevel: 0 },
+      { x: 1, y: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Grassland", altitudeLevel: 0 },
+      { x: 0, y: 1, ...UNEXPLORED },
+      { x: 1, y: 1, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Marsh", altitudeLevel: 0 },
+    ];
+    render(<BattleMapGrid size={2} tiles={tiles} biomes={CATALOGUE} showNumbers={false} />);
+
+    const list = screen.getByRole("list", { name: "Biomes on this map" });
+
+    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Grassland", "Marsh"]);
+    expect(list.querySelector("[data-texture]")).toHaveAttribute("data-texture", "Reeds");
+
+    fireEvent.click(screen.getByRole("button", { name: "Legend" }));
+
+    expect(screen.queryByRole("list", { name: "Biomes on this map" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Legend" })).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("draws a tree only where one stands", () => {
-    const tiles: BattleMapGridTile[] = [true, false, null].map((hasTree, x) => ({ x, y: 0, biomeTypeId: "Forest", altitudeLevel: 0, hasTree }));
+    const tiles: BattleMapGridTile[] = [true, false, null].map((hasTree, x) => ({ x, y: 0, biomeTypeId: "Forest", battleMapBiomeTypeId: "Forest", altitudeLevel: 0, hasTree }));
 
     const { container } = render(<BattleMapGrid size={3} tiles={tiles} biomes={[]} showNumbers={false} />);
 

@@ -18,7 +18,7 @@ public record UpsertBattleMapBiomesRequest(IReadOnlyCollection<UpsertBattleMapBi
 /// Creates or updates Battle Map Biomes, matching on their type.
 /// </summary>
 /// <remarks>
-/// The catalogue has no endpoint, so the seed step is the only caller; it still goes through a handler so the seed can dispatch it like every other step.
+/// The catalogue has no write endpoint, so the seed step is the only caller; it still goes through a handler so the seed can dispatch it like every other step.
 /// </remarks>
 internal class UpsertBattleMapBiomesHandler(
     ILogger<UpsertBattleMapBiomesHandler> logger,

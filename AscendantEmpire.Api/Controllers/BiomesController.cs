@@ -1,11 +1,14 @@
 using AscendantEmpire.Api.Utilities;
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
+using AscendantEmpire.Application.Features.Maps.BattleMapBiomes.Classes;
+using AscendantEmpire.Application.Features.Maps.BattleMapBiomes.Handlers;
 using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Features.Maps.Biomes.Handlers;
 using AscendantEmpire.BackendContracts.Biomes;
 using AscendantEmpire.Domain.Enums.Authentication;
 using AscendantEmpire.FrontendContracts;
+using AscendantEmpire.FrontendContracts.BattleMapBiomes.GetBattleMapBiomes;
 using AscendantEmpire.FrontendContracts.Biomes.GetCampaignMapBiomes;
 
 using Microsoft.AspNetCore.Authorization;
@@ -78,6 +81,21 @@ namespace AscendantEmpire.Api.Controllers
                     }).ToList() ?? []
                 };
             });
+        }
+
+        /// <summary>
+        /// Get Battle Map Biomes
+        /// </summary>
+        /// <response code="200">All Battle Map Biomes</response>
+        /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+        [HttpGet("battle-map")]
+        [ProducesResponseType(typeof(IBattleMapBiomeCollection), 200)]
+        [ProducesResponseType(typeof(IApiErrorResult), 500)]
+        public async Task<IActionResult> GetBattleMapBiomesAsync([FromServices] IMediator mediator, CancellationToken cancelToken)
+        {
+            ServiceResult<IReadOnlyCollection<DTBattleMapBiome>> response = await mediator.Send(new GetBattleMapBiomesRequest(), cancelToken);
+
+            return response.ToActionResult(biomes => new DTBattleMapBiomeCollection { Biomes = biomes });
         }
     }
 }

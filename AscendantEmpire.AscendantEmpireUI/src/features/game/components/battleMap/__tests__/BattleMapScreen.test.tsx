@@ -7,7 +7,7 @@ import BattleMapScreen, { type BattleMapScreenProps } from "../BattleMapScreen";
 import { playerBattleMap, SIZE } from "./battleMapFixtures";
 
 vi.mock("@/features/game/api/playerBattleMapApi", () => ({ getPlayerBattleMap: vi.fn(), getPlayerBattleMapTiles: vi.fn(), getBattleMapVision: vi.fn() }));
-vi.mock("@/hooks/useCampaignMapBiomes", () => ({ useCampaignMapBiomesQuery: () => ({ data: [], error: null }) }));
+vi.mock("@/hooks/useBattleMapBiomes", () => ({ useBattleMapBiomesQuery: () => ({ data: [], error: null }) }));
 
 const getPlayerBattleMapMock = vi.mocked(getPlayerBattleMap);
 const getBattleMapVisionMock = vi.mocked(getBattleMapVision);

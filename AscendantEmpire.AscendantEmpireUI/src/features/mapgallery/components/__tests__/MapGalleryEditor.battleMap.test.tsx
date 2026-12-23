@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { getCampaignMapBiomes } from "@/api/biomesApi";
+import { getBattleMapBiomes, getCampaignMapBiomes } from "@/api/biomesApi";
 import { getCampaignMapGeographies } from "@/api/geographiesApi";
 import { http } from "@/api/http";
 import { getNewGameSettings } from "@/features/matchmaker/api/gameSettingsApi";
@@ -18,7 +18,7 @@ import { getCampaignMapStartPositions } from "../../api/startPositionsApi";
 import type { OpenCampaignMapDialogProps } from "../OpenCampaignMapDialog";
 import MapGalleryEditor from "../MapGalleryEditor";
 
-vi.mock("@/api/biomesApi", () => ({ getCampaignMapBiomes: vi.fn() }));
+vi.mock("@/api/biomesApi", () => ({ getCampaignMapBiomes: vi.fn(), getBattleMapBiomes: vi.fn() }));
 vi.mock("@/api/geographiesApi", () => ({ getCampaignMapGeographies: vi.fn() }));
 vi.mock("@/api/http", () => ({ http: { get: vi.fn() } }));
 vi.mock("@/features/matchmaker/api/gameSettingsApi", () => ({ getNewGameSettings: vi.fn() }));
@@ -86,6 +86,7 @@ beforeEach(() => {
   });
 
   vi.mocked(getCampaignMapBiomes).mockResolvedValue([{ biomeType: "Grassland", name: "Grassland", mapEditorHtmlColor: "#90ee90" } as Biome]);
+  vi.mocked(getBattleMapBiomes).mockResolvedValue([{ battleMapBiomeType: "Grassland", name: "Grassland", mapEditorHtmlColor: "#90ee90", mapEditorIcon: null }]);
   vi.mocked(getCampaignMapGeographies).mockResolvedValue([{ campaignMapGeographyType: "Flat", name: "Flat" } as Geography]);
   vi.mocked(getMapResourceCatalogue).mockResolvedValue([]);
   vi.mocked(getGalleryMapResources).mockResolvedValue([]);

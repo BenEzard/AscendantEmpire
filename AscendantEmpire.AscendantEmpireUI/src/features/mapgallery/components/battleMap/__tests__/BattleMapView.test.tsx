@@ -4,13 +4,12 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { getCampaignMapBiomes } from "@/api/biomesApi";
+import { getBattleMapBiomes } from "@/api/biomesApi";
 import { getNewGameSettings } from "@/features/matchmaker/api/gameSettingsApi";
-import type { Biome } from "@/types/map/Biome";
 import { getBattleMapPreview, type BattleMapPreview, type BattleMapPreviewParams } from "../../../api/battleMapPreviewApi";
 import BattleMapView from "../BattleMapView";
 
-vi.mock("@/api/biomesApi", () => ({ getCampaignMapBiomes: vi.fn() }));
+vi.mock("@/api/biomesApi", () => ({ getBattleMapBiomes: vi.fn() }));
 vi.mock("@/features/matchmaker/api/gameSettingsApi", () => ({ getNewGameSettings: vi.fn() }));
 vi.mock("../../../api/battleMapPreviewApi", () => ({ getBattleMapPreview: vi.fn() }));
 
@@ -61,7 +60,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   preview.mockReset();
   preview.mockImplementation(async (params) => mapOf(params, 1));
-  vi.mocked(getCampaignMapBiomes).mockResolvedValue([{ biomeType: "Grassland", name: "Grassland", mapEditorHtmlColor: "#90ee90" } as Biome]);
+  vi.mocked(getBattleMapBiomes).mockResolvedValue([
+    { battleMapBiomeType: "Grassland", name: "Grassland", mapEditorHtmlColor: "#90ee90", mapEditorIcon: null },
+    { battleMapBiomeType: "Shallows", name: "Shallows", mapEditorHtmlColor: "#4fb3f0", mapEditorIcon: "Ripple" },
+  ]);
   vi.mocked(getNewGameSettings).mockResolvedValue({
     minimumPlayersPerGame: 2,
     maximumPlayersPerGame: 18,
@@ -75,7 +77,7 @@ describe("BattleMapView", () => {
     await renderView();
 
     expect(await screen.findByTitle(firstTile(1))).toBeInTheDocument();
-    expect(screen.getByTitle("(1, 1); Grassland, height -1")).toBeInTheDocument();
+    expect(screen.getByTitle("(1, 1); Shallows, height -1")).toBeInTheDocument();
     expect(preview).toHaveBeenCalledTimes(1);
     expect(preview.mock.calls[0][0]).toEqual({ mapId: 7, x: 3, y: 4, seed: "11", size: 36 });
   });

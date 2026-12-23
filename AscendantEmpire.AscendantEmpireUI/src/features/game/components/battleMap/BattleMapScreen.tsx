@@ -5,13 +5,13 @@ import { Alert, Button, Spinner, inputClass } from "@/components/ui";
 import type { BattleMapPosition, BattleMapUnit } from "@/features/game/api/playerBattleMapApi";
 import { useBattleMapVisionQuery, usePlayerBattleMapQuery } from "@/features/game/hooks/usePlayerBattleMap";
 import { nameOfPeople } from "@/features/game/unknownPeople";
-import { useCampaignMapBiomesQuery } from "@/hooks/useCampaignMapBiomes";
-import type { Biome } from "@/types/map/Biome";
+import { useBattleMapBiomesQuery } from "@/hooks/useBattleMapBiomes";
+import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import { apiErrorMessages } from "@/util/apiErrors";
 import { selectBattleMapView } from "./selectBattleMapView";
 
 /** One shared empty list, so the grid is not redrawn while the biomes load. */
-const NO_BIOMES: Biome[] = [];
+const NO_BIOMES: BattleMapBiome[] = [];
 
 /** Matches the server's limit. */
 const MAXIMUM_SIGHT = 1_000;
@@ -58,7 +58,7 @@ export default function BattleMapScreen({
   const isSightValid = sightValue >= 0 && sightValue <= MAXIMUM_SIGHT;
   const isVisionShown = isCheckingVision && visionTile != null && isSightValid;
 
-  const { data: biomes, error: biomeError } = useCampaignMapBiomesQuery();
+  const { data: biomes, error: biomeError } = useBattleMapBiomesQuery();
   const mapQuery = usePlayerBattleMapQuery(gameId, playerId, tile.x, tile.y);
   const visionQuery = useBattleMapVisionQuery(isVisionShown ? { ...tile, battleX: visionTile.x, battleY: visionTile.y, sight: sightValue } : null);
 
