@@ -1,3 +1,4 @@
+using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.FrontendContracts.Assets.GetAssetBanks;
 
 namespace AscendantEmpire.Application.Features.Assets.Classes;
@@ -34,6 +35,10 @@ public class DTAssetBankHolding : IAssetBankHolding
     public required string AssetCode { get; set; }
 
     public required string DisplayName { get; set; }
+
+    public required string IconPath { get; set; }
+
+    public required AssetGrade AssetGrade { get; set; }
 
     public required int? AssetGroupId { get; set; }
 

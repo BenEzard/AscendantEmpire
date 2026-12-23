@@ -121,3 +121,8 @@
 .toolbar-button:disabled:hover {
   background: rgba(108, 117, 125, 0.08);
 }
+
+/* Image icons ignore `color`, so fade them to match the glyph icons. */
+.toolbar-button:disabled img {
+  opacity: 0.4;
+}

@@ -419,6 +419,8 @@ public class PlayerController : ControllerBase
                     AssetId = holding.AssetId,
                     AssetCode = holding.AssetCode,
                     DisplayName = holding.DisplayName,
+                    IconPath = holding.IconPath,
+                    AssetGrade = holding.AssetGrade,
                     AssetGroupId = holding.AssetGroupId,
                     Quantity = ScaledAmount.FromRaw(holding.RawQuantity).ToWholeRoundedDown()
                 })

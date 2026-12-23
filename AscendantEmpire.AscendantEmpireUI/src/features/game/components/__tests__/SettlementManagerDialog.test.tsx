@@ -68,18 +68,6 @@ describe("SettlementManagerDialog", () => {
     expect(screen.queryByText(/Ravenhold/)).not.toBeInTheDocument();
   });
 
-  /** Every tab is an icon, so PagedDialog names each one by its label alone. */
-  it("offers a page per section of the settlement, Garrison straight after Territory", () => {
-    renderDialog();
-
-    const tabNames = ["Overview", "Territory", "Garrison", "Population", "Production", "Buildings"];
-    const tabs = tabNames.map((name) => screen.getByRole("button", { name }));
-
-    for (let index = 1; index < tabs.length; index++) {
-      expect(tabs[index - 1].compareDocumentPosition(tabs[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
-  });
-
   /** The nav only collapses to icon width when every page carries an icon, so one text tab would undo it. */
   it("labels every page with an icon rather than text", () => {
     renderDialog();

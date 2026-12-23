@@ -1,3 +1,5 @@
+using AscendantEmpire.Domain.Enums.Assets;
+
 namespace AscendantEmpire.FrontendContracts.Assets.GetAssetBanks;
 
 /// <summary>
@@ -74,6 +76,13 @@ public interface IAssetBankHolding
     string AssetCode { get; }
 
     string DisplayName { get; }
+
+    /// <summary>
+    /// Root-relative URL of the Asset's icon. Empty when the catalogue has none.
+    /// </summary>
+    string IconPath { get; }
+
+    AssetGrade AssetGrade { get; }
 
     /// <summary>
     /// The group the Asset belongs to, or <see langword="null"/> where it hangs directly off a standalone category.

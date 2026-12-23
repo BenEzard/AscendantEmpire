@@ -4,6 +4,9 @@ using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.Assets.GetAssetBanks;
 using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Enums.Assets;
+
+using Microsoft.EntityFrameworkCore;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
 
@@ -21,6 +24,10 @@ internal class AssetBankReaderTests : AssetBankTestBase
     private const int _FAR_SETTLEMENT_ID = 77;
 
     private const int _UNIT_INSTANCE_ID = 9;
+
+    private const string _SWORD_LOW_CODE = "Weapons.MeleeWeapons.MedievalSword.Low";
+    private const string _SWORD_MEDIUM_CODE = "Weapons.MeleeWeapons.MedievalSword.Medium";
+    private const string _SWORD_HIGH_CODE = "Weapons.MeleeWeapons.MedievalSword.High";
 
     private AssetBankReader _reader = null!;
 
@@ -68,6 +75,46 @@ internal class AssetBankReaderTests : AssetBankTestBase
             Assert.That(bank.Holdings.Single().AssetCode, Is.EqualTo(_OAK_LOG_CODE));
             Assert.That(bank.Holdings.Single().RawQuantity, Is.EqualTo(ScaledAmount.FromWhole(4).RawValue));
         }
+    }
+
+    [Test, Description("A holding carries its Asset's catalogue icon and grade, so the Stockpile page can draw the ticker without a second read of the catalogue.")]
+    public async Task ShouldCarryTheAssetsIconPathAndGrade()
+    {
+        await CreateBankAsync(_playerId, _SETTLEMENT_ID, new Dictionary<string, long> { [_OAK_LOG_CODE] = 4 });
+
+        string expectedIconPath;
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            expectedIconPath = await context.Assets.Where(asset => asset.Code == _OAK_LOG_CODE).Select(asset => asset.IconPath).SingleAsync();
+        }
+
+        AssetBankHolding holding = (await ReadForSettlementAsync(_SETTLEMENT_ID)).Holdings.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(holding.IconPath, Is.Not.Empty.And.EqualTo(expectedIconPath));
+            Assert.That(holding.AssetGrade, Is.EqualTo(AssetGrade.None));
+        }
+    }
+
+    [Test, Description("Every grade of a graded Asset shares one display name, so each holding has to report its own row's grade or the Stockpile page cannot tell them apart.")]
+    public async Task ShouldReportEachGradeOfAGradedAssetAsItsOwn()
+    {
+        await CreateBankAsync(
+            _playerId,
+            _SETTLEMENT_ID,
+            new Dictionary<string, long> { [_SWORD_LOW_CODE] = 1, [_SWORD_MEDIUM_CODE] = 2, [_SWORD_HIGH_CODE] = 3 });
+
+        AssetBankHoldings bank = await ReadForSettlementAsync(_SETTLEMENT_ID);
+
+        Assert.That(
+            bank.Holdings.ToDictionary(holding => holding.AssetCode, holding => holding.AssetGrade),
+            Is.EquivalentTo(new Dictionary<string, AssetGrade>
+            {
+                [_SWORD_LOW_CODE] = AssetGrade.Low,
+                [_SWORD_MEDIUM_CODE] = AssetGrade.Medium,
+                [_SWORD_HIGH_CODE] = AssetGrade.High
+            }));
     }
 
     [Test, Description("An unconnected Settlement comes back as a network of one, so a caller has one shape to read whether or not the Settlement is joined to anything.")]
