@@ -14,6 +14,8 @@ Bank (see [production-and-assets.md](../production-and-assets.md) and
 
 MapResources appear on a `CampaignMapTile`.
 
+How animals in particular are modelled (which animal goes on the map, the meats they share, and how a Player comes to keep them) is in [animals.md](animals.md).
+
 > **Later: battle maps.** MapResources may also appear on battle maps (e.g. a berry patch or a stand
 > of ebony on specific battle tiles). If we do this, battle map tiles will need a lot more work: they
 > would have to carry their own MapResources, stay consistent with the campaign tile's MapResources,

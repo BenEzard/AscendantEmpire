@@ -1,0 +1,114 @@
+# Animals
+
+Part of the [Campaign Map](README.md) design.
+
+How animals are modelled as [MapResources](map-resources.md): which animal goes on the map, what hunting it yields, how a Player comes to keep it, and how its meat is unlocked. The RS-85 Epic in the Planner holds the short directives; this file holds the reasoning behind them.
+
+## Accuracy first
+
+An animal lives where the real animal lives, expressed as the game's Biomes and Geographies. Herd sizes, growth and recovery follow the real animal too: elephants come in small, slow-breeding herds, rabbits multiply fast.
+
+Mountain animals (ibex, wild goats, yak) live on **Hilly** ground, never Mountainous. A Mountainous tile cannot be entered (`CampaignGeography.IsTraversable`), so a herd placed there could never be hunted.
+
+## The wild animal, not the breed
+
+A MapResource is the **wild animal**. A domestic animal comes from its real wild ancestor, which is what a Player finds and later captures:
+
+| Domestic animal | Wild source on the map |
+| --- | --- |
+| Cattle | Aurochs |
+| Pig | Wild boar |
+| Goat | Bezoar (not the ibex) |
+| Sheep | Wild sheep (mouflon, urial, argali) |
+| Horse | Wild horse |
+| Donkey | African wild ass |
+| Camel | Wild camel |
+| Llama, alpaca | Guanaco, vicuña |
+| Water buffalo, yak, reindeer | Their wild forms |
+| Chicken | Red junglefowl |
+| Duck, goose | Mallard, greylag |
+| Turkey | Wild turkey |
+| Pigeon | Rock dove |
+| Rabbit | Wild rabbit |
+| Dog | Wolf |
+
+A **breed** is the product of selective breeding, not a different wild animal, so it is never a MapResource. The Mongol-type steppe pony is a unit body variant of the horse. Once penned Livestock can breed, breeds may also become grades of the live Asset, so a Player can improve their stock.
+
+## Three paths
+
+Every animal follows one of three paths.
+
+| Path | What happens | Examples |
+| --- | --- | --- |
+| **Hunted, then captured** | Hunted from the start. A domestication technology later moves the MapResourceType to Capture, so it yields the live animal, and grants that live Asset under the **Livestock** metacategory, in the **Pens** storage class. | Camel, horse, donkey, sheep, aurochs, junglefowl |
+| **Hunt-only** | Never domesticated, so there is no live Asset and nothing to capture. | Ibex, deer, antelope, bison, bears, seals |
+| **Exotic** | Captured for a menagerie, kept for prestige, diplomatic gifts or arena games rather than food. | Lion, tiger, giraffe, peafowl, primates |
+
+A unit of a herd's quantity is **one animal**, not one meal, so that a capture can take whole animals.
+
+Some animals were **tamed, not domesticated**: caught wild and trained, rarely bred in captivity. Elephants are the example, unlocked by Elephant Taming rather than a domestication technology. They take the capture path, but a captured elephant does not breed in pens.
+
+Only the habitat of the wild source yields the live animal, so domestication depends on reaching or holding that country: camels need the desert, chickens the jungle.
+
+## Meat
+
+Meats are kept **separate for food variety**: a diet drawn from several meats will earn bonuses. But **close kin share one meat**, because their meat is no different on the plate:
+
+| Meat | Animals |
+| --- | --- |
+| Equine Meat | Horse, donkey, zebra |
+| Goat Meat | Ibex, wild goat |
+| Mutton | Wild sheep |
+| Beef | Aurochs, bison, water buffalo, yak |
+| Venison | Deer, antelope, reindeer |
+| Camelid Meat | Camel, guanaco, vicuña |
+| Poultry | Every bird: game birds, junglefowl, ducks, geese, turkey, pigeon, ostrich, peafowl |
+| Small Game Meat | Rabbit, fur-bearers, turtle, crocodile |
+| Big Game Meat | Elephant, mammoth, hippo, rhino, bear, giraffe |
+
+Big Game Meat stands for megafauna as a whole: a megafauna meat is not a distinct dish worth its own variety bonus. Every meat is a member of the human-food supply set.
+
+### Unlocking a meat
+
+A hunting technology grants each meat, chosen by the **size of the animal**:
+
+| Technology | Meats |
+| --- | --- |
+| Small Game Hunting | Poultry, Small Game Meat |
+| Medium Game Hunting | Mutton, Goat Meat, Venison |
+| Large Game Hunting | Equine Meat, Camelid Meat, Beef, Big Game Meat |
+
+A meat shared by animals of different sizes sits in the tier of its **largest** animal: Equine Meat is Large Game Hunting because of the horse, though the donkey alone would be Medium.
+
+Every meat must be granted by something. A meat nothing grants is one the Player never unlocks, so a hunted herd would yield an Asset they cannot see.
+
+## Yields
+
+| Yield | Default | Notes |
+| --- | --- | --- |
+| Meat | On | One of the shared meats above. |
+| Bone | On | |
+| Hides | Off | Switched on by Hide Scrapers once technologies can write yield switches (see [Switches](map-resources.md#switches)). |
+| Feathers | Off | As Hides, for birds. |
+| By-products | Varies | Ivory, Furs, Antler, Horn, Fat, Blubber, Oil, Shell, Honey, Wax, Silk. Each is added by the first animal that needs it. |
+
+An animal with no food value (wolf, raptors, primates) yields no meat at all.
+
+## Not part of seeding
+
+Seeding an animal puts it on the map and makes it huntable. These are separate pieces of work:
+
+| Piece | Planner |
+| --- | --- |
+| A technology moving a MapResourceType to Capture, and capture itself | RS-89 |
+| Technologies writing yield switches, so Hide Scrapers turns Hides on | RS-91 |
+| Penned Livestock producing Assets each round (eggs, milk, wool), breeding, upkeep and slaughter | RS-97 |
+| The menagerie for exotic animals | RS-124 |
+| A ridden or worked animal's unit body and template | UD-72 tasks |
+
+## Process
+
+- One Planner task per animal or animal group in RS-85, and one commit per task.
+- A ridden or worked animal also gets a UD-72 task for its unit body and template, linked to its RS task as a Relationship.
+- An animal whose domestication or taming technology is missing gets a Technology task, which is a prerequisite of its UD task.
+- Seed-data tests check the logic (habitats resolve, yields name seeded Assets, codes are unique), never a specific animal.
