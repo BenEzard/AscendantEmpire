@@ -72,6 +72,8 @@ internal static class AssetSeedData
     public const string HORSE_MEAT = "Foodstuffs.Meat.HorseMeat";
     public const string SHEEP = "Livestock.Livestock.Sheep";
     public const string MUTTON = "Foodstuffs.Meat.Mutton";
+    public const string ELEPHANT = "Livestock.Livestock.Elephant";
+    public const string ELEPHANT_MEAT = "Foodstuffs.Meat.ElephantMeat";
 
     /// <summary>
     /// The artwork for the three armed services. One per service, and used once each, unlike the population icons above.
@@ -497,6 +499,14 @@ internal static class AssetSeedData
                         },
                         new UpsertAssetDto
                         {
+                            DisplayName = "Ivory",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
+                            StorageClassCode = StorageClassSeedData.SUNDRIES,
+                            Description = "Tusks taken from elephants. Dense and fine-grained, carved into ornaments, seals and inlay, and prized in trade.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
                             DisplayName = "Fodder",
                             CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             IconPath = "/resources/other/high-grass.svg",
@@ -687,6 +697,16 @@ internal static class AssetSeedData
                             Description = "Fatty, strong-flavoured meat butchered from a wild sheep taken on the pasture.",
                             IsNaturallyOccurring = true
                         },
+                        new UpsertAssetDto
+                        {
+                            Code = ELEPHANT_MEAT,
+                            DisplayName = "Elephant Meat",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
+                            IconPath = "/resources/food/meat-02_40px.png",
+                            StorageClassCode = StorageClassSeedData.LARDER,
+                            Description = "Coarse, dark meat butchered from an elephant brought down by a hunting party, enough to feed a camp for days.",
+                            IsNaturallyOccurring = true
+                        },
                     ]
                 },
                 new UpsertAssetCategoryDto
@@ -841,6 +861,16 @@ internal static class AssetSeedData
                             IconPath = "/resources/animals/sheep_40px.png",
                             StorageClassCode = StorageClassSeedData.PENS,
                             Description = "A hardy flock animal of the grasslands. Bred for wool, milk and meat, and quick to multiply under a shepherd's care.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
+                            Code = ELEPHANT,
+                            DisplayName = "Elephant",
+                            CarryingWeight = _MASSIVE_CARRYING_WEIGHT,
+                            IconPath = "/resources/animals/elephant_40px.png",
+                            StorageClassCode = StorageClassSeedData.PENS,
+                            Description = "The great beast of the savanna and the jungle. Tamed for heavy labour, hauling timber and stone, and as a towering mount of war.",
                             IsNaturallyOccurring = true
                         }
                     ]
