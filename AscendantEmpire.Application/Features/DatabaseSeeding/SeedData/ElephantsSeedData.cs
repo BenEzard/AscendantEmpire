@@ -9,8 +9,8 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Hunted for <see cref="AssetSeedData.ELEPHANT_MEAT"/>, ivory, bone and hides until a domestication technology moves the herd to Capture (RS-89), which is when it
-/// yields the live <see cref="AssetSeedData.ELEPHANT"/>. The live Asset is seeded already but no yield names it yet.
+/// Hunted for <see cref="AssetSeedData.BIG_GAME_MEAT"/>, ivory, bone and hides until Elephant Taming moves the herd to Capture (RS-89), which is when it yields
+/// the live <see cref="AssetSeedData.ELEPHANT"/>. The live Asset is seeded already but no yield names it yet.
 /// </para>
 /// <para>
 /// A unit of quantity is one elephant rather than one meal, so that a capture can later take whole animals. See <c>docs/design/campaign-map/map-resources.md</c>.
@@ -50,7 +50,7 @@ internal sealed class ElephantsSeedData : IMapResourceTypeSeed
 
     public string Code => "elephants";
 
-    public IReadOnlyCollection<string> AssetCodes => [AssetSeedData.ELEPHANT_MEAT, _IVORY_ASSET, _BONE_ASSET, _HIDES_ASSET];
+    public IReadOnlyCollection<string> AssetCodes => [AssetSeedData.BIG_GAME_MEAT, _IVORY_ASSET, _BONE_ASSET, _HIDES_ASSET];
 
     public int ItemCount => AssetCodes.Count;
 
@@ -89,7 +89,7 @@ internal sealed class ElephantsSeedData : IMapResourceTypeSeed
             [
                 new MapResourceTypeYieldDto
                 {
-                    AssetId = assetIdsByCode[AssetSeedData.ELEPHANT_MEAT],
+                    AssetId = assetIdsByCode[AssetSeedData.BIG_GAME_MEAT],
                     AmountPerUnit = _MEAT_PER_ELEPHANT,
                     IsEnabledByDefault = true
                 },

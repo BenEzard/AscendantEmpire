@@ -67,8 +67,8 @@ internal static class AssetSeedData
     /// A herd animal's live Asset and its meat, spelled out because the herd's MapResourceType seed and the hunting technology granting the meat name them by code.
     /// </summary>
     /// <remarks>
-    /// Meats are kept apart for food variety, but close kin share one: horses and donkeys both yield <see cref="EQUINE_MEAT"/>, and ibex and goats
-    /// <see cref="GOAT_MEAT"/>.
+    /// Meats are kept apart for food variety, but close kin share one: horses and donkeys both yield <see cref="EQUINE_MEAT"/>, ibex and goats
+    /// <see cref="GOAT_MEAT"/>, and every megafauna <see cref="BIG_GAME_MEAT"/>. See <c>docs/design/campaign-map/animals.md</c>.
     /// </remarks>
     public const string CAMEL = "Livestock.Livestock.Camel";
     public const string CAMEL_MEAT = "Foodstuffs.Meat.CamelMeat";
@@ -79,7 +79,7 @@ internal static class AssetSeedData
     public const string MUTTON = "Foodstuffs.Meat.Mutton";
     public const string GOAT_MEAT = "Foodstuffs.Meat.GoatMeat";
     public const string ELEPHANT = "Livestock.Livestock.Elephant";
-    public const string ELEPHANT_MEAT = "Foodstuffs.Meat.ElephantMeat";
+    public const string BIG_GAME_MEAT = "Foodstuffs.Meat.BigGameMeat";
 
     /// <summary>
     /// The artwork for the three armed services. One per service, and used once each, unlike the population icons above.
@@ -715,12 +715,12 @@ internal static class AssetSeedData
                         },
                         new UpsertAssetDto
                         {
-                            Code = ELEPHANT_MEAT,
-                            DisplayName = "Elephant Meat",
+                            Code = BIG_GAME_MEAT,
+                            DisplayName = "Big Game Meat",
                             CarryingWeight = _PROVISION_CARRYING_WEIGHT,
                             IconPath = "/resources/food/meat-02_40px.png",
                             StorageClassCode = StorageClassSeedData.LARDER,
-                            Description = "Coarse, dark meat butchered from an elephant brought down by a hunting party, enough to feed a camp for days.",
+                            Description = "Coarse, dark meat butchered from the great beasts, an elephant or its like, brought down by a hunting party, enough to feed a camp for days.",
                             IsNaturallyOccurring = true
                         },
                     ]

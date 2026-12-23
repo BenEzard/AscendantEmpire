@@ -31,36 +31,41 @@ internal sealed class SheepSeedData : IMapResourceTypeSeed
     private const int _HIDES_PER_SHEEP = 1;
 
     /// <summary>
-    /// Where sheep graze, and their values there: Grassland only, the open pasture holding the larger flocks.
+    /// Where wild sheep range, and their values there: the uplands of the grassland and the dry country, in small herds.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// Wild sheep (mouflon, urial, argali) are hill animals; the great flocks of the flat pasture are what domestication makes of them, left to penned breeding (RS-97).
+    /// </para>
+    /// <para>
     /// Quantities are logical units, scaled by <c>ScaledAmount.Scale</c> on the way into the database.
+    /// </para>
     /// </remarks>
     private static readonly MapResourceHabitatDto[] _HABITATS =
     [
         new MapResourceHabitatDto
         {
             BiomeType = BiomeType.Grassland,
-            GeographyType = CampaignMapGeographyType.Flat,
-            InitialQuantityMin = 30,
-            InitialQuantityMax = 150,
-            MaximumQuantity = 300,
-            GrowthPercentage = 0.15m,
-            SpreadLikelihood = 0.15m,
+            GeographyType = CampaignMapGeographyType.Hilly,
+            InitialQuantityMin = 5,
+            InitialQuantityMax = 25,
+            MaximumQuantity = 50,
+            GrowthPercentage = 0.10m,
+            SpreadLikelihood = 0.10m,
             SpreadLimitMin = 1,
-            SpreadLimitMax = 4
+            SpreadLimitMax = 3
         },
         new MapResourceHabitatDto
         {
-            BiomeType = BiomeType.Grassland,
+            BiomeType = BiomeType.Arid,
             GeographyType = CampaignMapGeographyType.Hilly,
-            InitialQuantityMin = 30,
-            InitialQuantityMax = 120,
-            MaximumQuantity = 250,
-            GrowthPercentage = 0.15m,
-            SpreadLikelihood = 0.15m,
+            InitialQuantityMin = 5,
+            InitialQuantityMax = 20,
+            MaximumQuantity = 40,
+            GrowthPercentage = 0.08m,
+            SpreadLikelihood = 0.08m,
             SpreadLimitMin = 1,
-            SpreadLimitMax = 4
+            SpreadLimitMax = 2
         }
     ];
 
