@@ -215,8 +215,8 @@ export default function FreeTextComboBox({
           <div
             ref={listRef}
             role="listbox"
-            // Above Modal (z-1080) and Drawer (z-1050), below Tooltip (z-1200) — the same band ColorPicker's popup uses.
-            className="fixed z-[1150] max-h-60 overflow-auto rounded-md border border-slate-300 bg-white py-1 shadow-lg"
+            // Above Modal (--z-modal) and Drawer (--z-drawer), below Tooltip (--z-tooltip) — the same band ColorPicker's popup uses.
+            className="fixed z-(--z-popover) max-h-60 overflow-auto rounded-md border border-slate-300 bg-white py-1 shadow-lg"
             style={{ top: position.top, left: position.left, width: position.width }}>
             {filtered.map((suggestion) => (
               <div

@@ -263,9 +263,9 @@ export default function ColorPicker({
             role="dialog"
             aria-label="Colour picker"
             style={{ position: "fixed", top: position.top, left: position.left, maxHeight: "calc(100vh - 16px)" }}
-            // Above Modal (z-[1080]) and Drawer (z-[1050]) so the picker still works when hosted inside one,
-            // but below Tooltip (z-[1200]) so swatch tooltips stay readable over it.
-            className="z-[1150] w-max overflow-y-auto rounded-md border border-slate-300 bg-white p-2 shadow-lg">
+            // Above Modal (--z-modal) and Drawer (--z-drawer) so the picker still works when hosted inside one,
+            // but below Tooltip (--z-tooltip) so swatch tooltips stay readable over it.
+            className="z-(--z-popover) w-max overflow-y-auto rounded-md border border-slate-300 bg-white p-2 shadow-lg">
             {effectivePalettes.map((palette, paletteIndex) => (
               // The title is not drawn - a thin border is what separates one palette from the next - but it is
               // kept as the group's accessible name so the palette is still identifiable to assistive tech.

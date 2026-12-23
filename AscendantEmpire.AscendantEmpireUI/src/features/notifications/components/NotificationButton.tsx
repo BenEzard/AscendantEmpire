@@ -16,7 +16,7 @@ export default function NotificationButton({ visible, count, topPx, onClick }: N
       onClick={onClick}
       aria-label={`Notifications (${count})`}
       className={[
-        "fixed z-[1060]",
+        "fixed z-(--z-hud)",
         "right-3",
         "rounded-full",
         "bg-[var(--bs-secondary)] text-white",

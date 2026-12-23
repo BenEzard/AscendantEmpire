@@ -270,9 +270,9 @@ export default function ImagePicker({
             role="dialog"
             aria-label={title ?? "Image picker"}
             style={{ position: "fixed", top: position.top, left: position.left, maxHeight: "calc(100vh - 16px)" }}
-            // Above Modal (z-[1080]) and Drawer (z-[1050]) so the picker still works when hosted inside one,
-            // but below Tooltip (z-[1200]) so tile tooltips stay readable over it.
-            className="z-[1150] w-max overflow-y-auto rounded-md border border-slate-300 bg-white p-2 shadow-lg">
+            // Above Modal (--z-modal) and Drawer (--z-drawer) so the picker still works when hosted inside one,
+            // but below Tooltip (--z-tooltip) so tile tooltips stay readable over it.
+            className="z-(--z-popover) w-max overflow-y-auto rounded-md border border-slate-300 bg-white p-2 shadow-lg">
             <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${effectiveColumns}, ${thumbnailWidth}px)` }}>
               {items.map((item) => {
                 const src = item.src ?? item.value;

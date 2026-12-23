@@ -27,7 +27,7 @@ export default function Drawer({ open, title, onClose, children, side = "left", 
   const sideClass = side === "left" ? "left-0" : "right-0";
 
   return createPortal(
-    <div className="fixed inset-0 z-[1050]">
+    <div className="fixed inset-0 z-(--z-drawer)">
       <div className="absolute inset-0 bg-black/40" onMouseDown={onClose} />
 
       <div

@@ -34,7 +34,7 @@ export default function NotificationPanel({
       right: 0,
       height: `calc(100vh - ${topPx}px)`,
       width: "20vw",
-      zIndex: 1060,
+      zIndex: "var(--z-hud)",
     }),
     [topPx],
   );

@@ -30,7 +30,7 @@ function variantClass(variant: ToastVariant): string {
 }
 
 export function ToastViewport({ children }: { children: ReactNode }) {
-  return <div className="fixed bottom-3 right-3 z-[1100] flex flex-col gap-2">{children}</div>;
+  return <div className="fixed bottom-3 right-3 z-(--z-toast) flex flex-col gap-2">{children}</div>;
 }
 
 export default function Toast({ open, message, variant = "success", onClose, autoHideMs = 3000 }: ToastProps) {
