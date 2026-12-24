@@ -360,7 +360,7 @@ internal sealed class BattleEngagementService(
     /// A default name for the Battle, such as "Battle 4 between Rome and Carthage".
     /// </summary>
     /// <remarks>
-    /// The same placeholder wording <c>CreateBattleTurnQueueHandler</c> uses. Cut to the column's length rather than refused, since a long list of faction names is no reason not to fight.
+    /// Cut to the column's length rather than refused, since a long list of faction names is no reason not to fight.
     /// </remarks>
     private static string BuildBattleName(int roundNumber, int[] sidePlayerIds, Dictionary<int, string> factionNamesByPlayerId)
     {

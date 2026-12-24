@@ -538,5 +538,5 @@ parallel workstream:
 
    **F-25 added the Structure half,** `IStructureLifecycleWriter`, on the same terms. Settlement founding and the `BuildingStructure` construction step both go through it, as of CD-1 - founding, razing the structure it displaces, and every step of construction. Siege and capture must go through it when they are built.
 
-   **F-26 added the Battle half,** `IBattleLifecycleWriter`, again on the same terms. Nothing calls it yet: starting a battle, reinforcement, retreat and resolution must each go through it when combat is built - including `CreateBattleTurnQueueHandler`, which builds a `Battle` and its roster directly today. That handler has no production caller and no route, so it is harmless as it stands, but it is a live bypass of the writer and must not gain one.
+   **F-26 added the Battle half,** `IBattleLifecycleWriter`, again on the same terms. Starting a battle goes through it, by way of `IBattleEngagementService`, and it creates the Battle's Turn Queue in the same save. Reinforcement, retreat and resolution must each go through it when combat is built.
 3. ~~**The witness service extraction** described above.~~ **Landed in F-23.** `FieldOfView` holds the sight rules, shared by the live map read and `IWitnessService`; see [The witness service](#the-witness-service).

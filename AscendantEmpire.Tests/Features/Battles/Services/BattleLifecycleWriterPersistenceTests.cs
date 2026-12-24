@@ -4,7 +4,9 @@ using AscendantEmpire.Application.Features.Battles.Services;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Domain.Entities.Battles;
+using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Enums.Battle;
+using AscendantEmpire.Domain.Enums.Turns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -143,6 +145,37 @@ internal class BattleLifecycleWriterPersistenceTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Commencing saves the Battle's own lane with it, opening on battle round 1 with every side pending in roster order, so a Battle never exists without its lane.")]
+    public async Task ShouldCreateTheBattlesTurnQueueInRosterOrderAsync()
+    {
+        int battleId = await CommenceBattleAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        TurnQueue lane = await context.TurnQueues.AsNoTracking().Include(q => q.TurnQueueParticipants).SingleAsync(q => q.BattleId == battleId);
+        Battle battle = await context.Battles.AsNoTracking().SingleAsync(b => b.Id == battleId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(lane.GameId, Is.EqualTo(_gameId));
+            Assert.That(lane.QueueType, Is.EqualTo(TurnQueueType.Battle));
+            Assert.That(lane.CurrentRoundNumber, Is.EqualTo(1), "Battle rounds restart with each Battle rather than following the campaign round.");
+            Assert.That(lane.IsCompleted, Is.False);
+            Assert.That(lane.CurrentTurnStartAt, Is.Null, "Opening the first turn is the battle round service's job.");
+            Assert.That(lane.CurrentScheduledTurnEndAt, Is.Null, "There is no turn timer yet.");
+            Assert.That(lane.CurrentActualTurnEndAt, Is.Null);
+            Assert.That(lane.CreatedAt, Is.EqualTo(battle.CreatedAt));
+
+            List<TurnQueueParticipant> seats = [.. lane.TurnQueueParticipants.OrderBy(p => p.TurnOrder)];
+
+            Assert.That(seats.Select(p => p.PlayerId), Is.EqualTo(new[] { _attackingPlayerId, _defendingPlayerId }), "The roster's order is the turn order.");
+            Assert.That(seats.Select(p => p.TurnOrder), Is.EqualTo(new[] { 1, 2 }));
+            Assert.That(seats, Has.All.Property(nameof(TurnQueueParticipant.Status)).EqualTo(TurnQueueParticipantStatus.Pending));
+            Assert.That(seats, Has.All.Property(nameof(TurnQueueParticipant.IsActiveInLane)).True);
+            Assert.That(seats, Has.All.Property(nameof(TurnQueueParticipant.LastCompletedRoundNumber)).Null);
+        }
+    }
+
     [Test, Description("Commencing inside a caller's transaction joins it rather than committing on its own, so a Battle rolled back with the caller leaves no rows behind.")]
     public async Task ShouldJoinTheCallersTransactionAndRollBackWithItAsync()
     {
@@ -163,6 +196,7 @@ internal class BattleLifecycleWriterPersistenceTests : GameSqlServerTestBase
         {
             Assert.That(await LoadHistoryAsync(), Is.Empty);
             Assert.That(await reloadContext.Battles.AnyAsync(battle => battle.GameId == _gameId), Is.False);
+            Assert.That(await reloadContext.TurnQueues.AnyAsync(queue => queue.GameId == _gameId && queue.QueueType == TurnQueueType.Battle), Is.False, "The lane rolled back with its Battle.");
         }
     }
 

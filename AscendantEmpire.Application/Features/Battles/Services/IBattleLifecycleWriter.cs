@@ -67,8 +67,6 @@ public sealed record BattleConclusion
 /// commences it here. There is no combat subsystem beyond that: nothing reinforces a battle, resolves one, damages a Unit or destroys a Force. Each of these must go through this writer when it
 /// is built:
 /// <list type="bullet">
-///   <item><description>starting a battle - <see cref="CommenceAsync"/>. <c>CreateBattleTurnQueueHandler</c> still builds a <see cref="Battle"/> and its roster directly; it has no production
-///   caller and no route, but it is a bypass of this writer and must be routed through it (COMM-3);</description></item>
 ///   <item><description>a Force moving onto a tile with an open battle (COMM-4; the step refuses it today), and reinforcements arriving on a Player's campaign Turn - <see cref="JoinAsync"/>;</description></item>
 ///   <item><description>a retreat, a rout, and a Force destroyed in battle - <see cref="LeaveAsync"/>, paired with <c>IForceLifecycleWriter.DestroyAsync</c> so that the observer's known Force is
 ///   restatused rather than forgotten;</description></item>
@@ -87,7 +85,7 @@ public sealed record BattleConclusion
 public interface IBattleLifecycleWriter
 {
     /// <summary>
-    /// Adds a new Battle and its founding roster to the context and saves them, together with the rows that record the engagement starting.
+    /// Adds a new Battle, its founding roster and its own Turn Queue to the context and saves them, together with the rows that record the engagement starting.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -99,8 +97,11 @@ public interface IBattleLifecycleWriter
     /// Writes a <c>Commenced</c> row and then one <c>ParticipantJoined</c> row per founding side, on consecutive sequences, so that a side already there when the fighting started reads the same
     /// way as one that arrived later.
     /// </para>
+    /// <para>
+    /// The Battle's lane is saved with the Battle itself, so a Battle never exists without one. It opens on battle round 1 with every side's seat pending, and the roster's order is the turn order.
+    /// </para>
     /// </remarks>
-    /// <param name="battle">A new, unsaved, unconcluded Battle carrying its founding <see cref="Battle.BattleParticipants"/>, which may not be empty.</param>
+    /// <param name="battle">A new, unsaved, unconcluded Battle carrying its founding <see cref="Battle.BattleParticipants"/>, which may not be empty, in turn order.</param>
     /// <param name="playerTurnId">The open Turn to record the engagement starting against.</param>
     Task<ServiceResultBase> CommenceAsync(AscendantEmpireContext context, Battle battle, int playerTurnId, CancellationToken cancelToken = default);
 
@@ -109,6 +110,7 @@ public interface IBattleLifecycleWriter
     /// </summary>
     /// <remarks>
     /// <b>Does not save.</b> On failure nothing has been staged, and the caller should refuse the change rather than save. A side already on the roster, and a concluded Battle, are both refused.
+    /// Gives the joining side no seat in the Battle's lane yet.
     /// </remarks>
     Task<ServiceResultBase> JoinAsync(AscendantEmpireContext context, Battle battle, int playerId, int roundNumber, int playerTurnId, CancellationToken cancelToken = default);
 
@@ -117,7 +119,7 @@ public interface IBattleLifecycleWriter
     /// </summary>
     /// <remarks>
     /// <b>Does not save.</b> Use <see cref="ConcludeAsync"/> for the sides that are still in when the engagement ends - it writes them out itself, so calling this first would give them two rows.
-    /// A side already out, a <see cref="BattleExitReason.NotApplicable"/> reason, negative losses and a concluded Battle are all refused.
+    /// A side already out, a <see cref="BattleExitReason.NotApplicable"/> reason, negative losses and a concluded Battle are all refused. Leaves the side's seat in the Battle's lane active for now.
     /// </remarks>
     /// <param name="troopsLost">That side's losses over its whole time in the engagement, which is what a watcher who saw it break is told about.</param>
     Task<ServiceResultBase> LeaveAsync(
@@ -140,7 +142,7 @@ public interface IBattleLifecycleWriter
     /// </para>
     /// <para>
     /// Stamps <see cref="Battle.ConcludedAtRoundNumber"/> and <see cref="Battle.VictorId"/>, and every still-in participant's exit fields. An already-concluded Battle, an off-roster victor, and an
-    /// <see cref="BattleConclusion.Outcomes"/> set that does not cover exactly the still-in sides are all refused.
+    /// <see cref="BattleConclusion.Outcomes"/> set that does not cover exactly the still-in sides are all refused. Does not complete the Battle's lane yet.
     /// </para>
     /// </remarks>
     Task<ServiceResultBase> ConcludeAsync(AscendantEmpireContext context, Battle battle, BattleConclusion conclusion, int playerTurnId, CancellationToken cancelToken = default);

@@ -180,7 +180,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
         _mediator = provider.GetRequiredService<IMediator>();
     }
 
-    [Test, Description("One commit carries the whole attack - the Battle and its roster and history, the attacker's move and payment, and both sides' starting tiles on the generated map.")]
+    [Test, Description("One commit carries the whole attack - the Battle and its roster, history and lane, the attacker's move and payment, and both sides' starting tiles on the generated map.")]
     public async Task ShouldCommitTheMoveTheBattleAndEveryStartingTileTogetherAsync()
     {
         // The defender's Player controls the ground, so the Battle records whose tile was fought over.
@@ -194,6 +194,12 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
 
         Battle battle = await verify.Battles.Include(b => b.BattleParticipants).SingleAsync(b => b.GameId == _gameId);
         List<BattleHistory> history = await verify.BattleHistory.Where(h => h.BattleId == battle.Id).OrderBy(h => h.TurnSequence).ToListAsync();
+
+        int[] laneTurnOrder = await verify.TurnQueueParticipants
+            .Where(p => p.TurnQueue.BattleId == battle.Id && p.TurnQueue.QueueType == TurnQueueType.Battle)
+            .OrderBy(p => p.TurnOrder)
+            .Select(p => p.PlayerId)
+            .ToArrayAsync();
 
         UnitInstance attacker = await verify.UnitInstances.SingleAsync(u => u.Id == _attackerId);
         UnitInstance defender = await verify.UnitInstances.SingleAsync(u => u.Id == _defenderId);
@@ -219,6 +225,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
 
             Assert.That(history.Select(h => h.EventType), Is.EqualTo(new[] { BattleHistoryEventType.Commenced, BattleHistoryEventType.ParticipantJoined, BattleHistoryEventType.ParticipantJoined }));
             Assert.That(history.Select(h => h.ParticipantPlayerId), Is.EqualTo(new int?[] { null, _attackingPlayerId, _defendingPlayerId }), "The attacker's side joins first.");
+            Assert.That(laneTurnOrder, Is.EqualTo(new[] { _attackingPlayerId, _defendingPlayerId }), "The Battle has its own lane, and the attacker moves first in it.");
 
             Assert.That(attacker.CampaignMapTileId, Is.EqualTo(_targetTileId), "The attacker moved onto the tile it attacked.");
             Assert.That(attacker.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT - _ENTRY_COST), "And paid for the step.");
@@ -327,6 +334,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
         {
             Assert.That(result.HasSucceeded, Is.False);
             Assert.That(await verify.Battles.AnyAsync(b => b.GameId == _gameId), Is.False, "The Battle's own insert was rolled back.");
+            Assert.That(await verify.TurnQueues.AnyAsync(q => q.GameId == _gameId && q.QueueType == TurnQueueType.Battle), Is.False, "And its lane with it.");
             Assert.That(attacker.CampaignMapTileId, Is.EqualTo(_originTileId), "The move flushed with it was rolled back too.");
             Assert.That(attacker.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT), "And so was the payment.");
             Assert.That(await verify.MovementHistory.AnyAsync(h => h.UnitInstanceId == _attackerId), Is.False);

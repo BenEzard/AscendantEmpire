@@ -2,7 +2,9 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Domain.Entities.Battles;
+using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Enums.Battle;
+using AscendantEmpire.Domain.Enums.Turns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -63,6 +65,7 @@ internal class BattleLifecycleWriter(
                 : null;
 
             context.Battles.Add(battle);
+            context.TurnQueues.Add(BuildLane(battle));
 
             await context.SaveChangesAsync(cancelToken);
 
@@ -412,6 +415,45 @@ internal class BattleLifecycleWriter(
         logger.LogWarning("{Error} Battle Id: {BattleId}. Allocator errors: {Errors}", error, battleId, string.Join("; ", sequenceResult.Errors));
 
         return ServiceResultBase.Fail(sequenceResult.Errors.Prepend(error));
+    }
+
+    /// <summary>
+    /// Builds the Battle's own Turn Queue, with one seat per founding side in roster order.
+    /// </summary>
+    /// <remarks>
+    /// Battle rounds restart with each Battle, so the lane opens on round 1 rather than the campaign round. Every seat starts <see cref="TurnQueueParticipantStatus.Pending"/>: opening the first
+    /// turn is the battle round service's job, and there is no turn timer yet.
+    /// </remarks>
+    private static TurnQueue BuildLane(Battle battle)
+    {
+        return new TurnQueue
+        {
+            GameId = battle.GameId,
+            QueueType = TurnQueueType.Battle,
+            Battle = battle,
+            CurrentRoundNumber = 1,
+            CurrentTurnStartAt = null,
+            CurrentScheduledTurnEndAt = null,
+            CurrentActualTurnEndAt = null,
+            IsCompleted = false,
+            CreatedAt = battle.CreatedAt,
+            UpdatedAt = battle.CreatedAt,
+            RowVersion = [],
+            TurnQueueParticipants =
+            [
+                .. battle.BattleParticipants.Select((participant, index) => new TurnQueueParticipant
+                {
+                    PlayerId = participant.PlayerId,
+                    TurnOrder = index + 1,
+                    Status = TurnQueueParticipantStatus.Pending,
+                    IsActiveInLane = true,
+                    LastCompletedRoundNumber = null,
+                    LastTurnStartedAt = null,
+                    LastTurnEndedAt = null,
+                    RowVersion = []
+                })
+            ]
+        };
     }
 
     /// <summary>
