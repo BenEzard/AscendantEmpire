@@ -73,6 +73,8 @@ export interface BattleMapGridProps {
   /** The Battle Map Biome catalogue. */
   biomes: readonly BattleMapBiome[];
   showNumbers: boolean;
+  /** "collapsible" gives the legend its own button; "open" and "hidden" are for a caller that toggles it from its own toolbar. */
+  legend?: "collapsible" | "open" | "hidden";
   /** Tiles in sight, as `"x,y"`. Omitted means there is no fog, as in the Map Editor. */
   watchedTileKeys?: ReadonlySet<string>;
   /** Tiles to draw a yellow line around, as `"x,y"`. */
@@ -94,6 +96,7 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
   tiles,
   biomes,
   showNumbers,
+  legend = "collapsible",
   watchedTileKeys,
   outlinedTileKeys,
   circledTile,
@@ -241,7 +244,9 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
           )}
         </div>
       </div>
-      {legendBiomes.length > 0 && <BattleMapLegend biomes={legendBiomes} textureIdPrefix={textureIdPrefix} />}
+      {legend !== "hidden" && legendBiomes.length > 0 && (
+        <BattleMapLegend biomes={legendBiomes} textureIdPrefix={textureIdPrefix} isCollapsible={legend === "collapsible"} />
+      )}
     </div>
   );
 });

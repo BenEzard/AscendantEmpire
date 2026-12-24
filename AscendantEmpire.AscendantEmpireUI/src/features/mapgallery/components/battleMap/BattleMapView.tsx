@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import BattleMapGrid from "@/components/map/BattleMapGrid";
 import { Alert, Spinner, ToolBar } from "@/components/ui";
 import { useNewGameSettingsQuery } from "@/features/matchmaker/hooks/useNewGameSettings";
@@ -29,12 +29,19 @@ export default function BattleMapView({ mapId, tile, initial, onChoiceChange, on
   const [request, setRequest] = useState(initial);
   const [hasTriedToGenerate, setHasTriedToGenerate] = useState(false);
   const [showNumbers, setShowNumbers] = useState(false);
+  const [showLegend, setShowLegend] = useState(false);
+  const [clickedTile, setClickedTile] = useState<{ x: number; y: number } | null>(null);
+  const selectTile = useCallback((x: number, y: number) => setClickedTile({ x, y }), []);
 
   const { data: biomes, error: biomeError } = useBattleMapBiomesQuery();
   const { data: settings } = useNewGameSettingsQuery(true);
   const { map, error, isFetching, refetch } = useBattleMapPreview({ mapId, x: tile.x, y: tile.y, ...request });
 
   const shownSeedError = hasTriedToGenerate ? seedError(draft.seed) : null;
+
+  // Looked up by coordinate, so a new map shows the same spot, and a smaller one drops a tile it no longer has.
+  const selectedTile = clickedTile == null ? undefined : map?.tiles.find((tile) => tile.x === clickedTile.x && tile.y === clickedTile.y);
+  const selectedBiomeName = biomes?.find((biome) => biome.battleMapBiomeType === selectedTile?.battleMapBiomeTypeId)?.name ?? "(unknown biome)";
 
   const ask = (choice: BattleMapChoice) => {
     setHasTriedToGenerate(false);
@@ -67,6 +74,8 @@ export default function BattleMapView({ mapId, tile, initial, onChoiceChange, on
     onRandom: () => ask({ ...draft, seed: randomSeed() }),
     showNumbers,
     setShowNumbers,
+    showLegend,
+    setShowLegend,
     onClose,
   });
 
@@ -99,7 +108,32 @@ export default function BattleMapView({ mapId, tile, initial, onChoiceChange, on
         </div>
       )}
 
-      <div className="mt-3">{map && <BattleMapGrid size={map.size} tiles={map.tiles} biomes={biomes ?? NO_BIOMES} showNumbers={showNumbers} />}</div>
+      <div className="mt-3">
+        {map && (
+          <BattleMapGrid
+            size={map.size}
+            tiles={map.tiles}
+            biomes={biomes ?? NO_BIOMES}
+            showNumbers={showNumbers}
+            legend={showLegend ? "open" : "hidden"}
+            circledTile={selectedTile}
+            onTileClick={selectTile}
+          />
+        )}
+      </div>
+
+      {selectedTile && (
+        <div className="tile-toolbar fixed bottom-4 left-1/2 z-20 -translate-x-1/2" aria-label="Tile toolbar">
+          <span className="tile-toolbar__heading">
+            <span className="tile-toolbar__terrain">
+              {selectedBiomeName}, height {selectedTile.altitudeLevel}
+            </span>
+            <span className="tile-toolbar__coordinates">
+              ({selectedTile.x}, {selectedTile.y})
+            </span>
+          </span>
+        </div>
+      )}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { FaArrowLeft, FaDice, FaHashtag, FaPlay } from "react-icons/fa6";
+import { FaArrowLeft, FaDice, FaHashtag, FaList, FaPlay } from "react-icons/fa6";
 
 import { WholeNumberSlider, errorClass } from "@/components/ui";
 import type { ToolBarGroup } from "@/components/ui/toolbar/Toolbar";
@@ -17,13 +17,15 @@ type Args = {
 
   showNumbers: boolean;
   setShowNumbers: (show: boolean) => void;
+  showLegend: boolean;
+  setShowLegend: (show: boolean) => void;
 
   onClose: () => void;
 };
 
 /** The toolbar shown while a Battle Map is open in the Map Editor. */
 export function useBattleMapToolbar(args: Args): ToolBarGroup[] {
-  const { draft, setDraft, isSeedInvalid, sizeLimits, onGenerate, onRandom, showNumbers, setShowNumbers, onClose } = args;
+  const { draft, setDraft, isSeedInvalid, sizeLimits, onGenerate, onRandom, showNumbers, setShowNumbers, showLegend, setShowLegend, onClose } = args;
 
   return [
     {
@@ -86,6 +88,13 @@ export function useBattleMapToolbar(args: Args): ToolBarGroup[] {
           tooltip: "Height numbers",
           active: showNumbers,
           onClick: () => setShowNumbers(!showNumbers),
+        },
+        {
+          key: "legend",
+          icon: <FaList />,
+          tooltip: "Legend",
+          active: showLegend,
+          onClick: () => setShowLegend(!showLegend),
         },
       ],
     },

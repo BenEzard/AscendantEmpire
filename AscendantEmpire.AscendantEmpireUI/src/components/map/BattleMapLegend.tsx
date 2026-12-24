@@ -12,18 +12,25 @@ export interface BattleMapLegendProps {
   biomes: readonly BattleMapBiome[];
   /** The prefix of the texture pattern ids the map's texture layer defines. */
   textureIdPrefix: string;
+  /** False when the caller shows and hides the legend itself, so it has no button of its own and is always open. */
+  isCollapsible?: boolean;
 }
 
-/** A collapsible panel naming each biome on the map beside its colour and texture, so players can learn to read the ground. */
-const BattleMapLegend = React.memo(function BattleMapLegend({ biomes, textureIdPrefix }: BattleMapLegendProps) {
-  const [isOpen, setIsOpen] = React.useState(true);
+/** A panel naming each biome on the map beside its colour and texture, so players can learn to read the ground. */
+const BattleMapLegend = React.memo(function BattleMapLegend({ biomes, textureIdPrefix, isCollapsible = true }: BattleMapLegendProps) {
+  const [isExpanded, setIsExpanded] = React.useState(true);
   const listId = React.useId();
+  const isOpen = !isCollapsible || isExpanded;
 
   return (
-    <aside className="sticky top-0 shrink-0 self-start rounded border border-slate-200 bg-white p-2 text-sm" aria-label="Battle map legend">
-      <Button variant="outline-secondary" aria-expanded={isOpen} aria-controls={listId} onClick={() => setIsOpen((open) => !open)}>
-        {isOpen ? <FaChevronRight aria-hidden /> : <FaChevronLeft aria-hidden />} Legend
-      </Button>
+    <aside className="sticky top-0 shrink-0 self-start rounded border border-slate-200 bg-white p-2 text-sm text-slate-800" aria-label="Battle map legend">
+      {isCollapsible ? (
+        <Button variant="outline-secondary" aria-expanded={isOpen} aria-controls={listId} onClick={() => setIsExpanded((expanded) => !expanded)}>
+          {isOpen ? <FaChevronRight aria-hidden /> : <FaChevronLeft aria-hidden />} Legend
+        </Button>
+      ) : (
+        <span className="font-semibold">Legend</span>
+      )}
       {isOpen && (
         <ul id={listId} className="m-0 mt-2 list-none space-y-1 p-0" aria-label="Biomes on this map">
           {biomes.map((biome) => (
@@ -39,7 +46,7 @@ const BattleMapLegend = React.memo(function BattleMapLegend({ biomes, textureIdP
                   />
                 )}
               </svg>
-              {biome.name}
+              <span className="whitespace-nowrap text-slate-800">{biome.name}</span>
             </li>
           ))}
         </ul>

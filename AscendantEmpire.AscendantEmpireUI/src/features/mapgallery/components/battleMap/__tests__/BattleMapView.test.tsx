@@ -161,6 +161,31 @@ describe("BattleMapView", () => {
     expect(screen.getByText("-1")).toBeInTheDocument();
   });
 
+  it("hides the legend until it is switched on, then names the biomes on the map", async () => {
+    await renderView();
+    await screen.findByTitle(firstTile(1));
+
+    expect(screen.queryByRole("complementary", { name: "Battle map legend" })).not.toBeInTheDocument();
+
+    await click("Legend");
+
+    const legend = screen.getByRole("list", { name: "Biomes on this map" });
+    expect(legend).toHaveTextContent("Grassland");
+    expect(legend).toHaveTextContent("Shallows");
+  });
+
+  it("describes the tile last clicked", async () => {
+    await renderView();
+    await screen.findByTitle(firstTile(1));
+
+    expect(screen.queryByLabelText("Tile toolbar")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByTitle("(1, 1); Shallows, height -1"));
+
+    expect(screen.getByLabelText("Tile toolbar")).toHaveTextContent("Shallows, height -1(1, 1)");
+    expect(screen.getByTestId("tile-circle")).toBeInTheDocument();
+  });
+
   it("goes back to the campaign map", async () => {
     const { onClose } = await renderView();
 
