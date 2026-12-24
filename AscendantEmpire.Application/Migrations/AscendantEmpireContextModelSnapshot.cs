@@ -1024,6 +1024,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("CampaignMapOffsetId")
                         .HasColumnType("int");
 
+                    b.Property<long>("CampaignMapSeed")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 

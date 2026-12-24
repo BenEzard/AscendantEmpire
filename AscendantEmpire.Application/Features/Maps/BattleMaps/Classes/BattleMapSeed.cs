@@ -15,14 +15,18 @@ internal static class BattleMapSeed
     /// <remarks>
     /// Only a generated campaign map has a seed. One drawn by hand has none, and then the game's seed decides alone.
     /// </remarks>
-    /// <param name="propertiesJson">The <c>PropertiesJson</c> of the gallery map the game was made from.</param>
+    /// <param name="campaignMapSeed">The campaign map's seed, as <see cref="ReadCampaignMapSeed"/> gives it.</param>
     /// <param name="generationSeed">The game's generation seed.</param>
-    internal static long Combine(string? propertiesJson, long generationSeed)
+    internal static long Combine(long campaignMapSeed, long generationSeed)
     {
-        return ReadTemplateSeed(propertiesJson) ^ generationSeed;
+        return campaignMapSeed ^ generationSeed;
     }
 
-    private static long ReadTemplateSeed(string? propertiesJson)
+    /// <summary>
+    /// Reads the campaign map's own seed out of a gallery map's <c>PropertiesJson</c>.
+    /// </summary>
+    /// <returns>The seed, or 0 for a map drawn by hand or properties that hold no readable seed.</returns>
+    internal static long ReadCampaignMapSeed(string? propertiesJson)
     {
         if (string.IsNullOrWhiteSpace(propertiesJson))
         {

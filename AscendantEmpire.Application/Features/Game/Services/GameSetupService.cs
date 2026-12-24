@@ -4,6 +4,7 @@ using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Military;
@@ -451,6 +452,7 @@ internal class GameSetupService(
             // if the shared gallery map it was copied from is later resized.
             MapWidth = mapProperties.Width,
             MapHeight = mapProperties.Height,
+            CampaignMapSeed = BattleMapSeed.ReadCampaignMapSeed(mapProperties.PropertiesJson),
         };
 
         context.GameIndex.Add(newGame);

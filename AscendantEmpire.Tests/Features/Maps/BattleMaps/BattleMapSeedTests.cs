@@ -9,9 +9,15 @@ namespace AscendantEmpire.Tests.Features.Maps.BattleMaps;
 internal class BattleMapSeedTests
 {
     [Test, Description("The campaign map's own seed and the game's both count, so two games on one map get different battlefields.")]
-    public void TemplateAndGameSeedsAreCombined()
+    public void CampaignMapAndGameSeedsAreCombined()
     {
-        Assert.That(BattleMapSeed.Combine("""{"seed":"6"}""", generationSeed: 3), Is.EqualTo(5));
+        Assert.That(BattleMapSeed.Combine(campaignMapSeed: 6, generationSeed: 3), Is.EqualTo(5));
+    }
+
+    [Test, Description("A generated campaign map's seed is read out of its properties, so setup can snapshot it onto the game.")]
+    public void CampaignMapSeedIsReadFromProperties()
+    {
+        Assert.That(BattleMapSeed.ReadCampaignMapSeed("""{"seed":"6"}"""), Is.EqualTo(6));
     }
 
     [TestCase("{}", Description = "A hand-drawn map has no seed, and battles on it must still generate.")]
@@ -19,8 +25,8 @@ internal class BattleMapSeedTests
     [TestCase("", Description = "Empty properties count as having no seed.")]
     [TestCase("not json", Description = "Unreadable properties count as having no seed instead of failing the battle.")]
     [TestCase("""{"seed":"abc"}""", Description = "A seed that is not a number counts as no seed.")]
-    public void MissingTemplateSeedLeavesTheGameSeed(string? propertiesJson)
+    public void MissingCampaignMapSeedReadsAsZero(string? propertiesJson)
     {
-        Assert.That(BattleMapSeed.Combine(propertiesJson, generationSeed: 3), Is.EqualTo(3));
+        Assert.That(BattleMapSeed.ReadCampaignMapSeed(propertiesJson), Is.EqualTo(0));
     }
 }

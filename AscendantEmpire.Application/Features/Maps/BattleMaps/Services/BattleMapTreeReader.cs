@@ -62,19 +62,6 @@ internal sealed class BattleMapTreeReader(ILogger<BattleMapTreeReader> logger, I
             return ServiceResult<IReadOnlyList<bool>>.Succeed(new bool[biomes.Count]);
         }
 
-        string? propertiesJson = await context.CampaignMapGalleryIndex
-            .AsNoTracking()
-            .Where(gallery => gallery.Id == game.CampaignMapIndexId)
-            .Select(gallery => gallery.PropertiesJson)
-            .SingleOrDefaultAsync(cancelToken);
-
-        if (propertiesJson is null)
-        {
-            logger.LogWarning("Gallery map Id {CampaignMapIndexId} of Game Id {GameId} was not found, so its landscape seed is unknown.", game.CampaignMapIndexId, gameId);
-
-            return ServiceResult<IReadOnlyList<bool>>.NotFound($"Gallery map {game.CampaignMapIndexId} not found for game {gameId}.");
-        }
-
         CampaignMapGeometry geometry = new(
             CampaignMapOffsetId: game.CampaignMapOffsetId,
             Width: game.MapWidth,
@@ -83,7 +70,7 @@ internal sealed class BattleMapTreeReader(ILogger<BattleMapTreeReader> logger, I
             WrapsVertically: game.VerticalWrap);
 
         Dictionary<Coord, TreeCover> coverByCoord = await GetCoverAsync(context, gameId, centre, geometry, cancelToken);
-        long seed = BattleMapSeed.Combine(propertiesJson, game.GenerationSeed);
+        long seed = BattleMapSeed.Combine(game.CampaignMapSeed, game.GenerationSeed);
 
         return ServiceResult<IReadOnlyList<bool>>.Succeed(LandscapeTrees.Place(seed, game.BattleMapSize, centre, geometry, biomes, battleMapBiomes, coverByCoord));
     }

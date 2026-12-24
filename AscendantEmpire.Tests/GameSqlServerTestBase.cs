@@ -91,13 +91,26 @@ public class GameSqlServerTestBase : SqlServerTestBase
         };
 
         _mapGalleryService = Substitute.For<ICampaignMapGalleryService>();
+        // PropertiesJson is read from the row at call time, so a test that gives the gallery map a seed before setup sees it snapshotted onto the game.
         _mapGalleryService
             .GetCampaignMapGalleryProperties(Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(ServiceResultBase.ServiceResult<CampaignMapGalleryProperties>.Succeed(_completedMapProperties));
+            .Returns(_ => ReadCompletedMapPropertiesAsync());
 
         _capturingLogger = new CapturingLogger<GameSetupService>();
 
         _service = BuildGameSetupService();
+    }
+
+    private async Task<ServiceResultBase.ServiceResult<CampaignMapGalleryProperties>> ReadCompletedMapPropertiesAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        string? propertiesJson = await context.CampaignMapGalleryIndex
+            .Where(index => index.Id == _galleryIndexId)
+            .Select(index => index.PropertiesJson)
+            .SingleAsync();
+
+        return ServiceResultBase.ServiceResult<CampaignMapGalleryProperties>.Succeed(_completedMapProperties with { PropertiesJson = propertiesJson });
     }
 
     /// <summary>

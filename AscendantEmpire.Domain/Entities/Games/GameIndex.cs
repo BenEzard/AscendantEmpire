@@ -33,6 +33,15 @@ public class GameIndex
     public required long GenerationSeed { get; set; }
 
     /// <summary>
+    /// The seed of the campaign map this game was made from, which battle maps are generated from together with <see cref="GenerationSeed"/>.
+    /// </summary>
+    /// <remarks>
+    /// Snapshotted at setup for the same reason as <see cref="MapWidth"/>: the gallery map is shared, and can be regenerated or deleted after the game is made. A map drawn by hand
+    /// has no seed, and stores 0.
+    /// </remarks>
+    public long CampaignMapSeed { get; set; }
+
+    /// <summary>
     /// Width and height (in tiles) of every BattleMap generated in this game.
     /// BattleMaps are always square; this value applies to both dimensions.
     /// </summary>

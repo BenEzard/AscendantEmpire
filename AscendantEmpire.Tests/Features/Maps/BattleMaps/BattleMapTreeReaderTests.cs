@@ -43,7 +43,10 @@ internal class BattleMapTreeReaderTests : InMemoryTestBase
 
     private const long _CEILING = 1_000_000;
     private const long _GENERATION_SEED = 7;
-    private const string _PROPERTIES_JSON = """{"seed":"5"}""";
+    private const long _CAMPAIGN_MAP_SEED = 5;
+
+    // No gallery row is seeded at this id: the reader takes everything from the game.
+    private const int _GALLERY_ID = 1;
     private const int _OAK_ASSET_ID = 1;
     private const int _PINE_ASSET_ID = 2;
 
@@ -58,10 +61,6 @@ internal class BattleMapTreeReaderTests : InMemoryTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        CampaignMapGalleryIndex gallery = new() { MapName = "Tree Map", Width = _MAP_LENGTH, Height = _MAP_LENGTH, Status = "Ready", PropertiesJson = _PROPERTIES_JSON };
-        context.CampaignMapGalleryIndex.Add(gallery);
-        await context.SaveChangesAsync();
-
         CampaignBiome forest = new() { BiomeTypeId = BiomeType.Forest, Name = "Forest", MovementCost = 1, IsTraversable = true, MapEditorHtmlColor = "#228b22" };
         CampaignGeography flat = new()
         {
@@ -74,7 +73,7 @@ internal class BattleMapTreeReaderTests : InMemoryTestBase
             IsPaintableOnCampaignMap = true
         };
 
-        context.GameIndex.AddRange(NewGame(_GAME_ID, _MAP_OFFSET, gallery.Id), NewGame(_OTHER_GAME_ID, _OTHER_MAP_OFFSET, gallery.Id));
+        context.GameIndex.AddRange(NewGame(_GAME_ID, _MAP_OFFSET), NewGame(_OTHER_GAME_ID, _OTHER_MAP_OFFSET));
 
         for (int position = 0; position < _MAP_LENGTH * _MAP_LENGTH; position++)
         {
@@ -84,12 +83,13 @@ internal class BattleMapTreeReaderTests : InMemoryTestBase
         await context.SaveChangesAsync();
     }
 
-    private static GameIndex NewGame(int gameId, int mapOffset, int galleryId)
+    private static GameIndex NewGame(int gameId, int mapOffset)
     {
         return new GameIndex
         {
             Id = gameId,
-            CampaignMapIndexId = galleryId,
+            CampaignMapIndexId = _GALLERY_ID,
+            CampaignMapSeed = _CAMPAIGN_MAP_SEED,
             GameName = $"Tree Game {gameId}",
             NumberOfPlayers = 2,
             CreationStatus = GameCreationStatus.SetupComplete,
@@ -246,7 +246,7 @@ internal class BattleMapTreeReaderTests : InMemoryTestBase
         int timberId = await AddTypeAsync(context, MapResourceTypeCodes.TIMBER);
         await AddInstanceAsync(context, timberId, [(_OAK_ASSET_ID, _CEILING * 4 / 10)]);
 
-        long seed = BattleMapSeed.Combine(_PROPERTIES_JSON, _GENERATION_SEED);
+        long seed = BattleMapSeed.Combine(_CAMPAIGN_MAP_SEED, _GENERATION_SEED);
         CampaignMapGeometry geometry = new(_MAP_OFFSET, _MAP_LENGTH, _MAP_LENGTH, WrapsHorizontally: false, WrapsVertically: false);
         int firstCell = _INNER - _BORDER;
         bool[] expected = [.. Enumerable.Range(0, _SIZE * _SIZE)
@@ -330,7 +330,7 @@ internal class BattleMapTreeReaderTests : InMemoryTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         BiomeType[] grassland = [.. Enumerable.Repeat(BiomeType.Grassland, _SIZE * _SIZE)];
-        long seed = BattleMapSeed.Combine(_PROPERTIES_JSON, _GENERATION_SEED);
+        long seed = BattleMapSeed.Combine(_CAMPAIGN_MAP_SEED, _GENERATION_SEED);
         CampaignMapGeometry geometry = new(_MAP_OFFSET, _MAP_LENGTH, _MAP_LENGTH, WrapsHorizontally: false, WrapsVertically: false);
         int firstCell = _INNER - _BORDER;
         bool[] expected = [.. Enumerable.Range(0, _SIZE * _SIZE)

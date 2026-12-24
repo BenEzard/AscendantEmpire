@@ -54,7 +54,7 @@ internal sealed class GetBattleMapPreviewHandler(
         }
 
         CampaignNeighbourhood neighbourhood = await LoadNeighbourhoodAsync(index, new Coord(request.X, request.Y), cancellationToken);
-        long seed = BattleMapSeed.Combine(index.PropertiesJson, request.Seed);
+        long seed = BattleMapSeed.Combine(BattleMapSeed.ReadCampaignMapSeed(index.PropertiesJson), request.Seed);
 
         BattleMapGenerator.BattleMapData data = BattleMapGenerator.Generate(seed, request.Size, neighbourhood);
 

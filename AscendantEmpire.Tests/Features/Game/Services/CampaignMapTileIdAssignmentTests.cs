@@ -75,6 +75,27 @@ internal class CampaignMapTileIdAssignmentTests : GameSqlServerTestBase
         }
     }
 
+    [TestCase("""{"seed":"123456789"}""", 123_456_789L, Description = "A generated map's seed is snapshotted onto the game, so battle maps never read it back from the shared gallery row.")]
+    [TestCase("{}", 0L, Description = "A hand-drawn map has no seed, and the game records 0.")]
+    public async Task SetupSnapshotsTheCampaignMapSeedOntoTheGameAsync(string propertiesJson, long expectedSeed)
+    {
+        await SeedGameAsync(mapWidth: _MAP_WIDTH, mapHeight: _MAP_HEIGHT, numberOfPlayers: 2);
+
+        await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
+        {
+            (await seed.CampaignMapGalleryIndex.SingleAsync(index => index.Id == _galleryIndexId)).PropertiesJson = propertiesJson;
+            await seed.SaveChangesAsync();
+        }
+
+        int gameId = await SetupGameAsync("Seed Snapshot Game", numberOfPlayers: 2);
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        GameIndex game = await verify.GameIndex.SingleAsync(g => g.Id == gameId);
+
+        Assert.That(game.CampaignMapSeed, Is.EqualTo(expectedSeed));
+    }
+
     [Test, Description("World map tile ids are laid out row-major from the game's recorded offset.")]
     public async Task CampaignMapTileIdsAreRowMajorFromTheGameOffsetAsync()
     {

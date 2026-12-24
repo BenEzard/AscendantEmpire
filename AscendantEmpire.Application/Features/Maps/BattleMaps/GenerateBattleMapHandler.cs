@@ -103,19 +103,8 @@ internal sealed class GenerateBattleMapHandler(
             return ServiceResult<int>.Fail($"CampaignMap {request.CampaignMapId} not found for game {request.GameId}.");
         }
 
-        // Required for the campaign map's own seed, which lives nowhere else. The map dimensions are deliberately not taken from here: one
-        // gallery row is shared by every game copied from it and can be edited afterwards, so the game's own snapshot is what describes this game's map.
-        CampaignMapGalleryIndex? campaignIndex = await context.CampaignMapGalleryIndex
-            .AsNoTracking()
-            .FirstOrDefaultAsync(cmi => cmi.Id == gameIndex.CampaignMapIndexId, cancellationToken);
-
-        if (campaignIndex is null)
-        {
-            return ServiceResult<int>.Fail($"CampaignMapGalleryIndex {gameIndex.CampaignMapIndexId} not found.");
-        }
-
         CampaignNeighbourhood neighbourhood = await LoadNeighbourhoodAsync(gameIndex, new Coord(tile.XCoord, tile.YCoord), cancellationToken);
-        long seed = BattleMapSeed.Combine(campaignIndex.PropertiesJson, gameIndex.GenerationSeed);
+        long seed = BattleMapSeed.Combine(gameIndex.CampaignMapSeed, gameIndex.GenerationSeed);
 
         BattleMapGenerator.BattleMapData data = BattleMapGenerator.Generate(seed, gameIndex.BattleMapSize, neighbourhood);
 

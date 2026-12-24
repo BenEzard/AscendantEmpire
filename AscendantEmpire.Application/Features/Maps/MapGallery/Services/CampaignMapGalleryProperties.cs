@@ -12,4 +12,5 @@ public sealed record CampaignMapGalleryProperties
     public required int CampaignMapOffsetId { get; init; }
     public required bool HorizontalWrap { get; init; }
     public required bool VerticalWrap { get; init; }
+    public string? PropertiesJson { get; init; }
 }

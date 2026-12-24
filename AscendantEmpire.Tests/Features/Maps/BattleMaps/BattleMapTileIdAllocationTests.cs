@@ -181,7 +181,7 @@ internal class BattleMapTileIdAllocationTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("Generation reads the map dimensions from the game, so editing the shared gallery row afterwards does not change the terrain it produces.")]
+    [Test, Description("Generation reads the map dimensions and campaign map seed from the game, so editing the shared gallery row afterwards does not change the terrain it produces.")]
     public async Task GenerationIgnoresLaterEditsToTheSharedGalleryRowAsync()
     {
         await SeedFixtureAsync();
@@ -197,14 +197,14 @@ internal class BattleMapTileIdAllocationTests : GameSqlServerTestBase
 
         int firstIndexId = await GenerateBattleMapAsync(firstGameId, firstTile.CampaignMapId);
 
-        // Shrink the gallery map to a single tile, standing in for a gallery row edited after both games were copied from it. Both games still describe a 4x3 map,
-        // so the second generation must produce exactly the terrain the first did. Reading the dimensions from the gallery would feed the generator a different
-        // campaign size and a different set of neighbours, and the altitudes would diverge.
+        // Shrink and reseed the gallery map, standing in for a gallery row regenerated after both games were copied from it. Both games still carry their own
+        // snapshot, so the second generation must produce exactly the terrain the first did.
         await using (AscendantEmpireContext edit = await DbFactory.CreateDbContextAsync())
         {
             CampaignMapGalleryIndex galleryIndex = await edit.CampaignMapGalleryIndex.SingleAsync(cmi => cmi.Id == _galleryIndexId);
             galleryIndex.Width = 1;
             galleryIndex.Height = 1;
+            galleryIndex.PropertiesJson = """{"seed":"987654321"}""";
 
             await edit.SaveChangesAsync();
         }

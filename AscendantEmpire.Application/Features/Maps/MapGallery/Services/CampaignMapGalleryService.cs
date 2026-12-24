@@ -32,7 +32,8 @@ internal class CampaignMapGalleryService(
                 CreationStatus = m.CreationStatus,
                 CampaignMapOffsetId = m.CampaignMapOffsetId,
                 HorizontalWrap = m.HorizontalWrap,
-                VerticalWrap = m.VerticalWrap
+                VerticalWrap = m.VerticalWrap,
+                PropertiesJson = m.PropertiesJson
             })
             .SingleOrDefaultAsync(cancellationToken);
 
