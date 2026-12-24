@@ -106,7 +106,7 @@ fitted to it. The formula, its calibration and its two implementations are in
 
 `PlayerUnlockedComponent` and `PlayerUnlockedTemplate` track which parts and templates a player has unlocked, each with an `ObsoleteOnTurn` field for soft obsolescence. There is **no** per-player slot locking — slots have no lock flag and no per-player unlock table (see Past Decisions).
 
-How rows get *written* — the granter, the component-to-template cascade, and the turn stamping — is designed in [player-unlocks.md](player-unlocks.md).
+How rows get *written* — game setup, the research reconcile, the component-to-template cascade, and the turn stamping — is in [player-unlocks.md](player-unlocks.md).
 
 ### Conventions
 
