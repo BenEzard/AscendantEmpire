@@ -128,24 +128,19 @@ describe("BattleMapGrid", () => {
     expect(container.querySelector("[data-tree]")).toHaveAttribute("data-tree", "Forest");
   });
 
-  it("lists in the legend each biome on the explored tiles, in catalogue order, and hides the list on request", () => {
+  it("lists in the legend each biome on the explored tiles, in catalogue order", () => {
     const tiles: BattleMapGridTile[] = [
       { x: 0, y: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Marsh", altitudeLevel: 0 },
       { x: 1, y: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Grassland", altitudeLevel: 0 },
       { x: 0, y: 1, ...UNEXPLORED },
       { x: 1, y: 1, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Marsh", altitudeLevel: 0 },
     ];
-    render(<BattleMapGrid size={2} tiles={tiles} biomes={CATALOGUE} showNumbers={false} />);
+    render(<BattleMapGrid size={2} tiles={tiles} biomes={CATALOGUE} showNumbers={false} showLegend />);
 
-    const list = screen.getByRole("list", { name: "Biomes on this map" });
+    const list =screen.getByRole("list", { name: "Biomes on this map" });
 
     expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Grassland", "Marsh"]);
     expect(list.querySelector("[data-texture]")).toHaveAttribute("data-texture", "Reeds");
-
-    fireEvent.click(screen.getByRole("button", { name: "Legend" }));
-
-    expect(screen.queryByRole("list", { name: "Biomes on this map" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Legend" })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("draws a tree only where one stands", () => {

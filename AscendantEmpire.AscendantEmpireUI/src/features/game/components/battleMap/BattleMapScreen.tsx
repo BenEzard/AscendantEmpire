@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
 import { FaArrowLeft } from "react-icons/fa6";
-import BattleMapGrid, { type BattleMapGridUnit } from "@/components/map/BattleMapGrid";
 import { Alert, Button, Spinner, inputClass } from "@/components/ui";
 import type { BattleMapPosition, BattleMapUnit } from "@/features/game/api/playerBattleMapApi";
 import { useBattleMapVisionQuery, usePlayerBattleMapQuery } from "@/features/game/hooks/usePlayerBattleMap";
@@ -8,6 +7,7 @@ import { nameOfPeople } from "@/features/game/unknownPeople";
 import { useBattleMapBiomesQuery } from "@/hooks/useBattleMapBiomes";
 import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import { apiErrorMessages } from "@/util/apiErrors";
+import BattleMapGrid, { type BattleMapGridUnit } from "./BattleMapGrid";
 import { selectBattleMapView } from "./selectBattleMapView";
 
 /** One shared empty list, so the grid is not redrawn while the biomes load. */
@@ -47,6 +47,7 @@ export default function BattleMapScreen({
 }: BattleMapScreenProps) {
   const [selectedUnitId, setSelectedUnitId] = useState(initialUnitId);
   const [showNumbers, setShowNumbers] = useState(false);
+  const [showLegend, setShowLegend] = useState(false);
   const [sight, setSight] = useState("1");
   const [visionTile, setVisionTile] = useState<BattleMapPosition | null>(null);
 
@@ -130,6 +131,9 @@ export default function BattleMapScreen({
         <Button variant={showNumbers ? "primary" : "outline-primary"} aria-pressed={showNumbers} onClick={() => setShowNumbers((shown) => !shown)}>
           Heights
         </Button>
+        <Button variant={showLegend ? "primary" : "outline-primary"} aria-pressed={showLegend} onClick={() => setShowLegend((shown) => !shown)}>
+          Legend
+        </Button>
         {isCheckingVision && (
           <label className="flex items-center gap-2 text-sm">
             Sight
@@ -169,9 +173,8 @@ export default function BattleMapScreen({
             tiles={vision?.tiles ?? map.tiles}
             biomes={biomes ?? NO_BIOMES}
             showNumbers={showNumbers}
+            showLegend={showLegend}
             watchedTileKeys={visionTileKeys ?? selection.watchedTileKeys}
-            outlinedTileKeys={visionTileKeys ?? undefined}
-            circledTile={visionTile}
             units={units}
             selectedUnitIds={selection.selectedUnitIds}
             initialUnitId={initialUnitId}

@@ -1,23 +1,20 @@
 import React from "react";
+import { BATTLE_MAP_BORDER_TILES } from "@/components/map/battleMapBorder";
+import BiomeTextureLayer, { hasBiomeTexture, type TexturedTile } from "@/components/map/BiomeTextureLayer";
+import FogLayer, { type FoggedTile } from "@/components/map/FogLayer";
+import HeightNumbersLayer from "@/components/map/HeightNumbersLayer";
+import HeightReliefLayer from "@/components/map/HeightReliefLayer";
+import TreeLayer from "@/components/map/TreeLayer";
 import ObservedForce from "@/features/map/components/ObservedForce";
 import type { BattleMapBiome, BattleMapBiomeType } from "@/types/map/BattleMapBiome";
 import type { BiomeType } from "@/types/map/Biome";
 import BattleMapLegend from "./BattleMapLegend";
-import BiomeTextureLayer, { hasBiomeTexture, type TexturedTile } from "./BiomeTextureLayer";
-import FogLayer, { type FoggedTile } from "./FogLayer";
-import HeightNumbersLayer from "./HeightNumbersLayer";
-import HeightReliefLayer from "./HeightReliefLayer";
-import TileOutlineLayer from "./TileOutlineLayer";
-import TreeLayer from "./TreeLayer";
 
 const TILE_SIZE_PX = 50;
+const BORDER_PX = BATTLE_MAP_BORDER_TILES * TILE_SIZE_PX;
 
 const CONTAINER_STYLE: React.CSSProperties = { overflow: "auto", border: "1px solid rgba(0,0,0,0.125)", flex: "1 1 auto", minWidth: 0 };
 const OVERLAY_LAYER_STYLE: React.CSSProperties = { position: "relative", width: "fit-content" };
-
-/** How many tiles on each side belong to the neighbouring campaign tiles. Matches `BORDER_WIDTH` in the server's `BattleMapGenerator`. */
-const BORDER_TILES = 2;
-const BORDER_PX = BORDER_TILES * TILE_SIZE_PX;
 
 const GAMEPLAY_AREA_STYLE: React.CSSProperties = {
   position: "absolute",
@@ -27,18 +24,6 @@ const GAMEPLAY_AREA_STYLE: React.CSSProperties = {
   left: BORDER_PX,
   border: "3px solid #dc2626",
   pointerEvents: "none",
-};
-
-/** The z-index puts it above `.observed-force`, so a Unit on the tile doesn't hide it. */
-const TILE_CIRCLE_STYLE: React.CSSProperties = {
-  position: "absolute",
-  width: TILE_SIZE_PX,
-  height: TILE_SIZE_PX,
-  boxSizing: "border-box",
-  border: "4px solid #facc15",
-  borderRadius: "50%",
-  pointerEvents: "none",
-  zIndex: 3,
 };
 
 const NO_UNITS: readonly BattleMapGridUnit[] = [];
@@ -73,14 +58,9 @@ export interface BattleMapGridProps {
   /** The Battle Map Biome catalogue. */
   biomes: readonly BattleMapBiome[];
   showNumbers: boolean;
-  /** "collapsible" gives the legend its own button; "open" and "hidden" are for a caller that toggles it from its own toolbar. */
-  legend?: "collapsible" | "open" | "hidden";
-  /** Tiles in sight, as `"x,y"`. Omitted means there is no fog, as in the Map Editor. */
+  showLegend?: boolean;
+  /** Tiles in sight, as `"x,y"`. Omitted means there is no fog. */
   watchedTileKeys?: ReadonlySet<string>;
-  /** Tiles to draw a yellow line around, as `"x,y"`. */
-  outlinedTileKeys?: ReadonlySet<string>;
-  /** The tile to draw a yellow circle on. */
-  circledTile?: { x: number; y: number } | null;
   units?: readonly BattleMapGridUnit[];
   selectedUnitIds?: ReadonlySet<number>;
   /** The Unit to scroll to when the grid first appears. */
@@ -96,10 +76,8 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
   tiles,
   biomes,
   showNumbers,
-  legend = "collapsible",
+  showLegend = false,
   watchedTileKeys,
-  outlinedTileKeys,
-  circledTile,
   units = NO_UNITS,
   selectedUnitIds,
   initialUnitId,
@@ -208,7 +186,6 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
           {watchedTileKeys != null && <FogLayer tiles={foggedTiles} columns={size} rows={size} tileSizePx={TILE_SIZE_PX} />}
 
           <div style={GAMEPLAY_AREA_STYLE} aria-hidden="true" data-testid="gameplay-area" />
-          {outlinedTileKeys != null && <TileOutlineLayer tileKeys={outlinedTileKeys} columns={size} rows={size} tileSizePx={TILE_SIZE_PX} />}
 
           {units.map((unit) => {
             const isSelected = selectedUnitIds?.has(unit.id) ?? false;
@@ -234,19 +211,9 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
               </button>
             );
           })}
-
-          {circledTile != null && (
-            <div
-              style={{ ...TILE_CIRCLE_STYLE, left: circledTile.x * TILE_SIZE_PX, top: circledTile.y * TILE_SIZE_PX }}
-              aria-hidden="true"
-              data-testid="tile-circle"
-            />
-          )}
         </div>
       </div>
-      {legend !== "hidden" && legendBiomes.length > 0 && (
-        <BattleMapLegend biomes={legendBiomes} textureIdPrefix={textureIdPrefix} isCollapsible={legend === "collapsible"} />
-      )}
+      {showLegend && legendBiomes.length > 0 && <BattleMapLegend biomes={legendBiomes} textureIdPrefix={textureIdPrefix} />}
     </div>
   );
 });

@@ -7,7 +7,12 @@ import BattleMapScreen, { type BattleMapScreenProps } from "../BattleMapScreen";
 import { playerBattleMap, SIZE } from "./battleMapFixtures";
 
 vi.mock("@/features/game/api/playerBattleMapApi", () => ({ getPlayerBattleMap: vi.fn(), getPlayerBattleMapTiles: vi.fn(), getBattleMapVision: vi.fn() }));
-vi.mock("@/hooks/useBattleMapBiomes", () => ({ useBattleMapBiomesQuery: () => ({ data: [], error: null }) }));
+vi.mock("@/hooks/useBattleMapBiomes", () => ({
+  useBattleMapBiomesQuery: () => ({
+    data: [{ battleMapBiomeType: "Grassland", name: "Grassland", mapEditorHtmlColor: "#98c760", mapEditorIcon: null }],
+    error: null,
+  }),
+}));
 
 const getPlayerBattleMapMock = vi.mocked(getPlayerBattleMap);
 const getBattleMapVisionMock = vi.mocked(getBattleMapVision);
@@ -172,6 +177,20 @@ describe("BattleMapScreen", () => {
     expect(screen.getByTestId("height-numbers").querySelectorAll("text")).toHaveLength(SIZE * SIZE - 1);
   });
 
+  it("shows the legend only while it is switched on from the toolbar", async () => {
+    renderScreen();
+    await screen.findByRole("button", { name: LONE_UNIT });
+    const legendButton = screen.getByRole("button", { name: "Legend" });
+
+    expect(screen.queryByRole("complementary", { name: "Battle map legend" })).not.toBeInTheDocument();
+
+    fireEvent.click(legendButton);
+    expect(screen.getByRole("list", { name: "Biomes on this map" })).toHaveTextContent("Grassland");
+
+    fireEvent.click(legendButton);
+    expect(screen.queryByRole("complementary", { name: "Battle map legend" })).not.toBeInTheDocument();
+  });
+
   it("checks the vision from a clicked tile", async () => {
     renderScreen({ isCheckingVision: true, initialUnitId: 1 });
     await screen.findByRole("button", { name: LONE_UNIT });
@@ -184,33 +203,6 @@ describe("BattleMapScreen", () => {
     expect(fogCount("unwatched")).toBe(SIZE * SIZE - 3);
     expect(screen.queryByRole("button", { name: /Spearman/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: LONE_UNIT })).toBeInTheDocument();
-  });
-
-  it("outlines the seen tiles only while a vision check is shown", async () => {
-    const { update } = renderScreen({ isCheckingVision: true, initialUnitId: 1 });
-    await screen.findByRole("button", { name: LONE_UNIT });
-    expect(screen.queryByTestId("tile-outline")).not.toBeInTheDocument();
-
-    fireEvent.click(tileAt(4, 5));
-    expect(await screen.findByTestId("tile-outline")).toBeInTheDocument();
-
-    update({ isCheckingVision: false });
-    expect(screen.queryByTestId("tile-outline")).not.toBeInTheDocument();
-  });
-
-  it("circles the clicked tile until the tool is turned off", async () => {
-    const { update } = renderScreen({ isCheckingVision: true });
-    await screen.findByRole("button", { name: LONE_UNIT });
-    expect(screen.queryByTestId("tile-circle")).not.toBeInTheDocument();
-
-    fireEvent.click(tileAt(4, 5));
-    expect(screen.getByTestId("tile-circle")).toHaveStyle({ left: "200px", top: "250px", pointerEvents: "none" });
-
-    fireEvent.click(screen.getByRole("button", { name: LONE_UNIT }));
-    expect(screen.getByTestId("tile-circle")).toHaveStyle({ left: "50px", top: "150px" });
-
-    update({ isCheckingVision: false });
-    expect(screen.queryByTestId("tile-circle")).not.toBeInTheDocument();
   });
 
   it("checks the vision from a clicked Unit's tile", async () => {
