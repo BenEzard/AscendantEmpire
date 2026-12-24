@@ -513,6 +513,14 @@ Projects, components, Epics and tasks are **soft-deleted** — a `deletedAt` tim
 
 Leave colours, labels, canvas cells and links alone unless asked.
 
+### Finishing a task
+
+When the work on a task is done, always update its description before closing it:
+
+1. **Correct anything the work proved wrong.** Where the implementation differs from what the description says (a number, a rule, a file, an approach), fix the description so it states what was built.
+2. **Add an `# Implementation Notes` section at the end** with what someone picking the work up later needs to know: decisions made during the work, values chosen that the description left open, limits or quirks, and anything that has to be done by hand (a database seed, a migration to apply).
+3. **Send it with `PUT /tasks/{id}`**, carrying every mutable field back from a fresh `GET /tasks/{id}` (§6), then set the status with `PATCH /tasks/{id}` if asked to.
+
 ### Things not to do
 
 - Don't put a parent id in the query string. The owning project or component goes in the path; query parameters are filters only.
