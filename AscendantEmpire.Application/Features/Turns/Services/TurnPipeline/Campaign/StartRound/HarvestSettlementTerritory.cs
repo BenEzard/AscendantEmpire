@@ -62,7 +62,6 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </para>
 /// </remarks>
 internal class HarvestSettlementTerritory(
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
     IPlayerYieldValueReader yieldValueReader,
     IPlayerLabourRequirementReader labourRequirementReader,
     IPlayerRationReader rationReader,
@@ -98,7 +97,7 @@ internal class HarvestSettlementTerritory(
         // TODO: Rerun risk. The pipeline is not transactional, so if a later start-of-Round process fails and the Round is started again, every Settlement
         //       harvests a second time. Gathering carries the same risk; guard both once the pipeline's retry story is settled.
 
-        await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
+        AscendantEmpireContext db = context.SharedDbContext;
 
         // Scalars only. The owner is the Structure's owner, which is where a Settlement's ownership lives and what a conquest moves, and a Settlement whose
         // Structure has been removed was razed along with its territory.

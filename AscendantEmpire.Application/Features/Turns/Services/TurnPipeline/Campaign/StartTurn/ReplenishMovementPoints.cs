@@ -21,9 +21,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// The Round stamp only closes that window once the first has committed. Campaign Turns are handed over one at a time, so this is not reachable today, but it is the reason a row version is on the roadmap.
 /// </para>
 /// </remarks>
-internal class ReplenishMovementPoints(
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
-    ILogger<ReplenishMovementPoints> logger) : IStartCampaignTurnProcess
+internal class ReplenishMovementPoints(ILogger<ReplenishMovementPoints> logger) : IStartCampaignTurnProcess
 {
     public string ItemName => "Replenish Movement Points";
 
@@ -55,7 +53,7 @@ internal class ReplenishMovementPoints(
 
         int playerId = context.PlayerId.Value;
 
-        await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
+        AscendantEmpireContext db = context.SharedDbContext;
 
         // Tracked, because these rows are about to be written.
         //

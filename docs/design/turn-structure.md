@@ -44,6 +44,8 @@ A lane may have **at most one open turn**, enforced by a filtered unique index. 
 idempotent and will close a stale open turn rather than refuse: a lane that could not hand the turn on
 would be a game nobody could finish.
 
+Every pipeline step reads and writes through the database context of whoever runs the pipeline, so its work joins that caller's transaction when there is one. Battle hand-overs and the start of a game run in a transaction. An ordinary campaign hand-over does not yet, so each step's work is kept even if a later one fails.
+
 ### What happens when a campaign turn opens
 
 The start-of-turn pipeline runs, in this order:

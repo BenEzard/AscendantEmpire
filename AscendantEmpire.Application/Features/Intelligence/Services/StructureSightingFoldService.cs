@@ -18,17 +18,14 @@ namespace AscendantEmpire.Application.Features.Intelligence.Services;
 /// <inheritdoc cref="IStructureSightingFoldService" />
 internal class StructureSightingFoldService(
     ILogger<StructureSightingFoldService> logger,
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
     ISightDataReader sightDataReader,
     IWitnessService witnessService) : IStructureSightingFoldService
 {
     /// <inheritdoc />
-    public async Task<ServiceResultBase> FoldTurnAsync(int gameId, int playerTurnId, int actingPlayerId, CancellationToken cancelToken = default)
+    public async Task<ServiceResultBase> FoldTurnAsync(AscendantEmpireContext context, int gameId, int playerTurnId, int actingPlayerId, CancellationToken cancelToken = default)
     {
         try
         {
-            await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
-
             // The Turn's whole structure feed.
             List<StructureHistory> rows = await context.StructureHistory
                 .AsNoTracking()
@@ -162,7 +159,7 @@ internal class StructureSightingFoldService(
         Dictionary<int, IReadOnlyList<int>> forgettingPlayerIdsByStructureInstanceId,
         CancellationToken cancelToken)
     {
-        await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancelToken);
+        await using IDbContextTransaction? ownTransaction = context.Database.CurrentTransaction is null ? await context.Database.BeginTransactionAsync(cancelToken) : null;
 
         await context.PlayerReports
             .Where(report => report.RaisedDuringPlayerTurnId == playerTurnId && report.ReportType == PlayerReportType.StructureSighted)
@@ -206,6 +203,10 @@ internal class StructureSightingFoldService(
         }
 
         await context.SaveChangesAsync(cancelToken);
-        await transaction.CommitAsync(cancelToken);
+
+        if (ownTransaction is not null)
+        {
+            await ownTransaction.CommitAsync(cancelToken);
+        }
     }
 }

@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Common;
+using AscendantEmpire.Application.Data;
 
 namespace AscendantEmpire.Application.Features.Intelligence.Services;
 
@@ -22,9 +23,10 @@ namespace AscendantEmpire.Application.Features.Intelligence.Services;
 internal interface IForceSightingFoldService
 {
     /// <summary>
-    /// Raises the reports and refreshes the known Forces for everything watched during one Turn, on a context of its own.
+    /// Raises the reports and refreshes the known Forces for everything watched during one Turn.
     /// </summary>
+    /// <param name="context">The caller's context. The writes are saved in its transaction, or in one of their own if it has none.</param>
     /// <param name="playerTurnId">The Turn to fold. It should still be open: the step runs as part of ending it.</param>
     /// <param name="actingPlayerId">The Player whose Turn it is. Their coalition is never a witness to it.</param>
-    Task<ServiceResultBase> FoldTurnAsync(int gameId, int playerTurnId, int actingPlayerId, CancellationToken cancelToken = default);
+    Task<ServiceResultBase> FoldTurnAsync(AscendantEmpireContext context, int gameId, int playerTurnId, int actingPlayerId, CancellationToken cancelToken = default);
 }

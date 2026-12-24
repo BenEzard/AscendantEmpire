@@ -62,7 +62,6 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </para>
 /// </remarks>
 internal class BuildingStructure(
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
     IStructureLifecycleWriter structureLifecycleWriter,
     IForceLifecycleWriter forceLifecycleWriter,
     IGameContextService gameContextService,
@@ -111,7 +110,7 @@ internal class BuildingStructure(
 
         int playerId = context.PlayerId.Value;
 
-        await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
+        AscendantEmpireContext db = context.SharedDbContext;
 
         // Tracked, and with the catalogue row included: these are the entities ProgressAsync writes through, and the kind's BuildPointsRequired is half of what decides the step.
         List<StructureInstance> underConstruction = await db.StructureInstances
@@ -254,8 +253,8 @@ internal class BuildingStructure(
         }
 
         // Setting up a Settlement takes several saves, so they and the completion that calls for them land together. A failure rolls the whole step back, which leaves it
-        // clean to run again rather than leaving a finished Settlement with no bank.
-        await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync();
+        // clean to run again rather than leaving a finished Settlement with no bank. Inside a caller's transaction, that rollback is theirs.
+        await using IDbContextTransaction? ownTransaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync() : null;
 
         await db.SaveChangesAsync();
 
@@ -274,7 +273,10 @@ internal class BuildingStructure(
             }
         }
 
-        await transaction.CommitAsync();
+        if (ownTransaction is not null)
+        {
+            await ownTransaction.CommitAsync();
+        }
 
         logger.LogInformation("Advanced construction on {Advanced} structure(s) for Player Id {PlayerId} in Game Id {GameId}; {Completed} completed, {Abandoned} abandoned, {Failed} failed.",
             advanced, playerId, context.GameId, completedStructures.Count, abandoned, failures.Count);

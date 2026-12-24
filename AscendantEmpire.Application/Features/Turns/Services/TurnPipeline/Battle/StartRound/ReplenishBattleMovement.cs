@@ -14,8 +14,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Battl
 /// Nothing carries over: the pool is set to the compiled allowance whatever was left in it. Round 1 is included, so a Force that spent its movement in an earlier Battle starts the next one full.
 /// </para>
 /// <para>
-/// Works on <see cref="TurnPipelineContextData.SharedDbContext"/> rather than a context of its own. When a Battle commences, its Forces' starting tiles are not yet committed, so another connection
-/// would not see them.
+/// When a Battle commences, its Forces' starting tiles are not yet committed, so only <see cref="TurnPipelineContextData.SharedDbContext"/> can see them.
 /// </para>
 /// </remarks>
 internal class ReplenishBattleMovement(ILogger<ReplenishBattleMovement> logger) : IStartBattleRoundProcess
@@ -26,12 +25,14 @@ internal class ReplenishBattleMovement(ILogger<ReplenishBattleMovement> logger) 
 
     public async Task<string> ProcessAsync(TurnPipelineContextData context)
     {
-        if (context.BattleId is not int battleId || context.SharedDbContext is not AscendantEmpireContext db)
+        if (context.BattleId is not int battleId)
         {
-            logger.LogError("{ItemName} was given a start-of-Round context with no Battle Id or no shared database context for Game Id {GameId}.", ItemName, context.GameId);
+            logger.LogError("{ItemName} was given a start-of-Round context with no Battle Id for Game Id {GameId}.", ItemName, context.GameId);
 
-            return $"{ItemName} needs a Battle Id and a shared database context.";
+            return $"{ItemName} needs a Battle Id.";
         }
+
+        AscendantEmpireContext db = context.SharedDbContext;
 
         var battle = await db.Battles.SingleOrDefaultAsync(b => b.Id == battleId && b.GameId == context.GameId);
 

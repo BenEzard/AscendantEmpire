@@ -48,7 +48,7 @@ internal class ReplenishMovementPointsTests : InMemoryTestBase
     [SetUp]
     public async Task SetUp()
     {
-        _process = new ReplenishMovementPoints(DbFactory, NullLogger<ReplenishMovementPoints>.Instance);
+        _process = new ReplenishMovementPoints(NullLogger<ReplenishMovementPoints>.Instance);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -241,7 +241,7 @@ internal class ReplenishMovementPointsTests : InMemoryTestBase
     {
         await AddForceAsync(unitInstanceId: 1, campaignMovementRemaining: 500);
 
-        var contextWithNoPlayer = new TurnPipelineContextData(TurnPipelineType.StartCampaignTurn, _GAME_ID, _CURRENT_ROUND_NUMBER);
+        var contextWithNoPlayer = new TurnPipelineContextData(TurnPipelineType.StartCampaignTurn, _GAME_ID, _CURRENT_ROUND_NUMBER) { SharedDbContext = OpenCallersContext() };
 
         string error = await _process.ProcessAsync(contextWithNoPlayer);
 
@@ -256,8 +256,8 @@ internal class ReplenishMovementPointsTests : InMemoryTestBase
 
     // ── arrangement ───────────────────────────────────────────────────────────
 
-    private static TurnPipelineContextData StartTurnContext() =>
-        new(TurnPipelineType.StartCampaignTurn, _GAME_ID, _PLAYER_ID, _CURRENT_ROUND_NUMBER);
+    private TurnPipelineContextData StartTurnContext() =>
+        new(TurnPipelineType.StartCampaignTurn, _GAME_ID, _PLAYER_ID, _CURRENT_ROUND_NUMBER) { SharedDbContext = OpenCallersContext() };
 
     /// <summary>Adds a Force, defaulting to the acting Player's own full-strength cavalry on the campaign map.</summary>
     private async Task AddForceAsync(

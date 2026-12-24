@@ -2,7 +2,6 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
 
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
@@ -23,7 +22,6 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </para>
 /// </remarks>
 internal class DeliverCampProduction(
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
     IAssetBankDeliveryService deliveryService,
     ILogger<DeliverCampProduction> logger) : IEndCampaignTurnProcess
 {
@@ -44,7 +42,7 @@ internal class DeliverCampProduction(
             return error;
         }
 
-        await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
+        AscendantEmpireContext db = context.SharedDbContext;
 
         ServiceResult<AssetDeliveryOutcome> result = await deliveryService.DeliverCampProductionAsync(db, context.GameId, context.PlayerId.Value);
 

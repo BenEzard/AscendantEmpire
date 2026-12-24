@@ -41,6 +41,11 @@ internal class TurnServicePipeline<TPipelineProcessInterface>(
 
                 return InternalServerError(UnexpectedError.GetMessage(correlationId));
             }
+            finally
+            {
+                // The next step must not read stale entities, and nothing a failed step left staged may be saved by the caller.
+                context.SharedDbContext.ChangeTracker.Clear();
+            }
         }
         logger.LogWarning("Successfully processed {Type} pipeline: {Count} items.", context.PipelineType, orderedPipelineItems.Length);
 

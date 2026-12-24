@@ -166,7 +166,6 @@ internal class BuildingStructureTests : InMemoryTestBase
 
         ITileTerritoryService territoryService = new TileTerritoryService(
             NullLogger<TileTerritoryService>.Instance,
-            DbFactory,
             territoryReader,
             gameContextService);
 
@@ -196,7 +195,6 @@ internal class BuildingStructureTests : InMemoryTestBase
             .Returns(Task.FromResult(ServiceResultBase.Succeed()));
 
         _process = new BuildingStructure(
-            DbFactory,
             _lifecycleWriter,
             _forceLifecycleWriter,
             gameContextService,
@@ -1058,11 +1056,13 @@ internal class BuildingStructureTests : InMemoryTestBase
         var context = hasPlayerId
             ? new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, _GAME_ID, _PLAYER_ID, _ROUND_NUMBER)
             {
-                PlayerTurnId = hasPlayerTurnId ? _PLAYER_TURN_ID : null
+                PlayerTurnId = hasPlayerTurnId ? _PLAYER_TURN_ID : null,
+                SharedDbContext = OpenCallersContext()
             }
             : new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, _GAME_ID, _ROUND_NUMBER)
             {
-                PlayerTurnId = hasPlayerTurnId ? _PLAYER_TURN_ID : null
+                PlayerTurnId = hasPlayerTurnId ? _PLAYER_TURN_ID : null,
+                SharedDbContext = OpenCallersContext()
             };
 
         string summary = await _process.ProcessAsync(context);
@@ -1074,11 +1074,12 @@ internal class BuildingStructureTests : InMemoryTestBase
         }
     }
 
-    private static TurnPipelineContextData Context()
+    private TurnPipelineContextData Context()
     {
         return new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, _GAME_ID, _PLAYER_ID, _ROUND_NUMBER)
         {
-            PlayerTurnId = _PLAYER_TURN_ID
+            PlayerTurnId = _PLAYER_TURN_ID,
+            SharedDbContext = OpenCallersContext()
         };
     }
 

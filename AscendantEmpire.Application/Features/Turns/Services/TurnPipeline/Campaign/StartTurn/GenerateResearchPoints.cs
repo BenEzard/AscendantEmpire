@@ -28,9 +28,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// for the same reason: campaign Turns are handed over one at a time, so two overlapping start-of-Turn runs for one Player are not reachable today.
 /// </para>
 /// </remarks>
-internal class GenerateResearchPoints(
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
-    ILogger<GenerateResearchPoints> logger) : IStartCampaignTurnProcess
+internal class GenerateResearchPoints(ILogger<GenerateResearchPoints> logger) : IStartCampaignTurnProcess
 {
     public string ItemName => "Generate Research Points";
 
@@ -54,7 +52,7 @@ internal class GenerateResearchPoints(
 
         int playerId = context.PlayerId.Value;
 
-        await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
+        AscendantEmpireContext db = context.SharedDbContext;
 
         // Tracked, because this row is about to be written.
         PlayerResearchState? researchState = await db.PlayerResearchStates

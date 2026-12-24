@@ -18,18 +18,15 @@ namespace AscendantEmpire.Application.Features.Intelligence.Services;
 /// <inheritdoc cref="IForceSightingFoldService" />
 internal class ForceSightingFoldService(
     ILogger<ForceSightingFoldService> logger,
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
     ISightDataReader sightDataReader,
     IWitnessService witnessService,
     ISpottedForceReader spottedForceReader) : IForceSightingFoldService
 {
     /// <inheritdoc />
-    public async Task<ServiceResultBase> FoldTurnAsync(int gameId, int playerTurnId, int actingPlayerId, CancellationToken cancelToken = default)
+    public async Task<ServiceResultBase> FoldTurnAsync(AscendantEmpireContext context, int gameId, int playerTurnId, int actingPlayerId, CancellationToken cancelToken = default)
     {
         try
         {
-            await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
-
             // The Turn's whole movement feed. Only this Turn's rows are ever needed: a Moved row carries the tile it stepped off, which is what gives a Force its origin step.
             List<MovementHistory> rows = await context.MovementHistory
                 .AsNoTracking()
@@ -263,7 +260,7 @@ internal class ForceSightingFoldService(
         Dictionary<int, IReadOnlyList<int>> forgettingPlayerIdsByUnitInstanceId,
         CancellationToken cancelToken)
     {
-        await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancelToken);
+        await using IDbContextTransaction? ownTransaction = context.Database.CurrentTransaction is null ? await context.Database.BeginTransactionAsync(cancelToken) : null;
 
         // Path tiles first: they hold the foreign key to the reports, which is NoAction.
         await context.PlayerReportPathTiles
@@ -315,6 +312,10 @@ internal class ForceSightingFoldService(
         }
 
         await context.SaveChangesAsync(cancelToken);
-        await transaction.CommitAsync(cancelToken);
+
+        if (ownTransaction is not null)
+        {
+            await ownTransaction.CommitAsync(cancelToken);
+        }
     }
 }

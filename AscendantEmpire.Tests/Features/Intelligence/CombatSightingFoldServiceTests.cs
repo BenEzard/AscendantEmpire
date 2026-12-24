@@ -12,6 +12,7 @@ using AscendantEmpire.Domain.Enums.Intelligence;
 using AscendantEmpire.Tests.Features.Maps.CampaignMaps;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
@@ -104,8 +105,33 @@ internal class CombatSightingFoldServiceTests : GameSqlServerTestBase
         var fieldOfViewService = new FieldOfViewService(NullLogger<FieldOfViewService>.Instance, DbFactory, sightDataReader, SightTestData.AllStrategies);
         var witnessService = new WitnessService(NullLogger<WitnessService>.Instance, DbFactory, sightDataReader, new SoloCoalitionResolver(), fieldOfViewService);
 
-        _combatFoldService = new CombatSightingFoldService(NullLogger<CombatSightingFoldService>.Instance, DbFactory, sightDataReader, witnessService);
-        _forceFoldService = new ForceSightingFoldService(NullLogger<ForceSightingFoldService>.Instance, DbFactory, sightDataReader, witnessService, new SpottedForceReader());
+        _combatFoldService = new CombatSightingFoldService(NullLogger<CombatSightingFoldService>.Instance, sightDataReader, witnessService);
+        _forceFoldService = new ForceSightingFoldService(NullLogger<ForceSightingFoldService>.Instance, sightDataReader, witnessService, new SpottedForceReader());
+    }
+
+    [Test, Description("The fold joins the caller's transaction, so a Turn whose end is rolled back leaves no combat reports of it behind.")]
+    public async Task ShouldRollBackWithTheCallersTransactionAsync()
+    {
+        int battleId = await SeedBattleAsync(_WATCHED_X, concluded: false);
+        await SeedHistoryAsync(battleId, _WATCHED_X, (BattleHistoryEventType.Commenced, null, null, null, Sequence: 3));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        bool wasReported;
+
+        await using (IDbContextTransaction transaction = await context.Database.BeginTransactionAsync())
+        {
+            await _combatFoldService.FoldTurnAsync(context, _gameId, _playerTurnId, _actingPlayerId);
+            wasReported = await context.PlayerReports.AnyAsync(r => r.GameId == _gameId);
+
+            await transaction.RollbackAsync();
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(wasReported, Is.True);
+            Assert.That(await context.PlayerReports.AnyAsync(r => r.GameId == _gameId), Is.False);
+        }
     }
 
     [Test, Description("Fighting between two other Players on ground a third watches is one report to that third Player, saying it broke out, ended, and who was left holding the ground.")]
@@ -348,14 +374,18 @@ internal class CombatSightingFoldServiceTests : GameSqlServerTestBase
 
     private async Task FoldCombatAsync()
     {
-        ServiceResultBase result = await _combatFoldService.FoldTurnAsync(_gameId, _playerTurnId, _actingPlayerId);
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        ServiceResultBase result = await _combatFoldService.FoldTurnAsync(context, _gameId, _playerTurnId, _actingPlayerId);
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
     }
 
     private async Task FoldForcesAsync()
     {
-        ServiceResultBase result = await _forceFoldService.FoldTurnAsync(_gameId, _playerTurnId, _actingPlayerId);
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        ServiceResultBase result = await _forceFoldService.FoldTurnAsync(context, _gameId, _playerTurnId, _actingPlayerId);
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
     }

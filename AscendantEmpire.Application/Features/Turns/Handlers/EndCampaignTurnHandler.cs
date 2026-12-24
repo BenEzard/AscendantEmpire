@@ -344,7 +344,7 @@ internal class EndCampaignTurnHandler(
         }
 
         // Then process the End Round pipeline
-        var endRoundContext = new TurnPipelineContextData(TurnPipelineType.EndCampaignRound, currentTurn.GameId, currentTurn.CurrentRoundNumber);
+        var endRoundContext = new TurnPipelineContextData(TurnPipelineType.EndCampaignRound, currentTurn.GameId, currentTurn.CurrentRoundNumber) { SharedDbContext = context };
         ServiceResultBase endRoundResult = await endCampaignRoundPipeline.ProcessPipelineAsync(endRoundContext);
 
         if (endRoundResult.HasSucceeded == false)
@@ -381,7 +381,8 @@ internal class EndCampaignTurnHandler(
         // Start the End Turn pipeline processing
         var endTurnContext = new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, currentTurn.GameId, currentTurn.PlayerId, currentTurn.CurrentRoundNumber)
         {
-            PlayerTurnId = playerTurnId
+            PlayerTurnId = playerTurnId,
+            SharedDbContext = context
         };
 
         ServiceResultBase endTurnResult = await endCampaignTurnPipeline.ProcessPipelineAsync(endTurnContext);

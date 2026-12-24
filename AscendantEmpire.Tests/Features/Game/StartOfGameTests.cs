@@ -1,12 +1,14 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.MatchMaking.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartRound;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartTurn;
 using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
+using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Identity;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Turns;
@@ -58,12 +60,17 @@ public class StartOfGameTests : GameSqlServerTestBase
         _userIdsBySlot.Clear();
 
         var startCampaignRoundPipeline = Substitute.For<ITurnServicePipeline<IStartCampaignRoundProcess>>();
-        var startCampaignTurnPipeline = Substitute.For<ITurnServicePipeline<IStartCampaignTurnProcess>>();
-
         startCampaignRoundPipeline.ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>()).Returns(ServiceResultBase.Succeed());
-        startCampaignTurnPipeline.ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>()).Returns(ServiceResultBase.Succeed());
 
         _campaignTurnService = new CampaignTurnService(new NullLogger<CampaignTurnService>(), DbFactory);
+        _claimHandler = new ClaimPlayerSlotHandler(new NullLogger<ClaimPlayerSlotHandler>(), DbFactory);
+        _defineHandler = BuildDefineHandler(startCampaignRoundPipeline);
+    }
+
+    private UpdatePlayerDefinitionHandler BuildDefineHandler(ITurnServicePipeline<IStartCampaignRoundProcess> startCampaignRoundPipeline)
+    {
+        var startCampaignTurnPipeline = Substitute.For<ITurnServicePipeline<IStartCampaignTurnProcess>>();
+        startCampaignTurnPipeline.ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>()).Returns(ServiceResultBase.Succeed());
 
         var campaignRoundService = new CampaignRoundService(
             new NullLogger<CampaignRoundService>(),
@@ -72,8 +79,7 @@ public class StartOfGameTests : GameSqlServerTestBase
             startCampaignRoundPipeline,
             startCampaignTurnPipeline);
 
-        _claimHandler = new ClaimPlayerSlotHandler(new NullLogger<ClaimPlayerSlotHandler>(), DbFactory);
-        _defineHandler = new UpdatePlayerDefinitionHandler(new NullLogger<UpdatePlayerDefinitionHandler>(), DbFactory, campaignRoundService);
+        return new UpdatePlayerDefinitionHandler(new NullLogger<UpdatePlayerDefinitionHandler>(), DbFactory, campaignRoundService);
     }
 
     /// <summary>Runs the real game setup and returns the new Game's Id.</summary>
@@ -252,6 +258,42 @@ public class StartOfGameTests : GameSqlServerTestBase
             Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
             Assert.That(await ReadPlayStatusAsync(gameId), Is.EqualTo(GamePlayStatus.InProgress));
             Assert.That(roundAfter, Is.EqualTo(roundBefore), "The Round must not be opened a second time.");
+        }
+    }
+
+    [Test, Description("A start-of-Round step can write a row naming the Player whose definition starts the Game, rather than waiting on that definition's own uncommitted transaction until it times out.")]
+    public async Task ShouldStartTheGameWhenAStepWritesAboutThePlayerBeingDefinedAsync()
+    {
+        ISpottingService spottingService = Substitute.For<ISpottingService>();
+
+        spottingService
+            .ReconcileRoundAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                var context = call.Arg<AscendantEmpireContext>();
+                int gameIdArgument = call.ArgAt<int>(1);
+                int lastPlayerId = await context.Players.Where(p => p.GameId == gameIdArgument).MaxAsync(p => p.Id);
+
+                context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = gameIdArgument, PlayerId = lastPlayerId, UnitInstanceId = 1, SpottedAtRound = 1 });
+
+                return ServiceResultBase.Succeed();
+            });
+
+        _defineHandler = BuildDefineHandler(new TurnServicePipeline<IStartCampaignRoundProcess>(
+            [new ReconcileSpottedForces(spottingService, NullLogger<ReconcileSpottedForces>.Instance)],
+            NullLogger<TurnServicePipeline<IStartCampaignRoundProcess>>.Instance));
+
+        int gameId = await SetupGameAsync();
+
+        await ClaimEverySlotAsync(gameId);
+        await DefineEveryPlayerAsync(gameId);
+
+        await using AscendantEmpireContext verifyContext = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await ReadPlayStatusAsync(gameId), Is.EqualTo(GamePlayStatus.InProgress));
+            Assert.That(await verifyContext.PlayerSpottedForces.CountAsync(row => row.GameId == gameId), Is.EqualTo(1));
         }
     }
 

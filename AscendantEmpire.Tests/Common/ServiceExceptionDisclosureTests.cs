@@ -53,7 +53,7 @@ internal class ServiceExceptionDisclosureTests
     private FieldOfViewService BuildFieldOfViewService(ISightDataReader reader) => new(NullLogger<FieldOfViewService>.Instance, _failingFactory, reader, []);
 
     private TileTerritoryService BuildTerritoryService(IGameContextService gameContextService)
-        => new(NullLogger<TileTerritoryService>.Instance, _failingFactory, Substitute.For<ICampaignTerritoryReader>(), gameContextService);
+        => new(NullLogger<TileTerritoryService>.Instance, Substitute.For<ICampaignTerritoryReader>(), gameContextService);
 
     [Test, Description("The current turn is served straight from this service by GET /turn/campaign, so its message would reach the browser.")]
     public async Task ShouldLetAFailureReadingTheCurrentTurnGoAsync()
@@ -117,16 +117,15 @@ internal class ServiceExceptionDisclosureTests
         await Assert.ThrowsAsync<TimeoutException>(() => useCallersContext ? service.FindWitnessesAsync(_disposedContext, query) : service.FindWitnessesAsync(query));
     }
 
-    [TestCase(false, Description = "A failure opening the database is left to the turn pipeline, which still stops the Round ending.")]
-    [TestCase(true, Description = "A failure on a caller's own context is left to the turn pipeline in the same way.")]
-    public async Task ShouldLetAFailureResolvingTerritoryGoAsync(bool useCallersContext)
+    [Test, Description("A failure resolving territory is left to the turn pipeline, which still stops the Round ending.")]
+    public async Task ShouldLetAFailureResolvingTerritoryGoAsync()
     {
         IGameContextService gameContextService = Substitute.For<IGameContextService>();
         gameContextService.GetGameContexts(Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<CancellationToken>()).ThrowsAsync(new TimeoutException());
 
         TileTerritoryService service = BuildTerritoryService(gameContextService);
 
-        await Assert.ThrowsAsync<TimeoutException>(() => useCallersContext ? service.ResolveGameTerritoryAsync(_disposedContext, _GAME_ID) : service.ResolveGameTerritoryAsync(_GAME_ID));
+        await Assert.ThrowsAsync<TimeoutException>(() => service.ResolveGameTerritoryAsync(_disposedContext, _GAME_ID));
     }
 
     [Test, Description("Writing territory still answers with a failed result, because a completing Structure logs it and carries on, but the result does not say why.")]

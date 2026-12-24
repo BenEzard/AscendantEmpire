@@ -19,9 +19,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// <b>Safe to re-run.</b> The Round's rows are brought into line with what is held now, so a retried end-of-Round replaces them rather than adding to them.
 /// </para>
 /// </remarks>
-internal class RecordAssetTotals(
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
-    ILogger<RecordAssetTotals> logger) : IEndCampaignRoundProcess
+internal class RecordAssetTotals(ILogger<RecordAssetTotals> logger) : IEndCampaignRoundProcess
 {
     public string ItemName => "Record Asset Totals";
 
@@ -31,7 +29,7 @@ internal class RecordAssetTotals(
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
+        AscendantEmpireContext db = context.SharedDbContext;
 
         var holdings = await db.AssetBankBalances
             .Where(balance => balance.Bank.Kind == AssetBankKind.Settlement && balance.Bank.Player.GameId == context.GameId)

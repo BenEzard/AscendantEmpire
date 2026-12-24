@@ -57,7 +57,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     [SetUp]
     public async Task SetUp()
     {
-        _process = new GenerateResearchPoints(DbFactory, NullLogger<GenerateResearchPoints>.Instance);
+        _process = new GenerateResearchPoints(NullLogger<GenerateResearchPoints>.Instance);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -346,7 +346,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     {
         await AddSettlementAsync(settlementId: 1, structureInstanceId: 1, people:500);
 
-        var contextWithNoPlayer = new TurnPipelineContextData(TurnPipelineType.StartCampaignTurn, _GAME_ID, _CURRENT_ROUND_NUMBER);
+        var contextWithNoPlayer = new TurnPipelineContextData(TurnPipelineType.StartCampaignTurn, _GAME_ID, _CURRENT_ROUND_NUMBER) { SharedDbContext = OpenCallersContext() };
 
         string error = await _process.ProcessAsync(contextWithNoPlayer);
 
@@ -361,8 +361,8 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
 
     // ── arrangement ───────────────────────────────────────────────────────────
 
-    private static TurnPipelineContextData StartTurnContext(int roundNumber = _CURRENT_ROUND_NUMBER, int playerId = _PLAYER_ID) =>
-        new(TurnPipelineType.StartCampaignTurn, _GAME_ID, playerId, roundNumber);
+    private TurnPipelineContextData StartTurnContext(int roundNumber = _CURRENT_ROUND_NUMBER, int playerId = _PLAYER_ID) =>
+        new(TurnPipelineType.StartCampaignTurn, _GAME_ID, playerId, roundNumber) { SharedDbContext = OpenCallersContext() };
 
     private static Asset PeopleAsset(int id, string code)
     {

@@ -2,7 +2,6 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartRound;
@@ -20,7 +19,6 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </para>
 /// </remarks>
 internal class ReconcileSpottedForces(
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
     ISpottingService spottingService,
     ILogger<ReconcileSpottedForces> logger) : IStartCampaignRoundProcess
 {
@@ -32,7 +30,7 @@ internal class ReconcileSpottedForces(
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
+        AscendantEmpireContext db = context.SharedDbContext;
 
         ServiceResultBase result = await spottingService.ReconcileRoundAsync(db, context.GameId, context.CurrentRoundNumber);
 

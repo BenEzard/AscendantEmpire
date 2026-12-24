@@ -117,7 +117,6 @@ internal class FeedSettlementsTests : InMemoryTestBase
         _gameId = game.Id;
 
         _process = new FeedSettlements(
-            DbFactory,
             new SupplySetMembershipReader(),
             new PlayerRationReader(),
             new CarriedFoodConsumptionService(new AssetRoundRecorder(), NullLogger<CarriedFoodConsumptionService>.Instance),
@@ -577,7 +576,7 @@ internal class FeedSettlementsTests : InMemoryTestBase
 
     private async Task FeedAsync()
     {
-        string error = await _process.ProcessAsync(new TurnPipelineContextData(TurnPipelineType.EndCampaignRound, _gameId, _ROUND_NUMBER));
+        string error = await _process.ProcessAsync(new TurnPipelineContextData(TurnPipelineType.EndCampaignRound, _gameId, _ROUND_NUMBER) { SharedDbContext = OpenCallersContext() });
 
         Assert.That(error, Is.Empty);
     }

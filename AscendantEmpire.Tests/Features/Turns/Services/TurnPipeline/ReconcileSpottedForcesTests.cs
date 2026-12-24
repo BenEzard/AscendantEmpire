@@ -33,7 +33,7 @@ internal class ReconcileSpottedForcesTests : InMemoryTestBase
     public void SetUp()
     {
         _spottingService = Substitute.For<ISpottingService>();
-        _process = new ReconcileSpottedForces(DbFactory, _spottingService, NullLogger<ReconcileSpottedForces>.Instance);
+        _process = new ReconcileSpottedForces(_spottingService, NullLogger<ReconcileSpottedForces>.Instance);
     }
 
     [Test, Description("What the pass adds to the context is saved, since the service leaves the unit of work to its caller.")]
@@ -84,8 +84,8 @@ internal class ReconcileSpottedForcesTests : InMemoryTestBase
         Assert.That(_process.ExecutionOrder, Is.LessThan((int)StartCampaignRoundProcessOrder.HarvestSettlementTerritory));
     }
 
-    private static TurnPipelineContextData Context()
+    private TurnPipelineContextData Context()
     {
-        return new TurnPipelineContextData(TurnPipelineType.StartCampaignRound, _GAME_ID, _ROUND);
+        return new TurnPipelineContextData(TurnPipelineType.StartCampaignRound, _GAME_ID, _ROUND) { SharedDbContext = OpenCallersContext() };
     }
 }

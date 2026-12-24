@@ -14,6 +14,7 @@ using AscendantEmpire.Domain.Enums.Structures;
 using AscendantEmpire.Tests.Features.Maps.CampaignMaps;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
@@ -114,8 +115,34 @@ internal class StructureSightingFoldServiceTests : GameSqlServerTestBase
         var fieldOfViewService = new FieldOfViewService(NullLogger<FieldOfViewService>.Instance, DbFactory, sightDataReader, SightTestData.AllStrategies);
         var witnessService = new WitnessService(NullLogger<WitnessService>.Instance, DbFactory, sightDataReader, new SoloCoalitionResolver(), fieldOfViewService);
 
-        _structureFoldService = new StructureSightingFoldService(NullLogger<StructureSightingFoldService>.Instance, DbFactory, sightDataReader, witnessService);
-        _forceFoldService = new ForceSightingFoldService(NullLogger<ForceSightingFoldService>.Instance, DbFactory, sightDataReader, witnessService, new SpottedForceReader());
+        _structureFoldService = new StructureSightingFoldService(NullLogger<StructureSightingFoldService>.Instance, sightDataReader, witnessService);
+        _forceFoldService = new ForceSightingFoldService(NullLogger<ForceSightingFoldService>.Instance, sightDataReader, witnessService, new SpottedForceReader());
+    }
+
+    [Test, Description("The fold joins the caller's transaction, so a Turn whose end is rolled back leaves no structure reports or memories of it behind.")]
+    public async Task ShouldRollBackWithTheCallersTransactionAsync()
+    {
+        int structureInstanceId = await SeedStructureAsync(x: 6, y: 1, _actingPlayerId);
+        await SeedHistoryAsync(structureInstanceId, (StructureHistoryEventType.Founded, _actingPlayerId, PreviousOwner: null, Completion: 30, Sequence: 3));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        bool wasReported;
+
+        await using (IDbContextTransaction transaction = await context.Database.BeginTransactionAsync())
+        {
+            await _structureFoldService.FoldTurnAsync(context, _gameId, _playerTurnId, _actingPlayerId);
+            wasReported = await context.PlayerReports.AnyAsync(r => r.GameId == _gameId);
+
+            await transaction.RollbackAsync();
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(wasReported, Is.True);
+            Assert.That(await context.PlayerReports.AnyAsync(r => r.GameId == _gameId), Is.False);
+            Assert.That(await context.PlayerKnownStructures.AnyAsync(k => k.GameId == _gameId), Is.False);
+        }
     }
 
     [Test, Description("A village founded and razed in the watcher's view within one Turn is one report saying both, and remembered as razed - the transient case that used to leave no trace.")]
@@ -439,14 +466,18 @@ internal class StructureSightingFoldServiceTests : GameSqlServerTestBase
 
     private async Task FoldStructuresAsync()
     {
-        ServiceResultBase result = await _structureFoldService.FoldTurnAsync(_gameId, _playerTurnId, _actingPlayerId);
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        ServiceResultBase result = await _structureFoldService.FoldTurnAsync(context, _gameId, _playerTurnId, _actingPlayerId);
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
     }
 
     private async Task FoldForcesAsync()
     {
-        ServiceResultBase result = await _forceFoldService.FoldTurnAsync(_gameId, _playerTurnId, _actingPlayerId);
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        ServiceResultBase result = await _forceFoldService.FoldTurnAsync(context, _gameId, _playerTurnId, _actingPlayerId);
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
     }

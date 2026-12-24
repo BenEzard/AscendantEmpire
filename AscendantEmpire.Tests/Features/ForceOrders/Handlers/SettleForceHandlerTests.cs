@@ -29,6 +29,7 @@ using AscendantEmpire.Domain.Enums.Structures;
 using AscendantEmpire.Domain.Enums.Turns;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
@@ -1013,6 +1014,44 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Inside a caller's transaction a step builds on what an earlier one wrote but has not committed, and rolling back undoes both, down to the finished village's bank.")]
+    public async Task ShouldBuildOnEarlierStepsAndRollBackWithTheCallersTransactionAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        ServiceResult<SettleForceResult> village = await HandleAsync(await SeedSettlerAsync(), SettlementTier.Village, "Riverhold");
+        Assert.That(village.HasSucceeded, Is.True, () => string.Join("; ", village.Errors));
+
+        // A village takes two runs of the step, so the second only finishes it by seeing the first's uncommitted progress.
+        TurnServicePipeline<IEndCampaignTurnProcess> pipeline = new(
+            [BuildConstructionProcess(BuildCompletionService()), BuildConstructionProcess(BuildCompletionService())],
+            NullLogger<TurnServicePipeline<IEndCampaignTurnProcess>>.Instance);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        ServiceResultBase result;
+        bool hadBankBeforeRollback;
+
+        await using (IDbContextTransaction transaction = await context.Database.BeginTransactionAsync())
+        {
+            result = await pipeline.ProcessPipelineAsync(EndOfTurn(context, playerTurnId));
+            hadBankBeforeRollback = await context.AssetBanks.AnyAsync();
+
+            await transaction.RollbackAsync();
+        }
+
+        StructureInstance structure = await context.StructureInstances.AsNoTracking().SingleAsync(s => s.Id == village.SuccessValue!.StructureInstanceId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+            Assert.That(hadBankBeforeRollback, Is.True);
+            Assert.That(await context.AssetBanks.AnyAsync(), Is.False);
+            Assert.That(structure.BuildPointsProgress, Is.Zero);
+        }
+    }
+
     private static SettlementCompletionService BuildCompletionService()
     {
         var connectivityService = new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance);
@@ -1029,6 +1068,18 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
     /// <remarks>No game context is given, so no territory is asserted: that is <c>BuildingStructureTests</c>' to cover.</remarks>
     private async Task<string> EndTurnOfConstructionAsync(int playerTurnId, ISettlementCompletionService completionService)
     {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await BuildConstructionProcess(completionService).ProcessAsync(EndOfTurn(context, playerTurnId));
+    }
+
+    private TurnPipelineContextData EndOfTurn(AscendantEmpireContext context, int playerTurnId)
+    {
+        return new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, _gameId, _playerId, currentRoundNumber: 1) { PlayerTurnId = playerTurnId, SharedDbContext = context };
+    }
+
+    private BuildingStructure BuildConstructionProcess(ISettlementCompletionService completionService)
+    {
         var playerTurnService = new PlayerTurnService(NullLogger<PlayerTurnService>.Instance, DbFactory);
 
         var provisioningService = new AssetBankProvisioningService(
@@ -1041,8 +1092,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             .GetGameContexts(Arg.Any<int?>(), Arg.Any<int?>(), Arg.Any<CancellationToken>())
             .Returns(ServiceResult<IReadOnlyCollection<GameContext>>.Succeed([]));
 
-        var process = new BuildingStructure(
-            DbFactory,
+        return new BuildingStructure(
             new StructureLifecycleWriter(NullLogger<StructureLifecycleWriter>.Instance, playerTurnService),
             new ForceLifecycleWriter(NullLogger<ForceLifecycleWriter>.Instance, playerTurnService, provisioningService),
             gameContextService,
@@ -1050,8 +1100,6 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             Substitute.For<ITileTerritoryService>(),
             completionService,
             NullLogger<BuildingStructure>.Instance);
-
-        return await process.ProcessAsync(new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, _gameId, _playerId, currentRoundNumber: 1) { PlayerTurnId = playerTurnId });
     }
 
     /// <summary>Tells the substituted turn service that the Turn in progress is this Player's.</summary>

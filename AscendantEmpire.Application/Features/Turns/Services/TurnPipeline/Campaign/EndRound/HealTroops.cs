@@ -1,16 +1,12 @@
-﻿using AscendantEmpire.Application.Data;
+﻿namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndRound;
 
-using Microsoft.EntityFrameworkCore;
-
-namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndRound;
-
-internal class HealTroops(IDbContextFactory<AscendantEmpireContext> dbFactory) : IEndCampaignRoundProcess
+internal class HealTroops : IEndCampaignRoundProcess
 {
     public string ItemName { get => "Heal Troops"; }
     public int ExecutionOrder => (int)EndCampaignRoundProcessOrder.HealTroops;
 
 
-    public async Task<string> ProcessAsync(TurnPipelineContextData context)
+    public Task<string> ProcessAsync(TurnPipelineContextData context)
     {
         // Get the wounded troops
 
@@ -21,7 +17,6 @@ internal class HealTroops(IDbContextFactory<AscendantEmpireContext> dbFactory) :
         //      ForceOrderType = Heal (3)
 
 
-        await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
-        return string.Empty;
+        return Task.FromResult(string.Empty);
     }
 }

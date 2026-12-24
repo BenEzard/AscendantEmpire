@@ -42,6 +42,8 @@ public abstract class InMemoryTestBase
     /// </remarks>
     private static readonly InMemoryDatabaseRoot DatabaseRoot = new();
 
+    private readonly List<AscendantEmpireContext> _callersContexts = [];
+
     /// <summary>
     /// A context factory backed by an in-memory store that is created fresh before each test and discarded after.
     /// </summary>
@@ -68,9 +70,27 @@ public abstract class InMemoryTestBase
         await context.Database.EnsureCreatedAsync();
     }
 
+    /// <summary>
+    /// Opens a context for a test to hand to the code under test as the caller's own, disposed when the test ends.
+    /// </summary>
+    protected AscendantEmpireContext OpenCallersContext()
+    {
+        AscendantEmpireContext context = DbFactory.CreateDbContext();
+        _callersContexts.Add(context);
+
+        return context;
+    }
+
     [TearDown]
     public async Task InMemoryBaseTearDown()
     {
+        foreach (AscendantEmpireContext callersContext in _callersContexts)
+        {
+            await callersContext.DisposeAsync();
+        }
+
+        _callersContexts.Clear();
+
         // Drop the store so its rows don't sit in the shared root for the rest of the run.
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         await context.Database.EnsureDeletedAsync();

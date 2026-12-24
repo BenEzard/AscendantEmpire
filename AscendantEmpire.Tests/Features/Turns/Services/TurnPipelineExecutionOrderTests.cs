@@ -53,7 +53,6 @@ public class TurnPipelineExecutionOrderTests
     private static IPipelineProcess[] EndCampaignTurnProcesses() =>
     [
         new Gathering(
-            Substitute.For<IDbContextFactory<AscendantEmpireContext>>(),
             Substitute.For<IPlayerYieldValueReader>(),
             Substitute.For<ISustenanceAssetReader>(),
             Substitute.For<ISupplySetMembershipReader>(),
@@ -66,7 +65,6 @@ public class TurnPipelineExecutionOrderTests
             Substitute.For<ICampaignRiverReader>(),
             NullLogger<Gathering>.Instance),
         new BuildingStructure(
-            Substitute.For<IDbContextFactory<AscendantEmpireContext>>(),
             Substitute.For<IStructureLifecycleWriter>(),
             Substitute.For<IForceLifecycleWriter>(),
             Substitute.For<IGameContextService>(),
@@ -75,13 +73,11 @@ public class TurnPipelineExecutionOrderTests
             Substitute.For<ISettlementCompletionService>(),
             NullLogger<BuildingStructure>.Instance),
         new DeliverCampProduction(
-            Substitute.For<IDbContextFactory<AscendantEmpireContext>>(),
             Substitute.For<IAssetBankDeliveryService>(),
             NullLogger<DeliverCampProduction>.Instance),
         new Fortifying(),
         new EvaluateForceOnHostileTerrain(),
         new ApplyResearch(
-            Substitute.For<IDbContextFactory<AscendantEmpireContext>>(),
             Substitute.For<IPlayerTechnologyAvailabilityService>(),
             Substitute.For<IPlayerTechnologyYieldModifierService>(),
             Substitute.For<IPlayerOfficerRankUnlockService>(),
@@ -99,27 +95,24 @@ public class TurnPipelineExecutionOrderTests
 
     private IPipelineProcess[] EndCampaignRoundProcesses() =>
         [
-            new HealTroops(_dbFactory),
+            new HealTroops(),
             new RegenerateTileSustenance(
-                _dbFactory,
                 Substitute.For<IBiomeRegenerationValueReader>(),
                 Substitute.For<ISightDataReader>(),
                 Substitute.For<ICampaignRiverReader>(),
                 NullLogger<RegenerateTileSustenance>.Instance),
             new RegenerateMapResources(
-                _dbFactory,
                 Substitute.For<IMapResourceRegenerationReader>(),
                 Substitute.For<IMapResourceRegenerationWriter>(),
                 Substitute.For<ISightDataReader>(),
                 NullLogger<RegenerateMapResources>.Instance),
             new ResolveTileTerritory(Substitute.For<ITileTerritoryService>(), NullLogger<ResolveTileTerritory>.Instance),
             new FeedSettlements(
-                _dbFactory,
                 Substitute.For<ISupplySetMembershipReader>(),
                 Substitute.For<IPlayerRationReader>(),
                 Substitute.For<ICarriedFoodConsumptionService>(),
                 NullLogger<FeedSettlements>.Instance),
-            new RecordAssetTotals(_dbFactory, NullLogger<RecordAssetTotals>.Instance),
+            new RecordAssetTotals(NullLogger<RecordAssetTotals>.Instance),
             new EvaluateVictoryConditions()
         ];
 
@@ -127,8 +120,8 @@ public class TurnPipelineExecutionOrderTests
         [
             new AlertSentries(),
             new CheckUnitSupply(),
-            new ReplenishMovementPoints(_dbFactory, NullLogger<ReplenishMovementPoints>.Instance),
-            new GenerateResearchPoints(_dbFactory, NullLogger<GenerateResearchPoints>.Instance)
+            new ReplenishMovementPoints(NullLogger<ReplenishMovementPoints>.Instance),
+            new GenerateResearchPoints(NullLogger<GenerateResearchPoints>.Instance)
         ];
 
     private IPossibleActionCheck[] PossibleActionChecks() =>

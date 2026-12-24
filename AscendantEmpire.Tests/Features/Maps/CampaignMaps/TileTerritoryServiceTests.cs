@@ -71,7 +71,6 @@ internal class TileTerritoryServiceTests : InMemoryTestBase
 
         _service = new TileTerritoryService(
             NullLogger<TileTerritoryService>.Instance,
-            DbFactory,
             new CampaignTerritoryReader(),
             gameContextService);
     }
@@ -155,9 +154,11 @@ internal class TileTerritoryServiceTests : InMemoryTestBase
         await RingAsync(2, 2, _PLAYER_ID);
         await PaintAsync(4, 4, ownedByPlayerId: _RIVAL_ID);
 
-        await _service.ResolveGameTerritoryAsync(_GAME_ID);
+        AscendantEmpireContext firstContext = OpenCallersContext();
+        await _service.ResolveGameTerritoryAsync(firstContext, _GAME_ID);
+        await firstContext.SaveChangesAsync();
 
-        ServiceResultBase.ServiceResult<TerritoryChanges> second = await _service.ResolveGameTerritoryAsync(_GAME_ID);
+        ServiceResultBase.ServiceResult<TerritoryChanges> second = await _service.ResolveGameTerritoryAsync(OpenCallersContext(), _GAME_ID);
 
         Assert.That(second.SuccessValue!.IsEmpty, Is.True);
     }

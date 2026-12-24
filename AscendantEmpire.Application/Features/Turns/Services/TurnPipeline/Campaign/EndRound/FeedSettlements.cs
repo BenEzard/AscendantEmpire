@@ -43,7 +43,6 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </para>
 /// </remarks>
 internal class FeedSettlements(
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
     ISupplySetMembershipReader supplySetMembershipReader,
     IPlayerRationReader rationReader,
     ICarriedFoodConsumptionService foodConsumptionService,
@@ -60,7 +59,7 @@ internal class FeedSettlements(
         // TODO: Rerun risk. The pipeline is not transactional, so a retried end of Round feeds and grows every Settlement a second time, as the harvest and
         //       Gathering would. Guard all three once the pipeline's retry story is settled.
 
-        await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
+        AscendantEmpireContext db = context.SharedDbContext;
 
         SettlementDiet? diet = await SettlementDiet.ReadAsync(db);
 

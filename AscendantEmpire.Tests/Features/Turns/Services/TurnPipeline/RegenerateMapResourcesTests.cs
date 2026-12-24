@@ -234,13 +234,14 @@ internal sealed class RegenerateMapResourcesTests : SqlServerTestBase
     private async Task RunProcessAsync()
     {
         var process = new RegenerateMapResources(
-            DbFactory,
             new MapResourceRegenerationReader(),
             new MapResourceRegenerationWriter(),
             new SightDataReader(),
             NullLogger<RegenerateMapResources>.Instance);
 
-        string result = await process.ProcessAsync(new TurnPipelineContextData(TurnPipelineType.EndCampaignRound, _gameId, _ROUND));
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        string result = await process.ProcessAsync(new TurnPipelineContextData(TurnPipelineType.EndCampaignRound, _gameId, _ROUND) { SharedDbContext = context });
 
         Assert.That(result, Is.Empty);
     }

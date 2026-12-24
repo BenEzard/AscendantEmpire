@@ -73,7 +73,6 @@ internal class ApplyResearchTests : InMemoryTestBase
     public async Task SetUp()
     {
         _process = new ApplyResearch(
-            DbFactory,
             new PlayerTechnologyAvailabilityService(NullLogger<PlayerTechnologyAvailabilityService>.Instance),
             new PlayerTechnologyYieldModifierService(NullLogger<PlayerTechnologyYieldModifierService>.Instance),
             new PlayerOfficerRankUnlockService(NullLogger<PlayerOfficerRankUnlockService>.Instance),
@@ -422,7 +421,7 @@ internal class ApplyResearchTests : InMemoryTestBase
         await AddProjectAsync(directedRequired: 500);
         await AddResearchStateAsync(unspentDirectedPoints: 120, currentTechnologyId: _PROJECT_ID);
 
-        var contextWithNoPlayer = new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, _GAME_ID, _CURRENT_ROUND_NUMBER);
+        var contextWithNoPlayer = new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, _GAME_ID, _CURRENT_ROUND_NUMBER) { SharedDbContext = OpenCallersContext() };
 
         string error = await _process.ProcessAsync(contextWithNoPlayer);
 
@@ -441,7 +440,7 @@ internal class ApplyResearchTests : InMemoryTestBase
         await AddProjectAsync(directedRequired: 500);
         await AddResearchStateAsync(unspentDirectedPoints: 120, currentTechnologyId: _PROJECT_ID);
 
-        var contextWithNoTurn = new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, _GAME_ID, _PLAYER_ID, _CURRENT_ROUND_NUMBER);
+        var contextWithNoTurn = new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, _GAME_ID, _PLAYER_ID, _CURRENT_ROUND_NUMBER) { SharedDbContext = OpenCallersContext() };
 
         string error = await _process.ProcessAsync(contextWithNoTurn);
 
@@ -1139,10 +1138,11 @@ internal class ApplyResearchTests : InMemoryTestBase
 
     #region Arrangement
 
-    private static TurnPipelineContextData EndTurnContext() =>
+    private TurnPipelineContextData EndTurnContext() =>
         new(TurnPipelineType.EndCampaignTurn, _GAME_ID, _PLAYER_ID, _CURRENT_ROUND_NUMBER)
         {
-            PlayerTurnId = _PLAYER_TURN_ID
+            PlayerTurnId = _PLAYER_TURN_ID,
+            SharedDbContext = OpenCallersContext()
         };
 
     private static Technology CatalogueTechnology(int id, string code) =>

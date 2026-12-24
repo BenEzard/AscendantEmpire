@@ -41,7 +41,7 @@ internal class ResolveTileTerritory(
 
         ArgumentNullException.ThrowIfNull(context);
 
-        ServiceResultBase.ServiceResult<TerritoryChanges> result = await tileTerritoryService.ResolveGameTerritoryAsync(context.GameId);
+        ServiceResultBase.ServiceResult<TerritoryChanges> result = await tileTerritoryService.ResolveGameTerritoryAsync(context.SharedDbContext, context.GameId);
 
         if (result.HasSucceeded == false)
         {
@@ -59,6 +59,8 @@ internal class ResolveTileTerritory(
             // Much the commonest outcome: no border moved this Round.
             return string.Empty;
         }
+
+        await context.SharedDbContext.SaveChangesAsync();
 
         logger.LogInformation(
             "Resolved territory in Game Id {GameId} at the end of Round {RoundNumber}: {TileCount} tile(s) changed, {ClaimsAdded} claim(s) added, {ClaimsRemoved} removed.",

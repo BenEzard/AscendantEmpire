@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Common;
+using AscendantEmpire.Application.Data;
 
 namespace AscendantEmpire.Application.Features.Intelligence.Services;
 
@@ -27,16 +28,17 @@ namespace AscendantEmpire.Application.Features.Intelligence.Services;
 /// </para>
 /// <para>
 /// Keyed on a Turn rather than on a Game deliberately: <c>docs/design/intelligence-and-sightings.md</c> gives the combat fold <b>two</b> hosts, end of campaign Turn and end of battle Turn, since
-/// a battle may resolve outside any campaign Turn. That is why it is a service the pipeline calls rather than pipeline logic of its own. <b>Only the campaign host exists today</b> - there is no
-/// battle turn pipeline and battle lanes open no Turns - but nothing here needs to change when one is built.
+/// a battle may resolve outside any campaign Turn. That is why it is a service the pipeline calls rather than pipeline logic of its own. <b>Only the campaign host exists today</b>, but
+/// nothing here needs to change when the battle one is built.
 /// </para>
 /// </remarks>
 internal interface ICombatSightingFoldService
 {
     /// <summary>
-    /// Raises the combat reports for every engagement watched during one Turn, on a context of its own.
+    /// Raises the combat reports for every engagement watched during one Turn.
     /// </summary>
+    /// <param name="context">The caller's context. The writes are saved in its transaction, or in one of their own if it has none.</param>
     /// <param name="playerTurnId">The Turn to fold. It should still be open: the step runs as part of ending it.</param>
     /// <param name="actingPlayerId">The Player whose Turn it is. Their coalition is never a witness to it, and nor is any side in the engagement.</param>
-    Task<ServiceResultBase> FoldTurnAsync(int gameId, int playerTurnId, int actingPlayerId, CancellationToken cancelToken = default);
+    Task<ServiceResultBase> FoldTurnAsync(AscendantEmpireContext context, int gameId, int playerTurnId, int actingPlayerId, CancellationToken cancelToken = default);
 }

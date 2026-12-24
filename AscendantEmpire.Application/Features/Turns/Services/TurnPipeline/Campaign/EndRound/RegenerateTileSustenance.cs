@@ -40,7 +40,6 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </para>
 /// </remarks>
 internal class RegenerateTileSustenance(
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
     IBiomeRegenerationValueReader biomeRegenerationValueReader,
     ISightDataReader sightDataReader,
     ICampaignRiverReader campaignRiverReader,
@@ -61,7 +60,7 @@ internal class RegenerateTileSustenance(
         // TODO: Rerun risk. The pipeline is not transactional, so if a later end-of-Round process fails and the Round is ended again, these tiles regrow a second time.
         //       Guard it (a per-Round regenerated stamp) once the pipeline's retry story is settled.
 
-        await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
+        AscendantEmpireContext db = context.SharedDbContext;
 
         // Tracked, because these rows are about to be written. Rows with nothing taken are left out: there is nothing on them to regrow.
         List<CampaignMapDepletion> depletions = await db.CampaignMapDepletions

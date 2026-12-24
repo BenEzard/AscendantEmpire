@@ -69,7 +69,7 @@ internal class CampaignRoundService(
             }
 
             // Then process the Start Round pipeline
-            var startRoundContext = new TurnPipelineContextData(TurnPipelineType.StartCampaignRound, gameId, roundNumber);
+            var startRoundContext = new TurnPipelineContextData(TurnPipelineType.StartCampaignRound, gameId, roundNumber) { SharedDbContext = context };
             ServiceResultBase startRoundResult = await startCampaignRoundPipeline.ProcessPipelineAsync(startRoundContext);
 
             if (startRoundResult.HasSucceeded == false)
@@ -136,7 +136,8 @@ internal class CampaignRoundService(
 
             var startTurnContext = new TurnPipelineContextData(TurnPipelineType.StartCampaignTurn, newTurn.GameId, newTurn.PlayerId, newTurn.CurrentRoundNumber)
             {
-                PlayerTurnId = playerTurnId
+                PlayerTurnId = playerTurnId,
+                SharedDbContext = context
             };
 
             ServiceResultBase startTurnResult = await startCampaignTurnPipeline.ProcessPipelineAsync(startTurnContext);

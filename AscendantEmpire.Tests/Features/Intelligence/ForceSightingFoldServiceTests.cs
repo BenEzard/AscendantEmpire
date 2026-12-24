@@ -12,6 +12,7 @@ using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Tests.Features.Maps.CampaignMaps;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
@@ -96,7 +97,7 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
         var fieldOfViewService = new FieldOfViewService(NullLogger<FieldOfViewService>.Instance, DbFactory, sightDataReader, SightTestData.AllStrategies);
         var witnessService = new WitnessService(NullLogger<WitnessService>.Instance, DbFactory, sightDataReader, new SoloCoalitionResolver(), fieldOfViewService);
 
-        _foldService = new ForceSightingFoldService(NullLogger<ForceSightingFoldService>.Instance, DbFactory, sightDataReader, witnessService, new SpottedForceReader());
+        _foldService = new ForceSightingFoldService(NullLogger<ForceSightingFoldService>.Instance, sightDataReader, witnessService, new SpottedForceReader());
     }
 
     [Test, Description("A Force that walks into the watcher's view and back out raises one report for the watcher, with its path and heading, and none for the Player who moved it.")]
@@ -192,6 +193,32 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
             Assert.That(await context.PlayerReports.CountAsync(r => r.GameId == _gameId), Is.EqualTo(1));
             Assert.That(await context.PlayerReportPathTiles.CountAsync(), Is.EqualTo(3));
             Assert.That(await context.PlayerKnownForces.CountAsync(k => k.GameId == _gameId), Is.EqualTo(1));
+        }
+    }
+
+    [Test, Description("The fold joins the caller's transaction, so a Turn whose end is rolled back leaves no reports or memories of it behind.")]
+    public async Task ShouldRollBackWithTheCallersTransactionAsync()
+    {
+        await SeedWanderIntoViewAndOutAsync();
+        await SpotSettlerAsync(spottedOnPlayerTurnId: null, spottedAtTurnSequence: 0);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        bool wasReported;
+
+        await using (IDbContextTransaction transaction = await context.Database.BeginTransactionAsync())
+        {
+            await _foldService.FoldTurnAsync(context, _gameId, _playerTurnId, _actingPlayerId);
+            wasReported = await context.PlayerReports.AnyAsync(r => r.GameId == _gameId);
+
+            await transaction.RollbackAsync();
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(wasReported, Is.True);
+            Assert.That(await context.PlayerReports.AnyAsync(r => r.GameId == _gameId), Is.False);
+            Assert.That(await context.PlayerKnownForces.AnyAsync(k => k.GameId == _gameId), Is.False);
         }
     }
 
@@ -408,7 +435,9 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
 
     private async Task FoldAsync()
     {
-        ServiceResultBase result = await _foldService.FoldTurnAsync(_gameId, _playerTurnId, _actingPlayerId);
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        ServiceResultBase result = await _foldService.FoldTurnAsync(context, _gameId, _playerTurnId, _actingPlayerId);
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
     }

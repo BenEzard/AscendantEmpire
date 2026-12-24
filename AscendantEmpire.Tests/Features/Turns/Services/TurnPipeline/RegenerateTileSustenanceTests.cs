@@ -132,7 +132,6 @@ internal class RegenerateTileSustenanceTests : InMemoryTestBase
             .Returns(_GEOMETRY);
 
         _process = new RegenerateTileSustenance(
-            DbFactory,
             new BiomeRegenerationValueReader(),
             sightDataReader,
             new CampaignRiverReader(),
@@ -355,8 +354,8 @@ internal class RegenerateTileSustenanceTests : InMemoryTestBase
 
     // ── arrangement ───────────────────────────────────────────────────────────
 
-    private static TurnPipelineContextData EndRoundContext(int roundNumber) =>
-        new(TurnPipelineType.EndCampaignRound, _GAME_ID, roundNumber);
+    private TurnPipelineContextData EndRoundContext(int roundNumber) =>
+        new(TurnPipelineType.EndCampaignRound, _GAME_ID, roundNumber) { SharedDbContext = OpenCallersContext() };
 
     private static CampaignMap BuildTile(int tileId, int gameId, int x, CampaignBiome biome, CampaignGeography geography)
     {

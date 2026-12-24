@@ -154,7 +154,6 @@ internal class GatheringTests : InMemoryTestBase
             .Returns(_GEOMETRY);
 
         _process = new Gathering(
-            DbFactory,
             new PlayerYieldValueReader(),
             new SustenanceAssetReader(),
             new SupplySetMembershipReader(),
@@ -318,7 +317,7 @@ internal class GatheringTests : InMemoryTestBase
     {
         await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 100);
 
-        string error = await _process.ProcessAsync(new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, _GAME_ID, _CURRENT_ROUND_NUMBER));
+        string error = await _process.ProcessAsync(new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, _GAME_ID, _CURRENT_ROUND_NUMBER) { SharedDbContext = OpenCallersContext() });
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -746,10 +745,11 @@ internal class GatheringTests : InMemoryTestBase
         await context.SaveChangesAsync();
     }
 
-    private static TurnPipelineContextData EndTurnContext() =>
+    private TurnPipelineContextData EndTurnContext() =>
         new(TurnPipelineType.EndCampaignTurn, _GAME_ID, _PLAYER_ID, _CURRENT_ROUND_NUMBER)
         {
-            PlayerTurnId = _PLAYER_TURN_ID
+            PlayerTurnId = _PLAYER_TURN_ID,
+            SharedDbContext = OpenCallersContext()
         };
 
     private static CampaignMap BuildTile(int tileId, int x, CampaignBiome biome, CampaignGeography geography)

@@ -65,7 +65,6 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </para>
 /// </remarks>
 internal class Gathering(
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
     IPlayerYieldValueReader yieldValueReader,
     ISustenanceAssetReader sustenanceAssetReader,
     ISupplySetMembershipReader supplySetMembershipReader,
@@ -107,7 +106,7 @@ internal class Gathering(
 
         int playerId = context.PlayerId.Value;
 
-        await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
+        AscendantEmpireContext db = context.SharedDbContext;
 
         // Scalars only: nothing here needs the Force entity, and materialising it would drag the compiled template along for no reason. The appetite comes
         // off that template, which is projected through rather than loaded.

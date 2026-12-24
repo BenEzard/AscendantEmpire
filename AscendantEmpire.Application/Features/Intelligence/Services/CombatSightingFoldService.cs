@@ -18,17 +18,14 @@ namespace AscendantEmpire.Application.Features.Intelligence.Services;
 /// <inheritdoc cref="ICombatSightingFoldService" />
 internal class CombatSightingFoldService(
     ILogger<CombatSightingFoldService> logger,
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
     ISightDataReader sightDataReader,
     IWitnessService witnessService) : ICombatSightingFoldService
 {
     /// <inheritdoc />
-    public async Task<ServiceResultBase> FoldTurnAsync(int gameId, int playerTurnId, int actingPlayerId, CancellationToken cancelToken = default)
+    public async Task<ServiceResultBase> FoldTurnAsync(AscendantEmpireContext context, int gameId, int playerTurnId, int actingPlayerId, CancellationToken cancelToken = default)
     {
         try
         {
-            await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
-
             // The Turn's whole combat feed.
             List<BattleHistory> rows = await context.BattleHistory
                 .AsNoTracking()
@@ -192,7 +189,7 @@ internal class CombatSightingFoldService(
     /// </remarks>
     private static async Task SaveAsync(AscendantEmpireContext context, int playerTurnId, List<PlayerReport> reports, CancellationToken cancelToken)
     {
-        await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancelToken);
+        await using IDbContextTransaction? ownTransaction = context.Database.CurrentTransaction is null ? await context.Database.BeginTransactionAsync(cancelToken) : null;
 
         await context.PlayerReports
             .Where(report => report.RaisedDuringPlayerTurnId == playerTurnId && report.ReportType == PlayerReportType.CombatSighted)
@@ -201,6 +198,10 @@ internal class CombatSightingFoldService(
         context.PlayerReports.AddRange(reports);
 
         await context.SaveChangesAsync(cancelToken);
-        await transaction.CommitAsync(cancelToken);
+
+        if (ownTransaction is not null)
+        {
+            await ownTransaction.CommitAsync(cancelToken);
+        }
     }
 }

@@ -37,7 +37,6 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </para>
 /// </remarks>
 internal class ApplyResearch(
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
     IPlayerTechnologyAvailabilityService technologyAvailabilityService,
     IPlayerTechnologyYieldModifierService yieldModifierService,
     IPlayerOfficerRankUnlockService officerRankUnlockService,
@@ -85,7 +84,7 @@ internal class ApplyResearch(
 
         int playerId = context.PlayerId.Value;
 
-        await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync();
+        AscendantEmpireContext db = context.SharedDbContext;
 
         // Tracked, because this row is about to be written.
         PlayerResearchState? researchState = await db.PlayerResearchStates.FirstOrDefaultAsync(state => state.PlayerId == playerId);

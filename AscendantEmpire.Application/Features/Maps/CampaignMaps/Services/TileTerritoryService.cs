@@ -15,26 +15,9 @@ namespace AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 /// <inheritdoc cref="ITileTerritoryService" />
 internal class TileTerritoryService(
     ILogger<TileTerritoryService> logger,
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
     ICampaignTerritoryReader campaignTerritoryReader,
     IGameContextService gameContextService) : ITileTerritoryService
 {
-    /// <inheritdoc />
-    public async Task<ServiceResult<TerritoryChanges>> ResolveGameTerritoryAsync(int gameId, CancellationToken cancelToken = default)
-    {
-        await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
-
-        ServiceResult<TerritoryChanges> result = await ResolveGameTerritoryAsync(context, gameId, cancelToken);
-
-        if (result.HasSucceeded && result.SuccessValue?.IsEmpty == false)
-        {
-            // Ours to save, because this overload opened the context.
-            await context.SaveChangesAsync(cancelToken);
-        }
-
-        return result;
-    }
-
     /// <inheritdoc />
     public async Task<ServiceResult<TerritoryChanges>> ResolveGameTerritoryAsync(AscendantEmpireContext context, int gameId, CancellationToken cancelToken = default)
     {

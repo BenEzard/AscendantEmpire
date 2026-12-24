@@ -48,7 +48,7 @@ internal class RaiseSightingReports(
             return error;
         }
 
-        ServiceResultBase forceResult = await forceSightingFoldService.FoldTurnAsync(context.GameId, playerTurnId, playerId);
+        ServiceResultBase forceResult = await forceSightingFoldService.FoldTurnAsync(context.SharedDbContext, context.GameId, playerTurnId, playerId);
 
         if (forceResult.HasSucceeded == false)
         {
@@ -58,7 +58,7 @@ internal class RaiseSightingReports(
             return error;
         }
 
-        ServiceResultBase structureResult = await structureSightingFoldService.FoldTurnAsync(context.GameId, playerTurnId, playerId);
+        ServiceResultBase structureResult = await structureSightingFoldService.FoldTurnAsync(context.SharedDbContext, context.GameId, playerTurnId, playerId);
 
         if (structureResult.HasSucceeded == false)
         {
@@ -68,7 +68,7 @@ internal class RaiseSightingReports(
             return error;
         }
 
-        ServiceResultBase combatResult = await combatSightingFoldService.FoldTurnAsync(context.GameId, playerTurnId, playerId);
+        ServiceResultBase combatResult = await combatSightingFoldService.FoldTurnAsync(context.SharedDbContext, context.GameId, playerTurnId, playerId);
 
         if (combatResult.HasSucceeded == false)
         {

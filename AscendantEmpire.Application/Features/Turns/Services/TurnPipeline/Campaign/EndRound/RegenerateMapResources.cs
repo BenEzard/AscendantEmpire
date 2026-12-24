@@ -4,7 +4,6 @@ using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndRound;
@@ -28,7 +27,6 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </para>
 /// </remarks>
 internal class RegenerateMapResources(
-    IDbContextFactory<AscendantEmpireContext> dbFactory,
     IMapResourceRegenerationReader reader,
     IMapResourceRegenerationWriter writer,
     ISightDataReader sightReader,
@@ -44,7 +42,7 @@ internal class RegenerateMapResources(
         // TODO: An owned tile should regenerate against its owner's modifiers (PlayerMapResourceModifier). Every tile uses its habitat's values for now.
         // TODO: Rerun risk, as in RegenerateTileSustenance: the pipeline is not transactional, so a Round ended again grows every instance a second time.
 
-        await using AscendantEmpireContext dbContext = await dbFactory.CreateDbContextAsync();
+        AscendantEmpireContext dbContext = context.SharedDbContext;
 
         long? gameSeed = await reader.GetGameSeedAsync(dbContext, context.GameId);
 

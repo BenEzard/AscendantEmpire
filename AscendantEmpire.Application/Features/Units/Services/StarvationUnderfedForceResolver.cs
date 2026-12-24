@@ -83,7 +83,7 @@ internal class StarvationUnderfedForceResolver(
         {
             if (forcesById.TryGetValue(result.UnitInstanceId, out UnitInstance? force) == false)
             {
-                // Gathering read the Force moments ago on its own context, so this is a Force deleted underneath the Turn rather than anything routine.
+                // Gathering read the Force moments ago, so this is a Force deleted underneath the Turn rather than anything routine.
                 logger.LogWarning(
                     "Unit Instance Id {UnitInstanceId} went short of food in Game Id {GameId} but was no longer there to take the casualties.",
                     result.UnitInstanceId,

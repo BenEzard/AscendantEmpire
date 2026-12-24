@@ -121,7 +121,6 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             .Returns(_GEOMETRY);
 
         _process = new HarvestSettlementTerritory(
-            DbFactory,
             new PlayerYieldValueReader(),
             new PlayerLabourRequirementReader(),
             new PlayerRationReader(),
@@ -1002,8 +1001,8 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             .Aggregate(ScaledAmount.Zero, (total, credit) => total + credit.Amount);
     }
 
-    private static TurnPipelineContextData StartRoundContext() =>
-        new(TurnPipelineType.StartCampaignRound, _GAME_ID, _CURRENT_ROUND_NUMBER);
+    private TurnPipelineContextData StartRoundContext() =>
+        new(TurnPipelineType.StartCampaignRound, _GAME_ID, _CURRENT_ROUND_NUMBER) { SharedDbContext = OpenCallersContext() };
 
     /// <summary>
     /// What the process asked to be credited to one Settlement for one sustenance resource, summed across its territory.

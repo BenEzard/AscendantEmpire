@@ -29,7 +29,7 @@ internal class RecordAssetTotalsTests : AssetBankTestBase
     [SetUp]
     public void CreateProcess()
     {
-        _process = new RecordAssetTotals(DbFactory, NullLogger<RecordAssetTotals>.Instance);
+        _process = new RecordAssetTotals(NullLogger<RecordAssetTotals>.Instance);
     }
 
     [Test, Description("The total is the Player's, so stock in settlements that cannot reach each other is still added together.")]
@@ -137,7 +137,7 @@ internal class RecordAssetTotalsTests : AssetBankTestBase
 
     private async Task RecordAsync(int roundNumber)
     {
-        string error = await _process.ProcessAsync(new TurnPipelineContextData(TurnPipelineType.EndCampaignRound, _GAME_ID, roundNumber));
+        string error = await _process.ProcessAsync(new TurnPipelineContextData(TurnPipelineType.EndCampaignRound, _GAME_ID, roundNumber) { SharedDbContext = OpenCallersContext() });
 
         Assert.That(error, Is.Empty);
     }

@@ -40,12 +40,17 @@ public sealed record TurnPipelineContextData
     public int? TurnQueueId { get; init; }
 
     /// <summary>
-    /// The caller's database context, already inside its transaction, so a battle process commits or rolls back with the Turn or Round it runs in.
+    /// The caller's database context, which every process reads and writes through, so its work commits or rolls back with the caller's transaction when there is one.
     /// </summary>
     /// <remarks>
-    /// <c>Null</c> for the campaign pipelines, whose processes open their own. A process must not dispose it.
+    /// <para>
+    /// A process saves its own changes, and must not dispose the context. One that needs several saves to land together joins the caller's transaction, or opens its own if there is none.
+    /// </para>
+    /// <para>
+    /// The pipeline clears the change tracker after each process, so the caller must have nothing unsaved on it when the pipeline starts.
+    /// </para>
     /// </remarks>
-    public AscendantEmpireContext? SharedDbContext { get; init; }
+    public required AscendantEmpireContext SharedDbContext { get; init; }
 
     public TurnPipelineContextData(TurnPipelineType pipelineType, int gameId, int currentRoundNumber)
     {
