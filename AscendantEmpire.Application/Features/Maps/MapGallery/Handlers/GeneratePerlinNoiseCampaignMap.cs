@@ -26,6 +26,7 @@ namespace AscendantEmpire.Application.Features.Maps.MapGallery.Handlers;
 /// <item>Build a heightmap using domain-warped fBm Perlin noise.</item>
 /// <item>Classify each tile's geography (Flat / Hilly / Mountainous / ShallowWater / DeepWater).</item>
 /// <item>Assign a biome to each tile using temperature + moisture noise (Whittaker model).</item>
+/// <item>Lay rivers along the tile edges, rising in the hills and running down to the sea (<see cref="RiverGenerator"/>).</item>
 /// <item>Bulk-insert all tiles into mapgallery.CampaignMapGallery via SqlBulkCopy.</item>
 /// <item>Enqueue a background job to render the geography/biome preview PNGs.</item>
 /// <item>Write the resolved seed back to PropertiesJson so the map can be reproduced.</item>
@@ -176,6 +177,8 @@ internal sealed class GeneratePerlinNoiseCampaignMap(IServiceScopeFactory scopeF
         var biomeGenerator = new BiomeGenerator(biomeSettings);
         BiomeType[] biomes = biomeGenerator.Generate(geography, width, height, tempNoise, moistureNoise, geoOut: geography);
 
+        RiverGenerator.RiverEdges rivers = new RiverGenerator(new RiverSettings()).Generate(_seed, heightmap, geography, biomes, width, height);
+
         // ── Bulk insert ─────────────────────────────────────────────────────
         using IServiceScope scope = scopeFactory.CreateScope();
         using var context = scope.ServiceProvider.GetRequiredService<AscendantEmpireContext>();
@@ -183,7 +186,7 @@ internal sealed class GeneratePerlinNoiseCampaignMap(IServiceScopeFactory scopeF
         // Determine the start ID using the same pattern as GenerateBlankCampaignMap.
         int startId = await GetNextStartIdAsync(context);
 
-        await BulkInsertTilesAsync(context, index.Id, startId, width, height, geography, biomes);
+        await BulkInsertTilesAsync(context, index.Id, startId, width, height, geography, biomes, rivers);
 
         // ── Enqueue preview render ──────────────────────────────────────────
         // Rendering is now a separate background job so the same path can be reused when a map is
@@ -237,7 +240,8 @@ internal sealed class GeneratePerlinNoiseCampaignMap(IServiceScopeFactory scopeF
         int width,
         int height,
         CampaignMapGeographyType[] geography,
-        BiomeType[] biomes)
+        BiomeType[] biomes,
+        RiverGenerator.RiverEdges rivers)
     {
         // Build an in-memory DataTable matching the CampaignMapGallery schema.
         var table = new DataTable();
@@ -247,6 +251,8 @@ internal sealed class GeneratePerlinNoiseCampaignMap(IServiceScopeFactory scopeF
         table.Columns.Add("YCoord", typeof(int));
         table.Columns.Add("BiomeTypeId", typeof(int));
         table.Columns.Add("CampaignMapGeographyTypeId", typeof(int));
+        table.Columns.Add("SouthRiver", typeof(byte));
+        table.Columns.Add("EastRiver", typeof(byte));
 
         int id = startId;
         // Iterate Y then X (row-major order) to match the ROW_NUMBER() ordering used elsewhere.
@@ -261,7 +267,9 @@ internal sealed class GeneratePerlinNoiseCampaignMap(IServiceScopeFactory scopeF
                     x,
                     y,
                     (int)biomes[idx],
-                    (int)geography[idx]
+                    (int)geography[idx],
+                    (byte)rivers.South[idx],
+                    (byte)rivers.East[idx]
                 );
             }
         }
@@ -283,6 +291,8 @@ internal sealed class GeneratePerlinNoiseCampaignMap(IServiceScopeFactory scopeF
         bulkCopy.ColumnMappings.Add(sourceColumn: "YCoord", destinationColumn: "YCoord");
         bulkCopy.ColumnMappings.Add(sourceColumn: "BiomeTypeId", destinationColumn: "BiomeTypeId");
         bulkCopy.ColumnMappings.Add(sourceColumn: "CampaignMapGeographyTypeId", destinationColumn: "CampaignMapGeographyTypeId");
+        bulkCopy.ColumnMappings.Add(sourceColumn: "SouthRiver", destinationColumn: "SouthRiver");
+        bulkCopy.ColumnMappings.Add(sourceColumn: "EastRiver", destinationColumn: "EastRiver");
 
         await bulkCopy.WriteToServerAsync(table);
     }

@@ -100,6 +100,16 @@ The `PerlinNoiseV1` engine produces maps via `AddCampaignMapHandler` → `Perlin
 
 **Biome assignment**: Biome is determined by geography type combined with optional climate modifiers (`poles`, `equator`) and altitude-relative position.
 
+**Rivers**: `RiverGenerator` lays rivers along the edges between tiles, with its tuning in `RiverSettings`. It works on the tile corners: each takes the mean height of the four tiles round it, and a corner touching water is the sea. Flooding out from the sea, lowest corner first, gives every land corner one way down, filling hollows to their lip so nothing is cut off from the sea. A river runs that way from its source until it reaches the sea or joins an earlier river.
+
+| | |
+|---|---|
+| How many | About one source for every 40 land tiles, highest ground first. Some are skipped: a source within 3 corners of a river, or one whose river would run fewer than 3 edges. |
+| Where they rise | A corner beside a Hilly or Mountainous tile, and never beside Desert or Ice, though a river may flow through them. |
+| Width | Medium, and Large once 12 or more river edges drain through it, so a river only widens towards the sea. |
+
+Rivers keep to corners with four tiles round them, so none runs along the outside of the map or across the seam of a wrapping one. Every generated network passes the Map Editor's river rules. The rivers come from the map's seed like the rest of the map.
+
 **PropertiesJson**: The master seed and all generation parameters are persisted in `CampaignMapGalleryIndex.PropertiesJson`. The battle map generator uses `seed` from this JSON as part of its [landscape seed](#seed).
 
 ---
