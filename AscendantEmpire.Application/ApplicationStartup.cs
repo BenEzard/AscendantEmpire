@@ -70,6 +70,7 @@ public static class ApplicationStartup
 
         services.AddScoped<ICampaignTurnService, CampaignTurnService>();
         services.AddScoped<ICampaignRoundService, CampaignRoundService>();
+        services.AddScoped<IBattleRoundService, BattleRoundService>();
         services.AddScoped<ICampaignTurnAccessService, CampaignTurnAccessService>();
         services.AddScoped<IOwnCampaignTurnService, OwnCampaignTurnService>();
         services.AddScoped<IPlayerTurnService, PlayerTurnService>();

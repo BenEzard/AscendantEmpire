@@ -20,6 +20,7 @@ using AscendantEmpire.Domain.Enums.Battle;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Turns;
+using AscendantEmpire.Tests.Features.Turns.Services;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -180,7 +181,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
         _mediator = provider.GetRequiredService<IMediator>();
     }
 
-    [Test, Description("One commit carries the whole attack - the Battle and its roster, history and lane, the attacker's move and payment, and both sides' starting tiles on the generated map.")]
+    [Test, Description("One commit carries the whole attack - the Battle and its roster, history, lane and the attacker's first battle Turn, the attacker's move and payment, and both sides' starting tiles.")]
     public async Task ShouldCommitTheMoveTheBattleAndEveryStartingTileTogetherAsync()
     {
         // The defender's Player controls the ground, so the Battle records whose tile was fought over.
@@ -200,6 +201,8 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             .OrderBy(p => p.TurnOrder)
             .Select(p => p.PlayerId)
             .ToArrayAsync();
+
+        PlayerTurn openBattleTurn = await verify.PlayerTurns.SingleAsync(t => t.TurnQueue.BattleId == battle.Id && t.EndedAt == null);
 
         UnitInstance attacker = await verify.UnitInstances.SingleAsync(u => u.Id == _attackerId);
         UnitInstance defender = await verify.UnitInstances.SingleAsync(u => u.Id == _defenderId);
@@ -226,6 +229,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             Assert.That(history.Select(h => h.EventType), Is.EqualTo(new[] { BattleHistoryEventType.Commenced, BattleHistoryEventType.ParticipantJoined, BattleHistoryEventType.ParticipantJoined }));
             Assert.That(history.Select(h => h.ParticipantPlayerId), Is.EqualTo(new int?[] { null, _attackingPlayerId, _defendingPlayerId }), "The attacker's side joins first.");
             Assert.That(laneTurnOrder, Is.EqualTo(new[] { _attackingPlayerId, _defendingPlayerId }), "The Battle has its own lane, and the attacker moves first in it.");
+            Assert.That((openBattleTurn.PlayerId, openBattleTurn.RoundNumber), Is.EqualTo((_attackingPlayerId, 1)), "The attacker takes battle Round 1 during the campaign Turn they attacked in.");
 
             Assert.That(attacker.CampaignMapTileId, Is.EqualTo(_targetTileId), "The attacker moved onto the tile it attacked.");
             Assert.That(attacker.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT - _ENTRY_COST), "And paid for the step.");
@@ -529,7 +533,8 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             new PlayerBattleMapService(NullLogger<PlayerBattleMapService>.Instance),
             new CampaignOwnershipReader(),
             new SpottedForceReader(),
-            new CampaignTurnService(NullLogger<CampaignTurnService>.Instance, DbFactory));
+            new CampaignTurnService(NullLogger<CampaignTurnService>.Instance, DbFactory),
+            BattleRoundServiceTests.CreateService(DbFactory));
     }
 
     private async Task AssertNobodyHasExploredAsync(ServiceResult<int> result)

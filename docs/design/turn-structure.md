@@ -38,8 +38,7 @@ interleave into a single order across the turn: "rode past the village, then raz
 village, then rode past" are different intelligence, and only a shared counter can tell them apart. See
 [intelligence-and-sightings.md](intelligence-and-sightings.md).
 
-The row hangs off the turn queue rather than off the game, so battle lanes get turn records on the same
-terms whenever something opens them. Nothing does yet.
+The row hangs off the turn queue rather than off the game, so battle lanes get turn records on the same terms. `BattleRoundService` opens them: commencing a Battle opens battle Round 1 with the attacker's turn, and ending a battle turn hands play to the next Player on the lane, or rolls into the next battle round.
 
 A lane may have **at most one open turn**, enforced by a filtered unique index. Opening a turn is
 idempotent and will close a stale open turn rather than refuse: a lane that could not hand the turn on

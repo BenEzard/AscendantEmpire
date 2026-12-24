@@ -30,7 +30,8 @@ internal sealed class BattleEngagementService(
     IPlayerBattleMapService playerBattleMapService,
     ICampaignOwnershipReader campaignOwnershipReader,
     ISpottedForceReader spottedForceReader,
-    ICampaignTurnService campaignTurnService) : IBattleEngagementService
+    ICampaignTurnService campaignTurnService,
+    IBattleRoundService battleRoundService) : IBattleEngagementService
 {
     /// <inheritdoc />
     public async Task<ServiceResult<int>> CommenceAsync(AscendantEmpireContext context, BattleEngagement engagement, CancellationToken cancelToken = default)
@@ -214,6 +215,19 @@ internal sealed class BattleEngagementService(
 
                     return ServiceResult<int>.Fail(visionResult.Errors.Prepend(error));
                 }
+            }
+
+            // The attacker takes battle Round 1 during the campaign Turn they attacked in; the lane was built on Round 1 with them first.
+            int battleTurnQueueId = await context.TurnQueues.Where(queue => queue.BattleId == battle.Id).Select(queue => queue.Id).SingleAsync(cancelToken);
+            ServiceResultBase firstRoundResult = await battleRoundService.StartRoundAsync(context, battleTurnQueueId, roundNumber: 1, cancelToken);
+
+            if (firstRoundResult.HasSucceeded == false)
+            {
+                const string error = "The battle's first Round could not be opened, so the battle has not begun.";
+
+                logger.LogWarning("{Error} Battle Id: {BattleId}. Errors: {Errors}", error, battle.Id, string.Join("; ", firstRoundResult.Errors));
+
+                return ServiceResult<int>.Fail(firstRoundResult.Errors.Prepend(error));
             }
 
             if (ownTransaction is not null)
