@@ -38,13 +38,17 @@ interleave into a single order across the turn: "rode past the village, then raz
 village, then rode past" are different intelligence, and only a shared counter can tell them apart. See
 [intelligence-and-sightings.md](intelligence-and-sightings.md).
 
-The row hangs off the turn queue rather than off the game, so battle lanes get turn records on the same terms. `BattleRoundService` opens them: commencing a Battle opens battle Round 1 with the attacker's turn, and ending a battle turn hands play to the next Player on the lane, or rolls into the next battle round.
+The row hangs off the turn queue rather than off the game, so battle lanes get turn records on the same terms. Campaign and battle lanes share one implementation of opening a round, starting a turn, ending it and rolling into the next round: `TurnRoundService`. `CampaignRoundService` and `BattleRoundService` supply only what differs, which is the lane, the pipelines and the turn timer (24 hours on the campaign, none in battle). Commencing a Battle opens battle Round 1 with the attacker's turn.
 
 A lane may have **at most one open turn**, enforced by a filtered unique index. Opening a turn is
 idempotent and will close a stale open turn rather than refuse: a lane that could not hand the turn on
 would be a game nobody could finish.
 
-Every pipeline step reads and writes through the database context of whoever runs the pipeline, so its work joins that caller's transaction when there is one. Battle hand-overs and the start of a game run in a transaction. An ordinary campaign hand-over does not yet, so each step's work is kept even if a later one fails.
+Every pipeline step reads and writes through the database context of whoever runs the pipeline, so its work joins that caller's transaction. The whole hand-over is one transaction: ending the turn, rolling the round over and starting the next player's turn all land, or none do. If any step fails, nothing is kept and the turn is still open, so the Player can end it again.
+
+Ending a turn claims it first: the participant is marked as finished before any step runs, on condition that they are still taking that turn. If two requests to end the same turn arrive together, one waits for the other and is then refused, so the steps run once.
+
+A campaign turn and a battle turn can end at the same moment, because they are on different lanes. If both write to the same rows and SQL Server cancels one of them as a deadlock victim, that hand-over is run again from the start, up to three attempts in all. Nothing from a cancelled attempt is kept, so no step's work is done twice. If the last attempt is cancelled too, it fails like any other: its turn stays open and can be ended again. Commencing a Battle and starting a game run inside a larger transaction, so they are not retried.
 
 ### What happens when a campaign turn opens
 

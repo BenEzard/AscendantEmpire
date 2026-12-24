@@ -348,7 +348,6 @@ The allocator is `SettlementWorkAllocation`; `SettlementHarvestCalculator` appli
 - **The owner is the Structure's owner** — `StructureInstance.OwnedByPlayerId`, which is where a settlement's ownership lives and what a conquest moves. A captured settlement therefore harvests against its new owner's values from the round after it changes hands, which in practice means its materials at the new owner's yield.
 - **Rounding goes against the settlement**, in thousandths, the same way the tile's own arithmetic rounds against the tile.
 - **Water in a territory harvests normally.** A tile is harvested for whatever its biome has a base value for, so an owned coastal tile gives its Fish and no rule is needed to tell land from water.
-- **A rerun harvests twice.** The turn pipeline is not transactional, so if a later start-of-round process fails and the round is started again, every settlement harvests a second time. `Gathering` carries the same risk and the same TODO; both wait on the pipeline's retry story being settled.
 
 ### Where it lands
 

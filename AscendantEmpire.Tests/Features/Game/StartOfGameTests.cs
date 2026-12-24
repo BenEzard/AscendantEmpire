@@ -5,6 +5,8 @@ using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.MatchMaking.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
+using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndRound;
+using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndTurn;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartRound;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartTurn;
 using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
@@ -74,10 +76,11 @@ public class StartOfGameTests : GameSqlServerTestBase
 
         var campaignRoundService = new CampaignRoundService(
             new NullLogger<CampaignRoundService>(),
-            _campaignTurnService,
             new PlayerTurnService(new NullLogger<PlayerTurnService>(), DbFactory),
             startCampaignRoundPipeline,
-            startCampaignTurnPipeline);
+            Substitute.For<ITurnServicePipeline<IEndCampaignRoundProcess>>(),
+            startCampaignTurnPipeline,
+            Substitute.For<ITurnServicePipeline<IEndCampaignTurnProcess>>());
 
         return new UpdatePlayerDefinitionHandler(new NullLogger<UpdatePlayerDefinitionHandler>(), DbFactory, campaignRoundService);
     }

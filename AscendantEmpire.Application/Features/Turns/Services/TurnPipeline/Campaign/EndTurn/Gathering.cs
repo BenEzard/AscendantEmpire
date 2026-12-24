@@ -59,10 +59,6 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// <para>
 /// Forces in a Battle do not feed. That also delivers "only one side feeds from a tile": opposing Forces can only share a tile by being in a Battle on it.
 /// </para>
-/// <para>
-/// <b>Reruns.</b> Nothing records that a Player's Forces have already fed this Turn, so running this twice for one Turn feeds them twice. The turn pipeline is not
-/// transactional, so a retry after a later process fails would do exactly that - see the TODO below.
-/// </para>
 /// </remarks>
 internal class Gathering(
     IPlayerYieldValueReader yieldValueReader,
@@ -91,8 +87,6 @@ internal class Gathering(
         // TODO: A Force on another Player's managed tile feeds as on wild land, and what it takes is cleared at Round end. Waits on occupation being written.
         // TODO: A hidden Force feeding here raises the tile's shared Taken, which lowers what every watching Player sees (toolbar values, support level, Turns forecast) and so
         //       signals it is there. Going hungry must not give it away either. Waits on hiding and detection being modelled - see CM-45.
-        // TODO: Rerun risk. The pipeline is not transactional, so if a later end-of-Turn process fails and the Turn is ended again, these Forces feed a second time.
-        //       Guard it (a per-Force or per-Turn fed stamp) once the pipeline's retry story is settled.
 
         if (context.PlayerId is null)
         {

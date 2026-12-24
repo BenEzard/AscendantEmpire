@@ -21,29 +21,6 @@ public interface ICampaignTurnService
     Task<ServiceResult<CurrentCampaignTurn>> GetCurrentCampaignTurnForViewerAsync(int gameId, int viewerPlayerId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Returns information about the next Turn in the Campaign for a specific Game.
-    /// </summary>
-    Task<ServiceResult<CurrentCampaignTurn>> GetNextCampaignTurnAsync(int gameId, int turnOrderOfLastPlayer, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Returns information about the active player with the lowest TurnOrder in the Campaign for a specific Game.
-    /// </summary>
-    Task<ServiceResult<CurrentCampaignTurn>> GetFirstCampaignTurnAsync(int gameId);
-
-    /// <summary>
-    /// As <see cref="GetFirstCampaignTurnAsync(int)"/>, but reading through a context the caller supplies.
-    /// </summary>
-    /// <remarks>
-    /// Needed by callers working inside an open transaction. The parameterless-context overload makes its own context, which means a
-    /// separate connection that cannot see the caller's uncommitted writes - and would block on the rows they have locked. Pass the
-    /// context that did the writing and the read joins the same transaction.
-    /// </remarks>
-    /// <param name="context">The database context, and therefore the transaction, to read through.</param>
-    /// <param name="gameId">The Game whose Campaign Turn Queue is being read.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    Task<ServiceResult<CurrentCampaignTurn>> GetFirstCampaignTurnAsync(AscendantEmpireContext context, int gameId, CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// Returns the current campaign round number for a Game, or <c>0</c> when the game has no active campaign turn queue
     /// (e.g. before the campaign has started).
     /// </summary>
@@ -58,9 +35,8 @@ public interface ICampaignTurnService
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The overload to reach for from a handler that already has a context open, for the reason given on
-    /// <see cref="GetFirstCampaignTurnAsync"/>: a read on a context of its own takes a second connection, which cannot see the caller's uncommitted
-    /// writes and would block on the rows they have locked.
+    /// The overload to reach for from a handler that already has a context open: a read on a context of its own takes a second connection, which cannot
+    /// see the caller's uncommitted writes and would block on the rows they have locked.
     /// </para>
     /// <para>
     /// Answers <c>NotFound</c> rather than the <c>0</c> sentinel of the overload above, because a caller stamping a Round onto a row, or measuring a

@@ -57,8 +57,6 @@ internal class RegenerateTileSustenance(
     public async Task<string> ProcessAsync(TurnPipelineContextData context)
     {
         // TODO: Scorched earth setting Taken is undecided (see docs/design/campaign-map/tile-yield.md).
-        // TODO: Rerun risk. The pipeline is not transactional, so if a later end-of-Round process fails and the Round is ended again, these tiles regrow a second time.
-        //       Guard it (a per-Round regenerated stamp) once the pipeline's retry story is settled.
 
         AscendantEmpireContext db = context.SharedDbContext;
 

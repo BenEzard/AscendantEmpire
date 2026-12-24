@@ -237,7 +237,7 @@ A tile holds its food in two quite different ways, and what is eaten is charged 
 | The biome | A yield that regrows each round on wild land, and is full every round on managed land | Adds to the matching `*Taken` column on `CampaignMapDepletion` |
 | A MapResource patch | A stock, grown back at round end by its own rules — see [map-resources.md](map-resources.md#growth) | Lowers `MapResourceInstance.Quantity`, floored at 0 |
 
-`FoodConsumptionService` is the one place either write happens. It does not save: the turn pipeline is not transactional, so a save of its own would let a tile be charged for a feed whose casualties then failed to write.
+`FoodConsumptionService` is the one place either write happens. It does not save: its caller saves once with everything the feed did, so a tile is never charged for a feed whose casualties failed to write.
 
 An amount eaten off a patch is an amount of an **Asset**, while a patch's quantity is in its own units, so the amount is divided back by the type's yield rate before the quantity comes down.
 
@@ -699,7 +699,6 @@ Nothing in the codebase yet corresponds to:
 - **Patch growth in the forecast**: the support forecast does not model a MapResource's regrowth, so it counts a patch as a stock that only ever falls.
 - **Settlements harvesting patches**: a Settlement's harvest takes only the biome yield.
 - **Hidden Forces**: a hidden Force feeding raises the shared `Taken`, which signals that it is there.
-- **Rerun safety**: the pipeline is not transactional, so ending a turn again after a later process fails would feed the Forces a second time, and ending the round again would regrow every tile a second time. A per-turn fed stamp and a per-round regenerated stamp wait on the pipeline's retry story being settled.
 - **Telling the Player**: individual counts simply drop when a Force starves; nothing is raised in the notifications panel yet.
 - **Terrain improvements** — Irrigation (+50%) and Farm with crop (+300%). There is no terrain improvement entity, table or enum; see [infrastructure.md](infrastructure.md).
 - **Equipment bonus chains** — best-in-category selection across machinery, plough animals, hoes, fertilizers and pesticides.

@@ -17,8 +17,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// cut off from its parent, is simply not among the ones it moves - and one whose parent has no room keeps whatever would not fit.
 /// </para>
 /// <para>
-/// <b>Safe to re-run.</b> A run moves what the parent can hold and the next run sees that already delivered, so a retried end-of-Turn moves the same stock once -
-/// unlike <c>Gathering</c>, which has to guard against exactly that.
+/// <b>Safe to re-run.</b> A run moves what the parent can hold and the next run sees that already delivered, so the same stock moves once.
 /// </para>
 /// </remarks>
 internal class DeliverCampProduction(

@@ -2,6 +2,8 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
+using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndRound;
+using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndTurn;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartRound;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartTurn;
 using AscendantEmpire.Domain.Entities.Turns;
@@ -9,9 +11,14 @@ using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Turns;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
+
+using System.Data.Common;
+
+using static AscendantEmpire.Application.Common.ServiceResultBase;
 
 namespace AscendantEmpire.Tests.Features.Turns.Services;
 
@@ -27,7 +34,9 @@ namespace AscendantEmpire.Tests.Features.Turns.Services;
 public class CampaignRoundServiceTests : GameSqlServerTestBase
 {
     private ITurnServicePipeline<IStartCampaignRoundProcess> _startCampaignRoundPipeline = null!;
+    private ITurnServicePipeline<IEndCampaignRoundProcess> _endCampaignRoundPipeline = null!;
     private ITurnServicePipeline<IStartCampaignTurnProcess> _startCampaignTurnPipeline = null!;
+    private ITurnServicePipeline<IEndCampaignTurnProcess> _endCampaignTurnPipeline = null!;
     private ICampaignTurnService _campaignTurnService = null!;
     private ICampaignRoundService _campaignRoundService = null!;
 
@@ -59,9 +68,13 @@ public class CampaignRoundServiceTests : GameSqlServerTestBase
         (_queueId, _participant1Id, _participant2Id) = await SeedTurnQueueAsync();
 
         _startCampaignRoundPipeline = Substitute.For<ITurnServicePipeline<IStartCampaignRoundProcess>>();
+        _endCampaignRoundPipeline = Substitute.For<ITurnServicePipeline<IEndCampaignRoundProcess>>();
         _startCampaignTurnPipeline = Substitute.For<ITurnServicePipeline<IStartCampaignTurnProcess>>();
+        _endCampaignTurnPipeline = Substitute.For<ITurnServicePipeline<IEndCampaignTurnProcess>>();
 
         _startCampaignRoundPipeline.ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>()).Returns(ServiceResultBase.Succeed());
+        _endCampaignRoundPipeline.ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>()).Returns(ServiceResultBase.Succeed());
+        _endCampaignTurnPipeline.ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>()).Returns(ServiceResultBase.Succeed());
         _startCampaignTurnPipeline.ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>()).Returns(ServiceResultBase.Succeed());
 
         _campaignTurnService = new CampaignTurnService(new NullLogger<CampaignTurnService>(), DbFactory);
@@ -70,10 +83,11 @@ public class CampaignRoundServiceTests : GameSqlServerTestBase
 
         _campaignRoundService = new CampaignRoundService(
             new NullLogger<CampaignRoundService>(),
-            _campaignTurnService,
             _playerTurnService,
             _startCampaignRoundPipeline,
-            _startCampaignTurnPipeline);
+            _endCampaignRoundPipeline,
+            _startCampaignTurnPipeline,
+            _endCampaignTurnPipeline);
     }
 
     /// <summary>
@@ -143,7 +157,7 @@ public class CampaignRoundServiceTests : GameSqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        ServiceResultBase result = await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 1, _gameId);
+        ServiceResultBase result = await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 1);
 
         await using AscendantEmpireContext verifyContext = await DbFactory.CreateDbContextAsync();
         TurnQueueParticipant participant1 = verifyContext.TurnQueueParticipants.First(p => p.Id == _participant1Id);
@@ -161,7 +175,7 @@ public class CampaignRoundServiceTests : GameSqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 1, _gameId);
+        await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 1);
 
         await using AscendantEmpireContext verifyContext = await DbFactory.CreateDbContextAsync();
         TurnQueueParticipant participant2 = verifyContext.TurnQueueParticipants.First(p => p.Id == _participant2Id);
@@ -182,7 +196,7 @@ public class CampaignRoundServiceTests : GameSqlServerTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        ServiceResultBase result = await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 2, _gameId);
+        ServiceResultBase result = await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 2);
 
         await using AscendantEmpireContext verifyContext = await DbFactory.CreateDbContextAsync();
         TurnQueueParticipant participant1 = verifyContext.TurnQueueParticipants.First(p => p.Id == _participant1Id);
@@ -203,7 +217,7 @@ public class CampaignRoundServiceTests : GameSqlServerTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 3, _gameId);
+        await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 3);
 
         await using AscendantEmpireContext verifyContext = await DbFactory.CreateDbContextAsync();
         TurnQueue queue = verifyContext.TurnQueues.First(q => q.Id == _queueId);
@@ -221,7 +235,7 @@ public class CampaignRoundServiceTests : GameSqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 1, _gameId);
+        await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 1);
 
         await using AscendantEmpireContext verifyContext = await DbFactory.CreateDbContextAsync();
         TurnQueue queue = verifyContext.TurnQueues.First(q => q.Id == _queueId);
@@ -235,7 +249,7 @@ public class CampaignRoundServiceTests : GameSqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 1, _gameId);
+        await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 1);
 
         ServiceResultBase.ServiceResult<BackendContracts.Turns.GetCurrentCampaignTurn.CurrentCampaignTurn> currentTurn =
             await _campaignTurnService.GetCurrentCampaignTurnAsync(_gameId);
@@ -256,7 +270,7 @@ public class CampaignRoundServiceTests : GameSqlServerTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        ServiceResultBase result = await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 1, _gameId);
+        ServiceResultBase result = await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 1);
 
         await using AscendantEmpireContext verifyContext = await DbFactory.CreateDbContextAsync();
         TurnQueueParticipant participant1 = verifyContext.TurnQueueParticipants.First(p => p.Id == _participant1Id);
@@ -265,6 +279,290 @@ public class CampaignRoundServiceTests : GameSqlServerTestBase
         {
             Assert.That(result.HasSucceeded, Is.False);
             Assert.That(participant1.Status, Is.EqualTo(TurnQueueParticipantStatus.Pending), "Nobody should have been handed the Turn once the Round has failed to open.");
+        }
+    }
+
+    private async Task OpenFirstRoundAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        ServiceResultBase result = await _campaignRoundService.StartRoundAsync(context, _queueId, roundNumber: 1);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+    }
+
+    private async Task<ServiceResult<EndedTurn>> EndTurnAsync(int playerId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await _campaignRoundService.EndTurnAsync(context, _queueId, playerId);
+    }
+
+    /// <summary>
+    /// Makes one pipeline of the hand-over answer with the given result.
+    /// </summary>
+    private void ArrangePipelineResult(TurnPipelineType stage, ServiceResultBase result)
+    {
+        switch (stage)
+        {
+            case TurnPipelineType.EndCampaignTurn:
+                _endCampaignTurnPipeline.ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>()).Returns(call => RecordEndOfTurnWorkAsync(call.Arg<TurnPipelineContextData>(), result));
+                break;
+
+            case TurnPipelineType.EndCampaignRound:
+                _endCampaignRoundPipeline.ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>()).Returns(result);
+                break;
+
+            case TurnPipelineType.StartCampaignRound:
+                _startCampaignRoundPipeline.ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>()).Returns(result);
+                break;
+
+            case TurnPipelineType.StartCampaignTurn:
+                _startCampaignTurnPipeline.ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>()).Returns(result);
+                break;
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(stage), stage, "Not a stage of the campaign hand-over.");
+        }
+    }
+
+    /// <summary>
+    /// Stands in for the end-of-Turn steps: adds one to a stored number each time it runs, so work that was kept, lost or done twice all show.
+    /// </summary>
+    private static async Task<ServiceResultBase> RecordEndOfTurnWorkAsync(TurnPipelineContextData data, ServiceResultBase result)
+    {
+        await data.SharedDbContext.PlayerTurns
+            .Where(turn => turn.Id == data.PlayerTurnId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(turn => turn.LastAllocatedSequence, turn => turn.LastAllocatedSequence + 1));
+
+        return result;
+    }
+
+    [TestCase(TurnPipelineType.EndCampaignTurn, Description = "A failure while the Turn is ending keeps nothing and leaves the Turn open to end again.")]
+    [TestCase(TurnPipelineType.EndCampaignRound, Description = "A failure while the Round is ending keeps nothing, not even the end-of-Turn work before it.")]
+    [TestCase(TurnPipelineType.StartCampaignRound, Description = "A failure while the next Round opens keeps nothing, so the Queue does not move on to a Round nobody can play.")]
+    [TestCase(TurnPipelineType.StartCampaignTurn, Description = "A failure while the next Turn starts keeps nothing, so the Game is never left with nobody taking a Turn.")]
+    public async Task ShouldLeaveTheTurnOpenAndRetryableWhenAStageOfTheHandOverFails(TurnPipelineType failingStage)
+    {
+        // The last Turn of the Round, because its hand-over goes through every stage.
+        await OpenFirstRoundAsync();
+        await EndTurnAsync(_player1Id);
+
+        ArrangePipelineResult(TurnPipelineType.EndCampaignTurn, ServiceResultBase.Succeed());
+        ArrangePipelineResult(failingStage, ServiceResultBase.Fail("stage failed"));
+
+        ServiceResult<EndedTurn> failedResult = await EndTurnAsync(_player2Id);
+
+        await using (AscendantEmpireContext verifyContext = await DbFactory.CreateDbContextAsync())
+        {
+            TurnQueue queue = await verifyContext.TurnQueues.SingleAsync(q => q.Id == _queueId);
+            TurnQueueParticipant participant2 = await verifyContext.TurnQueueParticipants.SingleAsync(p => p.Id == _participant2Id);
+            PlayerTurn openTurn = await verifyContext.PlayerTurns.SingleAsync(t => t.TurnQueueId == _queueId && t.EndedAt == null);
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(failedResult.HasSucceeded, Is.False);
+                Assert.That(queue.CurrentRoundNumber, Is.EqualTo(1));
+                Assert.That(participant2.Status, Is.EqualTo(TurnQueueParticipantStatus.TakingTurn));
+                Assert.That(openTurn.PlayerId, Is.EqualTo(_player2Id));
+                Assert.That(openTurn.LastAllocatedSequence, Is.Zero, "The end-of-Turn work should have been rolled back.");
+            }
+        }
+
+        ArrangePipelineResult(failingStage, ServiceResultBase.Succeed());
+
+        ServiceResult<EndedTurn> retryResult = await EndTurnAsync(_player2Id);
+
+        await using AscendantEmpireContext retryContext = await DbFactory.CreateDbContextAsync();
+        PlayerTurn endedTurn = await retryContext.PlayerTurns.SingleAsync(t => t.TurnQueueId == _queueId && t.PlayerId == _player2Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(retryResult.HasSucceeded, Is.True, () => string.Join("; ", retryResult.Errors));
+            Assert.That(retryResult.SuccessValue?.RoundEnded, Is.True);
+            Assert.That(endedTurn.LastAllocatedSequence, Is.EqualTo(1), "The end-of-Turn work should have been done exactly once.");
+        }
+    }
+
+    [Test, Description("Play only moves forward through the order: a Pending Participant earlier than the Player who just finished waits for the next Round, or a Round would never end.")]
+    public async Task ShouldEndTheRoundWhenOnlyAnEarlierParticipantIsPending()
+    {
+        await OpenFirstRoundAsync();
+        await EndTurnAsync(_player1Id);
+
+        await using (AscendantEmpireContext arrangeContext = await DbFactory.CreateDbContextAsync())
+        {
+            await arrangeContext.TurnQueueParticipants
+                .Where(p => p.Id == _participant1Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.Status, TurnQueueParticipantStatus.Pending));
+        }
+
+        ServiceResult<EndedTurn> result = await EndTurnAsync(_player2Id);
+
+        Assert.That(result.SuccessValue?.RoundEnded, Is.True, () => string.Join("; ", result.Errors));
+    }
+
+    [Test, Description("Two requests that both saw the Turn open end it once: the loser is refused and runs no end-of-Turn work, or a double click would feed and build twice.")]
+    public async Task ShouldEndTheTurnOnceWhenTwoRequestsArriveTogether()
+    {
+        await OpenFirstRoundAsync();
+
+        // Holds each request at its first write, so both have already read the Turn as open.
+        var gate = new FirstWriteGate(expectedArrivals: 2);
+
+        ServiceResult<EndedTurn>[] results = await Task.WhenAll(EndTurnThroughGateAsync(gate), EndTurnThroughGateAsync(gate));
+
+        await using AscendantEmpireContext verifyContext = await DbFactory.CreateDbContextAsync();
+        TurnQueue queue = await verifyContext.TurnQueues.SingleAsync(q => q.Id == _queueId);
+        TurnQueueParticipant participant2 = await verifyContext.TurnQueueParticipants.SingleAsync(p => p.Id == _participant2Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(results.Count(result => result.HasSucceeded), Is.EqualTo(1));
+            Assert.That(results.Single(result => result.HasSucceeded == false).Errors, Is.EqualTo(new[] { "The Turn has already ended." }));
+            Assert.That(participant2.Status, Is.EqualTo(TurnQueueParticipantStatus.TakingTurn));
+            Assert.That(queue.CurrentRoundNumber, Is.EqualTo(1));
+        }
+
+        await _endCampaignTurnPipeline.Received(1).ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>());
+    }
+
+    [TestCase(1, true, Description = "A hand-over cancelled as a deadlock victim is run again, so the Player's Turn ends without them asking twice and its work is done once.")]
+    [TestCase(3, false, Description = "A hand-over that is cancelled every time gives up with the Turn still open, rather than retrying for ever.")]
+    public async Task ShouldRunTheHandOverAgainWhenItIsADeadlockVictim(int deadlocks, bool shouldEndTheTurn)
+    {
+        await OpenFirstRoundAsync();
+
+        // The real pipeline, because it turns the deadlock exception into an ordinary failure.
+        var step = new DeadlockingStep(DbFactory, _player1Id, _player2Id, deadlocks);
+        var service = new CampaignRoundService(
+            new NullLogger<CampaignRoundService>(),
+            _playerTurnService,
+            _startCampaignRoundPipeline,
+            _endCampaignRoundPipeline,
+            _startCampaignTurnPipeline,
+            new TurnServicePipeline<IEndCampaignTurnProcess>([step], NullLogger<TurnServicePipeline<IEndCampaignTurnProcess>>.Instance));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        ServiceResult<EndedTurn> result = await service.EndTurnAsync(context, _queueId, _player1Id);
+
+        await using AscendantEmpireContext verifyContext = await DbFactory.CreateDbContextAsync();
+        PlayerTurn player1Turn = await verifyContext.PlayerTurns.SingleAsync(t => t.TurnQueueId == _queueId && t.PlayerId == _player1Id);
+        PlayerTurn openTurn = await verifyContext.PlayerTurns.SingleAsync(t => t.TurnQueueId == _queueId && t.EndedAt == null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.EqualTo(shouldEndTheTurn), () => string.Join("; ", result.Errors));
+            Assert.That(step.Runs, Is.EqualTo(shouldEndTheTurn ? deadlocks + 1 : deadlocks));
+            Assert.That(player1Turn.LastAllocatedSequence, Is.EqualTo(shouldEndTheTurn ? 1 : 0), "Only an attempt that lands should keep its work.");
+            Assert.That(openTurn.PlayerId, Is.EqualTo(shouldEndTheTurn ? _player2Id : _player1Id));
+        }
+    }
+
+    /// <summary>
+    /// An end-of-Turn step that records its work, then loses a deadlock to a second connection for its first few runs.
+    /// </summary>
+    private sealed class DeadlockingStep(IDbContextFactory<AscendantEmpireContext> dbFactory, int firstPlayerId, int secondPlayerId, int deadlocks) : IEndCampaignTurnProcess
+    {
+        public int Runs { get; private set; }
+
+        public string ItemName => "Deadlocking Step";
+
+        public int ExecutionOrder => 1;
+
+        public async Task<string> ProcessAsync(TurnPipelineContextData context)
+        {
+            Runs++;
+
+            await RecordEndOfTurnWorkAsync(context, ServiceResultBase.Succeed());
+
+            if (Runs > deadlocks)
+            {
+                return string.Empty;
+            }
+
+            await using AscendantEmpireContext rival = await dbFactory.CreateDbContextAsync();
+            await using var rivalTransaction = await rival.Database.BeginTransactionAsync();
+
+            // Makes SQL Server always pick the hand-over as the victim. EF has no equivalent.
+            await rival.Database.ExecuteSqlRawAsync("SET DEADLOCK_PRIORITY HIGH");
+
+            await LockPlayerAsync(context.SharedDbContext, firstPlayerId);
+            await LockPlayerAsync(rival, secondPlayerId);
+
+            Task rivalWaits = LockPlayerAsync(rival, firstPlayerId);
+
+            try
+            {
+                await LockPlayerAsync(context.SharedDbContext, secondPlayerId);
+            }
+            finally
+            {
+                await rivalWaits;
+            }
+
+            return "The deadlock did not happen.";
+        }
+
+        private static Task<int> LockPlayerAsync(AscendantEmpireContext context, int playerId)
+        {
+            return context.Players
+                .Where(player => player.Id == playerId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(player => player.RulerTitle, "Locked"));
+        }
+    }
+
+    private async Task<ServiceResult<EndedTurn>> EndTurnThroughGateAsync(FirstWriteGate gate)
+    {
+        await using AscendantEmpireContext plainContext = await DbFactory.CreateDbContextAsync();
+
+        DbContextOptions<AscendantEmpireContext> options = new DbContextOptionsBuilder<AscendantEmpireContext>()
+            .UseSqlServer(plainContext.Database.GetConnectionString())
+            .AddInterceptors(new FirstWriteInterceptor(gate))
+            .Options;
+
+        await using var context = new AscendantEmpireContext(options);
+
+        return await _campaignRoundService.EndTurnAsync(context, _queueId, _player1Id);
+    }
+
+    /// <summary>
+    /// Opens once the expected number of requests have reached it.
+    /// </summary>
+    private sealed class FirstWriteGate(int expectedArrivals)
+    {
+        private readonly TaskCompletionSource _everyoneArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrivals;
+
+        public Task ArriveAsync()
+        {
+            if (Interlocked.Increment(ref _arrivals) == expectedArrivals)
+            {
+                _everyoneArrived.SetResult();
+            }
+
+            return _everyoneArrived.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+    }
+
+    private sealed class FirstWriteInterceptor(FirstWriteGate gate) : DbCommandInterceptor
+    {
+        private bool _hasArrived;
+
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (_hasArrived == false)
+            {
+                _hasArrived = true;
+                await gate.ArriveAsync();
+            }
+
+            return result;
         }
     }
 

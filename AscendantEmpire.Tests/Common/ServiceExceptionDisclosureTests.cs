@@ -61,18 +61,6 @@ internal class ServiceExceptionDisclosureTests
         await Assert.ThrowsAsync<TimeoutException>(() => BuildTurnService().GetCurrentCampaignTurnAsync(_GAME_ID));
     }
 
-    [Test, Description("A failure finding who plays next is left to the mediator pipeline rather than described in the result.")]
-    public async Task ShouldLetAFailureReadingTheNextTurnGoAsync()
-    {
-        await Assert.ThrowsAsync<TimeoutException>(() => BuildTurnService().GetNextCampaignTurnAsync(_GAME_ID, turnOrderOfLastPlayer: 1));
-    }
-
-    [Test, Description("A failure finding who leads the Round is left to the round service, which catches it and says nothing about the cause.")]
-    public async Task ShouldLetAFailureReadingTheFirstTurnGoAsync()
-    {
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => BuildTurnService().GetFirstCampaignTurnAsync(_disposedContext, _GAME_ID));
-    }
-
     [Test, Description("A failure loading a Player's Observers is left to the mediator pipeline, because the map handlers return this service's errors to the client.")]
     public async Task ShouldLetAFailureReadingAPlayersFieldOfViewGoAsync()
     {

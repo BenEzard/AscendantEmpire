@@ -7,7 +7,7 @@ namespace AscendantEmpire.Application.Helpers.Randomness;
 /// <para>
 /// A single long-lived <see cref="Random"/> per Game would make every roll depend on how many rolls happened to come before it, which is three separate
 /// problems at once. The order Forces are processed in would decide their luck. A process re-run after a failure would produce different results from its
-/// first attempt - and the end-of-Turn pipeline is not transactional, so that happens. And adding a roll anywhere would shift every roll after it, changing
+/// first attempt - and a Turn whose hand-over fails is ended again, so that happens. And adding a roll anywhere would shift every roll after it, changing
 /// how an existing Game plays out. Deriving a seed per roll has none of them.
 /// </para>
 /// <para>

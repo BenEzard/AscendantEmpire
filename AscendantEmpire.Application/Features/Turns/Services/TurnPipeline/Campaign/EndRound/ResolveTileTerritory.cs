@@ -15,9 +15,8 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// the pipeline's door into them, in the same way <c>RegenerateTileSustenance</c> is the door into the regrowth calculator.
 /// </para>
 /// <para>
-/// <b>No rerun guard, and it needs none.</b> The processes beside it accumulate - construction advances, tiles regrow - so running a Round twice does their work twice,
-/// and both carry a TODO about it. This one recomputes the whole territory from the tile columns and the claim rows and writes a diff, so a second run on the same state
-/// decides exactly the same thing and writes nothing.
+/// <b>Idempotent.</b> It recomputes the whole territory from the tile columns and the claim rows and writes a diff, so a second run on the same state decides exactly the
+/// same thing and writes nothing.
 /// </para>
 /// <para>
 /// Player-neutral: borders are a fact about the Game rather than about whose Turn it was, so this runs once for the Round rather than once per Player.
@@ -33,9 +32,7 @@ internal class ResolveTileTerritory(
 
     public async Task<string> ProcessAsync(TurnPipelineContextData context)
     {
-        // TODO: The rest of the per-Round pass is still to come, and none of it is idempotent the way this is: the rebellion countdown stepping down, the Abandoned
-        //       five-Turn revert and the attrition timers all accumulate. The first of them to join this process needs the per-Round stamp RegenerateTileSustenance and
-        //       BuildingStructure are both waiting on - the freedom from one here is earned by writing a diff, and must not be inherited by accident.
+        // TODO: The rest of the per-Round pass is still to come: the rebellion countdown stepping down, the Abandoned five-Turn revert and the attrition timers.
         // TODO: An ally's claimed and owned tiles should count towards the claim supply range and should seal an enclosure ring. There is no alliance model to read, so
         //       ClaimSupplyRange takes a friendly-Player set that currently holds one id - see docs/design/campaign-map/tile-ownership.md, "Allies".
 

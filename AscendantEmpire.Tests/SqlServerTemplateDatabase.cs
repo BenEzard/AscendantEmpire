@@ -112,6 +112,9 @@ internal static class SqlServerTemplateDatabase
         // database is created explicitly via master first and the migrations are pointed at it afterwards.
         await ExecuteOnMasterAsync($"CREATE DATABASE [{TEMPLATE_DATABASE_NAME}]");
 
+        // EF Core turns this on for a database it creates itself, and it decides whether a read waits for another transaction's writes.
+        await ExecuteOnMasterAsync($"ALTER DATABASE [{TEMPLATE_DATABASE_NAME}] SET READ_COMMITTED_SNAPSHOT ON");
+
         DbContextOptions<AscendantEmpireContext> options = new DbContextOptionsBuilder<AscendantEmpireContext>()
             .UseSqlServer(BuildConnectionString(containerConnectionString, TEMPLATE_DATABASE_NAME), sqlServer => sqlServer.CommandTimeout(LONG_RUNNING_COMMAND_TIMEOUT_SECONDS))
             // Suppress the warning that fires when the model has pending changes not yet captured in a migration.

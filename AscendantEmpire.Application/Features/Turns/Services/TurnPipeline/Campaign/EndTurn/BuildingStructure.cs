@@ -84,8 +84,6 @@ internal class BuildingStructure(
         // TODO: Construction is free. Nothing is spent to raise a Structure, so BuildPointsRequired is the only cost a building has. Materials and labour belong here once the asset
         //       bank exists to draw them from - see docs/design/settlements.md, "Asset banks". That is also why this process runs after Gathering: it is placed to be able
         //       to draw on what was just collected.
-        // TODO: Rerun risk, the same one Gathering carries. The turn pipeline is not transactional, so if a later end-of-Turn process fails and the Turn is ended again,
-        //       every Structure here advances a second time. Guard it (a per-Structure advanced-on-Turn stamp) once the pipeline's retry story is settled.
         // TODO: Nothing can be under construction on a battle map, because nothing builds there. The filter below says so rather than relying on it.
 
         ArgumentNullException.ThrowIfNull(context);

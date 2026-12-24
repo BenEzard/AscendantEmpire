@@ -32,11 +32,8 @@ public sealed record TurnPipelineContextData
     public int? BattleId { get; init; }
 
     /// <summary>
-    /// The Battle's own <c>turns.TurnQueue</c>, carried alongside <see cref="BattleId"/> so a process need not look the lane up.
+    /// The <c>turns.TurnQueue</c> of the lane the pipeline is running on, so a process need not look it up.
     /// </summary>
-    /// <remarks>
-    /// <c>Null</c> for the campaign pipelines.
-    /// </remarks>
     public int? TurnQueueId { get; init; }
 
     /// <summary>

@@ -40,7 +40,6 @@ internal class RegenerateMapResources(
     public async Task<string> ProcessAsync(TurnPipelineContextData context)
     {
         // TODO: An owned tile should regenerate against its owner's modifiers (PlayerMapResourceModifier). Every tile uses its habitat's values for now.
-        // TODO: Rerun risk, as in RegenerateTileSustenance: the pipeline is not transactional, so a Round ended again grows every instance a second time.
 
         AscendantEmpireContext dbContext = context.SharedDbContext;
 

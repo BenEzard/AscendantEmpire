@@ -359,13 +359,7 @@ true with no rows behind it comes back in the deltas with the flag cleared, even
 about it moved. That is the one thing `TileOwnershipDerivation` has to tolerate, and the pass is where
 it gets put right.
 
-**The pass is monotone, and therefore idempotent.** It only ever grants ownership or takes a claim
-away, and it decides both from the tile columns and the claim rows rather than from anything a
-previous run left behind — so running it twice on the same state writes nothing the second time.
-That is what lets it sit in a turn pipeline which is not transactional and carries no per-round stamp,
-unlike the accumulating processes beside it. The rest of the pass will not inherit that for free: the
-rebellion countdown, the abandoned revert and the attrition timers all accumulate, so the first of
-them to join needs the stamp the other processes are waiting on.
+**The pass is monotone, and therefore idempotent.** It only ever grants ownership or takes a claim away, and it decides both from the tile columns and the claim rows rather than from anything a previous run left behind — so running it twice on the same state writes nothing the second time. The rest of the pass will not inherit that for free: the rebellion countdown, the abandoned revert and the attrition timers all accumulate.
 
 **Where two Players could want one tile, the earlier in the turn queue takes it** —
 `TurnQueueParticipant.TurnOrder`. The per-turn writes settle it by themselves, since a Player's

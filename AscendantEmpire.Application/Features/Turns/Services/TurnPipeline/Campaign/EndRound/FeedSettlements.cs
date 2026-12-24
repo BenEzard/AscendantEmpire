@@ -56,9 +56,6 @@ internal class FeedSettlements(
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        // TODO: Rerun risk. The pipeline is not transactional, so a retried end of Round feeds and grows every Settlement a second time, as the harvest and
-        //       Gathering would. Guard all three once the pipeline's retry story is settled.
-
         AscendantEmpireContext db = context.SharedDbContext;
 
         SettlementDiet? diet = await SettlementDiet.ReadAsync(db);

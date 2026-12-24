@@ -21,8 +21,7 @@ internal interface IFoodConsumptionService
     /// Spends everything in <paramref name="consumptions"/> against the caller's context.
     /// </summary>
     /// <remarks>
-    /// <b>Does not save.</b> The turn pipeline is not transactional, so a save of its own would let a tile be charged for a feed whose casualties then
-    /// failed to write. The caller saves once, with everything the feed did in it.
+    /// <b>Does not save.</b> The caller saves once, with everything the feed did in it, so a tile is never charged for a feed whose casualties failed to write.
     /// </remarks>
     /// <param name="gameId">The Game the tiles are in, so a patch in another Game can never be charged.</param>
     Task ConsumeAsync(

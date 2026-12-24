@@ -15,7 +15,7 @@ internal interface IMapResourceRegenerationWriter
     /// Writes the plan in one transaction: the deletes, the updates, the instances spread created, and the discoveries they inherit from their spreaders.
     /// </summary>
     /// <remarks>
-    /// The pipeline is not transactional, so writing spread, growth and regrowth together is what keeps a failure from leaving the Round half regenerated.
+    /// Writing spread, growth and regrowth together keeps a failure from leaving the Round half regenerated.
     /// </remarks>
     Task WriteAsync(AscendantEmpireContext context, int gameId, int currentRoundNumber, MapResourceRegenerationPlan plan, CancellationToken cancelToken = default);
 }

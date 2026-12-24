@@ -284,7 +284,7 @@ internal class AssetBankDeliveryServiceTests : AssetBankTestBase
         }
     }
 
-    [Test, Description("A second run in one Turn moves the same stock once, which is what makes a delivery safe inside a pipeline that has no retry story.")]
+    [Test, Description("A second run in one Turn moves the same stock once, because the first run already took it out of the camp.")]
     public async Task ShouldMoveTheStockOnceWhenRunTwice()
     {
         Guid networkKey = Guid.NewGuid();

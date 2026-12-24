@@ -29,8 +29,15 @@ internal static class CampaignTurnQueueQuery
     /// </summary>
     public static IQueryable<TurnQueue> Active(AscendantEmpireContext context, int gameId)
     {
+        return Active(context).Where(queue => queue.GameId == gameId);
+    }
+
+    /// <summary>
+    /// Every Game's live campaign turn queue, for a caller that already knows the queue's id.
+    /// </summary>
+    public static IQueryable<TurnQueue> Active(AscendantEmpireContext context)
+    {
         return context.TurnQueues
-            .Where(queue => queue.GameId == gameId)
             .Where(queue => queue.QueueType == TurnQueueType.Campaign)
             .Where(queue => queue.BattleId == null)
             .Where(queue => queue.IsCompleted == false);

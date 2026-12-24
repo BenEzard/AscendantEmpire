@@ -1,14 +1,9 @@
-﻿using AscendantEmpire.Application.Common;
-using AscendantEmpire.Application.Common.Messaging;
+﻿using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPossibleActions;
-using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
-using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndRound;
-using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndTurn;
 using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
-using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Enums.Turns;
 using AscendantEmpire.FrontendContracts.Turns.EndCampaignTurnOrder;
 
@@ -65,11 +60,7 @@ internal class EndCampaignTurnHandler(
     ILogger<EndCampaignTurnHandler> logger,
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     IEndCampaignTurnPossibleActionService possibleActionService,
-    ITurnServicePipeline<IEndCampaignTurnProcess> endCampaignTurnPipeline,
-    ITurnServicePipeline<IEndCampaignRoundProcess> endCampaignRoundPipeline,
-    ICampaignTurnService campaignTurnService,
     ICampaignRoundService campaignRoundService,
-    IPlayerTurnService playerTurnService,
     ICampaignTurnAccessService campaignTurnAccessService) : IRequestHandler<EndCampaignTurnRequest, ServiceResult<EndCampaignTurnOutcome>>
 {
 
@@ -99,17 +90,6 @@ internal class EndCampaignTurnHandler(
         }
 
         CurrentCampaignTurn currentTurn = currentTurnResult.SuccessValue;
-
-        await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
-
-        // Return the Turn Queue and Queue Participant records
-        ServiceResult<DTQueueInfo> queueInfoResult = await GetQueueInformationAsync(context, currentTurn, cancelToken);
-        if (queueInfoResult.HasSucceeded == false || queueInfoResult.SuccessValue is null)
-        {
-            return ServiceResult<EndCampaignTurnOutcome>.Fail(queueInfoResult.Errors);
-        }
-
-        DTQueueInfo queueInfo = queueInfoResult.SuccessValue;
 
         // Developer_AllAboutMe is meant to skip every other Player's Turn and come straight back round to this one. Nothing implements that yet, so
         // say so plainly rather than quietly ending a single Turn, which is not what the caller asked for.
@@ -149,97 +129,24 @@ internal class EndCampaignTurnHandler(
         //      then some of those units may have remaining movement points, so you have to let the user move them as well.
         //
         //      At the start of the turn you have a list of units to move. Then after the auto-actions, you might have more to move.
-        return await EndTurnAndStartNextAsync(context, currentTurn, queueInfo, cancelToken);
-    }
+        await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
-    /// <summary>
-    /// Ends the current Player's Turn and hands play on to whoever goes next.
-    /// </summary>
-    /// <remarks>
-    /// <para>Mid-Round that means starting the next Player's Turn. On the last Turn of a Round it means closing the Round, opening the next one, and
-    /// starting the Turn of whoever leads it.</para>
-    /// <para>Every step is guarded, because a half-applied hand-over is worse than a refused one: if the Turn cannot be closed, or the Player who
-    /// should play next cannot be resolved, the call fails rather than leaving the Queue with nobody active and the Game unplayable.</para>
-    /// </remarks>
-    /// <param name="context">The database context used to persist the hand-over.</param>
-    /// <param name="currentTurn">The Turn being ended.</param>
-    /// <param name="queueInfo">The Turn Queue and Participant records behind that Turn.</param>
-    /// <param name="cancelToken">Cancellation token.</param>
-    private async Task<ServiceResult<EndCampaignTurnOutcome>> EndTurnAndStartNextAsync(
-        AscendantEmpireContext context,
-        CurrentCampaignTurn currentTurn,
-        DTQueueInfo queueInfo,
-        CancellationToken cancelToken)
-    {
-        // Start the End Turn pipeline processing, then stamp the Participant and Queue records.
-        ServiceResultBase endTurnResult = await EndTurnAsync(context, currentTurn);
+        // Not cancellable: a Player who ends their Turn and closes the page has still ended it.
+        ServiceResult<EndedTurn> endTurnResult = await campaignRoundService.EndTurnAsync(context, currentTurn.TurnQueueId, request.PlayerId, CancellationToken.None);
 
-        if (endTurnResult.HasSucceeded == false)
+        if (endTurnResult.HasSucceeded == false || endTurnResult.SuccessValue is null)
         {
+            logger.LogWarning("The Campaign Turn of Player Id {PlayerId} in Game Id {GameId} was not ended. Errors: {Errors}", request.PlayerId, request.GameId, string.Join("; ", endTurnResult.Errors));
+
             return ServiceResult<EndCampaignTurnOutcome>.Fail(endTurnResult.Errors);
         }
 
-        bool lastTurnInRound = queueInfo.CurrentParticipant.TurnOrder == queueInfo.GreatestTurnOrder;
-
-        if (lastTurnInRound == false)
-        { // Not the last turn in the Round, so start the next Turn.
-            ServiceResult<CurrentCampaignTurn> nextTurnResult = await campaignTurnService.GetNextCampaignTurnAsync(currentTurn.GameId,
-                turnOrderOfLastPlayer: queueInfo.CurrentParticipant.TurnOrder,
-                cancelToken);
-
-            if (nextTurnResult.HasSucceeded == false || nextTurnResult.SuccessValue is null)
-            {
-                const string error = "An error occurred while retrieving the next Campaign turn.";
-                logger.LogError("{Error} Errors: {Errors}", error, string.Join(Environment.NewLine, nextTurnResult.Errors));
-
-                return ServiceResult<EndCampaignTurnOutcome>.Fail(error);
-            }
-
-            ServiceResultBase startNextTurnResult = await campaignRoundService.StartNextTurnAsync(context, nextTurnResult.SuccessValue);
-
-            if (startNextTurnResult.HasSucceeded == false)
-            {
-                const string error = "An error occurred while starting the next Campaign turn.";
-                logger.LogError("{Error} Errors: {Errors}", error, string.Join(Environment.NewLine, startNextTurnResult.Errors));
-
-                return ServiceResult<EndCampaignTurnOutcome>.Fail(startNextTurnResult.Errors);
-            }
-
-            return ServiceResult<EndCampaignTurnOutcome>.Succeed(new EndCampaignTurnOutcome
-            {
-                TurnEnded = true,
-                RoundEnded = false,
-                PossibleActions = []
-            });
-        }
-
-        // That was the last Turn in the Round, so the Round closes before anybody plays again.
-        ServiceResultBase endRoundResult = await EndRoundAsync(context, currentTurn);
-
-        if (endRoundResult.HasSucceeded == false)
-        {
-            return ServiceResult<EndCampaignTurnOutcome>.Fail(endRoundResult.Errors);
-        }
-
-        // Opening the Round is a complete hand-over: the service resets every active Participant to Pending, moves the Queue on, and starts
-        // the Turn of whoever leads the new Round. Nothing needs to follow it here, and the same call is what starts a brand new Game.
-        int nextRoundNumber = currentTurn.CurrentRoundNumber + 1;
-
-        ServiceResultBase startRoundResult = await campaignRoundService.StartRoundAsync(context, queueInfo.TurnQueue.Id, nextRoundNumber, currentTurn.GameId);
-
-        if (startRoundResult.HasSucceeded == false)
-        {
-            const string error = "An error occurred while starting the next Round.";
-            logger.LogError("{Error} Errors: {Errors}", error, string.Join(Environment.NewLine, startRoundResult.Errors));
-
-            return ServiceResult<EndCampaignTurnOutcome>.Fail(startRoundResult.Errors);
-        }
-
+        // No possible actions, because it is now somebody else's Turn.
         return ServiceResult<EndCampaignTurnOutcome>.Succeed(new EndCampaignTurnOutcome
         {
             TurnEnded = true,
-            RoundEnded = true,
-            PossibleActions = [] // Return no items here because it's a different Players turn.
+            RoundEnded = endTurnResult.SuccessValue.RoundEnded,
+            PossibleActions = []
         });
     }
 
@@ -275,173 +182,5 @@ internal class EndCampaignTurnHandler(
         }
 
         return ServiceResult<CurrentCampaignTurn>.Succeed(currentTurn);
-    }
-
-    private record DTQueueInfo
-    {
-        public TurnQueue TurnQueue { get; init; } = null!;
-        public TurnQueueParticipant CurrentParticipant { get; init; } = null!;
-        public List<TurnQueueParticipant> ActiveParticipants { get; init; } = [];
-        public int LeastTurnOrder { get; init; }
-        public int GreatestTurnOrder { get; init; }
-    }
-
-    private async Task<ServiceResult<DTQueueInfo>> GetQueueInformationAsync(
-        AscendantEmpireContext context,
-        CurrentCampaignTurn currentTurn,
-        CancellationToken cancelToken)
-    {
-        // Get the Turn Queue record, and the Participant record for the current Player.
-        var models = await context.TurnQueues
-            .Where(q => q.Id == currentTurn.TurnQueueId)
-            .Select(q => new
-            {
-                TurnQueue = q,
-                CurrentParticipant = q.TurnQueueParticipants.SingleOrDefault(p => p.Id == currentTurn.TurnQueueParticipantId),
-                ActiveParticipants = q.TurnQueueParticipants.Where(p => p.IsActiveInLane).ToList()
-            })
-            .SingleOrDefaultAsync(cancelToken);
-
-        if (models is null)
-        {
-            return ServiceResult<DTQueueInfo>.NotFound("Turn queue was not found.");
-        }
-
-        if (models.CurrentParticipant is null)
-        {
-            return ServiceResult<DTQueueInfo>.NotFound("Current turn queue participant was not found.");
-        }
-
-        // Every Turn Queue has at least the Participant we just found, so the aggregates below always have a row to work on.
-        return ServiceResult<DTQueueInfo>.Succeed(new DTQueueInfo
-        {
-            TurnQueue = models.TurnQueue,
-            CurrentParticipant = models.CurrentParticipant,
-            ActiveParticipants = models.ActiveParticipants,
-            LeastTurnOrder = models.ActiveParticipants.Min(p => p.TurnOrder),
-            GreatestTurnOrder = models.ActiveParticipants.Max(p => p.TurnOrder)
-        });
-    }
-
-    private async Task<ServiceResultBase> EndRoundAsync(AscendantEmpireContext context, CurrentCampaignTurn currentTurn)
-    {
-        // Update the Turn Queue record to end the Round
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-
-        int updated = await context.TurnQueues
-            .Where(q => q.Id == currentTurn.TurnQueueId)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(q => q.CurrentTurnStartAt, (DateTimeOffset?)null)
-                .SetProperty(q => q.CurrentScheduledTurnEndAt, (DateTimeOffset?)null)
-                .SetProperty(q => q.CurrentActualTurnEndAt, (DateTimeOffset?)null)
-                .SetProperty(q => q.UpdatedAt, now),
-                CancellationToken.None);
-
-        if (updated == 0)
-        {
-            logger.LogWarning("No Turn Queue record was updated for End of Round, Turn Queue Id {TurnQueueId}.", currentTurn.TurnQueueId);
-            return ServiceResult.Fail("Failed to update Turn Queue record to end the Round.");
-        }
-
-        // Then process the End Round pipeline
-        var endRoundContext = new TurnPipelineContextData(TurnPipelineType.EndCampaignRound, currentTurn.GameId, currentTurn.CurrentRoundNumber) { SharedDbContext = context };
-        ServiceResultBase endRoundResult = await endCampaignRoundPipeline.ProcessPipelineAsync(endRoundContext);
-
-        if (endRoundResult.HasSucceeded == false)
-        {
-            string error = $"An error occurred during end round pipeline processing. Errors: {string.Join("; ", endRoundResult.Errors)}";
-            logger.LogError("{Error}", error);
-            return ServiceResultBase.Fail(error);
-        }
-
-        return ServiceResultBase.Succeed();
-    }
-
-    /// <summary>
-    /// Processes the end-of-turn operations for the specified campaign turn asynchronously.
-    /// </summary>
-    /// <remarks>This method coordinates the end turn pipeline and updates the database accordingly. If any
-    /// step fails, the result will indicate failure and include error details.</remarks>
-    /// <param name="context">The database context used to persist changes related to the end of the turn.</param>
-    /// <param name="currentTurn">The current campaign turn to be ended.</param>
-    /// <returns>A task that represents the asynchronous operation. The task result contains a ServiceResultBase indicating
-    /// whether the end turn process succeeded or failed, including any error information.</returns>
-    private async Task<ServiceResultBase> EndTurnAsync(AscendantEmpireContext context, CurrentCampaignTurn currentTurn)
-    {
-        // Every Turn is opened before its start-of-turn pipeline runs, so the Turn being ended always has a row. Refuse before anything is written if it does
-        // not: the end-of-turn pipeline and the close below both act on that row, and ending the Turn without it would lose it from the record.
-        if (currentTurn.PlayerTurnId is not int playerTurnId)
-        {
-            string missingTurnError = $"Turn Queue Id {currentTurn.TurnQueueId} in Game Id {currentTurn.GameId} has no open Player Turn for Player Id {currentTurn.PlayerId}, so the Turn cannot be ended.";
-            logger.LogError("{Error}", missingTurnError);
-
-            return ServiceResultBase.Fail(missingTurnError);
-        }
-
-        // Start the End Turn pipeline processing
-        var endTurnContext = new TurnPipelineContextData(TurnPipelineType.EndCampaignTurn, currentTurn.GameId, currentTurn.PlayerId, currentTurn.CurrentRoundNumber)
-        {
-            PlayerTurnId = playerTurnId,
-            SharedDbContext = context
-        };
-
-        ServiceResultBase endTurnResult = await endCampaignTurnPipeline.ProcessPipelineAsync(endTurnContext);
-
-        if (endTurnResult.HasSucceeded == false)
-        {
-            string error = $"An error occurred during end turn pipeline processing. Errors: {string.Join("; ", endTurnResult.Errors)}";
-            logger.LogError("{Error}", error);
-            return ServiceResultBase.Fail(error);
-        }
-
-        // Update the Turn Queue Participant record to end the turn
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        int updated = await context.TurnQueueParticipants
-            .Where(x => x.Id == currentTurn.TurnQueueParticipantId)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(x => x.Status, TurnQueueParticipantStatus.TurnCompleted_Manual)
-                .SetProperty(x => x.LastCompletedRoundNumber, currentTurn.CurrentRoundNumber)
-                .SetProperty(x => x.LastTurnEndedAt, now),
-                CancellationToken.None);
-
-        if (updated == 0)
-        {
-            logger.LogWarning("No Turn Queue Participant record was updated for Participant Id {ParticipantId}.", currentTurn.TurnQueueParticipantId);
-            return ServiceResult.Fail("Failed to update Turn Queue Participant record to end the turn.");
-        }
-
-        // Update the Turn Queue record to end the turn
-        updated = await context.TurnQueues
-            .Where(q => q.Id == currentTurn.TurnQueueId)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(q => q.CurrentTurnStartAt, (DateTimeOffset?)null)
-                .SetProperty(q => q.CurrentActualTurnEndAt, now)
-                .SetProperty(q => q.UpdatedAt, now),
-                CancellationToken.None);
-
-        if (updated == 0)
-        {
-            logger.LogWarning("No Turn Queue record was updated for Turn Queue Id {TurnQueueId}.", currentTurn.TurnQueueId);
-            return ServiceResult.Fail("Failed to update Turn Queue record to end the turn.");
-        }
-
-        // Closed last, after the pipeline and after the Queue clock.
-        ServiceResultBase closeTurnResult = await playerTurnService.ClosePlayerTurnAsync(context, currentTurn.TurnQueueId, currentTurn.PlayerId);
-
-        if (closeTurnResult.HasSucceeded == false)
-        {
-            string closeError = $"Failed to close the Player Turn for Turn Queue Id {currentTurn.TurnQueueId}, Player Id {currentTurn.PlayerId}.";
-            logger.LogError("{Error} Errors: {Errors}", closeError, string.Join(Environment.NewLine, closeTurnResult.Errors));
-
-            return ServiceResultBase.Fail(closeTurnResult.Errors);
-        }
-
-        return ServiceResultBase.Succeed();
-    }
-
-    private async Task<ServiceResult<int?>> IsVictoryAchievedAsync()
-    {
-        // TODO: Implement victory condition checks here.
-        return await Task.FromResult(ServiceResult<int?>.Succeed(null));
     }
 }

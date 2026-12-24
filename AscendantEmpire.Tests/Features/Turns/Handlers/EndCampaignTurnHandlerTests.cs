@@ -59,8 +59,7 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
     private int _participant1Id; // TurnOrder 1
     private int _participant2Id; // TurnOrder 2
 
-    // The open Player Turn rows behind those participants. Player 2's stays null until ArrangePlayer2TakingTurnAsync hands the Turn to them, which is also
-    // what the real "next" lookup returns for a Turn that has not opened yet.
+    // The open Player Turn rows behind those participants. Player 2's stays null until ArrangePlayer2TakingTurnAsync hands the Turn to them.
     private int _player1TurnId;
     private int? _player2TurnId;
 
@@ -118,13 +117,14 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
             _player1TurnId = openPlayer1TurnResult.SuccessValue;
         }
 
-        // The round service does the real writing, so it is built for real over the mocked pipelines and turn lookups.
+        // The round service does the real writing, so it is built for real over the mocked pipelines.
         _campaignRoundService = new CampaignRoundService(
             new NullLogger<CampaignRoundService>(),
-            _campaignTurnService,
             _playerTurnService,
             _startCampaignRoundPipeline,
-            _startCampaignTurnPipeline);
+            _endCampaignRoundPipeline,
+            _startCampaignTurnPipeline,
+            _endCampaignTurnPipeline);
 
         // Real, over the two mocks it reads through, so the membership and open-Turn stubs each test already arranges keep driving the handler unchanged.
         _campaignTurnAccessService = new CampaignTurnAccessService(
@@ -136,11 +136,7 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
             new NullLogger<EndCampaignTurnHandler>(),
             DbFactory,
             _possibleActionService,
-            _endCampaignTurnPipeline,
-            _endCampaignRoundPipeline,
-            _campaignTurnService,
             _campaignRoundService,
-            _playerTurnService,
             _campaignTurnAccessService);
     }
 
@@ -202,8 +198,7 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
     /// Returns a CurrentCampaignTurn representing player 1's turn (TurnOrder 1, not last in round).
     /// </summary>
     /// <remarks>
-    /// Carries player 1's open Player Turn, as the real "current" lookup does. Mocks of the "first" lookup clear it, because that describes a Turn that has not
-    /// opened yet.
+    /// Carries player 1's open Player Turn, as the real "current" lookup does.
     /// </remarks>
     private CurrentCampaignTurn Player1Turn() => new()
     {
@@ -220,8 +215,7 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
     /// Returns a CurrentCampaignTurn representing player 2's turn (TurnOrder 2, last in round).
     /// </summary>
     /// <remarks>
-    /// Its Player Turn is null until <see cref="ArrangePlayer2TakingTurnAsync"/> opens one, so the same helper serves both as the "next" lookup and, once
-    /// arranged, as the "current" one.
+    /// Its Player Turn is null until <see cref="ArrangePlayer2TakingTurnAsync"/> opens one.
     /// </remarks>
     private CurrentCampaignTurn Player2Turn() => new()
     {
@@ -323,11 +317,6 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
             .GetPossibleActionsAsync(Arg.Any<PossibleActionContext>(), Arg.Any<CancellationToken>())
             .Returns([]);
 
-        // Player 1 is not last in the round, so play passes to player 2.
-        _campaignTurnService
-            .GetNextCampaignTurnAsync(_gameId, 1, Arg.Any<CancellationToken>())
-            .Returns(ServiceResult<CurrentCampaignTurn>.Succeed(Player2Turn()));
-
         EndCampaignTurnRequest request = new EndCampaignTurnRequest(_gameId, _player1Id, EndTurnMode.CheckForActions);
 
         ServiceResult<EndCampaignTurnOutcome> result = await _handler.Handle(request, CancellationToken.None);
@@ -375,11 +364,6 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
         CurrentCampaignTurn currentTurn = Player1Turn();
         ArrangeValidPlayer(currentTurn);
 
-        // Next turn is player 2's.
-        _campaignTurnService
-            .GetNextCampaignTurnAsync(_gameId, 1, Arg.Any<CancellationToken>())
-            .Returns(ServiceResult<CurrentCampaignTurn>.Succeed(Player2Turn()));
-
         EndCampaignTurnRequest request = new EndCampaignTurnRequest(_gameId, _player1Id, EndTurnMode.ForceEnd);
 
         ServiceResult<EndCampaignTurnOutcome> result = await _handler.Handle(request, CancellationToken.None);
@@ -398,10 +382,6 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
     {
         CurrentCampaignTurn currentTurn = Player1Turn();
         ArrangeValidPlayer(currentTurn);
-
-        _campaignTurnService
-            .GetNextCampaignTurnAsync(_gameId, 1, Arg.Any<CancellationToken>())
-            .Returns(ServiceResult<CurrentCampaignTurn>.Succeed(Player2Turn()));
 
         EndCampaignTurnRequest request = new EndCampaignTurnRequest(_gameId, _player1Id, EndTurnMode.ForceEnd);
         await _handler.Handle(request, CancellationToken.None);
@@ -430,27 +410,37 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("If who-plays-next cannot be resolved the turn is left alone, rather than leaving the queue with nobody active.")]
-    public async Task ShouldFailWhenGetNextCampaignTurnFailsDuringForceEnd()
+    [Test, Description("A hand-over that fails is reported as a failure with its reason, so the client never tells the Player their Turn has ended when it has not.")]
+    public async Task ShouldFailWhenTheHandOverFails()
     {
         CurrentCampaignTurn currentTurn = Player1Turn();
         ArrangeValidPlayer(currentTurn);
 
-        _campaignTurnService
-            .GetNextCampaignTurnAsync(_gameId, 1, Arg.Any<CancellationToken>())
-            .Returns(ServiceResult<CurrentCampaignTurn>.Fail("next turn lookup failed"));
+        _startCampaignTurnPipeline.ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>()).Returns(ServiceResultBase.Fail("start turn pipeline failed"));
 
         EndCampaignTurnRequest request = new EndCampaignTurnRequest(_gameId, _player1Id, EndTurnMode.ForceEnd);
 
         ServiceResult<EndCampaignTurnOutcome> result = await _handler.Handle(request, CancellationToken.None);
 
-        Assert.That(result.HasSucceeded, Is.False, "Should fail when GetNextCampaignTurnAsync fails.");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Does.Contain("start turn pipeline failed"));
+        }
+
+        // Only a hand-over SQL Server cancels is run again, not one whose step failed.
+        await _startCampaignTurnPipeline.Received(1).ProcessPipelineAsync(Arg.Any<TurnPipelineContextData>());
     }
 
     [Test, Description("A Turn with no open Player Turn row is refused before anything is written, because ending it would lose that Turn from the record.")]
     public async Task ShouldFailWithoutWritingWhenTheTurnHasNoPlayerTurn()
     {
         // Everything is in order except the row every Turn is opened with.
+        await using (AscendantEmpireContext arrangeContext = await DbFactory.CreateDbContextAsync())
+        {
+            await arrangeContext.PlayerTurns.Where(t => t.Id == _player1TurnId).ExecuteDeleteAsync();
+        }
+
         CurrentCampaignTurn currentTurn = Player1Turn() with { PlayerTurnId = null };
         ArrangeValidPlayer(currentTurn);
 
@@ -507,12 +497,6 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
         CurrentCampaignTurn currentTurn = Player2Turn();
         ArrangeValidPlayer(currentTurn);
 
-        // Opening the round puts everyone back to Pending; player 1 holds the lowest turn order, so they lead the new round.
-        CurrentCampaignTurn nextRoundFirstTurn = Player1Turn() with { CurrentRoundNumber = 2, PlayerTurnId = null };
-        _campaignTurnService
-            .GetFirstCampaignTurnAsync(Arg.Any<AscendantEmpireContext>(), _gameId, Arg.Any<CancellationToken>())
-            .Returns(ServiceResult<CurrentCampaignTurn>.Succeed(nextRoundFirstTurn));
-
         EndCampaignTurnRequest request = new EndCampaignTurnRequest(_gameId, _player2Id, EndTurnMode.ForceEnd);
 
         ServiceResult<EndCampaignTurnOutcome> result = await _handler.Handle(request, CancellationToken.None);
@@ -533,11 +517,6 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
 
         CurrentCampaignTurn currentTurn = Player2Turn();
         ArrangeValidPlayer(currentTurn);
-
-        CurrentCampaignTurn nextRoundFirstTurn = Player1Turn() with { CurrentRoundNumber = 2, PlayerTurnId = null };
-        _campaignTurnService
-            .GetFirstCampaignTurnAsync(Arg.Any<AscendantEmpireContext>(), _gameId, Arg.Any<CancellationToken>())
-            .Returns(ServiceResult<CurrentCampaignTurn>.Succeed(nextRoundFirstTurn));
 
         EndCampaignTurnRequest request = new EndCampaignTurnRequest(_gameId, _player2Id, EndTurnMode.ForceEnd);
         await _handler.Handle(request, CancellationToken.None);
@@ -565,25 +544,6 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("A round is not rolled over when its opening player cannot be resolved, which would leave the game unplayable.")]
-    public async Task ShouldFailWhenGetFirstCampaignTurnFailsDuringForceEndLastTurn()
-    {
-        await ArrangePlayer2TakingTurnAsync();
-
-        CurrentCampaignTurn currentTurn = Player2Turn();
-        ArrangeValidPlayer(currentTurn);
-
-        _campaignTurnService
-            .GetFirstCampaignTurnAsync(Arg.Any<AscendantEmpireContext>(), _gameId, Arg.Any<CancellationToken>())
-            .Returns(ServiceResult<CurrentCampaignTurn>.Fail("first turn lookup failed"));
-
-        EndCampaignTurnRequest request = new EndCampaignTurnRequest(_gameId, _player2Id, EndTurnMode.ForceEnd);
-
-        ServiceResult<EndCampaignTurnOutcome> result = await _handler.Handle(request, CancellationToken.None);
-
-        Assert.That(result.HasSucceeded, Is.False, "Should fail when GetFirstCampaignTurnAsync fails.");
-    }
-
     [Test, Description("A rollover opens the new round before anyone plays it: the round number moves on and every active participant is Pending again.")]
     public async Task ShouldAdvanceRoundAndResetParticipantsWhenForceEndLastTurnInRound()
     {
@@ -591,11 +551,6 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
 
         CurrentCampaignTurn currentTurn = Player2Turn();
         ArrangeValidPlayer(currentTurn);
-
-        CurrentCampaignTurn nextRoundFirstTurn = Player1Turn() with { CurrentRoundNumber = 2, PlayerTurnId = null };
-        _campaignTurnService
-            .GetFirstCampaignTurnAsync(Arg.Any<AscendantEmpireContext>(), _gameId, Arg.Any<CancellationToken>())
-            .Returns(ServiceResult<CurrentCampaignTurn>.Succeed(nextRoundFirstTurn));
 
         EndCampaignTurnRequest request = new EndCampaignTurnRequest(_gameId, _player2Id, EndTurnMode.ForceEnd);
         await _handler.Handle(request, CancellationToken.None);
@@ -606,7 +561,7 @@ public class EndCampaignTurnHandlerTests : GameSqlServerTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            // Without this the queue sits on the same round for ever, and GetFirstCampaignTurnAsync finds nobody Pending to lead the next one.
+            // Without this the queue sits on the same round for ever, with nobody Pending to lead the next one.
             Assert.That(queue.CurrentRoundNumber, Is.EqualTo(2), "The queue should have moved on to the next round.");
             Assert.That(p2.Status, Is.EqualTo(TurnQueueParticipantStatus.Pending), "Player 2 should owe a turn in the new round.");
         }

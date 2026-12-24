@@ -38,7 +38,7 @@ internal class RaiseSightingReports(
 
     public async Task<string> ProcessAsync(TurnPipelineContextData context)
     {
-        // The end of a Turn is always Player- and Turn-scoped - EndCampaignTurnHandler refuses to run the pipeline without an open Turn. A null here is a defect in the caller, and folding with a
+        // The end of a Turn is always Player- and Turn-scoped - ITurnRoundService refuses to run the pipeline without an open Turn. A null here is a defect in the caller, and folding with a
         // guessed Turn would raise sightings against the wrong one.
         if (context.PlayerId is not int playerId || context.PlayerTurnId is not int playerTurnId)
         {

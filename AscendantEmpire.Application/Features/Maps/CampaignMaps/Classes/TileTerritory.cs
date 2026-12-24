@@ -11,8 +11,7 @@ namespace AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 /// </para>
 /// <para>
 /// <b>Monotone, and therefore idempotent.</b> Every rule here only ever <i>grants</i> ownership or takes a claim away, and both are decided from the tile columns and
-/// the claim rows rather than from anything a previous run left behind. Running it twice on the same state gives an empty diff the second time, which is what lets it
-/// sit in a turn pipeline that is not transactional and carries no per-Round stamp - unlike every accumulating process beside it.
+/// the claim rows rather than from anything a previous run left behind. Running it twice on the same state gives an empty diff the second time.
 /// </para>
 /// </remarks>
 internal static class TileTerritory
