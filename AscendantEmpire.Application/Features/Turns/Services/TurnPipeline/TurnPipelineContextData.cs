@@ -22,6 +22,22 @@ public sealed record TurnPipelineContextData
     /// </remarks>
     public int? PlayerTurnId { get; init; }
 
+    /// <summary>
+    /// The Battle a battle pipeline acts on: a battle pipeline is scoped to one Battle, not the whole Game.
+    /// </summary>
+    /// <remarks>
+    /// <c>Null</c> for the campaign pipelines.
+    /// </remarks>
+    public int? BattleId { get; init; }
+
+    /// <summary>
+    /// The Battle's own <c>turns.TurnQueue</c>, carried alongside <see cref="BattleId"/> so a process need not look the lane up.
+    /// </summary>
+    /// <remarks>
+    /// <c>Null</c> for the campaign pipelines.
+    /// </remarks>
+    public int? TurnQueueId { get; init; }
+
     public TurnPipelineContextData(TurnPipelineType pipelineType, int gameId, int currentRoundNumber)
     {
         PipelineType = pipelineType;
