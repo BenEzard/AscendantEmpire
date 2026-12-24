@@ -186,13 +186,20 @@ internal class BattleRoundService(
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
 
-        await context.TurnQueueParticipants
+        // An overlapping request may have ended this Turn since it was read; ending it again would skip the next Player.
+        int updated = await context.TurnQueueParticipants
             .Where(participant => participant.Id == turn.TurnQueueParticipantId)
+            .Where(participant => participant.Status == TurnQueueParticipantStatus.TakingTurn)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(participant => participant.Status, TurnQueueParticipantStatus.TurnCompleted_Manual)
                 .SetProperty(participant => participant.LastCompletedRoundNumber, turn.RoundNumber)
                 .SetProperty(participant => participant.LastTurnEndedAt, now),
                 cancelToken);
+
+        if (updated == 0)
+        {
+            return Refuse(turn.TurnQueueId, "This battle Turn has already ended.");
+        }
 
         await context.TurnQueues
             .Where(queue => queue.Id == turn.TurnQueueId)

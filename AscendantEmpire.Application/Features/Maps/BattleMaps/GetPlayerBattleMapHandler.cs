@@ -75,8 +75,14 @@ internal sealed class GetPlayerBattleMapHandler(
             .Select(view => view.BattleMapId)
             .ToHashSetAsync(cancelToken);
 
+        int? battleId = await BattleTurnQueueQuery.OpenForPlayer(context, request.GameId, request.PlayerId)
+            .Where(queue => queue.Battle!.CampaignMapTileId == terrain.CampaignMapId)
+            .Select(queue => queue.BattleId)
+            .SingleOrDefaultAsync(cancelToken);
+
         return ServiceResult<PlayerBattleMapView>.Succeed(new PlayerBattleMapView
         {
+            BattleId = battleId,
             Size = terrain.Grid.Size,
             Tiles = [.. terrain.Tiles.Select(tile => ToPlayerTile(tile, exploredTileIds.Contains(tile.Id)))],
             Observers = [.. watchedByObserver.Select(watched => new BattleMapObserver

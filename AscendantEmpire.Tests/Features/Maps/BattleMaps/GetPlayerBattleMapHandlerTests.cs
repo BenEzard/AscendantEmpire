@@ -9,11 +9,14 @@ using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerBattleMap;
+using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
+using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Turns;
 using AscendantEmpire.FrontendContracts.CampaignMaps.GetPlayerBattleMap;
 
 using Microsoft.EntityFrameworkCore;
@@ -324,6 +327,37 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
             Assert.That(view.Units.Select(unit => unit.Id), Is.EqualTo(new[] { unitId }));
             Assert.That(_logger.Entries, Has.Some.Matches<CapturedLogEntry>(entry => entry.Level == LogLevel.Warning && entry.Message.Contains(strayUnitId.ToString())));
         }
+    }
+
+    [TestCase(true, false, true, Description = "A Player fighting here is told which Battle it is, because the battle turn routes need its id.")]
+    [TestCase(false, false, false, Description = "A Player with an old view of this ground is not told that others are fighting on it now.")]
+    [TestCase(true, true, false, Description = "A finished Battle has no Turns left to take, so its id is not sent.")]
+    public async Task ShouldNameOnlyAnOpenBattleThePlayerIsFightingAsync(bool isFighting, bool isCompleted, bool isNamed)
+    {
+        int battleId;
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            var battle = new Battle { GameId = _gameId, CampaignMapTileId = _tileId, CommencedAtRoundNumber = 1, RowVersion = [] };
+
+            context.TurnQueues.Add(new TurnQueue
+            {
+                GameId = _gameId,
+                QueueType = TurnQueueType.Battle,
+                Battle = battle,
+                CurrentRoundNumber = 1,
+                IsCompleted = isCompleted,
+                RowVersion = [],
+                TurnQueueParticipants = [new TurnQueueParticipant { PlayerId = isFighting ? _playerId : _enemyPlayerId, TurnOrder = 1, IsActiveInLane = true, RowVersion = [] }]
+            });
+
+            await context.SaveChangesAsync();
+            battleId = battle.Id;
+        }
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        Assert.That(view.BattleId, Is.EqualTo(isNamed ? battleId : null));
     }
 
     [Test, Description("After the battle the map still opens with what was explored, and nothing watched.")]

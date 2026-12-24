@@ -39,7 +39,7 @@ internal class BattleRoundServiceTests : GameSqlServerTestBase
     /// <summary>
     /// The real service with the battle processes that are registered in play.
     /// </summary>
-    internal static BattleRoundService CreateService(IDbContextFactory<AscendantEmpireContext> dbFactory)
+    internal static BattleRoundService CreateService(IDbContextFactory<AscendantEmpireContext> dbFactory, params IEndBattleTurnProcess[] endTurnProcesses)
     {
         return new BattleRoundService(
             NullLogger<BattleRoundService>.Instance,
@@ -49,7 +49,23 @@ internal class BattleRoundServiceTests : GameSqlServerTestBase
                 NullLogger<TurnServicePipeline<IStartBattleRoundProcess>>.Instance),
             EmptyPipeline<IEndBattleRoundProcess>(),
             EmptyPipeline<IStartBattleTurnProcess>(),
-            EmptyPipeline<IEndBattleTurnProcess>());
+            new TurnServicePipeline<IEndBattleTurnProcess>(endTurnProcesses, NullLogger<TurnServicePipeline<IEndBattleTurnProcess>>.Instance));
+    }
+
+    /// <summary>
+    /// Stands in for a second request that ends the same Turn after the first has read it but before the first has closed it.
+    /// </summary>
+    private sealed class EndTheTurnFirst(Func<Task> endTurnAsync) : IEndBattleTurnProcess
+    {
+        public string ItemName => "End The Turn First";
+        public int ExecutionOrder => 1;
+
+        public async Task<string> ProcessAsync(TurnPipelineContextData context)
+        {
+            await endTurnAsync();
+
+            return string.Empty;
+        }
     }
 
     private static TurnServicePipeline<TProcess> EmptyPipeline<TProcess>()
@@ -194,6 +210,35 @@ internal class BattleRoundServiceTests : GameSqlServerTestBase
             Assert.That(statuses[_attackingPlayerId], Is.EqualTo(TurnQueueParticipantStatus.TakingTurn));
             Assert.That(statuses[_defendingPlayerId], Is.EqualTo(TurnQueueParticipantStatus.Pending));
             Assert.That((openTurn.PlayerId, openTurn.RoundNumber), Is.EqualTo((_attackingPlayerId, 2)));
+        }
+    }
+
+    [Test, Description("Two overlapping requests to end one battle Turn hand play on once, so the next Player is not skipped by the second.")]
+    public async Task ShouldRefuseASecondEndOfTheSameTurnAsync()
+    {
+        await StartFirstRoundAsync();
+
+        BattleRoundService slowerService = CreateService(DbFactory, new EndTheTurnFirst(() => EndTurnAsync(_attackingPlayerId)));
+
+        ServiceResultBase result;
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            result = await slowerService.EndTurnAsync(context, _laneId, _attackingPlayerId);
+        }
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        Dictionary<int, TurnQueueParticipantStatus> statuses = await StatusByPlayerAsync(verify);
+        TurnQueue lane = await verify.TurnQueues.SingleAsync(q => q.Id == _laneId);
+        PlayerTurn openTurn = await verify.PlayerTurns.SingleAsync(t => t.TurnQueueId == _laneId && t.EndedAt == null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(lane.CurrentRoundNumber, Is.EqualTo(1));
+            Assert.That(statuses[_defendingPlayerId], Is.EqualTo(TurnQueueParticipantStatus.TakingTurn));
+            Assert.That(openTurn.PlayerId, Is.EqualTo(_defendingPlayerId));
         }
     }
 
