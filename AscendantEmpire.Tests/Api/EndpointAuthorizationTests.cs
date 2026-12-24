@@ -83,6 +83,7 @@ public sealed class EndpointAuthorizationTests
         ["GET /games"] = PermissionType.DeleteGame,
         ["DELETE /games/{gameId}"] = PermissionType.DeleteGame,
         ["DELETE /games"] = PermissionType.DeleteGame,
+        ["DELETE /map-gallery/{id}"] = PermissionType.DeleteGame,
 
         // Entity setup tool: everything that writes to the shared catalogues, plus the dev-only actions.
         ["GET /system/seed/targets"] = PermissionType.EntitySetupTool,
@@ -142,6 +143,7 @@ public sealed class EndpointAuthorizationTests
         "POST /auth/logout",
 
         "GET /biomes/campaign-map",
+        "GET /biomes/battle-map",
         "GET /geography/campaign-map",
         "GET /map-resources/catalogue",
         "GET /map-gallery/{id}/map-resources",
@@ -266,6 +268,7 @@ public sealed class EndpointAuthorizationTests
 
         ["GET /assets"] = "catalogue data shared by every game",
         ["GET /biomes/campaign-map"] = "catalogue data shared by every game",
+        ["GET /biomes/battle-map"] = "catalogue data shared by every game",
         ["GET /geography/campaign-map"] = "catalogue data shared by every game",
         ["GET /map-resources/catalogue"] = "catalogue data shared by every game",
         ["GET /structures/display"] = "catalogue data shared by every game",

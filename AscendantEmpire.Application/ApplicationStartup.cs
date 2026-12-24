@@ -238,6 +238,7 @@ public static class ApplicationStartup
         services.AddScoped<IProcessExecutor, CatalogueImportExecutor>();
         services.AddScoped<IProcessExecutor, DatabaseSeedExecutor>();
         services.AddScoped<IProcessExecutor, GameDeleteExecutor>();
+        services.AddScoped<IProcessExecutor, GalleryMapDeleteExecutor>();
 
         // Each selectable part of the database seed is one ISeedStep, and the seed executor and the GET /system/seed/targets catalogue enumerate this same
         // collection, so the dialog's dependency graph and the order the seed runs in cannot drift apart. Registration order is not the run order -

@@ -2,9 +2,10 @@
 // AuthGate since its user-administration endpoints require an authenticated bearer token. Its first
 // feature is user administration: a toolbar "Users" button loads every user into a table where each
 // account can be inactivated for a reason (Quit/Banned/Deleted) or reactivated. A "Games" button lists
-// every game and offers a confirmed, permanent delete of one or of all of them.
+// every game and offers a confirmed, permanent delete of one or of all of them. A "Maps" button does the same
+// for gallery maps, one at a time.
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { HiUsers, HiRectangleStack } from "react-icons/hi2";
+import { HiUsers, HiRectangleStack, HiMap } from "react-icons/hi2";
 import { FaFileExport, FaFileImport } from "react-icons/fa6";
 
 import ToolBar from "@/components/ui/toolbar/Toolbar";
@@ -15,20 +16,24 @@ import { useAccountMenu } from "@/features/auth/hooks/useAccountMenu";
 
 import { getUsers, setUserInactive, setUserPermissions } from "../api/usersApi";
 import { getGames } from "../api/gamesApi";
+import { getGalleryMaps } from "../api/galleryMapsApi";
+import type { CampaignMapGalleryIndex } from "@/features/mapgallery/api/mapGalleryApi";
 import { INACTIVATION_REASONS } from "../types/User";
 import type { AuthUser, InactiveReasonType } from "../types/User";
 import type { GameSummary } from "../types/Game";
 import type { PermissionType } from "../types/Permission";
 import UsersTable from "./UsersTable";
 import GamesTable from "./GamesTable";
+import GalleryMapsTable from "./GalleryMapsTable";
 import UserPermissionsDialog from "./UserPermissionsDialog";
 import ExportSelectionDialog from "./ExportSelectionDialog";
 import { useCatalogueExport, type CatalogueExportPhase } from "../hooks/useCatalogueExport";
 import { useCatalogueImport, type CatalogueImportPhase } from "../hooks/useCatalogueImport";
 import { useGameDelete, type GameDeletePhase } from "../hooks/useGameDelete";
+import { useGalleryMapDelete, type GalleryMapDeletePhase } from "../hooks/useGalleryMapDelete";
 
 // Which panel the page is currently showing. Each toolbar group flips to its own view.
-type SystemView = "none" | "users" | "games";
+type SystemView = "none" | "users" | "games" | "maps";
 
 // Short status labels shown under the progress bar for each phase of the export/import state machines.
 const EXPORT_PHASE_LABELS: Record<CatalogueExportPhase["phase"], string> = {
@@ -52,6 +57,14 @@ const DELETE_PHASE_LABELS: Record<GameDeletePhase["phase"], string> = {
   idle: "",
   starting: "Starting deletion…",
   polling: "Deleting game data…",
+  done: "",
+  error: "",
+};
+
+const MAP_DELETE_PHASE_LABELS: Record<GalleryMapDeletePhase["phase"], string> = {
+  idle: "",
+  starting: "Starting deletion…",
+  polling: "Deleting map data…",
   done: "",
   error: "",
 };
@@ -96,6 +109,13 @@ export default function System() {
 
   // Deleting a game is a background job: the endpoint queues it and this state machine polls it to completion.
   const gameDelete = useGameDelete();
+
+  // --- Gallery maps state -----------------------------------------------------------------------
+  const [galleryMaps, setGalleryMaps] = useState<CampaignMapGalleryIndex[]>([]);
+  const [mapsLoading, setMapsLoading] = useState(false);
+  const [mapsError, setMapsError] = useState<string | null>(null);
+  const [mapToDelete, setMapToDelete] = useState<CampaignMapGalleryIndex | null>(null);
+  const mapDelete = useGalleryMapDelete();
 
   // The System panel itself only needs SystemPanel, so a user can be standing here without being allowed to
   // delete anything. Reading the claim once matches how PermissionGate does it — permissions only change on
@@ -159,6 +179,29 @@ export default function System() {
     return requestGames();
   }, [requestGames]);
 
+  const requestGalleryMaps = useCallback(
+    () =>
+      getGalleryMaps().then(
+        (fetched) => {
+          setGalleryMaps(fetched);
+          setMapsLoading(false);
+        },
+        (err: unknown) => {
+          console.error("Failed to load gallery maps.", err);
+          setMapsError("Failed to load gallery maps. See the console for details.");
+          setMapsLoading(false);
+        },
+      ),
+    [],
+  );
+
+  const handleOpenMaps = useCallback(() => {
+    setView("maps");
+    setMapsLoading(true);
+    setMapsError(null);
+    void requestGalleryMaps();
+  }, [requestGalleryMaps]);
+
   // Opens the Users view and kicks off a load.
   const handleOpenUsers = useCallback(() => {
     setView("users");
@@ -188,6 +231,23 @@ export default function System() {
       void requestGames();
     }
   }, [deletePhase, requestGames]);
+
+  // The same refresh for the maps list, so a deleted map's row goes as soon as the purge completes.
+  const mapDeletePhase = mapDelete.deletePhase.phase;
+  const [seenMapDeletePhase, setSeenMapDeletePhase] = useState(mapDeletePhase);
+  if (mapDeletePhase !== seenMapDeletePhase) {
+    setSeenMapDeletePhase(mapDeletePhase);
+    if (mapDeletePhase === "done") {
+      setMapsLoading(true);
+      setMapsError(null);
+    }
+  }
+
+  useEffect(() => {
+    if (mapDeletePhase === "done") {
+      void requestGalleryMaps();
+    }
+  }, [mapDeletePhase, requestGalleryMaps]);
 
   // Applies a new reason to a user. Destructive reasons (Banned/Deleted) confirm first; everything
   // else applies immediately. On success we re-fetch so the table mirrors the server exactly.
@@ -230,6 +290,16 @@ export default function System() {
   };
 
   const deletingAll = gameDelete.deletePhase.phase !== "idle" && gameDelete.deletePhase.target === "all";
+
+  const handleConfirmMapDelete = () => {
+    if (mapToDelete == null) {
+      return;
+    }
+
+    const mapId = mapToDelete.campaignMapGalleryIndexId;
+    setMapToDelete(null);
+    mapDelete.startDelete(mapId);
+  };
 
   // Saving permissions re-loads the list so the row's summary reflects what was actually persisted, then
   // closes. On failure the dialog stays open with the message, so the edit isn't lost.
@@ -277,9 +347,8 @@ export default function System() {
     catalogueImport.startImport(file);
   };
 
-  // A "Users" group, a "Games" group and a "Files" group for catalogue export/import. The Games group is
-  // omitted entirely without the DeleteGame permission, since deleting is the only thing that page does and
-  // the API would refuse even the listing.
+  // A "Users" group, "Games" and "Maps" groups, and a "Files" group for catalogue export/import. Games and Maps
+  // are omitted entirely without the DeleteGame permission, since deleting is the only thing those pages do.
   const toolBarGroups = useMemo<ToolBarGroup[]>(
     () => [
       {
@@ -321,6 +390,18 @@ export default function System() {
                 },
               ],
             },
+            {
+              caption: "Maps",
+              buttons: [
+                {
+                  key: "maps",
+                  icon: <HiMap />,
+                  tooltip: "Manage Gallery Maps",
+                  active: view === "maps",
+                  onClick: handleOpenMaps,
+                },
+              ],
+            },
           ]
         : []),
       {
@@ -346,7 +427,7 @@ export default function System() {
         ],
       },
     ],
-    [view, handleOpenUsers, handleOpenGames, canDeleteGames, accountHeader, accountGroup],
+    [view, handleOpenUsers, handleOpenGames, handleOpenMaps, canDeleteGames, accountHeader, accountGroup],
   );
 
   return (
@@ -400,6 +481,24 @@ export default function System() {
             loading={gamesLoading}
             deletingTarget={gameDelete.deletingTarget}
             onDelete={(game) => setGameToDelete(game)}
+          />
+        </div>
+      )}
+
+      {view === "maps" && (
+        <div className="flex flex-1 flex-col gap-4 p-6">
+          <div className="flex items-center justify-between">
+            <h1 className="text-2xl font-semibold">Gallery Maps</h1>
+            <span className="text-sm text-slate-400">{galleryMaps.length} total</span>
+          </div>
+
+          {mapsError != null && <Alert variant="danger">{mapsError}</Alert>}
+
+          <GalleryMapsTable
+            maps={galleryMaps}
+            loading={mapsLoading}
+            deletingMapId={mapDelete.deletingMapId}
+            onDelete={(map) => setMapToDelete(map)}
           />
         </div>
       )}
@@ -475,6 +574,36 @@ export default function System() {
         successMessage={deletingAll ? "Every game and everything in them has been deleted." : "The game and everything in it has been deleted."}
         errorMessage={gameDelete.deletePhase.phase === "error" ? gameDelete.deletePhase.message : undefined}
         onClose={gameDelete.resetDelete}
+      />
+
+      <ConfirmDialog
+        open={mapToDelete != null}
+        title="Delete gallery map"
+        confirmLabel="Delete"
+        message={
+          <>
+            <p>
+              Permanently delete <strong>{mapToDelete?.mapName}</strong>?
+            </p>
+            <p className="mt-2">
+              Its tiles, MapResource placements, start positions and preview images all go with it. Games already made
+              from it are not affected. This cannot be undone.
+            </p>
+          </>
+        }
+        onCancel={() => setMapToDelete(null)}
+        onConfirm={handleConfirmMapDelete}
+      />
+
+      <ProgressOperationDialog
+        open={mapDelete.isActive}
+        title="Deleting gallery map"
+        operationLabel={MAP_DELETE_PHASE_LABELS[mapDelete.deletePhase.phase]}
+        progressPercent={mapDelete.progressPercent}
+        status={progressStatus(mapDelete.deletePhase.phase)}
+        successMessage="The gallery map and everything in it has been deleted."
+        errorMessage={mapDelete.deletePhase.phase === "error" ? mapDelete.deletePhase.message : undefined}
+        onClose={mapDelete.resetDelete}
       />
 
       <ExportSelectionDialog

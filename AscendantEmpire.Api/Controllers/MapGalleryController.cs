@@ -854,4 +854,34 @@ public class MapGalleryController : ControllerBase
 
         return response.ToActionResult();
     }
+
+    /// <summary>
+    /// Dev tool: permanently delete a gallery map. The purge runs asynchronously — poll <c>GET /system/status?processId=X</c> for progress.
+    /// </summary>
+    /// <remarks>
+    /// There is no undo. The map's tiles, MapResource placements, start positions and preview images all go. Games made from it are untouched, since each
+    /// carries its own copy of the map.
+    /// </remarks>
+    /// <response code="201">Delete job accepted. Returns the processId.</response>
+    /// <response code="400">Validation error</response>
+    /// <response code="401">Missing or invalid token</response>
+    /// <response code="403">The account does not hold the DeleteGame permission</response>
+    /// <response code="404">The gallery map does not exist</response>
+    /// <response code="409">A delete of this map, or another job on it, is already queued or running</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [Authorize(Policy = nameof(PermissionType.DeleteGame))]
+    [HttpDelete("{id:int}")]
+    [ProducesResponseType(typeof(int), 201)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 409)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> DeleteGalleryMapAsync([FromServices] IMediator mediator, int id, CancellationToken cancelToken)
+    {
+        ServiceResult<int> response = await mediator.Send(new InitiateGalleryMapDeleteRequest(id), cancelToken);
+
+        return response.ToActionResult();
+    }
 }

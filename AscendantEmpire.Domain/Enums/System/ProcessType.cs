@@ -44,5 +44,11 @@ public enum ProcessType
     /// Runs in the background because nothing cascades — every game-scoped foreign key is mapped <c>NoAction</c>, so the purge is a long ordered
     /// sequence of bulk deletes across roughly thirty tables, and a fully played game's campaign map alone runs to hundreds of thousands of rows.
     /// </remarks>
-    DeleteGame = 8
+    DeleteGame = 8,
+
+    /// <summary>
+    /// Permanently delete a gallery map: its tiles, MapResource placements, start positions, index row and preview images.
+    /// </summary>
+    /// <remarks>Games made from the map are untouched, since setup copies everything a game needs onto the game.</remarks>
+    DeleteGalleryMap = 9
 }

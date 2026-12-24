@@ -19,7 +19,8 @@ export type ProcessTypeName =
   | "ExportCatalogue"
   | "ImportCatalogue"
   | "SeedDatabase"
-  | "DeleteGame";
+  | "DeleteGame"
+  | "DeleteGalleryMap";
 
 /** The statuses the server will not move a process on from, whichever way it ended. */
 export const TERMINAL_PROCESSING_STATUSES: readonly ProcessingStatusName[] = ["Complete", "Failed"];
