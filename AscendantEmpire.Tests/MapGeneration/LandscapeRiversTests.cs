@@ -66,11 +66,11 @@ internal class LandscapeRiversTests(int inner)
         return unreached.Count == 0;
     }
 
-    [Test, Description("A Medium river is one or two tiles wide and shallow all the way across, since it is the kind that can be forded.")]
-    public void MediumRiverIsOneOrTwoWide()
+    [Test, Description("A Medium river is shallow all the way across and two tiles wide nearly everywhere, narrowing to one only briefly where it bends.")]
+    public void MediumRiverIsMostlyTwoWide()
     {
         CampaignNeighbourhood neighbourhood = Map().River(2, 2, RiverEdgeSide.East, RiverWidth.Medium).Build(2, 2);
-        HashSet<int> widthsSeen = [];
+        List<int> widths = [];
 
         foreach (long seed in Seeds)
         {
@@ -81,38 +81,61 @@ internal class LandscapeRiversTests(int inner)
                 int width = cells.Keys.Count(cell => cell.Y == y);
 
                 Assert.That(width, Is.InRange(1, 2), $"Seed {seed}, row {y}.");
-                widthsSeen.Add(width);
+                widths.Add(width);
             }
 
             Assert.That(cells.Values, Is.All.EqualTo(-1));
         }
 
-        Assert.That(widthsSeen, Is.EquivalentTo(new[] { 1, 2 }));
+        Assert.That(widths.Count(width => width == 2) / (double)widths.Count, Is.InRange(0.8, 0.99));
     }
 
-    [Test, Description("A Large river is three or four tiles wide, with a deep channel between shallow edges.")]
+    /// <summary>The depths across one row of a Large river up the east edge of tile (2, 2), west to east.</summary>
+    private int[] LargeRiverRow(long seed, CampaignNeighbourhood neighbourhood, int y)
+    {
+        LandscapeRivers rivers = new(seed, inner, neighbourhood);
+
+        return [.. Enumerable.Range((3 * inner) - 4, 8).Select(x => rivers.GetDepth(x, y)).OfType<int>()];
+    }
+
+    [Test, Description("A Large river is three or four tiles wide: a deep channel between shallow edges along some edges, and deep from bank to bank along the rest.")]
     public void LargeRiverIsThreeOrFourWide()
     {
         CampaignNeighbourhood neighbourhood = Map().River(2, 2, RiverEdgeSide.East, RiverWidth.Large).Build(2, 2);
         HashSet<int> widthsSeen = [];
+        HashSet<bool> shallowsSeen = [];
 
         foreach (long seed in Seeds)
         {
-            Dictionary<(int X, int Y), int> cells = RiverCells(new LandscapeRivers(seed, inner, neighbourhood));
+            bool hasShallows = LargeRiverRow(seed, neighbourhood, (2 * inner) + (inner / 2)).Contains(-1);
 
             for (int y = 2 * inner; y < 3 * inner; y++)
             {
-                int[] depths = [.. cells.Where(cell => cell.Key.Y == y).OrderBy(cell => cell.Key.X).Select(cell => cell.Value)];
+                int[] depths = LargeRiverRow(seed, neighbourhood, y);
 
                 Assert.That(depths, Has.Length.InRange(3, 4), $"Seed {seed}, row {y}.");
-                Assert.That(depths[0], Is.EqualTo(-1));
-                Assert.That(depths[^1], Is.EqualTo(-1));
-                Assert.That(depths[1..^1], Is.All.EqualTo(-2));
+                Assert.That(depths[0], Is.EqualTo(hasShallows ? -1 : -2), $"Seed {seed}, row {y}.");
+                Assert.That(depths[^1], Is.EqualTo(hasShallows ? -1 : -2), $"Seed {seed}, row {y}.");
+                Assert.That(depths[1..^1], Is.All.EqualTo(-2), $"Seed {seed}, row {y}.");
                 widthsSeen.Add(depths.Length);
             }
+
+            shallowsSeen.Add(hasShallows);
         }
 
         Assert.That(widthsSeen, Is.EquivalentTo(new[] { 3, 4 }));
+        Assert.That(shallowsSeen, Is.EquivalentTo(new[] { true, false }));
+    }
+
+    [Test, Description("About three Large river edges in ten have shallows beside the channel, so most go straight from deep water to land.")]
+    public void LargeRiverShallowsAreTheMinority()
+    {
+        CampaignNeighbourhood neighbourhood = Map().River(2, 2, RiverEdgeSide.East, RiverWidth.Large).Build(2, 2);
+        const int seedCount = 1000;
+
+        int withShallows = Enumerable.Range(1, seedCount).Count(seed => LargeRiverRow(seed, neighbourhood, (2 * inner) + (inner / 2)).Contains(-1));
+
+        Assert.That(withShallows / (double)seedCount, Is.InRange(LandscapeRivers.SHALLOWS_CHANCE - 0.05, LandscapeRivers.SHALLOWS_CHANCE + 0.05));
     }
 
     [Test, Description("A Medium river never reaches the outermost row of the border, so whoever crosses it always starts on dry land.")]
@@ -148,22 +171,26 @@ internal class LandscapeRiversTests(int inner)
         }
     }
 
-    [Test, Description("Deep water always has a shallow edge, even where a river ends or turns, so no bank is a cliff.")]
-    public void DeepWaterNeverTouchesLand()
+    [Test, Description("Land beside deep water stands no higher than Ground, even where a river ends or turns, so a bank with no shallows is still no cliff.")]
+    public void LandBesideDeepWaterIsLow()
     {
         CampaignNeighbourhood neighbourhood = Map()
             .River(2, 2, RiverEdgeSide.East, RiverWidth.Large)
             .River(2, 2, RiverEdgeSide.South, RiverWidth.Large)
             .Build(2, 2);
+        int landBesideDeepWater = 0;
 
         foreach (long seed in Seeds)
         {
             LandscapeRivers rivers = new(seed, inner, neighbourhood);
 
-            IEnumerable<(int X, int Y)> besideDeepWater = RiverCells(rivers).Where(cell => cell.Value == -2).SelectMany(cell => Adjacent(cell.Key));
+            (int X, int Y)[] banks = [.. RiverCells(rivers).Where(cell => cell.Value == -2).SelectMany(cell => Adjacent(cell.Key)).Where(cell => rivers.GetDepth(cell.X, cell.Y) is null)];
 
-            Assert.That(besideDeepWater.Select(cell => rivers.GetDepth(cell.X, cell.Y)), Is.All.Not.Null, $"Seed {seed}.");
+            Assert.That(banks.Select(cell => rivers.GetBankLimit(cell.X, cell.Y)), Is.All.EqualTo(0), $"Seed {seed}.");
+            landBesideDeepWater += banks.Length;
         }
+
+        Assert.That(landBesideDeepWater, Is.GreaterThan(0));
     }
 
     [Test, Description("Where a Large river carries on as a Medium one, the two join at the tile corner and each keeps its own depth.")]

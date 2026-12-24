@@ -64,6 +64,7 @@ internal static class BattleMapGenerator
         }
 
         HashSet<(int X, int Y)> fords = LandscapeFords.Find(seed, inner, neighbourhood, firstCellX, firstCellY, battleSize, terrain.IsRiver);
+        Dictionary<(int X, int Y), BattleMapBiomeType> streams = LandscapeStreams.Find(seed, inner, neighbourhood, terrain, firstCellX, firstCellY, battleSize);
 
         for (int y = 0; y < battleSize; y++)
         {
@@ -84,7 +85,11 @@ internal static class BattleMapGenerator
                 altitudes[index] = (BattleMapAltitude)altitude;
                 biomes[index] = terrain.GetBiome(cellX, cellY, altitude);
 
-                if (battleMapBiomes[index] != BattleMapBiomeType.Ford)
+                if (streams.TryGetValue((cellX, cellY), out BattleMapBiomeType stream))
+                {
+                    battleMapBiomes[index] = stream;
+                }
+                else if (battleMapBiomes[index] != BattleMapBiomeType.Ford)
                 {
                     LandscapeSubBiomes.SubBiomeSite site = new(
                         biomes[index],

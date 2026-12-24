@@ -400,7 +400,7 @@ internal class BattleMapGeneratorTests(int size)
         return reached.Any(cell => corridor[cell].Across > isPastTheFoot);
     }
 
-    [Test, Description("Every tile's ground cover is its biome's plain row, a ford, or a sub-biome whose rule allows that biome, altitude and setting, so no Mangrove sits up a hill.")]
+    [Test, Description("Every tile's ground cover is its biome's plain row, a ford, a stream's, or a sub-biome whose rule allows that biome, altitude and setting, so no Mangrove sits up a hill.")]
     public void GroundCoverFollowsItsRules()
     {
         NeighbourhoodBuilder map = Map()
@@ -411,9 +411,14 @@ internal class BattleMapGeneratorTests(int size)
             .Set(2, 3, BiomeType.Desert, CampaignMapGeographyType.Flat)
             .River(2, 2, RiverEdgeSide.South, RiverWidth.Large);
 
+        int inner = size - _OVERLAP;
+        int firstCell = (2 * inner) - BORDER_WIDTH;
+
         foreach (long seed in Seeds)
         {
-            BattleMapData data = Generate(seed, map.Build(2, 2));
+            CampaignNeighbourhood neighbourhood = map.Build(2, 2);
+            BattleMapData data = Generate(seed, neighbourhood);
+            Dictionary<(int X, int Y), BattleMapBiomeType> streams = LandscapeStreams.Find(seed, inner, neighbourhood, new LandscapeTerrain(seed, inner, neighbourhood), firstCell, firstCell, size);
 
             for (int index = 0; index < data.BattleMapBiomes.Length; index++)
             {
@@ -422,6 +427,14 @@ internal class BattleMapGeneratorTests(int size)
 
                 if (cover == LandscapeSubBiomes.GetPlain(data.Biomes[index]))
                 {
+                    continue;
+                }
+
+                // A stream and the lake or swamp at its end lie wherever the land takes them, so they are checked by the stream tests instead.
+                if (streams.TryGetValue((firstCell + (index % size), firstCell + (index / size)), out BattleMapBiomeType stream))
+                {
+                    Assert.That(cover, Is.EqualTo(stream), $"Seed {seed}, tile {index}.");
+                    Assert.That(altitude, Is.AtLeast(0), $"Seed {seed}, tile {index}: a stream runs over land.");
                     continue;
                 }
 

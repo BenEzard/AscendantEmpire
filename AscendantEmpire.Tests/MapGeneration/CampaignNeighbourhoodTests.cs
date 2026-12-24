@@ -27,10 +27,10 @@ internal class CampaignNeighbourhoodTests
         Assert.That(CampaignNeighbourhood.GetCoordsToLoad(new Coord(2, 2), Geometry(wraps: false), reach: 1), Is.EquivalentTo(expected));
     }
 
-    [TestCase(3, 3, false, 25, Description = "A tile's ranges depend on its own neighbours, so terrain needs every tile up to two away.")]
-    [TestCase(0, 0, false, 9, Description = "Two away from a corner that does not wrap, only the tiles on the map are asked for.")]
-    [TestCase(0, 0, true, 25, Description = "Two away from a corner that wraps, the block is whole again, reaching round to the far side.")]
-    public void TerrainLoadsTilesTwoAway(int x, int y, bool wraps, int expected)
+    [TestCase(3, 3, false, 49, Description = "Streams in the border are traced over the whole neighbouring tile, whose ranges depend on its neighbours, so terrain needs every tile up to three away.")]
+    [TestCase(0, 0, false, 16, Description = "Three away from a corner that does not wrap, only the tiles on the map are asked for.")]
+    [TestCase(0, 0, true, 49, Description = "Three away from a corner that wraps, the block is whole again, reaching round to the far side.")]
+    public void TerrainLoadsTilesThreeAway(int x, int y, bool wraps, int expected)
     {
         CampaignMapGeometry geometry = new(CampaignMapOffsetId: 1, Width: 7, Height: 7, WrapsHorizontally: wraps, WrapsVertically: wraps);
         IReadOnlyCollection<Coord> coords = CampaignNeighbourhood.GetCoordsToLoad(new Coord(x, y), geometry, CampaignNeighbourhood.TERRAIN_REACH);

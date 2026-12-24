@@ -1,6 +1,6 @@
 /**
  * The detailed ground cover of a Battle Map tile — the C# `BattleMapBiomeType` enum's member names, which the API sends instead of numbers. The plain members
- * share their names with `BiomeType`; the rest are sub-biomes scattered over them, and Ford, a crossable stretch of river.
+ * share their names with `BiomeType`; the rest are sub-biomes scattered over them, Ford, a crossable stretch of river, and Stream.
  */
 export type BattleMapBiomeType =
   | "Unknown"
@@ -34,7 +34,8 @@ export type BattleMapBiomeType =
   | "Thicket"
   | "Clearing"
   | "WaterBody"
-  | "Ford";
+  | "Ford"
+  | "Stream";
 
 /** One row of the Battle Map Biome catalogue: how a tile of that biome is drawn. */
 export type BattleMapBiome = {

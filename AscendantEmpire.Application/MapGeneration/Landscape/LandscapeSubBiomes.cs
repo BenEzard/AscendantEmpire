@@ -84,6 +84,7 @@ internal static class LandscapeSubBiomes
         BattleMapBiomeType.Clearing,
         BattleMapBiomeType.WaterBody,
         BattleMapBiomeType.Ford,
+        BattleMapBiomeType.Stream,
     ];
 
     private static readonly Dictionary<BiomeType, PickableRule[]> _RULES_BY_BIOME = BuildPickableRules();

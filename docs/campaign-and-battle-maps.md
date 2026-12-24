@@ -181,7 +181,7 @@ Triggered by `GenerateBattleMapRequest(GameId, CampaignMapId)` via `GenerateBatt
 2. **Load** `GameIndex` (for `BattleMapSize`, `GenerationSeed`, `CampaignMapIndexId`, and the map's dimensions and wrapping).
 3. **Load** the `game.CampaignMap` tile.
 4. **Load** `mapgallery.CampaignMapGalleryIndex` (for the campaign map's seed in `PropertiesJson`).
-5. **Load the tiles up to two away** from `game.CampaignMap`, with their terrain and rivers.
+5. **Load the tiles up to three away** from `game.CampaignMap`, with their terrain and rivers.
 6. **Generate** using `BattleMapGenerator.Generate(seed, battleSize, neighbourhood)`.
 7. **Persist** — insert `BattleMapIndex` row (status `Creating`), bulk-insert all tiles via `SqlBulkCopy`, then update status to `Complete`.
 
@@ -198,7 +198,7 @@ cellY = cy * inner + by - 2
 
 The outer 2 tiles on each side of a battle map therefore belong to the neighbouring campaign tiles, and are part of `BattleMapSize`. Height and biome are worked out for each cell from its position alone, so two neighbouring battle maps are identical wherever they overlap.
 
-The generator reads the campaign tile and every tile up to two away, diagonals included. The tiles next to it shape its ground, and the ones beyond help decide where [ranges](#ranges) run. On an axis that wraps, the neighbours come from the far side of the map and the noise joins up across the wrap. On an axis that doesn't, terrain beyond the edge repeats the nearest tile, and has no rivers.
+The generator reads the campaign tile and every tile up to three away, diagonals included. The tiles next to it shape its ground, the ones beyond help decide where [ranges](#ranges) run, and the outermost ring lets the [streams](#streams) in its border be traced across the whole of the neighbouring tile. On an axis that wraps, the neighbours come from the far side of the map and the noise joins up across the wrap. On an axis that doesn't, terrain beyond the edge repeats the nearest tile, and has no rivers.
 
 ### Seed
 
@@ -242,7 +242,7 @@ Shallow water is always `Coastal` and deep water always `Ocean`. Land takes the 
 
 ### Ground cover
 
-Every battle tile also has a battle-map biome from the `map.BattleMapBiomes` catalogue. Most tiles have the plain row of their campaign biome, which shares its number. The rest have a sub-biome scattered over it, such as Tall Grass on Grassland or Thicket in a forest, or a ford. Ground cover changes nothing yet: its effects on movement and sight are later work (BM-12).
+Every battle tile also has a battle-map biome from the `map.BattleMapBiomes` catalogue. Most tiles have the plain row of their campaign biome, which shares its number. The rest have a sub-biome scattered over it, such as Tall Grass on Grassland or Thicket in a forest, a ford, or a [stream](#streams) and the lake or swamp at its end. Ground cover changes nothing yet: its effects on movement and sight are later work (BM-12).
 
 `LandscapeSubBiomes` places the sub-biomes. The landscape is cut into squares of 8 cells, and each square may hold one ragged, round patch. Each rule in `LandscapeSubBiomes.RULES` gives a sub-biome, the campaign biomes it may appear under, its share, its patch radius, its altitude range, and its setting:
 
@@ -253,7 +253,7 @@ Every battle tile also has a battle-map biome from the `map.BattleMapBiomes` cat
 | RiverBank | Land beside a river |
 | SeaWater | Water that is not a river |
 
-A rule's share is roughly how much of the ground it may appear on it covers. The shares under any one campaign biome add up to no more than a quarter. A cell joins a patch only where the rule's altitude and setting allow, so Mangrove stays at the waterline and a Crevasse Field stays high up. Beach, Rocky Shore, Salt Marsh, Salt Flat, Clearing, Water Body and Ford never hold a tree.
+A rule's share is roughly how much of the ground it may appear on it covers. The shares under any one campaign biome add up to no more than a quarter. A cell joins a patch only where the rule's altitude and setting allow, so Mangrove stays at the waterline and a Crevasse Field stays high up. Beach, Rocky Shore, Salt Marsh, Salt Flat, Clearing, Water Body, Ford and Stream never hold a tree.
 
 `LandscapeFords` places the fords. A campaign tile owns the rivers on its east and south edges. With a river there, it has one ford 10% of the time and two 3% of the time. A ford is a short stretch of river cells, made shallow if they were deep, well away from the corners of its edge. It shows on the two battle maps either side of the river.
 
@@ -265,12 +265,27 @@ A campaign river runs along the edge between two tiles, so on the battle map it 
 
 | River | Width | Depth |
 |---|---|---|
-| Medium | 1–2 tiles | Shallow |
-| Large | 3–4 tiles | Deep, with a shallow tile on each side |
+| Medium | 2 tiles, narrowing to 1 briefly where it bends | Shallow |
+| Large | 3–4 tiles | Along 30% of campaign edges, a deep channel 1–2 tiles wide with a shallow tile on each side. Along the rest, deep from bank to bank |
 
-A river is never broken, and its banks rise by at most one level per tile. A Medium river leaves the outermost row of the border dry, except where it meets another river or the sea.
+Each campaign edge decides from its own seed whether its Large river has shallows, so both battle maps agree. A river is never broken, and its banks rise by at most one level per tile. Land beside deep water is no higher than Ground, so a bank with no shallows is not a cliff. A Medium river leaves the outermost row of the border dry, except where it meets another river or the sea.
 
 A river that reaches the corner of a water tile always runs out to open water. Near a corner the shore may fall on either side, so the river carries on as a channel into the water tile, as far as its centre: along the edge between two water tiles, or diagonally across a water tile with land on both sides.
+
+### Streams
+
+Streams are too small for the campaign map, and appear only on battle maps. `LandscapeStreams` places them. A stream is [ground cover](#ground-cover), not water: it keeps the height of the land it crosses, so it can follow a hillside and fall down a cliff as a waterfall.
+
+| | |
+|---|---|
+| How often | 30% of land tiles have streams. A fifth of those have two, the most a tile can have. Sea tiles have none. |
+| Where it begins | On the tile's highest ground, at least 2 tiles inside its edge. |
+| How it runs | Downhill or along level ground, never climbing again, meandering a little. It never leaves its own campaign tile. |
+| How it ends | At a river, the sea or another stream, at least 4 tiles from where it began. A stream that can reach none of them runs to the lowest ground it can reach and ends in a lake (Water Body) or a swamp there, flooding level ground up to 2 tiles round its end. |
+
+A swamp is Marsh under Grassland, Woodland, Forest and Jungle, and Bog under Tundra. Where the biome has one, a stream's end is a swamp half the time. Elsewhere it is always a lake. Lakes scattered as [ground cover](#ground-cover) exist as well, with no stream.
+
+A stream takes the place of any sub-biome on its tiles. It does not count as a river bank for sub-biomes, and has no fords. Everything about it comes from the seed, its tile's position and the heights of its tile's cells, so every battle map showing the tile, as its own or in its border, draws the same streams.
 
 ### Trees
 

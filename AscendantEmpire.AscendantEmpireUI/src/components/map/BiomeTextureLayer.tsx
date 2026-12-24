@@ -53,6 +53,7 @@ const TEXTURES: Record<string, React.ReactNode> = {
       <circle cx={9} cy={6} r={1.6} />
     </g>
   ),
+  Stream: <path {...LINE} stroke="rgba(20,90,160,0.55)" d="M0 6 Q3 3 6 6 T12 6" />,
 };
 
 /** Whether the icon name has a texture to draw. */

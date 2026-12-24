@@ -57,5 +57,10 @@ public enum BattleMapBiomeType
     /// <summary>
     /// A crossable stretch of river; placed only on river tiles.
     /// </summary>
-    Ford = 201
+    Ford = 201,
+
+    /// <summary>
+    /// A stream too small for the campaign map, running over the land at its own height.
+    /// </summary>
+    Stream = 202
 }

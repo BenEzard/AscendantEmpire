@@ -8,8 +8,12 @@ namespace AscendantEmpire.Application.MapGeneration.Landscape;
 /// <remarks>
 /// <para>
 /// A campaign river follows the edge between two tiles, so here it follows the line between two columns or rows of cells. Each river has a core that wanders from one side
-/// of that line to the other, passing through both on the way so that it is never broken. A Medium river is its core. A Large river is its core, deep, with a shallow cell
-/// on every side. A river that reaches the corner of a sea tile carries on through it to open water.
+/// of that line to the other, passing through both on the way so that it is never broken. A river that reaches the corner of a sea tile carries on through it to open water.
+/// </para>
+/// <para>
+/// A Medium river is its core, which covers both sides of the line most of the way and narrows to one only at its bends, so it never reaches the outermost row of either
+/// Battle Map's border. A Large river is its core, deep, with a ring of cells around it: shallow along <see cref="SHALLOWS_CHANCE"/> of edges, and deep along the rest. Land
+/// beside deep water stands no higher than Ground, so neither kind of bank is a cliff.
 /// </para>
 /// <para>
 /// Every answer is worked out from the edges beside one cell, never from the Battle Map being generated, which is why the maps on both banks agree.
@@ -28,7 +32,13 @@ internal sealed class LandscapeRivers(long seed, int inner, CampaignNeighbourhoo
     private const int _FURTHEST_BANK = 4;
     private const int _FURTHEST_REACH = _CELLS_EITHER_SIDE + _FURTHEST_BANK;
     private const int _BENDS_PER_TILE = 6;
-    private const double _BOTH_SIDES_BELOW = 0.15;
+
+    /// <summary>How close to its line a core's wander must stay to cover both sides. A Medium river's is wide, so it narrows only at its bends.</summary>
+    private const double _LARGE_BOTH_SIDES_BELOW = 0.15;
+    private const double _MEDIUM_BOTH_SIDES_BELOW = 0.75;
+
+    /// <summary>How likely a Large river's edge is to have shallows either side of its deep channel. The rest are deep from bank to bank.</summary>
+    internal const double SHALLOWS_CHANCE = 0.3;
 
     private enum CoreSide
     {
@@ -37,31 +47,42 @@ internal sealed class LandscapeRivers(long seed, int inner, CampaignNeighbourhoo
         After
     }
 
+    /// <summary>The widest river whose core covers a cell, and whether that river has shallows beside its deep channel.</summary>
+    private readonly record struct Core(RiverWidth Width, bool HasShallows);
+
     /// <summary>
     /// The altitude of the river bed at a cell, or <see langword="null"/> where no river runs.
     /// </summary>
     internal int? GetDepth(int cellX, int cellY)
     {
-        RiverWidth core = GetCoreWidth(cellX, cellY);
+        Core core = GetCore(cellX, cellY);
 
-        if (core == RiverWidth.Large)
+        if (core.Width == RiverWidth.Large)
         {
             return _DEEP;
         }
 
-        bool isLargeRiversEdge = GetCoreWidth(cellX - 1, cellY) == RiverWidth.Large
-            || GetCoreWidth(cellX + 1, cellY) == RiverWidth.Large
-            || GetCoreWidth(cellX, cellY - 1) == RiverWidth.Large
-            || GetCoreWidth(cellX, cellY + 1) == RiverWidth.Large;
+        if (core.Width == RiverWidth.Medium)
+        {
+            return _SHALLOW;
+        }
 
-        return core == RiverWidth.Medium || isLargeRiversEdge ? _SHALLOW : null;
+        Core[] beside = [GetCore(cellX - 1, cellY), GetCore(cellX + 1, cellY), GetCore(cellX, cellY - 1), GetCore(cellX, cellY + 1)];
+
+        if (!beside.Any(next => next.Width == RiverWidth.Large))
+        {
+            return null;
+        }
+
+        return beside.Any(next => next.Width == RiverWidth.Large && next.HasShallows) ? _SHALLOW : _DEEP;
     }
 
     /// <summary>
     /// The highest a dry cell may stand, or <see langword="null"/> when no river is near enough to matter.
     /// </summary>
     /// <remarks>
-    /// The limit is the distance to the nearest river cell, so it changes by at most one from cell to cell and can never introduce a cliff of its own.
+    /// The limit is the distance to the nearest river cell, one less from deep water so the bank beside it is at most Ground. Either way it changes by at most one from cell
+    /// to cell and can never introduce a cliff of its own.
     /// </remarks>
     internal int? GetBankLimit(int cellX, int cellY)
     {
@@ -76,14 +97,25 @@ internal sealed class LandscapeRivers(long seed, int inner, CampaignNeighbourhoo
 
         for (int distance = 1; distance <= _FURTHEST_BANK; distance++)
         {
+            bool isRiverAtDistance = false;
+
             for (int across = -distance; across <= distance; across++)
             {
                 int down = distance - Math.Abs(across);
+                int? below = GetDepth(cellX + across, cellY + down);
+                int? above = GetDepth(cellX + across, cellY - down);
 
-                if (GetDepth(cellX + across, cellY + down) is not null || GetDepth(cellX + across, cellY - down) is not null)
+                if (below == _DEEP || above == _DEEP)
                 {
-                    return distance;
+                    return distance - 1;
                 }
+
+                isRiverAtDistance |= below is not null || above is not null;
+            }
+
+            if (isRiverAtDistance)
+            {
+                return distance;
             }
         }
 
@@ -100,26 +132,23 @@ internal sealed class LandscapeRivers(long seed, int inner, CampaignNeighbourhoo
         return Math.Min(along, inner - 1 - along);
     }
 
-    /// <summary>
-    /// The widest river whose core covers a cell.
-    /// </summary>
-    private RiverWidth GetCoreWidth(int cellX, int cellY)
+    private Core GetCore(int cellX, int cellY)
     {
         int tileX = LandscapeMath.FloorDivide(cellX, inner);
         int tileY = LandscapeMath.FloorDivide(cellY, inner);
         int column = LandscapeMath.Modulo(cellX, inner);
         int row = LandscapeMath.Modulo(cellY, inner);
 
-        RiverWidth widest = RiverWidth.None;
+        Core widest = new(RiverWidth.None, HasShallows: false);
 
         if (column == 0 || column == inner - 1)
         {
             int ownerX = column == 0 ? tileX - 1 : tileX;
             RiverWidth width = neighbourhood.GetEastRiver(ownerX, tileY);
 
-            if (width != RiverWidth.None && IsCovered(GetSide(ownerX, tileY, RiverEdgeSide.East, row), isAfterLine: column == 0))
+            if (width != RiverWidth.None && IsCovered(GetSide(ownerX, tileY, RiverEdgeSide.East, row, width), isAfterLine: column == 0))
             {
-                widest = width;
+                widest = new Core(width, HasShallows(ownerX, tileY, RiverEdgeSide.East));
             }
         }
 
@@ -128,15 +157,21 @@ internal sealed class LandscapeRivers(long seed, int inner, CampaignNeighbourhoo
             int ownerY = row == 0 ? tileY - 1 : tileY;
             RiverWidth width = neighbourhood.GetSouthRiver(tileX, ownerY);
 
-            if (width > widest && IsCovered(GetSide(tileX, ownerY, RiverEdgeSide.South, column), isAfterLine: row == 0))
+            if (width > widest.Width && IsCovered(GetSide(tileX, ownerY, RiverEdgeSide.South, column, width), isAfterLine: row == 0))
             {
-                widest = width;
+                widest = new Core(width, HasShallows(tileX, ownerY, RiverEdgeSide.South));
             }
         }
 
         RiverWidth mouth = GetMouthWidth(tileX, tileY, column, row);
 
-        return mouth > widest ? mouth : widest;
+        return mouth > widest.Width ? new Core(mouth, HasShallows: true) : widest;
+    }
+
+    private bool HasShallows(int ownerX, int ownerY, RiverEdgeSide edge)
+    {
+        // Bends draw from non-negative indices, so -1 is this edge's own draw.
+        return LandscapeMath.Hash(GetEdgeSeed(ownerX, ownerY, edge), -1, 0) / (double)ulong.MaxValue < SHALLOWS_CHANCE;
     }
 
     /// <summary>
@@ -194,7 +229,7 @@ internal sealed class LandscapeRivers(long seed, int inner, CampaignNeighbourhoo
     /// <summary>
     /// Which side of its line a river's core lies on, a given number of cells along the edge.
     /// </summary>
-    private CoreSide GetSide(int ownerX, int ownerY, RiverEdgeSide edge, int cellAlong)
+    private CoreSide GetSide(int ownerX, int ownerY, RiverEdgeSide edge, int cellAlong, RiverWidth width)
     {
         // Both sides at either end, so that edges meeting at a tile corner always touch.
         if (cellAlong == 0 || cellAlong == inner - 1)
@@ -203,8 +238,9 @@ internal sealed class LandscapeRivers(long seed, int inner, CampaignNeighbourhoo
         }
 
         long edgeSeed = GetEdgeSeed(ownerX, ownerY, edge);
-        CoreSide side = GetWander(edgeSeed, cellAlong);
-        CoreSide next = GetWander(edgeSeed, cellAlong + 1);
+        double bothSidesBelow = width == RiverWidth.Medium ? _MEDIUM_BOTH_SIDES_BELOW : _LARGE_BOTH_SIDES_BELOW;
+        CoreSide side = GetWander(edgeSeed, cellAlong, bothSidesBelow);
+        CoreSide next = GetWander(edgeSeed, cellAlong + 1, bothSidesBelow);
 
         // Crossing the line takes a cell that covers both sides, or the river would only touch itself diagonally.
         bool isCrossing = side != CoreSide.Both && next != CoreSide.Both && side != next;
@@ -212,7 +248,7 @@ internal sealed class LandscapeRivers(long seed, int inner, CampaignNeighbourhoo
         return isCrossing ? CoreSide.Both : side;
     }
 
-    private CoreSide GetWander(long edgeSeed, int cellAlong)
+    private CoreSide GetWander(long edgeSeed, int cellAlong, double bothSidesBelow)
     {
         double along = (cellAlong + 0.5) / inner * _BENDS_PER_TILE;
         int bend = (int)along;
@@ -220,7 +256,7 @@ internal sealed class LandscapeRivers(long seed, int inner, CampaignNeighbourhoo
         double from = GetBend(edgeSeed, bend);
         double wander = from + ((GetBend(edgeSeed, bend + 1) - from) * offset * offset * (3 - (2 * offset)));
 
-        return wander < -_BOTH_SIDES_BELOW ? CoreSide.Before : wander > _BOTH_SIDES_BELOW ? CoreSide.After : CoreSide.Both;
+        return wander < -bothSidesBelow ? CoreSide.Before : wander > bothSidesBelow ? CoreSide.After : CoreSide.Both;
     }
 
     private static double GetBend(long edgeSeed, int bend)

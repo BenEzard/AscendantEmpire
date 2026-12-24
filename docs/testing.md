@@ -119,6 +119,16 @@ Ask, in order:
 > checking, or complex-type reads, which is why those behaviours push a test up to the
 > containerised tier.
 
+## Before a commit message
+
+A request for a commit message runs the tests that cover the change, not every test in both suites.
+
+- **Affected tests.** Run the fixtures for the code the change touches, with a `--filter` over its area (`dotnet test AscendantEmpire.Tests --filter "FullyQualifiedName~MapGeneration"`). A frontend change runs the vitest files for the components and modules it touches (`npx vitest run src/components/map`). A tier the change doesn't touch runs nothing, and a change to `.md` files alone runs no tests.
+- **A migration** also runs the game setup and delete tests, which build and tear down whole games against the containerised database: `--filter "FullyQualifiedName~GameSetup|FullyQualifiedName~GameDelete"`.
+- **A new endpoint** also runs the HTTP tests: `--filter "FullyQualifiedName~AscendantEmpire.Tests.Api|FullyQualifiedName~EndpointsTests"`.
+
+Report any failure and stop before writing the message. The full suites still run whenever they're asked for.
+
 ## What not to test
 
 A test earns its place by being able to **fail for a reason nobody intended**. Before writing one, ask

@@ -14,9 +14,10 @@ namespace AscendantEmpire.Application.MapGeneration.Landscape;
 internal sealed class CampaignNeighbourhood
 {
     /// <summary>
-    /// How many tiles away terrain is shaped from: the tiles next to the Battle Map's own, and the neighbours that decide where their ranges run.
+    /// How many tiles away terrain is shaped from: the tiles next to the Battle Map's own, the neighbours that decide where their ranges run, and one more, because the
+    /// streams in the border are traced over the whole of the neighbouring tile.
     /// </summary>
-    internal const int TERRAIN_REACH = 2;
+    internal const int TERRAIN_REACH = 3;
 
     private readonly IReadOnlyDictionary<Coord, CampaignLandscapeTile> _tilesByCoord;
 

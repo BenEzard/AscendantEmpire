@@ -52,6 +52,7 @@ internal static class BattleMapBiomeSeedData
             Row(BattleMapBiomeType.Clearing, "Clearing", "#a7cf78"),
             Row(BattleMapBiomeType.WaterBody, "Water Body", "#3f8fd6", "Water"),
             Row(BattleMapBiomeType.Ford, "Ford", "#7fb6d9", "Ford"),
+            Row(BattleMapBiomeType.Stream, "Stream", "#5aa9e6", "Stream"),
         ];
     }
 
