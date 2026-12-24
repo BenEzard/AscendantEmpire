@@ -663,6 +663,9 @@ namespace AscendantEmpire.Application.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
 
+                    b.Property<int>("MovementReplenishedOnRound")
+                        .HasColumnType("int");
+
                     b.Property<int?>("OriginalTileOwnerId")
                         .HasColumnType("int");
 

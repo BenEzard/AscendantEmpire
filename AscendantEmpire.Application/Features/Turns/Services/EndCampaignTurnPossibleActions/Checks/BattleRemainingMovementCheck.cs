@@ -9,8 +9,11 @@ using Microsoft.EntityFrameworkCore;
 namespace AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPossibleActions.Checks;
 
 /// <summary>
-/// Gets any Forces belonging to the Player that still have movement points remaining in active Battles.
+/// Gets any Forces belonging to the Player that still have movement points remaining in Battles where it is currently their battle Turn.
 /// </summary>
+/// <remarks>
+/// A Force in a Battle where somebody else holds the battle Turn cannot move, so it is not reported.
+/// </remarks>
 internal sealed class BattleRemainingMovementCheck(
     IDbContextFactory<AscendantEmpireContext> dbFactory) : IPossibleActionCheck
 {
@@ -29,10 +32,15 @@ internal sealed class BattleRemainingMovementCheck(
             .Where(t => t.BattleMapTileId != null)
             .Where(t => t.HealthyCount + t.InjuredCount > 0)
             // Movement on a Battle Map always costs 1 MP, which is one whole Scale 1,000 unit of the raw fixed-point value stored on the Force.
-            //
-            // TODO: Nothing spends or replenishes BattleMovementRemaining yet — it is granted once, when the Unit is fielded.
-            //       Until the battle turn pipeline exists to refresh it, this check reports every Force standing on a Battle Map as still having movement, for as long as the Battle lasts.
             .Where(t => t.BattleMovementRemaining >= ScaledAmount.Scale)
+            .Where(t => db.TurnQueueParticipants.Any(participant =>
+                participant.PlayerId == t.PlayerId
+                && participant.Status == TurnQueueParticipantStatus.TakingTurn
+                && participant.IsActiveInLane
+                && participant.TurnQueue.GameId == t.GameId
+                && participant.TurnQueue.QueueType == TurnQueueType.Battle
+                && participant.TurnQueue.IsCompleted == false
+                && participant.TurnQueue.Battle!.CampaignMapTileId == t.CampaignMapTileId))
             .Select(t => new
             {
                 t.Id,

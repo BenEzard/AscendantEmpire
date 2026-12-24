@@ -24,8 +24,16 @@ public class Battle
     /// </summary>
     public int? OriginalTileOwnerId { get; set; }
 
-    public int? ConcludedAtRoundNumber { get; set; }   
+    public int? ConcludedAtRoundNumber { get; set; }
     public int? VictorId { get; set; }
+
+    /// <summary>
+    /// The battle Round in which this Battle's Forces last had their battle movement restored. Zero means they never have.
+    /// </summary>
+    /// <remarks>
+    /// Stops a second run within one Round from handing back movement already spent in it. Held on the Battle because battle Round numbers restart with each one.
+    /// </remarks>
+    public int MovementReplenishedOnRound { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

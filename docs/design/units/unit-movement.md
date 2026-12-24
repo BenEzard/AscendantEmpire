@@ -483,28 +483,20 @@ shows the derived value read-only. Removing the column is tracked as **UD-53**.
 
 ### The pool — built
 
-`BattleMovementRemaining` is granted in full when a Unit is fielded (see [Creation](#creation)). **Nothing spends
-it and nothing replenishes it.** Battle rounds are not campaign rounds, and the battle turn pipeline's four marker
-interfaces have no implementations and no ordering enum to hang a refresh on.
+`BattleMovementRemaining` is granted in full when a Unit is fielded (see [Creation](#creation)), and `ReplenishBattleMovement` restores it in full as each battle round opens, round 1 included. It covers every Force with troops left on that Battle's map, whoever owns it, and nothing carries over. **Nothing spends it yet** (COMM-12).
 
-A battle equivalent of `CampaignMovementReplenishedOnRound` could not reuse a single `int`: battle round numbers
-restart with each Battle, so it would need the Battle's identity alongside the number.
+`Battle.MovementReplenishedOnRound` makes the restore happen once per round. It is held on the Battle, not the Unit, because battle round numbers restart with each Battle.
 
 ### Tile cost — built
 
-Battle-map movement costs a **flat 1 MP per tile**. The end-of-turn check `BattleRemainingMovementCheck` lists a
-player's Forces on a battlefield map with `BattleMovementRemaining >= ScaledAmount.Scale`. Because nothing spends
-the pool, it currently reports every such Force as having movement for as long as the Battle lasts.
+Battle-map movement costs a **flat 1 MP per tile**. When a player ends their campaign turn, `BattleRemainingMovementCheck` lists their Forces with `BattleMovementRemaining >= ScaledAmount.Scale`, but only in Battles where it is currently their battle turn, since those are the only Forces they could still move.
 
 A half tile does not buy half a move: 6.5 spends as six tiles with 0.5 stranded. The fraction is precision in the
 stat, and starts to matter only if fractional terrain costs arrive.
 
 ### Rounds
 
-**Design.** A battle is divided into rounds. In a round, players alternate moving one Unit at a time, starting with
-the defender. A Unit can be moved **once per round**, or can **pass** — and passing can increase its strength. When
-the round ends, every Unit's movement points are restored. See
-[battlefield-maps.md](../battlefield-maps.md#battle-flow) for round limits and objectives.
+**Design**, except the restore. A battle is divided into rounds. In a round, players alternate moving one Unit at a time, starting with the defender. A Unit can be moved **once per round**, or can **pass** — and passing can increase its strength. When a round opens, every Unit's movement points are restored (**built**, see [The pool](#the-pool--built)). See [battlefield-maps.md](../battlefield-maps.md#battle-flow) for round limits and objectives.
 
 ### Terrain
 

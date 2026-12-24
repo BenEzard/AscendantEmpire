@@ -208,6 +208,8 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
         UnitInstance defender = await verify.UnitInstances.SingleAsync(u => u.Id == _defenderId);
         MovementHistory moved = await verify.MovementHistory.SingleAsync(h => h.UnitInstanceId == _attackerId);
 
+        long battleAllowance = await verify.CompiledUnitTemplates.Where(c => c.UnitTemplateId == attacker.UnitTemplateId).Select(c => c.BattlefieldMovementPoints).SingleAsync();
+
         BattleMapIndex battleMap = await verify.BattleMapIndex.SingleAsync(index => index.CampaignMapId == _targetTileId);
         BattleMap attackerTile = await verify.BattleMap.SingleAsync(tile => tile.Id == attacker.BattleMapTileId);
         BattleMap defenderTile = await verify.BattleMap.SingleAsync(tile => tile.Id == defender.BattleMapTileId);
@@ -234,6 +236,9 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             Assert.That(attacker.CampaignMapTileId, Is.EqualTo(_targetTileId), "The attacker moved onto the tile it attacked.");
             Assert.That(attacker.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT - _ENTRY_COST), "And paid for the step.");
             Assert.That(moved.EventType, Is.EqualTo(ForceHistoryEventType.Moved));
+
+            Assert.That(battleAllowance, Is.Positive);
+            Assert.That((attacker.BattleMovementRemaining, defender.BattleMovementRemaining), Is.EqualTo((battleAllowance, battleAllowance)), "Both arrived with no battle movement, and Round 1 filled it.");
 
             Assert.That(battleMap.GenerationStatus, Is.EqualTo(MapCreationStatus.Complete));
             Assert.That(attackerTile.BattleMapIndexId, Is.EqualTo(battleMap.Id), "Both sides stand on the map generated for the tile.");

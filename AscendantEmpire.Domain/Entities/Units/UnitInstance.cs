@@ -119,8 +119,7 @@ public class UnitInstance
     /// Held apart from the campaign figure because the two are spent on different maps against different costs, and a Unit drawn into a Battle still
     /// holds the campaign movement it will need once the Battle releases it.
     /// <para>
-    /// Granted when the Unit is fielded. <b>Nothing replenishes it yet</b>: Battle Rounds are not Campaign Rounds, and the battle turn pipeline has no
-    /// processes and no ordering enum to hang one on.
+    /// Granted when the Unit is fielded, and restored in full by <c>ReplenishBattleMovement</c> as each battle Round opens. Unlike campaign movement, nothing carries over.
     /// </para>
     /// </remarks>
     public long BattleMovementRemaining { get; set; }
@@ -136,8 +135,7 @@ public class UnitInstance
     /// leftover at or above the allowance, banks nothing, and so silently destroys the carry the first run just granted.
     /// </para>
     /// <para>
-    /// Deliberately campaign-qualified. A battle equivalent could not reuse a single <c>int</c>: Battle Round numbers restart with each Battle, so it
-    /// would need the Battle's identity alongside the number to tell one Round 3 from another.
+    /// Deliberately campaign-qualified. Battle Round numbers restart with each Battle, so the battle equivalent is held on the Battle itself, as <c>Battle.MovementReplenishedOnRound</c>.
     /// </para>
     /// </remarks>
     public int CampaignMovementReplenishedOnRound { get; set; }

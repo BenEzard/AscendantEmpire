@@ -37,14 +37,16 @@ internal class BattleRoundServiceTests : GameSqlServerTestBase
     private BattleRoundService _battleRoundService = null!;
 
     /// <summary>
-    /// The real service on empty pipelines, as it runs until battle processes exist.
+    /// The real service with the battle processes that are registered in play.
     /// </summary>
     internal static BattleRoundService CreateService(IDbContextFactory<AscendantEmpireContext> dbFactory)
     {
         return new BattleRoundService(
             NullLogger<BattleRoundService>.Instance,
             new PlayerTurnService(NullLogger<PlayerTurnService>.Instance, dbFactory),
-            EmptyPipeline<IStartBattleRoundProcess>(),
+            new TurnServicePipeline<IStartBattleRoundProcess>(
+                [new ReplenishBattleMovement(NullLogger<ReplenishBattleMovement>.Instance)],
+                NullLogger<TurnServicePipeline<IStartBattleRoundProcess>>.Instance),
             EmptyPipeline<IEndBattleRoundProcess>(),
             EmptyPipeline<IStartBattleTurnProcess>(),
             EmptyPipeline<IEndBattleTurnProcess>());

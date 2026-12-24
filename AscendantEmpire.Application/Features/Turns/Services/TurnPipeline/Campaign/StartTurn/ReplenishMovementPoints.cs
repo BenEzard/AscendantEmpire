@@ -42,9 +42,6 @@ internal class ReplenishMovementPoints(
         //       Battle fuel runs on its own clock and is not this process's job, but the two rules have to agree, so they are recorded here:
         //         * a Unit that ENTERS A BATTLE UNSUPPLIED carries two Battle Rounds' worth of fuel, and cannot move for the rest of that Battle;
         //         * a Unit that ENTERS A BATTLE SUPPLIED keeps that supply until the end of that Player's NEXT campaign Turn.
-        //
-        // TODO: BattleMovementRemaining is granted when a Unit is fielded and never replenished. The four battle pipeline marker interfaces have no
-        //       implementations and no ordering enum, so there is nowhere for a battle equivalent of this process to live yet.
 
         if (context.PlayerId is null)
         {

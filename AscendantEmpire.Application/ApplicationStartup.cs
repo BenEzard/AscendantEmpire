@@ -30,6 +30,7 @@ using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPossibleActions;
 using AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPossibleActions.Checks;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
+using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Battle.StartRound;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndRound;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndTurn;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartRound;
@@ -226,6 +227,9 @@ public static class ApplicationStartup
         services.AddScoped<IStartCampaignTurnProcess, CheckUnitSupply>();
         services.AddScoped<IStartCampaignTurnProcess, ReplenishMovementPoints>();
         services.AddScoped<IStartCampaignTurnProcess, GenerateResearchPoints>();
+
+        // Start of a Battle Round — runs once per Battle, before the first Player's battle turn.
+        services.AddScoped<IStartBattleRoundProcess, ReplenishBattleMovement>();
 
         // Generic background processing pipeline. The channel is a singleton so the handlers that enqueue jobs and the dispatcher that drains them share one
         // instance; each job's executor is resolved per-job from a fresh scope.

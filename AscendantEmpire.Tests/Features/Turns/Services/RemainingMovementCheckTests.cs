@@ -1,7 +1,9 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPossibleActions;
 using AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPossibleActions.Checks;
+using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
@@ -156,6 +158,7 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
     [Test, Description("A Force in battle is measured against its battlefield allowance, since campaign movement means nothing on a Battle Map.")]
     public async Task ShouldDescribeBattleForceAgainstBattlefieldMovement()
     {
+        await AddBattleAsync(TurnQueueParticipantStatus.TakingTurn);
         await AddForceAsync(8, campaignMovementRemaining: 500, battleMovementRemaining: 2_000, battleMapTileId: 900);
 
         PossibleAction action = (await new BattleRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None)).Single();
@@ -165,5 +168,32 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
             Assert.That(action.Description, Is.EqualTo("Settler (2/3)"));
             Assert.That(action.UnitTemplateId, Is.EqualTo(_TEMPLATE_ID));
         });
+    }
+
+    [Test, Description("A Force in a Battle where it is not its owner's battle Turn is left off the list, because they could not move it anyway.")]
+    public async Task ShouldLeaveOffABattleForceWhenItIsNotItsOwnersBattleTurn()
+    {
+        await AddBattleAsync(TurnQueueParticipantStatus.Pending);
+        await AddForceAsync(8, battleMovementRemaining: 2_000, battleMapTileId: 900);
+
+        IReadOnlyList<PossibleAction> actions = await new BattleRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);
+
+        Assert.That(actions, Is.Empty);
+    }
+
+    private async Task AddBattleAsync(TurnQueueParticipantStatus status)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.TurnQueues.Add(new TurnQueue
+        {
+            GameId = _GAME_ID,
+            QueueType = TurnQueueType.Battle,
+            RowVersion = [],
+            Battle = new Battle { GameId = _GAME_ID, CampaignMapTileId = _TILE_ID, RowVersion = [] },
+            TurnQueueParticipants = [new TurnQueueParticipant { PlayerId = _PLAYER_ID, TurnOrder = 1, Status = status, IsActiveInLane = true, RowVersion = [] }]
+        });
+
+        await context.SaveChangesAsync();
     }
 }

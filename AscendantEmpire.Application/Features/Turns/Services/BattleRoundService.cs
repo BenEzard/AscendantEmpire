@@ -57,7 +57,7 @@ internal class BattleRoundService(
                     .SetProperty(queue => queue.UpdatedAt, now),
                     cancelToken);
 
-            var startRoundContext = new TurnPipelineContextData(TurnPipelineType.StartBattleRound, lane.GameId, roundNumber) { BattleId = lane.BattleId, TurnQueueId = turnQueueId };
+            var startRoundContext = new TurnPipelineContextData(TurnPipelineType.StartBattleRound, lane.GameId, roundNumber) { BattleId = lane.BattleId, TurnQueueId = turnQueueId, SharedDbContext = context };
             ServiceResultBase startRoundResult = await startBattleRoundPipeline.ProcessPipelineAsync(startRoundContext);
 
             if (startRoundResult.HasSucceeded == false)
@@ -141,7 +141,7 @@ internal class BattleRoundService(
             return openTurnResult;
         }
 
-        var startTurnContext = PipelineContext(TurnPipelineType.StartBattleTurn, turn, openTurnResult.SuccessValue);
+        var startTurnContext = PipelineContext(context, TurnPipelineType.StartBattleTurn, turn, openTurnResult.SuccessValue);
         ServiceResultBase startTurnResult = await startBattleTurnPipeline.ProcessPipelineAsync(startTurnContext);
 
         if (startTurnResult.HasSucceeded == false)
@@ -176,7 +176,7 @@ internal class BattleRoundService(
             return Refuse(turn.TurnQueueId, $"Player Id {turn.PlayerId} has no open Player Turn, so the battle Turn cannot be ended.");
         }
 
-        var endTurnContext = PipelineContext(TurnPipelineType.EndBattleTurn, turn, playerTurnId);
+        var endTurnContext = PipelineContext(context, TurnPipelineType.EndBattleTurn, turn, playerTurnId);
         ServiceResultBase endTurnResult = await endBattleTurnPipeline.ProcessPipelineAsync(endTurnContext);
 
         if (endTurnResult.HasSucceeded == false)
@@ -207,7 +207,12 @@ internal class BattleRoundService(
 
     private async Task<ServiceResultBase> RollRoundOverAsync(AscendantEmpireContext context, BattleTurn lastTurn, CancellationToken cancelToken)
     {
-        var endRoundContext = new TurnPipelineContextData(TurnPipelineType.EndBattleRound, lastTurn.GameId, lastTurn.RoundNumber) { BattleId = lastTurn.BattleId, TurnQueueId = lastTurn.TurnQueueId };
+        var endRoundContext = new TurnPipelineContextData(TurnPipelineType.EndBattleRound, lastTurn.GameId, lastTurn.RoundNumber)
+        {
+            BattleId = lastTurn.BattleId,
+            TurnQueueId = lastTurn.TurnQueueId,
+            SharedDbContext = context
+        };
         ServiceResultBase endRoundResult = await endBattleRoundPipeline.ProcessPipelineAsync(endRoundContext);
 
         if (endRoundResult.HasSucceeded == false)
@@ -271,13 +276,14 @@ internal class BattleRoundService(
             .Where(participant => participant.IsActiveInLane);
     }
 
-    private static TurnPipelineContextData PipelineContext(TurnPipelineType pipelineType, BattleTurn turn, int playerTurnId)
+    private static TurnPipelineContextData PipelineContext(AscendantEmpireContext context, TurnPipelineType pipelineType, BattleTurn turn, int playerTurnId)
     {
         return new TurnPipelineContextData(pipelineType, turn.GameId, turn.PlayerId, turn.RoundNumber)
         {
             PlayerTurnId = playerTurnId,
             BattleId = turn.BattleId,
-            TurnQueueId = turn.TurnQueueId
+            TurnQueueId = turn.TurnQueueId,
+            SharedDbContext = context
         };
     }
 

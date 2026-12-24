@@ -1,4 +1,5 @@
-﻿using AscendantEmpire.Domain.Enums.Turns;
+﻿using AscendantEmpire.Application.Data;
+using AscendantEmpire.Domain.Enums.Turns;
 
 namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 
@@ -37,6 +38,14 @@ public sealed record TurnPipelineContextData
     /// <c>Null</c> for the campaign pipelines.
     /// </remarks>
     public int? TurnQueueId { get; init; }
+
+    /// <summary>
+    /// The caller's database context, already inside its transaction, so a battle process commits or rolls back with the Turn or Round it runs in.
+    /// </summary>
+    /// <remarks>
+    /// <c>Null</c> for the campaign pipelines, whose processes open their own. A process must not dispose it.
+    /// </remarks>
+    public AscendantEmpireContext? SharedDbContext { get; init; }
 
     public TurnPipelineContextData(TurnPipelineType pipelineType, int gameId, int currentRoundNumber)
     {
