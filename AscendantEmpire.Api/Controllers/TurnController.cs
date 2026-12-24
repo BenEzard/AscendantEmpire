@@ -3,11 +3,14 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Features.Turns.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.BackendContracts.Turns.GetCurrentBattleTurn;
 using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Enums.Turns;
 using AscendantEmpire.FrontendContracts;
+using AscendantEmpire.FrontendContracts.Turns.EndBattleTurn;
 using AscendantEmpire.FrontendContracts.Turns.EndCampaignTurnOrder;
 using AscendantEmpire.FrontendContracts.Turns.GetCampaignPossibleActions;
+using AscendantEmpire.FrontendContracts.Turns.GetCurrentBattleTurn;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -132,6 +135,71 @@ public class TurnController : ControllerBase
 
         // The generic overload, so the outcome travels in the body — the non-generic one answers with a bare status code and the Player would never
         // see what they had outstanding.
+        return response.ToActionResult();
+    }
+
+    /// <summary>
+    /// Get whose Turn it is on a Battle the caller is fighting
+    /// </summary>
+    /// <response code="200">The battle Turn in progress</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">The Battle does not exist, is over, or is not one the caller is fighting</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpGet("battles/{battleId:int}")]
+    [ProducesResponseType(typeof(ICurrentBattleTurn), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetCurrentBattleTurnAsync(
+        [FromServices] IMediator mediator,
+        int battleId,
+        CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResult<CurrentBattleTurn> response = await mediator.Send(new GetCurrentBattleTurnRequest(gameId, playerId, battleId), cancelToken);
+
+        return response.ToActionResult();
+    }
+
+    /// <summary>
+    /// End the caller's Turn on a Battle
+    /// </summary>
+    /// <remarks>
+    /// Works as ending a Campaign Turn does: without <paramref name="force"/>, any of the caller's Forces on this Battle that can still move are reported back and the
+    /// Turn keeps running. With none left to move, the Turn ends there and then.
+    /// </remarks>
+    /// <param name="mediator">Mediator used to dispatch the request.</param>
+    /// <param name="battleId">The Battle whose Turn is ending.</param>
+    /// <param name="cancelToken">Cancellation token.</param>
+    /// <param name="force">End the Turn even if Forces can still move. Defaults to false, which checks first.</param>
+    /// <response code="200">Either the Turn ended, or the Forces that can still move</response>
+    /// <response code="400">It is not the caller's battle Turn, or it has already ended</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">The Battle does not exist, is over, or is not one the caller is fighting</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpPost("battles/{battleId:int}/end-turn")]
+    [ProducesResponseType(typeof(IEndBattleTurnOutcome), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> EndBattleTurnAsync(
+        [FromServices] IMediator mediator,
+        int battleId,
+        CancellationToken cancelToken,
+        [FromQuery] bool force = false)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResult<EndBattleTurnOutcome> response = await mediator.Send(new EndBattleTurnRequest(gameId, playerId, battleId, force), cancelToken);
+
         return response.ToActionResult();
     }
 }

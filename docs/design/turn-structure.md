@@ -75,7 +75,7 @@ that occur **outside** the normal play roster.
   battlefield they are engaged in.
 - **Reinforcements cannot enter a battlefield map** until it is the player's turn on the campaign
   map.
-- A player's campaign turn and battle turn can be **open at the same time**, and each is ended from its own map. The campaign's **End Turn** is disabled while a battle map is open, so that nobody ends their campaign turn thinking it was the battle's. **End Battle Turn** belongs in the battle map's header, and is not built yet (COMM-3).
+- A player's campaign turn and battle turn can be **open at the same time**, and each is ended from its own map. The campaign's **End Turn** is disabled while a battle map is open, so that nobody ends their campaign turn thinking it was the battle's. A battle turn is ended with `POST /turn/battles/{battleId}/end-turn`, which first reports any of the player's forces that can still move on that battlefield. The **End Battle Turn** button belongs in the battle map's header, and is not built yet (COMM-16).
 
 ## Worked example
 

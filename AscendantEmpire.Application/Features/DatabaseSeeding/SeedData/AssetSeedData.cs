@@ -68,7 +68,7 @@ internal static class AssetSeedData
     /// </summary>
     /// <remarks>
     /// Meats are kept apart for food variety, but close kin share one: horses and donkeys both yield <see cref="EQUINE_MEAT"/>, ibex and goats
-    /// <see cref="GOAT_MEAT"/>, and every megafauna <see cref="BIG_GAME_MEAT"/>. See <c>docs/design/campaign-map/animals.md</c>.
+    /// <see cref="GOAT_MEAT"/>, every bovine <see cref="BEEF"/>, and every megafauna <see cref="BIG_GAME_MEAT"/>. See <c>docs/design/campaign-map/animals.md</c>.
     /// </remarks>
     public const string CAMEL = "Livestock.Livestock.Camel";
     public const string CAMEL_MEAT = "Foodstuffs.Meat.CamelMeat";
@@ -78,6 +78,7 @@ internal static class AssetSeedData
     public const string SHEEP = "Livestock.Livestock.Sheep";
     public const string MUTTON = "Foodstuffs.Meat.Mutton";
     public const string GOAT_MEAT = "Foodstuffs.Meat.GoatMeat";
+    public const string BEEF = "Foodstuffs.Meat.Beef";
     public const string ELEPHANT = "Livestock.Livestock.Elephant";
     public const string BIG_GAME_MEAT = "Foodstuffs.Meat.BigGameMeat";
 
@@ -711,6 +712,16 @@ internal static class AssetSeedData
                             IconPath = "/resources/food/meat-02_40px.png",
                             StorageClassCode = StorageClassSeedData.LARDER,
                             Description = "Lean, gamy meat butchered from wild goats stalked across the crags.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
+                            Code = BEEF,
+                            DisplayName = "Beef",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
+                            IconPath = "/resources/food/meat-02_40px.png",
+                            StorageClassCode = StorageClassSeedData.LARDER,
+                            Description = "Rich, red meat butchered from the wild cattle of the plains and forests, bison and their kin.",
                             IsNaturallyOccurring = true
                         },
                         new UpsertAssetDto

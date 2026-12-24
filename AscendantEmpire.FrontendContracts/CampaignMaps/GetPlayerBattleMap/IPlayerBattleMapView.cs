@@ -5,6 +5,9 @@ namespace AscendantEmpire.FrontendContracts.CampaignMaps.GetPlayerBattleMap;
 /// </summary>
 public interface IPlayerBattleMapView
 {
+    /// <summary>The Battle the Player is fighting here now, which the battle turn routes take; null when there is none.</summary>
+    int? BattleId { get; }
+
     /// <summary>The width and height of the map in tiles.</summary>
     int Size { get; }
 

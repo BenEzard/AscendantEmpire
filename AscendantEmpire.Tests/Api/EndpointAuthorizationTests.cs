@@ -216,6 +216,8 @@ public sealed class EndpointAuthorizationTests
         "GET /turn/campaign",
         "GET /turn/possible-actions",
         "POST /turn/end-campaign",
+        "GET /turn/battles/{battleId}",
+        "POST /turn/battles/{battleId}/end-turn",
 
         "GET /intelligence/reports",
         "GET /intelligence/known-forces",
