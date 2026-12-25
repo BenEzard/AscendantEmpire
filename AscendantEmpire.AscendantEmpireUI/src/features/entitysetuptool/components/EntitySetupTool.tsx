@@ -10,6 +10,7 @@ import { GiGearHammer } from "react-icons/gi";
 import ToolBar from "@/components/ui/toolbar/Toolbar";
 import type { ToolBarGroup } from "@/components/ui/toolbar/Toolbar";
 import { ExportDialog, HamburgerMenu, ProgressOperationDialog, SearchTable, Toast, ToastViewport } from "@/components/ui";
+import { DOMAIN_TYPE_LABELS } from "@/components/game/domainLabels";
 import { useAccountMenu } from "@/features/auth/hooks/useAccountMenu";
 
 import { useDatabaseSeed } from "../hooks/useDatabaseSeed";
@@ -248,6 +249,9 @@ export default function EntitySetupTool() {
 
   /** The tag type's catalogue display name, or its enum name when the catalogue has none. */
   const getTagTypeLabel = (tag: Tag) => tagTypes.find((tagType) => tagType.tagTypeId === tag.tagType)?.displayName.trim() || tag.tagType;
+
+  /** The tag's movement domain label, or a dash for a tag without one. */
+  const getMovementDomainLabel = (tag: Tag) => (tag.movementDomain === null ? "—" : DOMAIN_TYPE_LABELS[tag.movementDomain]);
 
   // "Components" group plus "Tags", "Designer", "Map" and "Database" groups. Each group's Add opens its setup
   // dialog (blank); the search buttons open the inline search table populated from the catalogue / tag
@@ -511,13 +515,19 @@ export default function EntitySetupTool() {
             loading={searchLoading}
             error={searchError}
             getKey={(tag) => tag.code}
-            getSearchText={(tag) => `${tag.displayName} ${tag.code} ${getTagTypeLabel(tag)} ${tag.description}`}
+            getSearchText={(tag) => `${tag.displayName} ${tag.code} ${getTagTypeLabel(tag)} ${getMovementDomainLabel(tag)} ${tag.description}`}
             placeholder="Search tags…"
             onActivate={handleTagRowActivate}
             columns={[
               { header: "Display Name", renderCell: (tag) => tag.displayName, getSortValue: (tag) => tag.displayName },
               { header: "Code", renderCell: (tag) => tag.code, getSortValue: (tag) => tag.code },
               { header: "Tag Type", renderCell: getTagTypeLabel, getSortValue: getTagTypeLabel, getFilterValue: getTagTypeLabel },
+              {
+                header: "Movement Domain",
+                renderCell: getMovementDomainLabel,
+                getSortValue: getMovementDomainLabel,
+                getFilterValue: getMovementDomainLabel,
+              },
               { header: "Description", renderCell: (tag) => tag.description, getSortValue: (tag) => tag.description },
             ]}
           />
