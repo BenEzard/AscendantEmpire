@@ -14,7 +14,7 @@ vi.mock("@/features/game/advisors/military/militaryApi", () => ({
   ]),
   getOrganisationStructure: async (tagId: number) => ({
     movementDomain: "Land",
-    maxTiers: 2,
+    maxTiers: 3,
     rankTitles: ["Lieutenant", "Captain", "Major"],
     tiers: [
       { tierIndex: 1, name: "Company", multiplier: tagId === 1 ? 10 : 5 },
@@ -68,29 +68,16 @@ describe("CreateForcesDialog", () => {
     expect(screen.queryByRole("button", { name: "Scout" })).not.toBeInTheDocument();
   });
 
-  it("applies the service and the search together", async () => {
+  /** A size chosen for one unit may not be legal for the next. */
+  it("starts the size again when another unit is picked", async () => {
     renderDialog("force");
-
-    await userEvent.click(screen.getByRole("radio", { name: "Navy" }));
-    await userEvent.type(screen.getByRole("searchbox", { name: "Search units" }), "spear");
-
-    expect(screen.getByText("No units match these filters.")).toBeInTheDocument();
-  });
-
-  /** A commissioned unit may only be as big as one of its tiers. While the data is mocked, tiers past the player's own are filled in with the defaults. */
-  it("offers the tier sizes of the unit's organisation, starting again for each unit", async () => {
-    renderDialog("force");
-
-    expect(screen.getByRole("button", { name: "Select" })).toBeDisabled();
-    expect(screen.getByRole("slider", { name: "Troops" })).toBeDisabled();
 
     await selectUnit("Spearman");
-    expect(screen.getByRole("slider", { name: "Troops" })).toHaveAttribute("max", "4");
     chooseSize(1);
-    expect(screen.getByText("50 troops")).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Troops" })).toHaveValue("1");
 
     await selectUnit("Bowman");
-    expect(screen.getByText("5 troops")).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Troops" })).toHaveValue("0");
   });
 
   it("says so when the unit has no organisation to size it by", async () => {

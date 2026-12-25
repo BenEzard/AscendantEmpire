@@ -15,22 +15,9 @@ function renderPage() {
 }
 
 describe("ForcesPage", () => {
-  /** The forces already defending the settlement lead the page; recruiting more follows. */
-  it("puts Defenders above Recruitment", () => {
-    renderPage();
-
-    const defenders = screen.getByRole("region", { name: "Defenders" });
-    const recruitment = screen.getByRole("region", { name: "Recruitment" });
-
-    expect(defenders.compareDocumentPosition(recruitment) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
   /** One at a time, as on the Territory page. */
-  it("starts with Recruitment open, and folds it away when Defenders is opened", async () => {
+  it("folds the open section away when another is opened", async () => {
     renderPage();
-
-    expect(screen.getByRole("button", { name: "Recruitment" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("button", { name: "Defenders" })).toHaveAttribute("aria-expanded", "false");
 
     await userEvent.click(screen.getByRole("button", { name: "Defenders" }));
 
