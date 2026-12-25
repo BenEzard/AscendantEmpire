@@ -1,0 +1,57 @@
+import type { OrganisationStructure, OrganisationTag } from "@/features/game/advisors/military/militaryApi";
+import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
+
+/** One tier of a commissioned organisation. Its officer's rank level is its place in the ladder: tier N is led by rank N. */
+export interface OrganisationTierSize {
+  name: string;
+  /** How many of the tier below it holds; for the bottom tier, its troops. */
+  multiplier: number;
+  /** The troops in one formation of this tier. */
+  size: number;
+}
+
+/** How a unit's Forces are sized and led. See docs/design/units/military-organisation.md. */
+export type ForceOrganisation =
+  | {
+      kind: "commissioned";
+      movementDomain: DomainType | null;
+      /** Smallest first, as the player has defined them. */
+      tiers: readonly OrganisationTierSize[];
+      /** Index 0 is rank level 1. */
+      rankTitles: readonly string[];
+    }
+  | { kind: "unled"; baseSize: number; defaultSize: number; maximumSize: number };
+
+export function toCommissionedOrganisation(structure: OrganisationStructure): ForceOrganisation {
+  const tiers: OrganisationTierSize[] = [];
+  let size = 1;
+
+  for (const { name, multiplier } of [...structure.tiers].sort((left, right) => left.tierIndex - right.tierIndex).slice(0, structure.maxTiers)) {
+    size *= multiplier;
+    tiers.push({ name, multiplier, size });
+  }
+
+  return { kind: "commissioned", movementDomain: structure.movementDomain, tiers, rankTitles: structure.rankTitles };
+}
+
+export function toUnledOrganisation(tag: OrganisationTag): ForceOrganisation {
+  const baseSize = tag.unledBaseSize ?? 1;
+
+  return { kind: "unled", baseSize, defaultSize: tag.unledDefaultSize ?? baseSize, maximumSize: tag.unledMaxSize ?? baseSize };
+}
+
+/** Every size a Force may be recruited at, smallest first: the tier sizes when commissioned, any multiple of the base when unled. */
+export function legalForceSizes(organisation: ForceOrganisation): readonly number[] {
+  if (organisation.kind === "commissioned") {
+    return organisation.tiers.map((tier) => tier.size);
+  }
+
+  const { baseSize, maximumSize } = organisation;
+
+  return Array.from({ length: Math.floor(maximumSize / baseSize) }, (_unused, index) => (index + 1) * baseSize);
+}
+
+/** The size offered before the player chooses one. */
+export function defaultForceSize(organisation: ForceOrganisation): number {
+  return organisation.kind === "unled" ? organisation.defaultSize : (organisation.tiers[0]?.size ?? 0);
+}

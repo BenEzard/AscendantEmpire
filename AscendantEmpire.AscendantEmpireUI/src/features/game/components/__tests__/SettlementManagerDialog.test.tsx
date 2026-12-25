@@ -72,7 +72,7 @@ describe("SettlementManagerDialog", () => {
   it("labels every page with an icon rather than text", () => {
     renderDialog();
 
-    for (const name of ["Overview", "Territory", "Garrison", "Population", "Production", "Buildings"]) {
+    for (const name of ["Overview", "Territory", "Forces", "Population", "Production", "Buildings"]) {
       expect(screen.getByRole("button", { name }).querySelector("img")).toBeInTheDocument();
     }
   });
@@ -96,7 +96,7 @@ describe("SettlementManagerDialog", () => {
   it("heads every page with its name", async () => {
     renderDialog();
 
-    for (const name of ["Overview", "Territory", "Garrison", "Population", "Production", "Buildings"]) {
+    for (const name of ["Overview", "Territory", "Forces", "Population", "Production", "Buildings"]) {
       await userEvent.click(screen.getByRole("button", { name }));
 
       expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
