@@ -9,7 +9,7 @@ import { GiGearHammer } from "react-icons/gi";
 
 import ToolBar from "@/components/ui/toolbar/Toolbar";
 import type { ToolBarGroup } from "@/components/ui/toolbar/Toolbar";
-import { ExportDialog, HamburgerMenu, ProgressOperationDialog, SearchDrawer, SearchTable, Toast, ToastViewport } from "@/components/ui";
+import { ExportDialog, HamburgerMenu, ProgressOperationDialog, SearchTable, Toast, ToastViewport } from "@/components/ui";
 import { useAccountMenu } from "@/features/auth/hooks/useAccountMenu";
 
 import { useDatabaseSeed } from "../hooks/useDatabaseSeed";
@@ -33,7 +33,7 @@ import SupplySetManagerDialog from "./SupplySetManagerDialog";
 import TechnologyTreeViewer from "./technologytree/TechnologyTreeViewer";
 import UnitDesigner from "@/features/unitdesign/UnitDesigner";
 
-// Which catalogue the left-hand search drawer is currently browsing (null = closed).
+// Which catalogue the inline search table is currently browsing (null = closed).
 type SearchKind = "components" | "tags" | null;
 
 /** Pulls a user-facing message out of an unknown thrown value, falling back to `fallback`. */
@@ -126,8 +126,7 @@ export default function EntitySetupTool() {
       .catch((err) => console.error("Failed to load tag types.", err));
   }, []);
 
-  // --- Search drawer state ---------------------------------------------------------------------
-  // Which catalogue the drawer is showing, the fetched rows for each, plus shared loading/error flags.
+  // Which catalogue the search table is showing, the fetched rows for each, plus shared loading/error flags.
   const [searchKind, setSearchKind] = useState<SearchKind>(null);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -232,7 +231,7 @@ export default function EntitySetupTool() {
       setShowComponentSetup(true);
       setSearchKind(null);
     } catch (err) {
-      // Keep the drawer open and report the failure there so the user can pick another row.
+      // Keep the table open and report the failure there so the user can pick another row.
       setSearchError(errorMessage(err, "Failed to load component."));
       console.error("Failed to load component.", err);
     }
@@ -247,8 +246,11 @@ export default function EntitySetupTool() {
     setSearchKind(null);
   };
 
+  /** The tag type's catalogue display name, or its enum name when the catalogue has none. */
+  const getTagTypeLabel = (tag: Tag) => tagTypes.find((tagType) => tagType.tagTypeId === tag.tagType)?.displayName.trim() || tag.tagType;
+
   // "Components" group plus "Tags", "Designer", "Map" and "Database" groups. Each group's Add opens its setup
-  // dialog (blank); the search buttons open the left-hand search drawer populated from the catalogue / tag
+  // dialog (blank); the search buttons open the inline search table populated from the catalogue / tag
   // endpoints; the Components group's refresh recompiles every template's stats snapshot after catalogue
   // component edits; the Map group edits the global map catalogues.
   const toolBarGroups = useMemo<ToolBarGroup[]>(
@@ -284,7 +286,7 @@ export default function EntitySetupTool() {
             key: "search-components",
             icon: <HiMagnifyingGlass />,
             tooltip: "Search Components",
-            // Open the drawer immediately, then fetch the full catalogue (bodies + components merged).
+            // Open the table immediately, then fetch the full catalogue (bodies + components merged).
             onClick: () => {
               setSearchKind("components");
               setSearchError(null);
@@ -339,10 +341,10 @@ export default function EntitySetupTool() {
             },
           },
           {
-            key: "search-tag",
+            key: "search-tags",
             icon: <HiMagnifyingGlass />,
-            tooltip: "Search Tag",
-            // Open the drawer immediately, then fetch every tag (TagView carries the tagType the editor needs).
+            tooltip: "Search Tags",
+            // Open the table immediately, then fetch every tag (TagView carries the tagType the editor needs).
             onClick: () => {
               setSearchKind("tags");
               setSearchError(null);
@@ -456,10 +458,9 @@ export default function EntitySetupTool() {
     <div className="flex min-h-screen flex-col bg-slate-900 text-slate-200">
       <ToolBar groups={toolBarGroups} containerClassName="toolbar flex justify-start border-b border-slate-200 bg-stone-100 sticky top-0 z-10" />
 
-      {/* Main content area. The Components search now renders an inline, sortable table here (replacing the
-          old left-hand drawer); when no components search is active we fall back to the stub placeholder. */}
+      {/* Main content area: the active search's table, or the stub placeholder. The keys stop one table's filter and sort carrying over to the other. */}
       {searchKind === "components" ? (
-        <div className="flex flex-1 flex-col gap-3 p-4">
+        <div key="components" className="flex flex-1 flex-col gap-3 p-4">
           {/* Header row: title + live row count, plus an X to close the table back to the placeholder. */}
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">Components ({componentRows.length})</h2>
@@ -483,7 +484,41 @@ export default function EntitySetupTool() {
             columns={[
               { header: "Display Name", renderCell: (row) => row.displayName, getSortValue: (row) => row.displayName },
               { header: "Code", renderCell: (row) => row.code, getSortValue: (row) => row.code },
-              { header: "Component Type", renderCell: (row) => row.componentType, getSortValue: (row) => row.componentType },
+              {
+                header: "Component Type",
+                renderCell: (row) => row.componentType,
+                getSortValue: (row) => row.componentType,
+                getFilterValue: (row) => row.componentType,
+              },
+            ]}
+          />
+        </div>
+      ) : searchKind === "tags" ? (
+        <div key="tags" className="flex flex-1 flex-col gap-3 p-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Tags ({tagRows.length})</h2>
+            <button
+              type="button"
+              className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200 focus:outline-none"
+              aria-label="Close tags table"
+              onClick={() => setSearchKind(null)}>
+              <HiXMark size={20} aria-hidden />
+            </button>
+          </div>
+
+          <SearchTable<Tag>
+            items={tagRows}
+            loading={searchLoading}
+            error={searchError}
+            getKey={(tag) => tag.code}
+            getSearchText={(tag) => `${tag.displayName} ${tag.code} ${getTagTypeLabel(tag)} ${tag.description}`}
+            placeholder="Search tags…"
+            onActivate={handleTagRowActivate}
+            columns={[
+              { header: "Display Name", renderCell: (tag) => tag.displayName, getSortValue: (tag) => tag.displayName },
+              { header: "Code", renderCell: (tag) => tag.code, getSortValue: (tag) => tag.code },
+              { header: "Tag Type", renderCell: getTagTypeLabel, getSortValue: getTagTypeLabel, getFilterValue: getTagTypeLabel },
+              { header: "Description", renderCell: (tag) => tag.description, getSortValue: (tag) => tag.description },
             ]}
           />
         </div>
@@ -492,25 +527,6 @@ export default function EntitySetupTool() {
           <h1 className="text-2xl font-semibold">Entity Setup Tool</h1>
           <p className="text-sm text-slate-400">Developer tool — stub. Functionality coming soon.</p>
         </div>
-      )}
-
-      {/* Left-hand search drawer for Tags. Components now use the inline SearchTable above instead; Tags
-          will get the same treatment in a later ticket. Double-clicking a row opens its setup dialog. */}
-      {searchKind === "tags" && (
-        <SearchDrawer<Tag>
-          open
-          title="Search Tag"
-          items={tagRows}
-          loading={searchLoading}
-          error={searchError}
-          getKey={(tag) => tag.code}
-          getPrimaryText={(tag) => tag.displayName}
-          getSecondaryText={(tag) => `${tag.code} · ${tag.tagType}`}
-          getSearchText={(tag) => `${tag.displayName} ${tag.code} ${tag.tagType}`}
-          placeholder="Search tags…"
-          onClose={() => setSearchKind(null)}
-          onActivate={handleTagRowActivate}
-        />
       )}
 
       <ComponentSetupDialog

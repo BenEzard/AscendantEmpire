@@ -4,7 +4,7 @@
 //
 // Rather than free-typing a code (which then has to match the catalogue on save), the user picks from a
 // drop down populated with the existing catalogue tags (the same getTags() catalogue behind the tool's
-// "Search Tag" drawer) — so an attached tag is always a real one. Each row is two columns: the tag's
+// "Search Tags" table) — so an attached tag is always a real one. Each row is two columns: the tag's
 // display name, then its tag type. Typing still filters the list, which matters as the catalogue grows.
 //
 // Each selected tag is shown as a chip coloured by its tag *type* (colour lives on the type, not the

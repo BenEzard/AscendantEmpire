@@ -1,8 +1,7 @@
 // SearchableComboBox — a generic, reusable inline "type to filter, click to pick" combo box.
 //
-// Unlike SearchDrawer (a full side-drawer) this is a compact input meant to sit inline in a toolbar/header:
-// typing filters the item list client-side (case-insensitive substring match, mirroring SearchDrawer's
-// filtering), and the dropdown below the input (styled after DescriptiveSettingDropDown's popover) closes
+// This is a compact input meant to sit inline in a toolbar/header:
+// typing filters the item list client-side (case-insensitive substring match), and the dropdown below the input (styled after DescriptiveSettingDropDown's popover) closes
 // on outside click, Escape, or a successful pick. The component is generic over the item type `T` so the
 // same combo box can list templates, components, or anything else via small accessor functions.
 //

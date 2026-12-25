@@ -45,7 +45,7 @@ function mapTagViewToModel(wire: TagViewWire): Tag {
 }
 
 /**
- * Get every tag in the global catalogue as editable Tag models. Backs the "Search Tag" drawer — each row
+ * Get every tag in the global catalogue as editable Tag models. Backs the "Search Tags" table — each row
  * carries its id and tagType, so double-clicking opens the editor fully populated. The backend returns
  * them under a `tags` envelope (GetTagsResult).
  */

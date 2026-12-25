@@ -1,14 +1,15 @@
 // SearchTable — a generic, reusable inline table with a search bar and click-to-sort column headers.
 //
 // It renders a filter textfield pinned to the top and a column-driven <table> below it. Typing filters the
-// rows client-side (case-insensitive substring match against each row's search text, exactly like
-// SearchDrawer). Clicking a sortable column header sorts the (already filtered) rows by that column, and
+// rows client-side (case-insensitive substring match against each row's search text).
+// Clicking a sortable column header sorts the (already filtered) rows by that column, and
 // clicking again toggles ascending/descending. Double-clicking a row activates it (`onActivate`).
+// A column with `getFilterValue` also gets a dropdown beside the search bar that narrows the rows to one value.
 //
 // The component is deliberately generic over the row type `T`: callers describe the columns (a header, a
 // per-row cell renderer, and an optional sort accessor) and supply small accessor functions for the row key
 // and the searchable text — so the same table can list components, tags, or anything else. It mirrors the
-// accessor API of SearchDrawer and the column-config API of EditableTable.
+// column-config API of EditableTable.
 
 import { useMemo, useState, type ReactNode } from "react";
 
@@ -27,6 +28,8 @@ export interface SearchTableColumn<T> {
    * numerically).
    */
   getSortValue?: (item: T) => string | number;
+  /** When present, a dropdown of this column's distinct values filters the rows. Suits columns with few values. */
+  getFilterValue?: (item: T) => string;
   /** Optional class applied to both the header and the body cells (width/alignment hints). */
   className?: string;
 }
@@ -75,16 +78,34 @@ export default function SearchTable<T>({
   // The active sort column + direction, or null to keep the incoming `items` order untouched.
   const [sort, setSort] = useState<SortState | null>(null);
 
-  // Case-insensitive substring filter over each row's search text. Recomputed only when the inputs change
-  // so typing through a large catalogue stays cheap. (Same logic as SearchDrawer.)
+  // The chosen dropdown value per filterable column, keyed by header. Missing or "" = all rows.
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({});
+
+  // Options come from every row, not just the matching ones, so typing never removes a choice. A chosen value that no row has any more counts as "all".
+  const columnFilters = useMemo(
+    () =>
+      columns.flatMap(({ header, getFilterValue }) => {
+        if (getFilterValue === undefined) {
+          return [];
+        }
+
+        const options = [...new Set(items.map(getFilterValue))].sort((first, second) => first.localeCompare(second));
+        const chosen = filterValues[header] ?? "";
+        return [{ header, getFilterValue, options, value: options.includes(chosen) ? chosen : "" }];
+      }),
+    [columns, items, filterValues],
+  );
+
+  // Rows matching both the search text (case-insensitive substring) and every active column filter.
   const filteredItems = useMemo(() => {
     const needle = searchText.trim().toLowerCase();
-    if (needle === "") {
-      return items;
-    }
 
-    return items.filter((item) => getSearchText(item).toLowerCase().includes(needle));
-  }, [items, searchText, getSearchText]);
+    return items.filter(
+      (item) =>
+        getSearchText(item).toLowerCase().includes(needle) &&
+        columnFilters.every((filter) => filter.value === "" || filter.getFilterValue(item) === filter.value),
+    );
+  }, [items, searchText, getSearchText, columnFilters]);
 
   // Sort the already-filtered rows by the active column's sort value. When there is no active sort (or the
   // active column somehow has no sort accessor) we leave the filtered order as-is. Numbers compare
@@ -129,7 +150,7 @@ export default function SearchTable<T>({
     });
   };
 
-  // The body content swaps between loading / error / empty / table states, mirroring SearchDrawer.
+  // The body content swaps between loading / error / empty / table states.
   let body: ReactNode;
   if (loading) {
     body = (
@@ -153,7 +174,7 @@ export default function SearchTable<T>({
                 const isActiveSort = sort !== null && sort.columnIndex === columnIndex;
 
                 // Non-sortable columns render a plain header; sortable ones render a clickable button that
-                // shows a direction arrow (▲/▼) only while it is the active sort column.
+                // shows a direction arrow (▲/▼), faint until it is the active sort column.
                 return (
                   <th key={column.header} className={`px-3 py-2 font-semibold ${column.className ?? ""}`}>
                     {sortable ? (
@@ -162,8 +183,9 @@ export default function SearchTable<T>({
                         className="flex items-center gap-1 font-semibold hover:text-slate-100 focus:outline-none"
                         onClick={() => handleHeaderClick(columnIndex)}>
                         {column.header}
-                        {/* Reserve the arrow slot only when active, so headers don't shift on first sort. */}
-                        {isActiveSort && <span aria-hidden>{sort.direction === "asc" ? "▲" : "▼"}</span>}
+                        <span aria-hidden className={isActiveSort ? "" : "opacity-30"}>
+                          {isActiveSort && sort.direction === "desc" ? "▼" : "▲"}
+                        </span>
                       </button>
                     ) : (
                       column.header
@@ -195,15 +217,32 @@ export default function SearchTable<T>({
   }
 
   return (
-    // Full flex column: the search input stays pinned while the table below it fills the remaining space.
+    // Full flex column: the search row stays pinned while the table below it fills the remaining space.
     <div className="flex flex-col gap-3">
-      <input
-        className="w-full rounded-md border border-slate-600 bg-slate-800 px-3 py-1.5 text-sm text-slate-200 outline-none placeholder:text-slate-500 focus:border-slate-400"
-        value={searchText}
-        placeholder={placeholder}
-        autoFocus
-        onChange={(event) => setSearchText(event.target.value)}
-      />
+      <div className="flex gap-3">
+        <input
+          className="min-w-0 flex-1 rounded-md border border-slate-600 bg-slate-800 px-3 py-1.5 text-sm text-slate-200 outline-none placeholder:text-slate-500 focus:border-slate-400"
+          value={searchText}
+          placeholder={placeholder}
+          autoFocus
+          onChange={(event) => setSearchText(event.target.value)}
+        />
+        {columnFilters.map((filter) => (
+          <select
+            key={filter.header}
+            className="rounded-md border border-slate-600 bg-slate-800 px-3 py-1.5 text-sm text-slate-200 outline-none focus:border-slate-400"
+            value={filter.value}
+            aria-label={`Filter by ${filter.header}`}
+            onChange={(event) => setFilterValues((current) => ({ ...current, [filter.header]: event.target.value }))}>
+            <option value="">{filter.header}: All</option>
+            {filter.options.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        ))}
+      </div>
       {body}
     </div>
   );

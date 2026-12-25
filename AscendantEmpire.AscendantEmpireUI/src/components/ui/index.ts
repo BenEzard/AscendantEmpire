@@ -8,8 +8,6 @@ export { default as PagedDialog } from "./PagedDialog";
 export type { PagedDialogProps, PagedDialogSection } from "./PagedDialog";
 export { dialogTitle } from "./dialogTitle";
 export { default as Drawer } from "./Drawer";
-export { default as SearchDrawer } from "./SearchDrawer";
-export type { SearchDrawerProps } from "./SearchDrawer";
 export { default as SearchTable } from "./SearchTable";
 export type { SearchTableProps, SearchTableColumn } from "./SearchTable";
 export { default as Alert } from "./Alert";

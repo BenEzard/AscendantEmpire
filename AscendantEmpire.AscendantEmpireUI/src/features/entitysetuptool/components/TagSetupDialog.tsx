@@ -4,8 +4,7 @@
 // leadership model, unled sizing). Controlled local state is seeded from `createEmptyTag()` and
 // re-seeded on every open.
 //
-// The dialog is create-focused for now ("Add Tag"); editing an existing tag (the stubbed "Search Tag"
-// flow) can pass `initialTag` later without changing the form.
+// "Add Tag" opens it blank; "Search Tags" passes `initialTag` to edit an existing tag.
 
 import { useState } from "react";
 
