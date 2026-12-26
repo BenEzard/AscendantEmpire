@@ -1,12 +1,12 @@
 import type { ForceOrganisation, OrganisationTierSize } from "./forceOrganisation";
 
 /** The default tiers and Land titles from MilitaryOrganisationDefaults, before the server trims them to the player's ranks. */
-const DEMO_TIERS: readonly { name: string; multiplier: number }[] = [
-  { name: "Company", multiplier: 10 },
-  { name: "Platoon", multiplier: 5 },
-  { name: "Battalion", multiplier: 2 },
-  { name: "Regiment", multiplier: 5 },
-  { name: "Division", multiplier: 4 },
+const DEMO_TIERS: readonly Omit<OrganisationTierSize, "size">[] = [
+  { name: "Company", namePlural: "Companies", multiplier: 10 },
+  { name: "Platoon", namePlural: "Platoons", multiplier: 5 },
+  { name: "Battalion", namePlural: "Battalions", multiplier: 2 },
+  { name: "Regiment", namePlural: "Regiments", multiplier: 5 },
+  { name: "Division", namePlural: "Divisions", multiplier: 4 },
 ];
 const DEMO_RANK_TITLES: readonly string[] = ["Lieutenant", "Captain", "Major", "Colonel", "Major General", "General"];
 const DEMO_UNLED_SIZE_COUNT = 10;

@@ -1,4 +1,4 @@
-import type { ForceOrganisation } from "../forceOrganisation";
+import { toCommissionedOrganisation, type ForceOrganisation } from "../forceOrganisation";
 import {
   INITIAL_COLLAPSE_STATE,
   buildCommandTree,
@@ -16,9 +16,9 @@ const INFANTRY: ForceOrganisation = {
   kind: "commissioned",
   movementDomain: "Land",
   tiers: [
-    { name: "Company", multiplier: 10, size: 10 },
-    { name: "Platoon", multiplier: 5, size: 50 },
-    { name: "Battalion", multiplier: 2, size: 100 },
+    { name: "Company", namePlural: "Companies", multiplier: 10, size: 10 },
+    { name: "Platoon", namePlural: "Platoons", multiplier: 5, size: 50 },
+    { name: "Battalion", namePlural: "Battalions", multiplier: 2, size: 100 },
   ],
   rankTitles: ["Lieutenant", "Captain", "Major", "Colonel"],
 };
@@ -26,6 +26,24 @@ const SETTLERS: ForceOrganisation = { kind: "unled", baseSize: 25, defaultSize: 
 
 function force(organisation: ForceOrganisation, troops: number): HierarchyForce {
   return { id: 1, template: MOCK_UNIT_TEMPLATES[0], organisation, troops };
+}
+
+/** Staffs of 10 in Cohorts of 50, as loaded from the server with the given saved plurals. */
+function savedOrganisation(staffPlural: string | null, cohortPlural: string | null): ForceOrganisation {
+  return toCommissionedOrganisation({
+    tagId: 1,
+    tagCode: "infantry",
+    tagDisplayName: "Infantry",
+    movementDomain: "Land",
+    maxTiers: 2,
+    rankTitles: ["Lieutenant", "Captain"],
+    rankMaxSoldiers: [null, null],
+    isDefault: false,
+    tiers: [
+      { tierIndex: 1, name: "Staff", namePlural: staffPlural, multiplier: 10 },
+      { tierIndex: 2, name: "Cohort", namePlural: cohortPlural, multiplier: 5 },
+    ],
+  });
 }
 
 function levels(node: HierarchyNode): (number | undefined)[] {
@@ -37,6 +55,20 @@ describe("summariseChildren", () => {
     const [platoon] = buildCommandTree([force(INFANTRY, 50)]).children;
 
     expect(summariseChildren(platoon.children)).toMatchObject({ label: "5 Companies", troops: 50, rank: { level: 1 } });
+  });
+
+  it("uses the player's own plural, for whole Forces and the formations inside them alike", () => {
+    const staves = savedOrganisation("Staves", "Cohortes");
+    const { children } = buildCommandTree([force(staves, 50), force(staves, 50)]);
+
+    expect(summariseChildren(children).label).toBe("2 Settler Cohortes");
+    expect(summariseChildren(children[0].children).label).toBe("5 Staves");
+  });
+
+  it("falls back to the regular plural for a tier saved before plurals were stored", () => {
+    const [cohort] = buildCommandTree([force(savedOrganisation(null, null), 50)]).children;
+
+    expect(summariseChildren(cohort.children).label).toBe("5 Staffs");
   });
 
   /** "8 Settlers" would read as eight troops. */

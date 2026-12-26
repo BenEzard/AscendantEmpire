@@ -10,6 +10,9 @@ public record SaveOrganisationTierDto
 
     public required string Name { get; init; }
 
+    /// <summary>The plural of the tier label (e.g. "Companies").</summary>
+    public required string NamePlural { get; init; }
+
     /// <summary>Tier 1: base soldier count. Tiers above: fan-out of the tier below.</summary>
     public required int Multiplier { get; init; }
 }

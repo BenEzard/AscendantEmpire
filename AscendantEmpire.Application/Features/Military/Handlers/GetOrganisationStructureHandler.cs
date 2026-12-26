@@ -47,6 +47,7 @@ internal class GetOrganisationStructureHandler(
             {
                 TierIndex = t.TierIndex,
                 Name = t.Name,
+                NamePlural = t.NamePlural,
                 Multiplier = t.Multiplier,
             })
             .ToListAsync(cancelToken);
@@ -75,6 +76,7 @@ internal class GetOrganisationStructureHandler(
                 {
                     TierIndex = d.TierIndex,
                     Name = d.Name,
+                    NamePlural = d.NamePlural,
                     Multiplier = d.Multiplier,
                 })]
             : savedTiers;

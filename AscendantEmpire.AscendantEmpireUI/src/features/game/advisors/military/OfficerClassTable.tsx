@@ -1,6 +1,7 @@
 import { FaLock } from "react-icons/fa6";
 
 import { rankIcon, rankIconColourClass } from "@/components/game/rankIcons";
+import { Tooltip } from "@/components/ui";
 import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
 import type { CountValue, OfficerRow } from "./officerRows";
 
@@ -29,6 +30,20 @@ function formatGrouped(value: CountValue): string {
   return value === "" ? "—" : value.toLocaleString("en-US");
 }
 
+const LOWER_RANK_LOCKED_HINT = "Unlock the ranks below this one first.";
+
+const technologyListFormat = new Intl.ListFormat("en-US", { type: "disjunction" });
+
+/** What the player must do to unlock a locked level, or undefined when the server hasn't said. */
+function describeUnlock(technologyNames: string[] | null): string | undefined {
+  if (technologyNames === null) {
+    return undefined;
+  }
+  return technologyNames.length === 0
+    ? "This rank can't be unlocked yet."
+    : `Discover ${technologyListFormat.format(technologyNames)} to unlock this rank.`;
+}
+
 /**
  * The officer-class (rank) table shown under each domain.
  *
@@ -51,7 +66,7 @@ export default function OfficerClassTable({ rows, movementDomain, onChangeRow, o
             <th className="w-20 whitespace-nowrap px-2 py-0.5 text-center font-medium">Level</th>
             {/* Wide enough for the insignia plus the w-52 title field beside it. */}
             <th className="w-64 whitespace-nowrap px-2 py-0.5 font-medium">Rank</th>
-            <th className="w-48 whitespace-nowrap px-2 py-0.5 text-center font-medium">Max Soldiers</th>
+            <th className="w-48 whitespace-nowrap px-2 py-0.5 text-center font-medium">Max Troops</th>
             <th className="w-48 whitespace-nowrap px-2 py-0.5 text-center font-medium">Max Specialists</th>
             {/* Lock column: left unlabelled, since the padlock in it carries its own non-visual label. */}
             <th className="w-20 px-2 py-0.5" />
@@ -66,17 +81,26 @@ export default function OfficerClassTable({ rows, movementDomain, onChangeRow, o
             // The static insignia for this level in this domain. Undefined (no icon drawn) if the level sits
             // outside the domain's ladder.
             const RankIcon = rankIcon(movementDomain, level);
+            const hasLockedLowerLevel = rows.slice(0, rowIndex).some((lower) => !lower.isUnlocked);
+            const inUseHint = row.isUnlocked && hasLockedLowerLevel ? LOWER_RANK_LOCKED_HINT : undefined;
+            // Level 1 needs no technology, so it is only ever locked by old game data and has nothing to advise.
+            const unlockHint = level === BOTTOM_LEVEL ? undefined : describeUnlock(row.unlockingTechnologyNames);
             return (
               <tr key={rowIndex} className="h-8 border-b border-slate-100 last:border-b-0">
                 {/* Column 1 — In Use checkbox. Disabled on a locked level, on an unlocked level with a locked one below it (the run could not reach it), and on level 1, the base of the run. */}
                 <td className="px-1 py-0.5 text-center align-middle">
-                  <input
-                    type="checkbox"
-                    checked={row.inUse}
-                    disabled={!(row.isUnlocked && rows.slice(0, rowIndex).every((lower) => lower.isUnlocked)) || level === BOTTOM_LEVEL}
-                    aria-label={`In use, level ${level}`}
-                    onChange={(event) => onToggleInUse(rowIndex, event.target.checked)}
-                  />
+                  <Tooltip content={inUseHint}>
+                    <input
+                      type="checkbox"
+                      // Browsers can swallow hover on a disabled input, so let it through to the tooltip's wrapper.
+                      className={inUseHint && "pointer-events-none"}
+                      checked={row.inUse}
+                      disabled={!row.isUnlocked || hasLockedLowerLevel || level === BOTTOM_LEVEL}
+                      aria-label={`In use, level ${level}`}
+                      aria-description={inUseHint}
+                      onChange={(event) => onToggleInUse(rowIndex, event.target.checked)}
+                    />
+                  </Tooltip>
                 </td>
 
                 {/* Column 2 — Level, read-only. */}
@@ -104,7 +128,7 @@ export default function OfficerClassTable({ rows, movementDomain, onChangeRow, o
                   </span>
                 </td>
 
-                {/* Column 4 — Max Soldiers (hard ceiling), centred. Blank means "no ceiling" — the expected
+                {/* Column 4 — Max Troops (hard ceiling), centred. Blank means "no ceiling" — the expected
                     state for the top rank, whose reach is governed by its max number of Units. */}
                 <td className="px-1 py-0.5 align-middle text-center">
                   <span className={readonlyClass}>{formatGrouped(row.maxSoldiers)}</span>
@@ -118,7 +142,9 @@ export default function OfficerClassTable({ rows, movementDomain, onChangeRow, o
                 {/* Column 6 — a padlock while the level is locked, and empty once it is unlocked. */}
                 <td className="px-1 py-0.5 align-middle text-center">
                   {!row.isUnlocked && (
-                    <FaLock size={14} role="img" aria-label={`Locked, level ${level}`} className="inline-block text-slate-500" />
+                    <Tooltip content={unlockHint}>
+                      <FaLock size={14} role="img" aria-label={`Locked, level ${level}`} aria-description={unlockHint} className="inline-block text-slate-500" />
+                    </Tooltip>
                   )}
                 </td>
 

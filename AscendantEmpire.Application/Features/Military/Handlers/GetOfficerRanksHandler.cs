@@ -70,9 +70,23 @@ internal class GetOfficerRanksHandler(
             }));
         }
 
+        var grants = await context.TechnologyOfficerRankGrants
+            .AsNoTracking()
+            .OrderBy(grant => grant.Technology.SortOrder)
+            .Select(grant => new { grant.MovementDomain, grant.Level, grant.Technology.DisplayName })
+            .ToListAsync(cancelToken);
+
+        ILookup<(DomainType, int), string> technologyNamesByRank = grants.ToLookup(grant => (grant.MovementDomain, grant.Level), grant => grant.DisplayName);
+
         var result = new GetOfficerRanksResult
         {
-            Ranks = [.. ranks.OrderBy(r => r.MovementDomain).ThenBy(r => r.Level)],
+            Ranks =
+            [
+                .. ranks
+                    .OrderBy(r => r.MovementDomain)
+                    .ThenBy(r => r.Level)
+                    .Select(r => r.IsUnlocked ? r : r with { UnlockingTechnologyNames = [.. technologyNamesByRank[(r.MovementDomain, r.Level)]] }),
+            ],
         };
 
         return ServiceResult<GetOfficerRanksResult>.Succeed(result);

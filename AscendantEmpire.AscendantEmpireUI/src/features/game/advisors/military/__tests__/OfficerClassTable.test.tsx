@@ -11,6 +11,7 @@ function row(level: number, overrides: Partial<OfficerRow> = {}): OfficerRow {
   return {
     inUse: level === 1,
     isUnlocked: level <= 2,
+    unlockingTechnologyNames: [],
     title: TITLES[level - 1],
     maxSoldiers: level === 4 ? 10000 : level === 6 ? "" : level * 11,
     maxSpecialists: level,
@@ -79,11 +80,11 @@ describe("the rows", () => {
     expect(screen.getByLabelText("Locked, level 3")).toBeInTheDocument();
   });
 
-  it("renders Max Soldiers as text rather than an input, because the server owns the cap", () => {
+  it("renders Max Troops as text rather than an input, because the server owns the cap", () => {
     renderTable();
 
-    expect(screen.queryByLabelText("Max soldiers, level 1")).toBeNull();
     expect(screen.getByText("11")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("11")).toBeNull();
   });
 
   it("groups thousands in a large ceiling and shows a dash for the top rank's missing one, as the server sends it", () => {

@@ -9,9 +9,11 @@ using AscendantEmpire.BackendContracts.Military.SaveOfficerRanks;
 using AscendantEmpire.BackendContracts.Military.SaveOrganisationStructure;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Military;
+using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Technologies;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -161,7 +163,13 @@ internal class MilitaryHandlersTests : InMemoryTestBase
     {
         List<SaveOrganisationTierDto> tiers =
         [
-            .. multipliers.Select((multiplier, index) => new SaveOrganisationTierDto { TierIndex = index + 1, Name = $"Tier {index + 1}", Multiplier = multiplier }),
+            .. multipliers.Select((multiplier, index) => new SaveOrganisationTierDto
+            {
+                TierIndex = index + 1,
+                Name = $"Tier {index + 1}",
+                NamePlural = $"Tier {index + 1}s",
+                Multiplier = multiplier,
+            }),
         ];
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -205,6 +213,53 @@ internal class MilitaryHandlersTests : InMemoryTestBase
             // The top rank (level 6) has no soldier ceiling.
             Assert.That(result.SuccessValue!.Ranks.Where(r => r.Level == 6), Has.All.Matches<OfficerRankView>(r => r.MaxSoldiers == null));
         }
+    }
+
+    [Test, Description("A locked rank names every technology that unlocks it in its own domain, so the player can be told what to discover; an unlocked rank names none.")]
+    public async Task ShouldNameTheUnlockingTechnologiesWhenARankIsLockedAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        await SeedPlayerRankAsync(DomainType.Land, 1, isUnlocked: true, inUse: true);
+        await SeedPlayerRankAsync(DomainType.Land, 2, isUnlocked: true, inUse: true);
+        await SeedPlayerRankAsync(DomainType.Land, 3, isUnlocked: false, inUse: false);
+        await SeedPlayerRankAsync(DomainType.Land, 4, isUnlocked: false, inUse: false);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.Technologies.AddRange(
+                TechnologyUnlocking("Standing Military", 2, (DomainType.Land, 3)),
+                TechnologyUnlocking("Tribal Warfare", 1, (DomainType.Land, 2), (DomainType.Land, 3)),
+                TechnologyUnlocking("Sailing", 3, (DomainType.Water, 4)));
+            await context.SaveChangesAsync();
+        }
+
+        var handler = new GetOfficerRanksHandler(DbFactory);
+        ServiceResult<GetOfficerRanksResult> result = await handler.Handle(new GetOfficerRanksRequest(_playerId), CancellationToken.None);
+
+        IReadOnlyCollection<string> NamesFor(int level)
+        {
+            return result.SuccessValue!.Ranks.Single(r => r.MovementDomain == DomainType.Land && r.Level == level).UnlockingTechnologyNames;
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(NamesFor(2), Is.Empty);
+            Assert.That(NamesFor(3), Is.EqualTo(new[] { "Tribal Warfare", "Standing Military" }));
+            Assert.That(NamesFor(4), Is.Empty);
+        }
+    }
+
+    private static Technology TechnologyUnlocking(string displayName, int sortOrder, params (DomainType Domain, int Level)[] ranks)
+    {
+        return new Technology
+        {
+            Code = displayName.Replace(" ", string.Empty),
+            DisplayName = displayName,
+            IconPath = string.Empty,
+            Era = TechnologyEra.Stone,
+            SortOrder = sortOrder,
+            OfficerRankGrants = [.. ranks.Select(rank => new TechnologyOfficerRankGrant { MovementDomain = rank.Domain, Level = rank.Level })],
+        };
     }
 
     [Test, Description("Saved ranks round-trip: a bulk save is read back with the same values.")]
@@ -453,11 +508,12 @@ internal class MilitaryHandlersTests : InMemoryTestBase
 
     #region Organisation structures
 
-    [Test, Description("Only MilitaryOrganisationalGroup tags are returned for the combo box feed.")]
-    public async Task GetOrganisationTags_ReturnsOnlyOrganisationGroupTags()
+    [Test, Description("Only MilitaryOrganisationalGroup tags are returned, in display name order, because the page lists them as they arrive.")]
+    public async Task ShouldReturnOnlyOrganisationGroupTagsInDisplayNameOrderAsync()
     {
         await SeedGameAndPlayerAsync();
-        await SeedTagAsync("infantry", "Infantry", TagType.MilitaryOrganisationalGroup);
+        await SeedTagAsync("a-code", "Infantry", TagType.MilitaryOrganisationalGroup);
+        await SeedTagAsync("b-code", "Artillery", TagType.MilitaryOrganisationalGroup);
         await SeedTagAsync("stealth", "Stealth", TagType.Combat);
 
         var handler = new GetOrganisationTagsHandler(DbFactory);
@@ -466,8 +522,7 @@ internal class MilitaryHandlersTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Success));
-            Assert.That(result.SuccessValue!.Tags, Has.Count.EqualTo(1));
-            Assert.That(result.SuccessValue!.Tags.Single().Code, Is.EqualTo("infantry"));
+            Assert.That(result.SuccessValue!.Tags.Select(tag => tag.DisplayName), Is.EqualTo(new[] { "Artillery", "Infantry" }));
         }
     }
 
@@ -534,30 +589,97 @@ internal class MilitaryHandlersTests : InMemoryTestBase
             Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.SuccessNoContent));
         }
 
+        async Task<OrganisationStructureView> GetAsync()
+        {
+            var handler = new GetOrganisationStructureHandler(DbFactory);
+            ServiceResult<OrganisationStructureView> result = await handler.Handle(new GetOrganisationStructureRequest(_playerId, tagId), CancellationToken.None);
+            return result.SuccessValue!;
+        }
+
         // First save: three tiers.
         await SaveAsync(
         [
-            new() { TierIndex = 1, Name = "Squad", Multiplier = 8 },
-            new() { TierIndex = 2, Name = "Platoon", Multiplier = 4 },
-            new() { TierIndex = 3, Name = "Company", Multiplier = 3 },
+            new() { TierIndex = 1, Name = "Squad", NamePlural = "Squads", Multiplier = 8 },
+            new() { TierIndex = 2, Name = "Platoon", NamePlural = "Platoons", Multiplier = 4 },
+            new() { TierIndex = 3, Name = "Company", NamePlural = "Companies", Multiplier = 3 },
         ]);
+        OrganisationStructureView inserted = await GetAsync();
 
         // Second save: two tiers — should replace, not merge.
         await SaveAsync(
         [
-            new() { TierIndex = 1, Name = "Ship", Multiplier = 1 },
-            new() { TierIndex = 2, Name = "Squadron", Multiplier = 3 },
+            new() { TierIndex = 1, Name = "Ship", NamePlural = "Ships", Multiplier = 1 },
+            new() { TierIndex = 2, Name = "Squadron", NamePlural = "Squadrons", Multiplier = 3 },
         ]);
-
-        var getHandler = new GetOrganisationStructureHandler(DbFactory);
-        ServiceResult<OrganisationStructureView> result = await getHandler.Handle(new GetOrganisationStructureRequest(_playerId, tagId), CancellationToken.None);
+        OrganisationStructureView replaced = await GetAsync();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(result.SuccessValue!.IsDefault, Is.False);
-            Assert.That(result.SuccessValue!.Tiers, Has.Count.EqualTo(2));
-            Assert.That(result.SuccessValue!.Tiers.OrderBy(t => t.TierIndex).First().Name, Is.EqualTo("Ship"));
+            Assert.That(inserted.Tiers.Select(t => t.NamePlural), Is.EqualTo(new[] { "Squads", "Platoons", "Companies" }));
+            Assert.That(replaced.IsDefault, Is.False);
+            Assert.That(replaced.Tiers.Select(t => t.Name), Is.EqualTo(new[] { "Ship", "Squadron" }));
+            Assert.That(replaced.Tiers.Select(t => t.NamePlural), Is.EqualTo(new[] { "Ships", "Squadrons" }));
         }
+    }
+
+    [Test, Description("A tier with a blank plural is rejected, so a saved structure can always be described in the plural.")]
+    public async Task ShouldRefuseTheStructureWhenAPluralIsBlankAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        int tagId = await SeedTagAsync("infantry", "Infantry", TagType.MilitaryOrganisationalGroup);
+
+        List<SaveOrganisationTierDto> tiers = [new() { TierIndex = 1, Name = "Company", NamePlural = " ", Multiplier = 10 }];
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        var handler = new SaveOrganisationStructureHandler(new NullLogger<SaveOrganisationStructureHandler>(), context);
+        ServiceResultBase result = await handler.Handle(new SaveOrganisationStructureRequest(_playerId, tagId, tiers), CancellationToken.None);
+
+        Assert.That(result.Errors, Is.EqualTo(new[] { "Tier 1 has no plural name." }));
+    }
+
+    [TestCase(1, 0, "name", Description = "A name too long for its column is refused with a reason, rather than failing in the database.")]
+    [TestCase(0, 1, "plural", Description = "A plural too long for its column is refused with a reason, since the automatic one can outgrow a name that fits.")]
+    public async Task ShouldRefuseTheStructureWhenALabelIsTooLongAsync(int extraNameLength, int extraPluralLength, string labelKind)
+    {
+        await SeedGameAndPlayerAsync();
+        int tagId = await SeedTagAsync("infantry", "Infantry", TagType.MilitaryOrganisationalGroup);
+
+        List<SaveOrganisationTierDto> tiers =
+        [
+            new()
+            {
+                TierIndex = 1,
+                Name = new string('n', PlayerOrganisationStructureTier.NAME_MAX_LENGTH + extraNameLength),
+                NamePlural = new string('p', PlayerOrganisationStructureTier.NAME_MAX_LENGTH + extraPluralLength),
+                Multiplier = 10,
+            },
+        ];
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        var handler = new SaveOrganisationStructureHandler(new NullLogger<SaveOrganisationStructureHandler>(), context);
+        ServiceResultBase result = await handler.Handle(new SaveOrganisationStructureRequest(_playerId, tagId, tiers), CancellationToken.None);
+
+        Assert.That(result.Errors, Has.Count.EqualTo(1).And.One.Contains($"{labelKind} is longer than"));
+    }
+
+    [TestCase("company ", "Coys", "name", Description = "Two tiers of one structure cannot share a name, and differing only by case or spacing still counts as sharing.")]
+    [TestCase("Platoon", " COMPANIES", "plural", Description = "Two tiers of one structure cannot share a plural even when their names differ, because a count of them would be ambiguous.")]
+    public async Task ShouldRefuseTheStructureWhenTwoTiersShareALabelAsync(string secondName, string secondPlural, string labelKind)
+    {
+        await SeedGameAndPlayerAsync();
+        int tagId = await SeedTagAsync("infantry", "Infantry", TagType.MilitaryOrganisationalGroup);
+
+        List<SaveOrganisationTierDto> tiers =
+        [
+            new() { TierIndex = 1, Name = "Company", NamePlural = "Companies", Multiplier = 10 },
+            new() { TierIndex = 2, Name = secondName, NamePlural = secondPlural, Multiplier = 5 },
+        ];
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        var handler = new SaveOrganisationStructureHandler(new NullLogger<SaveOrganisationStructureHandler>(), context);
+        ServiceResultBase result = await handler.Handle(new SaveOrganisationStructureRequest(_playerId, tagId, tiers), CancellationToken.None);
+
+        Assert.That(result.Errors, Has.Count.EqualTo(1).And.One.StartsWith($"Tiers 1, 2 share the {labelKind} "));
     }
 
     [Test, Description("A structure with more than the maximum number of tiers is rejected.")]
@@ -569,12 +691,12 @@ internal class MilitaryHandlersTests : InMemoryTestBase
         // Six tiers — one over the maximum of five.
         List<SaveOrganisationTierDto> tiers =
         [
-            new() { TierIndex = 1, Name = "T1", Multiplier = 10 },
-            new() { TierIndex = 2, Name = "T2", Multiplier = 2 },
-            new() { TierIndex = 3, Name = "T3", Multiplier = 2 },
-            new() { TierIndex = 4, Name = "T4", Multiplier = 2 },
-            new() { TierIndex = 5, Name = "T5", Multiplier = 2 },
-            new() { TierIndex = 6, Name = "T6", Multiplier = 2 },
+            new() { TierIndex = 1, Name = "T1", NamePlural = "T1s", Multiplier = 10 },
+            new() { TierIndex = 2, Name = "T2", NamePlural = "T2s", Multiplier = 2 },
+            new() { TierIndex = 3, Name = "T3", NamePlural = "T3s", Multiplier = 2 },
+            new() { TierIndex = 4, Name = "T4", NamePlural = "T4s", Multiplier = 2 },
+            new() { TierIndex = 5, Name = "T5", NamePlural = "T5s", Multiplier = 2 },
+            new() { TierIndex = 6, Name = "T6", NamePlural = "T6s", Multiplier = 2 },
         ];
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -617,9 +739,9 @@ internal class MilitaryHandlersTests : InMemoryTestBase
 
         List<SaveOrganisationTierDto> tiers =
         [
-            new() { TierIndex = 1, Name = "Flight", Multiplier = 4 },
-            new() { TierIndex = 2, Name = "Squadron", Multiplier = 3 },
-            new() { TierIndex = 3, Name = "Wing", Multiplier = 2 },
+            new() { TierIndex = 1, Name = "Flight", NamePlural = "Flights", Multiplier = 4 },
+            new() { TierIndex = 2, Name = "Squadron", NamePlural = "Squadrons", Multiplier = 3 },
+            new() { TierIndex = 3, Name = "Wing", NamePlural = "Wings", Multiplier = 2 },
         ];
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -736,8 +858,8 @@ internal class MilitaryHandlersTests : InMemoryTestBase
 
         List<SaveOrganisationTierDto> tiers =
         [
-            new() { TierIndex = 2, Name = "Tier 2", Multiplier = 50 },
-            new() { TierIndex = 1, Name = "Tier 1", Multiplier = 10 },
+            new() { TierIndex = 2, Name = "Tier 2", NamePlural = "Tier 2s", Multiplier = 50 },
+            new() { TierIndex = 1, Name = "Tier 1", NamePlural = "Tier 1s", Multiplier = 10 },
         ];
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();

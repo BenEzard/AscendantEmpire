@@ -26,8 +26,9 @@ public static class MilitaryOrganisationDefaults
     /// <summary>A single default tier within the fallback organisation structure.</summary>
     /// <param name="TierIndex">1-based tier index (smallest first).</param>
     /// <param name="Name">The default (cosmetic) tier label.</param>
-    /// <param name="Multiplier">Tier 1: base soldier count. Tiers above: fan-out of the tier below.</param>
-    public record TierDefault(int TierIndex, string Name, int Multiplier);
+    /// <param name="NamePlural">The plural of the default label.</param>
+    /// <param name="Multiplier">Tier 1: base troop count. Tiers above: fan-out of the tier below.</param>
+    public record TierDefault(int TierIndex, string Name, string NamePlural, int Multiplier);
 
     /// <summary>
     /// The movement domains a new player's rank ladders are seeded for. NearEarthOrbit is intentionally
@@ -43,7 +44,7 @@ public static class MilitaryOrganisationDefaults
 
     // Shared, domain-independent numeric defaults, indexed by level - 1. The top rank's ceiling is null
     // because it is governed by its max number of Units, not a soldier count.
-    private static readonly int?[] _maxSoldiersByLevel = [44, 200, 1_000, 3_200, 10_000, null];
+    private static readonly int?[] _maxSoldiersByLevel = [44, 220, 1_000, 3_200, 10_000, null];
     private static readonly int[] _maxSpecialistsByLevel = [1, 3, 5, 10, 12, 15];
 
     // Per-domain rank titles, level 1..6 (low to high). Water is used for BelowWater as a placeholder until
@@ -80,11 +81,11 @@ public static class MilitaryOrganisationDefaults
     /// </summary>
     public static readonly IReadOnlyList<TierDefault> DefaultStructureTiers =
     [
-        new TierDefault(1, "Company", 10),
-        new TierDefault(2, "Platoon", 5),
-        new TierDefault(3, "Battalion", 2),
-        new TierDefault(4, "Regiment", 5),
-        new TierDefault(5, "Division", 4),
+        new TierDefault(1, "Company", "Companies", 10),
+        new TierDefault(2, "Platoon", "Platoons", 5),
+        new TierDefault(3, "Battalion", "Battalions", 2),
+        new TierDefault(4, "Regiment", "Regiments", 5),
+        new TierDefault(5, "Division", "Divisions", 4),
     ];
 
     /// <summary>
@@ -104,9 +105,9 @@ public static class MilitaryOrganisationDefaults
     {
         ["ranged"] =
         [
-            new TierDefault(1, "Squad", 5),
-            new TierDefault(2, "Platoon", 2),
-            new TierDefault(3, "Company", 3),
+            new TierDefault(1, "Squad", "Squads", 5),
+            new TierDefault(2, "Platoon", "Platoons", 2),
+            new TierDefault(3, "Company", "Companies", 3),
         ],
     };
 

@@ -24,6 +24,7 @@ function serverRanks(): OfficerRank[] {
       maxAttachedSpecialists: index,
       inUse: index < 3,
       isUnlocked: index < 3,
+      unlockingTechnologyNames: [],
     })),
   );
 }
@@ -96,6 +97,54 @@ describe("toggling a level's In Use box", () => {
     expect(screen.getByLabelText("In use, level 2")).toBeChecked();
     expect(screen.getByLabelText("In use, level 3")).toBeChecked();
     expect(screen.getByLabelText("Rank title, level 3")).toHaveValue("Major");
+  });
+});
+
+describe("the tooltips", () => {
+  function lockRank(level: number, unlockingTechnologyNames: string[]) {
+    getOfficerRanks.mockResolvedValue(
+      serverRanks().map((rank) => (rank.level === level ? { ...rank, inUse: false, isUnlocked: false, unlockingTechnologyNames } : rank)),
+    );
+  }
+
+  it.each([
+    ["names the technology that unlocks the rank", ["Tribal Warfare"], "Discover Tribal Warfare to unlock this rank."],
+    ["offers a choice when any of several would do", ["Tribal Warfare", "Standing Military"], "Discover Tribal Warfare or Standing Military to unlock this rank."],
+    ["admits when nothing unlocks the rank, rather than sending the player looking", [], "This rank can't be unlocked yet."],
+  ])("on the padlock %s", async (_behaviour, technologyNames, expected) => {
+    lockRank(3, technologyNames);
+    await renderPage();
+
+    await userEvent.hover(screen.getByLabelText("Locked, level 3"));
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent(expected);
+  });
+
+  it("stays silent on a locked level 1, which no technology unlocks but which is never out of reach", async () => {
+    lockRank(1, []);
+    await renderPage();
+
+    await userEvent.hover(screen.getByLabelText("Locked, level 1"));
+
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("stays silent on the padlocks when the ranks failed to load, since what unlocks them is unknown", async () => {
+    getOfficerRanks.mockRejectedValue(new Error("offline"));
+    await renderPage();
+
+    await userEvent.hover(screen.getByLabelText("Locked, level 3"));
+
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("explains a disabled In Use box on an unlocked rank above a locked one, which has no padlock to explain it", async () => {
+    lockRank(2, ["Tribal Warfare"]);
+    await renderPage();
+
+    await userEvent.hover(screen.getByLabelText("In use, level 3"));
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Unlock the ranks below this one first.");
   });
 });
 

@@ -4948,6 +4948,9 @@ public class AscendantEmpireContext : DbContext
                 .HasMaxLength(PlayerOrganisationStructureTier.NAME_MAX_LENGTH)
                 .IsRequired();
 
+            entity.Property(e => e.NamePlural)
+                .HasMaxLength(PlayerOrganisationStructureTier.NAME_MAX_LENGTH);
+
             // One row per structure / tier index.
             entity.HasIndex(e => new { e.StructureId, e.TierIndex })
                 .IsUnique()

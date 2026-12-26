@@ -109,8 +109,7 @@ So **the whole dialog re-skins from one line**:
 --nav-selected-bg: color-mix(in srgb, var(--color-selection-tint) 35%, transparent);
 ```
 
-That covers the Military Advisor's page nav (Officer Class / Military Organisation) and the domain
-tabs inside Officer Class, and it carries to every other `PagedDialog` for free.
+That covers the Military Advisor's page nav (Overview / Officer Class / Military Organisation), the organisation group list inside Military Organisation and the domain tabs inside Officer Class, and it carries to every other `PagedDialog` for free.
 
 Two things to check by eye afterwards:
 

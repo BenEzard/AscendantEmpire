@@ -19,11 +19,9 @@ Military Advisor). Companion to [military-organisation.md](military-organisation
 
 **Frontend**
 - `militaryApi.ts` API client.
-- Officer Class page/table **realigned** to ranks only (In Use / Level / Rank title / Max Soldiers /
-  Max Specialists), loaded & saved per player, per domain.
-- Military Organisation page/table **realigned** to structures: a searchable combo box of
-  `MilitaryOrganisationalGroup` tags selects a structure; the table is tier-name + base/fan-out + computed
-  size, with the tier number standing in for the positional officer rank.
+- Officer Class page/table **realigned** to ranks only (In Use / Level / Rank title / Max Troops / Max Specialists), loaded & saved per player, per domain. A locked rank's padlock has a tooltip naming the technologies that unlock it, any one being enough, taken from `TechnologyOfficerRankGrant` through `UnlockingTechnologyNames`; a rank no technology grants says it can't be unlocked yet. An unlocked rank above a locked one explains its disabled In Use box the same way.
+- Military Organisation page/table **realigned** to structures: a searchable left-hand list of `MilitaryOrganisationalGroup` tags, ordered by display name, selects a structure; the table beside it is tier-name + tier-plural + base/fan-out + computed size, with the tier number standing in for the positional officer rank. The tier plural is stored per tier (`NamePlural`) and follows the tier name until the player types their own; it is null on tiers saved before plurals were stored, and the frontend derives those from the name. The Force creation hierarchy tree counts formations by it. Within one structure no two tiers may share a name or a plural, ignoring case and surrounding spaces; different structures may, and by default do. Edits are kept per group until saved, and Save writes every changed group.
+- The dialog opens on an Overview page, which is empty.
 - `SearchableComboBox` gained an optional `inputClassName` for light surfaces (default unchanged).
 
 ## Outstanding work
@@ -134,7 +132,6 @@ Carried debts from the `UnitInstance` FK swap (`UnitDesignId` → `UnitTemplateI
   read is then not a pure reflection of the DB.
 - **Per-player rows carry no `GameId`.** They key on `PlayerId` only (matching `PlayerUnitDesignState`). Player
   ids are globally unique so this is correct, but game-scoped bulk operations must join through `Player`.
-- **Combo box feed reuses the whole tag list filtered by type.** Fine at current tag volumes; revisit if the
-  organisation-tag set grows large (no server-side search/paging).
+- **The organisation group list loads every tag of its type.** Fine at current tag volumes; revisit if the organisation-tag set grows large (no server-side search/paging).
 - **Structure tier `Multiplier` is overloaded** (tier 1 = base soldiers; tiers above = fan-out). One column,
   two meanings — mirrors the UI but is a mild schema smell.

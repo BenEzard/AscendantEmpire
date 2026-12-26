@@ -37,6 +37,7 @@ function toTablesByDomain(ranks: OfficerRank[]): Record<DomainType, OfficerRow[]
         rows[index] = {
           inUse: rank.inUse,
           isUnlocked: rank.isUnlocked,
+          unlockingTechnologyNames: rank.unlockingTechnologyNames,
           title: rank.title,
           // A null ceiling (the top rank) becomes the blank value, which the table renders as a dash.
           maxSoldiers: rank.maxSoldiers ?? "",
@@ -192,10 +193,13 @@ const OfficerClassPage = forwardRef<MilitaryPageHandle>(function OfficerClassPag
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold text-slate-800">Officer Class</h2>
-        {savedNote && <span className="text-sm text-green-600">Saved.</span>}
-        {error && <span className="text-sm text-red-600">{error}</span>}
+      <div>
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-semibold text-slate-800">Officer Class</h2>
+          {savedNote && <span className="text-sm text-green-600">Saved.</span>}
+          {error && <span className="text-sm text-red-600">{error}</span>}
+        </div>
+        <p className="text-sm text-slate-500">Customise the rank titles of your military leaders.</p>
       </div>
 
       {/* Single-select domain strip. */}

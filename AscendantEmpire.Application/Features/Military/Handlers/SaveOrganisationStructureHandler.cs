@@ -99,6 +99,7 @@ internal class SaveOrganisationStructureHandler(
             if (existingByIndex.TryGetValue(tier.TierIndex, out PlayerOrganisationStructureTier? row))
             {
                 row.Name = tier.Name;
+                row.NamePlural = tier.NamePlural;
                 row.Multiplier = tier.Multiplier;
             }
             else
@@ -107,6 +108,7 @@ internal class SaveOrganisationStructureHandler(
                 {
                     TierIndex = tier.TierIndex,
                     Name = tier.Name,
+                    NamePlural = tier.NamePlural,
                     Multiplier = tier.Multiplier,
                 });
             }
@@ -150,7 +152,7 @@ internal class SaveOrganisationStructureHandler(
             int? ceiling = tier.TierIndex <= ceilings.Count ? ceilings[tier.TierIndex - 1] : null;
             if (ceiling is not null && compoundedSize > ceiling.Value)
             {
-                errors.Add($"Tier {tier.TierIndex} would hold {compoundedSize} individuals, over the {ceiling.Value} its rank may command.");
+                errors.Add($"Tier {tier.TierIndex} would hold {compoundedSize} troops, over the {ceiling.Value} its rank may command.");
             }
 
             compoundedSize = Math.Min(compoundedSize, int.MaxValue);
@@ -161,7 +163,7 @@ internal class SaveOrganisationStructureHandler(
 
     /// <summary>
     /// Structural validation: 1..MAX_TIERS tiers, indices contiguous from 1 with no gaps or duplicates, every
-    /// name non-blank, and every multiplier at least 1.
+    /// name and plural non-blank, short enough to store and unlike any other tier's, and every multiplier at least 1.
     /// </summary>
     private static List<string> Validate(IReadOnlyCollection<SaveOrganisationTierDto> tiers)
     {
@@ -196,12 +198,42 @@ internal class SaveOrganisationStructureHandler(
                 errors.Add($"Tier {tier.TierIndex} has no name.");
             }
 
+            if (string.IsNullOrWhiteSpace(tier.NamePlural))
+            {
+                errors.Add($"Tier {tier.TierIndex} has no plural name.");
+            }
+
+            if (tier.Name?.Length > PlayerOrganisationStructureTier.NAME_MAX_LENGTH)
+            {
+                errors.Add($"Tier {tier.TierIndex}'s name is longer than {PlayerOrganisationStructureTier.NAME_MAX_LENGTH} characters.");
+            }
+
+            if (tier.NamePlural?.Length > PlayerOrganisationStructureTier.NAME_MAX_LENGTH)
+            {
+                errors.Add($"Tier {tier.TierIndex}'s plural is longer than {PlayerOrganisationStructureTier.NAME_MAX_LENGTH} characters.");
+            }
+
             if (tier.Multiplier < 1)
             {
                 errors.Add($"Tier {tier.TierIndex} must have a multiplier of at least 1.");
             }
         }
 
+        errors.AddRange(FindSharedLabels(tiers, tier => tier.Name, "name"));
+        errors.AddRange(FindSharedLabels(tiers, tier => tier.NamePlural, "plural"));
+
         return errors;
+    }
+
+    /// <summary>
+    /// One error for each label carried by more than one tier, ignoring case and surrounding spaces. Blanks are reported separately.
+    /// </summary>
+    private static IEnumerable<string> FindSharedLabels(IReadOnlyCollection<SaveOrganisationTierDto> tiers, Func<SaveOrganisationTierDto, string> getLabel, string labelKind)
+    {
+        return tiers
+            .Where(tier => !string.IsNullOrWhiteSpace(getLabel(tier)))
+            .GroupBy(tier => getLabel(tier).Trim(), StringComparer.OrdinalIgnoreCase)
+            .Where(sharing => sharing.Count() > 1)
+            .Select(sharing => $"Tiers {string.Join(", ", sharing.Select(tier => tier.TierIndex).Order())} share the {labelKind} \"{sharing.Key}\".");
     }
 }

@@ -135,11 +135,13 @@ commander that sits above it (the `Command` layer). This is exactly why the tabl
 | Rank | Land title | Sea title | Air title | Max soldiers (hard ceiling) | Max attached specialists |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Lieutenant | Ensign | Pilot Officer | 44 | 1 |
-| 2 | Captain | Lieutenant | Flight Lieutenant | 200 | 3 |
+| 2 | Captain | Lieutenant | Flight Lieutenant | 220 | 3 |
 | 3 | Major | Commander | Squadron Leader | 1,000 | 5 |
 | 4 | Colonel | Captain | Wing Commander | 3,200 | 10 |
 | 5 | Major General | Commodore | Air Commodore | 10,000 | 12 |
 | 6 | General | Admiral | Air Marshal | — (governed by max Units in a Command) | 15 |
+
+The ceilings are set so that the default fan-outs still fit when tier 1 is raised to its maximum of 44 (44 / 220 / 440 / 2,200 / 8,800).
 
 Titles are **example defaults** — the player may rename any of them, for free, at any time.
 Rank 6 has no soldier ceiling of its own; a `Command` at Rank 6 is bounded by its max number
@@ -377,7 +379,7 @@ sizes sit under their rank ceiling (leaving room to adjust up):
 | Tier | Example label | Operative size | Rank | Rank ceiling |
 | --- | --- | --- | --- | --- |
 | 1 | Company | 10 | 1 | 44 |
-| 2 | Platoon | 50 | 2 | 200 |
+| 2 | Platoon | 50 | 2 | 220 |
 | 3 | Battalion | 100 | 3 | 1,000 |
 | 4 | Regiment | 500 | 4 | 3,200 |
 | 5 | Division | 2,000 | 5 | 10,000 |

@@ -80,7 +80,7 @@ public class MilitaryController : ControllerBase
     }
 
     /// <summary>
-    /// Get the MilitaryOrganisationalGroup tags — the Organisation page's searchable combo box feed.
+    /// Get the MilitaryOrganisationalGroup tags — the feed for the Military Organisation page's list.
     /// </summary>
     /// <response code="200">The organisation tags</response>
     /// <response code="403">No game entered (the token has no game context)</response>

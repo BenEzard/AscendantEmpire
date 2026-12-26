@@ -11,6 +11,9 @@ public record OrganisationTierView
     /// <summary>Customisable, cosmetic tier label (e.g. "Company").</summary>
     public required string Name { get; init; }
 
+    /// <summary>The plural of the tier label (e.g. "Companies"); null on a tier saved before plurals were stored.</summary>
+    public required string? NamePlural { get; init; }
+
     /// <summary>Tier 1: base soldier count. Tiers above: fan-out of the tier below.</summary>
     public required int Multiplier { get; init; }
 }

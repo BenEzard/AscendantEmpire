@@ -38,6 +38,12 @@ public class PlayerOrganisationStructureTier
     public required string Name { get; set; }
 
     /// <summary>
+    /// The plural of <see cref="Name"/> (e.g. "Companies"), customisable alongside it. Null on a tier saved before plurals were stored.
+    /// </summary>
+    [MaxLength(NAME_MAX_LENGTH)]
+    public string? NamePlural { get; set; }
+
+    /// <summary>
     /// For tier 1, the base number of soldiers in the smallest formation. For tiers above 1, the fan-out —
     /// how many of the tier directly below group into one formation of this tier.
     /// </summary>

@@ -12,9 +12,9 @@ const STRUCTURE: OrganisationStructure = {
   rankMaxSoldiers: [null, null, null],
   isDefault: false,
   tiers: [
-    { tierIndex: 3, name: "Battalion", multiplier: 2 },
-    { tierIndex: 1, name: "Company", multiplier: 10 },
-    { tierIndex: 2, name: "Platoon", multiplier: 5 },
+    { tierIndex: 3, name: "Battalion", namePlural: "Battalions", multiplier: 2 },
+    { tierIndex: 1, name: "Company", namePlural: "Companies", multiplier: 10 },
+    { tierIndex: 2, name: "Platoon", namePlural: "Platoons", multiplier: 5 },
   ],
 };
 const SETTLERS: OrganisationTag = {

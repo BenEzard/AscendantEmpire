@@ -37,7 +37,7 @@ research points per turn, but the military academy may only spend 100 per turn; 
 | Rank | Max # of men | # of specialists |
 | --- | --- | --- |
 | Lieutenant | 44 | 1 |
-| Captain | 200 | 3 |
+| Captain | 220 | 3 |
 | Major | 1,000 | 5 |
 | Colonel | 3,200 | 10 |
 | Major General | 10,000–16,000 | 12 |

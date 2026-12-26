@@ -21,6 +21,8 @@ export interface OfficerRank {
   inUse: boolean;
   /** Whether the player has earned this level; the server owns this and only an unlocked level can be in use. */
   isUnlocked: boolean;
+  /** Technologies that would unlock this level, any one being enough. Empty once unlocked, or when nothing unlocks it. */
+  unlockingTechnologyNames: string[];
 }
 
 /** The part of an officer rank the player may change and the server accepts (mirrors SaveOfficerRankDto). */
@@ -45,7 +47,7 @@ export async function saveOfficerRanks(ranks: SaveOfficerRank[]): Promise<void> 
 /** How formations under an organisation tag are led (mirrors the C# LeadershipModel enum by name). */
 export type LeadershipModel = "Commissioned" | "Unled";
 
-/** A MilitaryOrganisationalGroup tag offered in the Organisation combo box. */
+/** A MilitaryOrganisationalGroup tag offered in the Military Organisation page's list. */
 export interface OrganisationTag {
   id: number;
   code: string;
@@ -62,7 +64,7 @@ export interface OrganisationTag {
   unledMaxSize: number | null;
 }
 
-/** Get the organisation tags — the searchable combo box feed (under a `tags` envelope). */
+/** Get the organisation tags, ordered by display name (under a `tags` envelope). */
 export async function getOrganisationTags(): Promise<OrganisationTag[]> {
   const { data } = await http.get<{ tags: OrganisationTag[] }>("/military/organisation-tags");
   return data.tags;
@@ -73,6 +75,8 @@ export interface OrganisationTier {
   /** 1-based tier index, smallest first. */
   tierIndex: number;
   name: string;
+  /** Null on a tier saved before plurals were stored; a save must supply one. */
+  namePlural: string | null;
   /** Tier 1: base soldier count. Tiers above: fan-out of the tier below. */
   multiplier: number;
 }

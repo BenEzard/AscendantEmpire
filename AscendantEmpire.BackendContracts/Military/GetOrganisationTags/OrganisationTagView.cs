@@ -4,7 +4,7 @@ using AscendantEmpire.Domain.Enums.UnitDesigns;
 namespace AscendantEmpire.BackendContracts.Military.GetOrganisationTags;
 
 /// <summary>
-/// A MilitaryOrganisationalGroup tag offered in the Organisation page's searchable combo box.
+/// A MilitaryOrganisationalGroup tag offered in the Military Organisation page's list.
 /// </summary>
 public record OrganisationTagView
 {

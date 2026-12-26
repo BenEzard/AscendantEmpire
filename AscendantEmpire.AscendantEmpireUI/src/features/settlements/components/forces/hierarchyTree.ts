@@ -24,6 +24,8 @@ export interface HierarchyNode {
   label: string;
   /** What to call it when counting several, where the label alone would read as single troops: "2 Settler forces", not "2 Settlers". */
   countedAs?: string;
+  /** What several of it are called, where the player has a say in that. Otherwise the regular English plural is used. */
+  pluralLabel?: string;
   troops: number;
   /** Undefined for the Command itself, which is no one unit. */
   imageSrc: string | undefined;
@@ -62,15 +64,17 @@ export function buildCommandTree(forces: readonly HierarchyForce[]): CommandNode
  */
 export function summariseChildren(children: readonly HierarchyNode[]): HierarchyNode {
   const countByName = new Map<string, number>();
+  const pluralByName = new Map<string, string>();
 
-  for (const { label, countedAs = label } of children) {
+  for (const { label, countedAs = label, pluralLabel = pluralise(countedAs) } of children) {
     countByName.set(countedAs, (countByName.get(countedAs) ?? 0) + 1);
+    pluralByName.set(countedAs, pluralLabel);
   }
 
   const areAlike = countByName.size === 1;
 
   return {
-    label: [...countByName].map(([name, count]) => `${count} ${count === 1 ? name : pluralise(name)}`).join("\n"),
+    label: [...countByName].map(([name, count]) => `${count} ${count === 1 ? name : pluralByName.get(name)}`).join("\n"),
     troops: children.reduce((total, child) => total + child.troops, 0),
     imageSrc: areAlike ? children[0].imageSrc : undefined,
     rank: areAlike ? children[0].rank : null,
@@ -187,7 +191,13 @@ function buildForceNode({ template, organisation, troops }: HierarchyForce): Hie
   if (organisation.kind === "commissioned") {
     const tierIndex = organisation.tiers.findIndex((tier) => tier.size === troops);
 
-    return { ...buildFormationNode(template, organisation, tierIndex), label: `${template.displayName} ${organisation.tiers[tierIndex].name}` };
+    const { name, namePlural } = organisation.tiers[tierIndex];
+
+    return {
+      ...buildFormationNode(template, organisation, tierIndex),
+      label: `${template.displayName} ${name}`,
+      pluralLabel: `${template.displayName} ${namePlural}`,
+    };
   }
 
   const { displayName, imageSrc } = template;
@@ -213,6 +223,7 @@ function buildFormationNode(
 
   return {
     label: tier.name,
+    pluralLabel: tier.namePlural,
     troops: tier.size,
     imageSrc: template.imageSrc,
     rank: { movementDomain: organisation.movementDomain, level: tierIndex + 1, title: organisation.rankTitles[tierIndex] },

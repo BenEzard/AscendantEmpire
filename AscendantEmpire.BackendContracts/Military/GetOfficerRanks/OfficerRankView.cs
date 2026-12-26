@@ -26,6 +26,11 @@ public record OfficerRankView
     /// <summary>Whether the player has earned this level; only an unlocked level may be put in use.</summary>
     public required bool IsUnlocked { get; init; }
 
+    /// <summary>
+    /// The display names of the technologies that would unlock this level, any one of which is enough. Empty once unlocked, or when nothing unlocks it.
+    /// </summary>
+    public IReadOnlyCollection<string> UnlockingTechnologyNames { get; init; } = [];
+
     /// <summary>Whether this level is currently in use for the player/domain.</summary>
     public required bool InUse { get; init; }
 }

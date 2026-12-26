@@ -30,8 +30,8 @@ internal class MilitaryOrganisationDefaultsTests
     /// <remarks>
     /// Rank ceilings are shared across domains, so the Land ladder stands for all of them.
     /// </remarks>
-    [Test, Description("Every authored default shape stays within its commanding rank's soldier ceiling at every tier, so a new game never ships a structure the server would refuse.")]
-    public void ShouldKeepEveryAuthoredShapeWithinItsRankCeilings()
+    [Test, Description("Every authored default shape fits its rank ceilings even with tier 1 raised to its maximum, so changing the base alone never overfills a higher tier.")]
+    public void ShouldKeepEveryAuthoredShapeWithinItsRankCeilingsWhenTierOneIsAtItsMaximum()
     {
         IReadOnlyList<int?> ceilings = CeilingsForDomain(DomainType.Land);
 
@@ -51,7 +51,7 @@ internal class MilitaryOrganisationDefaultsTests
             long size = 1;
             foreach (MilitaryOrganisationDefaults.TierDefault tier in tiers.OrderBy(tier => tier.TierIndex))
             {
-                size *= tier.Multiplier;
+                size *= tier.TierIndex == 1 ? Math.Max(tier.Multiplier, ceilings[0] ?? 0) : tier.Multiplier;
                 int? ceiling = ceilings[tier.TierIndex - 1];
 
                 Assert.That(ceiling is null || size <= ceiling, Is.True, $"Shape '{name}' tier {tier.TierIndex} compounds to {size}, past its ceiling of {ceiling}.");

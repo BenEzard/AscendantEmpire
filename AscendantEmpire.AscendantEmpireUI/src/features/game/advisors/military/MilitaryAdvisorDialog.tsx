@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
-import { FaSitemap } from "react-icons/fa6";
+import { FaClipboardList, FaSitemap } from "react-icons/fa6";
 import { GiRank3 } from "react-icons/gi";
 
 import { Button, PagedDialog } from "@/components/ui";
 import MilitaryOrganisationPage from "./MilitaryOrganisationPage";
-import type { MilitaryPageHandle } from "./militaryPage";
+import { MILITARY_CONTENT_HEIGHT, type MilitaryPageHandle } from "./militaryPage";
 import OfficerClassPage from "./OfficerClassPage";
 
 interface MilitaryAdvisorDialogProps {
@@ -17,8 +17,8 @@ interface MilitaryAdvisorDialogProps {
  *
  * <remarks>
  * <para>
- * Opened from the Advisors group of the game toolbar. Carries the Officer Class and Military Organisation
- * pages. A single Save button lives in the dialog footer (rather than on each page) and persists every page's
+ * Opened from the Advisors group of the game toolbar. Carries the Overview (empty for now), Officer Class and
+ * Military Organisation pages. A single Save button lives in the dialog footer (rather than on each page) and persists every page's
  * edits together, so a player can change ranks and organisation before saving once.
  * </para>
  * </remarks>
@@ -29,6 +29,7 @@ export default function MilitaryAdvisorDialog({ show, onClose }: MilitaryAdvisor
   const organisationRef = useRef<MilitaryPageHandle>(null);
 
   const [isSaving, setIsSaving] = useState(false);
+  const [organisationWarning, setOrganisationWarning] = useState<string | null>(null);
 
   async function handleSaveAll() {
     setIsSaving(true);
@@ -45,17 +46,18 @@ export default function MilitaryAdvisorDialog({ show, onClose }: MilitaryAdvisor
     <PagedDialog
       open={show}
       title="Military Advisor"
-      size="lg"
+      size="xl"
       // Every section supplies an icon, so PagedDialog automatically collapses the nav column to
       // icon width — the labels below move to hover tooltips.
-      // Pins the content region so the dialog doesn't resize as the user switches movement domain —
-      // domains carry different numbers of organisation groups, and Land's list wraps to two rows.
-      height={340}
+      height={MILITARY_CONTENT_HEIGHT}
       panelClassName="thick-border-modal"
       onCancel={onClose}
       onCommit={handleSaveAll}
       footer={
         <>
+          <span role="status" className="mr-auto text-sm text-red-600">
+            {organisationWarning}
+          </span>
           <Button variant="secondary" onClick={onClose}>
             Close
           </Button>
@@ -66,6 +68,12 @@ export default function MilitaryAdvisorDialog({ show, onClose }: MilitaryAdvisor
       }
       sections={[
         {
+          key: "overview",
+          label: "Overview",
+          icon: <FaClipboardList />,
+          content: <h2 className="text-xl font-semibold text-slate-800">Overview</h2>,
+        },
+        {
           key: "officer-class",
           label: "Officer Class",
           icon: <GiRank3 />,
@@ -75,7 +83,7 @@ export default function MilitaryAdvisorDialog({ show, onClose }: MilitaryAdvisor
           key: "organisation",
           label: "Military Organisation",
           icon: <FaSitemap />,
-          content: <MilitaryOrganisationPage ref={organisationRef} />,
+          content: <MilitaryOrganisationPage ref={organisationRef} onWarningChange={setOrganisationWarning} />,
         },
       ]}
     />

@@ -1,9 +1,11 @@
 import type { OrganisationStructure, OrganisationTag } from "@/features/game/advisors/military/militaryApi";
 import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
+import { pluralise } from "@/util/pluralise";
 
 /** One tier of a commissioned organisation. Its officer's rank level is its place in the ladder: tier N is led by rank N. */
 export interface OrganisationTierSize {
   name: string;
+  namePlural: string;
   /** How many of the tier below it holds; for the bottom tier, its troops. */
   multiplier: number;
   /** The troops in one formation of this tier. */
@@ -26,9 +28,9 @@ export function toCommissionedOrganisation(structure: OrganisationStructure): Fo
   const tiers: OrganisationTierSize[] = [];
   let size = 1;
 
-  for (const { name, multiplier } of [...structure.tiers].sort((left, right) => left.tierIndex - right.tierIndex).slice(0, structure.maxTiers)) {
+  for (const { name, namePlural, multiplier } of [...structure.tiers].sort((left, right) => left.tierIndex - right.tierIndex).slice(0, structure.maxTiers)) {
     size *= multiplier;
-    tiers.push({ name, multiplier, size });
+    tiers.push({ name, namePlural: namePlural ?? pluralise(name), multiplier, size });
   }
 
   return { kind: "commissioned", movementDomain: structure.movementDomain, tiers, rankTitles: structure.rankTitles };

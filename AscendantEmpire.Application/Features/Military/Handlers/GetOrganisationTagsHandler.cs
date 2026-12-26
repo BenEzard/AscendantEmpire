@@ -11,8 +11,7 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.Military.Handlers;
 
 /// <summary>
-/// Returns the <see cref="TagType.MilitaryOrganisationalGroup"/> tags — the feed for the Organisation page's
-/// searchable combo box.
+/// Returns the <see cref="TagType.MilitaryOrganisationalGroup"/> tags — the feed for the Military Organisation page's list.
 /// </summary>
 public record GetOrganisationTagsRequest() : IRequest<ServiceResult<GetOrganisationTagsResult>>;
 
