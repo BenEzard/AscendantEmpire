@@ -610,6 +610,26 @@ internal class StepForceHandlerTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("A Unit in a Command cannot step on its own, because that would leave the rest of the Command behind on another tile.")]
+    public async Task ShouldRefuseToStepAUnitOutOfItsCommandAsync()
+    {
+        await CompileTemplateAsync();
+        await AddForceAsync(commandId: 40);
+
+        ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance force = await context.UnitInstances.AsNoTracking().SingleAsync(u => u.Id == _FORCE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors.Single(), Does.Contain("command"));
+            Assert.That(force.CampaignMapTileId, Is.EqualTo(TileId(_START_X, _START_Y)), "It has not moved.");
+        }
+    }
+
     [Test, Description("A wiped-out force should not be walking around, whatever its movement points say.")]
     public async Task ShouldRefuseToStepAForceWithNoTroopsAsync()
     {

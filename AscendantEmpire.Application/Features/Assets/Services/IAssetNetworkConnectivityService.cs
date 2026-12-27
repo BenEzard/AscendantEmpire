@@ -27,8 +27,7 @@ namespace AscendantEmpire.Application.Features.Assets.Services;
 /// </para>
 /// <para>
 /// <b>The recompute assesses settlement banks only.</b> A Unit's cargo bank is keyed once, at <see cref="AssignKeyToNewBank"/>, and left alone: the design
-/// pools a Command's Units' banks under one key, but nothing in the codebase forms a Command yet, so there is no membership to walk. The operation that forms
-/// one is what will group them, through this interface like every other writer of the column.
+/// pools a Command's Units' banks under one key, but that is not built. When it is, it belongs behind this interface like every other write to the column.
 /// </para>
 /// </remarks>
 internal interface IAssetNetworkConnectivityService

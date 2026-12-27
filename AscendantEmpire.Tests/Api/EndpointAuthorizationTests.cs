@@ -192,6 +192,7 @@ public sealed class EndpointAuthorizationTests
         "PUT /settlements/{settlementId}/expansion-order",
         "GET /settlements/{settlementId}/buildings",
         "POST /settlements/{settlementId}/units",
+        "POST /settlements/{settlementId}/commands",
 
         "GET /system/status",
 

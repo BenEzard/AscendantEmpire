@@ -79,7 +79,8 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
         int? battleMapTileId = null,
         int? buildingStructureInstanceId = null,
         int healthyCount = 100,
-        int injuredCount = 0)
+        int injuredCount = 0,
+        int? commandId = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -97,7 +98,8 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
             InjuredCount = injuredCount,
             CampaignMovementRemaining = campaignMovementRemaining,
             BattleMovementRemaining = battleMovementRemaining,
-            BuildingStructureInstanceId = buildingStructureInstanceId
+            BuildingStructureInstanceId = buildingStructureInstanceId,
+            CommandId = commandId
         });
 
         await context.SaveChangesAsync();
@@ -133,6 +135,17 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
     public async Task ShouldLeaveABuilderOffTheList()
     {
         await AddForceAsync(7, campaignMovementRemaining: 1_000, buildingStructureInstanceId: 40);
+        await AddForceAsync(8, campaignMovementRemaining: 1_000);
+
+        IReadOnlyList<PossibleAction> actions = await new CampaignRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);
+
+        Assert.That(actions.Select(action => action.Id), Is.EqualTo(new[] { 8 }));
+    }
+
+    [Test, Description("A Unit in a Command is left off the needs-orders list, because it cannot be moved and would be listed every turn.")]
+    public async Task ShouldLeaveAUnitInACommandOffTheList()
+    {
+        await AddForceAsync(7, campaignMovementRemaining: 1_000, commandId: 40);
         await AddForceAsync(8, campaignMovementRemaining: 1_000);
 
         IReadOnlyList<PossibleAction> actions = await new CampaignRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);

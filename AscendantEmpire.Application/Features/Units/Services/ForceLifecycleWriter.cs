@@ -269,7 +269,7 @@ internal class ForceLifecycleWriter(
     }
 
     /// <summary>
-    /// Builds one history row for a Force, copying the owner and template off it so the row still says what the Force was after it has gone.
+    /// Builds one history row for a Force, copying the owner, template and Command off it so the row still says what the Force was after it has gone.
     /// </summary>
     private static MovementHistory BuildRow(UnitInstance force, ForceHistoryEventType eventType, int? fromTileId, int tileId, int playerTurnId, int turnSequence)
     {
@@ -279,6 +279,7 @@ internal class ForceLifecycleWriter(
             UnitInstanceId = force.Id,
             PlayerId = force.PlayerId,
             UnitTemplateId = force.UnitTemplateId,
+            CommandId = force.CommandId,
             EventType = eventType,
             FromCampaignMapTileId = fromTileId,
             CampaignMapTileId = tileId,

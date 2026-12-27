@@ -89,9 +89,8 @@ public sealed class AssetBank
     /// why <c>IAssetNetworkConnectivityService</c> is its only writer, and why there is deliberately no default here: a bank arrives as
     /// <see cref="Guid.Empty"/> - unkeyed - and the connectivity service is what keys it.
     /// <para>
-    /// <b>A unit bank is a network of one today.</b> The design pools a Command's Units' banks under one key, but nothing in the codebase forms a Command
-    /// yet - no code writes <c>UnitInstance.CommandId</c> - so the recompute leaves unit banks on the key they were born with. The operation that forms a
-    /// Command is what will group them.
+    /// <b>A unit bank is a network of one today,</b> even in a Command. The design pools a Command's Units' banks under one key, but that is not built, so the
+    /// recompute leaves unit banks on the key they were born with.
     /// </para>
     /// </remarks>
     public Guid NetworkKey { get; set; }

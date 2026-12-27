@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { Alert, Button, CollapsibleSection, ConfirmDialog, Modal } from "@/components/ui";
 import { useForceOrganisationsQuery } from "@/features/settlements/hooks/useForceOrganisations";
-import { useRecruitUnitMutation } from "@/features/settlements/hooks/useRecruitUnit";
+import { useRecruitCommandMutation, useRecruitUnitMutation } from "@/features/settlements/hooks/useRecruitUnit";
 import { useUnlockedUnitTemplatesQuery } from "@/features/settlements/hooks/useUnlockedUnitTemplates";
 
 import HierarchyPanel from "./HierarchyPanel";
@@ -24,7 +24,7 @@ export interface CreateForcesDialogProps {
   /** The settlement recruiting. Null while none is open. */
   settlementId: number | null;
   onClose: () => void;
-  /** Called once a Unit has been recruited, with a message to tell the player so. */
+  /** Called once a Unit or Command has been recruited, with a message to tell the player so. */
   onUnitRecruited: (message: string) => void;
 }
 
@@ -85,6 +85,14 @@ function OpenCreateForcesDialog({
     const name = templates.find((template) => template.id === unitTemplateId)?.displayName ?? "Unit";
     onUnitRecruited(`${name} recruited with ${recruitedTroops.toLocaleString()} troops.`);
   });
+
+  const commandRecruitment = useRecruitCommandMutation(gameId, playerId, ({ units }) => {
+    const totalTroops = units.reduce((total, unit) => total + unit.troops, 0);
+    onUnitRecruited(`Command recruited with ${units.length} ${units.length === 1 ? "unit" : "units"} and ${totalTroops.toLocaleString()} troops.`);
+  });
+
+  const isRecruiting = recruitment.isPending || commandRecruitment.isPending;
+  const recruitmentError = recruitment.error ?? commandRecruitment.error;
 
   const selectedTemplate = templates.find((template) => template.id === selectedTemplateId) ?? null;
   const selectedOrganisationCode = selectedTemplate?.organisationCode ?? null;
@@ -148,16 +156,40 @@ function OpenCreateForcesDialog({
 
     setHierarchyForces((forces) => [...forces, { id: nextForceId, template: selectedTemplate, organisation, troops }]);
     setNextForceId(nextForceId + 1);
+    clearCommandRefusal();
     setOpenSection("hierarchy");
+    keepFocusInDialog();
+  }
+
+  function confirmCommand() {
+    if (settlementId == null) {
+      return;
+    }
+
+    const units = hierarchyForces.map((force) => ({ unitTemplateId: force.template.id, troops: force.troops }));
+    commandRecruitment.mutate({ settlementId, units }, { onSuccess: onClose });
     keepFocusInDialog();
   }
 
   function removeForce(forceId: number) {
     setHierarchyForces((forces) => forces.filter((force) => force.id !== forceId));
+    clearCommandRefusal();
     keepFocusInDialog();
   }
 
+  /** The refusal was about the Command as it was sent, so it goes once the Command changes. */
+  function clearCommandRefusal() {
+    if (commandRecruitment.isError) {
+      commandRecruitment.reset();
+    }
+  }
+
   function requestClose() {
+    // Too late to discard a Command already sent, and closing would lose it if it is refused.
+    if (commandRecruitment.isPending) {
+      return;
+    }
+
     if (hierarchyForces.length > 0) {
       setIsConfirmingClose(true);
     } else {
@@ -203,19 +235,24 @@ function OpenCreateForcesDialog({
         panelClassName="thick-border-modal"
         footer={
           <>
-            <Button variant="secondary" onClick={requestClose}>
+            <Button variant="secondary" disabled={commandRecruitment.isPending} onClick={requestClose}>
               Cancel
             </Button>
             {/* Off while Hierarchy is open, where the unit and size it would recruit are out of sight. */}
             <Button
-              variant="primary"
-              disabled={forceSizes.length === 0 || openSection === "hierarchy" || recruitment.isPending}
+              variant={mode === "unit" ? "primary" : "secondary"}
+              disabled={forceSizes.length === 0 || openSection === "hierarchy" || isRecruiting}
               onClick={confirmForce}>
-              Recruit
+              {mode === "unit" ? "Recruit" : "Add to Command"}
             </Button>
+            {mode === "command" ? (
+              <Button variant="primary" disabled={hierarchyForces.length === 0 || isRecruiting} onClick={confirmCommand}>
+                Recruit Command
+              </Button>
+            ) : null}
           </>
         }>
-        {recruitment.isError ? <Alert variant="danger">{recruitment.error.message}</Alert> : null}
+        {recruitmentError != null ? <Alert variant="danger">{recruitmentError.message}</Alert> : null}
         <div className="overflow-y-auto" style={{ height: CONTENT_HEIGHT }}>
           <div ref={sectionsRef} tabIndex={-1} className="flex h-full flex-col outline-none [&>section+section]:border-t-0">
             <CollapsibleSection
@@ -243,7 +280,13 @@ function OpenCreateForcesDialog({
             </CollapsibleSection>
             {mode === "command" ? (
               <CollapsibleSection title="Hierarchy" isOpen={openSection === "hierarchy"} onToggle={() => toggleSection("hierarchy")} fillHeight>
-                <HierarchyPanel forces={hierarchyForces} onRemoveForce={removeForce} collapse={collapse} onCollapseChange={setCollapse} />
+                <HierarchyPanel
+                  forces={hierarchyForces}
+                  onRemoveForce={removeForce}
+                  isLocked={isRecruiting}
+                  collapse={collapse}
+                  onCollapseChange={setCollapse}
+                />
               </CollapsibleSection>
             ) : null}
           </div>

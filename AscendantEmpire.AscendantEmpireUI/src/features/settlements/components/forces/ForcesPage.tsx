@@ -9,7 +9,7 @@ export interface ForcesPageProps {
   playerId: number | undefined;
   /** Null while no settlement is open. */
   settlementId: number | null;
-  /** Called once a Unit has been recruited, with a message to tell the player so. */
+  /** Called once a Unit or Command has been recruited, with a message to tell the player so. */
   onUnitRecruited: (message: string) => void;
 }
 

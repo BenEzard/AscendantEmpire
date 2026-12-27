@@ -43,7 +43,7 @@ internal sealed class AssetNetworkConnectivityService(ILogger<AssetNetworkConnec
         // Ordered by id so that the bank keeping a shared key is always the same one, and a second run has nothing left to change.
         //
         // Settlement banks only. Connectivity here is a walk over Settlements, and a unit bank has no Settlement to walk from: it keeps the network of one it
-        // was born with until the operation that forms a Command groups its members' banks - see AssetBankKind.
+        // was born with until pooling a Command's banks is built - see AssetBankKind.
         List<AssetBank> banks = await context.AssetBanks
             .Where(bank => bank.PlayerId == playerId && bank.Kind == AssetBankKind.Settlement)
             .OrderBy(bank => bank.Id)

@@ -114,7 +114,7 @@ table.
 
 One row per position change: the Unit, the tile entered, the turn, and the sequence. **Landed in F-22.**
 
-Each row is a `Created`, `Moved`, `Destroyed` or `Absorbed` event, so a Force's whole life during a Turn sits in one ordered feed. `Absorbed` is a builder becoming part of the Settlement it has just finished: it leaves the map as a destroyed Force does, but it is not a loss and is never reported as one. Each row also carries a copy of the Force's owner and template, so the row still says what the Force was after the Force has gone.
+Each row is a `Created`, `Moved`, `Destroyed` or `Absorbed` event, so a Force's whole life during a Turn sits in one ordered feed. `Absorbed` is a builder becoming part of the Settlement it has just finished: it leaves the map as a destroyed Force does, but it is not a loss and is never reported as one. Each row also carries a copy of the Force's owner, template and Command, so the row still says what the Force was after the Force has gone. The Command matters because a Unit in one is spotted through it: without it, the fold could not find who had spotted a Unit that was then deleted.
 
 A `Moved` row also carries the tile the Force stepped **off**, and a check constraint makes that true of `Moved` rows and no others. The fold therefore only ever reads the current Turn's rows: without it, the first step a Force takes in a Turn would need that Force's last row from some earlier Turn, which may be many Turns back, or may not exist at all.
 

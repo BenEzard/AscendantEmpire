@@ -70,6 +70,15 @@ public class MovementHistory
     /// </remarks>
     public int UnitTemplateId { get; set; }
 
+    /// <summary>
+    /// The Command the Force was in when the event happened, or null when it was in none.
+    /// </summary>
+    /// <remarks>
+    /// A Unit in a Command is spotted through the Command, so the fold needs this to find who had spotted a Unit that has since been deleted. Not a foreign key, for the same reason as
+    /// <see cref="UnitInstanceId"/>.
+    /// </remarks>
+    public int? CommandId { get; set; }
+
     public ForceHistoryEventType EventType { get; set; }
 
     /// <summary>

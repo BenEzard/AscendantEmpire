@@ -64,8 +64,7 @@ public class Command
     /// The Units serving under this Command.
     /// </summary>
     /// <remarks>
-    /// The design requires every member to stand on the same campaign tile as the Command itself. Nothing enforces that yet, because nothing
-    /// forms a Command yet — the operation that does will own the rule.
+    /// Every member stands on the same campaign tile as the Command itself. Recruiting creates them together, and a member is refused a campaign step on its own.
     /// </remarks>
     public virtual ICollection<UnitInstance> Units { get; set; } = [];
 }

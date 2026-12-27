@@ -1,10 +1,6 @@
 # Force Instances — Roadmap for Tables and Endpoints
 
-A fielded **Force** today is a thin thing. `units.UnitInstances` holds a template id, a tile, a headcount split
-two ways and — since F-14 — a movement counter that is refilled when its owner's turn opens; `units.Commands`
-exists but nothing can create one.
-An unled Force can be split since TM-4. Everything else the design describes — officers, supply, veterancy,
-stances, merging, a roster the player can actually look at — is either doc-only or a `TODO` in a pipeline stub.
+A fielded **Force** today is a thin thing. `units.UnitInstances` holds a template id, a tile, a headcount split two ways and a movement counter that is refilled when its owner's turn opens. A `units.Commands` row can be recruited at a settlement but not moved. An unled Force can be split. Everything else the design describes — officers, supply, veterancy, stances, merging, a roster the player can actually look at — is either doc-only or a `TODO` in a pipeline stub.
 
 This document plans the route from there to a Force that feels present **on the map** and **in the player's
 hands**. It is a plan for *tables and endpoints*, sequenced by dependency, not a design document: where the
@@ -30,7 +26,7 @@ Companion to:
 | Table | Holds | Notably missing |
 |---|---|---|
 | `units.UnitInstances` | game, player, tile, template, `InitialStrength`, `HealthyCount`, `InjuredCount`, `CampaignMovementRemaining`, `BattleMovementRemaining`, `Name`, `CommandId` | authorised strength, veterancy, stance, facing, supply, concurrency token, creation turn |
-| `units.Commands` | game, owner, tile, `Name` | a commander, membership rules, anything that creates one |
+| `units.Commands` | game, owner, tile, `Name` | a commander, limits on what it may hold |
 | `units.ForceOrders` | the order, its target (`UnitInstanceId` XOR `CommandId`), progress, debug fields | nothing reads or cancels them over HTTP |
 | `units.ForceOrderMovementSteps` | the planned path | — |
 | `units.ForceOrderParticipants` | `UnitInstanceId` + `Primary`/`Secondary`/`Result` role | a `CommandId` arm — the same nullable pair `ForceOrder` already got |
@@ -42,6 +38,7 @@ Companion to:
 | Route | Does |
 |---|---|
 | `POST /units/temporary-dev-only/spawn` | spawns a Unit; explicitly a dev affordance |
+| `POST /settlements/{id}/units`, `POST /settlements/{id}/commands` | recruits a Unit, or a Command with all of its Units |
 | `GET /units/display` | display info for the player's Units |
 | `POST /force-orders/move` | multi-turn pathfound move order |
 | `POST /force-orders/step` | one immediate step onto an adjacent tile |
@@ -58,8 +55,7 @@ Three axes, and the phases below are ordered so each one leaves the game playabl
 1. **Across turns** — state that persists and advances. Movement replenishment is **done** (`TM-3`, delivered as
    `F-14`); supply is still a `TODO` in `CheckUnitSupply` and healing a `TODO` in `HealTroops`. This was the
    cheapest gap and the most visible: every Force in the selection toolbar used to render greyed out.
-2. **On the map** — what a Force *is* to the tile it stands on. An unled Force splits (`TM-4`); Commands cannot
-   form, nothing merges, there is no stance, no facing, no entrenchment, no supply marker.
+2. **On the map** — what a Force *is* to the tile it stands on. An unled Force splits (`TM-4`); Commands cannot move, form in the field or disband, nothing merges, there is no stance, no facing, no entrenchment, no supply marker.
 3. **For the player** — the management layer. No officer exists as an entity, so a Command has no commander and
    none of its rank-derived limits are enforceable. There is no roster, no upkeep view, no history.
 
@@ -155,9 +151,7 @@ toolbar's ordering all at once.
 
 ## Phase 2 — Command lifecycle
 
-**Purpose.** `units.Commands` was landed as schema only, deliberately: nothing forms one, so the map, vision and
-toolbar projections were never given Command arms because those arms would have been unreachable code. This
-phase makes a Command real and lights up those arms in the same pass.
+**Purpose.** A Command can be recruited at a settlement, but it cannot move, be formed in the field, joined, left or disbanded, and the map, vision and toolbar projections still treat its Units as separate Forces. This phase makes a Command act as one Force.
 
 ### Column changes
 
@@ -200,15 +194,12 @@ the Command rather than fanning it out to members.
 
 ### Rulings needed
 
-* **May an unled Unit join a Command?** `military-organisation.md` lists "unled units cannot join a Command" as
-  an uncommitted candidate lever against the armed-settler hole. The form/join endpoints cannot be written
-  without an answer, and it is one boolean either way.
-* **Is a Command of one allowed?** The design says yes, and says it is rarely worth the officer. Confirm the
-  endpoint does not reject it.
-* **What bounds a Command with no commander?** Max Units, max total strength and max specialists all derive from
-  the commander's rank. Until Phase 4 there is no commander — so either the limits go unenforced (simplest, and
-  honest about the state of the model) or an interim cap is invented. Recommend unenforced, documented on the
-  handler, and enforced in Phase 4 in one place.
+Whether a Command has a `HomeSettlementId` of its own, as above. The others are settled by recruiting (F-64), and the form and join endpoints should follow it:
+
+* An unled Unit may join a Command.
+* A Command of one Unit is allowed.
+* Movement domains may be mixed.
+* A Command with no commander is unbounded. Max Units, max total strength and max specialists all derive from the commander's rank, and are enforced in Phase 4 in one place.
 
 ---
 
@@ -567,8 +558,6 @@ These gate the phases they sit in. None can be resolved by reading the code.
 | # | Question | Gates |
 |---|---|---|
 | 0 | Does a Command have a `HomeSettlementId` at all? | 2 |
-| 1 | May an unled Unit join a Command? | 2 |
-| 2 | What bounds a Command with no commander — nothing, or an interim cap? | 2 |
 | 3 | How do veterancy and Initial Unit Strength divide across a split? | 3 |
 | 4 | Are free tier-1 officers rows in `military.Officers`, or implied? | 4 |
 | 5 | Do unled soldiers count toward `totalSoldiers` in the promotion ceiling? | 4 |

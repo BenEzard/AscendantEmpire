@@ -10,3 +10,8 @@ export interface RecruitUnitOrder {
 export async function recruitUnit(settlementId: number, order: RecruitUnitOrder): Promise<void> {
   await http.post(`/settlements/${settlementId}/units`, order);
 }
+
+/** Recruits a Command of these Units in one of the player's settlements: all of them, or none if any is refused. */
+export async function recruitCommand(settlementId: number, units: readonly RecruitUnitOrder[]): Promise<void> {
+  await http.post(`/settlements/${settlementId}/commands`, { units });
+}

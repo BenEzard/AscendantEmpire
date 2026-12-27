@@ -5471,6 +5471,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("CampaignMapTileId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CommandId")
+                        .HasColumnType("int");
+
                     b.Property<int>("EventType")
                         .HasColumnType("int");
 

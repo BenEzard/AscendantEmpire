@@ -163,6 +163,7 @@ public static class ApplicationStartup
         services.AddScoped<ICampParentResolver, CampParentResolver>();
         services.AddScoped<ISettlementCompletionService, SettlementCompletionService>();
         services.AddScoped<ISettlementPatchReader, SettlementPatchReader>();
+        services.AddScoped<ISettlementRecruitmentService, SettlementRecruitmentService>();
 
         // Force context action pipeline. Display order comes from ForceActionType's value, so registration order here does not matter.
         services.AddScoped<IForceContextActionService, ForceContextActionService>();

@@ -3,13 +3,13 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 
 import { getOrganisationTags } from "@/features/game/advisors/military/militaryApi";
-import { recruitUnit } from "@/features/settlements/api/settlementUnitsApi";
+import { recruitCommand, recruitUnit } from "@/features/settlements/api/settlementUnitsApi";
 import { getPlayerTemplates } from "@/features/unitdesign/api/templatesApi";
 
 import CreateForcesDialog, { type CreateForcesMode } from "../CreateForcesDialog";
 import { templateSummary } from "./unitTemplateFixtures";
 
-vi.mock("@/features/settlements/api/settlementUnitsApi", () => ({ recruitUnit: vi.fn() }));
+vi.mock("@/features/settlements/api/settlementUnitsApi", () => ({ recruitCommand: vi.fn(), recruitUnit: vi.fn() }));
 vi.mock("@/features/unitdesign/api/templatesApi", () => ({ getPlayerTemplates: vi.fn() }));
 
 vi.mock("@/features/game/advisors/military/militaryApi", () => ({
@@ -45,10 +45,15 @@ function renderDialog(mode: CreateForcesMode) {
   return { onClose, onUnitRecruited };
 }
 
+/** The button that takes the selected unit: recruiting it outright, or adding it to the Command. */
+function confirmButton() {
+  return screen.getByRole("button", { name: /^(Recruit|Add to Command)$/ });
+}
+
 /** Picks a unit and waits for its organisation, without which it cannot be recruited. */
 async function selectUnit(name: string) {
   await userEvent.click(await screen.findByRole("button", { name }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Recruit" })).toBeEnabled());
+  await waitFor(() => expect(confirmButton()).toBeEnabled());
 }
 
 /** Moves the slider to the unit's nth size, counted from 0. */
@@ -59,6 +64,7 @@ function chooseSize(index: number) {
 describe("CreateForcesDialog", () => {
   beforeEach(() => {
     vi.mocked(recruitUnit).mockReset().mockResolvedValue(undefined);
+    vi.mocked(recruitCommand).mockReset().mockResolvedValue(undefined);
     vi.mocked(getPlayerTemplates).mockResolvedValue([
       templateSummary(2, "Scout", { organisationTagCode: "scout" }),
       templateSummary(3, "Warrior"),
@@ -143,7 +149,7 @@ describe("CreateForcesDialog", () => {
     await userEvent.click(await screen.findByRole("button", { name: unit }));
 
     expect(await screen.findByText("This unit has no military organisation.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Recruit" })).toBeDisabled();
+    expect(confirmButton()).toBeDisabled();
   });
 
   it("recruits the selected Unit in the settlement, says so and closes", async () => {
@@ -151,7 +157,7 @@ describe("CreateForcesDialog", () => {
 
     await selectUnit("Spearman");
     chooseSize(1);
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(recruitUnit).toHaveBeenCalledExactlyOnceWith(7, { unitTemplateId: 4, troops: 50 });
@@ -164,10 +170,10 @@ describe("CreateForcesDialog", () => {
     const { onClose, onUnitRecruited } = renderDialog("unit");
 
     await selectUnit("Spearman");
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
 
     expect(await screen.findByText("It is not your turn.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Recruit" })).toBeEnabled();
+    expect(confirmButton()).toBeEnabled();
     expect(onUnitRecruited).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -179,21 +185,96 @@ describe("CreateForcesDialog", () => {
     const { onClose } = renderDialog("unit");
 
     await selectUnit("Spearman");
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
     await userEvent.click(screen.getByRole("button", { name: "Bowman" }));
-    expect(screen.getByRole("button", { name: "Recruit" })).toBeDisabled();
+    expect(confirmButton()).toBeDisabled();
+
+    finishRecruiting();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("recruits every Force added to the Command together, says so and closes", async () => {
+    const { onClose, onUnitRecruited } = renderDialog("command");
+    expect(screen.getByRole("button", { name: "Recruit Command" })).toBeDisabled();
+
+    await selectUnit("Spearman");
+    chooseSize(1);
+    await userEvent.click(confirmButton());
+    await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
+    await selectUnit("Bowman");
+    await userEvent.click(confirmButton());
+    await userEvent.click(screen.getByRole("button", { name: "Recruit Command" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(recruitCommand).toHaveBeenCalledExactlyOnceWith(7, [
+      { unitTemplateId: 4, troops: 50 },
+      { unitTemplateId: 7, troops: 5 },
+    ]);
+    expect(onUnitRecruited).toHaveBeenCalledExactlyOnceWith("Command recruited with 2 units and 55 troops.");
+  });
+
+  /** The player may have spent a while building it, so a refusal must not cost them the Command. */
+  it("keeps the Command and gives the server's reason when it is refused", async () => {
+    vi.mocked(recruitCommand).mockRejectedValue(new Error("It is not your turn."));
+    const { onClose } = renderDialog("command");
+
+    await selectUnit("Spearman");
+    await userEvent.click(confirmButton());
+    await userEvent.click(screen.getByRole("button", { name: "Recruit Command" }));
+
+    expect(await screen.findByText("It is not your turn.")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Forces in this Command" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Recruit Command" })).toBeEnabled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  /** The refusal may name a Force that is no longer in the Command. */
+  it.each(["adding", "removing"])("clears a refusal on %s a Force", async (change) => {
+    vi.mocked(recruitCommand).mockRejectedValue(new Error("It is not your turn."));
+    renderDialog("command");
+
+    await selectUnit("Spearman");
+    await userEvent.click(confirmButton());
+    await userEvent.click(screen.getByRole("button", { name: "Recruit Command" }));
+    expect(await screen.findByText("It is not your turn.")).toBeInTheDocument();
+
+    if (change === "adding") {
+      await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
+      await userEvent.click(confirmButton());
+    } else {
+      await userEvent.click(screen.getByRole("button", { name: "Remove Spearman Company" }));
+    }
+
+    await waitFor(() => expect(screen.queryByText("It is not your turn.")).not.toBeInTheDocument());
+  });
+
+  /** The server recruits what it was sent, whatever is changed here afterwards. */
+  it("cannot be changed or discarded while the Command is being sent", async () => {
+    let finishRecruiting = () => {};
+    vi.mocked(recruitCommand).mockReturnValue(new Promise((resolve) => (finishRecruiting = resolve)));
+    const { onClose } = renderDialog("command");
+
+    await selectUnit("Spearman");
+    await userEvent.click(confirmButton());
+    await userEvent.click(screen.getByRole("button", { name: "Recruit Command" }));
+
+    expect(screen.getByRole("button", { name: "Remove Spearman Company" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByText("Discard Command")).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
 
     finishRecruiting();
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
   /** A Command still has its hierarchy to settle, so nothing is sent yet. */
-  it("draws the Force in Hierarchy under its officers, staying open, when recruiting a Command", async () => {
+  it("draws the Force in Hierarchy under its officers, staying open, when added to a Command", async () => {
     const { onClose } = renderDialog("command");
 
     await selectUnit("Spearman");
     chooseSize(1);
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
 
     const tree = within(screen.getByRole("list", { name: "Command hierarchy" }));
     expect(tree.getByText("Spearman Platoon")).toBeInTheDocument();
@@ -201,7 +282,7 @@ describe("CreateForcesDialog", () => {
     expect(tree.getAllByRole("img", { name: "Captain" })).toHaveLength(1);
     expect(tree.getAllByRole("img", { name: "Major" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Recruitment Options" })).toHaveAttribute("aria-expanded", "false");
-    expect(recruitUnit).not.toHaveBeenCalled();
+    expect(recruitCommand).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -211,7 +292,7 @@ describe("CreateForcesDialog", () => {
 
     await selectUnit("Spearman");
     chooseSize(1);
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
     expect(screen.getAllByText("Company")).toHaveLength(5);
 
     await userEvent.click(screen.getByRole("button", { name: "Spearman Platoon branch" }));
@@ -231,7 +312,7 @@ describe("CreateForcesDialog", () => {
 
     await selectUnit("Spearman");
     chooseSize(2);
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
 
     // Level 3 starts collapsed.
     expect(screen.getAllByText("5 Companies")).toHaveLength(2);
@@ -252,10 +333,10 @@ describe("CreateForcesDialog", () => {
 
     await selectUnit("Spearman");
     chooseSize(1);
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
     await userEvent.click(screen.getByRole("button", { name: "Collapse Level 2" }));
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
 
     expect(screen.getAllByText("5 Companies")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Expand Level 2" })).toBeEnabled();
@@ -268,7 +349,7 @@ describe("CreateForcesDialog", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Land" }));
     await userEvent.type(screen.getByRole("searchbox", { name: "Search units" }), "spear");
     await selectUnit("Spearman");
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
 
     expect(screen.getByRole("searchbox", { name: "Search units" })).toHaveValue("spear");
@@ -280,7 +361,7 @@ describe("CreateForcesDialog", () => {
     const { onClose } = renderDialog("command");
 
     await selectUnit("Spearman");
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
     await userEvent.keyboard("{Escape}");
     expect(screen.getByText("Discard Command")).toBeInTheDocument();
 
@@ -307,11 +388,11 @@ describe("CreateForcesDialog", () => {
     renderDialog("command");
 
     await selectUnit("Spearman");
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
-    expect(screen.getByRole("button", { name: "Recruit" })).toBeDisabled();
+    await userEvent.click(confirmButton());
+    expect(confirmButton()).toBeDisabled();
 
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
-    expect(screen.getByRole("button", { name: "Recruit" })).toBeEnabled();
+    expect(confirmButton()).toBeEnabled();
   });
 
   /** Selecting the same unit twice means two Forces, not one replaced or topped up. */
@@ -319,12 +400,12 @@ describe("CreateForcesDialog", () => {
     renderDialog("command");
 
     await selectUnit("Spearman");
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
     await selectUnit("Bowman");
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
 
     const tree = within(screen.getByRole("list", { name: "Command hierarchy" }));
     expect(tree.getAllByText("Spearman Company")).toHaveLength(2);
@@ -336,7 +417,7 @@ describe("CreateForcesDialog", () => {
 
     for (const name of ["Spearman", "Bowman", "Warrior"]) {
       await selectUnit(name);
-      await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+      await userEvent.click(confirmButton());
       await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
     }
 
@@ -352,9 +433,9 @@ describe("CreateForcesDialog", () => {
 
     await selectUnit("Spearman");
     chooseSize(1);
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
     await userEvent.click(screen.getAllByRole("button", { name: "Spearman Platoon branch" })[1]);
 
     await userEvent.click(screen.getAllByRole("button", { name: "Remove Spearman Platoon" })[0]);
@@ -370,7 +451,7 @@ describe("CreateForcesDialog", () => {
     const onWindowKeyDown = vi.fn();
 
     await selectUnit("Spearman");
-    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(confirmButton());
     await userEvent.click(screen.getByRole("button", { name: "Remove Spearman Company" }));
     window.addEventListener("keydown", onWindowKeyDown);
     await userEvent.keyboard("{Escape}");

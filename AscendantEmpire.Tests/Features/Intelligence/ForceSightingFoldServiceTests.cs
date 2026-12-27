@@ -248,6 +248,35 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("A destroyed Unit is reported to those who had spotted its Command, since a Unit in a Command is only ever spotted through it.")]
+    public async Task ShouldReportADestroyedUnitToThoseWhoSpottedItsCommandAsync()
+    {
+        const int commandId = 999_998;
+
+        await SeedHistoryAsync(_DESTROYED_UNIT_INSTANCE_ID, (ForceHistoryEventType.Destroyed, From: null, To: (6, 1), Sequence: 1));
+        await SpotAsync(_DESTROYED_UNIT_INSTANCE_ID, spottedOnPlayerTurnId: null, spottedAtTurnSequence: 0);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        await context.MovementHistory
+            .Where(row => row.UnitInstanceId == _DESTROYED_UNIT_INSTANCE_ID)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.CommandId, commandId));
+        await context.PlayerSpottedForces
+            .Where(row => row.UnitInstanceId == _DESTROYED_UNIT_INSTANCE_ID)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.UnitInstanceId, (int?)null).SetProperty(row => row.CommandId, commandId));
+
+        await FoldAsync();
+
+        PlayerReport report = await context.PlayerReports.SingleAsync(r => r.GameId == _gameId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(report.RecipientPlayerId, Is.EqualTo(_watchingPlayerId));
+            Assert.That(report.SubjectUnitInstanceId, Is.EqualTo(_DESTROYED_UNIT_INSTANCE_ID));
+            Assert.That(report.DestroyedInView, Is.True);
+        }
+    }
+
     [Test, Description("A destroyed Force nobody had spotted raises nothing, even though its history survives, so the fold never discloses it.")]
     public async Task ShouldRaiseNothingForADestroyedForceNobodySpottedAsync()
     {

@@ -251,6 +251,25 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("A destroyed Unit's row keeps its Command, which is how the fold finds the players who had spotted it.")]
+    public async Task ShouldRecordTheCommandOfADestroyedUnitAsync()
+    {
+        const int commandId = 40;
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance force = NewForce();
+        force.Id = _FORCE_ID;
+        force.CommandId = commandId;
+        context.UnitInstances.Add(force);
+        await context.SaveChangesAsync();
+
+        await _writer.DestroyAsync(context, force, _PLAYER_TURN_ID);
+        await context.SaveChangesAsync();
+
+        Assert.That((await LoadHistoryAsync()).Single().CommandId, Is.EqualTo(commandId));
+    }
+
     [Test, Description("An absorbed builder is deleted like a destroyed Force, but its row says Absorbed, which is what keeps it from being reported as a loss.")]
     public async Task ShouldRecordAnAbsorbedRowAndDeleteTheForceAsync()
     {

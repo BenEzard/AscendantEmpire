@@ -32,7 +32,7 @@ export interface SettlementManagerDialogProps {
   /** What other players' holdings are called in tile tooltips. */
   factionNameByPlayerId?: ReadonlyMap<number, string>;
   onClose: () => void;
-  /** Called once a Unit has been recruited, with a message to tell the player so. */
+  /** Called once a Unit or Command has been recruited, with a message to tell the player so. */
   onUnitRecruited: (message: string) => void;
 }
 

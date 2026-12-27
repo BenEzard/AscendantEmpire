@@ -120,11 +120,7 @@ are nullable, so nothing in the type system can express "exactly one", and the i
 constraints entirely and would pass while proving nothing. They confirmed the constraint is really created and
 really enforced, not merely scaffolded.
 
-**Deliberately not built**, because each needs a ruling the design has not made: forming, disbanding and joining
-a Command; whether unled Units may join one at all (`military-organisation.md` lists that as an uncommitted
-candidate lever); and any enforcement of the officer-derived limits. Nothing therefore creates a Command yet, so
-the map, vision and toolbar projections were **not** given Command arms — with nothing able to exist, those
-arms would be unreachable code rather than working code. They belong with the operation that first creates one.
+**Not built**: forming a Command in the field, moving, joining or disbanding one, and any enforcement of the officer-derived limits. A Command can only be recruited whole at a settlement (F-64), unled Units included. The map, vision and toolbar projections have no Command arms, so they show its Units as separate Forces.
 
 `ForceOrderParticipant.UnitInstanceId` is likewise still Unit-only. It wants the same nullable pair when
 Commands can combine and split, and that is the same decision deferred rather than a different one.

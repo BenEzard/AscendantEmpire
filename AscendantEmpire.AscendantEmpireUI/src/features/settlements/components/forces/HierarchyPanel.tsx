@@ -25,12 +25,14 @@ export interface HierarchyPanelProps {
   /** The Forces the Command is built from, in the order they were brought over from Recruitment Options. The same unit may appear more than once. */
   forces: readonly HierarchyForce[];
   onRemoveForce: (forceId: number) => void;
+  /** True while the Command is being sent, when its Forces can no longer be removed. */
+  isLocked: boolean;
   collapse: CollapseState;
   onCollapseChange: (collapse: CollapseState) => void;
 }
 
 /** The Command being recruited: a row of its Forces, over a tree of their formations as the player's Military Organisation divides them, with buttons to fold each level. */
-export default function HierarchyPanel({ forces, onRemoveForce, collapse, onCollapseChange }: HierarchyPanelProps) {
+export default function HierarchyPanel({ forces, onRemoveForce, isLocked, collapse,onCollapseChange }: HierarchyPanelProps) {
   const tree = useMemo(() => buildCommandTree(forces), [forces]);
   const levels = useMemo(() => collapsibleLevels(tree, collapse), [tree, collapse]);
 
@@ -40,7 +42,7 @@ export default function HierarchyPanel({ forces, onRemoveForce, collapse, onColl
 
   return (
     <div className="flex h-full flex-col">
-      <ForceSummary forces={tree.children} onRemove={onRemoveForce} />
+      <ForceSummary forces={tree.children} onRemove={onRemoveForce} isLocked={isLocked} />
       <div className="relative min-h-0 flex-1">
         <LevelToggles levels={levels} onSetCollapsed={(level, isCollapsed) => onCollapseChange(withLevelCollapsed(collapse, level, isCollapsed))} />
         <div className="h-full overflow-auto pt-3">

@@ -5,7 +5,9 @@ using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Military.Handlers;
+using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Settlements.Handlers;
+using AscendantEmpire.Application.Features.Settlements.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
@@ -30,7 +32,7 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Tests.Features.Settlements;
 
 /// <summary>
-/// Tests for <see cref="CreateUnitHandler"/>: the Unit a settlement recruits, and what it refuses.
+/// Tests for <see cref="CreateUnitHandler"/> and <see cref="CreateCommandHandler"/>, through the one service both recruit with: what a settlement recruits, and what it refuses.
 /// </summary>
 /// <remarks>
 /// On the containerised tier, because the real <see cref="ForceLifecycleWriter"/> allocates its sequence numbers with raw SQL.
@@ -323,6 +325,67 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
         await AssertRefusedAsync(settlementId, troops: 1_410_065_408, "can only be recruited at these sizes");
     }
 
+    [Test, Description("Recruiting a Command creates each Unit asked for, the same template twice included, all in one Command on the settlement's tile.")]
+    public async Task ShouldCreateACommandHoldingEveryUnitAsync()
+    {
+        int settlementId = await SeedSettlementAsync();
+
+        ServiceResultBase result = await HandleCommandAsync(settlementId, _TROOPS, 50, 50);
+
+        Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Created), () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        Command command = await context.Commands.AsNoTracking().Include(c => c.Units).SingleAsync(c => c.GameId == _gameId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(command.OwnerPlayerId, Is.EqualTo(_playerId));
+            Assert.That(command.CampaignMapTileId, Is.EqualTo(_tileId));
+            Assert.That(command.Units.Select(unit => unit.HealthyCount), Is.EquivalentTo(new[] { _TROOPS, 50, 50 }));
+            Assert.That(command.Units.Select(unit => unit.CampaignMapTileId), Has.All.EqualTo(_tileId));
+            Assert.That(command.Units.Select(unit => unit.HomeSettlementId), Has.All.EqualTo(settlementId));
+        }
+    }
+
+    [Test, Description("One Unit refused refuses the whole Command, so the player is never left with half of what they asked for.")]
+    public async Task ShouldRecruitNoneOfACommandWhenOneUnitIsRefusedAsync()
+    {
+        int settlementId = await SeedSettlementAsync();
+
+        ServiceResultBase result = await HandleCommandAsync(settlementId, _TROOPS, 30);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
+            Assert.That(result.Errors, Has.All.StartsWith("Settler: "), "The refusal names the Unit at fault.");
+            Assert.That(await context.UnitInstances.AnyAsync(u => u.HomeSettlementId == settlementId), Is.False);
+            Assert.That(await context.Commands.AnyAsync(c => c.GameId == _gameId), Is.False);
+        }
+    }
+
+    [Test, Description("A Command with nobody in it is refused, because nothing could ever select or remove it.")]
+    public async Task ShouldRefuseAnEmptyCommandAsync()
+    {
+        int settlementId = await SeedSettlementAsync();
+
+        ServiceResultBase result = await HandleCommandAsync(settlementId);
+
+        Assert.That(result.Errors, Does.Contain("A command needs at least one unit."));
+    }
+
+    [Test, Description("A Command over the request limit is refused, so one request cannot create an unbounded number of Units.")]
+    public async Task ShouldRefuseACommandOverTheRequestLimitAsync()
+    {
+        int settlementId = await SeedSettlementAsync();
+        int[] troops = [.. Enumerable.Repeat(_TROOPS, CreateCommandRequestValidator.MAX_UNITS + 1)];
+
+        ServiceResultBase result = await HandleCommandAsync(settlementId, troops);
+
+        Assert.That(result.Errors, Has.Some.Contains("at most"));
+    }
+
     private async Task AssertRefusedAsync(int settlementId, int troops, string reason)
     {
         ServiceResultBase result = await HandleAsync(settlementId, troops);
@@ -339,8 +402,23 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
 
     private Task<ServiceResultBase> HandleAsync(int settlementId, int troops = _TROOPS)
     {
-        var handler = new CreateUnitHandler(
-            NullLogger<CreateUnitHandler>.Instance,
+        var handler = new CreateUnitHandler(NullLogger<CreateUnitHandler>.Instance, BuildRecruitmentService());
+
+        return handler.Handle(new CreateUnitRequest(_gameId, _playerId, settlementId, _settlerTemplateId, troops), CancellationToken.None);
+    }
+
+    private Task<ServiceResultBase> HandleCommandAsync(int settlementId, params int[] troops)
+    {
+        var handler = new CreateCommandHandler(NullLogger<CreateCommandHandler>.Instance, BuildRecruitmentService());
+        UnitToRecruit[] units = [.. troops.Select(unitTroops => new UnitToRecruit(_settlerTemplateId, unitTroops))];
+
+        return handler.Handle(new CreateCommandRequest(_gameId, _playerId, settlementId, units), CancellationToken.None);
+    }
+
+    private SettlementRecruitmentService BuildRecruitmentService()
+    {
+        return new SettlementRecruitmentService(
+            NullLogger<SettlementRecruitmentService>.Instance,
             _mediator,
             DbFactory,
             new OwnCampaignTurnService(NullLogger<OwnCampaignTurnService>.Instance, _campaignTurnService),
@@ -352,8 +430,6 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
                 new AssetBankProvisioningService(
                     NullLogger<AssetBankProvisioningService>.Instance,
                     new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance))));
-
-        return handler.Handle(new CreateUnitRequest(_gameId, _playerId, settlementId, _settlerTemplateId, troops), CancellationToken.None);
     }
 
     private void ItIsTheTurnOf(int playerId)

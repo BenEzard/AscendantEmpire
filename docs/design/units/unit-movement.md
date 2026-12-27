@@ -323,7 +323,7 @@ for supply chains and the other support types.
 **Design.** A Command moves at the speed of its **slowest** Unit — `MIN(members)`, derived on read rather than
 stored. Where a member cannot enter a tile, the player can **separate** the incapable Units from the Command.
 
-Nothing can form a Command yet, so every Force that moves is a single Unit.
+A Command cannot move yet. A campaign step by one of its Units is refused, since it would leave the rest behind on another tile, and those Units are left off the needs-orders list. Every Force that moves is a single Unit.
 
 ### Movement modifiers
 

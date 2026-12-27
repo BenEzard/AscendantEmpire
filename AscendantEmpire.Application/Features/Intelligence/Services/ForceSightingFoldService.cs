@@ -61,10 +61,15 @@ internal class ForceSightingFoldService(
                 .ToListAsync(cancelToken);
 
             Dictionary<int, int> healthyTroopsByUnitInstanceId = livingForces.ToDictionary(force => force.Id, force => force.HealthyCount);
-            Dictionary<int, int?> commandIdByLivingUnitInstanceId = livingForces.ToDictionary(force => force.Id, force => force.CommandId);
+            Dictionary<int, int?> commandIdByUnitInstanceId = rows.GroupBy(row => row.UnitInstanceId).ToDictionary(group => group.Key, group => group.MaxBy(row => row.TurnSequence)!.CommandId);
 
-            // The history does not record a deleted Force's Command, so it is looked up as a Unit in no Command.
-            Dictionary<int, ForceKey> forceKeyByUnitInstanceId = unitInstanceIds.Distinct().ToDictionary(id => id, id => ForceKey.Of(id, commandIdByLivingUnitInstanceId.GetValueOrDefault(id)));
+            // A deleted Force keeps the Command its last row names.
+            foreach (var force in livingForces)
+            {
+                commandIdByUnitInstanceId[force.Id] = force.CommandId;
+            }
+
+            Dictionary<int, ForceKey> forceKeyByUnitInstanceId = unitInstanceIds.Distinct().ToDictionary(id => id, id => ForceKey.Of(id, commandIdByUnitInstanceId[id]));
 
             int roundNumber = await context.PlayerTurns
                 .Where(turn => turn.Id == playerTurnId)
