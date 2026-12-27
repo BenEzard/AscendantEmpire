@@ -127,7 +127,7 @@ Every place that means "selected" today, and what it uses:
 
 | Call site | Currently | Notes |
 |---|---|---|
-| `.nav-item-selected` (`bs-vars.css`) | `#fed7aa` orange-200 | Drives `PagedDialog` nav and `OfficerClassPage` domain tabs. One line, two features. |
+| `.nav-item-selected` (`bs-vars.css`) | `#fed7aa` orange-200 | Drives `PagedDialog` nav and `OfficerClassPage` domain tabs. A `joined` `ToolbarExclusiveButtons`, such as the recruitment dialog's domain filter, reads the same variable. One line, every feature. |
 | `.force-selection-toolbar__button[aria-pressed="true"]` | yellow-500 `/55` + yellow-300 `/18` | Already the target values — swap the literals for tokens, no visual change. |
 | `.force-selection-toolbar__button:hover` | yellow-500 `/40` + yellow-300 `/12` | As above. |
 | `.command-toolbox__action:hover` | yellow-500 `/65` + yellow-300 `/22` | Slightly heavier than the bar below it; worth aligning while tokenising. |

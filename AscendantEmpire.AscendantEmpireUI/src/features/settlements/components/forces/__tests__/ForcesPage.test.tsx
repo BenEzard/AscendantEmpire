@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import ForcesPage from "../ForcesPage";
 
 vi.mock("@/features/game/advisors/military/militaryApi", () => ({ getOrganisationTags: async () => [], getOrganisationStructure: vi.fn() }));
+vi.mock("@/features/unitdesign/api/templatesApi", () => ({ getPlayerTemplates: async () => [] }));
 
 function renderPage() {
   render(

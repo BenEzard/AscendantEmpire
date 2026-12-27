@@ -3,18 +3,23 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 
 import { getOrganisationTags } from "@/features/game/advisors/military/militaryApi";
+import { getPlayerTemplates } from "@/features/unitdesign/api/templatesApi";
 
 import CreateForcesDialog, { type CreateForcesMode } from "../CreateForcesDialog";
+import { templateSummary } from "./unitTemplateFixtures";
+
+vi.mock("@/features/unitdesign/api/templatesApi", () => ({ getPlayerTemplates: vi.fn() }));
 
 vi.mock("@/features/game/advisors/military/militaryApi", () => ({
   getOrganisationTags: vi.fn(async () => [
     { id: 1, code: "infantry", leadershipModel: "Commissioned" },
     { id: 2, code: "ranged", leadershipModel: "Commissioned" },
     { id: 3, code: "settler", leadershipModel: "Unled", unledBaseSize: 25, unledDefaultSize: 200, unledMaxSize: 200 },
+    { id: 4, code: "militia", leadershipModel: "Commissioned" },
   ]),
   getOrganisationStructure: async (tagId: number) => ({
     movementDomain: "Land",
-    maxTiers: 3,
+    maxTiers: tagId === 4 ? 1 : 3,
     rankTitles: ["Lieutenant", "Captain", "Major"],
     tiers: [
       { tierIndex: 1, name: "Company", multiplier: tagId === 1 ? 10 : 5 },
@@ -29,7 +34,7 @@ function renderDialog(mode: CreateForcesMode) {
   const onRecruitForce = vi.fn();
 
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <CreateForcesDialog mode={mode} gameId={1} playerId={2} onClose={onClose} onRecruitForce={onRecruitForce} />
     </QueryClientProvider>,
   );
@@ -39,8 +44,8 @@ function renderDialog(mode: CreateForcesMode) {
 
 /** Picks a unit and waits for its organisation, without which it cannot be recruited. */
 async function selectUnit(name: string) {
-  await userEvent.click(screen.getByRole("button", { name }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Select" })).toBeEnabled());
+  await userEvent.click(await screen.findByRole("button", { name }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Recruit" })).toBeEnabled());
 }
 
 /** Moves the slider to the unit's nth size, counted from 0. */
@@ -49,12 +54,57 @@ function chooseSize(index: number) {
 }
 
 describe("CreateForcesDialog", () => {
-  it("narrows the grid to the chosen service", async () => {
+  beforeEach(() => {
+    vi.mocked(getPlayerTemplates).mockResolvedValue([
+      templateSummary(2, "Scout", { organisationTagCode: "scout" }),
+      templateSummary(3, "Warrior"),
+      templateSummary(4, "Spearman"),
+      templateSummary(7, "Bowman", { organisationTagCode: "ranged" }),
+      templateSummary(9, "Submarine", { movementDomain: "BelowWater" }),
+      templateSummary(10, "Nomad", { organisationTagCode: null }),
+      templateSummary(11, "Militiaman", { organisationTagCode: "militia" }),
+    ]);
+  });
+
+  /** The usual case early in a game, when a slider that will not move needs explaining. */
+  it("explains why a unit can only be recruited at one size, and only then", async () => {
     renderDialog("force");
 
-    await userEvent.click(screen.getByRole("radio", { name: "Navy" }));
+    await selectUnit("Militiaman");
+    expect(screen.getByRole("slider", { name: "Troops" })).toBeDisabled();
+    expect(screen.getByRole("img", { name: /^Larger forces need more tiers/ })).toBeInTheDocument();
 
-    expect(screen.getByRole("button", { name: "Submarine" })).toBeInTheDocument();
+    await selectUnit("Spearman");
+    expect(screen.queryByRole("img", { name: /^Larger forces need more tiers/ })).not.toBeInTheDocument();
+  });
+
+  it("says the units are loading until they arrive", async () => {
+    vi.mocked(getPlayerTemplates).mockReturnValue(new Promise(() => {}));
+    renderDialog("force");
+
+    expect(screen.getByText("Loading your units…")).toBeInTheDocument();
+  });
+
+  it("says so when the player has no units to recruit, rather than blaming the filters", async () => {
+    vi.mocked(getPlayerTemplates).mockResolvedValue([]);
+    renderDialog("force");
+
+    expect(await screen.findByText("You have no units to recruit yet.")).toBeInTheDocument();
+  });
+
+  it("says so when the units could not be loaded", async () => {
+    vi.mocked(getPlayerTemplates).mockRejectedValue(new Error("Offline"));
+    renderDialog("force");
+
+    expect(await screen.findByText("Your units could not be loaded.")).toBeInTheDocument();
+  });
+
+  it("narrows the grid to the chosen domain", async () => {
+    renderDialog("force");
+
+    await userEvent.click(screen.getByRole("radio", { name: "Below Water" }));
+
+    expect(await screen.findByRole("button", { name: "Submarine" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Spearman" })).not.toBeInTheDocument();
   });
 
@@ -64,7 +114,7 @@ describe("CreateForcesDialog", () => {
 
     await userEvent.type(screen.getByRole("searchbox", { name: "Search units" }), "SPEAR");
 
-    expect(screen.getByRole("button", { name: "Spearman" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Spearman" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Scout" })).not.toBeInTheDocument();
   });
 
@@ -80,13 +130,16 @@ describe("CreateForcesDialog", () => {
     expect(screen.getByRole("slider", { name: "Troops" })).toHaveValue("0");
   });
 
-  it("says so when the unit has no organisation to size it by", async () => {
+  it.each([
+    { unit: "Scout", why: "its organisation is not one the server knows" },
+    { unit: "Nomad", why: "it carries no organisation" },
+  ])("says so when the unit cannot be sized because $why", async ({ unit }) => {
     renderDialog("force");
 
-    await userEvent.click(screen.getByRole("button", { name: "Scout" }));
+    await userEvent.click(await screen.findByRole("button", { name: unit }));
 
     expect(await screen.findByText("This unit has no military organisation.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Select" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Recruit" })).toBeDisabled();
   });
 
   it("hands back the selected Force and closes", async () => {
@@ -94,7 +147,7 @@ describe("CreateForcesDialog", () => {
 
     await selectUnit("Spearman");
     chooseSize(1);
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
 
     expect(onRecruitForce).toHaveBeenCalledExactlyOnceWith({ unitTemplateId: 4, troops: 50 });
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -106,7 +159,7 @@ describe("CreateForcesDialog", () => {
 
     await selectUnit("Spearman");
     chooseSize(1);
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
 
     const tree = within(screen.getByRole("list", { name: "Command hierarchy" }));
     expect(tree.getByText("Spearman Platoon")).toBeInTheDocument();
@@ -124,7 +177,7 @@ describe("CreateForcesDialog", () => {
 
     await selectUnit("Spearman");
     chooseSize(1);
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
     expect(screen.getAllByText("Company")).toHaveLength(5);
 
     await userEvent.click(screen.getByRole("button", { name: "Spearman Platoon branch" }));
@@ -144,7 +197,7 @@ describe("CreateForcesDialog", () => {
 
     await selectUnit("Spearman");
     chooseSize(2);
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
 
     // Level 3 starts collapsed.
     expect(screen.getAllByText("5 Companies")).toHaveLength(2);
@@ -165,27 +218,27 @@ describe("CreateForcesDialog", () => {
 
     await selectUnit("Spearman");
     chooseSize(1);
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
     await userEvent.click(screen.getByRole("button", { name: "Collapse Level 2" }));
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
 
     expect(screen.getAllByText("5 Companies")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Expand Level 2" })).toBeEnabled();
   });
 
   /** A Command is built from several units, so filtering afresh for each would be tedious. */
-  it("keeps the filters after a Select", async () => {
+  it("keeps the filters after a Recruit", async () => {
     renderDialog("command");
 
-    await userEvent.click(screen.getByRole("radio", { name: "Army" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Land" }));
     await userEvent.type(screen.getByRole("searchbox", { name: "Search units" }), "spear");
     await selectUnit("Spearman");
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
 
     expect(screen.getByRole("searchbox", { name: "Search units" })).toHaveValue("spear");
-    expect(screen.getByRole("radio", { name: "Army" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Land" })).toBeChecked();
   });
 
   /** Escape in the question answers the question; it must not also close the dialog behind it. */
@@ -193,7 +246,7 @@ describe("CreateForcesDialog", () => {
     const { onClose } = renderDialog("command");
 
     await selectUnit("Spearman");
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
     await userEvent.keyboard("{Escape}");
     expect(screen.getByText("Discard Command")).toBeInTheDocument();
 
@@ -210,22 +263,34 @@ describe("CreateForcesDialog", () => {
     vi.mocked(getOrganisationTags).mockReturnValueOnce(new Promise(() => {}));
     renderDialog("force");
 
-    await userEvent.click(screen.getByRole("button", { name: "Spearman" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Spearman" }));
 
     expect(screen.getByText("Loading your military organisation…")).toBeInTheDocument();
   });
 
-  /** Selecting the same unit twice means two Forces, not one replaced or topped up. */
-  it("adds another Force to Hierarchy with each Select", async () => {
+  /** The footer stays put as Hierarchy opens, so a double click would otherwise recruit the same Force twice. */
+  it("cannot recruit again until the player leaves Hierarchy", async () => {
     renderDialog("command");
 
     await selectUnit("Spearman");
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    expect(screen.getByRole("button", { name: "Recruit" })).toBeDisabled();
+
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    expect(screen.getByRole("button", { name: "Recruit" })).toBeEnabled();
+  });
+
+  /** Selecting the same unit twice means two Forces, not one replaced or topped up. */
+  it("adds another Force to Hierarchy with each Recruit", async () => {
+    renderDialog("command");
+
+    await selectUnit("Spearman");
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
     await selectUnit("Bowman");
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
 
     const tree = within(screen.getByRole("list", { name: "Command hierarchy" }));
     expect(tree.getAllByText("Spearman Company")).toHaveLength(2);
@@ -237,7 +302,7 @@ describe("CreateForcesDialog", () => {
 
     for (const name of ["Spearman", "Bowman", "Warrior"]) {
       await selectUnit(name);
-      await userEvent.click(screen.getByRole("button", { name: "Select" }));
+      await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
       await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
     }
 
@@ -253,9 +318,9 @@ describe("CreateForcesDialog", () => {
 
     await selectUnit("Spearman");
     chooseSize(1);
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
     await userEvent.click(screen.getAllByRole("button", { name: "Spearman Platoon branch" })[1]);
 
     await userEvent.click(screen.getAllByRole("button", { name: "Remove Spearman Platoon" })[0]);
@@ -271,7 +336,7 @@ describe("CreateForcesDialog", () => {
     const onWindowKeyDown = vi.fn();
 
     await selectUnit("Spearman");
-    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
     await userEvent.click(screen.getByRole("button", { name: "Remove Spearman Company" }));
     window.addEventListener("keydown", onWindowKeyDown);
     await userEvent.keyboard("{Escape}");
@@ -286,7 +351,7 @@ describe("CreateForcesDialog", () => {
   it("describes the selected unit, and still does after a visit to Hierarchy", async () => {
     renderDialog("command");
 
-    await userEvent.click(screen.getByRole("button", { name: "Spearman" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Spearman" }));
     expect(within(screen.getByRole("complementary", { name: "Unit information" })).getByRole("heading", { name: "Spearman" })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Hierarchy" }));

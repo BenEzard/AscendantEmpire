@@ -26,4 +26,7 @@ public record DesignTemplate
     public required string BodyComponentDisplayName { get; init; }
 
     public required IReadOnlyCollection<DesignTemplateComponent> Components { get; init; }
+
+    /// <summary>The template's compiled figures; null when it has no compiled snapshot, and in the unfiltered catalogue.</summary>
+    public DesignTemplateStats? Stats { get; init; }
 }

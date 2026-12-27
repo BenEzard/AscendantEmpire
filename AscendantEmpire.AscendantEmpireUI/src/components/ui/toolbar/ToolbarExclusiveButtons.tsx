@@ -37,6 +37,8 @@ export interface ToolbarExclusiveButtonsProps {
   onChange: (next: ExclusiveToolKey) => void;
   disabled?: boolean;
   buttonVariant?: string;
+  /** Joins the buttons into a single bar, shading the selected one. For plain buttons only. */
+  joined?: boolean;
 }
 
 export default function ToolbarExclusiveButtons({
@@ -45,6 +47,7 @@ export default function ToolbarExclusiveButtons({
   onChange,
   disabled = false,
   buttonVariant = "secondary",
+  joined = false,
 }: ToolbarExclusiveButtonsProps) {
   // The group as a whole is a single tab stop (roving tabindex), so Tab lands on one button and the
   // arrow keys move between them — the standard radiogroup interaction. This holds the wrapper so the
@@ -92,7 +95,7 @@ export default function ToolbarExclusiveButtons({
   return (
     <span
       ref={containerRef}
-      className="toolbar-exclusive"
+      className={joined ? "toolbar-exclusive toolbar-exclusive--joined" : "toolbar-exclusive"}
       role="radiogroup"
       aria-disabled={disabled}
       onKeyDown={handleKeyDown}>

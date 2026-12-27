@@ -67,7 +67,7 @@ function MapImageCard({ mapImagePath, onChange }: { mapImagePath: string; onChan
             className="min-w-0 flex-1 rounded-md border border-white/20 bg-white/10 px-2 py-1 text-sm text-white placeholder-white/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
             value={mapImagePath}
             onChange={(event) => onChange(event.target.value)}
-            placeholder="e.g. ancient-spearman_40px.png"
+            placeholder="e.g. man-with-club_40px.png"
             maxLength={MAP_IMAGE_PATH_MAX_LENGTH}
             spellCheck={false}
           />

@@ -178,7 +178,7 @@ The seed also writes the armed templates the catalogue starts with, all on the `
 | --- | --- | --- | --- |
 | Code | `warrior` | `spearman` | `blowgunner` |
 | `slot-1` (Primary Weapon) | `club` | `primitive-spear` | `blow-pipe` |
-| Map Image | `primitive-man-with-club_40px.png` | `ancient-spearman_40px.png` | `blowdart_40px.png` |
+| Map Image | `man-with-club_40px.png` | `ancient-spearman_40px.png` | `blowdart_40px.png` |
 | Resolves to | Infantry tag → Commissioned | Infantry tag, from the body → Commissioned | Ranged tag → Commissioned |
 
 None is a starter: game setup spawns only the codes it demands, and none resolves to an unled organisation it could size a spawn from.

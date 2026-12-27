@@ -9,6 +9,7 @@ function renderPanel(forceSizes: readonly number[]) {
   render(
     <RecruitmentOptionsPanel
       templates={[]}
+      templatesMessage={null}
       filter={NO_UNIT_TEMPLATE_FILTER}
       onFilterChange={vi.fn()}
       selectedTemplateId={null}
@@ -16,9 +17,8 @@ function renderPanel(forceSizes: readonly number[]) {
       forceSizes={forceSizes}
       troops={forceSizes[0] ?? 0}
       onTroopsChange={onTroopsChange}
-      onConfirm={vi.fn()}
       sizingError={null}
-      sizingHint={null}
+      isLoadingSizes={false}
     />,
   );
 
@@ -26,11 +26,10 @@ function renderPanel(forceSizes: readonly number[]) {
 }
 
 describe("RecruitmentOptionsPanel", () => {
-  it("cannot be sized or confirmed while there are no sizes to choose from", () => {
+  it("cannot be sized while there are no sizes to choose from", () => {
     renderPanel([]);
 
     expect(screen.getByRole("slider", { name: "Troops" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Select" })).toBeDisabled();
   });
 
   /** The slider moves in notches, so passing its position on unconverted would recruit a handful of troops. */

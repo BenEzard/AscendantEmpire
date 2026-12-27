@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.BackendContracts.UnitDesigns.GetCompiledUnitTemplate;
 using AscendantEmpire.BackendContracts.UnitDesigns.GetPlayerTemplates;
 
 using Microsoft.EntityFrameworkCore;
@@ -63,6 +64,38 @@ internal class GetPlayerTemplatesHandler(
                         ComponentType = tc.UnitComponent.ComponentType,
                     })
                     .ToList(),
+                Stats = t.Compiled == null
+                    ? null
+                    : new DesignTemplateStats
+                    {
+                        MovementDomain = t.Compiled.MovementDomain,
+                        OrganisationTagCode = t.Compiled.OrganisationTag == null ? null : t.Compiled.OrganisationTag.Code,
+                        Hitpoints = t.Compiled.Hitpoints,
+                        Power = t.Compiled.Power,
+                        CampaignMovementPoints = t.Compiled.CampaignMovementPoints,
+                        BattlefieldMovementPoints = t.Compiled.BattlefieldMovementPoints,
+                        TotalSight = t.Compiled.TotalSight,
+                        TotalDetection = t.Compiled.TotalDetection,
+                        TotalVisibility = t.Compiled.TotalVisibility,
+                        TotalWeight = t.Compiled.TotalWeight,
+                        CarryingCapacity = t.Compiled.CarryingCapacity,
+                        Attack = new CompiledDamageProfile
+                        {
+                            Slash = t.Compiled.Attack.Slash,
+                            Pierce = t.Compiled.Attack.Pierce,
+                            Crush = t.Compiled.Attack.Crush,
+                            Burn = t.Compiled.Attack.Burn,
+                            Poison = t.Compiled.Attack.Poison,
+                        },
+                        Resistance = new CompiledDamageProfile
+                        {
+                            Slash = t.Compiled.Resistance.Slash,
+                            Pierce = t.Compiled.Resistance.Pierce,
+                            Crush = t.Compiled.Resistance.Crush,
+                            Burn = t.Compiled.Resistance.Burn,
+                            Poison = t.Compiled.Resistance.Poison,
+                        },
+                    },
             })
             .ToListAsync(cancelToken);
 

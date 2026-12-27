@@ -8,6 +8,7 @@
 // overwriteExisting set performs the overwrite. That is why the designer never needs a template id.
 
 import { ApiError, http } from "@/api/http";
+import type { DamageProfile, DomainType } from "@/features/unitdesign/types/UnitComponent";
 
 /** The request body accepted by both the create and update save endpoints (mirrors SaveUnitTemplateDto). */
 export interface SaveUnitTemplatePayload {
@@ -160,6 +161,24 @@ export interface TemplateComponentSummary {
   componentType: string;
 }
 
+/** A template's compiled figures, raw Scale-1,000 fixed-point (mirrors the backend DesignTemplateStats). */
+export interface TemplateStats {
+  movementDomain: DomainType;
+  /** Null when no component carries an organisation tag. */
+  organisationTagCode: string | null;
+  hitpoints: number;
+  power: number;
+  campaignMovementPoints: number;
+  battlefieldMovementPoints: number;
+  totalSight: number;
+  totalDetection: number;
+  totalVisibility: number;
+  totalWeight: number;
+  carryingCapacity: number;
+  attack: DamageProfile;
+  resistance: DamageProfile;
+}
+
 /** A unit template as listed for loading (mirrors the backend DesignTemplate). */
 export interface TemplateSummary {
   id: number;
@@ -175,6 +194,8 @@ export interface TemplateSummary {
   bodyComponentCode: string;
   bodyComponentDisplayName: string;
   components: TemplateComponentSummary[];
+  /** Null when the template has no compiled snapshot, and always in the dev catalogue. */
+  stats: TemplateStats | null;
 }
 
 /** Wire shape shared by GET /unit-design-catalogue and GET /unit-designer/templates: only `templates` is read here. */

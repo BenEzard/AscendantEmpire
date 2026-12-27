@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.UnitComponents.Handlers;
+using AscendantEmpire.BackendContracts.UnitDesigns.GetCompiledUnitTemplate;
 using AscendantEmpire.BackendContracts.UnitDesigns.GetPlayerTemplates;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
@@ -98,6 +99,25 @@ internal class GetPlayerTemplatesHandlerTests : SqlServerTestBase
             MapImagePath = "global.png",
             BodyComponentId = body.Id,
             Components = [new UnitTemplateComponent { UnitComponentSlotId = slotId, UnitComponentId = weapon.Id }],
+            Compiled = new CompiledUnitTemplate
+            {
+                DisplayName = "Global Template",
+                MapImagePath = "global.png",
+                BodyComponentId = body.Id,
+                MovementDomain = DomainType.Water,
+                OrganisationTag = new Tag { Code = "test_organisation", DisplayName = "Test Organisation", TagType = TagType.MilitaryOrganisationalGroup },
+                Hitpoints = 1000,
+                Power = 2000,
+                CampaignMovementPoints = 3000,
+                TotalSight = 4000,
+                CarryingCapacity = 5000,
+                BattlefieldMovementPoints = 6000,
+                TotalDetection = 7000,
+                TotalVisibility = 8000,
+                TotalWeight = 9000,
+                Attack = new DamageProfile { Slash = 100, Pierce = 200, Crush = 300, Burn = 400, Poison = 500 },
+                Resistance = new DamageProfile { Slash = 600, Pierce = 700, Crush = 800, Burn = 900, Poison = 1100 },
+            },
         };
 
         // The player's own custom template (game + player set).
@@ -163,6 +183,40 @@ internal class GetPlayerTemplatesHandlerTests : SqlServerTestBase
             Assert.That(custom.HasBeenPrototyped, Is.False, "Custom template has no unlock row, so not prototyped.");
 
             Assert.That(result.SuccessValue!.Templates.Any(t => t.Code == "tmpl_locked"), Is.False, "Locked global is excluded.");
+        }
+    }
+
+    [Test, Description("Each template carries its compiled figures, and one never compiled is still listed, without them.")]
+    public async Task ReturnsCompiledStatsWhereTheTemplateHasASnapshotAsync()
+    {
+        await SeedAsync();
+
+        var handler = new GetPlayerTemplatesHandler(DbFactory);
+        ServiceResult<PlayerTemplatesResult> result =
+            await handler.Handle(new GetPlayerTemplatesRequest(_gameId, _playerId), CancellationToken.None);
+
+        DesignTemplate compiled = result.SuccessValue!.Templates.Single(t => t.Code == "tmpl_global");
+        DesignTemplate uncompiled = result.SuccessValue!.Templates.Single(t => t.DisplayName == "My Custom Template");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(compiled.Stats, Is.EqualTo(new DesignTemplateStats
+            {
+                MovementDomain = DomainType.Water,
+                OrganisationTagCode = "test_organisation",
+                Hitpoints = 1000,
+                Power = 2000,
+                CampaignMovementPoints = 3000,
+                TotalSight = 4000,
+                CarryingCapacity = 5000,
+                BattlefieldMovementPoints = 6000,
+                TotalDetection = 7000,
+                TotalVisibility = 8000,
+                TotalWeight = 9000,
+                Attack = new CompiledDamageProfile { Slash = 100, Pierce = 200, Crush = 300, Burn = 400, Poison = 500 },
+                Resistance = new CompiledDamageProfile { Slash = 600, Pierce = 700, Crush = 800, Burn = 900, Poison = 1100 },
+            }));
+            Assert.That(uncompiled.Stats, Is.Null);
         }
     }
 }

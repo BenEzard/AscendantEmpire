@@ -54,7 +54,7 @@ internal static class StarterTemplateSeedData
                 {
                     Code = "warrior",
                     DisplayName = "Warrior",
-                    MapImagePath = "primitive-man-with-club_40px.png",
+                    MapImagePath = "man-with-club_40px.png",
                     BaseCode = "human",
 
                     // slot-1 is the body's Primary Weapon slot, which takes Armour or a Weapon.

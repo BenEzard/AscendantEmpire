@@ -10,8 +10,10 @@ import {
   type HierarchyForce,
   type HierarchyNode,
 } from "../hierarchyTree";
-import { MOCK_UNIT_TEMPLATES } from "../mockUnitTemplates";
+import { toUnlockedUnitTemplates } from "../unitTemplates";
+import { templateSummary } from "./unitTemplateFixtures";
 
+const [SETTLER] = toUnlockedUnitTemplates([templateSummary(1, "Settler")]);
 const INFANTRY: ForceOrganisation = {
   kind: "commissioned",
   movementDomain: "Land",
@@ -25,7 +27,7 @@ const INFANTRY: ForceOrganisation = {
 const SETTLERS: ForceOrganisation = { kind: "unled", baseSize: 25, defaultSize: 200, maximumSize: 200 };
 
 function force(organisation: ForceOrganisation, troops: number): HierarchyForce {
-  return { id: 1, template: MOCK_UNIT_TEMPLATES[0], organisation, troops };
+  return { id: 1, template: SETTLER, organisation, troops };
 }
 
 /** Staffs of 10 in Cohorts of 50, as loaded from the server with the given saved plurals. */

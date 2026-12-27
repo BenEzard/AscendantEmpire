@@ -2,13 +2,12 @@ import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { Button, CollapsibleSection, ConfirmDialog, Modal } from "@/components/ui";
 import { useForceOrganisationsQuery } from "@/features/settlements/hooks/useForceOrganisations";
+import { useUnlockedUnitTemplatesQuery } from "@/features/settlements/hooks/useUnlockedUnitTemplates";
 
 import HierarchyPanel from "./HierarchyPanel";
 import RecruitmentOptionsPanel from "./RecruitmentOptionsPanel";
 import { defaultForceSize, legalForceSizes } from "./forceOrganisation";
 import { INITIAL_COLLAPSE_STATE, type HierarchyForce } from "./hierarchyTree";
-import { loosenOrganisationForDemo } from "./mockOrganisations";
-import { MOCK_ORGANISATION_CODES, MOCK_UNIT_TEMPLATES } from "./mockUnitTemplates";
 import { NO_UNIT_TEMPLATE_FILTER, type RecruitForceOrder, type UnlockedUnitTemplate } from "./unitTemplates";
 
 /** What the dialog is recruiting: a single Force, or a Command. */
@@ -31,6 +30,8 @@ const DIALOG_WIDTH_PX = 1400;
 
 /** Taller than the Settlement Manager's content, but never past the viewport. */
 const CONTENT_HEIGHT = "min(640px, calc(100vh - 11rem))";
+
+const NO_TEMPLATES: readonly UnlockedUnitTemplate[] = [];
 
 const TITLES: Record<CreateForcesMode, string> = {
   force: "Recruit Force",
@@ -62,27 +63,40 @@ function OpenCreateForcesDialog({ mode, gameId, playerId, onClose, onRecruitForc
   const [isConfirmingClose, setIsConfirmingClose] = useState(false);
   const sectionsRef = useRef<HTMLDivElement>(null);
 
-  const organisations = useForceOrganisationsQuery(gameId, playerId, MOCK_ORGANISATION_CODES);
+  const templatesQuery = useUnlockedUnitTemplatesQuery(gameId, playerId);
+  const templates = templatesQuery.data ?? NO_TEMPLATES;
+  const organisationCodes = useMemo(
+    () => [...new Set(templates.map((template) => template.organisationCode).filter((code) => code != null))].sort(),
+    [templates],
+  );
+  const organisations = useForceOrganisationsQuery(gameId, playerId, organisationCodes);
 
-  const selectedTemplate = MOCK_UNIT_TEMPLATES.find((template) => template.id === selectedTemplateId) ?? null;
-  const playerOrganisation = selectedTemplate == null ? undefined : organisations.data?.get(selectedTemplate.organisationCode);
-  const organisation = useMemo(() => (playerOrganisation == null ? undefined : loosenOrganisationForDemo(playerOrganisation)), [playerOrganisation]);
+  const selectedTemplate = templates.find((template) => template.id === selectedTemplateId) ?? null;
+  const selectedOrganisationCode = selectedTemplate?.organisationCode ?? null;
+  const organisation = selectedOrganisationCode == null ? undefined : organisations.data?.get(selectedOrganisationCode);
   const forceSizes = useMemo(() => (organisation == null ? [] : legalForceSizes(organisation)), [organisation]);
   const troops = chosenTroops ?? (organisation == null ? 0 : defaultForceSize(organisation));
 
-  let sizingHint: string | null = null;
+  let templatesMessage: string | null = null;
 
-  if (selectedTemplate != null && organisations.isLoading) {
-    sizingHint = "Loading your military organisation…";
-  } else if (organisation?.kind === "commissioned" && forceSizes.length === 1) {
-    sizingHint = "Larger forces need more tiers in your Military Organisation, which higher officer ranks unlock.";
+  if (templatesQuery.isError) {
+    templatesMessage = "Your units could not be loaded.";
+  } else if (templatesQuery.isPending) {
+    templatesMessage = "Loading your units…";
+  } else if (templates.length === 0) {
+    templatesMessage = "You have no units to recruit yet.";
   }
+
+  const sizingHint =
+    organisation?.kind === "commissioned" && forceSizes.length === 1
+      ? "Larger forces need more tiers in your Military Organisation, which higher officer ranks unlock."
+      : undefined;
 
   let sizingError: string | null = null;
 
   if (organisations.isError) {
     sizingError = "Your military organisation could not be loaded.";
-  } else if (selectedTemplate != null && organisations.data != null && organisation == null) {
+  } else if (selectedTemplate != null && organisation == null && (selectedOrganisationCode == null || organisations.data != null)) {
     sizingError = "This unit has no military organisation.";
   }
 
@@ -145,7 +159,7 @@ function OpenCreateForcesDialog({ mode, gameId, playerId, onClose, onRecruitForc
     }
   }
 
-  // For when the button just pressed is about to go: focus would fall out of the dialog, and Escape would then reach the Settlement Manager beneath.
+  // For when the button just pressed is about to go or be disabled: focus would fall out of the dialog, and Escape would then reach the Settlement Manager beneath.
   function keepFocusInDialog() {
     sectionsRef.current?.focus();
   }
@@ -163,9 +177,15 @@ function OpenCreateForcesDialog({ mode, gameId, playerId, onClose, onRecruitForc
         width={DIALOG_WIDTH_PX}
         panelClassName="thick-border-modal"
         footer={
-          <Button variant="secondary" onClick={requestClose}>
-            Cancel
-          </Button>
+          <>
+            <Button variant="secondary" onClick={requestClose}>
+              Cancel
+            </Button>
+            {/* Off while Hierarchy is open, where the unit and size it would recruit are out of sight. */}
+            <Button variant="primary" disabled={forceSizes.length === 0 || openSection === "hierarchy"} onClick={confirmForce}>
+              Recruit
+            </Button>
+          </>
         }>
         <div className="overflow-y-auto" style={{ height: CONTENT_HEIGHT }}>
           <div ref={sectionsRef} tabIndex={-1} className="flex h-full flex-col outline-none [&>section+section]:border-t-0">
@@ -175,7 +195,8 @@ function OpenCreateForcesDialog({ mode, gameId, playerId, onClose, onRecruitForc
               onToggle={() => toggleSection("recruitment-options")}
               fillHeight>
               <RecruitmentOptionsPanel
-                templates={MOCK_UNIT_TEMPLATES}
+                templates={templates}
+                templatesMessage={templatesMessage}
                 filter={filter}
                 onFilterChange={setFilter}
                 selectedTemplateId={selectedTemplateId}
@@ -183,8 +204,8 @@ function OpenCreateForcesDialog({ mode, gameId, playerId, onClose, onRecruitForc
                 forceSizes={forceSizes}
                 troops={troops}
                 onTroopsChange={setChosenTroops}
-                onConfirm={confirmForce}
                 sizingError={sizingError}
+                isLoadingSizes={selectedOrganisationCode != null && organisations.isLoading}
                 sizingHint={sizingHint}
               />
             </CollapsibleSection>
