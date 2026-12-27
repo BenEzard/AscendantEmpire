@@ -9,6 +9,7 @@ using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Settlements.Handlers;
 using AscendantEmpire.Application.Features.Settlements.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
 using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
@@ -362,6 +363,29 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
             Assert.That(result.Errors, Has.All.StartsWith("Settler: "), "The refusal names the Unit at fault.");
             Assert.That(await context.UnitInstances.AnyAsync(u => u.HomeSettlementId == settlementId), Is.False);
             Assert.That(await context.Commands.AnyAsync(c => c.GameId == _gameId), Is.False);
+        }
+    }
+
+    [Test, Description("A Command of land Units and ships is refused whole, because it could barely move.")]
+    public async Task ShouldRefuseACommandOfMixedMovementDomainsAsync()
+    {
+        int settlementId = await SeedSettlementAsync();
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int scoutTemplateId = await context.UnitTemplates.Where(t => t.Code == "SCOUT").Select(t => t.Id).SingleAsync();
+        await context.CompiledUnitTemplates
+            .Where(c => c.UnitTemplateId == scoutTemplateId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.MovementDomain, DomainType.Water));
+
+        var handler = new CreateCommandHandler(NullLogger<CreateCommandHandler>.Instance, BuildRecruitmentService());
+        UnitToRecruit[] units = [new UnitToRecruit(_settlerTemplateId, _TROOPS), new UnitToRecruit(scoutTemplateId, _TROOPS)];
+
+        ServiceResultBase result = await handler.Handle(new CreateCommandRequest(_gameId, _playerId, settlementId, units), CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Is.EqualTo(new[] { CommandDomainRules.REFUSAL }));
+            Assert.That(await context.UnitInstances.AnyAsync(u => u.HomeSettlementId == settlementId), Is.False);
         }
     }
 

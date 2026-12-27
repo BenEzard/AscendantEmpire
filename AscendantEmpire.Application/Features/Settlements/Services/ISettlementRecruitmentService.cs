@@ -20,7 +20,7 @@ internal interface ISettlementRecruitmentService
 
     /// <summary>Recruits the Units under one new Command. If any of them is refused, none is recruited.</summary>
     /// <remarks>
-    /// How many Units and troops a Command may hold depends on its commander's rank, so nothing limits either until officers exist.
+    /// The Units must share a movement domain, as <see cref="Units.Classes.CommandDomainRules"/> judges it. How many Units and troops a Command may hold depends on its commander's rank, so nothing limits either until officers exist.
     /// </remarks>
     Task<ServiceResultBase> RecruitCommandAsync(int gameId, int playerId, int settlementId, IReadOnlyCollection<UnitToRecruit> units, CancellationToken cancelToken);
 }

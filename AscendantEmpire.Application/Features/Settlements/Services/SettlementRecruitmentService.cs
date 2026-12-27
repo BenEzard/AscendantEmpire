@@ -114,6 +114,11 @@ internal class SettlementRecruitmentService(
             }
         }
 
+        if (CommandDomainRules.CanShareCommand(templates.Values.Select(template => template.MovementDomain)) == false)
+        {
+            return Refuse(playerId, settlementId, [CommandDomainRules.REFUSAL]);
+        }
+
         foreach (UnitToRecruit unit in units.Distinct())
         {
             var template = templates[unit.UnitTemplateId];

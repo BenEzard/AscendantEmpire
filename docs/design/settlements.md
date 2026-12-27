@@ -458,7 +458,7 @@ A finished village or larger recruits Units from the Settlement Manager's Forces
 - **A Battle under way** on the settlement's tile stops recruiting, because a Unit cannot yet join one.
 - **A spotted enemy** on the settlement's tile stops recruiting too. An enemy the player has not spotted does not, since refusing would give it away.
 
-A **Command** is recruited through `POST /settlements/{id}/commands`, which takes the list of Units it is to hold. Every Unit is held to the rules above, and if any is refused none is recruited. One Unit is enough, unled Units may join, and movement domains may be mixed.
+A **Command** is recruited through `POST /settlements/{id}/commands`, which takes the list of Units it is to hold. Every Unit is held to the rules above, and if any is refused none is recruited. One Unit is enough and unled Units may join, but every Unit must share a movement domain: land, sea, air or orbit. Water and BelowWater both count as sea here, so a fleet may include submarines.
 
 > Recruiting is free: it takes neither people nor stockpile from the settlement, needs no officers, and has no limit per turn. With no officer to command it, a Command has no game limit on its Units or strength either, though one request may recruit at most 100 Units. It also [cannot move yet](units/unit-movement.md#commands).
 

@@ -198,7 +198,7 @@ Whether a Command has a `HomeSettlementId` of its own, as above. The others are 
 
 * An unled Unit may join a Command.
 * A Command of one Unit is allowed.
-* Movement domains may be mixed.
+* Every Unit must share a movement domain, with Water and BelowWater counting as one. `CommandDomainRules` holds the rule.
 * A Command with no commander is unbounded. Max Units, max total strength and max specialists all derive from the commander's rank, and are enforced in Phase 4 in one place.
 
 ---
