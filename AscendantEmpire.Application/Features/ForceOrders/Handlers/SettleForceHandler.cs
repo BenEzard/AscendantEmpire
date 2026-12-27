@@ -433,6 +433,7 @@ internal class SettleForceHandler(
             NationalityPlayerId = founder.NationalityPlayerId,
             ControlledSinceRound = founder.ControlledSinceRound,
             CampaignMapTileId = founder.CampaignMapTileId,
+            HomeSettlementId = founder.HomeSettlementId,
             UnitTemplateId = founder.UnitTemplateId,
             InitialStrength = settlerCount,
             HealthyCount = settlerHealthy,

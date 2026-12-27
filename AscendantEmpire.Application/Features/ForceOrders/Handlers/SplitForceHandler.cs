@@ -202,6 +202,7 @@ internal class SplitForceHandler(
                 NationalityPlayerId = force.NationalityPlayerId,
                 ControlledSinceRound = force.ControlledSinceRound,
                 CampaignMapTileId = force.CampaignMapTileId,
+                HomeSettlementId = force.HomeSettlementId,
                 UnitTemplateId = force.UnitTemplateId,
                 // Its own size, same as the survivor's: every Force a split leaves behind reports the group it holds, so none of them looks depleted.
                 InitialStrength = groupSizes[groupIndex],

@@ -447,6 +447,19 @@ The full rules are [asset-banks.md](asset-banks.md). What matters here is the sh
 Not everything a player holds lives in a bank. `Asset.StorageScope` says where a figure comes from:
 most assets are `SettlementBank`, the two experience points are held per player for the whole game, the people a player holds are `PopulationBank` — population segments in its banks rather than balance rows — and the remaining population figures are `Derived`: our own people held by others from those players' segments, and the armed services from the force rosters.
 
+## Recruiting
+
+A finished village or larger recruits Units from the Settlement Manager's Forces page, through `POST /settlements/{id}/units`. The Unit appears on the settlement's own tile, takes the settlement as its home (`UnitInstance.HomeSettlementId`), and cannot move until the player's next turn.
+
+- **What can be recruited**: any Unit Template the player has unlocked or designed.
+- **At what size**: an unled Unit in multiples of its organisation's base size, up to its maximum; a commissioned one at exactly one formation of a tier the player's officer ranks allow. A tier larger than its officer may lead (the rank's `MaxSoldiers`) is ruled out, along with every tier above it.
+- **Ships** can only be recruited where they could sail away: with water beside the settlement, or on a Large river.
+- **A camp** cannot recruit.
+- **A Battle under way** on the settlement's tile stops recruiting, because a Unit cannot yet join one.
+- **A spotted enemy** on the settlement's tile stops recruiting too. An enemy the player has not spotted does not, since refusing would give it away.
+
+> Recruiting is free: it takes neither people nor stockpile from the settlement, needs no officers, and has no limit per turn. Recruiting a Command is not built.
+
 ## Buildings
 
 Buildings are constructed within a settlement and provide outputs or capabilities. The full design —

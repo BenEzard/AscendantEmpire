@@ -5560,6 +5560,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("HealthyCount")
                         .HasColumnType("int");
 
+                    b.Property<int?>("HomeSettlementId")
+                        .HasColumnType("int");
+
                     b.Property<int>("InitialStrength")
                         .HasColumnType("int");
 
@@ -5593,6 +5596,9 @@ namespace AscendantEmpire.Application.Migrations
                         .HasFilter("[CommandId] IS NOT NULL");
 
                     b.HasIndex("GameId");
+
+                    b.HasIndex("HomeSettlementId")
+                        .HasFilter("[HomeSettlementId] IS NOT NULL");
 
                     b.HasIndex("NationalityPlayerId");
 
@@ -8216,6 +8222,12 @@ namespace AscendantEmpire.Application.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_UnitInstances_GameIndex_GameId");
 
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "HomeSettlement")
+                        .WithMany()
+                        .HasForeignKey("HomeSettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_UnitInstances_Settlements_HomeSettlementId");
+
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Nationality")
                         .WithMany()
                         .HasForeignKey("NationalityPlayerId")
@@ -8251,6 +8263,8 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Command");
 
                     b.Navigation("Game");
+
+                    b.Navigation("HomeSettlement");
 
                     b.Navigation("Nationality");
 

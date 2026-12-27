@@ -1,5 +1,6 @@
 ﻿using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 
 namespace AscendantEmpire.Domain.Entities.Units;
@@ -169,6 +170,14 @@ public class UnitInstance
     /// </remarks>
     public int? BuildingStructureInstanceId { get; set; }
 
+    /// <summary>
+    /// The Settlement this Unit was recruited in, or null when it was not recruited in one, as the starting Units were not.
+    /// </summary>
+    /// <remarks>
+    /// Stays the same when the Settlement changes hands. A Unit split from another takes its home.
+    /// </remarks>
+    public int? HomeSettlementId { get; set; }
+
     public GameIndex Game { get; set; } = null!;
     public Player Player { get; set; } = null!;
     public UnitTemplate UnitTemplate { get; set; } = null!;
@@ -177,5 +186,6 @@ public class UnitInstance
     public CampaignMap CampaignMap { get; set; } = null!;
     public Command? Command { get; set; }
     public StructureInstance? BuildingStructureInstance { get; set; }
+    public Settlement? HomeSettlement { get; set; }
     public virtual ICollection<ForceOrder> Orders { get; set; } = [];
 }

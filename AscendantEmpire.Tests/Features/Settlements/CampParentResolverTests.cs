@@ -77,6 +77,28 @@ internal class CampParentResolverTests : InMemoryTestBase
         Assert.That(parentSettlementId, Is.EqualTo(_NEAR_SETTLEMENT_ID));
     }
 
+    [Test, Description("Of two equidistant candidates the settlers' own home wins over the lower id, so a camp feeds the settlement its people came from.")]
+    public async Task ShouldBreakATieOnTheSettlersHome()
+    {
+        await SeedCandidateAsync(_FAR_SETTLEMENT_ID, x: 0, y: 2);
+        await SeedCandidateAsync(_NEAR_SETTLEMENT_ID, x: 2, y: 0);
+
+        int? parentSettlementId = await ResolveAsync(campX: 0, campY: 0, settlerHomeSettlementId: _FAR_SETTLEMENT_ID);
+
+        Assert.That(parentSettlementId, Is.EqualTo(_FAR_SETTLEMENT_ID));
+    }
+
+    [Test, Description("A nearer settlement beats the settlers' home, because home only separates candidates that distance cannot.")]
+    public async Task ShouldPreferANearerSettlementToTheSettlersHome()
+    {
+        await SeedCandidateAsync(_NEAR_SETTLEMENT_ID, x: 1, y: 0);
+        await SeedCandidateAsync(_FAR_SETTLEMENT_ID, x: 5, y: 0);
+
+        int? parentSettlementId = await ResolveAsync(campX: 0, campY: 0, settlerHomeSettlementId: _FAR_SETTLEMENT_ID);
+
+        Assert.That(parentSettlementId, Is.EqualTo(_NEAR_SETTLEMENT_ID));
+    }
+
     [Test, Description("A village the Player does not hold is not a candidate, because a camp can only share a network with its own Player's banks.")]
     public async Task ShouldIgnoreAnotherPlayersSettlement()
     {
@@ -156,7 +178,7 @@ internal class CampParentResolverTests : InMemoryTestBase
     /// <remarks>
     /// No camp Settlement row is seeded, because the resolver never reads one: it takes the structure id and measures from that tile.
     /// </remarks>
-    private async Task<int?> ResolveAsync(int campX, int campY, bool wrapsHorizontally = false)
+    private async Task<int?> ResolveAsync(int campX, int campY, bool wrapsHorizontally = false, int? settlerHomeSettlementId = null)
     {
         await SeedMapShapeAsync(wrapsHorizontally);
 
@@ -165,7 +187,7 @@ internal class CampParentResolverTests : InMemoryTestBase
         context.StructureInstances.Add(BuildStructure(_CAMP_STRUCTURE_ID, campX, campY, _PLAYER_ID, razed: false));
         await context.SaveChangesAsync();
 
-        ServiceResult<int?> result = await _resolver.ResolveAsync(context, _GAME_ID, _PLAYER_ID, _CAMP_STRUCTURE_ID, CancellationToken.None);
+        ServiceResult<int?> result = await _resolver.ResolveAsync(context, _GAME_ID, _PLAYER_ID, _CAMP_STRUCTURE_ID, settlerHomeSettlementId, CancellationToken.None);
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
 

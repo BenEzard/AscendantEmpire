@@ -40,12 +40,6 @@ export interface UnlockedUnitTemplate {
   resistance: DamageProfile;
 }
 
-/** A Force the player has asked to recruit. */
-export interface RecruitForceOrder {
-  unitTemplateId: number;
-  troops: number;
-}
-
 /** The server's templates as the dialog shows them, sorted by display name and leaving out any that were never compiled. */
 export function toUnlockedUnitTemplates(templates: readonly TemplateSummary[]): readonly UnlockedUnitTemplate[] {
   const unlocked = templates.flatMap<UnlockedUnitTemplate>(({ id, displayName, description, mapImagePath, stats }) => {

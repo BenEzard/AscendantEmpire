@@ -429,7 +429,7 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
 
     private static BuilderPeople PeopleOf(int structureInstanceId, int healthy, int injured)
     {
-        return new BuilderPeople(structureInstanceId, _PEOPLE_ASSET_ID, _NATIONALITY_PLAYER_ID, _CONTROLLED_SINCE_ROUND, healthy, injured);
+        return new BuilderPeople(structureInstanceId, _PEOPLE_ASSET_ID, _NATIONALITY_PLAYER_ID, _CONTROLLED_SINCE_ROUND, healthy, injured, HomeSettlementId: null);
     }
 
     private static BuilderCargo[] CargoOf(int structureInstanceId, long rawQuantity)

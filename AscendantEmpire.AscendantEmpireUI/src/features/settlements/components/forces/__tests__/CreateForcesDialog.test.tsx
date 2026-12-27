@@ -3,11 +3,13 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 
 import { getOrganisationTags } from "@/features/game/advisors/military/militaryApi";
+import { recruitUnit } from "@/features/settlements/api/settlementUnitsApi";
 import { getPlayerTemplates } from "@/features/unitdesign/api/templatesApi";
 
 import CreateForcesDialog, { type CreateForcesMode } from "../CreateForcesDialog";
 import { templateSummary } from "./unitTemplateFixtures";
 
+vi.mock("@/features/settlements/api/settlementUnitsApi", () => ({ recruitUnit: vi.fn() }));
 vi.mock("@/features/unitdesign/api/templatesApi", () => ({ getPlayerTemplates: vi.fn() }));
 
 vi.mock("@/features/game/advisors/military/militaryApi", () => ({
@@ -21,6 +23,7 @@ vi.mock("@/features/game/advisors/military/militaryApi", () => ({
     movementDomain: "Land",
     maxTiers: tagId === 4 ? 1 : 3,
     rankTitles: ["Lieutenant", "Captain", "Major"],
+    rankMaxSoldiers: [44, 220, 1000],
     tiers: [
       { tierIndex: 1, name: "Company", multiplier: tagId === 1 ? 10 : 5 },
       { tierIndex: 2, name: "Platoon", multiplier: 5 },
@@ -31,15 +34,15 @@ vi.mock("@/features/game/advisors/military/militaryApi", () => ({
 
 function renderDialog(mode: CreateForcesMode) {
   const onClose = vi.fn();
-  const onRecruitForce = vi.fn();
+  const onUnitRecruited = vi.fn();
 
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <CreateForcesDialog mode={mode} gameId={1} playerId={2} onClose={onClose} onRecruitForce={onRecruitForce} />
+      <CreateForcesDialog mode={mode} gameId={1} playerId={2} settlementId={7} onClose={onClose} onUnitRecruited={onUnitRecruited} />
     </QueryClientProvider>,
   );
 
-  return { onClose, onRecruitForce };
+  return { onClose, onUnitRecruited };
 }
 
 /** Picks a unit and waits for its organisation, without which it cannot be recruited. */
@@ -55,6 +58,7 @@ function chooseSize(index: number) {
 
 describe("CreateForcesDialog", () => {
   beforeEach(() => {
+    vi.mocked(recruitUnit).mockReset().mockResolvedValue(undefined);
     vi.mocked(getPlayerTemplates).mockResolvedValue([
       templateSummary(2, "Scout", { organisationTagCode: "scout" }),
       templateSummary(3, "Warrior"),
@@ -68,7 +72,7 @@ describe("CreateForcesDialog", () => {
 
   /** The usual case early in a game, when a slider that will not move needs explaining. */
   it("explains why a unit can only be recruited at one size, and only then", async () => {
-    renderDialog("force");
+    renderDialog("unit");
 
     await selectUnit("Militiaman");
     expect(screen.getByRole("slider", { name: "Troops" })).toBeDisabled();
@@ -80,27 +84,27 @@ describe("CreateForcesDialog", () => {
 
   it("says the units are loading until they arrive", async () => {
     vi.mocked(getPlayerTemplates).mockReturnValue(new Promise(() => {}));
-    renderDialog("force");
+    renderDialog("unit");
 
     expect(screen.getByText("Loading your units…")).toBeInTheDocument();
   });
 
   it("says so when the player has no units to recruit, rather than blaming the filters", async () => {
     vi.mocked(getPlayerTemplates).mockResolvedValue([]);
-    renderDialog("force");
+    renderDialog("unit");
 
     expect(await screen.findByText("You have no units to recruit yet.")).toBeInTheDocument();
   });
 
   it("says so when the units could not be loaded", async () => {
     vi.mocked(getPlayerTemplates).mockRejectedValue(new Error("Offline"));
-    renderDialog("force");
+    renderDialog("unit");
 
     expect(await screen.findByText("Your units could not be loaded.")).toBeInTheDocument();
   });
 
   it("narrows the grid to the chosen domain", async () => {
-    renderDialog("force");
+    renderDialog("unit");
 
     await userEvent.click(screen.getByRole("radio", { name: "Below Water" }));
 
@@ -110,7 +114,7 @@ describe("CreateForcesDialog", () => {
 
   /** The dialog stops key presses at its own edge, which must not cost the search field its typing. */
   it("narrows the grid to names containing the search text, whatever its case", async () => {
-    renderDialog("force");
+    renderDialog("unit");
 
     await userEvent.type(screen.getByRole("searchbox", { name: "Search units" }), "SPEAR");
 
@@ -120,7 +124,7 @@ describe("CreateForcesDialog", () => {
 
   /** A size chosen for one unit may not be legal for the next. */
   it("starts the size again when another unit is picked", async () => {
-    renderDialog("force");
+    renderDialog("unit");
 
     await selectUnit("Spearman");
     chooseSize(1);
@@ -134,7 +138,7 @@ describe("CreateForcesDialog", () => {
     { unit: "Scout", why: "its organisation is not one the server knows" },
     { unit: "Nomad", why: "it carries no organisation" },
   ])("says so when the unit cannot be sized because $why", async ({ unit }) => {
-    renderDialog("force");
+    renderDialog("unit");
 
     await userEvent.click(await screen.findByRole("button", { name: unit }));
 
@@ -142,20 +146,50 @@ describe("CreateForcesDialog", () => {
     expect(screen.getByRole("button", { name: "Recruit" })).toBeDisabled();
   });
 
-  it("hands back the selected Force and closes", async () => {
-    const { onClose, onRecruitForce } = renderDialog("force");
+  it("recruits the selected Unit in the settlement, says so and closes", async () => {
+    const { onClose, onUnitRecruited } = renderDialog("unit");
 
     await selectUnit("Spearman");
     chooseSize(1);
     await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
 
-    expect(onRecruitForce).toHaveBeenCalledExactlyOnceWith({ unitTemplateId: 4, troops: 50 });
-    expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(recruitUnit).toHaveBeenCalledExactlyOnceWith(7, { unitTemplateId: 4, troops: 50 });
+    expect(onUnitRecruited).toHaveBeenCalledExactlyOnceWith("Spearman recruited with 50 troops.");
   });
 
-  /** A Command still has its hierarchy to settle, so nothing is handed back yet. */
+  /** The player keeps their choices, so they can fix what was refused and try again. */
+  it("stays open and gives the server's reason when the Unit is refused", async () => {
+    vi.mocked(recruitUnit).mockRejectedValue(new Error("It is not your turn."));
+    const { onClose, onUnitRecruited } = renderDialog("unit");
+
+    await selectUnit("Spearman");
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+
+    expect(await screen.findByText("It is not your turn.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Recruit" })).toBeEnabled();
+    expect(onUnitRecruited).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  /** Otherwise a second click would recruit a second Unit. */
+  it("cannot recruit again while the first is being sent, even once another unit is picked", async () => {
+    let finishRecruiting = () => {};
+    vi.mocked(recruitUnit).mockReturnValue(new Promise((resolve) => (finishRecruiting = resolve)));
+    const { onClose } = renderDialog("unit");
+
+    await selectUnit("Spearman");
+    await userEvent.click(screen.getByRole("button", { name: "Recruit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Bowman" }));
+    expect(screen.getByRole("button", { name: "Recruit" })).toBeDisabled();
+
+    finishRecruiting();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  /** A Command still has its hierarchy to settle, so nothing is sent yet. */
   it("draws the Force in Hierarchy under its officers, staying open, when recruiting a Command", async () => {
-    const { onClose, onRecruitForce } = renderDialog("command");
+    const { onClose } = renderDialog("command");
 
     await selectUnit("Spearman");
     chooseSize(1);
@@ -167,7 +201,7 @@ describe("CreateForcesDialog", () => {
     expect(tree.getAllByRole("img", { name: "Captain" })).toHaveLength(1);
     expect(tree.getAllByRole("img", { name: "Major" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Recruitment Options" })).toHaveAttribute("aria-expanded", "false");
-    expect(onRecruitForce).not.toHaveBeenCalled();
+    expect(recruitUnit).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -261,7 +295,7 @@ describe("CreateForcesDialog", () => {
 
   it("says the organisation is loading while a selected unit waits on it", async () => {
     vi.mocked(getOrganisationTags).mockReturnValueOnce(new Promise(() => {}));
-    renderDialog("force");
+    renderDialog("unit");
 
     await userEvent.click(await screen.findByRole("button", { name: "Spearman" }));
 

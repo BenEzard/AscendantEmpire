@@ -41,6 +41,11 @@ describe("a commissioned organisation", () => {
   it("leaves out tiers past those the player's ranks can lead", () => {
     expect(legalForceSizes(toCommissionedOrganisation({ ...STRUCTURE, maxTiers: 2 }))).toEqual([10, 50]);
   });
+
+  /** The server refuses these sizes, so offering one would only lead to an error. */
+  it("leaves out a tier larger than its officer can lead, and every tier above it", () => {
+    expect(legalForceSizes(toCommissionedOrganisation({ ...STRUCTURE, rankMaxSoldiers: [44, 49, null] }))).toEqual([10]);
+  });
 });
 
 describe("an unled organisation", () => {

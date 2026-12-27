@@ -24,12 +24,18 @@ export type ForceOrganisation =
     }
   | { kind: "unled"; baseSize: number; defaultSize: number; maximumSize: number };
 
+/** The tiers the player can field. Stops at the first one too large for the officer who leads it, since every tier above contains it. */
 export function toCommissionedOrganisation(structure: OrganisationStructure): ForceOrganisation {
   const tiers: OrganisationTierSize[] = [];
   let size = 1;
 
-  for (const { name, namePlural, multiplier } of [...structure.tiers].sort((left, right) => left.tierIndex - right.tierIndex).slice(0, structure.maxTiers)) {
+  for (const { tierIndex, name, namePlural, multiplier } of [...structure.tiers].sort((left, right) => left.tierIndex - right.tierIndex).slice(0, structure.maxTiers)) {
     size *= multiplier;
+
+    if (size > (structure.rankMaxSoldiers[tierIndex - 1] ?? Infinity)) {
+      break;
+    }
+
     tiers.push({ name, namePlural: namePlural ?? pluralise(name), multiplier, size });
   }
 

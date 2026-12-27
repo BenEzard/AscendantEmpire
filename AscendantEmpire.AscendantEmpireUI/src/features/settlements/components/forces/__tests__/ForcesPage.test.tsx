@@ -10,7 +10,7 @@ vi.mock("@/features/unitdesign/api/templatesApi", () => ({ getPlayerTemplates: a
 function renderPage() {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ForcesPage gameId={1} playerId={2} />
+      <ForcesPage gameId={1} playerId={2} settlementId={7} onUnitRecruited={vi.fn()} />
     </QueryClientProvider>,
   );
 }
@@ -28,7 +28,7 @@ describe("ForcesPage", () => {
 
   /** Both tiles share one dialog, so each must tell it which kind it was opened for; only a Command has a hierarchy. */
   it.each([
-    { tile: "Recruit Force", hierarchyCount: 0 },
+    { tile: "Recruit Unit", hierarchyCount: 0 },
     { tile: "Recruit Command", hierarchyCount: 1 },
   ])("opens the create dialog with the sections $tile needs", async ({ tile, hierarchyCount }) => {
     renderPage();
@@ -45,7 +45,7 @@ describe("ForcesPage", () => {
     window.addEventListener("keydown", onWindowKeyDown);
     renderPage();
 
-    await userEvent.click(screen.getByRole("button", { name: "Recruit Force" }));
+    await userEvent.click(screen.getByRole("button", { name: "Recruit Unit" }));
     await userEvent.keyboard("1{Escape}");
     window.removeEventListener("keydown", onWindowKeyDown);
 

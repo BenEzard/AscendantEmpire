@@ -9,9 +9,8 @@ namespace AscendantEmpire.Application.Features.Units.Classes;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Shared by the dev spawn endpoint and game-start spawning so the rule cannot drift between the two paths.
-/// Commissioned (and untagged) templates pass through untouched — their tier-size rules are a separate,
-/// still-outstanding concern (see <c>docs/design/units/military-organisation-implementation-notes.md</c>).
+/// Shared by every path that creates a Unit, so the rule cannot drift between them. Commissioned (and untagged) templates pass through untouched: recruiting at a
+/// settlement checks their tier sizes itself, and the other paths do not check them.
 /// </para>
 /// </remarks>
 internal static class UnledSpawnRules

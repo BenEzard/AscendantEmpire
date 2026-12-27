@@ -28,6 +28,7 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof SettlementM
         gameId={1}
         playerId={2}
         onClose={onClose}
+        onUnitRecruited={vi.fn()}
         {...overrides}
       />
     </QueryClientProvider>,

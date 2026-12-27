@@ -32,6 +32,8 @@ export interface SettlementManagerDialogProps {
   /** What other players' holdings are called in tile tooltips. */
   factionNameByPlayerId?: ReadonlyMap<number, string>;
   onClose: () => void;
+  /** Called once a Unit has been recruited, with a message to tell the player so. */
+  onUnitRecruited: (message: string) => void;
 }
 
 /** A page with nothing on it yet, so the shell reads as unfinished rather than broken. */
@@ -60,7 +62,7 @@ function TabIcon({ fileName }: { fileName: string }) {
  * <remarks>
  * <para>
  * Opened by double-clicking a Campaign Map tile one of the player's own settlements stands on. The Territory page reads the settlement's tiles and the
- * Buildings page its buildings, and the Stockpile page what its own bank holds; the Forces page can open the recruitment dialog but lists no defenders yet, and the other pages are placeholders until something reads what they would show.
+ * Buildings page its buildings, and the Stockpile page what its own bank holds; the Forces page recruits Units but lists no defenders yet, and the other pages are placeholders until something reads what they would show.
  * </para>
  * <para>
  * Large and pinned, both deliberately. The panel takes Modal's widest preset, and the content region is fixed at
@@ -78,6 +80,7 @@ export default function SettlementManagerDialog({
   factionColourByPlayerId,
   factionNameByPlayerId,
   onClose,
+  onUnitRecruited,
 }: SettlementManagerDialogProps) {
   const titlePrefix = settlementTier == null ? "Settlement Manager" : SETTLEMENT_TIER_LABELS[settlementTier];
 
@@ -127,7 +130,7 @@ export default function SettlementManagerDialog({
           icon: <TabIcon fileName="bowman.svg" />,
           content: (
             <SettlementPage heading="Forces">
-              <ForcesPage gameId={gameId} playerId={playerId} />
+              <ForcesPage gameId={gameId} playerId={playerId} settlementId={show ? settlementId : null} onUnitRecruited={onUnitRecruited} />
             </SettlementPage>
           ),
         },

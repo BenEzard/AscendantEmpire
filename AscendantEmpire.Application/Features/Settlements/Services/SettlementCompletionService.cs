@@ -86,7 +86,9 @@ internal sealed class SettlementCompletionService(
 
         foreach (Settlement camp in settlements.Where(settlement => settlement.Tier == SettlementTier.Camp))
         {
-            ServiceResult<int?> parentResult = await campParentResolver.ResolveAsync(context, gameId, playerId, camp.StructureInstanceId, cancelToken);
+            int? settlerHomeSettlementId = builderPeople.FirstOrDefault(people => people.StructureInstanceId == camp.StructureInstanceId)?.HomeSettlementId;
+
+            ServiceResult<int?> parentResult = await campParentResolver.ResolveAsync(context, gameId, playerId, camp.StructureInstanceId, settlerHomeSettlementId, cancelToken);
 
             if (parentResult.HasSucceeded == false)
             {

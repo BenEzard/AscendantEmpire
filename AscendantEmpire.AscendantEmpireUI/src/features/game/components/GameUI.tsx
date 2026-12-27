@@ -981,6 +981,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
           factionColourByPlayerId={factionColourByPlayerId}
           factionNameByPlayerId={factionNameByPlayerId}
           onClose={closeSettlementManager}
+          onUnitRecruited={openToast}
         />
 
         {/* Opened from the Split Force button on the context action toolbar. Only ever offered for a single-force selection,

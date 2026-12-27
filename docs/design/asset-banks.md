@@ -244,11 +244,7 @@ arrive in its parent's, once a turn. The parent's stock funding the camp's const
 the camp spends out of a pool the two share because they carry one `NetworkKey`. So the camp delivers, and the
 parent only ever receives.
 
-**Who the parent is.** The nearest finished settlement of a tier above camp that the player still holds, by wrap-aware map distance; where two are equidistant, the lower `settlementId` wins. Ownership is read off the structure, so a village that has changed hands is not offered to its founder's camps. A village still being built is not offered either, though one finished in the same turn as the camp is. Another camp is never a parent, because delivering a small store into another small store would gain nothing.
-
-> The design puts a third rule between those two: where two candidates are equidistant and one of them is where
-> the settler was created from, the camp attaches to **that** one. Nothing records which settlement a force was
-> raised at, and nothing produces forces at a settlement yet, so that middle rule is not applied.
+**Who the parent is.** The nearest finished settlement of a tier above camp that the player still holds, by wrap-aware map distance; where two are equidistant, the one the settlers were recruited at (their Unit's `HomeSettlementId`) wins, and failing that the lower `settlementId`. Ownership is read off the structure, so a village that has changed hands is not offered to its founder's camps. A village still being built is not offered either, though one finished in the same turn as the camp is. Another camp is never a parent, because delivering a small store into another small store would gain nothing.
 
 **The parent is stored, not recomputed.** `Settlement.ParentSettlementId` carries it, written once when the camp is finished. The settler-origin rule above is history, so a later recompute could not reproduce it and would quietly re-attach the camp to the other candidate.
 

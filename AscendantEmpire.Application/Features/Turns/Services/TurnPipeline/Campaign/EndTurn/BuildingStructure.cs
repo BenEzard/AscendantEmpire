@@ -235,7 +235,14 @@ internal class BuildingStructure(
 
             // Read first, because removing the builder removes its cargo bank and its people.
             List<BuilderCargo> cargo = await ReadCargoAsync(db, structure.Id, builder.Id);
-            var people = new BuilderPeople(structure.Id, builder.PopulationAssetId, builder.NationalityPlayerId, builder.ControlledSinceRound, builder.HealthyCount, builder.InjuredCount);
+            var people = new BuilderPeople(
+                structure.Id,
+                builder.PopulationAssetId,
+                builder.NationalityPlayerId,
+                builder.ControlledSinceRound,
+                builder.HealthyCount,
+                builder.InjuredCount,
+                builder.HomeSettlementId);
             string? failure = await MoveBuilderIntoSettlementAsync(db, structure, builder, playerTurnId);
 
             if (failure is not null)

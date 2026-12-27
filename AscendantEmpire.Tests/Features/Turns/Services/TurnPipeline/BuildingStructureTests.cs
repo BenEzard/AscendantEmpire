@@ -86,6 +86,7 @@ internal class BuildingStructureTests : InMemoryTestBase
     private const int _BUILDER_POPULATION_ASSET_ID = 77;
     private const int _BUILDER_NATIONALITY_PLAYER_ID = 99;
     private const int _BUILDER_CONTROLLED_SINCE_ROUND = 3;
+    private const int _BUILDER_HOME_SETTLEMENT_ID = 60;
 
     /// <summary>Builder ids sit clear of structure ids, so a test can name a structure's builder from the structure alone.</summary>
     private const int _BUILDER_ID_OFFSET = 1_000;
@@ -467,7 +468,14 @@ internal class BuildingStructureTests : InMemoryTestBase
 
         BuilderPeople[] expected =
         [
-            new BuilderPeople(StructureInstanceId: 1, _BUILDER_POPULATION_ASSET_ID, _BUILDER_NATIONALITY_PLAYER_ID, _BUILDER_CONTROLLED_SINCE_ROUND, _BUILDER_HEALTHY, InjuredCount: 20)
+            new BuilderPeople(
+                StructureInstanceId: 1,
+                _BUILDER_POPULATION_ASSET_ID,
+                _BUILDER_NATIONALITY_PLAYER_ID,
+                _BUILDER_CONTROLLED_SINCE_ROUND,
+                _BUILDER_HEALTHY,
+                InjuredCount: 20,
+                _BUILDER_HOME_SETTLEMENT_ID)
         ];
 
         await _settlementCompletionService.Received(1).SetUpCompletedSettlementsAsync(
@@ -1342,6 +1350,7 @@ internal class BuildingStructureTests : InMemoryTestBase
                 PopulationAssetId = _BUILDER_POPULATION_ASSET_ID,
                 NationalityPlayerId = _BUILDER_NATIONALITY_PLAYER_ID,
                 ControlledSinceRound = _BUILDER_CONTROLLED_SINCE_ROUND,
+                HomeSettlementId = _BUILDER_HOME_SETTLEMENT_ID,
                 CampaignMapTileId = campaignMapTileId ?? _TILE_ID,
                 UnitTemplateId = _BUILDER_TEMPLATE_ID,
                 InitialStrength = builderHealthy + builderInjured,

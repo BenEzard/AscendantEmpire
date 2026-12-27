@@ -20,6 +20,7 @@ internal sealed class CampParentResolver(ILogger<CampParentResolver> logger) : I
         int gameId,
         int playerId,
         int campStructureInstanceId,
+        int? settlerHomeSettlementId,
         CancellationToken cancelToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -83,11 +84,10 @@ internal sealed class CampParentResolver(ILogger<CampParentResolver> logger) : I
 
         Coord campCoord = geometry.GetCoord(campTileId.Value);
 
-        // Nearest wins, and the lower settlement id breaks a tie. The settler-origin tiebreaker the design calls for sits between the two and is not applied: nothing
-        // records where a Force was raised - see ICampParentResolver.
         ScoredCandidate parent = candidates
             .Select(candidate => new ScoredCandidate(candidate.SettlementId, geometry.GetDistance(campCoord, geometry.GetCoord(candidate.CampaignMapTileId))))
             .OrderBy(scored => scored.Distance)
+            .ThenByDescending(scored => scored.SettlementId == settlerHomeSettlementId)
             .ThenBy(scored => scored.SettlementId)
             .First();
 

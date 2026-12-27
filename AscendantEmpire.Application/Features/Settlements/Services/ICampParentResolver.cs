@@ -11,8 +11,7 @@ namespace AscendantEmpire.Application.Features.Settlements.Services;
 /// <remarks>
 /// <para>
 /// <b>The rule is in <c>docs/design/asset-banks.md</c>:</b> the nearest finished settlement of a tier above camp that the Player still holds; where two are equidistant, the one
-/// the settler was created from; otherwise the lower settlement id. Nothing records which settlement a Force was raised at, so the middle tiebreaker is not applied yet -
-/// see <see cref="ResolveAsync"/>.
+/// the settlers were recruited in; otherwise the lower settlement id.
 /// </para>
 /// <para>
 /// <b>It resolves and nothing else.</b> The answer is returned rather than written, so the caller assigns <see cref="Settlement.ParentSettlementId"/> alongside the rest
@@ -49,21 +48,18 @@ internal interface ICampParentResolver
     /// coordinates say it is.
     /// </para>
     /// <para>
-    /// <b>The settler-origin tiebreaker is not applied.</b> Nothing in the model records which settlement a Force was raised at, and nothing produces Forces at a
-    /// settlement yet, so two equidistant candidates are separated by the lower settlement id alone. Adding the origin later changes only which id is chosen at completion,
-    /// because the caller stores the answer.
-    /// </para>
-    /// <para>
     /// <b>The tier of the settlement is not checked here.</b> Only a camp has a parent, and the caller branches on the tier to decide whether to ask at all.
     /// </para>
     /// </remarks>
     /// <param name="playerId">The Player who owns the camp, and the only one whose settlements may be its parent.</param>
     /// <param name="campStructureInstanceId">The Structure the camp stands on, which is the tile distance is measured from. It must already be saved.</param>
+    /// <param name="settlerHomeSettlementId">Where the settlers who built the camp were recruited, which only separates equidistant candidates. Null when not recorded.</param>
     /// <returns><c>InternalServerError</c> when the Game or the camp's own Structure cannot be read, in which case no distance can be measured.</returns>
     Task<ServiceResult<int?>> ResolveAsync(
         AscendantEmpireContext context,
         int gameId,
         int playerId,
         int campStructureInstanceId,
+        int? settlerHomeSettlementId,
         CancellationToken cancelToken = default);
 }

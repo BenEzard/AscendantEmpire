@@ -103,15 +103,10 @@ and until they are true the later phases cannot be judged by looking at the scre
 | `BattleMovementRemaining` | `long` | **Added (F-14).** Battle movement as its own pool, so a Force drawn into a Battle keeps the campaign movement it will need once the Battle releases it. Seeded at spawn from `CompiledUnitTemplate.BattlefieldMovementPoints`; nothing replenishes it yet. |
 | `CampaignMovementReplenishedOnRound` | `int` | **Added (F-14).** The idempotency stamp for start-of-turn replenishment — see the turn pipeline section below for why it is load-bearing. |
 | `CreatedTurnNumber` | `int` | Every order row carries one; the Unit itself does not. Needed by the roster and the event log. |
-| `HomeSettlementId` | `int?` | Where the Unit was raised. Drives reinforcement (a bloodied Unit returns home to be topped back up toward its Initial Strength), upkeep attribution, and what happens to a Unit whose home is captured. **Nullable, and not as an edge case**: `GameSetupService` spawns the starter settler and scout at a start position *before* any settlement exists, so the game's first Forces have no home by construction. |
+| `HomeSettlementId` | `int?` | **Added (F-63).** Where the Unit was raised, as a foreign key to `settlement.Settlements`. Units split off a Unit inherit it, and it breaks a tie over which settlement a camp feeds. It is also meant to drive reinforcement (a bloodied Unit returns home to be topped back up toward its Initial Strength), upkeep attribution, and what happens to a Unit whose home is captured. **Nullable, and not as an edge case**: `GameSetupService` spawns the starter settler and scout at a start position *before* any settlement exists, so the game's first Forces have no home by construction. |
 | `RowVersion` | `rowversion` | Two clients acting on one Force is the ordinary case in a parallel-turn game. `Battle` already sets the precedent. |
 
 `units.Commands`: `CreatedTurnNumber`, `RowVersion` — same reasoning.
-
-**`HomeSettlementId` has no settlement to point at yet.** There is no `Settlement` entity; the closest thing is
-`StructureInstance`, and a settlement is presumably one of those. Either the column FKs to `StructureInstance`
-and is narrowed later, or it waits for a settlement concept — a decision worth taking deliberately rather than
-by accident, because it is a foreign key and retargeting one is a migration with data in it.
 
 ### Turn pipeline
 
@@ -571,7 +566,7 @@ These gate the phases they sit in. None can be resolved by reading the code.
 
 | # | Question | Gates |
 |---|---|---|
-| 0 | Does `HomeSettlementId` FK to `StructureInstance`, or wait for a `Settlement` entity — and does a Command have one at all? | 1, 2 |
+| 0 | Does a Command have a `HomeSettlementId` at all? | 2 |
 | 1 | May an unled Unit join a Command? | 2 |
 | 2 | What bounds a Command with no commander — nothing, or an interim cap? | 2 |
 | 3 | How do veterancy and Initial Unit Strength divide across a split? | 3 |

@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.UnitComponents.Classes;
 using AscendantEmpire.BackendContracts.UnitDesigns.GetCompiledUnitTemplate;
 using AscendantEmpire.BackendContracts.UnitDesigns.GetPlayerTemplates;
 
@@ -29,15 +30,9 @@ internal class GetPlayerTemplatesHandler(
 
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
-        // Global/common templates this player has unlocked (and not yet obsoleted).
-        IQueryable<int> unlockedTemplateIds = context.PlayerUnlockedTemplates
-            .Where(u => u.PlayerId == request.PlayerId && u.ObsoleteOnTurn == null)
-            .Select(u => u.UnitTemplateId);
-
         List<DesignTemplate> templates = await context.UnitTemplates
             .AsNoTracking()
-            .Where(t => unlockedTemplateIds.Contains(t.Id)
-                || (t.GameId == request.GameId && t.PlayerId == request.PlayerId))
+            .WhereAvailableTo(context, request.GameId, request.PlayerId)
             .Select(t => new DesignTemplate
             {
                 Id = t.Id,

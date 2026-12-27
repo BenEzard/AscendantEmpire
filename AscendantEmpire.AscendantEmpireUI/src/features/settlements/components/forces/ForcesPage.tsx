@@ -3,13 +3,14 @@ import { useState } from "react";
 import { CollapsibleSection } from "@/components/ui";
 
 import CreateForcesDialog, { type CreateForcesMode } from "./CreateForcesDialog";
-import type { RecruitForceOrder } from "./unitTemplates";
 
 export interface ForcesPageProps {
   gameId: number | undefined;
   playerId: number | undefined;
-  /** Called with a Force the player has asked to recruit. Nothing supplies it until there is an endpoint to send the order to. */
-  onRecruitForce?: (order: RecruitForceOrder) => void;
+  /** Null while no settlement is open. */
+  settlementId: number | null;
+  /** Called once a Unit has been recruited, with a message to tell the player so. */
+  onUnitRecruited: (message: string) => void;
 }
 
 type ForcesSection = "defenders" | "recruitment";
@@ -19,7 +20,7 @@ type ForcesSection = "defenders" | "recruitment";
  *
  * Only one section is open at a time: opening one folds the other away. Recruitment starts open.
  */
-export default function ForcesPage({ gameId, playerId, onRecruitForce }: ForcesPageProps) {
+export default function ForcesPage({ gameId, playerId, settlementId, onUnitRecruited }: ForcesPageProps) {
   const [openSection, setOpenSection] = useState<ForcesSection | null>("recruitment");
   const [createMode, setCreateMode] = useState<CreateForcesMode | null>(null);
 
@@ -34,7 +35,7 @@ export default function ForcesPage({ gameId, playerId, onRecruitForce }: ForcesP
       </CollapsibleSection>
       <CollapsibleSection title="Recruitment" isOpen={openSection === "recruitment"} onToggle={() => toggleSection("recruitment")}>
         <div className="flex flex-wrap gap-3">
-          <TileButton label="Recruit Force" iconFileName="bowman.svg" onClick={() => setCreateMode("force")} />
+          <TileButton label="Recruit Unit" iconFileName="bowman.svg" onClick={() => setCreateMode("unit")} />
           <TileButton label="Recruit Command" iconFileName="caesar.svg" onClick={() => setCreateMode("command")} />
         </div>
       </CollapsibleSection>
@@ -42,8 +43,9 @@ export default function ForcesPage({ gameId, playerId, onRecruitForce }: ForcesP
         mode={createMode}
         gameId={gameId}
         playerId={playerId}
+        settlementId={settlementId}
         onClose={() => setCreateMode(null)}
-        onRecruitForce={(order) => onRecruitForce?.(order)}
+        onUnitRecruited={onUnitRecruited}
       />
     </div>
   );
