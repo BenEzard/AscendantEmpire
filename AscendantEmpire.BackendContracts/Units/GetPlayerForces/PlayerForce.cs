@@ -8,6 +8,12 @@ public class PlayerForce
 {
     public int UnitInstanceId { get; set; }
     public RecordType RecordType { get; set; }
+
+    /// <summary>
+    /// The Command this Unit serves under, or <c>null</c> when it operates alone.
+    /// </summary>
+    /// <remarks>Set only by the by-location read, which is what the campaign map is drawn from.</remarks>
+    public int? CommandId { get; set; }
     public int PlayerId { get; set; }
     public int CampaignMapTileId { get; set; }
     public int? BattleMapTileId { get; set; }

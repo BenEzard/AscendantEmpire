@@ -44,7 +44,7 @@ describe("buildEndTurnActionGroups", () => {
   it("selects the Force on click, keeping its tile to pan to", () => {
     const [group] = buildEndTurnActionGroups([forceAction()]);
 
-    expect(group.items[0].action).toEqual({ kind: "select-force", forceId: 11 });
+    expect(group.items[0].action).toEqual({ kind: "select-force", forceId: 11, recordTypeId: 1 });
     expect(group.items[0].location).toEqual({ x: 3, y: 4 });
   });
 
@@ -79,7 +79,7 @@ describe("buildEndTurnActionGroups", () => {
 
     expect(peril?.label).toBe("Forces in peril");
     expect(peril?.items[0].isHighPriority).toBe(true);
-    expect(peril?.items[0].action).toEqual({ kind: "select-force", forceId: 11 });
+    expect(peril?.items[0].action).toEqual({ kind: "select-force", forceId: 11, recordTypeId: 1 });
     expect(peril?.items[0].location).toEqual({ x: 3, y: 4 });
     expect(orders?.items[0].isHighPriority).toBe(false);
     expect(peril?.items[0].id).not.toBe(orders?.items[0].id);

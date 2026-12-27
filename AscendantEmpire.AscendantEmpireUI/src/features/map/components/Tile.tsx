@@ -11,6 +11,7 @@ import ObservedStructure from "./ObservedStructure";
 import ObservedForce from "./ObservedForce";
 import KnownForceMarker from "./KnownForceMarker";
 import KnownStructureMarker from "./KnownStructureMarker";
+import { groupUnitsIntoForces } from "@/features/map/util/commandForces";
 import { structureImageSrc } from "@/features/map/util/structureImages";
 import type { KnownForce, KnownStructure } from "@/features/intelligence/api/intelligenceApi";
 
@@ -162,8 +163,8 @@ const Tile = React.memo(function Tile({
   const visibleStructure = isObserved
     ? (tile.structures?.find((structure) => structureImageSrc(structure.structureCode) != null) ?? null)
     : null;
-  const visibleForce = isObserved ? (tile.forces?.find((force) => force.id === visibleForceId) ?? tile.forces?.[0] ?? null) : null;
-  const visibleForceCount = isObserved ? (tile.forces?.length ?? 0) : 0;
+  const visibleForces = isObserved ? groupUnitsIntoForces(tile.forces ?? []) : [];
+  const visibleForce = visibleForces.find((force) => force.id === visibleForceId) ?? visibleForces[0] ?? null;
 
   // The other side of the same guard: a memory of a force or a structure is only drawn where there is no live sight to contradict it.
   const knownForcesToDraw = !isObserved && knownForces != null && knownForces.length > 0 ? knownForces : null;
@@ -259,7 +260,7 @@ const Tile = React.memo(function Tile({
       {visibleForce ? (
         <ObservedForce
           force={visibleForce}
-          unitInstanceCount={visibleForceCount}
+          unitInstanceCount={visibleForces.length}
           isSelected={isVisibleForceSelected}
           unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
         />

@@ -142,15 +142,34 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
         Assert.That(actions.Select(action => action.Id), Is.EqualTo(new[] { 8 }));
     }
 
-    [Test, Description("A Unit in a Command is left off the needs-orders list, because it cannot be moved and would be listed every turn.")]
-    public async Task ShouldLeaveAUnitInACommandOffTheList()
+    [Test, Description("A Command is listed once, under its own id, with its total strength and the movement of the Unit that has least left.")]
+    public async Task ShouldListACommandAsOneForce()
+    {
+        await AddForceAsync(7, campaignMovementRemaining: 1_000, healthyCount: 60, injuredCount: 15, commandId: 40);
+        await AddForceAsync(8, campaignMovementRemaining: 500, commandId: 40);
+
+        PossibleAction action = (await new CampaignRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None)).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(action.Id, Is.EqualTo(40));
+            Assert.That(action.RecordTypeId, Is.EqualTo((int)RecordType.Command));
+            Assert.That(action.Description, Is.EqualTo("Command (0.5/1)"));
+            Assert.That(action.HealthyCount, Is.EqualTo(160));
+            Assert.That(action.InjuredCount, Is.EqualTo(15));
+            Assert.That(action.InitialStrength, Is.EqualTo(200));
+        });
+    }
+
+    [Test, Description("A Command with a spent Unit is left off the needs-orders list, because it can step only while all of its Units can.")]
+    public async Task ShouldLeaveOffACommandWithASpentUnit()
     {
         await AddForceAsync(7, campaignMovementRemaining: 1_000, commandId: 40);
-        await AddForceAsync(8, campaignMovementRemaining: 1_000);
+        await AddForceAsync(8, campaignMovementRemaining: 0, commandId: 40);
 
         IReadOnlyList<PossibleAction> actions = await new CampaignRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);
 
-        Assert.That(actions.Select(action => action.Id), Is.EqualTo(new[] { 8 }));
+        Assert.That(actions, Is.Empty);
     }
 
     [Test, Description("A Force needing orders carries its healthy, injured and initial strength, which the notifications panel draws its health bar from.")]

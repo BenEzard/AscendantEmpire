@@ -21,8 +21,11 @@ export type ObservedStructureTile = {
 };
 
 export type ObservedForceTile = {
+  // Always a Unit's id. See groupUnitsIntoForces for a Command as one entry.
   id: number;
   recordType: number;
+  // The Command this Unit serves under, or null when it operates alone.
+  commandId: number | null;
   ownerPlayerId: number;
   unitTemplateId: number;
   healthyTroops: number;

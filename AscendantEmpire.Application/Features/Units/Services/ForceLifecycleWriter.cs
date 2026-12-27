@@ -21,30 +21,36 @@ internal class ForceLifecycleWriter(
     IAssetBankProvisioningService assetBankProvisioningService) : IForceLifecycleWriter
 {
     /// <inheritdoc />
-    public async Task<ServiceResult<int>> MoveAsync(AscendantEmpireContext context, UnitInstance force, int destinationTileId, int playerTurnId, CancellationToken cancelToken = default)
+    public async Task<ServiceResult<int>> MoveAsync(
+        AscendantEmpireContext context,
+        IReadOnlyCollection<UnitInstance> units,
+        int destinationTileId,
+        int playerTurnId,
+        CancellationToken cancelToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(force);
+        ArgumentNullException.ThrowIfNull(units);
+
+        int[] unitInstanceIds = [.. units.Select(unit => unit.Id)];
 
         try
         {
-            EntityEntry<UnitInstance> entry = context.Entry(force);
+            List<EntityEntry<UnitInstance>> entries = [.. units.Select(unit => context.Entry(unit))];
 
-            ServiceResultBase? trackingRefusal = RefuseUnlessTrackedAsExisting(entry, "moved");
-            if (trackingRefusal is not null)
+            foreach (EntityEntry<UnitInstance> entry in entries)
             {
-                return ServiceResult<int>.Fail(trackingRefusal.Errors);
-            }
+                ServiceResultBase? trackingRefusal = RefuseUnlessTrackedAsExisting(entry, "moved");
+                if (trackingRefusal is not null)
+                {
+                    return ServiceResult<int>.Fail(trackingRefusal.Errors);
+                }
 
-            // Read through the tracker rather than off the entity, which is the same value today but is the one the tracker will save.
-            int originTileId = entry.Property(f => f.CampaignMapTileId).CurrentValue;
+                if (entry.Property(unit => unit.CampaignMapTileId).CurrentValue == destinationTileId)
+                {
+                    logger.LogWarning("Unit Instance Id {UnitInstanceId} is already on Campaign Map Tile Id {TileId}, so there is no move to record.", entry.Entity.Id, destinationTileId);
 
-            if (originTileId == destinationTileId)
-            {
-                string error = $"Unit Instance Id {force.Id} is already on Campaign Map Tile Id {destinationTileId}, so there is no move to record.";
-                logger.LogWarning("{Error}", error);
-
-                return ServiceResult<int>.Fail(error);
+                    return ServiceResult<int>.Fail($"Unit Instance Id {entry.Entity.Id} is already on Campaign Map Tile Id {destinationTileId}, so there is no move to record.");
+                }
             }
 
             // Allocated before anything is staged, so a refusal leaves the context exactly as the caller handed it over.
@@ -52,28 +58,36 @@ internal class ForceLifecycleWriter(
 
             if (sequenceResult.HasSucceeded == false)
             {
-                return ServiceResult<int>.Fail(RefuseForMissingSequence(sequenceResult, "move", force.Id, playerTurnId).Errors);
+                return ServiceResult<int>.Fail(RefuseForMissingSequence(sequenceResult, "move", unitInstanceIds, playerTurnId).Errors);
             }
 
-            // The property is init-only, so this is the one place a tracked Force's tile can be changed. Setting it through the entry also marks it modified for the caller's save.
-            entry.Property(f => f.CampaignMapTileId).CurrentValue = destinationTileId;
+            int turnSequence = sequenceResult.SuccessValue.First;
 
-            context.MovementHistory.Add(BuildRow(
-                force,
-                ForceHistoryEventType.Moved,
-                fromTileId: originTileId,
-                tileId: destinationTileId,
-                playerTurnId: playerTurnId,
-                turnSequence: sequenceResult.SuccessValue.First));
+            foreach (EntityEntry<UnitInstance> entry in entries)
+            {
+                // Read through the tracker rather than off the entity, which is the same value today but is the one the tracker will save.
+                int originTileId = entry.Property(unit => unit.CampaignMapTileId).CurrentValue;
 
-            return ServiceResult<int>.Succeed(sequenceResult.SuccessValue.First);
+                // The property is init-only, so this is the one place a tracked Unit's tile can be changed. Setting it through the entry also marks it modified for the caller's save.
+                entry.Property(unit => unit.CampaignMapTileId).CurrentValue = destinationTileId;
+
+                context.MovementHistory.Add(BuildRow(
+                    entry.Entity,
+                    ForceHistoryEventType.Moved,
+                    fromTileId: originTileId,
+                    tileId: destinationTileId,
+                    playerTurnId: playerTurnId,
+                    turnSequence: turnSequence));
+            }
+
+            return ServiceResult<int>.Succeed(turnSequence);
         }
         catch (Exception ex)
         {
-            string error = $"An error occurred while moving Unit Instance Id {force.Id} to Campaign Map Tile Id {destinationTileId}.";
-            logger.LogError(ex, "{Error}", error);
+            string ids = string.Join(", ", unitInstanceIds);
+            logger.LogError(ex, "An error occurred while moving Unit Instance Ids {UnitInstanceIds} to Campaign Map Tile Id {TileId}.", ids, destinationTileId);
 
-            return ServiceResult<int>.Fail(error);
+            return ServiceResult<int>.Fail($"An error occurred while moving Unit Instance Ids {ids} to Campaign Map Tile Id {destinationTileId}.");
         }
     }
 
@@ -113,7 +127,7 @@ internal class ForceLifecycleWriter(
 
             if (sequenceResult.HasSucceeded == false)
             {
-                return RefuseForMissingSequence(sequenceResult, "creation", unitInstanceId: null, turnId);
+                return RefuseForMissingSequence(sequenceResult, "creation", unitInstanceIds: [], turnId);
             }
 
             int turnSequence = sequenceResult.SuccessValue.First;
@@ -196,7 +210,7 @@ internal class ForceLifecycleWriter(
 
             if (sequenceResult.HasSucceeded == false)
             {
-                return RefuseForMissingSequence(sequenceResult, action, force.Id, playerTurnId);
+                return RefuseForMissingSequence(sequenceResult, action, [force.Id], playerTurnId);
             }
 
             // The row is built before the Force is removed, while every value it copies is still to hand. It keeps the Force's id after the delete, since that column is not a foreign key.
@@ -259,11 +273,16 @@ internal class ForceLifecycleWriter(
     /// <remarks>
     /// Logged as a warning rather than an error: the allocator has already logged its own failure, and the usual cause - a Turn that has just been closed - is a race rather than a fault.
     /// </remarks>
-    private ServiceResultBase RefuseForMissingSequence(ServiceResult<TurnSequenceBlock> sequenceResult, string action, int? unitInstanceId, int playerTurnId)
+    private ServiceResultBase RefuseForMissingSequence(ServiceResult<TurnSequenceBlock> sequenceResult, string action, IEnumerable<int> unitInstanceIds, int playerTurnId)
     {
         string error = $"No sequence number could be allocated from Player Turn Id {playerTurnId}, so the {action} was not recorded and has not been made.";
 
-        logger.LogWarning("{Error} Unit Instance Id: {UnitInstanceId}. Allocator errors: {Errors}", error, unitInstanceId, string.Join("; ", sequenceResult.Errors));
+        logger.LogWarning(
+            "No sequence number could be allocated from Player Turn Id {PlayerTurnId}, so the {Action} was not made. Unit Instance Ids: {UnitInstanceIds}. Allocator errors: {Errors}",
+            playerTurnId,
+            action,
+            string.Join(", ", unitInstanceIds),
+            string.Join("; ", sequenceResult.Errors));
 
         return ServiceResultBase.Fail(sequenceResult.Errors.Prepend(error));
     }

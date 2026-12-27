@@ -460,7 +460,7 @@ A finished village or larger recruits Units from the Settlement Manager's Forces
 
 A **Command** is recruited through `POST /settlements/{id}/commands`, which takes the list of Units it is to hold. Every Unit is held to the rules above, and if any is refused none is recruited. One Unit is enough and unled Units may join, but every Unit must share a movement domain: land, sea, air or orbit. Water and BelowWater both count as sea here, so a fleet may include submarines.
 
-> Recruiting is free: it takes neither people nor stockpile from the settlement, needs no officers, and has no limit per turn. With no officer to command it, a Command has no game limit on its Units or strength either, though one request may recruit at most 100 Units. It also [cannot move yet](units/unit-movement.md#commands).
+> Recruiting is free: it takes neither people nor stockpile from the settlement, needs no officers, and has no limit per turn. With no officer to command it, a Command has no game limit on its Units or strength either, though one request may recruit at most 100 Units.
 
 ## Buildings
 

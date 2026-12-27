@@ -84,6 +84,11 @@ internal class StepForceHandlerTests : InMemoryTestBase
     /// <summary>An enemy Force's id, distinct from the stepping Force's.</summary>
     private const int _ENEMY_FORCE_ID = 6;
 
+    private const int _COMMAND_ID = 40;
+
+    /// <summary>The Unit serving beside the stepping Force in a Command.</summary>
+    private const int _OTHER_MEMBER_ID = 8;
+
     private IMediator _mediator = null!;
     private ICampaignTurnService _campaignTurnService = null!;
     private IPlayerTurnService _playerTurnService = null!;
@@ -309,7 +314,8 @@ internal class StepForceHandlerTests : InMemoryTestBase
         int y = _START_Y,
         int unitInstanceId = _FORCE_ID,
         int? buildingStructureInstanceId = null,
-        int? commandId = null)
+        int? commandId = null,
+        string? name = "Warrior")
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -321,7 +327,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
             CampaignMapTileId = TileId(x, y),
             BattleMapTileId = battleMapTileId,
             UnitTemplateId = _TEMPLATE_ID,
-            Name = "Warrior",
+            Name = name,
             InitialStrength = 100,
             HealthyCount = healthyCount,
             InjuredCount = 0,
@@ -610,23 +616,119 @@ internal class StepForceHandlerTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("A Unit in a Command cannot step on its own, because that would leave the rest of the Command behind on another tile.")]
-    public async Task ShouldRefuseToStepAUnitOutOfItsCommandAsync()
+    /// <summary>Fields a Command of the test Force and one other Unit, both unnamed, on the starting tile.</summary>
+    private async Task GivenACommandAsync(long otherMovementRemaining = _CAMPAIGN_MOVEMENT_POINTS, int? otherBattleMapTileId = null, int? otherBuildingStructureInstanceId = null)
     {
         await CompileTemplateAsync();
-        await AddForceAsync(commandId: 40);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.Commands.Add(new Command { Id = _COMMAND_ID, GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = TileId(_START_X, _START_Y) });
+            await context.SaveChangesAsync();
+        }
+
+        await AddForceAsync(commandId: _COMMAND_ID, name: null);
+        await AddForceAsync(
+            campaignMovementRemaining: otherMovementRemaining,
+            battleMapTileId: otherBattleMapTileId,
+            unitInstanceId: _OTHER_MEMBER_ID,
+            buildingStructureInstanceId: otherBuildingStructureInstanceId,
+            commandId: _COMMAND_ID,
+            name: null);
+    }
+
+    [Test, Description("Stepping any Unit of a Command moves every Unit and the Command itself, each Unit paying from its own movement and the least left being the Command's.")]
+    public async Task ShouldMoveAWholeCommandTogetherAsync()
+    {
+        await GivenACommandAsync(otherMovementRemaining: 500);
 
         ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
 
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
 
-        UnitInstance force = await context.UnitInstances.AsNoTracking().SingleAsync(u => u.Id == _FORCE_ID);
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        Command command = await context.Commands.AsNoTracking().Include(c => c.Units).SingleAsync();
+        int destinationTileId = TileId(_START_X + 1, _START_Y);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(command.CampaignMapTileId, Is.EqualTo(destinationTileId));
+            Assert.That(command.Units.Select(unit => unit.CampaignMapTileId), Is.All.EqualTo(destinationTileId));
+            Assert.That(command.Units.OrderBy(unit => unit.Id).Select(unit => unit.CampaignMovementRemaining), Is.EqualTo([1_000L, -500L]));
+            Assert.That(result.SuccessValue!.CampaignMovementRemaining, Is.EqualTo(-0.5m));
+        }
+    }
+
+    [Test, Description("A Command's step writes a Moved row for each Unit at one shared sequence, and rolls for spotting once, for the Command.")]
+    public async Task ShouldRecordACommandsStepAsOneMomentAsync()
+    {
+        await GivenACommandAsync();
+
+        await StepAsync(MoveDirection.East);
+
+        List<MovementHistory> history = await LoadHistoryAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(history.Select(row => row.UnitInstanceId), Is.EquivalentTo([_FORCE_ID, _OTHER_MEMBER_ID]));
+            Assert.That(history.Select(row => row.TurnSequence), Is.All.EqualTo(_TURN_SEQUENCE));
+        }
+
+        await _playerTurnService.Received(1).AllocateSequenceAsync(Arg.Any<AscendantEmpireContext>(), _PLAYER_TURN_ID, 1, Arg.Any<CancellationToken>());
+        await _spottingService.Received(1).RollOnStepAsync(
+            Arg.Any<AscendantEmpireContext>(),
+            Arg.Is<SpottingStep>(step => step.MovedForce == new ForceKey(RecordType.Command, _COMMAND_ID)),
+            Arg.Any<CancellationToken>());
+    }
+
+    [TestCase(0, null, null, "no movement points left", Description = "A spent Unit holds its whole Command back.")]
+    [TestCase(_CAMPAIGN_MOVEMENT_POINTS, 42, null, "in battle", Description = "A Unit in battle holds its whole Command back.")]
+    [TestCase(_CAMPAIGN_MOVEMENT_POINTS, null, 77, "building", Description = "A Unit building a settlement holds its whole Command back.")]
+    public async Task ShouldRefuseAWholeCommandNamingTheUnitAtFaultAsync(long otherMovementRemaining, int? battleMapTileId, int? structureInstanceId, string expectedReason)
+    {
+        await GivenACommandAsync(otherMovementRemaining, battleMapTileId, structureInstanceId);
+
+        ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.HasSucceeded, Is.False);
-            Assert.That(result.Errors.Single(), Does.Contain("command"));
-            Assert.That(force.CampaignMapTileId, Is.EqualTo(TileId(_START_X, _START_Y)), "It has not moved.");
+            Assert.That(result.Errors.Single(), Does.StartWith($"Warrior #{_OTHER_MEMBER_ID} ").And.Contain(expectedReason));
+            Assert.That((await ReloadForceAsync()).CampaignMapTileId, Is.EqualTo(TileId(_START_X, _START_Y)), "The Unit that could have moved stays with it.");
+            Assert.That(await LoadHistoryAsync(), Is.Empty);
+        }
+    }
+
+    [Test, Description("Every Unit that cannot enter the tile is named, not only the first.")]
+    public async Task ShouldNameEveryUnitOfACommandThatCannotEnterTheTileAsync()
+    {
+        await GivenACommandAsync();
+
+        ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.North);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Has.One.StartsWith($"Warrior #{_FORCE_ID}: "));
+            Assert.That(result.Errors, Has.One.StartsWith($"Warrior #{_OTHER_MEMBER_ID}: "));
+        }
+    }
+
+    [Test, Description("A Command attacks with every Unit in it, each already moved and paid for.")]
+    public async Task ShouldAttackWithEveryUnitOfACommandAsync()
+    {
+        await GivenACommandAsync();
+        await AddForceAsync(playerId: _OTHER_PLAYER_ID, x: _START_X + 1, unitInstanceId: _ENEMY_FORCE_ID);
+        await SpotAsync();
+
+        await StepAsync(MoveDirection.East);
+
+        BattleEngagement engagement = (BattleEngagement)_battleEngagementService.ReceivedCalls().Single().GetArguments()[1]!;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(engagement.Attackers.Select(attacker => attacker.Id), Is.EquivalentTo([_FORCE_ID, _OTHER_MEMBER_ID]));
+            Assert.That(engagement.Attackers.Select(attacker => attacker.CampaignMapTileId), Is.All.EqualTo(TileId(_START_X + 1, _START_Y)));
         }
     }
 

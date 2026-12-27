@@ -39,7 +39,7 @@ export interface NotificationLocation {
 export type NotificationItemAction =
   | { kind: "open-dialog"; dialog: "unit-orders" | "trade" | "city" | "research"; payload?: unknown }
   /** Selects the Force on its tile, as if the player had picked it out of the selection bar. */
-  | { kind: "select-force"; forceId: number }
+  | { kind: "select-force"; forceId: number; recordTypeId: number }
   /** Shows everything learned about a people the player has met. */
   | { kind: "open-introduction"; playerId: number }
   | { kind: "none" };

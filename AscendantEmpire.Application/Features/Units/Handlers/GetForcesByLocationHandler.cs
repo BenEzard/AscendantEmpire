@@ -68,6 +68,7 @@ internal class GetForcesByLocationHandler(
                 {
                     UnitInstanceId = pu.Id,
                     RecordType = RecordType.Unit,
+                    CommandId = pu.CommandId,
                     PlayerId = pu.PlayerId,
                     CampaignMapTileId = pu.CampaignMapTileId,
                     BattleMapTileId = pu.BattleMapTileId,

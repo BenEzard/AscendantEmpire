@@ -17,6 +17,7 @@ function force(overrides: Partial<ObservedForceTile> = {}): ObservedForceTile {
   return {
     id: 1,
     recordType: 1,
+    commandId: null,
     ownerPlayerId: 1,
     unitTemplateId: 1,
     healthyTroops: 80,
@@ -89,6 +90,19 @@ describe("ForceSelectionToolbar", () => {
 
     // Healthy plus injured — the soldiers still standing, not the strength the force was created at.
     expect(counts).toEqual(["100", "25"]);
+  });
+
+  it("shows a Command as one entry, with its total strength and the movement of its slowest unit", () => {
+    renderToolbar({
+      tile: tile([
+        force({ id: 1, commandId: 40, healthyTroops: 80, injuredTroops: 20, campaignMovementRemaining: 2 }),
+        force({ id: 2, commandId: 40, healthyTroops: 15, injuredTroops: 10, campaignMovementRemaining: 0.5 }),
+      ]),
+    });
+
+    const button = screen.getByRole("button", { name: "Command #40 — 95 healthy, 30 injured, 0.5 / 2 movement points" });
+
+    expect(button.querySelector(".force-selection-toolbar__troops")?.textContent).toBe("125");
   });
 
   it("shows what movement each force has left, out of a full turn", () => {

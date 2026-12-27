@@ -38,6 +38,7 @@ namespace AscendantEmpire.Application.Features.ForceOrders.Handlers;
 /// the multi-turn pathfound order.
 /// </para>
 /// <para>The direction is resolved against the Force's current tile, so the caller never names a destination and cannot move it somewhere distant.</para>
+/// <para>Naming any Unit of a Command steps the whole Command, together or not at all. Each Unit pays its own domain's cost from its own movement.</para>
 /// </remarks>
 public record StepForceRequest(
     int GameId,
@@ -107,9 +108,10 @@ internal class StepForceHandler(
 
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
-        // Tracked, not AsNoTracking: this is the row the step writes back to. The current tile comes with it, because its coordinates are what the direction is applied to.
+        // Tracked, not AsNoTracking: these are the rows the step writes back to. The current tile comes with them, because its coordinates are what the direction is applied to.
         UnitInstance? force = await context.UnitInstances
             .Include(f => f.CampaignMap)
+            .Include(f => f.Command!.Units)
             .FirstOrDefaultAsync(f => f.Id == request.UnitInstanceId && f.GameId == request.GameId, cancelToken);
 
         ServiceResult<StepForceResult>? forceRefusal = ValidateForce(request, force);
@@ -119,14 +121,30 @@ internal class StepForceHandler(
         }
 
         // ValidateForce has already established that the Force exists; the null-forgiving operator only tells the compiler so.
-        ForceMovementProfile? movementProfile = await GetMovementProfileAsync(context, force!.UnitTemplateId, cancelToken);
+        List<UnitInstance> units = force!.Command is null ? [force] : [.. force.Command.Units.OrderBy(unit => unit.Id)];
 
-        if (movementProfile is null)
+        IReadOnlyDictionary<int, ForceMovementProfile> profilesByTemplateId = await GetMovementProfilesAsync(context, [.. units.Select(unit => unit.UnitTemplateId)], cancelToken);
+
+        UnitInstance? uncompiledUnit = units.Find(unit => profilesByTemplateId.ContainsKey(unit.UnitTemplateId) == false);
+
+        if (uncompiledUnit is not null)
         {
             // A Force cannot be spawned from an uncompiled template, so reaching here means the snapshot was removed out from under it.
-            string error = $"{DescribeForce(force)} has no compiled template, so its movement domain and allowance are unknown.";
-            logger.LogError("Unit Instance Id {UnitInstanceId} has no compiled unit template.", force.Id);
+            string error = $"{DescribeUnit(uncompiledUnit, templateName: "Unit")} has no compiled template, so its movement domain and allowance are unknown.";
+            logger.LogError("Unit Instance Id {UnitInstanceId} has no compiled unit template.", uncompiledUnit.Id);
             return ServiceResult<StepForceResult>.Fail(error);
+        }
+
+        List<SteppingUnit> steppingUnits =
+        [
+            .. units.Select(unit => (Unit: unit, Profile: profilesByTemplateId[unit.UnitTemplateId]))
+                .Select(entry => new SteppingUnit(entry.Unit, entry.Profile, DescribeUnit(entry.Unit, entry.Profile.TemplateName)))
+        ];
+
+        ServiceResult<StepForceResult>? readinessRefusal = RefuseIfAnyUnitCannot(steppingUnits, GetReadinessRefusal);
+        if (readinessRefusal is not null)
+        {
+            return readinessRefusal;
         }
 
         // The Turn id comes back with the verdict, because the step is recorded against it. The Round comes too, because a step that starts a Battle records the Round it began in.
@@ -213,18 +231,14 @@ internal class StepForceHandler(
             Rivers = RiverMovementRules.Evaluate(riverEdges, request.Direction)
         };
 
-        ServiceResult<StepForceResult>? terrainRefusal = ValidateStep(force, movementProfile, step);
+        ServiceResult<StepForceResult>? terrainRefusal = RefuseIfAnyUnitCannot(steppingUnits, unit => GetEntryRefusal(unit, step));
         if (terrainRefusal is not null)
         {
             return terrainRefusal;
         }
 
-        // What the step costs this Force: the tile's cost, adjusted for any river crossed or followed as its domain sees it. The stranding check and
-        // the payment below both use this one figure, so the guard can never be weighing a different price from the one charged.
-        decimal stepCost = MovementStepRules.GetStepCost(movementDomainStrategies, movementProfile.MovementDomain, step);
-
-        // The last of the refusals, and the only one that weighs what the Force is still holding against the step standing in front of it.
-        ServiceResult<StepForceResult>? strandingRefusal = ValidateItWouldNotBeStranded(force, movementProfile, target, stepCost);
+        // The last of the refusals, and the only one that weighs what each Unit is still holding against the step standing in front of it.
+        ServiceResult<StepForceResult>? strandingRefusal = RefuseIfAnyUnitCannot(steppingUnits, unit => GetStrandingRefusal(unit, step));
         if (strandingRefusal is not null)
         {
             return strandingRefusal;
@@ -246,14 +260,13 @@ internal class StepForceHandler(
             cancelToken);
 
         // The entry gate in docs/design/units/unit-movement.md: entry is gated on having movement left at all, not on holding some proportion of the
-        // tile's cost — ValidateForce settled that already, so no affordability check is left to make here. What remains is the payment: the
+        // tile's cost — GetReadinessRefusal settled that already, so no affordability check is left to make here. What remains is the payment: the
         // whole cost comes off and the balance is allowed to go negative, so a Force dives into expensive ground and waits the debt out rather
         // than the ground being permanently out of its reach.
-        long entryCost = ScaledAmount.FromDecimal(stepCost).RawValue;
-
-        // The position goes through the lifecycle writer rather than onto the Force directly - the property is init-only, so nothing else can set it. The writer stages the new tile and the
-        // Moved row together, so the save below commits both or neither. When it refuses, nothing has been staged, and the step is refused rather than made without a record.
-        ServiceResult<int> moveResult = await forceLifecycleWriter.MoveAsync(context, force, targetTile.CampaignMapId, playerTurnId, cancelToken);
+        //
+        // The position goes through the lifecycle writer rather than onto the Units directly - the property is init-only, so nothing else can set it. The writer stages the new tiles and the
+        // Moved rows together, so the save below commits all or none. When it refuses, nothing has been staged, and the step is refused rather than made without a record.
+        ServiceResult<int> moveResult = await forceLifecycleWriter.MoveAsync(context, units, targetTile.CampaignMapId, playerTurnId, cancelToken);
 
         if (moveResult.HasSucceeded == false)
         {
@@ -262,7 +275,15 @@ internal class StepForceHandler(
             return ServiceResult<StepForceResult>.Fail(moveResult.Errors.Prepend(error));
         }
 
-        force.CampaignMovementRemaining -= entryCost;
+        foreach (SteppingUnit steppingUnit in steppingUnits)
+        {
+            steppingUnit.Unit.CampaignMovementRemaining -= ScaledAmount.FromDecimal(GetStepCost(steppingUnit, step)).RawValue;
+        }
+
+        if (force.Command is not null)
+        {
+            force.Command.CampaignMapTileId = targetTile.CampaignMapId;
+        }
 
         // Rolled before either save below, so what the step spots commits with the step itself, stamped at the move's own sequence.
         var spottingStep = new SpottingStep(request.GameId, request.PlayerId, playerTurnId, roundNumber, moveResult.SuccessValue, ForceKey.Of(force.Id, force.CommandId), destination!);
@@ -289,7 +310,7 @@ internal class StepForceHandler(
                 new BattleEngagement
                 {
                     GameId = request.GameId,
-                    Attackers = [force],
+                    Attackers = units,
                     Defenders = defenders,
                     CampaignMapTileId = targetTile.CampaignMapId,
                     StepDirection = request.Direction,
@@ -318,17 +339,21 @@ internal class StepForceHandler(
             await context.SaveChangesAsync(cancelToken);
         }
 
+        // A Command has as much movement left as whichever of its Units has least.
+        SteppingUnit slowest = steppingUnits.MinBy(steppingUnit => steppingUnit.Unit.CampaignMovementRemaining)!;
+        decimal stepCost = GetStepCost(slowest, step);
+
         logger.LogInformation(
-            "Unit Instance Id {UnitInstanceId} stepped {Direction} from ({OriginX}, {OriginY}) to ({TargetX}, {TargetY}) for {Cost} movement points, leaving {Remaining}. "
+            "Unit Instance Ids {UnitInstanceIds} stepped {Direction} from ({OriginX}, {OriginY}) to ({TargetX}, {TargetY}) for {Cost} movement points, leaving {Remaining}. "
             + "River crossed: {RiverCrossed}; river along: {RiverAlong}.",
-            force.Id,
+            string.Join(", ", units.Select(unit => unit.Id)),
             request.Direction,
             origin.X,
             origin.Y,
             target.XCoord,
             target.YCoord,
-            ScaledAmount.FromRaw(entryCost),
-            ScaledAmount.FromRaw(force.CampaignMovementRemaining),
+            stepCost,
+            ScaledAmount.FromRaw(slowest.Unit.CampaignMovementRemaining),
             step.Rivers.Crossed,
             step.Rivers.Along);
 
@@ -339,8 +364,8 @@ internal class StepForceHandler(
             UnitInstanceId = force.Id,
             XCoord = target.XCoord,
             YCoord = target.YCoord,
-            CampaignMovementRemaining = ScaledAmount.FromRaw(force.CampaignMovementRemaining).ToDecimal(),
-            CampaignMovementPoints = ScaledAmount.FromRaw(movementProfile.CampaignMovementPoints).ToDecimal(),
+            CampaignMovementRemaining = ScaledAmount.FromRaw(slowest.Unit.CampaignMovementRemaining).ToDecimal(),
+            CampaignMovementPoints = ScaledAmount.FromRaw(slowest.Profile.CampaignMovementPoints).ToDecimal(),
             StepCost = stepCost,
             // What the rivers did to the price, as the difference from what the ground alone would have cost. Worked out here rather than asked of the
             // strategy: the strategy already priced the step, and one subtraction says the same thing for every domain without another rule to keep in step.
@@ -353,13 +378,9 @@ internal class StepForceHandler(
     }
 
     /// <summary>
-    /// Checks everything about the Force itself that would stop it moving at all, before any terrain is considered.
+    /// Checks that the Force exists and is the caller's to order about.
     /// </summary>
-    /// <remarks>
-    /// These are the checks <c>MoveForceHandler.ValidateObjects</c> was written for but never wired up. Ordered from the least to the most specific,
-    /// so the player is told the most fundamental thing that is wrong rather than an incidental consequence of it.
-    /// </remarks>
-    /// <returns><see langword="null"/> when the Force is able to move; otherwise the failure to answer with.</returns>
+    /// <returns><see langword="null"/> when it is; otherwise the failure to answer with.</returns>
     private ServiceResult<StepForceResult>? ValidateForce(StepForceRequest request, UnitInstance? force)
     {
         if (force is null)
@@ -377,45 +398,57 @@ internal class StepForceHandler(
             return ServiceResult<StepForceResult>.Forbidden(error);
         }
 
-        if (force.HealthyCount + force.InjuredCount <= 0)
+        return null;
+    }
+
+    /// <summary>
+    /// Refuses the whole step when any Unit gives a reason it cannot take it, naming every Unit that did.
+    /// </summary>
+    private static ServiceResult<StepForceResult>? RefuseIfAnyUnitCannot(IEnumerable<SteppingUnit> steppingUnits, Func<SteppingUnit, string?> getRefusal)
+    {
+        List<string> refusals = [.. steppingUnits.Select(getRefusal).OfType<string>()];
+
+        return refusals.Count == 0 ? null : ServiceResult<StepForceResult>.Fail(refusals);
+    }
+
+    /// <summary>
+    /// Checks everything about a Unit itself that would stop it moving at all, before any terrain is considered.
+    /// </summary>
+    /// <remarks>
+    /// Ordered from the least to the most specific, so the player is told the most fundamental thing that is wrong rather than an incidental consequence of it.
+    /// </remarks>
+    /// <returns><see langword="null"/> when the Unit is able to move; otherwise the reason it is not.</returns>
+    private string? GetReadinessRefusal(SteppingUnit steppingUnit)
+    {
+        UnitInstance unit = steppingUnit.Unit;
+
+        if (unit.HealthyCount + unit.InjuredCount <= 0)
         {
             // TODO: If this happens, the Force and any orders it holds should be auto-deleted rather than left standing on the map.
-            string error = $"{DescribeForce(force)} has no troops left and cannot move.";
-            logger.LogWarning("Unit Instance Id {UnitInstanceId} has no remaining troops and cannot move.", force.Id);
-            return ServiceResult<StepForceResult>.Fail(error);
+            logger.LogWarning("Unit Instance Id {UnitInstanceId} has no remaining troops and cannot move.", unit.Id);
+            return $"{steppingUnit.Description} has no troops left and cannot move.";
         }
 
-        if (force.BattleMapTileId is not null)
+        if (unit.BattleMapTileId is not null)
         {
-            string error = $"{DescribeForce(force)} is in battle and cannot move on the campaign map.";
-            logger.LogWarning("Unit Instance Id {UnitInstanceId} is currently in battle and cannot take a campaign step.", force.Id);
-            return ServiceResult<StepForceResult>.Fail(error);
+            logger.LogWarning("Unit Instance Id {UnitInstanceId} is currently in battle and cannot take a campaign step.", unit.Id);
+            return $"{steppingUnit.Description} is in battle and cannot move on the campaign map.";
         }
 
-        if (force.BuildingStructureInstanceId is not null)
+        if (unit.BuildingStructureInstanceId is not null)
         {
-            string error = $"{DescribeForce(force)} is building a settlement and cannot move.";
             logger.LogInformation("Unit Instance Id {UnitInstanceId} is building Structure Instance Id {StructureInstanceId} and cannot take a campaign step.",
-                force.Id, force.BuildingStructureInstanceId);
-            return ServiceResult<StepForceResult>.Fail(error);
-        }
-
-        // Stepping one Unit would leave the rest of its Command behind on another tile.
-        if (force.CommandId is not null)
-        {
-            string error = $"{DescribeForce(force)} is part of a command, and commands cannot move yet.";
-            logger.LogInformation("Unit Instance Id {UnitInstanceId} is in Command Id {CommandId} and cannot take a campaign step.", force.Id, force.CommandId);
-            return ServiceResult<StepForceResult>.Fail(error);
+                unit.Id, unit.BuildingStructureInstanceId);
+            return $"{steppingUnit.Description} is building a settlement and cannot move.";
         }
 
         // Remaining movement is raw fixed-point, but "none left" is zero at any scale. This is the whole of the entry gate: a Force holding anything
         // at all may enter any tile its domain permits, however expensive, and a Force that is spent — or still in debt from an expensive crossing —
         // may enter nothing. Note that it is deliberately not the tile's cost being tested; that cost is paid, not required up front.
-        if (force.CampaignMovementRemaining <= 0)
+        if (unit.CampaignMovementRemaining <= 0)
         {
-            string error = $"{DescribeForce(force)} has no movement points left this turn.";
-            logger.LogInformation("Unit Instance Id {UnitInstanceId} has no remaining movement points.", force.Id);
-            return ServiceResult<StepForceResult>.Fail(error);
+            logger.LogInformation("Unit Instance Id {UnitInstanceId} has no remaining movement points.", unit.Id);
+            return $"{steppingUnit.Description} has no movement points left this turn.";
         }
 
         return null;
@@ -458,7 +491,7 @@ internal class StepForceHandler(
     }
 
     /// <summary>
-    /// Checks that the target tile can be entered at all, and that this Force's movement domain permits this step onto it, rivers included.
+    /// Checks that the target tile can be entered at all, and that this Unit's movement domain permits this step onto it, rivers included.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -467,11 +500,10 @@ internal class StepForceHandler(
     /// Only the wording and logging are this handler's.
     /// </para>
     /// </remarks>
-    /// <returns><see langword="null"/> when the Force may take the step; otherwise the failure to answer with.</returns>
-    private ServiceResult<StepForceResult>? ValidateStep(UnitInstance force, ForceMovementProfile movementProfile, MovementStep step)
+    /// <returns><see langword="null"/> when the Unit may take the step; otherwise the reason it may not.</returns>
+    private string? GetEntryRefusal(SteppingUnit steppingUnit, MovementStep step)
     {
-        MovementTargetTile target = step.Target;
-        MovementEntryRefusal? refusal = MovementStepRules.GetStepRefusal(movementDomainStrategies, movementProfile.MovementDomain, step);
+        MovementEntryRefusal? refusal = MovementStepRules.GetStepRefusal(movementDomainStrategies, steppingUnit.Profile.MovementDomain, step);
 
         if (refusal is null)
         {
@@ -480,19 +512,29 @@ internal class StepForceHandler(
 
         if (refusal.IsRuleFault)
         {
-            logger.LogError("{Error} Unit Instance Id {UnitInstanceId}.", refusal.Reason, force.Id);
+            logger.LogError("{Error} Unit Instance Id {UnitInstanceId}.", refusal.Reason, steppingUnit.Unit.Id);
         }
         else
         {
             // The message never names the tile, so the log carries the description instead.
-            logger.LogInformation("Unit Instance Id {UnitInstanceId} refused entry to {Tile}: {Refusal}", force.Id, target.Describe(), refusal.Reason);
+            logger.LogInformation("Unit Instance Id {UnitInstanceId} refused entry to {Tile}: {Refusal}", steppingUnit.Unit.Id, step.Target.Describe(), refusal.Reason);
         }
 
-        return ServiceResult<StepForceResult>.Fail(refusal.Reason);
+        // The reason names no Unit, which only a Command needs.
+        return steppingUnit.Unit.CommandId is null ? refusal.Reason : $"{steppingUnit.Description}: {refusal.Reason}";
     }
 
     /// <summary>
-    /// Refuses a step that would leave the Force standing on the target tile for longer than <see cref="_MAX_STRANDED_TURNS"/>.
+    /// What the step costs a Unit: the tile's cost, adjusted for any river crossed or followed as its domain sees it.
+    /// </summary>
+    /// <remarks>The stranding check and the payment both ask here, so the guard can never be weighing a different price from the one charged.</remarks>
+    private decimal GetStepCost(SteppingUnit steppingUnit, MovementStep step)
+    {
+        return MovementStepRules.GetStepCost(movementDomainStrategies, steppingUnit.Profile.MovementDomain, step);
+    }
+
+    /// <summary>
+    /// Refuses a step that would leave a Unit standing on the target tile for longer than <see cref="_MAX_STRANDED_TURNS"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -502,30 +544,28 @@ internal class StepForceHandler(
     /// </para>
     /// <para>The refusal quotes the count rather than the arithmetic behind it, because the count is the thing the player is being asked to weigh.</para>
     /// </remarks>
-    /// <param name="stepCost">What the step costs this Force, rivers included — the same figure it is charged.</param>
-    /// <returns><see langword="null"/> when the step is within the limit; otherwise the failure to answer with.</returns>
-    private ServiceResult<StepForceResult>? ValidateItWouldNotBeStranded(UnitInstance force, ForceMovementProfile movementProfile, MovementTargetTile target, decimal stepCost)
+    /// <returns><see langword="null"/> when the step is within the limit; otherwise the reason it is refused.</returns>
+    private string? GetStrandingRefusal(SteppingUnit steppingUnit, MovementStep step)
     {
-        int turnsHeld = MovementTargetTile.TurnsHeld(stepCost, movementProfile.CampaignMovementPoints, force.CampaignMovementRemaining);
+        (UnitInstance unit, ForceMovementProfile profile, string description) = steppingUnit;
+
+        int turnsHeld = MovementTargetTile.TurnsHeld(GetStepCost(steppingUnit, step), profile.CampaignMovementPoints, unit.CampaignMovementRemaining);
 
         if (turnsHeld <= _MAX_STRANDED_TURNS)
         {
             return null;
         }
 
-        string error = $"{DescribeForce(force)} would be held on {target.Describe()} for {turnsHeld} turns, and no step may cost more than "
-            + $"{_MAX_STRANDED_TURNS}.";
-
         logger.LogInformation(
             "Unit Instance Id {UnitInstanceId} refused entry to {Tile}: it would be held there for {TurnsHeld} turns on an allowance of {Allowance} "
             + "with {Remaining} remaining.",
-            force.Id,
-            target.Describe(),
+            unit.Id,
+            step.Target.Describe(),
             turnsHeld,
-            ScaledAmount.FromRaw(movementProfile.CampaignMovementPoints),
-            ScaledAmount.FromRaw(force.CampaignMovementRemaining));
+            ScaledAmount.FromRaw(profile.CampaignMovementPoints),
+            ScaledAmount.FromRaw(unit.CampaignMovementRemaining));
 
-        return ServiceResult<StepForceResult>.Fail(error);
+        return $"{description} would be held on {step.Target.Describe()} for {turnsHeld} turns, and no step may cost more than {_MAX_STRANDED_TURNS}.";
     }
 
     /// <summary>
@@ -631,35 +671,63 @@ internal class StepForceHandler(
     }
 
     /// <summary>
-    /// Reads the two facts about a Force's template that movement depends on: which terrain it can cross, and how far it can go in a turn.
+    /// Reads what movement needs from each template: which terrain it can cross, how far it can go in a turn, and what to call it.
     /// </summary>
     /// <remarks>
     /// Projected rather than loaded as an entity, and queried on its own rather than included alongside the Force. <see cref="CompiledUnitTemplate"/>
     /// owns EF complex types for its damage and resistance profiles, and materialising the entity drags those into the query shape — which is both
-    /// wasted work here and, as <c>docs/testing.md</c> records, something the in-memory provider cannot do at all. Selecting only these two scalars
-    /// keeps the read cheap and keeps this handler testable without a container.
+    /// wasted work here and, as <c>docs/testing.md</c> records, something the in-memory provider cannot do at all. Selecting only scalars keeps the read
+    /// cheap and keeps this handler testable without a container.
     /// </remarks>
-    private static async Task<ForceMovementProfile?> GetMovementProfileAsync(AscendantEmpireContext context, int unitTemplateId, CancellationToken cancelToken)
+    private static async Task<IReadOnlyDictionary<int, ForceMovementProfile>> GetMovementProfilesAsync(
+        AscendantEmpireContext context,
+        IReadOnlyCollection<int> unitTemplateIds,
+        CancellationToken cancelToken)
     {
         return await context.CompiledUnitTemplates
             .AsNoTracking()
-            .Where(compiled => compiled.UnitTemplateId == unitTemplateId)
-            .Select(compiled => new ForceMovementProfile(compiled.MovementDomain, compiled.CampaignMovementPoints))
-            .FirstOrDefaultAsync(cancelToken);
+            .Where(compiled => unitTemplateIds.Contains(compiled.UnitTemplateId))
+            .Select(compiled => new { compiled.UnitTemplateId, Profile = new ForceMovementProfile(compiled.MovementDomain, compiled.CampaignMovementPoints, compiled.DisplayName) })
+            .ToDictionaryAsync(row => row.UnitTemplateId, row => row.Profile, cancelToken);
     }
 
     /// <summary>
-    /// Names a Force for a player-facing message, preferring the name it was given over its bare id.
+    /// Names a Force for a player-facing message, preferring the name it was given over its bare id. A Unit in a Command is named as the Command.
     /// </summary>
     private static string DescribeForce(UnitInstance force)
     {
+        if (force.Command is Command command)
+        {
+            return string.IsNullOrWhiteSpace(command.Name) ? $"Command #{command.Id}" : command.Name;
+        }
+
         return string.IsNullOrWhiteSpace(force.Name) ? $"Force #{force.Id}" : force.Name;
     }
+
+    /// <summary>
+    /// Names one Unit for a player-facing message. An unnamed Unit in a Command goes by its template, because the client shows only the Command.
+    /// </summary>
+    private static string DescribeUnit(UnitInstance unit, string templateName)
+    {
+        if (string.IsNullOrWhiteSpace(unit.Name) == false)
+        {
+            return unit.Name;
+        }
+
+        return unit.CommandId is null ? $"Force #{unit.Id}" : $"{templateName} #{unit.Id}";
+    }
+
+    /// <summary>
+    /// A Unit taking the step, with what its template says about how it moves.
+    /// </summary>
+    /// <param name="Description">What a refusal calls it.</param>
+    private sealed record SteppingUnit(UnitInstance Unit, ForceMovementProfile Profile, string Description);
 
     /// <summary>
     /// What a Force's compiled template says about how it moves.
     /// </summary>
     /// <param name="MovementDomain">Which terrain it can cross, and so which movement strategy judges its steps.</param>
     /// <param name="CampaignMovementPoints">Its full allowance for a turn, raw on the Scale 1,000 convention.</param>
-    private sealed record ForceMovementProfile(DomainType MovementDomain, long CampaignMovementPoints);
+    /// <param name="TemplateName">The template's display name.</param>
+    private sealed record ForceMovementProfile(DomainType MovementDomain, long CampaignMovementPoints, string TemplateName);
 }

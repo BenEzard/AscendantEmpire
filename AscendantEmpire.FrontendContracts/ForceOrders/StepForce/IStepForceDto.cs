@@ -17,7 +17,7 @@ namespace AscendantEmpire.FrontendContracts.ForceOrders.StepForce;
 public interface IStepForceDto
 {
     /// <summary>
-    /// Which Force is stepping. A Force is a category rather than a type, so this is a <c>UnitInstance</c> id today; see <c>docs/Terminology.md</c>.
+    /// Which Force is stepping, by the <c>UnitInstance</c> id of a Unit in it. A Unit in a Command takes the whole Command with it.
     /// </summary>
     int UnitInstanceId { get; }
 

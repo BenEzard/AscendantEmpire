@@ -7,8 +7,11 @@ namespace AscendantEmpire.BackendContracts.ForceOrders.StepForce;
 /// The outcome of a successful single-tile step: where the Force ended up, what it cost, and what the player can now see.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Movement points cross this boundary as decimals. They are stored raw on the Scale 1,000 fixed-point convention, and that convention stays behind
 /// the API so no consumer has to know it.
+/// </para>
+/// <para>For a Command, the movement figures and the cost are those of the Unit with the least movement left, which is what the Command has left.</para>
 /// </remarks>
 public record StepForceResult
 {

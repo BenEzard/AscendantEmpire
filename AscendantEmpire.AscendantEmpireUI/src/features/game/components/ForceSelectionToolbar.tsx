@@ -3,6 +3,7 @@ import Tooltip from "@/components/ui/Tooltip";
 import ObservedForce from "@/features/map/components/ObservedForce";
 import { TILE_SIZE_PX } from "@/features/map/components/TileGrid";
 import type { ObservedForceTile } from "@/features/map/components/TileTypes";
+import { describeForceId, groupUnitsIntoForces } from "@/features/map/util/commandForces";
 import type { ForceBuildingProgress } from "@/types/map/ForceBuildingProgress";
 import { formatCompactAmount } from "@/util/number";
 import { formatMovementPoints } from "../util/formatMovementPoints";
@@ -11,8 +12,8 @@ export interface ForceSelectionToolbarTile {
   x: number;
   y: number;
   /**
-   * The forces to offer. Only ever the player's own — the caller filters by ownership before building this, so
-   * an enemy force sharing the tile is drawn on the map but never selectable here.
+   * The units to offer, which the bar shows as one entry per Command or lone unit. Only ever the player's own — the caller
+   * filters by ownership before building this, so an enemy force sharing the tile is drawn on the map but never selectable here.
    */
   forces: ObservedForceTile[];
 }
@@ -93,7 +94,7 @@ function buildForceLabel(force: ObservedForceTile): string {
   const movementSuffix = movement == null ? "" : `, ${movement} movement points`;
   const statusSuffix = force.building == null ? movementSuffix : `, ${describeBuilding(force.building, false)}`;
 
-  return `Force #${force.id} — ${force.healthyTroops} healthy, ${force.injuredTroops} injured${statusSuffix}`;
+  return `${describeForceId(force)} — ${force.healthyTroops} healthy, ${force.injuredTroops} injured${statusSuffix}`;
 }
 
 /**
@@ -131,7 +132,7 @@ export default function ForceSelectionToolbar({
   // The id tiebreak is what makes the order stable: tile.forces arrives in whatever order the query returned it,
   // and without a second key the buttons would shuffle under the cursor on every refetch. Ordering does shift as
   // forces spend their movement during a turn — that is the point of the first key.
-  const orderedForces = [...tile.forces].sort(
+  const orderedForces = groupUnitsIntoForces(tile.forces).sort(
     (a, b) => Number(b.hasCampaignMovementRemaining) - Number(a.hasCampaignMovementRemaining) || a.id - b.id,
   );
 

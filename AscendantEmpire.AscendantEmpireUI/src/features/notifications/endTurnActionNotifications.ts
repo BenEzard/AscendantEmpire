@@ -52,7 +52,7 @@ function actionFor(groupType: NotificationGroupType, action: PossibleAction): No
   }
 
   if (groupType === "unit-needs-orders" || groupType === "force-in-peril") {
-    return { kind: "select-force", forceId: action.id };
+    return { kind: "select-force", forceId: action.id, recordTypeId: action.recordTypeId };
   }
 
   return { kind: "none" };

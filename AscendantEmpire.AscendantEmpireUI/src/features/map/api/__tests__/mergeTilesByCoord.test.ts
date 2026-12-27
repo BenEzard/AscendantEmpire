@@ -4,6 +4,7 @@ function force(id: number): ObservedForceDto {
   return {
     id,
     recordType: 1,
+    commandId: null,
     ownerPlayerId: 1,
     unitTemplateId: 1,
     healthyTroops: 50,

@@ -64,7 +64,7 @@ public class Command
     /// The Units serving under this Command.
     /// </summary>
     /// <remarks>
-    /// Every member stands on the same campaign tile as the Command itself. Recruiting creates them together, and a member is refused a campaign step on its own.
+    /// Every member stands on the same campaign tile as the Command itself. Recruiting creates them together, and a campaign step moves all of them and the Command, or none.
     /// </remarks>
     public virtual ICollection<UnitInstance> Units { get; set; } = [];
 }

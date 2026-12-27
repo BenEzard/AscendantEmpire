@@ -273,6 +273,7 @@ internal class GetPlayerCampaignMapHandler(
                     {
                         Id = ot.UnitInstanceId,
                         RecordType = ot.RecordType,
+                        CommandId = ot.CommandId,
                         OwnerPlayerId = ot.PlayerId,
                         UnitTemplateId = ot.UnitTemplateId,
                         HealthyTroops = ot.HealthyTroops,

@@ -83,6 +83,9 @@ public class ForceOrdersController : ControllerBase
     /// The response carries the Force's new position and movement points together with the player's refreshed view of the map, so the client can
     /// patch the tiles it already holds — the one the Force left, the one it arrived on, and any newly revealed by the move — rather than reloading.
     /// </para>
+    /// <para>
+    /// Naming any Unit of a Command steps the whole Command. If one of its Units cannot take the step, none does, and each Unit at fault is named.
+    /// </para>
     /// <para>A refusal is a 400 whose message is written to be shown to the player as it stands: which tile, and why it cannot be entered.</para>
     /// </remarks>
     /// <response code="200">The Force moved. Returns its new position, its remaining movement, and the refreshed map view</response>

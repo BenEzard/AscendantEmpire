@@ -52,6 +52,7 @@ function force(overrides: Partial<ObservedForceTile> = {}): ObservedForceTile {
   return {
     id: 1,
     recordType: 1,
+    commandId: null,
     ownerPlayerId: THIS_PLAYER_ID,
     unitTemplateId: 1,
     healthyTroops: 50,
@@ -467,11 +468,11 @@ describe("useForceSelection", () => {
     });
 
     it("refuses to move an arbitrary one of several selected forces", () => {
-      const { result } = selectForceAt(5, 4);
+      const { result } = renderForceSelection();
+      const other = force({ id: 2 });
 
-      act(() => {
-        result.current.chooseForce(force({ id: 2 }), true);
-      });
+      act(() => result.current.selectForceFromTile({ ...tile([force({ id: 1 }), other]), x: 5, y: 4 }));
+      act(() => result.current.chooseForce(other, true));
 
       expect(result.current.getStepToTile({ ...tile([]), x: 6, y: 4 }).kind).toBe("multiple-selected");
     });
@@ -990,6 +991,83 @@ describe("useForceSelection", () => {
   });
 
   /** Cancelling loses work, so it is always confirmed first, in the backend's wording for what the force is doing. */
+  describe("a Command", () => {
+    const strongMember = force({ id: 1, commandId: 40, healthyTroops: 60, campaignMovementRemaining: 2 });
+    const weakMember = force({ id: 2, commandId: 40, healthyTroops: 40, campaignMovementRemaining: 1 });
+    const loneForce = force({ id: 3, healthyTroops: 80 });
+
+    function selectCommand() {
+      const view = renderForceSelection();
+
+      act(() => view.result.current.selectForceFromTile(tile([strongMember, weakMember, loneForce])));
+
+      return view;
+    }
+
+    it("is drawn and selected as one Force, outranking a lone Force it only beats on total strength", () => {
+      const { result } = selectCommand();
+
+      expect(selectedIds(result)).toEqual([1, 2]);
+      expect(result.current.selectedForceCount).toBe(1);
+      expect(result.current.getVisibleForceId(tile([strongMember, weakMember, loneForce]))).toBe(1);
+    });
+
+    it("steps as a single Force, but not alongside another", () => {
+      const { result } = selectCommand();
+      const neighbour = { ...tile([]), x: 4, y: 4 };
+
+      expect(result.current.getForceToStep()?.id).toBe(1);
+      expect(result.current.getStepToTile(neighbour)).toEqual({ kind: "step", unitInstanceId: 1, direction: "East" });
+
+      act(() => result.current.chooseForce(loneForce, true));
+
+      expect(result.current.getForceToStep()).toBeNull();
+      expect(result.current.getStepToTile(neighbour).kind).toBe("multiple-selected");
+    });
+
+    it("comes out of the selection whole when ctrl+clicked, and goes back in whole", () => {
+      const { result } = selectCommand();
+
+      act(() => result.current.chooseForce(strongMember, true));
+      expect(selectedIds(result)).toEqual([]);
+
+      act(() => result.current.chooseForce(strongMember, true));
+      expect(selectedIds(result)).toEqual([1, 2]);
+    });
+
+    it("takes every unit's fresh state from the step, so the next step is judged on all of them", () => {
+      const { result } = selectCommand();
+      const arrived = [
+        { ...strongMember, campaignMovementRemaining: 1 },
+        { ...weakMember, campaignMovementRemaining: 0, hasCampaignMovementRemaining: false },
+      ];
+
+      act(() => result.current.onForceMoved(stepResult({ x: 4, y: 4, campaignMovementRemaining: 0, forcesOnDestination: arrived })));
+
+      expect(result.current.selectedForces).toEqual(arrived);
+      expect(result.current.forceSelectionTile?.forces).toEqual(arrived);
+    });
+
+    it.each([
+      { commandUnits: [strongMember], isOffered: true },
+      { commandUnits: [strongMember, weakMember], isOffered: false },
+    ])("can be split only while it holds one unit: $commandUnits.length", async ({ commandUnits, isOffered }) => {
+      vi.mocked(getForceContextActions).mockResolvedValue([
+        { actionType: "SplitForce", label: "Split Force", displayOrder: 1, isEnabled: true, disabledReasons: [], confirmationMessage: null },
+      ]);
+
+      const openToast = vi.fn();
+      const { result } = renderForceSelection(openToast);
+
+      act(() => result.current.selectForceFromTile(tile(commandUnits)));
+      await waitFor(() => expect(result.current.contextActionToolbarActions).toHaveLength(1));
+      act(() => result.current.contextActionToolbarActions[0].onClick());
+
+      expect(result.current.splitDialogForceId).toBe(isOffered ? 1 : null);
+      expect(openToast).toHaveBeenCalledTimes(isOffered ? 0 : 1);
+    });
+  });
+
   describe("the cancel activity action", () => {
     const building = { structureName: "Village" } as unknown as ObservedForceTile["building"];
 

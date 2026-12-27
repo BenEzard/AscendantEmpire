@@ -9,7 +9,7 @@ export interface NotificationsHostProps {
   toolbarBottomPx: number;
   onPanTo: (x: number, y: number) => void;
   onOpenDialog: (dialog: "unit-orders" | "trade" | "city" | "research", payload?: unknown) => void;
-  onSelectForce: (x: number, y: number, forceId: number) => void;
+  onSelectForce: (x: number, y: number, forceId: number, recordTypeId: number) => void;
   onOpenIntroduction: (playerId: number) => void;
   onPanelOpenChange?: (open: boolean) => void;
 }
@@ -61,7 +61,7 @@ export default function NotificationsHost({ toolbarBottomPx, onPanTo, onOpenDial
     (item: NotificationItem) => {
       if (item.location) onPanTo(item.location.x, item.location.y);
       if (item.action?.kind === "open-dialog") onOpenDialog(item.action.dialog, item.action.payload);
-      if (item.action?.kind === "select-force" && item.location) onSelectForce(item.location.x, item.location.y, item.action.forceId);
+      if (item.action?.kind === "select-force" && item.location) onSelectForce(item.location.x, item.location.y, item.action.forceId, item.action.recordTypeId);
       if (item.action?.kind === "open-introduction") onOpenIntroduction(item.action.playerId);
     },
     [onOpenDialog, onOpenIntroduction, onPanTo, onSelectForce],

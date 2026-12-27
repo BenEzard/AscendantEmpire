@@ -75,7 +75,7 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         UnitInstance force = await context.UnitInstances.SingleAsync(f => f.Id == _FORCE_ID);
 
-        ServiceResultBase result = await _writer.MoveAsync(context, force, _DESTINATION_TILE_ID, _PLAYER_TURN_ID);
+        ServiceResultBase result = await _writer.MoveAsync(context, [force], _DESTINATION_TILE_ID, _PLAYER_TURN_ID);
 
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
         Assert.That(await ReloadForceAsync(), Has.Property(nameof(UnitInstance.CampaignMapTileId)).EqualTo(_START_TILE_ID), "Nothing is saved until the caller saves.");
@@ -107,7 +107,7 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         UnitInstance force = await context.UnitInstances.SingleAsync(f => f.Id == _FORCE_ID);
 
-        ServiceResult<int> result = await _writer.MoveAsync(context, force, _DESTINATION_TILE_ID, _PLAYER_TURN_ID);
+        ServiceResult<int> result = await _writer.MoveAsync(context, [force], _DESTINATION_TILE_ID, _PLAYER_TURN_ID);
 
         Assert.That(result.SuccessValue, Is.EqualTo(_TURN_SEQUENCE));
     }
@@ -121,7 +121,7 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         UnitInstance force = await context.UnitInstances.SingleAsync(f => f.Id == _FORCE_ID);
 
-        ServiceResultBase result = await _writer.MoveAsync(context, force, _DESTINATION_TILE_ID, _PLAYER_TURN_ID);
+        ServiceResultBase result = await _writer.MoveAsync(context, [force], _DESTINATION_TILE_ID, _PLAYER_TURN_ID);
 
         await context.SaveChangesAsync();
 
@@ -141,7 +141,7 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         UnitInstance detachedForce = await context.UnitInstances.AsNoTracking().SingleAsync(f => f.Id == _FORCE_ID);
 
-        ServiceResultBase result = await _writer.MoveAsync(context, detachedForce, _DESTINATION_TILE_ID, _PLAYER_TURN_ID);
+        ServiceResultBase result = await _writer.MoveAsync(context, [detachedForce], _DESTINATION_TILE_ID, _PLAYER_TURN_ID);
 
         using (Assert.EnterMultipleScope())
         {
@@ -159,7 +159,7 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         UnitInstance force = await context.UnitInstances.SingleAsync(f => f.Id == _FORCE_ID);
 
-        ServiceResultBase result = await _writer.MoveAsync(context, force, _START_TILE_ID, _PLAYER_TURN_ID);
+        ServiceResultBase result = await _writer.MoveAsync(context, [force], _START_TILE_ID, _PLAYER_TURN_ID);
 
         using (Assert.EnterMultipleScope())
         {

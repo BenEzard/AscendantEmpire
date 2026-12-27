@@ -6,6 +6,7 @@ import type { StructureDisplayInfoDto } from "@/features/map/api/structureDispla
 import type { ObservedForceTile, TileCell } from "@/features/map/components/TileTypes";
 import { playerCampaignTilesKey } from "@/features/map/hooks/useCampaignMapTiles";
 import { structureDisplayInfoKey, type StructureDisplayLookup } from "@/features/map/hooks/useStructureDisplayInfo";
+import { groupUnitsIntoForces, isSameForce } from "@/features/map/util/commandForces";
 import { findReplacedStructure } from "@/features/map/util/findReplacedStructure";
 import type { ForceSelectionToolbarTile } from "../components/ForceSelectionToolbar";
 import type { ContextActionToolbarAction } from "../components/ContextActionToolbar";
@@ -95,6 +96,8 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
 
   // A list rather than a single force: the selection bar is a multi-select (ctrl/⌘+click). Ordered by the
   // click that added each one, which is what makes "the force just clicked" a meaningful notion below.
+  //
+  // Held as units, so a selected Command is all of its units.
   const [selectedForces, setSelectedForces] = useState<ObservedForceTile[]>([]);
   const [visibleForceIdsByTile, setVisibleForceIdsByTile] = useState<Record<string, number>>({});
 
@@ -224,6 +227,9 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
     [selectedForces],
   );
 
+  // How many Forces the selection is, with a Command counting as one. What a move is judged on.
+  const selectedForceCount = useMemo(() => groupUnitsIntoForces(selectedForces).length, [selectedForces]);
+
   // The ids the actions query is keyed on. Sorted here so the identity is stable while the selection's contents
   // are, however the player reordered it by ctrl+clicking things off and on again.
   const selectedForceIdList = useMemo(
@@ -249,13 +255,16 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
 
   const getVisibleForceForTile = useCallback(
     (tile: TileCell, options?: { forces?: ObservedForceTile[] }) => {
-      const forces = options?.forces ?? tile.forces ?? [];
-      if (forces.length === 0) return null;
+      const units = options?.forces ?? tile.forces ?? [];
+      if (units.length === 0) return null;
+
+      const forces = groupUnitsIntoForces(units);
 
       const visibleForceId = visibleForceIdsByTile[getTileKey(tile.x, tile.y)];
-      if (visibleForceId != null) {
-        const visibleForce = forces.find((force) => force.id === visibleForceId);
-        if (visibleForce) return visibleForce;
+      const pinnedUnit = units.find((unit) => unit.id === visibleForceId);
+
+      if (pinnedUnit != null) {
+        return forces.find((force) => isSameForce(force, pinnedUnit)) ?? null;
       }
 
       return getForceWithMaxHealthy(forces);
@@ -275,14 +284,17 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
    */
   const chooseForce = useCallback(
     (force: ObservedForceTile, append: boolean = false) => {
-      const wasSelected = selectedForces.some((selected) => selected.id === force.id);
+      const wasSelected = selectedForces.some((selected) => isSameForce(selected, force));
+
+      // The bar's entry for a Command only sums its units up, so the units themselves come from the tile.
+      const units = (forceSelectionTile?.forces ?? [force]).filter((unit) => isSameForce(unit, force));
 
       if (!append) {
-        setSelectedForces([force]);
+        setSelectedForces(units);
       } else if (wasSelected) {
-        setSelectedForces((current) => current.filter((selected) => selected.id !== force.id));
+        setSelectedForces((current) => current.filter((selected) => !isSameForce(selected, force)));
       } else {
-        setSelectedForces((current) => [...current, force]);
+        setSelectedForces((current) => [...current, ...units]);
       }
 
       if (forceSelectionTile == null) return;
@@ -314,8 +326,9 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
   const getStepToTile = useCallback(
     (tile: TileCell): StepPlan => {
       if (selectedForces.length === 0) return { kind: "nothing-selected" };
-      if (selectedForces.length > 1) return { kind: "multiple-selected" };
+      if (selectedForceCount > 1) return { kind: "multiple-selected" };
 
+      // Any unit stands for its whole Command, which the server moves together.
       const force = selectedForces[0];
       const origin = tileByForceId[force.id];
 
@@ -330,7 +343,7 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
 
       return { kind: "step", unitInstanceId: force.id, direction };
     },
-    [selectedForces, tileByForceId],
+    [selectedForceCount, selectedForces, tileByForceId],
   );
 
   /**
@@ -347,19 +360,26 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
       const destinationTile = result.tiles.find((tile) => tile.xCoord === xCoord && tile.yCoord === yCoord);
       const forcesOnDestination = destinationTile?.forces ?? [];
 
-      // The server's own account of the force after the step. Preferred over patching the snapshot we hold, because it is
-      // current in every field rather than just the one we happened to know had changed.
-      const movedForce = forcesOnDestination.find((force) => force.id === unitInstanceId);
+      setSelectedForces((current) => {
+        const mover = current.find((force) => force.id === unitInstanceId);
 
-      setSelectedForces((current) =>
-        current.map((force) =>
-          force.id === unitInstanceId
-            ? // Falls back to patching movement only, for the case where refreshing the player's view of the map failed and
-              // the response carries no tiles. The step itself still happened, so the bar must still show it was paid for.
-              (movedForce ?? { ...force, campaignMovementRemaining, hasCampaignMovementRemaining: campaignMovementRemaining > 0 })
-            : force,
-        ),
-      );
+        if (mover == null) return current;
+
+        return current.map((force) => {
+          if (!isSameForce(force, mover)) return force;
+
+          // The server's own account of the unit after the step is preferred, being current in every field. It falls back to
+          // patching movement only, for the case where refreshing the player's view of the map failed and the response carries
+          // no tiles. The step itself still happened, so the bar must still show it was paid for.
+          return (
+            forcesOnDestination.find((moved) => moved.id === force.id) ?? {
+              ...force,
+              campaignMovementRemaining,
+              hasCampaignMovementRemaining: campaignMovementRemaining > 0,
+            }
+          );
+        });
+      });
 
       // The tile pin follows the force to its destination so that tile draws it. The stale pin on the tile it left needs no
       // clearing: getVisibleForceForTile falls back to the strongest force present when the pinned id isn't there any more.
@@ -394,8 +414,8 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
    * what is selected, not how to talk to the API.
    */
   const getForceToStep = useCallback(() => {
-    return selectedForces.length === 1 ? selectedForces[0] : null;
-  }, [selectedForces]);
+    return selectedForceCount === 1 ? selectedForces[0] : null;
+  }, [selectedForceCount, selectedForces]);
 
   // The backend decides which actions apply to the selection and whether each can be taken right now. With
   // several forces selected it judges every one of them: an action is enabled only when all of them can take it.
@@ -580,7 +600,7 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
         const displayedOwnedForce =
           ownedForces.find((force) => force.id === preferredForceId) ?? getVisibleForceForTile(t, { forces: ownedForces }) ?? ownedForces[0];
 
-        setSelectedForces([displayedOwnedForce]);
+        setSelectedForces(ownedForces.filter((force) => isSameForce(force, displayedOwnedForce)));
         setVisibleForceIdsByTile((current) => ({
           ...current,
           [getTileKey(t.x, t.y)]: displayedOwnedForce.id,
@@ -615,6 +635,7 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
 
   return {
     selectedForces,
+    selectedForceCount,
     selectedForceIds,
     selectedForceIdList,
     selectedForceTileKeys,

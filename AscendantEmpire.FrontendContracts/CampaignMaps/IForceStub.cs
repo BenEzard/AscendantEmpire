@@ -8,6 +8,11 @@ public interface IForceStub
     public RecordType RecordType { get; }
 
     /// <summary>
+    /// The Command this Unit serves under, or <c>null</c> when it operates alone. Units sharing one are drawn, selected and moved as one Force.
+    /// </summary>
+    public int? CommandId { get; }
+
+    /// <summary>
     /// The player who owns this Force — ownership, not command.
     /// </summary>
     public int OwnerPlayerId { get; init; }

@@ -1,6 +1,6 @@
 # Force Instances — Roadmap for Tables and Endpoints
 
-A fielded **Force** today is a thin thing. `units.UnitInstances` holds a template id, a tile, a headcount split two ways and a movement counter that is refilled when its owner's turn opens. A `units.Commands` row can be recruited at a settlement but not moved. An unled Force can be split. Everything else the design describes — officers, supply, veterancy, stances, merging, a roster the player can actually look at — is either doc-only or a `TODO` in a pipeline stub.
+A fielded **Force** today is a thin thing. `units.UnitInstances` holds a template id, a tile, a headcount split two ways and a movement counter that is refilled when its owner's turn opens. A `units.Commands` row can be recruited at a settlement and moved as one Force. An unled Force can be split. Everything else the design describes — officers, supply, veterancy, stances, merging, a roster the player can actually look at — is either doc-only or a `TODO` in a pipeline stub.
 
 This document plans the route from there to a Force that feels present **on the map** and **in the player's
 hands**. It is a plan for *tables and endpoints*, sequenced by dependency, not a design document: where the
@@ -55,7 +55,7 @@ Three axes, and the phases below are ordered so each one leaves the game playabl
 1. **Across turns** — state that persists and advances. Movement replenishment is **done** (`TM-3`, delivered as
    `F-14`); supply is still a `TODO` in `CheckUnitSupply` and healing a `TODO` in `HealTroops`. This was the
    cheapest gap and the most visible: every Force in the selection toolbar used to render greyed out.
-2. **On the map** — what a Force *is* to the tile it stands on. An unled Force splits (`TM-4`); Commands cannot move, form in the field or disband, nothing merges, there is no stance, no facing, no entrenchment, no supply marker.
+2. **On the map** — what a Force *is* to the tile it stands on. An unled Force splits (`TM-4`); Commands move as one Force but cannot form in the field or disband, nothing merges, there is no stance, no facing, no entrenchment, no supply marker.
 3. **For the player** — the management layer. No officer exists as an entity, so a Command has no commander and
    none of its rank-derived limits are enforceable. There is no roster, no upkeep view, no history.
 
@@ -151,7 +151,7 @@ toolbar's ordering all at once.
 
 ## Phase 2 — Command lifecycle
 
-**Purpose.** A Command can be recruited at a settlement, but it cannot move, be formed in the field, joined, left or disbanded, and the map, vision and toolbar projections still treat its Units as separate Forces. This phase makes a Command act as one Force.
+**Purpose.** A Command can be recruited at a settlement, moved, and shown on the map and in the selection bar as one Force, but it cannot be formed in the field, joined, left or disbanded, and vision and the context actions still treat its Units separately. This phase completes a Command's life as one Force.
 
 ### Column changes
 
@@ -186,7 +186,7 @@ the Command rather than fanning it out to members.
 
 ### Projection work in the same phase
 
-* `MapObserver` / `DTForceStub` / `ObservedForce` gain their `RecordType.Command` arm and stop assuming Unit.
+* `MapObserver` gains its `RecordType.Command` arm and stops assuming Unit. `DTForceStub` and `ObservedForce` stay one per Unit and carry a `CommandId`, which the client groups them by.
 * `ForceActionContextBuilder` builds a `ForceActionForce` for a Command (strength summed, movement minimised).
 * Vision: Units in a Command **share detection and sight**. Today every observer is independent; a Command
   becomes one observer whose sight is the best of its members'.

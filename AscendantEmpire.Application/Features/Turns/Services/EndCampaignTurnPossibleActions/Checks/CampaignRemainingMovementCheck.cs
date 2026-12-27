@@ -1,4 +1,5 @@
 ﻿using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Turns;
@@ -22,49 +23,59 @@ internal sealed class CampaignRemainingMovementCheck(
     {
         await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync(cancellationToken);
 
-        // Find Forces with remaining movement on the Campaign Map
-        var idleForces = await db.UnitInstances
-            .Where(t => t.GameId == actionContext.GameId)
-            .Where(t => t.PlayerId == actionContext.PlayerId)
-            .Where(t => t.BattleMapTileId == null)
-            .Where(t => t.HealthyCount + t.InjuredCount > 0)
-            // A builder already has its orders until its Structure is finished.
-            .Where(t => t.BuildingStructureInstanceId == null)
-            // A Command cannot move yet, so its Units would be listed every Turn.
-            .Where(t => t.CommandId == null)
-            // Strictly positive, and no threshold beyond that. A Force holding any movement at all may enter a tile, whatever the tile costs, so any
-            // movement at all might be enough to go somewhere — while a Force sitting on zero, or in debt after crossing expensive ground, certainly
-            // cannot. This is still a first filter: it says the Force *has* movement, not that anywhere is open to it.
-            .Where(t => t.CampaignMovementRemaining > 0)
-            .Select(t => new
+        var units = await db.UnitInstances
+            .Where(unit => unit.GameId == actionContext.GameId)
+            .Where(unit => unit.PlayerId == actionContext.PlayerId)
+            .Select(unit => new
             {
-                t.Id,
-                t.UnitTemplateId,
-                TemplateName = t.UnitTemplate.Compiled!.DisplayName,
-                t.CampaignMovementRemaining,
-                t.UnitTemplate.Compiled!.CampaignMovementPoints,
-                t.HealthyCount,
-                t.InjuredCount,
-                t.InitialStrength,
-                Coord = new Coord(t.CampaignMap.XCoord, t.CampaignMap.YCoord),
+                unit.Id,
+                unit.CommandId,
+                CommandName = unit.Command!.Name,
+                unit.UnitTemplateId,
+                TemplateName = unit.UnitTemplate.Compiled!.DisplayName,
+                unit.CampaignMovementRemaining,
+                unit.UnitTemplate.Compiled!.CampaignMovementPoints,
+                unit.HealthyCount,
+                unit.InjuredCount,
+                unit.InitialStrength,
+                Coord = new Coord(unit.CampaignMap.XCoord, unit.CampaignMap.YCoord),
+                // Strictly positive, and no threshold beyond that. A Force holding any movement at all may enter a tile, whatever the tile costs, so any
+                // movement at all might be enough to go somewhere — while a Force sitting on zero, or in debt after crossing expensive ground, certainly
+                // cannot. This is still a first filter: it says the Force *has* movement, not that anywhere is open to it.
+                //
+                // A builder already has its orders until its Structure is finished.
+                CanStep = unit.CampaignMovementRemaining > 0
+                    && unit.BattleMapTileId == null
+                    && unit.BuildingStructureInstanceId == null
+                    && unit.HealthyCount + unit.InjuredCount > 0
             })
             .ToListAsync(cancellationToken);
 
         // TODO: Analyse the idle Forces and surrounding radius to see if any of them can actually move anywhere.
 
-        return [.. idleForces.Select(t =>
-            new PossibleAction
+        // A Command steps only while every one of its Units can.
+        return [.. units
+            .GroupBy(unit => ForceKey.Of(unit.Id, unit.CommandId))
+            .Where(force => force.All(unit => unit.CanStep))
+            .Select(force =>
             {
-                Category = InformationCategory.Military,
-                Type = PossibleActionType.ForceNeedsOrders,
-                Description = ForceMovementDescription.Describe(t.TemplateName, t.CampaignMovementRemaining, t.CampaignMovementPoints),
-                Id = t.Id,
-                Coord = t.Coord,
-                RecordTypeId = (int)RecordType.Unit, // TODO: Determine whether this is a Unit or a Command
-                UnitTemplateId = t.UnitTemplateId,
-                HealthyCount = t.HealthyCount,
-                InjuredCount = t.InjuredCount,
-                InitialStrength = t.InitialStrength
+                var slowest = force.MinBy(unit => unit.CampaignMovementRemaining)!;
+                var strongest = force.MaxBy(unit => unit.HealthyCount)!;
+                string name = force.Key.Kind == RecordType.Command ? slowest.CommandName ?? "Command" : slowest.TemplateName;
+
+                return new PossibleAction
+                {
+                    Category = InformationCategory.Military,
+                    Type = PossibleActionType.ForceNeedsOrders,
+                    Description = ForceMovementDescription.Describe(name, slowest.CampaignMovementRemaining, slowest.CampaignMovementPoints),
+                    Id = force.Key.Id,
+                    Coord = slowest.Coord,
+                    RecordTypeId = (int)force.Key.Kind,
+                    UnitTemplateId = strongest.UnitTemplateId,
+                    HealthyCount = force.Sum(unit => unit.HealthyCount),
+                    InjuredCount = force.Sum(unit => unit.InjuredCount),
+                    InitialStrength = force.Sum(unit => unit.InitialStrength)
+                };
             })];
     }
 }

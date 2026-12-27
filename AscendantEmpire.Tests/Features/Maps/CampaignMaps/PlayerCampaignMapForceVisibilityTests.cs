@@ -532,7 +532,10 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
 
         List<ObservedForce> reported = await ReportedForcesAsync(gameId, viewer.Id);
 
-        Assert.That(reported.Select(force => force.Id), Is.SupersetOf(rivalForces.Select(force => force.Id)));
+        Assert.That(
+            reported.Where(force => force.CommandId == commandId).Select(force => force.Id),
+            Is.EquivalentTo(rivalForces.Select(force => force.Id)),
+            "Each names its Command, which is what the client groups them by.");
     }
 
     /// <summary>

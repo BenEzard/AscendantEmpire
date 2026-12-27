@@ -498,7 +498,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
 
         UnitInstance attacker = engagement.Attackers.Single();
 
-        ServiceResultBase moveResult = await RealForceWriter().MoveAsync(context, attacker, _targetTileId, _playerTurnId);
+        ServiceResultBase moveResult = await RealForceWriter().MoveAsync(context, [attacker], _targetTileId, _playerTurnId);
 
         Assert.That(moveResult.HasSucceeded, Is.True, () => string.Join("; ", moveResult.Errors));
 

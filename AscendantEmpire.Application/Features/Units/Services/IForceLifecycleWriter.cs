@@ -25,21 +25,29 @@ namespace AscendantEmpire.Application.Features.Units.Services;
 public interface IForceLifecycleWriter
 {
     /// <summary>
-    /// Stages a Force's move onto another tile, and the <c>Moved</c> row that records it, on the caller's context.
+    /// Stages the move of Units onto another tile together, and a <c>Moved</c> row for each, on the caller's context.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Does not save.</b> The caller's own <c>SaveChangesAsync</c> commits the new tile and the row in one statement batch, alongside anything else they changed about the Force - movement
+    /// <b>Does not save.</b> The caller's own <c>SaveChangesAsync</c> commits the new tiles and the rows in one statement batch, alongside anything else they changed about the Units - movement
     /// points, typically. On failure nothing has been staged, and the caller should refuse the move rather than save.
     /// </para>
     /// <para>
-    /// The Force must be one the context is already tracking as an existing row, because the tile is set through the change tracker. A move onto the tile the Force already stands on is refused:
+    /// Every Unit in one call shares a single sequence number: a Command moves as one Force. The Command's own tile is the caller's to change, in the same save.
+    /// </para>
+    /// <para>
+    /// Each Unit must be one the context is already tracking as an existing row, because the tile is set through the change tracker. A move onto the tile a Unit already stands on is refused:
     /// it is not a position change, and a row whose from and to tiles matched would give the fold a step with no direction.
     /// </para>
     /// </remarks>
-    /// <param name="playerTurnId">The open Turn the move happens during, which its row is stamped with.</param>
-    /// <returns>The sequence the move's row was stamped with.</returns>
-    Task<ServiceResultBase.ServiceResult<int>> MoveAsync(AscendantEmpireContext context, UnitInstance force, int destinationTileId, int playerTurnId, CancellationToken cancelToken = default);
+    /// <param name="playerTurnId">The open Turn the move happens during, which its rows are stamped with.</param>
+    /// <returns>The sequence the move's rows were stamped with.</returns>
+    Task<ServiceResultBase.ServiceResult<int>> MoveAsync(
+        AscendantEmpireContext context,
+        IReadOnlyCollection<UnitInstance> units,
+        int destinationTileId,
+        int playerTurnId,
+        CancellationToken cancelToken = default);
 
     /// <summary>
     /// Adds new Forces to the context and saves them, together with the <c>Created</c> rows that record them when there is a Turn to stamp them with.

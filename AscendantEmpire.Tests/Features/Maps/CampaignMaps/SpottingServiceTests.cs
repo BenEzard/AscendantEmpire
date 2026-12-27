@@ -317,6 +317,20 @@ internal class SpottingServiceTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("Every Unit of a stepping Command watches from the destination, though none has been saved there, so an enemy only one of them can see from it is spotted.")]
+    public async Task ShouldWatchFromTheDestinationWithEveryUnitOfACommandAsync()
+    {
+        _reader.Observers.Add(SightTestData.Unit(id: 1, _MOVER_PLAYER_ID, x: 1, y: 1, sightRange: 0));
+        _reader.Observers.Add(SightTestData.Unit(id: 2, _MOVER_PLAYER_ID, x: 1, y: 1, sightRange: 2));
+        await AddForceAsync(id: 1, _MOVER_PLAYER_ID, x: 1, y: 1, _PLAIN_TEMPLATE_ID, commandId: 30);
+        await AddForceAsync(id: 2, _MOVER_PLAYER_ID, x: 1, y: 1, _PLAIN_TEMPLATE_ID, commandId: 30);
+        await AddForceAsync(id: 3, _WATCHER_PLAYER_ID, x: 6, y: 5, _CONSPICUOUS_TEMPLATE_ID);
+
+        await RollOnStepAsync(new ForceKey(RecordType.Command, 30), x: 5, y: 4);
+
+        Assert.That((await RowsAsync()).Single().UnitInstanceId, Is.EqualTo(3));
+    }
+
     [Test, Description("A Force already spotted is not rolled for again on a step, so its original stamp survives.")]
     public async Task ShouldNotRerollAForceAlreadySpottedAsync()
     {
@@ -342,11 +356,16 @@ internal class SpottingServiceTests : InMemoryTestBase
         await context.SaveChangesAsync();
     }
 
-    private async Task RollOnStepAsync(int movedUnitInstanceId, int x, int y)
+    private Task RollOnStepAsync(int movedUnitInstanceId, int x, int y)
+    {
+        return RollOnStepAsync(new ForceKey(RecordType.Unit, movedUnitInstanceId), x, y);
+    }
+
+    private async Task RollOnStepAsync(ForceKey movedForce, int x, int y)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        var step = new SpottingStep(_GAME_ID, _MOVER_PLAYER_ID, _PLAYER_TURN_ID, _ROUND, _TURN_SEQUENCE, new ForceKey(RecordType.Unit, movedUnitInstanceId), new Coord(x, y));
+        var step = new SpottingStep(_GAME_ID, _MOVER_PLAYER_ID, _PLAYER_TURN_ID, _ROUND, _TURN_SEQUENCE, movedForce, new Coord(x, y));
 
         ServiceResultBase result = await _service.RollOnStepAsync(context, step);
 

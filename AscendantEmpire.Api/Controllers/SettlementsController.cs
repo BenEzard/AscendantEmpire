@@ -201,7 +201,7 @@ public class SettlementsController : ControllerBase
     /// Recruit a Command, with all of its Units, in one of the calling Player's finished Settlements, village or larger.
     /// </summary>
     /// <remarks>
-    /// Each Unit is held to the same rules as one recruited on its own, and if any is refused none is recruited. A Unit in a Command cannot move yet.
+    /// Each Unit is held to the same rules as one recruited on its own, and if any is refused none is recruited.
     /// </remarks>
     /// <response code="201">The Command was recruited</response>
     /// <response code="400">Validation error, or the Settlement cannot recruit one of these Units at its size</response>
