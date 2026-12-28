@@ -188,7 +188,7 @@ describe("BattleMapView", () => {
     expect(screen.getByTestId("tile-circle")).toBeInTheDocument();
   });
 
-  it("outlines what can be seen from the clicked tile, only while line of sight is switched on", async () => {
+  it("outlines and dots what can be seen from the clicked tile, only while line of sight is switched on", async () => {
     await renderView();
     await userEvent.click(await screen.findByTitle(firstTile(1)));
 
@@ -197,6 +197,7 @@ describe("BattleMapView", () => {
     await click("Line of sight");
 
     expect(await screen.findByTestId("tile-outline")).toBeInTheDocument();
+    expect(screen.getByTestId("tile-dots")).toBeInTheDocument();
     expect(vision.mock.calls[0][0]).toEqual({ mapId: 7, x: 3, y: 4, seed: "11", size: 2, battleX: 0, battleY: 0, sight: 1 });
 
     await userEvent.click(screen.getByTitle("(1, 1); Shallows, height -1"));
@@ -206,6 +207,7 @@ describe("BattleMapView", () => {
     await click("Line of sight");
 
     expect(screen.queryByTestId("tile-outline")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("tile-dots")).not.toBeInTheDocument();
   });
 
   it("asks again with a new Sight, but not with one the server would refuse", async () => {

@@ -136,7 +136,7 @@ export default function BattleMapView({ mapId, tile, initial, onChoiceChange, on
             showNumbers={showNumbers}
             showLegend={showLegend}
             circledTile={selectedTile}
-            outlinedTileKeys={seenTileKeys}
+            seenTileKeys={seenTileKeys}
             onTileClick={selectTile}
           />
         )}

@@ -346,7 +346,7 @@ How the client draws it is in [Fog of War](fog-of-war.md#the-battle-map).
 
 `GET /map-gallery/{id}/tiles/{x}/{y}/battle-map-preview?seed=&size=` generates the battle map a tile would have and saves nothing. It needs the Map Editor permission. `seed` stands for the game's `GenerationSeed`, so a game's own seed and size give the battle map that game would generate. `size` follows the same rules as `BattleMapSize`. The seed is returned as text, because a JavaScript number cannot hold every `long` exactly.
 
-`GET /map-gallery/{id}/tiles/{x}/{y}/battle-map-preview/vision?seed=&size=&battleX=&battleY=&sight=` lists the tiles a Unit of that Sight would see from one tile of the same map, by the rules in [Vision](#vision). It ignores [trees](#trees), as the preview has none, so a Unit in a game may see less. The preview's Line of sight button draws a yellow line around these tiles for the tile last clicked.
+`GET /map-gallery/{id}/tiles/{x}/{y}/battle-map-preview/vision?seed=&size=&battleX=&battleY=&sight=` lists the tiles a Unit of that Sight would see from one tile of the same map, by the rules in [Vision](#vision). It ignores [trees](#trees), as the preview has none, so a Unit in a game may see less. The preview's Line of sight button draws a yellow dot in each of these tiles, and a yellow line around them, for the tile last clicked.
 
 ---
 
