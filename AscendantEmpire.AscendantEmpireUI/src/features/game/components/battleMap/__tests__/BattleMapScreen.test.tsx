@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-import { getBattleMapVision, getPlayerBattleMap } from "@/features/game/api/playerBattleMapApi";
+import { deployForce, getBattleMapVision, getPlayerBattleMap } from "@/features/game/api/playerBattleMapApi";
 import type { SplitSelectedForceDialogProps } from "@/features/game/components/splitForce/SplitSelectedForceDialog";
 import { PLAYER_BATTLE_MAP_KEY_PREFIX } from "@/features/game/hooks/usePlayerBattleMap";
 import {
@@ -10,7 +10,7 @@ import {
   mockOrganisations,
 } from "@/features/game/components/splitForce/__tests__/splitFormationsFixtures";
 import BattleMapScreen, { type BattleMapScreenProps } from "../BattleMapScreen";
-import { playerBattleMap, SIZE, undeployedUnit } from "./battleMapFixtures";
+import { ENEMY_OF_COMMAND, observer, ownUnit, playerBattleMap, SIZE, undeployedUnit } from "./battleMapFixtures";
 
 const { getPlayerTemplates, getOrganisationTags, getOrganisationStructure } = vi.hoisted(() => ({
   getPlayerTemplates: vi.fn(),
@@ -20,7 +20,12 @@ const { getPlayerTemplates, getOrganisationTags, getOrganisationStructure } = vi
 
 vi.mock("@/features/unitdesign/api/templatesApi", () => ({ getPlayerTemplates }));
 vi.mock("@/features/game/advisors/military/militaryApi", () => ({ getOrganisationTags, getOrganisationStructure }));
-vi.mock("@/features/game/api/playerBattleMapApi", () => ({ getPlayerBattleMap: vi.fn(), getPlayerBattleMapTiles: vi.fn(), getBattleMapVision: vi.fn() }));
+vi.mock("@/features/game/api/playerBattleMapApi", () => ({
+  getPlayerBattleMap: vi.fn(),
+  getPlayerBattleMapTiles: vi.fn(),
+  getBattleMapVision: vi.fn(),
+  deployForce: vi.fn(),
+}));
 vi.mock("@/features/game/components/splitForce/SplitSelectedForceDialog", () => ({
   default: ({ units, battlePieces }: SplitSelectedForceDialogProps) =>
     units?.length ? (
@@ -36,6 +41,7 @@ vi.mock("@/hooks/useBattleMapBiomes", () => ({
 
 const getPlayerBattleMapMock = vi.mocked(getPlayerBattleMap);
 const getBattleMapVisionMock = vi.mocked(getBattleMapVision);
+const deployForceMock = vi.mocked(deployForce);
 
 const LONE_UNIT = "Settler, 1 troops";
 const COMMAND_UNIT = "Settler, 2 troops";
@@ -76,10 +82,20 @@ const renderScreen = (overrides: Partial<BattleMapScreenProps> = {}) => {
 const fogCount = (state: "unexplored" | "unwatched") => document.querySelectorAll(`[data-fog="${state}"]`).length;
 const tileAt = (x: number, y: number) => screen.getByTitle(new RegExp(`^\\(${x}, ${y}\\);`));
 
+const dataTransfer = { setData: vi.fn() };
+
+/** Drops what is being dragged as a browser would, only where the drag is allowed. */
+const dropOn = (target: Element) => {
+  if (!fireEvent.dragOver(target, { dataTransfer })) {
+    fireEvent.drop(target, { dataTransfer });
+  }
+};
+
 describe("BattleMapScreen", () => {
   beforeEach(() => {
     queryClient = new QueryClient();
     mockOrganisations({ getPlayerTemplates, getOrganisationTags, getOrganisationStructure });
+    deployForceMock.mockReset().mockResolvedValue();
     getPlayerBattleMapMock.mockReset().mockResolvedValue(playerBattleMap());
     getBattleMapVisionMock.mockReset().mockResolvedValue({
       size: SIZE,
@@ -273,7 +289,7 @@ describe("BattleMapScreen", () => {
     ["West", "before"],
     ["East", "after"],
     ["South", "after"],
-    ["Centre", "after"],
+    ["Centre", "before"],
   ] as const)("puts the %s deployment panel %s the board", async (area, side) => {
     getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [], observers: [], undeployedUnits: [undeployedUnit(1, area)] }));
     renderScreen({ initialUnitId: 1 });
@@ -292,8 +308,8 @@ describe("BattleMapScreen", () => {
     );
     renderScreen({ initialUnitId: 1 });
 
-    expect(await screen.findByRole("region", { name: "West deployment" })).toHaveTextContent("Queen BoudicaSettler (1)");
-    expect(screen.getByRole("region", { name: "South deployment" })).toHaveTextContent("Queen BoudicaSettler (2)Settler (3)");
+    expect(await screen.findByRole("region", { name: "West deployment" })).toHaveTextContent("Queen Boudica1 to deploy.Settler (1)");
+    expect(screen.getByRole("region", { name: "South deployment" })).toHaveTextContent("Queen Boudica2 to deploy.Settler (2)Settler (3)");
     expect(screen.getAllByRole("region", { name: / deployment$/ })).toHaveLength(2);
     expect(screen.queryByRole("button", { name: /troops$/ })).not.toBeInTheDocument();
   });
@@ -360,6 +376,113 @@ describe("BattleMapScreen", () => {
     fireEvent.click(force.getByRole("button", { name: "Split Settler" }));
 
     expect(screen.getByRole("dialog")).toHaveTextContent("1:30:null 1:20:1");
+  });
+
+  it("counts the entries still to deploy in each panel", async () => {
+    const vanguard = { commandId: 9, commandName: "Vanguard" };
+    getPlayerBattleMapMock.mockResolvedValue(
+      playerBattleMap({
+        undeployedUnits: [
+          undeployedUnit(501, "West", vanguard),
+          undeployedUnit(502, "West", vanguard),
+          undeployedUnit(503, "West", { ...vanguard, battleGroupNumber: 1 }),
+          undeployedUnit(504, "West"),
+          undeployedUnit(505, "South"),
+        ],
+      }),
+    );
+    renderScreen();
+
+    expect(await screen.findByRole("region", { name: "West deployment" })).toHaveTextContent("3 to deploy.");
+    expect(screen.getByRole("region", { name: "South deployment" })).toHaveTextContent("1 to deploy.");
+  });
+
+  it("marks the deployment area only while a Force is dragged", async () => {
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ undeployedUnits: [undeployedUnit(501, "West")] }));
+    renderScreen();
+    const entry = await screen.findByRole("listitem");
+
+    expect(screen.queryByTestId("deployment-area")).not.toBeInTheDocument();
+
+    fireEvent.dragStart(entry, { dataTransfer });
+    expect([...screen.getByTestId("deployment-area").children].map((tile) => tile.getAttribute("data-testid"))).toEqual(
+      [2, 3, 4, 5].map((y) => `deployment-tile-2-${y}`),
+    );
+
+    fireEvent.dragEnd(entry, { dataTransfer });
+    expect(screen.queryByTestId("deployment-area")).not.toBeInTheDocument();
+    expect(deployForceMock).not.toHaveBeenCalled();
+  });
+
+  it("marks the tile a drop would land on, and none once the drag leaves the area", async () => {
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ undeployedUnits: [undeployedUnit(501, "West")] }));
+    renderScreen();
+    fireEvent.dragStart(await screen.findByRole("listitem"), { dataTransfer });
+
+    const [first, second] = [3, 4].map((y) => screen.getByTestId(`deployment-tile-2-${y}`));
+    const targets = () => [...document.querySelectorAll('[data-drop-target="true"]')];
+
+    expect(targets()).toEqual([]);
+
+    fireEvent.dragOver(first, { dataTransfer });
+    expect(targets()).toEqual([first]);
+
+    fireEvent.dragOver(second, { dataTransfer });
+    fireEvent.dragLeave(first, { dataTransfer });
+    expect(targets()).toEqual([second]);
+
+    fireEvent.dragLeave(second, { dataTransfer });
+    expect(targets()).toEqual([]);
+  });
+
+  it("deploys the whole entry where it is dropped, then selects it on the map", async () => {
+    const vanguard = { commandId: 9, commandName: "Vanguard" };
+    const waiting = [
+      undeployedUnit(501, "West", vanguard),
+      undeployedUnit(502, "West", vanguard),
+      undeployedUnit(503, "West", { ...vanguard, battleGroupNumber: 1 }),
+    ];
+    getPlayerBattleMapMock.mockResolvedValueOnce(playerBattleMap({ units: [], observers: [], undeployedUnits: waiting }));
+    getPlayerBattleMapMock.mockResolvedValue(
+      playerBattleMap({
+        units: [ownUnit(501, 9, 2), ownUnit(502, 9, 2)],
+        observers: [observer("Command", 9, 2, [ENEMY_OF_COMMAND])],
+        undeployedUnits: waiting.slice(2),
+      }),
+    );
+    renderScreen();
+
+    fireEvent.dragStart((await screen.findAllByRole("listitem"))[0], { dataTransfer });
+    dropOn(screen.getByTestId("deployment-tile-2-3"));
+
+    expect(screen.queryByTestId("deployment-area")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Settler, 501 troops" })).toHaveAttribute("aria-pressed", "true"));
+    expect(deployForceMock).toHaveBeenCalledExactlyOnceWith({ battleUnitIds: [501, 502], x: 2, y: 3 });
+    expect(screen.getByRole("button", { name: UNKNOWN_ENEMY })).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual(["Settler (503)"]);
+  });
+
+  it("takes no drop on another Force or outside the area", async () => {
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [ownUnit(1, null, 2)], undeployedUnits: [undeployedUnit(501, "West")] }));
+    renderScreen();
+
+    fireEvent.dragStart(await screen.findByRole("listitem"), { dataTransfer });
+    dropOn(screen.getByRole("button", { name: LONE_UNIT }));
+    dropOn(tileAt(4, 4));
+
+    expect(deployForceMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps a refused Force in the panel and says why", async () => {
+    deployForceMock.mockRejectedValue(new Error("You can only deploy during your own battle turn."));
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ undeployedUnits: [undeployedUnit(501, "West")] }));
+    renderScreen();
+
+    fireEvent.dragStart(await screen.findByRole("listitem"), { dataTransfer });
+    dropOn(screen.getByTestId("deployment-tile-2-4"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("You can only deploy during your own battle turn.");
+    expect(screen.getByRole("listitem")).toHaveTextContent("Settler (501)");
   });
 
   it("shows no deployment panel once every Force is on the map", async () => {

@@ -1,6 +1,6 @@
 import React from "react";
 
-import { UNEXPLORED_FOG_COLOUR, UNWATCHED_HAZE_COLOUR } from "./fogColours";
+import { UNEXPLORED_FOG_COLOUR, UNEXPLORED_GRIDLINE_COLOUR, UNWATCHED_HAZE_COLOUR } from "./fogColours";
 
 const LAYER_STYLE: React.CSSProperties = { position: "absolute", left: 0, top: 0, pointerEvents: "none" };
 
@@ -18,8 +18,14 @@ export interface FogLayerProps {
   tileSizePx: number;
 }
 
-/** Draws fog of war over a tile grid. It never takes a pointer event from the tiles underneath. */
+/** Draws fog of war over a tile grid, with gridlines over the unexplored tiles. It never takes a pointer event from the tiles underneath. */
 const FogLayer = React.memo(function FogLayer({ tiles, columns, rows, tileSizePx }: FogLayerProps) {
+  const gridlineSizePx = tileSizePx - 1;
+  const unexploredGridlines = tiles
+    .filter((tile) => tile.state === "unexplored")
+    .map((tile) => `M${tile.x * tileSizePx + 0.5} ${tile.y * tileSizePx + 0.5}h${gridlineSizePx}v${gridlineSizePx}h${-gridlineSizePx}z`)
+    .join("");
+
   return (
     <svg style={LAYER_STYLE} width={columns * tileSizePx} height={rows * tileSizePx} aria-hidden="true" data-testid="fog-layer">
       {tiles.map((tile) => (
@@ -33,6 +39,7 @@ const FogLayer = React.memo(function FogLayer({ tiles, columns, rows, tileSizePx
           data-fog={tile.state}
         />
       ))}
+      {unexploredGridlines && <path d={unexploredGridlines} fill="none" stroke={UNEXPLORED_GRIDLINE_COLOUR} data-testid="unexplored-gridlines" />}
     </svg>
   );
 });

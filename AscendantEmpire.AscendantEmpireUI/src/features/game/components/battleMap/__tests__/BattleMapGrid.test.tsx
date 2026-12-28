@@ -67,6 +67,20 @@ describe("BattleMapGrid", () => {
     expect(fogStates(container)).toEqual(["unexplored", "unwatched"]);
   });
 
+  it("draws gridlines over the fog on unexplored tiles only", () => {
+    const tiles: BattleMapGridTile[] = [
+      { x: 0, y: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Grassland", altitudeLevel: 0 },
+      { x: 1, y: 0, ...UNEXPLORED },
+    ];
+
+    render(<BattleMapGrid size={2} tiles={tiles} biomes={[]} showNumbers={false} watchedTileKeys={new Set()} />);
+
+    const gridlines = screen.getByTestId("unexplored-gridlines");
+
+    expect(gridlines).toHaveAttribute("d", "M50.5 0.5h49v49h-49z");
+    expect(screen.getByTestId("fog-layer").lastElementChild).toBe(gridlines);
+  });
+
   it("says nothing about unexplored ground but where it is", () => {
     render(<BattleMapGrid size={2} tiles={[{ x: 1, y: 0, ...UNEXPLORED }]} biomes={[]} showNumbers watchedTileKeys={new Set()} />);
 

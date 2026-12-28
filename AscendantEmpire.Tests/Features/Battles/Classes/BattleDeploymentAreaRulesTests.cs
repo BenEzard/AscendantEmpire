@@ -47,4 +47,20 @@ internal class BattleDeploymentAreaRulesTests
     {
         Assert.That(BattleDeploymentAreaRules.ForDefenders([firstEdge, secondEdge, firstEdge]), Is.EqualTo(BattleDeploymentArea.Centre));
     }
+
+    [TestCase(BattleDeploymentArea.North, 2, 2, 17, 2, Description = "The first row inside the red border.")]
+    [TestCase(BattleDeploymentArea.East, 17, 2, 17, 17, Description = "The last column inside the red border.")]
+    [TestCase(BattleDeploymentArea.South, 2, 17, 17, 17, Description = "The last row inside the red border.")]
+    [TestCase(BattleDeploymentArea.West, 2, 2, 2, 17, Description = "The first column inside the red border.")]
+    [TestCase(BattleDeploymentArea.Centre, 6, 6, 13, 13, Description = "The middle third both ways, kept symmetrical when the map does not divide by three.")]
+    public void ShouldCoverOnlyTheAreaItself(BattleDeploymentArea area, int left, int top, int right, int bottom)
+    {
+        const int size = 20;
+
+        IEnumerable<(int X, int Y)> tiles = Enumerable.Range(-1, size + 2).SelectMany(y => Enumerable.Range(-1, size + 2).Select(x => (x, y)));
+
+        Assert.That(
+            tiles.Where(tile => BattleDeploymentAreaRules.Contains(area, size, tile.X, tile.Y)),
+            Is.EqualTo(tiles.Where(tile => tile.X >= left && tile.X <= right && tile.Y >= top && tile.Y <= bottom)));
+    }
 }

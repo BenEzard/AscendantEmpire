@@ -19,11 +19,17 @@ export interface ForceDeploymentPanelProps {
   splittableForceKeys: ReadonlySet<string>;
   /** Asks to divide a Force into groups, or regroup one already divided. */
   onSplitForce: (forceKey: string) => void;
+  /** Whether the entries can be dragged onto the map now. */
+  canDrag: boolean;
+  /** Called with everything in the entry picked up, which is deployed together. */
+  onDragStart: (units: readonly UndeployedUnit[]) => void;
+  /** Called when a drag ends, wherever it was dropped. */
+  onDragEnd: () => void;
   className?: string;
   style?: CSSProperties;
 }
 
-/** The player's Forces waiting to be deployed in one area of the battle map, or nothing when there are none. Each Force has a border, with one entry for each group it is divided into. */
+/** The player's Forces waiting to be deployed in one area of the battle map, or nothing when there are none. Each Force has a border, with one entry to drag onto the map for each group it is divided into. */
 export default function ForceDeploymentPanel({
   area,
   ruler,
@@ -32,6 +38,9 @@ export default function ForceDeploymentPanel({
   unitNameByUnitTemplateId,
   splittableForceKeys,
   onSplitForce,
+  canDrag,
+  onDragStart,
+  onDragEnd,
   className = "",
   style,
 }: ForceDeploymentPanelProps) {
@@ -41,11 +50,18 @@ export default function ForceDeploymentPanel({
     return null;
   }
 
+  const entryCount = new Set(areaUnits.map((unit) => `${waitingForceKey(unit)}/${unit.battleGroupNumber}`)).size;
+
+  // The side panels are too narrow for two entries abreast, so the line between them runs across instead of down.
+  const isSidePanel = area === "West" || area === "East";
+  const entryLayout = isSidePanel ? "flex-col divide-y" : "flex-wrap divide-x";
+
   const unitNameOf = (unit: UndeployedUnit) => unitNameByUnitTemplateId?.get(unit.unitTemplateId) ?? "Unit";
 
   return (
     <section aria-label={`${area} deployment`} className={`rounded border border-slate-200 bg-white p-2 text-sm text-slate-800 ${className}`} style={style}>
-      <span className="font-semibold">{ruler}</span>
+      <div className="font-semibold">{ruler}</div>
+      <div>{entryCount} to deploy.</div>
       <div className="mt-2 flex flex-wrap gap-2">
         {[...groupUnits(areaUnits, waitingForceKey)].map(([forceKey, forceUnits]) => {
           const [firstUnit] = forceUnits;
@@ -62,15 +78,26 @@ export default function ForceDeploymentPanel({
                   </Button>
                 </Tooltip>
               )}
-              <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+              <ul className={`m-0 flex list-none divide-slate-300 p-0 ${entryLayout}`}>
                 {[...groupUnits(forceUnits, (unit) => String(unit.battleGroupNumber))].map(([groupKey, groupedUnits]) => {
                   const largest = groupedUnits.reduce((best, unit) => (troopsOf(unit) > troopsOf(best) ? unit : best));
                   const unitCount = new Set(groupedUnits.map((unit) => unit.unitInstanceId)).size;
                   const healthyTroops = total(groupedUnits, (unit) => unit.healthyTroops);
 
                   return (
-                    <li key={groupKey} className="flex items-center gap-2">
-                      <div className="relative shrink-0" style={{ width: PICTURE_SIZE_PX, height: PICTURE_SIZE_PX }}>
+                    <li
+                      key={groupKey}
+                      className={`flex items-center gap-2 px-1 py-2 ${canDrag ? "cursor-grab hover:bg-sky-100" : ""}`}
+                      draggable={canDrag}
+                      onDragStart={(event) => {
+                        // Firefox drags nothing without data.
+                        event.dataTransfer.setData("text/plain", groupKey);
+                        event.dataTransfer.effectAllowed = "move";
+                        onDragStart(groupedUnits);
+                      }}
+                      onDragEnd={onDragEnd}>
+                      {/* No pointer events, or the browser would drag the picture alone. */}
+                      <div className="pointer-events-none relative shrink-0" style={{ width: PICTURE_SIZE_PX, height: PICTURE_SIZE_PX }}>
                         <ObservedForce
                           force={{
                             unitTemplateId: largest.unitTemplateId,

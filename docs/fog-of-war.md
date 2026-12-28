@@ -166,6 +166,8 @@ A battle map has the same three states, with its own sight rules ([Vision](campa
 
 The client keeps the observers apart, unlike on the campaign map, because Forces do not share what they watch on a battle map. `selectBattleMapView` takes the observer of the selected Force and nothing else, so an enemy one Force can see is not drawn while another is selected. With nothing selected, no ground is watched and no enemies are drawn.
 
+The gridlines are drawn over unexplored tiles too, faintly, so a Player can pick out a tile on a map they know nothing about.
+
 `BattleMapScreen` never keeps a closed battle map in its cache, so opening one again cannot show the enemies of the last visit first.
 
 ## The bug this shape exists to prevent

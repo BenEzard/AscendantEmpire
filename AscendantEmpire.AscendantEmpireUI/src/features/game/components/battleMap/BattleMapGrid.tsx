@@ -9,6 +9,8 @@ import ObservedForce from "@/features/map/components/ObservedForce";
 import type { BattleMapBiome, BattleMapBiomeType } from "@/types/map/BattleMapBiome";
 import type { BiomeType } from "@/types/map/Biome";
 import BattleMapLegend from "./BattleMapLegend";
+import type { TileBlock } from "./deploymentArea";
+import DeploymentAreaLayer from "./DeploymentAreaLayer";
 
 const TILE_SIZE_PX = 50;
 const BORDER_PX = BATTLE_MAP_BORDER_TILES * TILE_SIZE_PX;
@@ -68,6 +70,9 @@ export interface BattleMapGridProps {
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   onTileClick?: (x: number, y: number) => void;
   onUnitClick?: (unitId: number) => void;
+  /** The tiles to mark while a Force is dragged, or null when none is. */
+  deploymentArea?: TileBlock | null;
+  onDeploymentDrop?: (x: number, y: number) => void;
 }
 
 /** A Battle Map as a grid of biome-coloured, textured tiles, with its heights and trees drawn over them, then any fog, then any Units; and a legend beside it. */
@@ -84,6 +89,8 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
   unitImageSrcByUnitTemplateId,
   onTileClick,
   onUnitClick,
+  deploymentArea,
+  onDeploymentDrop,
 }: BattleMapGridProps) {
   const initialUnitRef = React.useRef<HTMLButtonElement>(null);
 
@@ -186,6 +193,7 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
           {watchedTileKeys != null && <FogLayer tiles={foggedTiles} columns={size} rows={size} tileSizePx={TILE_SIZE_PX} />}
 
           <div style={GAMEPLAY_AREA_STYLE} aria-hidden="true" data-testid="gameplay-area" />
+          {deploymentArea && onDeploymentDrop && <DeploymentAreaLayer area={deploymentArea} tileSizePx={TILE_SIZE_PX} onDrop={onDeploymentDrop} />}
 
           {units.map((unit) => {
             const isSelected = selectedUnitIds?.has(unit.id) ?? false;

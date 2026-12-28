@@ -1238,6 +1238,9 @@ public class AscendantEmpireContext : DbContext
 
             entity.HasKey(x => x.Id);
 
+            // Stops a Force being divided while it is deployed, which would leave its troops in both places.
+            entity.Property(x => x.BattleMapTileId).IsConcurrencyToken();
+
             entity.HasOne(x => x.Battle)
                 .WithMany()
                 .HasForeignKey(x => x.BattleId)

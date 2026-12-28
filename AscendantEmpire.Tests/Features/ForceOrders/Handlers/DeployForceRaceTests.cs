@@ -1,0 +1,151 @@
+using AscendantEmpire.Application.Common;
+using AscendantEmpire.Application.Common.Messaging;
+using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.ForceOrders.Handlers;
+using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
+using AscendantEmpire.Domain.Entities.Battles;
+using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
+using AscendantEmpire.Domain.Entities.Turns;
+using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Battle;
+using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Turns;
+using AscendantEmpire.Tests.Features.Maps.BattleMaps;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+
+using NSubstitute;
+
+using static AscendantEmpire.Application.Common.ServiceResultBase;
+
+namespace AscendantEmpire.Tests.Features.ForceOrders.Handlers;
+
+/// <summary>
+/// Tests what happens when a Force is deployed at the same moment as another request changes the Battle.
+/// </summary>
+/// <remarks>
+/// On SQL Server because the guards rely on <c>rowversion</c>, which the in-memory provider never changes, and on a refused save writing nothing.
+/// </remarks>
+[TestFixture]
+internal class DeployForceRaceTests : GameSqlServerTestBase
+{
+    private const int _SIZE = TestGameSettings.MINIMUM_BATTLE_MAP_SIZE;
+    private const int _FIRST_TILE_ID = 10_000;
+
+    private int _gameId;
+    private int _playerId;
+    private BattleUnit[] _pieces = null!;
+
+    [SetUp]
+    public async Task SetUpBattleAsync()
+    {
+        await SeedGameAsync(mapWidth: 4, mapHeight: 4, numberOfPlayers: 2);
+
+        ServiceResult<int> setupResult = await _service.SetupGameAsync(
+            new SetupGameRequest(GalleryMapId: _galleryIndexId, GameName: "Race Game", NumberOfPlayers: 2, BattleMapSize: _SIZE, GenerationSeed: 7),
+            CancellationToken.None);
+
+        Assert.That(setupResult.HasSucceeded, Is.True, () => string.Join("; ", setupResult.Errors));
+
+        _gameId = setupResult.SuccessValue;
+        await AddBattleAsync();
+    }
+
+    [Test, Description("Both requests find the tile free, but only the first to save gets it.")]
+    public async Task ShouldRefuseTheSecondOfTwoForcesDroppedOnOneTileAsync()
+    {
+        ServiceResultBase? first = null;
+        var factory = new RacingDbContextFactory(DbFactory, async () => first = await DeployAsync(_pieces[0], DbFactory));
+
+        ServiceResultBase second = await DeployAsync(_pieces[1], factory);
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first?.HasSucceeded, Is.True);
+            Assert.That(second.HasSucceeded, Is.False);
+            Assert.That(await verify.BattleUnits.Where(piece => piece.BattleMapTileId != null).Select(piece => piece.Id).ToArrayAsync(), Is.EqualTo(new[] { _pieces[0].Id }));
+        }
+    }
+
+    [Test, Description("A Force deployed while it is being regrouped stays where it was put, and is not also left waiting.")]
+    public async Task ShouldKeepAForceDeployedWhenItIsRegroupedMeanwhileAsync()
+    {
+        int unitId = _pieces[0].UnitInstanceId;
+        ServiceResultBase? deployed = null;
+        var factory = new RacingDbContextFactory(DbFactory, async () => deployed = await DeployAsync(_pieces[0], DbFactory));
+
+        ServiceResultBase regrouped = await new SetBattleGroupsHandler(NullLogger<SetBattleGroupsHandler>.Instance, factory, Substitute.For<IMediator>())
+            .Handle(new SetBattleGroupsRequest(_gameId, _playerId, [new BattleGroup { Pieces = [new BattleGroupPiece { UnitInstanceId = unitId, Size = 50 }] }]), CancellationToken.None);
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(deployed?.HasSucceeded, Is.True);
+            Assert.That(regrouped.HasSucceeded, Is.False);
+            Assert.That(await verify.BattleUnits.Where(piece => piece.UnitInstanceId == unitId).Select(piece => piece.BattleMapTileId != null).ToArrayAsync(), Is.EqualTo(new[] { true }));
+        }
+    }
+
+    private Task<ServiceResultBase> DeployAsync(BattleUnit piece, IDbContextFactory<AscendantEmpireContext> factory)
+    {
+        return new DeployForceHandler(NullLogger<DeployForceHandler>.Instance, factory).Handle(new DeployForceRequest(_gameId, _playerId, [piece.Id], X: 2, Y: 5), CancellationToken.None);
+    }
+
+    /// <summary>Starts a Battle on its Player's turn, with two lone Units waiting in the west.</summary>
+    private async Task AddBattleAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        _playerId = await context.Players.Where(player => player.GameId == _gameId).MinAsync(player => player.Id);
+        int templateId = await context.UnitTemplates.Where(template => template.Code == "SETTLER").Select(template => template.Id).SingleAsync();
+        int campaignTileId = await context.CampaignMaps.Where(tile => tile.GameId == _gameId).MinAsync(tile => tile.CampaignMapId);
+
+        BattleMapIndex index = new() { CampaignMapId = campaignTileId, BattleMapOffsetId = _FIRST_TILE_ID, GenerationStatus = MapCreationStatus.Complete };
+        Battle battle = new() { GameId = _gameId, CampaignMapTileId = campaignTileId, CommencedAtRoundNumber = 1, RowVersion = [] };
+
+        context.AddRange(index, battle);
+        await context.SaveChangesAsync();
+
+        context.BattleMap.AddRange(BattleMapTestData.NewBattleTiles(index.Id, _FIRST_TILE_ID, _SIZE));
+        context.TurnQueues.Add(new TurnQueue
+        {
+            GameId = _gameId,
+            QueueType = TurnQueueType.Battle,
+            BattleId = battle.Id,
+            CurrentRoundNumber = 1,
+            RowVersion = [],
+            TurnQueueParticipants = [new TurnQueueParticipant { PlayerId = _playerId, TurnOrder = 1, IsActiveInLane = true, Status = TurnQueueParticipantStatus.TakingTurn, RowVersion = [] }]
+        });
+
+        _pieces =
+        [
+            .. Enumerable.Range(0, 2).Select(_ => new BattleUnit
+            {
+                BattleId = battle.Id,
+                Size = 50,
+                HealthyCount = 50,
+                UnitInstance = new UnitInstance
+                {
+                    GameId = _gameId,
+                    PlayerId = _playerId,
+                    PopulationAssetId = _civiliansAssetId,
+                    NationalityPlayerId = _playerId,
+                    CampaignMapTileId = campaignTileId,
+                    BattleId = battle.Id,
+                    DeploymentArea = BattleDeploymentArea.West,
+                    UnitTemplateId = templateId,
+                    InitialStrength = 50,
+                    HealthyCount = 50
+                }
+            })
+        ];
+
+        context.BattleUnits.AddRange(_pieces);
+        await context.SaveChangesAsync();
+    }
+}

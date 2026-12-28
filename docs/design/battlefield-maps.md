@@ -165,7 +165,7 @@ instead of on the edge it came from, and chooses nothing. See
 
 ### Starting positions — interim placement
 
-What is built today. The defender's stance isn't modelled, and there is no way yet for a Player to put a unit on the map.
+What is built today. The defender's stance isn't modelled.
 
 As the battle starts, each unit joins it (`UnitInstance.BattleId`) and is given a deployment area, saved as `UnitInstance.DeploymentArea`: north, east, south, west or centre (`BattleDeploymentAreaRules`). It also gets a `BattleUnit`, which stands for it in the battle. While that has no `BattleMapTileId` the unit is **undeployed**: it is in battle and can do nothing on the campaign map, but it is not on the battle map, sees nothing there and cannot be seen.
 
@@ -175,7 +175,19 @@ As the battle starts, each unit joins it (`UnitInstance.BattleId`) and is given 
 - The **defenders** start on the opposite edge when every attacker shares one edge. When the attackers start from two or more edges, the defenders start in the centre: the middle third of the map both ways.
 - An edge area is the first row or column inside the red border.
 
-While the Player has undeployed units, a `ForceDeploymentPanel` beside the map lists them, one panel for each area: above the map for north, below for south or centre, left for west, right for east. Each panel is headed by the Player's ruler, title first. A border surrounds each Command, or unit in no Command, and each of its groups is one entry inside; one that is not divided is a single group. An entry shows the unit's name and its healthy troops, as in "Settler (30)". A group of several units shows its largest unit's picture, the Command's name and their healthy troops together. An enemy's undeployed units are never sent to the Player.
+While the Player has undeployed units, a `ForceDeploymentPanel` beside the map lists them, one panel for each area: above the map for north or centre, below for south, left for west, right for east. Each panel is headed by the Player's ruler, title first, and how many entries it still has to deploy. A border surrounds each Command, or unit in no Command, and each of its groups is one entry inside; one that is not divided is a single group. An entry shows the unit's name and its healthy troops, as in "Settler (30)". A group of several units shows its largest unit's picture, the Command's name and their healthy troops together. An enemy's undeployed units are never sent to the Player.
+
+### Deploying
+
+The Player drags each entry of a `ForceDeploymentPanel` onto its own tile of the battle map.
+
+- While an entry is dragged, a faint green rectangle marks its deployment area, and the tile it would land on is marked more strongly. A drop on a free tile inside it deploys everything in the entry. A drop anywhere else changes nothing.
+- A tile holds one Force, whoever owns it. A Force with no troops left does not hold its tile.
+- Each drop is saved straight away and is final: the Force leaves the panel, and cannot be placed again, put back or regrouped.
+- Deploying costs no movement, but is only allowed during the Player's own battle turn. A Force can be left in the panel for a later one.
+- The deployed Force is selected, so that what it sees shows at once. Before that, the Player sees the ground only where they own the campaign tile, attacking or defending, or have explored it in an earlier battle.
+- `POST /force-orders/deploy` (`DeployForceHandler`) takes the `BattleUnit` ids of one whole group and a tile. No `ForceOrder` is recorded. A refusal leaves the Force in the panel, and the reason is shown.
+- Every deployment also updates the `Battle` row, so of two sent at the same moment the second fails its `RowVersion` check and two Forces cannot share a tile. `BattleUnit.BattleMapTileId` is a concurrency token, so a Force cannot be deployed and divided at once.
 
 ### Dividing a Command or a unit
 

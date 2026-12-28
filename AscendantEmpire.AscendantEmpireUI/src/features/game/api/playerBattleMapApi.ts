@@ -115,6 +115,16 @@ export async function setBattleGroups(groups: BattleGroup[]): Promise<void> {
   await http.put("/force-orders/battle-groups", { groups });
 }
 
+/** Everything waiting in one group, by its ids in this battle, and the tile it goes onto. */
+export interface Deployment extends BattleMapPosition {
+  battleUnitIds: number[];
+}
+
+/** Put a group onto the battle map, for good. */
+export async function deployForce(deployment: Deployment): Promise<void> {
+  await http.post("/force-orders/deploy", deployment);
+}
+
 /** What a Unit of the given Sight would see from a battle tile. Served only in Development. */
 export async function getBattleMapVision(params: BattleMapVisionParams, signal?: AbortSignal): Promise<BattleMapVision> {
   const { data } = await http.get<BattleMapVision>("/dev/battle-map-vision", { params, signal });

@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  deployForce,
   getBattleMapVision,
   getPlayerBattleMap,
   getPlayerBattleMapTiles,
@@ -8,6 +9,7 @@ import {
   type BattleMapPosition,
   type BattleMapVision,
   type BattleMapVisionParams,
+  type Deployment,
   type PlayerBattleMap,
 } from "@/features/game/api/playerBattleMapApi";
 
@@ -38,6 +40,16 @@ export function useSetBattleGroupsMutation(onSuccess: () => void) {
       queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX });
       onSuccess();
     },
+  });
+}
+
+/** Puts a Force onto the battle map. Pending until the map has been fetched again, whether or not it was refused. */
+export function useDeployForceMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation<void, Error, Deployment>({
+    mutationFn: (deployment) => deployForce(deployment),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX }),
   });
 }
 

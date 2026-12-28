@@ -1,17 +1,18 @@
 import { useCallback, useMemo, useState } from "react";
 import { FaArrowLeft } from "react-icons/fa6";
 import { Alert, Button, Spinner, inputClass } from "@/components/ui";
-import type { BattleMapPosition, BattleMapUnit } from "@/features/game/api/playerBattleMapApi";
+import type { BattleMapPosition, BattleMapUnit, UndeployedUnit } from "@/features/game/api/playerBattleMapApi";
 import type { DivisibleUnit } from "@/features/game/components/splitForce/SplitFormationsDialog";
 import SplitSelectedForceDialog from "@/features/game/components/splitForce/SplitSelectedForceDialog";
 import { useDivisibleUnits } from "@/features/game/components/splitForce/useDivisibleUnits";
-import { useBattleMapVisionQuery, usePlayerBattleMapQuery } from "@/features/game/hooks/usePlayerBattleMap";
+import { useBattleMapVisionQuery, useDeployForceMutation, usePlayerBattleMapQuery } from "@/features/game/hooks/usePlayerBattleMap";
 import { nameOfPeople } from "@/features/game/unknownPeople";
 import { buildForceNode } from "@/features/settlements/components/forces/hierarchyTree";
 import { useBattleMapBiomesQuery } from "@/hooks/useBattleMapBiomes";
 import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import { apiErrorMessages } from "@/util/apiErrors";
 import BattleMapGrid, { type BattleMapGridUnit } from "./BattleMapGrid";
+import { deploymentAreaTiles } from "./deploymentArea";
 import ForceDeploymentPanel from "./ForceDeploymentPanel";
 import { selectBattleMapView } from "./selectBattleMapView";
 import { groupWaitingForces, type WaitingForce } from "./waitingForces";
@@ -64,6 +65,8 @@ export default function BattleMapScreen({
   const [sight, setSight] = useState("1");
   const [visionTile, setVisionTile] = useState<BattleMapPosition | null>(null);
   const [splittingForceKey, setSplittingForceKey] = useState<string | null>(null);
+  /** Everything in the deployment panel entry being dragged. */
+  const [draggedUnits, setDraggedUnits] = useState<readonly UndeployedUnit[] | null>(null);
 
   if (!isCheckingVision && visionTile != null) {
     setVisionTile(null);
@@ -76,6 +79,8 @@ export default function BattleMapScreen({
   const { data: biomes, error: biomeError } = useBattleMapBiomesQuery();
   const mapQuery = usePlayerBattleMapQuery(gameId, playerId, tile.x, tile.y);
   const visionQuery = useBattleMapVisionQuery(isVisionShown ? { ...tile, battleX: visionTile.x, battleY: visionTile.y, sight: sightValue } : null);
+
+  const { mutate: deploy, isPending: isDeploying, error: deploymentError } = useDeployForceMutation();
 
   const map = mapQuery.data;
   const vision = isVisionShown ? visionQuery.data : undefined;
@@ -131,6 +136,25 @@ export default function BattleMapScreen({
     [isCheckingVision, units, ownUnits],
   );
 
+  const mapSize = map?.size;
+  const draggedArea = draggedUnits?.[0].deploymentArea;
+  const deploymentArea = useMemo(() => (draggedArea && mapSize ? deploymentAreaTiles(draggedArea, mapSize) : null), [draggedArea, mapSize]);
+
+  const handleDeploymentDrop = useCallback(
+    (x: number, y: number) => {
+      if (draggedUnits == null) {
+        return;
+      }
+
+      const battleUnitIds = draggedUnits.map((unit) => unit.id);
+
+      setDraggedUnits(null);
+      // Selected so that what it sees shows at once.
+      deploy({ battleUnitIds, x, y }, { onSuccess: () => setClickedUnitId(battleUnitIds[0]) });
+    },
+    [draggedUnits, deploy],
+  );
+
   const waitingForces = useMemo(() => groupWaitingForces(map?.undeployedUnits ?? []), [map]);
   const waitingUnits = useMemo(() => waitingForces.flatMap((force) => force.units), [waitingForces]);
   const { divisibleUnits } = useDivisibleUnits(gameId, playerId, waitingUnits);
@@ -143,6 +167,9 @@ export default function BattleMapScreen({
     unitNameByUnitTemplateId,
     splittableForceKeys: new Set(waitingForces.filter((force) => canSplit(force, divisibleUnits)).map((force) => force.key)),
     onSplitForce: setSplittingForceKey,
+    canDrag: !isDeploying,
+    onDragStart: setDraggedUnits,
+    onDragEnd: () => setDraggedUnits(null),
   };
 
   const sidePanelTopPx = toolbarBottomPx + HEADER_CLEARANCE_PX;
@@ -152,7 +179,7 @@ export default function BattleMapScreen({
   };
 
   const failedQuery = [mapQuery, ...(isVisionShown ? [visionQuery] : [])].find((query) => query.error != null);
-  const problems = [...(failedQuery ? apiErrorMessages(failedQuery.error) : []), ...(biomeError ? apiErrorMessages(biomeError) : [])];
+  const problems = [failedQuery?.error, biomeError, deploymentError].flatMap((error) => (error ? apiErrorMessages(error) : []));
 
   return (
     <section aria-label={`Battle map (${tile.x}, ${tile.y})`}>
@@ -206,6 +233,7 @@ export default function BattleMapScreen({
       {map && selection && (
         <div className="mt-3 flex flex-col gap-3">
           <ForceDeploymentPanel area="North" {...deploymentPanelProps} />
+          <ForceDeploymentPanel area="Centre" {...deploymentPanelProps} />
           <div className="flex items-start gap-3">
             <ForceDeploymentPanel area="West" {...deploymentPanelProps} {...sidePanelProps} />
             <div className="min-w-0 grow">
@@ -222,12 +250,13 @@ export default function BattleMapScreen({
                 unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
                 onTileClick={handleTileClick}
                 onUnitClick={handleUnitClick}
+                deploymentArea={deploymentArea}
+                onDeploymentDrop={handleDeploymentDrop}
               />
             </div>
             <ForceDeploymentPanel area="East" {...deploymentPanelProps} {...sidePanelProps} />
           </div>
           <ForceDeploymentPanel area="South" {...deploymentPanelProps} />
-          <ForceDeploymentPanel area="Centre" {...deploymentPanelProps} />
         </div>
       )}
 
