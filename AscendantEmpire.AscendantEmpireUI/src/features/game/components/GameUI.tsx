@@ -351,6 +351,9 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const factionNameByPlayerId = useMemo(() => new Map((gamePlayers ?? []).map((player) => [player.playerId, player.factionName])), [gamePlayers]);
   const portraitPathByPlayerId = useMemo(() => new Map((gamePlayers ?? []).map((player) => [player.playerId, player.rulerPortraitPath])), [gamePlayers]);
 
+  const ownPlayer = gamePlayers?.find((player) => player.playerId === playerId);
+  const ownRuler = ownPlayer && `${ownPlayer.rulerTitle} ${ownPlayer.rulerName}`;
+
   // Empty until the players list has caught up with the introduction, which is what opens the card.
   const introducedPlayers = useMemo(() => (gamePlayers ?? []).filter((player) => introducedPlayerIds.includes(player.playerId)), [gamePlayers, introducedPlayerIds]);
 
@@ -1059,6 +1062,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
               initialUnitId={battleMap.unitId}
               isCheckingVision={isCheckingVision}
               toolbarBottomPx={toolbarBottomPx}
+              ruler={ownRuler}
               factionNameByPlayerId={factionNameByPlayerId}
               unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
               unitNameByUnitTemplateId={unitNameByUnitTemplateId}

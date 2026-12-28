@@ -52,6 +52,7 @@ const renderScreen = (overrides: Partial<BattleMapScreenProps> = {}) => {
     initialUnitId: null,
     isCheckingVision: false,
     toolbarBottomPx: 0,
+    ruler: "Queen Boudica",
     factionNameByPlayerId: new Map([[20, "Rome"]]),
     unitNameByUnitTemplateId: new Map([
       [4, "Settler"],
@@ -291,13 +292,13 @@ describe("BattleMapScreen", () => {
     );
     renderScreen({ initialUnitId: 1 });
 
-    expect(await screen.findByRole("region", { name: "West deployment" })).toHaveTextContent("Settler1 troops");
-    expect(screen.getByRole("region", { name: "South deployment" })).toHaveTextContent("Settler2 troopsSettler3 troops");
+    expect(await screen.findByRole("region", { name: "West deployment" })).toHaveTextContent("Queen BoudicaSettler (1)");
+    expect(screen.getByRole("region", { name: "South deployment" })).toHaveTextContent("Queen BoudicaSettler (2)Settler (3)");
     expect(screen.getAllByRole("region", { name: / deployment$/ })).toHaveLength(2);
     expect(screen.queryByRole("button", { name: /troops$/ })).not.toBeInTheDocument();
   });
 
-  it("lists each group of a Command as one entry, and opens the whole Command to be divided", async () => {
+  it("lists each group of a Command as one entry, with one Split for the whole Command", async () => {
     const vanguard = { commandId: 9, commandName: "Vanguard" };
     getPlayerBattleMapMock.mockResolvedValue(
       playerBattleMap({
@@ -313,11 +314,11 @@ describe("BattleMapScreen", () => {
     );
     renderScreen();
 
-    const entries = within(await screen.findByRole("region", { name: "West deployment" })).getAllByRole("listitem");
+    const command = within(await screen.findByRole("group", { name: "Vanguard" }));
 
-    expect(entries.map((entry) => entry.textContent)).toEqual(["Settler1 troops", "Vanguard2 units6 troopsSplit", "Settler3 troopsSplit"]);
+    expect(command.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual(["Vanguard (6)", "Settler (3)"]);
 
-    fireEvent.click(within(entries[2]).getByRole("button", { name: "Split Vanguard" }));
+    fireEvent.click(command.getByRole("button", { name: "Split Vanguard" }));
 
     expect(screen.getByRole("dialog")).toHaveTextContent("2:50:null 3:50:1 4:50:null");
   });
@@ -352,11 +353,11 @@ describe("BattleMapScreen", () => {
     );
     renderScreen();
 
-    const entries = within(await screen.findByRole("region", { name: "West deployment" })).getAllByRole("listitem");
+    const force = within(await screen.findByRole("group", { name: "Settler" }));
 
-    expect(entries.map((entry) => entry.textContent)).toEqual(["Settler30 troopsSplit", "Settler20 troopsSplit"]);
+    expect(force.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual(["Settler (30)", "Settler (20)"]);
 
-    fireEvent.click(within(entries[1]).getByRole("button", { name: "Split Settler" }));
+    fireEvent.click(force.getByRole("button", { name: "Split Settler" }));
 
     expect(screen.getByRole("dialog")).toHaveTextContent("1:30:null 1:20:1");
   });

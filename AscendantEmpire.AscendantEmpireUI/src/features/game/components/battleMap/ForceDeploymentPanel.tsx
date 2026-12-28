@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
-import { Button } from "@/components/ui";
+import { GiSplitArrows } from "react-icons/gi";
+import { Button, Tooltip } from "@/components/ui";
 import type { BattleDeploymentArea, UndeployedUnit } from "@/features/game/api/playerBattleMapApi";
 import ObservedForce from "@/features/map/components/ObservedForce";
 import { waitingForceKey } from "./waitingForces";
@@ -8,6 +9,8 @@ const PICTURE_SIZE_PX = 50;
 
 export interface ForceDeploymentPanelProps {
   area: BattleDeploymentArea;
+  /** The player's own ruler, title first, which heads the panel. Undefined until it is known. */
+  ruler: string | undefined;
   /** Everyone waiting to be deployed. Only those for the area are listed. */
   units: readonly UndeployedUnit[];
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
@@ -20,9 +23,10 @@ export interface ForceDeploymentPanelProps {
   style?: CSSProperties;
 }
 
-/** The player's Forces waiting to be deployed in one area of the battle map, or nothing when there are none. Each group of a divided Force is one entry. */
+/** The player's Forces waiting to be deployed in one area of the battle map, or nothing when there are none. Each Force has a border, with one entry for each group it is divided into. */
 export default function ForceDeploymentPanel({
   area,
+  ruler,
   units,
   unitImageSrcByUnitTemplateId,
   unitNameByUnitTemplateId,
@@ -37,64 +41,72 @@ export default function ForceDeploymentPanel({
     return null;
   }
 
+  const unitNameOf = (unit: UndeployedUnit) => unitNameByUnitTemplateId?.get(unit.unitTemplateId) ?? "Unit";
+
   return (
     <section aria-label={`${area} deployment`} className={`rounded border border-slate-200 bg-white p-2 text-sm text-slate-800 ${className}`} style={style}>
-      <span className="font-semibold">{area} deployment</span>
-      <ul className="m-0 mt-2 flex list-none flex-wrap gap-2 p-0">
-        {[...groupByBattleGroup(areaUnits)].map(([key, forceUnits]) => {
-          const largest = forceUnits.reduce((best, unit) => (troopsOf(unit) > troopsOf(best) ? unit : best));
-          const forceKey = waitingForceKey(largest);
-          const unitCount = new Set(forceUnits.map((unit) => unit.unitInstanceId)).size;
-          const isGroup = unitCount > 1;
-          const unitName = unitNameByUnitTemplateId?.get(largest.unitTemplateId) ?? "Unit";
-          const commandName = largest.commandName ?? "Command";
+      <span className="font-semibold">{ruler}</span>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {[...groupUnits(areaUnits, waitingForceKey)].map(([forceKey, forceUnits]) => {
+          const [firstUnit] = forceUnits;
+          const commandName = firstUnit.commandName ?? "Command";
+          const forceName = firstUnit.commandId == null ? unitNameOf(firstUnit) : commandName;
+          const splitLabel = `Split ${forceName}`;
 
           return (
-            <li key={key} className="flex items-center gap-2">
-              <div className="relative shrink-0" style={{ width: PICTURE_SIZE_PX, height: PICTURE_SIZE_PX }}>
-                <ObservedForce
-                  force={{
-                    unitTemplateId: largest.unitTemplateId,
-                    healthyTroops: total(forceUnits, (unit) => unit.healthyTroops),
-                    injuredTroops: total(forceUnits, (unit) => unit.injuredTroops),
-                    initialStrength: total(forceUnits, (unit) => unit.initialStrength),
-                  }}
-                  unitInstanceCount={unitCount}
-                  unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
-                  hasFallbackImage
-                />
-              </div>
-              <div>
-                <div>{isGroup ? commandName : unitName}</div>
-                {isGroup && <div>{unitCount} units</div>}
-                <div>{total(forceUnits, troopsOf)} troops</div>
-                {splittableForceKeys.has(forceKey) && (
-                  <Button
-                    variant="outline-secondary"
-                    aria-label={`Split ${largest.commandId == null ? unitName : commandName}`}
-                    onClick={() => onSplitForce(forceKey)}>
-                    Split
+            <div key={forceKey} role="group" aria-label={forceName} className="flex flex-col items-start gap-2 rounded border border-slate-300 p-1">
+              {splittableForceKeys.has(forceKey) && (
+                <Tooltip content={splitLabel}>
+                  <Button variant="outline-secondary" className="px-2 py-1" aria-label={splitLabel} onClick={() => onSplitForce(forceKey)}>
+                    <GiSplitArrows aria-hidden />
                   </Button>
-                )}
-              </div>
-            </li>
+                </Tooltip>
+              )}
+              <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+                {[...groupUnits(forceUnits, (unit) => String(unit.battleGroupNumber))].map(([groupKey, groupedUnits]) => {
+                  const largest = groupedUnits.reduce((best, unit) => (troopsOf(unit) > troopsOf(best) ? unit : best));
+                  const unitCount = new Set(groupedUnits.map((unit) => unit.unitInstanceId)).size;
+                  const healthyTroops = total(groupedUnits, (unit) => unit.healthyTroops);
+
+                  return (
+                    <li key={groupKey} className="flex items-center gap-2">
+                      <div className="relative shrink-0" style={{ width: PICTURE_SIZE_PX, height: PICTURE_SIZE_PX }}>
+                        <ObservedForce
+                          force={{
+                            unitTemplateId: largest.unitTemplateId,
+                            healthyTroops,
+                            injuredTroops: total(groupedUnits, (unit) => unit.injuredTroops),
+                            initialStrength: total(groupedUnits, (unit) => unit.initialStrength),
+                          }}
+                          unitInstanceCount={unitCount}
+                          unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
+                          hasFallbackImage
+                        />
+                      </div>
+                      <span>
+                        {unitCount > 1 ? commandName : unitNameOf(largest)} ({healthyTroops})
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           );
         })}
-      </ul>
+      </div>
     </section>
   );
 }
 
-/** The Units and pieces by the group of their Force they are in. */
-function groupByBattleGroup(units: readonly UndeployedUnit[]): ReadonlyMap<string, UndeployedUnit[]> {
-  const unitsByGroup = new Map<string, UndeployedUnit[]>();
+function groupUnits(units: readonly UndeployedUnit[], keyOf: (unit: UndeployedUnit) => string): ReadonlyMap<string, UndeployedUnit[]> {
+  const unitsByKey = new Map<string, UndeployedUnit[]>();
 
   for (const unit of units) {
-    const key = `${waitingForceKey(unit)}-${unit.battleGroupNumber}`;
-    unitsByGroup.set(key, [...(unitsByGroup.get(key) ?? []), unit]);
+    const key = keyOf(unit);
+    unitsByKey.set(key, [...(unitsByKey.get(key) ?? []), unit]);
   }
 
-  return unitsByGroup;
+  return unitsByKey;
 }
 
 function troopsOf(unit: UndeployedUnit): number {

@@ -35,6 +35,8 @@ export interface BattleMapScreenProps {
   isCheckingVision: boolean;
   /** Where the game's fixed toolbar ends, so the header can stay in view below it. */
   toolbarBottomPx: number;
+  /** The player's own ruler, title first. Undefined until it is known. */
+  ruler: string | undefined;
   factionNameByPlayerId: ReadonlyMap<number, string>;
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   unitNameByUnitTemplateId?: ReadonlyMap<number, string>;
@@ -49,6 +51,7 @@ export default function BattleMapScreen({
   initialUnitId,
   isCheckingVision,
   toolbarBottomPx,
+  ruler,
   factionNameByPlayerId,
   unitImageSrcByUnitTemplateId,
   unitNameByUnitTemplateId,
@@ -134,6 +137,7 @@ export default function BattleMapScreen({
   const splittingForce = waitingForces.find((force) => force.key === splittingForceKey);
 
   const deploymentPanelProps = {
+    ruler,
     units: map?.undeployedUnits ?? [],
     unitImageSrcByUnitTemplateId,
     unitNameByUnitTemplateId,

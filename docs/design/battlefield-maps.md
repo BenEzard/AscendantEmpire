@@ -175,7 +175,7 @@ As the battle starts, each unit joins it (`UnitInstance.BattleId`) and is given 
 - The **defenders** start on the opposite edge when every attacker shares one edge. When the attackers start from two or more edges, the defenders start in the centre: the middle third of the map both ways.
 - An edge area is the first row or column inside the red border.
 
-While the Player has undeployed units, a `ForceDeploymentPanel` beside the map lists them, one panel for each area: above the map for north, below for south or centre, left for west, right for east. Each group of a Command, or of a unit in no Command, is one entry, and one that is not divided is a single group. A group of several units shows its largest unit's picture, the Command's name and the number of units and troops. An enemy's undeployed units are never sent to the Player.
+While the Player has undeployed units, a `ForceDeploymentPanel` beside the map lists them, one panel for each area: above the map for north, below for south or centre, left for west, right for east. Each panel is headed by the Player's ruler, title first. A border surrounds each Command, or unit in no Command, and each of its groups is one entry inside; one that is not divided is a single group. An entry shows the unit's name and its healthy troops, as in "Settler (30)". A group of several units shows its largest unit's picture, the Command's name and their healthy troops together. An enemy's undeployed units are never sent to the Player.
 
 ### Dividing a Command or a unit
 
@@ -186,7 +186,7 @@ A Player can divide a Command, or a single unit, into groups before deploying it
 - On the battle map a Force is one group of a Command, or of a unit in no Command. Each takes one tile, so an undivided Command takes one tile. The groups of one Command, or of one unit, share everything they see.
 - A Command can be cut between its units, and a commissioned unit between its formations. A formation can share a group with other units of its Command. An unled unit, or one whose size does not fit its tiers, only moves whole.
 - Troops and wounded are shared out by size, as in a campaign split. A piece left with no troops is refused.
-- Split, on any entry of a Force with something to divide, opens the campaign map's split dialog on the groups as they are now, with each unled unit as a single card.
+- The Split icon, at the top of each Command or lone unit with something to divide, opens the campaign map's split dialog on the groups as they are now, with each unled unit as a single card.
 - It is free, needs no turn and can be changed until a group is deployed. A deployed piece keeps its troops and group. What is still waiting can be divided again, but cannot join a group that is already on the map.
 - No cargo moves, and Carrying Capacity is not checked.
 - `PUT /force-orders/battle-groups` (`SetBattleGroupsHandler`) takes the pieces of each group, each a unit id and a size, which together must be everything the Force has undeployed. The first group takes the null number where it is free, and one group puts the Force back together. The undeployed `BattleUnit` rows are replaced in one save, and no `ForceOrder` is recorded.
