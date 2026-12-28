@@ -57,20 +57,20 @@ internal class GetBattleMapVisionHandlerTests : InMemoryTestBase
     public async Task ShouldUseTheSameRulesAsAUnitAsync()
     {
         const int viewer = (9 * _SIZE) + 9;
-        int[] altitudes = [.. Enumerable.Range(0, _SIZE * _SIZE).Select(position => position == viewer ? 2 : position % 7 == 0 ? 1 : 0)];
+        int[] altitudes = [.. Enumerable.Range(0, _SIZE * _SIZE).Select(position => position == viewer ? 2 : position % 7 == 0 ? 3 : 0)];
         _trees[viewer - 2] = true;
 
         await SeedAsync(altitudeAt: position => altitudes[position]);
 
         BattleMapVision vision = (await ReadAsync()).SuccessValue!;
         int range = BattleFieldOfView.GetRange(sightRaw: 1_000, TestGameSettings.BATTLEFIELD_SIGHT_MULTIPLIER, altitudes[viewer]);
+        BattleSight sight = BattleFieldOfView.GetSight(new BattleSightGrid(_SIZE, altitudes, _trees), viewer, range);
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(vision.Range, Is.EqualTo(range));
-            Assert.That(
-                vision.Tiles.Where(tile => tile.IsWatched).Select(tile => (tile.Y * _SIZE) + tile.X),
-                Is.EqualTo(BattleFieldOfView.GetSeenPositions(new BattleSightGrid(_SIZE, altitudes, _trees), viewer, range)));
+            Assert.That(sight.Watched, Is.Not.EqualTo(sight.Explored), "The two have to differ to prove which one is marked.");
+            Assert.That(vision.Tiles.Where(tile => tile.IsWatched).Select(tile => (tile.Y * _SIZE) + tile.X), Is.EqualTo(sight.Watched));
         }
     }
 

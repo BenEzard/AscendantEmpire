@@ -7,6 +7,6 @@ namespace AscendantEmpire.FrontendContracts.MapGallery.GetBattleMapPreviewVision
 /// </summary>
 public interface IBattleMapPreviewVision
 {
-    /// <summary>The tiles in sight, row by row from the north-west corner. The one looked from is always among them.</summary>
+    /// <summary>The tiles where it would see an enemy, row by row from the north-west corner. The one looked from is always among them.</summary>
     IReadOnlyCollection<ICoord> SeenTiles { get; }
 }

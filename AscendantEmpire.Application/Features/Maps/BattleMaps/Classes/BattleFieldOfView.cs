@@ -16,6 +16,16 @@ internal static class BattleFieldOfView
     internal const int TREE_HEIGHT = 2;
 
     /// <summary>
+    /// The rise, in levels, that hides troops on top from anyone below it.
+    /// </summary>
+    internal const int CLIFF_HEIGHT = 3;
+
+    /// <summary>
+    /// How many tiles of range each level above the viewer uses up.
+    /// </summary>
+    internal const int LOOKING_UP_COST = 2;
+
+    /// <summary>
     /// The highest Sight that the vision checks accept, in whole points.
     /// </summary>
     internal const int MAXIMUM_CHECKED_SIGHT = 1_000;
@@ -34,9 +44,10 @@ internal static class BattleFieldOfView
     }
 
     /// <summary>
-    /// Every position seen from <paramref name="position"/>, in row order. Its own is always among them.
+    /// What a Unit standing on <paramref name="position"/> sees.
     /// </summary>
-    internal static IReadOnlyList<int> GetSeenPositions(BattleSightGrid grid, int position, int range)
+    /// <param name="range">From <see cref="GetRange"/>, so it includes the bonus for the height of that tile.</param>
+    internal static BattleSight GetSight(BattleSightGrid grid, int position, int range)
     {
         int fromX = position % grid.Size;
         int fromY = position / grid.Size;
@@ -46,20 +57,56 @@ internal static class BattleFieldOfView
         int lastX = Math.Min(grid.Size - 1, fromX + reach);
         int lastY = Math.Min(grid.Size - 1, fromY + reach);
 
-        List<int> seen = [];
+        List<int> explored = [];
+        List<int> watched = [];
 
         for (int y = Math.Max(0, fromY - reach); y <= lastY; y++)
         {
             for (int x = Math.Max(0, fromX - reach); x <= lastX; x++)
             {
-                if (HasLineOfSight(grid, fromX, fromY, x, y))
+                if (!HasLineOfSight(grid, fromX, fromY, x, y))
                 {
-                    seen.Add((y * grid.Size) + x);
+                    continue;
+                }
+
+                int target = (y * grid.Size) + x;
+                explored.Add(target);
+
+                if (IsWatched(grid, fromX, fromY, x, y, range))
+                {
+                    watched.Add(target);
                 }
             }
         }
 
-        return seen;
+        return new BattleSight(explored, watched);
+    }
+
+    /// <summary>
+    /// Whether an enemy on a tile in view would be seen. Only ground above the viewer can hide one.
+    /// </summary>
+    private static bool IsWatched(BattleSightGrid grid, int fromX, int fromY, int targetX, int targetY, int range)
+    {
+        int steps = Math.Max(Math.Abs(targetX - fromX), Math.Abs(targetY - fromY));
+        int fromSurface = GetSurface(grid, (fromY * grid.Size) + fromX);
+        int targetSurface = GetSurface(grid, (targetY * grid.Size) + targetX);
+
+        if (targetSurface <= fromSurface)
+        {
+            return true;
+        }
+
+        // The height bonus is for seeing out and down, so it is taken back off when looking up.
+        if (steps + (LOOKING_UP_COST * (targetSurface - fromSurface)) > range - fromSurface)
+        {
+            return false;
+        }
+
+        (int lowX, int highX) = GetCrossed(fromX, targetX, steps - 1, steps);
+        (int lowY, int highY) = GetCrossed(fromY, targetY, steps - 1, steps);
+        int approach = Math.Max(GetSurface(grid, (lowY * grid.Size) + lowX), GetSurface(grid, (highY * grid.Size) + highX));
+
+        return targetSurface - Math.Max(fromSurface, approach) < CLIFF_HEIGHT;
     }
 
     /// <remarks>

@@ -30,13 +30,19 @@ internal class BattleFieldOfViewTests
 
         int[] expected = [.. AllPositions().Where(position => Math.Abs((position % _SIZE) - 5) <= 3 && Math.Abs((position / _SIZE) - 5) <= 3)];
 
-        Assert.That(BattleFieldOfView.GetSeenPositions(grid, position: At((5, 5)), range: 3), Is.EqualTo(expected));
+        BattleSight sight = BattleFieldOfView.GetSight(grid, position: At((5, 5)), range: 3);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sight.Explored, Is.EqualTo(expected));
+            Assert.That(sight.Watched, Is.EqualTo(expected));
+        }
     }
 
     [Test, Description("The view stops at the map's edge rather than wrapping round it.")]
     public void TheMapsEdgeCutsTheViewShort()
     {
-        IReadOnlyList<int> seen = BattleFieldOfView.GetSeenPositions(BuildGrid(), position: 0, range: 3);
+        IReadOnlyList<int> seen = BattleFieldOfView.GetSight(BuildGrid(), position: 0, range: 3).Explored;
 
         Assert.That(seen, Has.Count.EqualTo(16));
         Assert.That(seen, Has.All.Matches<int>(position => position % _SIZE <= 3 && position / _SIZE <= 3));
@@ -45,7 +51,7 @@ internal class BattleFieldOfViewTests
     [Test, Description("A Unit that cannot see anything else still sees the ground it stands on.")]
     public void AUnitAlwaysSeesItsOwnTile()
     {
-        Assert.That(BattleFieldOfView.GetSeenPositions(BuildGrid(), At(_viewer), range: 0), Is.EqualTo(new[] { At(_viewer) }));
+        Assert.That(BattleFieldOfView.GetSight(BuildGrid(), At(_viewer), range: 0).Watched, Is.EqualTo(new[] { At(_viewer) }));
     }
 
     [Test, Description("A one-level rise is seen itself, and hides the level ground behind it.")]
@@ -85,7 +91,7 @@ internal class BattleFieldOfViewTests
             .Where(tile => tile.X + tile.Y > 12)
             .ToDictionary(tile => tile, _ => waterAltitude));
 
-        Assert.That(BattleFieldOfView.GetSeenPositions(grid, At((5, 5)), _RANGE), Is.EqualTo(AllPositions()));
+        Assert.That(BattleFieldOfView.GetSight(grid, At((5, 5)), _RANGE).Watched, Is.EqualTo(AllPositions()));
     }
 
     [Test, Description("Ground that rises above the water still hides the water behind it.")]
@@ -128,7 +134,7 @@ internal class BattleFieldOfViewTests
     {
         BattleSightGrid grid = BuildGrid(trees: [.. AllPositions().Select(position => (position % _SIZE, position / _SIZE))]);
 
-        Assert.That(BattleFieldOfView.GetSeenPositions(grid, At((5, 5)), _RANGE), Has.Count.EqualTo(9));
+        Assert.That(BattleFieldOfView.GetSight(grid, At((5, 5)), _RANGE).Explored, Has.Count.EqualTo(9));
     }
 
     [TestCase(true, false, true, Description = "A tree on one side of the line leaves the view clear.")]
@@ -151,17 +157,131 @@ internal class BattleFieldOfViewTests
         Assert.That(Sees(BuildGrid(trees: trees), _viewer, (2, 6)), Is.EqualTo(expected));
     }
 
-    [Test, Description("If one tile can see another, the other can see it back, whatever the ground between them.")]
-    public void SightIsMutual()
+    [Test, Description("The ground between two tiles hides them from each other or from neither, so ground is explored both ways.")]
+    public void ExploredGroundIsMutual()
     {
         Random random = new(1);
         BattleSightGrid grid = new(_SIZE, [.. AllPositions().Select(_ => random.Next(-2, 6))], [.. AllPositions().Select(_ => random.Next(4) == 0)]);
 
         HashSet<(int From, int To)> sightLines = [.. AllPositions()
-            .SelectMany(from => BattleFieldOfView.GetSeenPositions(grid, from, _RANGE).Select(to => (from, to)))];
+            .SelectMany(from => BattleFieldOfView.GetSight(grid, from, _RANGE).Explored.Select(to => (from, to)))];
 
         Assert.That(sightLines.Where(line => !sightLines.Contains((line.To, line.From))), Is.Empty);
         Assert.That(sightLines, Has.Count.LessThan(_SIZE * _SIZE * _SIZE * _SIZE), "The ground has to block something for this to prove anything.");
+    }
+
+    [TestCase(0, Description = "A Unit back from the cliff cannot see onto it either.")]
+    [TestCase(2, Description = "A Unit at the foot of a cliff cannot see onto it.")]
+    public void ACliffTopIsExploredButNotWatchedFromBelow(int viewerX)
+    {
+        BattleSightGrid grid = BuildGrid(ColumnsFrom(3, altitude: 3));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Sees(grid, (viewerX, 5), (3, 5)), Is.True);
+            Assert.That(Watches(grid, (viewerX, 5), (3, 5)), Is.False);
+        }
+    }
+
+    [Test, Description("A Unit on a cliff watches troops at its foot without being watched back.")]
+    public void ACliffTopWatchesItsFoot()
+    {
+        Assert.That(Watches(BuildGrid(ColumnsFrom(3, altitude: 3)), (3, 5), (2, 5)), Is.True);
+    }
+
+    [TestCase(3, Description = "From the same height, a cliff top across a valley is in plain view.")]
+    [TestCase(1, Description = "So is one less than a cliff's height above the viewer.")]
+    public void ACliffTopIsWatchedAcrossAValley(int viewerAltitude)
+    {
+        Dictionary<(int X, int Y), int> altitudes = ColumnsFrom(4, altitude: 3);
+        altitudes[_viewer] = viewerAltitude;
+
+        Assert.That(Watches(BuildGrid(altitudes), _viewer, (4, 5)), Is.True);
+    }
+
+    [Test, Description("Ground a cliff's height above the viewer is still watched when a slope leads up to it.")]
+    public void TheTopOfASlopeIsWatched()
+    {
+        Assert.That(Watches(BuildGrid(new() { [(1, 5)] = 1, [(2, 5)] = 2, [(3, 5)] = 3 }), _viewer, (3, 5)), Is.True);
+    }
+
+    [TestCase(0, false, Description = "With a sheer drop on both sides of the line, the top is hidden.")]
+    [TestCase(1, true, Description = "One gentler way up is enough to see onto it.")]
+    public void ALineBetweenTwoTilesUsesTheGentlerWayUp(int altitudeOnOneSide, bool expected)
+    {
+        Assert.That(Watches(BuildGrid(new() { [(1, 6)] = altitudeOnOneSide, [(2, 6)] = 3 }), _viewer, (2, 6)), Is.EqualTo(expected));
+    }
+
+    [TestCase(1, 3, true, Description = "One level up is watched to 3 tiles.")]
+    [TestCase(1, 4, false, Description = "One level up is not watched at 4 tiles.")]
+    [TestCase(2, 1, true, Description = "Two levels up is watched from the next tile.")]
+    [TestCase(2, 2, false, Description = "Two levels up is not watched at 2 tiles.")]
+    public void LookingUpCostsRange(int altitude, int distance, bool expected)
+    {
+        BattleSight sight = BattleFieldOfView.GetSight(BuildGrid(new() { [(distance, 5)] = altitude }), At(_viewer), range: 5);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sight.Explored, Does.Contain(At((distance, 5))));
+            Assert.That(sight.Watched.Contains(At((distance, 5))), Is.EqualTo(expected));
+        }
+    }
+
+    [TestCase(1, true, Description = "Two levels up is watched from the next tile, as it is from ground level.")]
+    [TestCase(2, false, Description = "The range gained by standing high does not carry the view further uphill.")]
+    public void StandingHighDoesNotHelpLookingUp(int distance, bool expected)
+    {
+        const int viewerAltitude = 2;
+        BattleSightGrid grid = BuildGrid(new() { [_viewer] = viewerAltitude, [(distance, 5)] = 4 });
+
+        Assert.That(BattleFieldOfView.GetSight(grid, At(_viewer), range: 5 + viewerAltitude).Watched.Contains(At((distance, 5))), Is.EqualTo(expected));
+    }
+
+    [Test, Description("Looking down costs no range.")]
+    public void LookingDownIsWatchedToTheFullRange()
+    {
+        Assert.That(Watches(BuildGrid(new() { [_viewer] = 3 }), _viewer, (_RANGE, 5)), Is.True);
+    }
+
+    [Test, Description("A Unit in deep water looks up from the surface, not the bed, so a low bank is no cliff to it.")]
+    public void HeightAboveWaterIsMeasuredFromItsSurface()
+    {
+        Assert.That(Watches(BuildGrid(new() { [_viewer] = -2, [(1, 5)] = 1 }), _viewer, (1, 5)), Is.True);
+    }
+
+    [Test, Description("A tree does not raise the ground it stands on, so it cannot turn a low rise into a cliff.")]
+    public void ATreeDoesNotRaiseItsOwnTile()
+    {
+        Assert.That(Watches(BuildGrid(new() { [(1, 5)] = 1 }, trees: [(1, 5)]), _viewer, (1, 5)), Is.True);
+    }
+
+    [Test, Description("Troops just behind a hill are hidden, even from a viewer level with its crest.")]
+    public void AHillHidesTheGroundJustBehindIt()
+    {
+        BattleSightGrid grid = BuildGrid(new() { [_viewer] = 2, [(3, 5)] = 2 });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Watches(grid, _viewer, (3, 5)), Is.True);
+            Assert.That(Watches(grid, _viewer, (4, 5)), Is.False);
+        }
+    }
+
+    [TestCase(1, false, Description = "One tile back from the edge, the foot of the valley wall is hidden.")]
+    [TestCase(2, true, Description = "From the edge itself it is in view.")]
+    public void AValleyFloorIsWatchedOnlyFromTheEdge(int viewerX, bool expected)
+    {
+        BattleSightGrid grid = BuildGrid(new() { [(0, 5)] = 3, [(1, 5)] = 3, [(2, 5)] = 3 });
+
+        Assert.That(Watches(grid, (viewerX, 5), (3, 5)), Is.EqualTo(expected));
+    }
+
+    private static Dictionary<(int X, int Y), int> ColumnsFrom(int firstX, int altitude)
+    {
+        return AllPositions()
+            .Select(position => (X: position % _SIZE, Y: position / _SIZE))
+            .Where(tile => tile.X >= firstX)
+            .ToDictionary(tile => tile, _ => altitude);
     }
 
     private static IEnumerable<int> AllPositions() => Enumerable.Range(0, _SIZE * _SIZE);
@@ -170,7 +290,12 @@ internal class BattleFieldOfViewTests
 
     private static bool Sees(BattleSightGrid grid, (int X, int Y) from, (int X, int Y) to)
     {
-        return BattleFieldOfView.GetSeenPositions(grid, At(from), _RANGE).Contains(At(to));
+        return BattleFieldOfView.GetSight(grid, At(from), _RANGE).Explored.Contains(At(to));
+    }
+
+    private static bool Watches(BattleSightGrid grid, (int X, int Y) from, (int X, int Y) to)
+    {
+        return BattleFieldOfView.GetSight(grid, At(from), _RANGE).Watched.Contains(At(to));
     }
 
     private static BattleSightGrid BuildGrid(Dictionary<(int X, int Y), int>? altitudes = null, IReadOnlyCollection<(int X, int Y)>? trees = null)

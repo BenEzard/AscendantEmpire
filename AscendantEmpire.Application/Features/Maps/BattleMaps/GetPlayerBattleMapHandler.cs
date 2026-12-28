@@ -60,9 +60,11 @@ internal sealed class GetPlayerBattleMapHandler(
 
         BattleMapTerrain terrain = terrainResult.SuccessValue!;
         List<UnitOnMap> units = await ReadUnitsAsync(context, request.GameId, terrain, cancelToken);
-        Dictionary<ForceKey, HashSet<int>> watchedByObserver = GetWatchedPositions(terrain, units.Where(unit => unit.Details.OwnerPlayerId == request.PlayerId));
+        ILookup<ForceKey, BattleSight> sightsByObserver = GetSights(terrain, units.Where(unit => unit.Details.OwnerPlayerId == request.PlayerId));
+        Dictionary<ForceKey, HashSet<int>> watchedByObserver = sightsByObserver.ToDictionary(sights => sights.Key, sights => sights.SelectMany(sight => sight.Watched).ToHashSet());
+        int[] exploredPositions = [.. sightsByObserver.SelectMany(sights => sights).SelectMany(sight => sight.Explored).Distinct()];
 
-        ServiceResult<int> exploreResult = await ExploreAsync(context, request, terrain, [.. watchedByObserver.Values.SelectMany(positions => positions).Distinct()], cancelToken);
+        ServiceResult<int> exploreResult = await ExploreAsync(context, request, terrain, exploredPositions, cancelToken);
 
         if (exploreResult.HasSucceeded == false)
         {
@@ -186,22 +188,18 @@ internal sealed class GetPlayerBattleMapHandler(
     }
 
     /// <summary>
-    /// What each Force sees. The groups of a divided one share it.
+    /// What each Unit sees, under the Force that shares it. The groups of a divided Force come under the same one.
     /// </summary>
-    private Dictionary<ForceKey, HashSet<int>> GetWatchedPositions(BattleMapTerrain terrain, IEnumerable<UnitOnMap> ownUnits)
+    private ILookup<ForceKey, BattleSight> GetSights(BattleMapTerrain terrain, IEnumerable<UnitOnMap> ownUnits)
     {
         int multiplier = gameSettings.Value.BattleMapSettings.BattlefieldSightMultiplier;
 
-        return ownUnits
-            .GroupBy(unit => ForceKey.Of(unit.Details.UnitInstanceId, unit.Details.CommandId))
-            .ToDictionary(
-                force => force.Key,
-                force => force
-                    .SelectMany(unit => BattleFieldOfView.GetSeenPositions(
-                        terrain.Grid,
-                        unit.Position,
-                        BattleFieldOfView.GetRange(unit.SightRaw, multiplier, terrain.Grid.Altitudes[unit.Position])))
-                    .ToHashSet());
+        return ownUnits.ToLookup(
+            unit => ForceKey.Of(unit.Details.UnitInstanceId, unit.Details.CommandId),
+            unit => BattleFieldOfView.GetSight(
+                terrain.Grid,
+                unit.Position,
+                BattleFieldOfView.GetRange(unit.SightRaw, multiplier, terrain.Grid.Altitudes[unit.Position])));
     }
 
     private async Task<ServiceResult<int>> ExploreAsync(

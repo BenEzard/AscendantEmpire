@@ -136,6 +136,7 @@ None of this is built. Each rule belongs to the feature it depends on.
 | Structures on battle maps | Full exploration includes the structures that stood there when the battle began. |
 | Structures on battle maps | Some structures are **active**, such as turrets, and watch the map themselves. What they watch is shown whichever Force is selected, and also when none is. A structure can be selected as a Force can. |
 | Alliances | An ally of the tile's owner also starts with the whole battle map explored. |
+| Ranged combat | Open question: does a Unit that attacks from high ground, where its target cannot see it, reveal itself? |
 | Day/night and weather | Night and bad weather reduce Sight. Sight range is worked out in one place so that this can be added there. |
 
 Battle maps have no detection, to keep them simple. If hiding on a battle map is wanted later, it should be much less forgiving than on the campaign map: only a small Force of 5 troops or fewer could stay hidden, with a chance of at most 50% depending on Detection and Visibility, and only for a short time. Camouflaged snipers are the example.

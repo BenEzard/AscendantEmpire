@@ -30,10 +30,11 @@ internal class GetBattleMapPreviewVisionHandlerTests
 
         ServiceResult<BattleMapPreviewVision> result = await CheckAsync(_request, Preview(altitudes));
 
+        BattleSight sight = BattleFieldOfView.GetSight(new BattleSightGrid(_SIZE, altitudes, new bool[_SIZE * _SIZE]), viewer, range);
+
         Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
-        Assert.That(
-            result.SuccessValue!.SeenTiles.Select(tile => (tile.Y * _SIZE) + tile.X),
-            Is.EqualTo(BattleFieldOfView.GetSeenPositions(new BattleSightGrid(_SIZE, altitudes, new bool[_SIZE * _SIZE]), viewer, range)));
+        Assert.That(sight.Watched, Is.Not.EqualTo(sight.Explored), "The two have to differ to prove which one is sent.");
+        Assert.That(result.SuccessValue!.SeenTiles.Select(tile => (tile.Y * _SIZE) + tile.X), Is.EqualTo(sight.Watched));
     }
 
     [TestCase(-1, 0, 1, Description = "A battle tile left of the map is refused.")]

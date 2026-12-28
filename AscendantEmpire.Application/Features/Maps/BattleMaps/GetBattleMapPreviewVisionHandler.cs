@@ -65,7 +65,7 @@ internal sealed class GetBattleMapPreviewVisionHandler(
 
         return ServiceResult<BattleMapPreviewVision>.Succeed(new BattleMapPreviewVision
         {
-            SeenTiles = [.. BattleFieldOfView.GetSeenPositions(grid, viewer, range).Select(position => new Coord(tiles[position].X, tiles[position].Y))]
+            SeenTiles = [.. BattleFieldOfView.GetSight(grid, viewer, range).Watched.Select(position => new Coord(tiles[position].X, tiles[position].Y))]
         });
     }
 }

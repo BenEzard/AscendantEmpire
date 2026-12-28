@@ -331,6 +331,13 @@ What a Unit sees on a battle map is worked out on every read by `BattleFieldOfVi
 
 **Line of sight.** The eye and the target are both half a level above their tile. Water, shallow or deep, counts as level with the ground (height 0), so a flat shore never hides it. A tile between them blocks the view when its top is at or above the line joining them, and a tree adds 2 levels to the top of its tile. The two ends never block, so a tree is seen but hides what is behind it, and a Unit among trees can see out.
 
+**Explored and Watched.** Everything in range and in line of sight is explored. It is also Watched, so that enemies on it are shown, unless it is above the viewer and either of these applies:
+
+- **Cliff:** it is 3 or more levels above both the viewer's tile and the last tile before it on the line of sight. Where the line passes exactly between two tiles, the higher one counts. This holds at any distance, so stepping back from a cliff doesn't show what is on top.
+- **Looking up:** its distance plus 2 for each level it is above the viewer comes to more than the viewer's range without its height bonus, which is for seeing out and down. With a range of 5 before the bonus, ground one level up is Watched to 3 tiles, two levels up to 1 tile, and three or more never.
+
+Heights are measured as for line of sight, but a tree doesn't raise the tile it stands on. Exploring is mutual and watching is not: a Unit on a cliff can watch troops below that cannot see it.
+
 **Who shares what.** Explored ground is shared by all of a Player's Forces. Watched ground, and the enemies on it, are shared only within a Command, so a Unit in no Command sees for itself alone. A Command or Unit [divided for the battle](design/battlefield-maps.md#dividing-a-command-or-a-unit) still shares them between all of its groups.
 
 | Endpoint | What it does |
@@ -338,7 +345,7 @@ What a Unit sees on a battle map is worked out on every read by `BattleFieldOfVi
 | `GET /campaign-map/player/tiles/{x}/{y}/battle-map` | The battle map as the Player knows it. Explores what their Units see, then returns every tile, the Player's own Units on the map, those still waiting to be deployed with their deployment areas, Commands and groups, and an observer for each lone Unit and each group of a Command with its Watched tiles and the enemies on them. An unexplored tile is sent with nothing but its position. Answers `404` in the same words whether the tile has no battle map or the Player has not fought on it. |
 | `GET /campaign-map/player/battle-maps` | The campaign tiles whose battle map the Player can open. |
 | `POST /force-orders/deploy` | Puts one waiting Force onto a tile of its deployment area, for good, from where it sees. See [Deploying](design/battlefield-maps.md#deploying). |
-| `GET /dev/battle-map-vision?x=&y=&battleX=&battleY=&sight=` | Development only. The whole battle map, marked with what a Unit of that Sight would see from one tile. Saves nothing. |
+| `GET /dev/battle-map-vision?x=&y=&battleX=&battleY=&sight=` | Development only. The whole battle map, marked with what a Unit of that Sight would watch from one tile. Saves nothing. |
 
 How the client draws it is in [Fog of War](fog-of-war.md#the-battle-map).
 
@@ -346,7 +353,7 @@ How the client draws it is in [Fog of War](fog-of-war.md#the-battle-map).
 
 `GET /map-gallery/{id}/tiles/{x}/{y}/battle-map-preview?seed=&size=` generates the battle map a tile would have and saves nothing. It needs the Map Editor permission. `seed` stands for the game's `GenerationSeed`, so a game's own seed and size give the battle map that game would generate. `size` follows the same rules as `BattleMapSize`. The seed is returned as text, because a JavaScript number cannot hold every `long` exactly.
 
-`GET /map-gallery/{id}/tiles/{x}/{y}/battle-map-preview/vision?seed=&size=&battleX=&battleY=&sight=` lists the tiles a Unit of that Sight would see from one tile of the same map, by the rules in [Vision](#vision). It ignores [trees](#trees), as the preview has none, so a Unit in a game may see less. The preview's Line of sight button draws a yellow dot in each of these tiles, and a yellow line around them, for the tile last clicked.
+`GET /map-gallery/{id}/tiles/{x}/{y}/battle-map-preview/vision?seed=&size=&battleX=&battleY=&sight=` lists the tiles a Unit of that Sight would watch from one tile of the same map, by the rules in [Vision](#vision). Ground it would only explore is left out. It ignores [trees](#trees), as the preview has none, so a Unit in a game may see less. The preview's Line of sight button draws a yellow dot in each of these tiles, and a yellow line around them, for the tile last clicked.
 
 ---
 

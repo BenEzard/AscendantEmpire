@@ -325,6 +325,28 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("From below a cliff the ground on top is explored, but an enemy standing on it is not sent.")]
+    public async Task ShouldExploreACliffTopWithoutShowingTheEnemyOnItAsync()
+    {
+        await AddUnitAsync(_playerId, x: 4, y: 9);
+        await AddUnitAsync(_enemyPlayerId, x: 5, y: 9);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            int cliffTileId = BattleTileId(5, 9);
+            await context.BattleMap.Where(tile => tile.Id == cliffTileId).ExecuteUpdateAsync(set => set.SetProperty(tile => tile.AltitudeLevel, 3));
+        }
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(view.Tiles.Single(tile => tile is { X: 5, Y: 9 }).AltitudeLevel, Is.EqualTo(3));
+            Assert.That(WatchedBy(view.Observers.Single()), Does.Not.Contain((5, 9)));
+            Assert.That(view.Observers.Single().Enemies, Is.Empty);
+        }
+    }
+
     [Test, Description("A battle map has no spotting roll: an enemy in sight is shown even if the Player never spotted it on the campaign map.")]
     public async Task ShouldShowAnEnemyNeverSpottedOnTheCampaignMapAsync()
     {

@@ -62,7 +62,7 @@ internal sealed class GetBattleMapVisionHandler(
             gameSettings.Value.BattleMapSettings.BattlefieldSightMultiplier,
             terrain.Grid.Altitudes[viewer]);
 
-        HashSet<int> watched = [.. BattleFieldOfView.GetSeenPositions(terrain.Grid, viewer, range)];
+        HashSet<int> watched = [.. BattleFieldOfView.GetSight(terrain.Grid, viewer, range).Watched];
 
         return ServiceResult<BattleMapVision>.Succeed(new BattleMapVision
         {
