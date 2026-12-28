@@ -26,7 +26,7 @@ internal sealed class ForcePerilReader(
         var woundedForces = await context.UnitInstances
             .AsNoTracking()
             .Where(force => force.GameId == gameId && force.PlayerId == playerId)
-            .Where(force => force.BattleMapTileId == null)
+            .Where(force => force.BattleId == null)
             .Where(force => force.HealthyCount == 0 && force.InjuredCount > 0)
             .Select(force => new { force.Id, force.CampaignMapTileId })
             .ToListAsync(cancelToken);

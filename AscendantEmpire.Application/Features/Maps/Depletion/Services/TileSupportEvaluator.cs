@@ -71,7 +71,7 @@ internal class TileSupportEvaluator(
             {
                 u.Id,
                 u.CampaignMapTileId,
-                u.BattleMapTileId,
+                u.BattleId,
                 Individuals = (long)(u.HealthyCount + u.InjuredCount),
                 FoodSupplySetId = u.UnitTemplate.Compiled!.FoodSupplySetId,
                 FoodQuantity = u.UnitTemplate.Compiled!.FoodQuantity
@@ -92,7 +92,7 @@ internal class TileSupportEvaluator(
         // Only the Forces that eat, as Gathering counts them: some individuals left, not in a Battle, and a design that states a food need at all.
         var feedingForces = playerForces
             .Where(f => f.Individuals > 0)
-            .Where(f => f.BattleMapTileId == null)
+            .Where(f => f.BattleId == null)
             .Where(f => f.FoodSupplySetId is not null && f.FoodQuantity is > 0)
             .Select(f => new ForceAppetite(f.Id, f.CampaignMapTileId, f.FoodSupplySetId!.Value, ScaledAmount.FromRaw(f.Individuals * f.FoodQuantity!.Value)))
             .ToList();

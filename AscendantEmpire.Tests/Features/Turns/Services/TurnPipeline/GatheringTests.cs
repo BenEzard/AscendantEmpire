@@ -266,7 +266,7 @@ internal class GatheringTests : InMemoryTestBase
     [Test, Description("Forces in a Battle, wiped-out Forces and other Players' Forces do not feed, so none of them leaves a depletion row behind.")]
     public async Task ShouldIgnoreForcesInBattleWipedOutOrBelongingToAnotherPlayerAsync()
     {
-        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 100, battleMapTileId: 900);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 100, battleId: 900);
         await AddForceAsync(unitInstanceId: 2, _OTHER_GRASSLAND_TILE_ID, troops: 0);
         await AddForceAsync(unitInstanceId: 3, _OCEAN_TILE_ID, troops: 100, playerId: _OTHER_PLAYER_ID);
 
@@ -777,7 +777,7 @@ internal class GatheringTests : InMemoryTestBase
         int tileId,
         int troops,
         int playerId = _PLAYER_ID,
-        int? battleMapTileId = null,
+        int? battleId = null,
         int injured = 0,
         int? unitTemplateId = null)
     {
@@ -789,7 +789,7 @@ internal class GatheringTests : InMemoryTestBase
             GameId = _GAME_ID,
             PlayerId = playerId,
             CampaignMapTileId = tileId,
-            BattleMapTileId = battleMapTileId,
+            BattleId = battleId,
             UnitTemplateId = unitTemplateId ?? _design.UnitTemplateId,
             InitialStrength = Math.Max(troops + injured, 1),
             HealthyCount = troops,

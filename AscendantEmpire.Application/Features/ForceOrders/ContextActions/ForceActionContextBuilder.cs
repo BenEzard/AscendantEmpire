@@ -188,8 +188,8 @@ internal sealed class ForceActionContextBuilder(
                     TileGeographyName = force.CampaignMap.Geography.Name,
                     TileOwnedByPlayerId = force.CampaignMap.OwnedByPlayerId,
                     TileOwnerFactionName = force.CampaignMap.OwnedBy == null ? null : force.CampaignMap.OwnedBy.FactionName,
-                    // A Force on a battle map tile is in battle - the same test the campaign step refuses it on.
-                    IsInBattle = force.BattleMapTileId != null,
+                    // The same test the campaign step refuses it on.
+                    IsInBattle = force.BattleId != null,
                     BuildingStructureName = force.BuildingStructureInstance == null ? null : force.BuildingStructureInstance.Structure.Name,
                     BuildingStructureCode = force.BuildingStructureInstance == null ? null : force.BuildingStructureInstance.Structure.Code
                 });

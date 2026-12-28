@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { getBattleMapVision, getPlayerBattleMap } from "@/features/game/api/playerBattleMapApi";
 import { PLAYER_BATTLE_MAP_KEY_PREFIX } from "@/features/game/hooks/usePlayerBattleMap";
 import BattleMapScreen, { type BattleMapScreenProps } from "../BattleMapScreen";
-import { playerBattleMap, SIZE } from "./battleMapFixtures";
+import { playerBattleMap, SIZE, undeployedUnit } from "./battleMapFixtures";
 
 vi.mock("@/features/game/api/playerBattleMapApi", () => ({ getPlayerBattleMap: vi.fn(), getPlayerBattleMapTiles: vi.fn(), getBattleMapVision: vi.fn() }));
 vi.mock("@/hooks/useBattleMapBiomes", () => ({
@@ -234,5 +234,42 @@ describe("BattleMapScreen", () => {
     expect(fogCount("unexplored")).toBe(1);
     expect(screen.getByRole("button", { name: ROMAN_ENEMY })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it.each([
+    ["North", "before"],
+    ["West", "before"],
+    ["East", "after"],
+    ["South", "after"],
+    ["Centre", "after"],
+  ] as const)("puts the %s deployment panel %s the board", async (area, side) => {
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [], observers: [], undeployedUnits: [undeployedUnit(1, area)] }));
+    renderScreen({ initialUnitId: 1 });
+
+    const panel = await screen.findByRole("region", { name: `${area} deployment` });
+    const position = panel.compareDocumentPosition(screen.getByTestId("gameplay-area"));
+
+    expect(position & (side === "before" ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING)).toBeTruthy();
+    // Only the side panels share the board's row; the others are stacked above or below it.
+    expect(panel.parentElement?.classList.contains("flex-col")).toBe(area !== "West" && area !== "East");
+  });
+
+  it("lists waiting Forces in one panel for each of their areas, and not on the map", async () => {
+    getPlayerBattleMapMock.mockResolvedValue(
+      playerBattleMap({ units: [], observers: [], undeployedUnits: [undeployedUnit(1, "West"), undeployedUnit(2, "South"), undeployedUnit(3, "South")] }),
+    );
+    renderScreen({ initialUnitId: 1 });
+
+    expect(await screen.findByRole("region", { name: "West deployment" })).toHaveTextContent("Settler1 troops");
+    expect(screen.getByRole("region", { name: "South deployment" })).toHaveTextContent("Settler2 troopsSettler3 troops");
+    expect(screen.getAllByRole("region", { name: / deployment$/ })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /troops$/ })).not.toBeInTheDocument();
+  });
+
+  it("shows no deployment panel once every Force is on the map", async () => {
+    renderScreen();
+    await screen.findByRole("button", { name: LONE_UNIT });
+
+    expect(screen.queryByRole("region", { name: / deployment$/ })).not.toBeInTheDocument();
   });
 });

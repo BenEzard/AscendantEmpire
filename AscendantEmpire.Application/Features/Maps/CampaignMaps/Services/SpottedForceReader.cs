@@ -89,7 +89,7 @@ internal class SpottedForceReader : ISpottedForceReader
                 && unit.CampaignMapTileId == campaignMapTileId
                 && unit.PlayerId != playerId
                 && unit.HealthyCount + unit.InjuredCount > 0
-                && unit.BattleMapTileId == null)
+                && unit.BattleId == null)
             .OrderBy(unit => unit.Id)
             .ToListAsync(cancelToken);
 

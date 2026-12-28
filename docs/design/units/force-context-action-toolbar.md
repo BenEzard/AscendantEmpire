@@ -381,16 +381,13 @@ settlement actions.
 
 | Rule | Read from | Outcome when it fails |
 |---|---|---|
-| The Force is in battle | `ForceActionForce.IsInBattle`, projected as `BattleMapTileId != null` | **Hidden** (`null`) |
+| The Force is in battle | `ForceActionForce.IsInBattle`, projected as `BattleId != null` | **Hidden** (`null`) |
 
-There is no disabled state: a Force in battle always has a battle to open. "In battle" is read off the
-Force's battle map tile rather than by looking for an open `Battle` on its campaign tile, because the tile is
-also what refuses the Force a campaign step, and the two must never disagree. With several Forces selected,
-the aggregator's usual rules apply: the button is enabled only when every selected Force is in battle.
+There is no disabled state: a Force in battle always has a battle to open. "In battle" is read off the Force's `BattleId` rather than by looking for an open `Battle` on its campaign tile, because `BattleId` is also what refuses the Force a campaign step, and the two must never disagree. With several Forces selected, the aggregator's usual rules apply: the button is enabled only when every selected Force is in battle.
 
 Clicking it opens the [battle map](../../campaign-and-battle-maps.md#vision) in place of the campaign map, with the first selected Force selected on it. A battle map the Player has already fought on can also be opened from its tile, with **View Battle Map** on the tile toolbar, which selects nothing.
 
-A Force only has a battle map tile once a battle has started — see [unit-movement.md](unit-movement.md#battles-on-entry) and [Spotting and battle](../campaign-map/vision.md#spotting-and-battle). A Force in battle stays on the campaign map (`GetPlayerCampaignMapHandler` includes battle-map Forces), which is what lets it be clicked at all.
+A Force is in battle from the moment one starts, before it is deployed on the battle map — see [unit-movement.md](unit-movement.md#battles-on-entry) and [Spotting and battle](../campaign-map/vision.md#spotting-and-battle). A Force in battle stays on the campaign map (`GetPlayerCampaignMapHandler` includes Forces in battle), which is what lets it be clicked at all.
 
 ## The Initiate Battle strategy (CM-82)
 

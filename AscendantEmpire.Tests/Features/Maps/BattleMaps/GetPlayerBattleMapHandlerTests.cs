@@ -15,6 +15,7 @@ using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
 using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Battle;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Turns;
 using AscendantEmpire.FrontendContracts.CampaignMaps.GetPlayerBattleMap;
@@ -290,6 +291,34 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         }));
     }
 
+    [Test, Description("Units waiting to be deployed are sent with their area but are not on the map and see nothing, and an enemy's are never sent.")]
+    public async Task ShouldSendOnlyThePlayersOwnUndeployedUnitsAsync()
+    {
+        int battleId = await AddBattleAsync(_playerId, isCompleted: false);
+        int undeployedId = await AddUnitAsync(_playerId, x: 0, y: 0);
+        int deployedId = await AddUnitAsync(_playerId, x: 4, y: 9);
+        int enemyId = await AddUnitAsync(_enemyPlayerId, x: 0, y: 0);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await context.UnitInstances
+                .Where(unit => unit.BattleMapTileId != null)
+                .ExecuteUpdateAsync(set => set.SetProperty(unit => unit.BattleId, battleId).SetProperty(unit => unit.DeploymentArea, BattleDeploymentArea.West));
+            await context.UnitInstances
+                .Where(unit => unit.Id == undeployedId || unit.Id == enemyId)
+                .ExecuteUpdateAsync(set => set.SetProperty(unit => unit.BattleMapTileId, (int?)null));
+        }
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(view.UndeployedUnits.Select(unit => (unit.Id, unit.DeploymentArea, unit.HealthyTroops)), Is.EqualTo(new[] { (undeployedId, BattleDeploymentArea.West, 50) }));
+            Assert.That(view.Units.Select(unit => unit.Id), Is.EqualTo(new[] { deployedId }));
+            Assert.That(ExploredTiles(view), Is.EquivalentTo(SquareAround(4, 9)));
+        }
+    }
+
     [Test, Description("A Unit with no troops left is not on the field: it is not shown, and it sees nothing.")]
     public async Task ShouldLeaveOutWipedOutUnitsAsync()
     {
@@ -334,26 +363,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
     [TestCase(true, true, false, Description = "A finished Battle has no Turns left to take, so its id is not sent.")]
     public async Task ShouldNameOnlyAnOpenBattleThePlayerIsFightingAsync(bool isFighting, bool isCompleted, bool isNamed)
     {
-        int battleId;
-
-        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
-        {
-            var battle = new Battle { GameId = _gameId, CampaignMapTileId = _tileId, CommencedAtRoundNumber = 1, RowVersion = [] };
-
-            context.TurnQueues.Add(new TurnQueue
-            {
-                GameId = _gameId,
-                QueueType = TurnQueueType.Battle,
-                Battle = battle,
-                CurrentRoundNumber = 1,
-                IsCompleted = isCompleted,
-                RowVersion = [],
-                TurnQueueParticipants = [new TurnQueueParticipant { PlayerId = isFighting ? _playerId : _enemyPlayerId, TurnOrder = 1, IsActiveInLane = true, RowVersion = [] }]
-            });
-
-            await context.SaveChangesAsync();
-            battleId = battle.Id;
-        }
+        int battleId = await AddBattleAsync(isFighting ? _playerId : _enemyPlayerId, isCompleted);
 
         PlayerBattleMapView view = await ReadAsync();
 
@@ -534,6 +544,28 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         await context.SaveChangesAsync();
 
         return unit.Id;
+    }
+
+    private async Task<int> AddBattleAsync(int fightingPlayerId, bool isCompleted)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var battle = new Battle { GameId = _gameId, CampaignMapTileId = _tileId, CommencedAtRoundNumber = 1, RowVersion = [] };
+
+        context.TurnQueues.Add(new TurnQueue
+        {
+            GameId = _gameId,
+            QueueType = TurnQueueType.Battle,
+            Battle = battle,
+            CurrentRoundNumber = 1,
+            IsCompleted = isCompleted,
+            RowVersion = [],
+            TurnQueueParticipants = [new TurnQueueParticipant { PlayerId = fightingPlayerId, TurnOrder = 1, IsActiveInLane = true, RowVersion = [] }]
+        });
+
+        await context.SaveChangesAsync();
+
+        return battle.Id;
     }
 
     private async Task<int> AddCommandAsync()

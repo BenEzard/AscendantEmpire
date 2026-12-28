@@ -225,7 +225,7 @@ A battle is always a choice. Forces that have spotted each other share the tile 
 
 However a battle begins, every enemy Force on the tile defends, whether spotted or not. Every battle records, for each side, whether it had spotted any Force of the enemy when the battle began (`BattleParticipant.HadSightAtCommencement`).
 
-Forces that attack where they already stand are placed on the battle map by their last step onto the tile, or as if stepping North when they were created there.
+Forces that attack where they already stand are given their deployment area by their last step onto the tile, or as if stepping North when they were created there.
 
 #### Discovering an enemy on a shared tile
 

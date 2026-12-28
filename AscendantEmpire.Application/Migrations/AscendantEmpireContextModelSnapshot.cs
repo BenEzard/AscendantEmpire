@@ -5530,6 +5530,9 @@ namespace AscendantEmpire.Application.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("BattleId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("BattleMapTileId")
                         .HasColumnType("int");
 
@@ -5555,6 +5558,9 @@ namespace AscendantEmpire.Application.Migrations
                         .HasColumnType("int");
 
                     b.Property<int?>("ControlledSinceRound")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DeploymentArea")
                         .HasColumnType("int");
 
                     b.Property<int>("GameId")
@@ -5588,6 +5594,9 @@ namespace AscendantEmpire.Application.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BattleId")
+                        .HasFilter("[BattleId] IS NOT NULL");
 
                     b.HasIndex("BuildingStructureInstanceId")
                         .IsUnique()
@@ -8199,6 +8208,12 @@ namespace AscendantEmpire.Application.Migrations
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.UnitInstance", b =>
                 {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Battles.Battle", "Battle")
+                        .WithMany()
+                        .HasForeignKey("BattleId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_UnitInstances_Battle_BattleId");
+
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.StructureInstance", "BuildingStructureInstance")
                         .WithMany()
                         .HasForeignKey("BuildingStructureInstanceId")
@@ -8258,6 +8273,8 @@ namespace AscendantEmpire.Application.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("FK_UnitInstances_UnitTemplate_UnitTemplateId");
+
+                    b.Navigation("Battle");
 
                     b.Navigation("BuildingStructureInstance");
 

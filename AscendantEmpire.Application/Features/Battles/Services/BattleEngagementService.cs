@@ -85,27 +85,23 @@ internal sealed class BattleEngagementService(
 
             int battleMapIndexId = battleMapResult.SuccessValue;
 
-            // Only a finished map has an offset worth placing anyone by: the index row records its offset as 0 until the tiles have been written.
-            int? battleMapOffsetId = await context.BattleMapIndex
+            bool isBattleMapComplete = await context.BattleMapIndex
                 .AsNoTracking()
-                .Where(index => index.Id == battleMapIndexId && index.GenerationStatus == MapCreationStatus.Complete)
-                .Select(index => (int?)index.BattleMapOffsetId)
-                .FirstOrDefaultAsync(cancelToken);
+                .AnyAsync(index => index.Id == battleMapIndexId && index.GenerationStatus == MapCreationStatus.Complete, cancelToken);
 
-            if (battleMapOffsetId is null)
+            if (!isBattleMapComplete)
             {
-                string error = $"Battle Map Index Id {battleMapIndexId} was reported as generated but is not complete, so nobody can be placed on it.";
+                string error = $"Battle Map Index Id {battleMapIndexId} was reported as generated but is not complete, so nobody can fight on it.";
                 logger.LogError("{Error} Game Id: {GameId}, Campaign Map Tile Id: {CampaignMapTileId}.", error, engagement.GameId, engagement.CampaignMapTileId);
 
                 return ServiceResult<int>.Fail(error);
             }
 
-            // The game's own snapshot of the size, which is what the generator built the map with.
-            int battleMapSize = await context.GameIndex
+            long gameSeed = await context.GameIndex
                 .AsNoTracking()
                 .Where(game => game.Id == engagement.GameId)
-                .Select(game => game.BattleMapSize)
-                .FirstOrDefaultAsync(cancelToken);
+                .Select(game => game.GenerationSeed)
+                .SingleAsync(cancelToken);
 
             // What the tile was when the fighting started, resolved off its ownership columns and its claims rather than read as a single column: there is none to read, because
             // claims are many-to-one and nothing is cached on the tile. See docs/design/campaign-map/tile-ownership.md.
@@ -122,7 +118,7 @@ internal sealed class BattleEngagementService(
             // the right reading of it: nobody holds a tile there is no row for.
             TileOwnership tileOwnership = ownershipByTileId.GetValueOrDefault(engagement.CampaignMapTileId) ?? TileOwnership.Unclaimed;
 
-            // Ordered by id, so the same Forces on the same tile always produce the same placement and the same roster, whatever order the caller found them in.
+            // Ordered by id, so the same Forces on the same tile always produce the same roster, whatever order the caller found them in.
             List<UnitInstance> attackers = [.. engagement.Attackers.OrderBy(attacker => attacker.Id)];
             List<UnitInstance> defenders = [.. engagement.Defenders.OrderBy(defender => defender.Id)];
 
@@ -136,22 +132,29 @@ internal sealed class BattleEngagementService(
                 .Where(player => sidePlayerIds.Contains(player.Id))
                 .ToDictionaryAsync(player => player.Id, player => player.FactionName, cancelToken);
 
-            // Worked out in full before anything is written onto the Forces, so a placement that cannot be made (it throws) leaves them untouched.
-            IReadOnlyDictionary<int, int> battleTileIdsByUnitId = BattleDeploymentPlanner.Plan(
-                battleMapSize,
-                battleMapOffsetId.Value,
-                engagement.StepDirection,
-                attackerUnitIds: [.. attackers.Select(attacker => attacker.Id)],
-                defenderUnitIds: [.. defenders.Select(defender => defender.Id)]);
+            Dictionary<int, BattleDeploymentArea> areasByUnitId = attackers.ToDictionary(
+                attacker => attacker.Id,
+                attacker => BattleDeploymentAreaRules.ForAttacker(
+                    engagement.StepDirectionsByAttackerId[attacker.Id],
+                    gameSeed,
+                    engagement.CampaignMapTileId,
+                    engagement.RoundNumber));
 
-            // A Force standing on a battle map tile is a Force in battle: it is what refuses it a campaign step, and what lights up its Battle button. These are staged on the caller's
-            // tracked Forces and saved by the lifecycle writer below, in the same transaction as the Battle itself.
-            foreach (UnitInstance unit in attackers.Concat(defenders))
+            BattleDeploymentArea defenderArea = BattleDeploymentAreaRules.ForDefenders(areasByUnitId.Values);
+
+            foreach (UnitInstance defender in defenders)
             {
-                unit.BattleMapTileId = battleTileIdsByUnitId[unit.Id];
+                areasByUnitId.Add(defender.Id, defenderArea);
             }
 
             Battle battle = BuildBattle(engagement, sidePlayerIds, factionNamesByPlayerId, tileOwnership, playerIdsWithSight);
+
+            // Nobody is given a battle map tile: each Force waits to be deployed. Staged on the caller's tracked Forces and saved by the lifecycle writer below, with the Battle itself.
+            foreach (UnitInstance unit in attackers.Concat(defenders))
+            {
+                unit.Battle = battle;
+                unit.DeploymentArea = areasByUnitId[unit.Id];
+            }
 
             // One transaction for every write from here on. It is opened only now, after the battle map exists, because the generator holds an exclusive lock on battle.BattleMap inside its own
             // transaction on another connection, and the Player Battle Map writes below read from that table. A caller already inside a transaction keeps ownership of it; otherwise this one is
@@ -176,8 +179,8 @@ internal sealed class BattleEngagementService(
                 return ServiceResult<int>.Fail(initialiseResult.Errors.Prepend(error));
             }
 
-            // The writer's first save flushes everything the caller has staged on this context - the attacker's move and its Moved history row, the movement points it paid, and the starting
-            // tiles above - and it joins the transaction above rather than opening its own. That documented behaviour is what makes the whole step one commit: the move is never saved without
+            // The writer's first save flushes everything the caller has staged on this context - the attacker's move and its Moved history row, the movement points it paid, and the deployment
+            // areas above - and it joins the transaction above rather than opening its own. That documented behaviour is what makes the whole step one commit: the move is never saved without
             // the Battle, nor the Battle without the move.
             ServiceResultBase commenceResult = await battleLifecycleWriter.CommenceAsync(context, battle, engagement.PlayerTurnId, cancelToken);
 

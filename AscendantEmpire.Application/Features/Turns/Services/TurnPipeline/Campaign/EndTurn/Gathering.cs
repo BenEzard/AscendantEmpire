@@ -105,12 +105,12 @@ internal class Gathering(
         // Scalars only: nothing here needs the Force entity, and materialising it would drag the compiled template along for no reason. The appetite comes
         // off that template, which is projected through rather than loaded.
         //
-        // Wiped-out Forces have no one to feed. Forces on a Battle Map are fighting rather than foraging, and are the only way two sides can share a tile.
+        // Wiped-out Forces have no one to feed. Forces in a Battle are fighting rather than foraging, and are the only way two sides can share a tile.
         var forces = await db.UnitInstances
             .Where(u => u.GameId == context.GameId)
             .Where(u => u.PlayerId == playerId)
             .Where(u => u.HealthyCount + u.InjuredCount > 0)
-            .Where(u => u.BattleMapTileId == null)
+            .Where(u => u.BattleId == null)
             .Select(u => new
             {
                 u.Id,

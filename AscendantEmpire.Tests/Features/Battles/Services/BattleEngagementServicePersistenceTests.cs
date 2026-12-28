@@ -46,8 +46,7 @@ namespace AscendantEmpire.Tests.Features.Battles.Services;
 /// <c>StepForceHandlerTests</c>.
 /// </para>
 /// <para>
-/// The attacker stands at (1, 2) and steps East onto the defender at (2, 2), on a 30 x 30 battle map, so the attacker starts centred on the west edge at (0, 14) and the defender on the east
-/// edge at (29, 14).
+/// The attacker stands at (1, 2) and steps East onto the defender at (2, 2), on a 30 x 30 battle map, so the attacker deploys on the west edge and the defender on the east.
 /// </para>
 /// <para>
 /// The game has a third Player who takes no part, so that it can be shown a bystander gets no view of the battle map.
@@ -181,8 +180,8 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
         _mediator = provider.GetRequiredService<IMediator>();
     }
 
-    [Test, Description("One commit carries the whole attack - the Battle and its roster, history, lane and the attacker's first battle Turn, the attacker's move and payment, and both sides' starting tiles.")]
-    public async Task ShouldCommitTheMoveTheBattleAndEveryStartingTileTogetherAsync()
+    [Test, Description("One commit carries the whole attack - the Battle and its roster, history, lane and the attacker's first battle Turn, the attacker's move and payment, and both sides' deployment areas.")]
+    public async Task ShouldCommitTheMoveTheBattleAndEveryDeploymentAreaTogetherAsync()
     {
         // The defender's Player controls the ground, so the Battle records whose tile was fought over.
         await SetTileControllerAsync(_targetTileId, _defendingPlayerId);
@@ -211,8 +210,6 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
         long battleAllowance = await verify.CompiledUnitTemplates.Where(c => c.UnitTemplateId == attacker.UnitTemplateId).Select(c => c.BattlefieldMovementPoints).SingleAsync();
 
         BattleMapIndex battleMap = await verify.BattleMapIndex.SingleAsync(index => index.CampaignMapId == _targetTileId);
-        BattleMap attackerTile = await verify.BattleMap.SingleAsync(tile => tile.Id == attacker.BattleMapTileId);
-        BattleMap defenderTile = await verify.BattleMap.SingleAsync(tile => tile.Id == defender.BattleMapTileId);
 
         using (Assert.EnterMultipleScope())
         {
@@ -241,11 +238,46 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             Assert.That((attacker.BattleMovementRemaining, defender.BattleMovementRemaining), Is.EqualTo((battleAllowance, battleAllowance)), "Both arrived with no battle movement, and Round 1 filled it.");
 
             Assert.That(battleMap.GenerationStatus, Is.EqualTo(MapCreationStatus.Complete));
-            Assert.That(attackerTile.BattleMapIndexId, Is.EqualTo(battleMap.Id), "Both sides stand on the map generated for the tile.");
-            Assert.That(defenderTile.BattleMapIndexId, Is.EqualTo(battleMap.Id));
-            Assert.That((attackerTile.XCoord, attackerTile.YCoord), Is.EqualTo((0, 14)), "Stepping East entered from the west, centred on that edge.");
-            Assert.That((defenderTile.XCoord, defenderTile.YCoord), Is.EqualTo((29, 14)), "The defender faces it from the east edge.");
+            Assert.That((attacker.BattleId, defender.BattleId), Is.EqualTo(((int?)battle.Id, (int?)battle.Id)));
+            Assert.That((attacker.BattleMapTileId, defender.BattleMapTileId), Is.EqualTo(((int?)null, (int?)null)), "Both wait to be deployed, so neither stands on the map.");
+            Assert.That((attacker.DeploymentArea, defender.DeploymentArea), Is.EqualTo(((BattleDeploymentArea?)BattleDeploymentArea.West, (BattleDeploymentArea?)BattleDeploymentArea.East)),
+                "Stepping East entered from the west, and the defender faces it.");
         }
+    }
+
+    [Test, Description("Attackers that came from different sides each keep their own edge, which surrounds the defenders in the centre.")]
+    public async Task ShouldSaveEachAttackersOwnEdgeAsync()
+    {
+        int secondAttackerId;
+        ServiceResult<int> result;
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            BattleEngagement engagement = await EngagementAsync(context, _playerTurnId, MoveDirection.East);
+            UnitInstance secondAttacker = NewSettler(_attackingPlayerId, _targetTileId, engagement.Attackers.Single().UnitTemplateId);
+
+            context.UnitInstances.Add(secondAttacker);
+            await context.SaveChangesAsync();
+            secondAttackerId = secondAttacker.Id;
+
+            result = await BuildService(RealBattleWriter()).CommenceAsync(context, engagement with
+            {
+                Attackers = [.. engagement.Attackers, secondAttacker],
+                StepDirectionsByAttackerId = new Dictionary<int, MoveDirection> { [_attackerId] = MoveDirection.East, [secondAttackerId] = MoveDirection.North }
+            });
+        }
+
+        Assert.That(result.HasSucceeded, Is.True, () => FailureOf(result));
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+        Dictionary<int, BattleDeploymentArea?> areas = await verify.UnitInstances.Where(u => u.DeploymentArea != null).ToDictionaryAsync(u => u.Id, u => u.DeploymentArea);
+
+        Assert.That(areas, Is.EquivalentTo(new Dictionary<int, BattleDeploymentArea?>
+        {
+            [_attackerId] = BattleDeploymentArea.West,
+            [secondAttackerId] = BattleDeploymentArea.South,
+            [_defenderId] = BattleDeploymentArea.Centre
+        }));
     }
 
     [TestCase(true, Description = "An attacker who owns the tile knows its ground, so they start with the whole battle map explored.")]
@@ -320,10 +352,10 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
         await AssertNobodyHasExploredAsync(await StepAndCommenceAsync(RealBattleWriter(), _playerTurnId, MoveDirection.East));
     }
 
-    [Test, Description("When the Battle's history cannot be written, the move, the starting tiles and every side's view of the map roll back with it, so a Force is never left on the tile unrecorded.")]
+    [Test, Description("When the Battle's history cannot be written, the move, the deployment areas and every side's view of the map roll back with it, so a Force is never left on the tile unrecorded.")]
     public async Task ShouldRollBackTheMoveWhenTheBattleCannotBeRecordedAsync()
     {
-        // An allocator that answers for a Turn that does not exist. The first save - the Battle, and with it the staged move and starting tiles - succeeds, and then the history rows break
+        // An allocator that answers for a Turn that does not exist. The first save - the Battle, and with it the staged move and deployment areas - succeeds, and then the history rows break
         // the Player Turn foreign key: the second of the two saves failing, inside the one transaction.
         IPlayerTurnService lyingAllocator = Substitute.For<IPlayerTurnService>();
 
@@ -347,8 +379,8 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             Assert.That(attacker.CampaignMapTileId, Is.EqualTo(_originTileId), "The move flushed with it was rolled back too.");
             Assert.That(attacker.CampaignMovementRemaining, Is.EqualTo(_STARTING_MOVEMENT), "And so was the payment.");
             Assert.That(await verify.MovementHistory.AnyAsync(h => h.UnitInstanceId == _attackerId), Is.False);
-            Assert.That(attacker.BattleMapTileId, Is.Null);
-            Assert.That(defender.BattleMapTileId, Is.Null);
+            Assert.That((attacker.BattleId, attacker.DeploymentArea), Is.EqualTo(((int?)null, (BattleDeploymentArea?)null)));
+            Assert.That((defender.BattleId, defender.DeploymentArea), Is.EqualTo(((int?)null, (BattleDeploymentArea?)null)));
             Assert.That(await verify.PlayerBattleMaps.AnyAsync(), Is.False, "The views written before the Battle was recorded rolled back with it.");
 
             // The map commits on its own before any of this, and is left for the next Battle here to reuse.
@@ -375,7 +407,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             Assert.That(await verify.Battles.AnyAsync(b => b.GameId == _gameId), Is.False);
             Assert.That(await verify.BattleMapIndex.AnyAsync(index => index.CampaignMapId == _targetTileId), Is.False);
             Assert.That(attacker.CampaignMapTileId, Is.EqualTo(_originTileId));
-            Assert.That(attacker.BattleMapTileId, Is.Null);
+            Assert.That(attacker.BattleId, Is.Null);
         }
     }
 
@@ -442,11 +474,11 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
 
         Assert.That(first.HasSucceeded, Is.True, () => FailureOf(first));
 
-        // Stand in for the first Battle ending: concluded, and both Forces back off the battle map. Nothing in play concludes a Battle yet.
+        // Stand in for the first Battle ending: concluded, and both Forces out of it. Nothing in play concludes a Battle yet.
         await using (AscendantEmpireContext edit = await DbFactory.CreateDbContextAsync())
         {
             await edit.Battles.Where(b => b.Id == first.SuccessValue).ExecuteUpdateAsync(set => set.SetProperty(b => b.ConcludedAtRoundNumber, _roundNumber));
-            await edit.UnitInstances.Where(u => u.GameId == _gameId).ExecuteUpdateAsync(set => set.SetProperty(u => u.BattleMapTileId, (int?)null));
+            await edit.UnitInstances.Where(u => u.GameId == _gameId).ExecuteUpdateAsync(set => set.SetProperty(u => u.BattleId, (int?)null));
 
             // The defender comes away from the first Battle remembering one corner of the field, which the second Battle must neither forget nor duplicate.
             await edit.PlayerBattleMaps
@@ -521,7 +553,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             Attackers = [attacker],
             Defenders = defenders,
             CampaignMapTileId = _targetTileId,
-            StepDirection = stepDirection,
+            StepDirectionsByAttackerId = new Dictionary<int, MoveDirection> { [_attackerId] = stepDirection },
             RoundNumber = _roundNumber,
             PlayerTurnId = playerTurnId
         };

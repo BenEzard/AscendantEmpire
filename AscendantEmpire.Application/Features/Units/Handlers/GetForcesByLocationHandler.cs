@@ -61,7 +61,7 @@ internal class GetForcesByLocationHandler(
             .Where(pu => pu.GameId == request.GameId)
             .Where(pu => pu.HealthyCount + pu.InjuredCount > 0) // Only include Forces that are alive
             .Where(pu => request.CampaignMapTileIds.Contains(pu.CampaignMapTileId))
-            .Where(pu => request.IncludeBattleMapForces || pu.BattleMapTileId == null)
+            .Where(pu => request.IncludeBattleMapForces || pu.BattleId == null)
             .Select(pu => new
             {
                 Force = new PlayerForce

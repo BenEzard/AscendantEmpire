@@ -8,6 +8,7 @@ import { useBattleMapBiomesQuery } from "@/hooks/useBattleMapBiomes";
 import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import { apiErrorMessages } from "@/util/apiErrors";
 import BattleMapGrid, { type BattleMapGridUnit } from "./BattleMapGrid";
+import ForceDeploymentPanel from "./ForceDeploymentPanel";
 import { selectBattleMapView } from "./selectBattleMapView";
 
 /** One shared empty list, so the grid is not redrawn while the biomes load. */
@@ -15,6 +16,9 @@ const NO_BIOMES: BattleMapBiome[] = [];
 
 /** Matches the server's limit. */
 const MAXIMUM_SIGHT = 1_000;
+
+/** Keeps the side panels clear of the sticky header as the board scrolls. */
+const HEADER_CLEARANCE_PX = 64;
 
 export interface BattleMapScreenProps {
   gameId: number | undefined;
@@ -114,6 +118,18 @@ export default function BattleMapScreen({
     [isCheckingVision, units, ownUnits],
   );
 
+  const deploymentPanelProps = {
+    units: map?.undeployedUnits ?? [],
+    unitImageSrcByUnitTemplateId,
+    unitNameByUnitTemplateId,
+  };
+
+  const sidePanelTopPx = toolbarBottomPx + HEADER_CLEARANCE_PX;
+  const sidePanelProps = {
+    className: "sticky w-40 shrink-0 overflow-y-auto",
+    style: { top: sidePanelTopPx, maxHeight: `calc(100vh - ${sidePanelTopPx}px)` },
+  };
+
   const failedQuery = [mapQuery, ...(isVisionShown ? [visionQuery] : [])].find((query) => query.error != null);
   const problems = [...(failedQuery ? apiErrorMessages(failedQuery.error) : []), ...(biomeError ? apiErrorMessages(biomeError) : [])];
 
@@ -167,21 +183,30 @@ export default function BattleMapScreen({
       )}
 
       {map && selection && (
-        <div className="mt-3">
-          <BattleMapGrid
-            size={vision?.size ?? map.size}
-            tiles={vision?.tiles ?? map.tiles}
-            biomes={biomes ?? NO_BIOMES}
-            showNumbers={showNumbers}
-            showLegend={showLegend}
-            watchedTileKeys={visionTileKeys ?? selection.watchedTileKeys}
-            units={units}
-            selectedUnitIds={selection.selectedUnitIds}
-            initialUnitId={initialUnitId}
-            unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
-            onTileClick={handleTileClick}
-            onUnitClick={handleUnitClick}
-          />
+        <div className="mt-3 flex flex-col gap-3">
+          <ForceDeploymentPanel area="North" {...deploymentPanelProps} />
+          <div className="flex items-start gap-3">
+            <ForceDeploymentPanel area="West" {...deploymentPanelProps} {...sidePanelProps} />
+            <div className="min-w-0 grow">
+              <BattleMapGrid
+                size={vision?.size ?? map.size}
+                tiles={vision?.tiles ?? map.tiles}
+                biomes={biomes ?? NO_BIOMES}
+                showNumbers={showNumbers}
+                showLegend={showLegend}
+                watchedTileKeys={visionTileKeys ?? selection.watchedTileKeys}
+                units={units}
+                selectedUnitIds={selection.selectedUnitIds}
+                initialUnitId={initialUnitId}
+                unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
+                onTileClick={handleTileClick}
+                onUnitClick={handleUnitClick}
+              />
+            </div>
+            <ForceDeploymentPanel area="East" {...deploymentPanelProps} {...sidePanelProps} />
+          </div>
+          <ForceDeploymentPanel area="South" {...deploymentPanelProps} />
+          <ForceDeploymentPanel area="Centre" {...deploymentPanelProps} />
         </div>
       )}
     </section>

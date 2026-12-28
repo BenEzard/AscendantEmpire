@@ -26,8 +26,7 @@ internal class ReplenishBattleMovementTests : InMemoryTestBase
     private const int _DEFENDING_PLAYER_ID = 2;
     private const int _BATTLE_ID = 10;
     private const int _TILE_ID = 112;
-    private const int _OTHER_TILE_ID = 113;
-    private const int _BATTLE_MAP_TILE_ID = 900;
+    private const int _OTHER_BATTLE_ID = 11;
     private const int _TEMPLATE_ID = 1;
     private const int _UNCOMPILED_TEMPLATE_ID = 2;
     private const long _BATTLEFIELD_MOVEMENT_POINTS = 6_500;
@@ -57,8 +56,7 @@ internal class ReplenishBattleMovementTests : InMemoryTestBase
         int id,
         long battleMovementRemaining,
         int playerId = _ATTACKING_PLAYER_ID,
-        int campaignMapTileId = _TILE_ID,
-        int? battleMapTileId = _BATTLE_MAP_TILE_ID,
+        int? battleId = _BATTLE_ID,
         int unitTemplateId = _TEMPLATE_ID)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -68,8 +66,8 @@ internal class ReplenishBattleMovementTests : InMemoryTestBase
             Id = id,
             GameId = _GAME_ID,
             PlayerId = playerId,
-            CampaignMapTileId = campaignMapTileId,
-            BattleMapTileId = battleMapTileId,
+            CampaignMapTileId = _TILE_ID,
+            BattleId = battleId,
             UnitTemplateId = unitTemplateId,
             InitialStrength = 100,
             HealthyCount = 100,
@@ -138,11 +136,11 @@ internal class ReplenishBattleMovementTests : InMemoryTestBase
         }
     }
 
-    [TestCase(_OTHER_TILE_ID, _BATTLE_MAP_TILE_ID, Description = "A Force in a Battle on another tile keeps to its own Battle's Rounds.")]
-    [TestCase(_TILE_ID, null, Description = "A Force on the Battle's campaign tile but not on its battle map is not in the Battle.")]
-    public async Task ShouldLeaveForcesOutsideTheBattleAloneAsync(int campaignMapTileId, int? battleMapTileId)
+    [TestCase(_OTHER_BATTLE_ID, Description = "A Force in another Battle keeps to its own Battle's Rounds.")]
+    [TestCase(null, Description = "Standing on the Battle's campaign tile does not put a Force in the Battle.")]
+    public async Task ShouldLeaveForcesOutsideTheBattleAloneAsync(int? battleId)
     {
-        await AddForceAsync(id: 1, battleMovementRemaining: 500, campaignMapTileId: campaignMapTileId, battleMapTileId: battleMapTileId);
+        await AddForceAsync(id: 1, battleMovementRemaining: 500, battleId: battleId);
 
         await OpenRoundAsync(roundNumber: 1);
 

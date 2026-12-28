@@ -19,4 +19,7 @@ public interface IPlayerBattleMapView
 
     /// <summary>All the Player's own Units on the map.</summary>
     IReadOnlyCollection<IOwnBattleMapUnit> Units { get; }
+
+    /// <summary>The Player's own Units waiting to be put on the map. Enemies' are never sent.</summary>
+    IReadOnlyCollection<IUndeployedUnit> UndeployedUnits { get; }
 }

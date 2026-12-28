@@ -1,4 +1,11 @@
-import type { BattleMapObserver, BattleMapUnit, OwnBattleMapUnit, PlayerBattleMap } from "@/features/game/api/playerBattleMapApi";
+import type {
+  BattleDeploymentArea,
+  BattleMapObserver,
+  BattleMapUnit,
+  OwnBattleMapUnit,
+  PlayerBattleMap,
+  UndeployedUnit,
+} from "@/features/game/api/playerBattleMapApi";
 
 export const SIZE = 8;
 
@@ -27,6 +34,15 @@ export const ownUnit = (id: number, commandId: number | null, x: number): OwnBat
   commandId,
 });
 
+export const undeployedUnit = (id: number, deploymentArea: BattleDeploymentArea): UndeployedUnit => ({
+  id,
+  deploymentArea,
+  unitTemplateId: 4,
+  healthyTroops: id,
+  injuredTroops: 0,
+  initialStrength: 50,
+});
+
 export const observer = (recordType: "Unit" | "Command", id: number, x: number, enemies: BattleMapUnit[]): BattleMapObserver => ({
   recordType,
   id,
@@ -51,5 +67,6 @@ export const playerBattleMap = (overrides: Partial<PlayerBattleMap> = {}): Playe
   }),
   observers: [observer("Unit", 1, 1, [ENEMY_OF_LONE_UNIT]), observer("Command", 9, 4, [ENEMY_OF_COMMAND])],
   units: [ownUnit(1, null, 1), ownUnit(2, 9, 4), ownUnit(3, 9, 5)],
+  undeployedUnits: [],
   ...overrides,
 });

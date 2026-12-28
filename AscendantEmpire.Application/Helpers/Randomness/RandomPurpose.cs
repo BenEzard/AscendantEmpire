@@ -51,4 +51,7 @@ public enum RandomPurpose
 
     /// <summary>Whether a coalition spots an enemy Force in its Sight this Round.</summary>
     Spotting = 3000,
+
+    /// <summary>Which of the two edges beside its corner a diagonal attack starts a Battle from.</summary>
+    DiagonalAttackEdge = 4000,
 }

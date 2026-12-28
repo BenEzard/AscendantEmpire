@@ -313,7 +313,7 @@ internal class StepForceHandler(
                     Attackers = units,
                     Defenders = defenders,
                     CampaignMapTileId = targetTile.CampaignMapId,
-                    StepDirection = request.Direction,
+                    StepDirectionsByAttackerId = units.ToDictionary(unit => unit.Id, _ => request.Direction),
                     RoundNumber = roundNumber,
                     PlayerTurnId = playerTurnId
                 },
@@ -429,7 +429,7 @@ internal class StepForceHandler(
             return $"{steppingUnit.Description} has no troops left and cannot move.";
         }
 
-        if (unit.BattleMapTileId is not null)
+        if (unit.BattleId is not null)
         {
             logger.LogWarning("Unit Instance Id {UnitInstanceId} is currently in battle and cannot take a campaign step.", unit.Id);
             return $"{steppingUnit.Description} is in battle and cannot move on the campaign map.";

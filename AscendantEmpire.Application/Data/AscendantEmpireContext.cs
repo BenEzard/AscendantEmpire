@@ -3846,6 +3846,15 @@ public class AscendantEmpireContext : DbContext
 
             entity.HasIndex(e => e.HomeSettlementId)
                 .HasFilter("[HomeSettlementId] IS NOT NULL");
+
+            entity.HasOne(e => e.Battle)
+                .WithMany()
+                .HasForeignKey(e => e.BattleId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_UnitInstances_Battle_BattleId");
+
+            entity.HasIndex(e => e.BattleId)
+                .HasFilter("[BattleId] IS NOT NULL");
         });
 
         #endregion

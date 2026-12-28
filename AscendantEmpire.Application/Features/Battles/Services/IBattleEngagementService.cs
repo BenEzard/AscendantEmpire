@@ -31,8 +31,8 @@ public sealed record BattleEngagement
     /// <summary>The campaign map tile the Battle is fought over.</summary>
     public required int CampaignMapTileId { get; init; }
 
-    /// <summary>The direction the attacker stepped onto the tile in, which decides the battle map edge it starts on.</summary>
-    public required MoveDirection StepDirection { get; init; }
+    /// <summary>The direction each attacker stepped onto the tile in, keyed by Unit id, which decides the battle map edge it starts on.</summary>
+    public required IReadOnlyDictionary<int, MoveDirection> StepDirectionsByAttackerId { get; init; }
 
     /// <summary>The campaign Round the Battle begins in.</summary>
     public required int RoundNumber { get; init; }
@@ -42,12 +42,12 @@ public sealed record BattleEngagement
 }
 
 /// <summary>
-/// Starts a Battle on a campaign tile: prepares the battle map, places both sides on it, and commences the engagement.
+/// Starts a Battle on a campaign tile: prepares the battle map, gives both sides their deployment areas on it, and commences the engagement.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The layer above <see cref="IBattleLifecycleWriter"/>. The writer knows how to record an engagement; this knows what an engagement on a campaign tile needs around it - a battle map to fight
-/// on, each Unit's starting tile, and the Battle's name and original tile ownership - so that a caller asks for "attack this tile" and nothing more.
+/// on, each Unit's deployment area, and the Battle's name and original tile ownership - so that a caller asks for "attack this tile" and nothing more.
 /// </para>
 /// <para>
 /// Who may attack whom is the caller's decision; see "Spotting and battle" in <c>docs/design/campaign-map/vision.md</c>. What this records is whether each side had spotted any Force of the
@@ -67,7 +67,7 @@ public interface IBattleEngagementService
     /// <para>
     /// <b>Saves.</b> The battle map is generated first, if the tile has never had one; that runs on its own connection and commits on its own, before anything else is written, and a map left
     /// behind by a Battle that then fails to start is simply reused by the next one. Everything else - every side's rows in <c>game.PlayerBattleMap</c> and the attacker's vision of the map, the
-    /// attacker's staged move, every Unit's starting battle tile, the Battle, its roster and the history rows - is saved in one transaction, which this opens when the caller has none and
+    /// attacker's staged move, every Unit's deployment area, the Battle, its roster and the history rows - is saved in one transaction, which this opens when the caller has none and
     /// <see cref="IBattleLifecycleWriter.CommenceAsync"/> joins, so either all of it lands or none of it does.
     /// </para>
     /// <para>

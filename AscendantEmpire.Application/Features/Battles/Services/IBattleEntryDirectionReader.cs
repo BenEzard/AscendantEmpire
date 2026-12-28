@@ -10,9 +10,12 @@ namespace AscendantEmpire.Application.Features.Battles.Services;
 internal interface IBattleEntryDirectionReader
 {
     /// <summary>
-    /// The direction of the latest step that brought one of the attacking Units onto the tile, or North when none of them stepped there.
+    /// The direction of the latest step that brought each attacking Unit onto the tile, keyed by Unit id.
     /// </summary>
-    Task<MoveDirection> GetEntryDirectionAsync(
+    /// <remarks>
+    /// A Unit with no recorded step takes the direction of the attacker that stepped there last, so that it never opens another edge by itself. When none has one, they all get North.
+    /// </remarks>
+    Task<IReadOnlyDictionary<int, MoveDirection>> GetEntryDirectionsAsync(
         AscendantEmpireContext context,
         int gameId,
         int campaignMapTileId,

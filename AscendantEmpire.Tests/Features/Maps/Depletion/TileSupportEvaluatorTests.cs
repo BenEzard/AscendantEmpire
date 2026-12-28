@@ -145,7 +145,7 @@ internal class TileSupportEvaluatorTests : InMemoryTestBase
     public async Task ShouldIgnoreForcesThatDoNotFeedAsync()
     {
         await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 0);
-        await AddForceAsync(unitInstanceId: 2, _GRASSLAND_TILE_ID, troops: 1_000, battleMapTileId: 7);
+        await AddForceAsync(unitInstanceId: 2, _GRASSLAND_TILE_ID, troops: 1_000, battleId: 7);
         await AddForceAsync(unitInstanceId: 3, _GRASSLAND_TILE_ID, troops: 1_000, playerId: _OTHER_PLAYER_ID);
 
         TileSupportLevel? level = await EvaluateSingleAsync(Grassland(_GRASSLAND_TILE_ID));
@@ -181,7 +181,7 @@ internal class TileSupportEvaluatorTests : InMemoryTestBase
     [Test, Description("A requested Force of the Player's that is in a Battle adds nothing, rather than failing, since a selected Force may be fighting.")]
     public async Task ShouldIgnoreARequestedForceInABattleAsync()
     {
-        await AddForceAsync(unitInstanceId: 1, _OTHER_GRASSLAND_TILE_ID, troops: 1_000, battleMapTileId: 7);
+        await AddForceAsync(unitInstanceId: 1, _OTHER_GRASSLAND_TILE_ID, troops: 1_000, battleId: 7);
 
         ServiceResult<IReadOnlyDictionary<int, TileSupport?>> result = await EvaluateResultAsync([Grassland(_GRASSLAND_TILE_ID)], [1]);
 
@@ -426,7 +426,7 @@ internal class TileSupportEvaluatorTests : InMemoryTestBase
     }
 
     /// <summary>Adds a Force, defaulting to the acting Player's own, on the campaign map.</summary>
-    private async Task AddForceAsync(int unitInstanceId, int tileId, int troops, int injured = 0, int playerId = _PLAYER_ID, int? battleMapTileId = null)
+    private async Task AddForceAsync(int unitInstanceId, int tileId, int troops, int injured = 0, int playerId = _PLAYER_ID, int? battleId = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -436,7 +436,7 @@ internal class TileSupportEvaluatorTests : InMemoryTestBase
             GameId = _GAME_ID,
             PlayerId = playerId,
             CampaignMapTileId = tileId,
-            BattleMapTileId = battleMapTileId,
+            BattleId = battleId,
             UnitTemplateId = _unitTemplateId,
             InitialStrength = Math.Max(troops + injured, 1),
             HealthyCount = troops,

@@ -335,7 +335,7 @@ What a Unit sees on a battle map is worked out on every read by `BattleFieldOfVi
 
 | Endpoint | What it does |
 |---|---|
-| `GET /campaign-map/player/tiles/{x}/{y}/battle-map` | The battle map as the Player knows it. Explores what their Units see, then returns every tile, the Player's own Units, and an observer for each Command and lone Unit with its Watched tiles and the enemies on them. An unexplored tile is sent with nothing but its position. Answers `404` in the same words whether the tile has no battle map or the Player has not fought on it. |
+| `GET /campaign-map/player/tiles/{x}/{y}/battle-map` | The battle map as the Player knows it. Explores what their Units see, then returns every tile, the Player's own Units on the map, those still waiting to be deployed with their deployment areas, and an observer for each Command and lone Unit with its Watched tiles and the enemies on them. An unexplored tile is sent with nothing but its position. Answers `404` in the same words whether the tile has no battle map or the Player has not fought on it. |
 | `GET /campaign-map/player/battle-maps` | The campaign tiles whose battle map the Player can open. |
 | `GET /dev/battle-map-vision?x=&y=&battleX=&battleY=&sight=` | Development only. The whole battle map, marked with what a Unit of that Sight would see from one tile. Saves nothing. |
 

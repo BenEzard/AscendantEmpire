@@ -24,9 +24,21 @@ export interface BattleMapUnit extends BattleMapPosition {
   initialStrength: number;
 }
 
+export type BattleDeploymentArea = "North" | "East" | "South" | "West" | "Centre";
+
 export interface OwnBattleMapUnit extends BattleMapUnit {
   /** The Command the Unit belongs to, or null when it stands alone. */
   commandId: number | null;
+}
+
+/** One of the player's Units that is in the battle but not on the map yet. */
+export interface UndeployedUnit {
+  id: number;
+  deploymentArea: BattleDeploymentArea;
+  unitTemplateId: number;
+  healthyTroops: number;
+  injuredTroops: number;
+  initialStrength: number;
 }
 
 /** One of the player's Commands or lone Units, with what it alone can see. */
@@ -42,6 +54,7 @@ export interface PlayerBattleMap {
   tiles: PlayerBattleMapTile[];
   observers: BattleMapObserver[];
   units: OwnBattleMapUnit[];
+  undeployedUnits: UndeployedUnit[];
 }
 
 export interface BattleMapVisionTile extends BattleMapPosition {

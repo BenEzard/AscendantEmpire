@@ -103,7 +103,7 @@ internal sealed class TileFoodDisclosureReader(
             .Where(unit => unit.GameId == gameId)
             .Where(unit => unit.PlayerId == playerId)
             .Where(unit => unit.HealthyCount + unit.InjuredCount > 0)
-            .Where(unit => unit.BattleMapTileId == null)
+            .Where(unit => unit.BattleId == null)
             .Where(unit => unit.UnitTemplate.Compiled!.FoodSupplySetId != null && unit.UnitTemplate.Compiled!.FoodQuantity > 0)
             .Select(unit => new
             {

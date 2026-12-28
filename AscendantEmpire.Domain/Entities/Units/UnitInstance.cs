@@ -1,7 +1,9 @@
 ﻿using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
+using AscendantEmpire.Domain.Enums.Battle;
 
 namespace AscendantEmpire.Domain.Entities.Units;
 
@@ -48,9 +50,22 @@ public class UnitInstance
     public string? Name { get; set; }
 
     /// <summary>
-    /// Only populated for Battle Maps.
+    /// The Battle this Unit is in, or null when it is not in one.
+    /// </summary>
+    /// <remarks>
+    /// This is what says a Unit is in battle. One with no <see cref="BattleMapTileId"/> is waiting to be deployed.
+    /// </remarks>
+    public int? BattleId { get; set; }
+
+    /// <summary>
+    /// The battle map tile the Unit stands on, or null when it is not in a Battle or has not been deployed in it.
     /// </summary>
     public int? BattleMapTileId { get; set; }
+
+    /// <summary>
+    /// Where on the battle map this Unit may be deployed in its Battle, or null when it has not been in one since areas were first saved.
+    /// </summary>
+    public BattleDeploymentArea? DeploymentArea { get; set; }
 
     /// <summary>
     /// The <see cref="UnitTemplate"/> this Unit was created from. Runtime reads (map image, movement points,
@@ -187,5 +202,6 @@ public class UnitInstance
     public Command? Command { get; set; }
     public StructureInstance? BuildingStructureInstance { get; set; }
     public Settlement? HomeSettlement { get; set; }
+    public Battle? Battle { get; set; }
     public virtual ICollection<ForceOrder> Orders { get; set; } = [];
 }

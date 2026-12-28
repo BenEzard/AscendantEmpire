@@ -309,7 +309,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
         int playerId = _PLAYER_ID,
         long campaignMovementRemaining = _CAMPAIGN_MOVEMENT_POINTS,
         int healthyCount = 100,
-        int? battleMapTileId = null,
+        int? battleId = null,
         int x = _START_X,
         int y = _START_Y,
         int unitInstanceId = _FORCE_ID,
@@ -325,7 +325,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
             GameId = _GAME_ID,
             PlayerId = playerId,
             CampaignMapTileId = TileId(x, y),
-            BattleMapTileId = battleMapTileId,
+            BattleId = battleId,
             UnitTemplateId = _TEMPLATE_ID,
             Name = name,
             InitialStrength = 100,
@@ -584,7 +584,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
     public async Task ShouldRefuseToStepAForceThatIsInBattleAsync()
     {
         await CompileTemplateAsync();
-        await AddForceAsync(battleMapTileId: 42);
+        await AddForceAsync(battleId: 42);
 
         ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
 
@@ -617,7 +617,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
     }
 
     /// <summary>Fields a Command of the test Force and one other Unit, both unnamed, on the starting tile.</summary>
-    private async Task GivenACommandAsync(long otherMovementRemaining = _CAMPAIGN_MOVEMENT_POINTS, int? otherBattleMapTileId = null, int? otherBuildingStructureInstanceId = null)
+    private async Task GivenACommandAsync(long otherMovementRemaining = _CAMPAIGN_MOVEMENT_POINTS, int? otherBattleId = null, int? otherBuildingStructureInstanceId = null)
     {
         await CompileTemplateAsync();
 
@@ -630,7 +630,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
         await AddForceAsync(commandId: _COMMAND_ID, name: null);
         await AddForceAsync(
             campaignMovementRemaining: otherMovementRemaining,
-            battleMapTileId: otherBattleMapTileId,
+            battleId: otherBattleId,
             unitInstanceId: _OTHER_MEMBER_ID,
             buildingStructureInstanceId: otherBuildingStructureInstanceId,
             commandId: _COMMAND_ID,
@@ -684,9 +684,9 @@ internal class StepForceHandlerTests : InMemoryTestBase
     [TestCase(0, null, null, "no movement points left", Description = "A spent Unit holds its whole Command back.")]
     [TestCase(_CAMPAIGN_MOVEMENT_POINTS, 42, null, "in battle", Description = "A Unit in battle holds its whole Command back.")]
     [TestCase(_CAMPAIGN_MOVEMENT_POINTS, null, 77, "building", Description = "A Unit building a settlement holds its whole Command back.")]
-    public async Task ShouldRefuseAWholeCommandNamingTheUnitAtFaultAsync(long otherMovementRemaining, int? battleMapTileId, int? structureInstanceId, string expectedReason)
+    public async Task ShouldRefuseAWholeCommandNamingTheUnitAtFaultAsync(long otherMovementRemaining, int? battleId, int? structureInstanceId, string expectedReason)
     {
-        await GivenACommandAsync(otherMovementRemaining, battleMapTileId, structureInstanceId);
+        await GivenACommandAsync(otherMovementRemaining, battleId, structureInstanceId);
 
         ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
 
@@ -1020,7 +1020,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
 
             Assert.That(engagement.GameId, Is.EqualTo(_GAME_ID));
             Assert.That(engagement.CampaignMapTileId, Is.EqualTo(TileId(_START_X + 1, _START_Y)));
-            Assert.That(engagement.StepDirection, Is.EqualTo(MoveDirection.East), "The direction decides which edge the attacker starts on.");
+            Assert.That(engagement.StepDirectionsByAttackerId[_FORCE_ID], Is.EqualTo(MoveDirection.East), "The direction decides which edge the attacker starts on.");
             Assert.That(engagement.RoundNumber, Is.EqualTo(1), "The current turn's Round.");
             Assert.That(engagement.PlayerTurnId, Is.EqualTo(_PLAYER_TURN_ID));
 

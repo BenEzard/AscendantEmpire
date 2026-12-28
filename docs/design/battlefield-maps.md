@@ -165,19 +165,17 @@ instead of on the edge it came from, and chooses nothing. See
 
 ### Starting positions — interim placement
 
-What is built today (`BattleDeploymentPlanner`), standing in for the two sections above until a
-placement step exists. The defender's stance isn't modelled, and nobody chooses where their units go.
+What is built today. The defender's stance isn't modelled, and there is no way yet for a Player to put a unit on the map.
 
-- The **attacker** starts on the edge it entered from: the edge behind the direction it stepped.
-  Stepping North means it starts on the south edge.
-- The **defenders** start on the opposite edge.
-- A **diagonal** step came in through a corner. The attacker fills the north or south edge next to
-  that corner, starting from the corner end, and the defenders fill the opposite edge from the
-  diagonally opposite corner.
-- Along a cardinal edge, units spread **outwards from the centre**.
-- One unit per tile. The 2×2 corner voids are never used, and when an edge fills up the zone moves
-  one row further in. A zone never reaches the middle of the map, so the two sides can't share a tile.
-- Whether a tile can actually be stood on (a land unit on a lake, say) isn't considered yet.
+As the battle starts, each unit joins it (`UnitInstance.BattleId`) and is given a deployment area, saved as `UnitInstance.DeploymentArea`: north, east, south, west or centre (`BattleDeploymentAreaRules`). It has no `BattleMapTileId`, so it is **undeployed**: it is in battle and can do nothing on the campaign map, but it is not on the battle map, sees nothing there and cannot be seen.
+
+- Each **attacker** starts from the edge it entered by: the edge behind the direction of its own latest step onto the tile. Stepping North means it starts on the south edge. One Player's attackers can start from different edges.
+- A **diagonal** step came in through a corner, so one of the two edges beside that corner is chosen at random, from the game's seed. Attackers that stepped in the same direction get the same edge.
+- An attacker with no recorded step takes the edge of the attacker that stepped there last. When none has one, they all start on the south edge.
+- The **defenders** start on the opposite edge when every attacker shares one edge. When the attackers start from two or more edges, the defenders start in the centre: the middle third of the map both ways.
+- An edge area is the first row or column inside the red border.
+
+While the Player has undeployed units, a `ForceDeploymentPanel` beside the map lists them, one panel for each area: above the map for north, below for south or centre, left for west, right for east. An enemy's undeployed units are never sent to the Player.
 
 ### Battle flow
 

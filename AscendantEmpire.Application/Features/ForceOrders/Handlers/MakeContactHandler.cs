@@ -222,7 +222,7 @@ internal class MakeContactHandler(
             return "A force with no troops left cannot make contact.";
         }
 
-        if (units.Any(unit => unit.BattleMapTileId is not null))
+        if (units.Any(unit => unit.BattleId is not null))
         {
             return "A force that is in battle cannot make contact.";
         }

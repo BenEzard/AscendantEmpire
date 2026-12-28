@@ -450,7 +450,7 @@ One row per tile that has ever been fed on, created on the first feed and kept t
 | --- | --- | --- |
 | `game.CampaignMap` | `CampaignMapId`, `GameId`, `XCoord`, `YCoord`, `BiomeTypeId`, `CampaignMapGeographyTypeId`, `OwnedByPlayerId`, `OccupiedByPlayerId`, `OwnedBySettlementId` | The tile's biome (which base values apply), whether it is water (which foods it offers), the coordinates its river edges are keyed by, whether it is managed, and whose Settlement territory it is. |
 | `game.CampaignMap` (neighbours) | `SouthRiver`, `EastRiver` | The tile's four edges, read through `ICampaignRiverReader` in one query however many tiles are asked about. |
-| `units.UnitInstances` | `Id`, `GameId`, `PlayerId`, `CampaignMapTileId`, `BattleMapTileId`, `UnitTemplateId`, `HealthyCount`, `InjuredCount` | Which Forces feed, where, on what design, and how many individuals need feeding. The counts are written back by starvation. |
+| `units.UnitInstances` | `Id`, `GameId`, `PlayerId`, `CampaignMapTileId`, `BattleId`, `UnitTemplateId`, `HealthyCount`, `InjuredCount` | Which Forces feed, where, on what design, and how many individuals need feeding. The counts are written back by starvation. |
 
 ## Key code files
 

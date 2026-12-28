@@ -7,14 +7,14 @@ using Microsoft.Extensions.Logging;
 namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Battle.StartRound;
 
 /// <summary>
-/// Restores every Force on the Battle's map, whoever owns it, to its full battle movement allowance as a battle Round opens.
+/// Restores every Force in the Battle, whoever owns it and whether or not it is deployed, to its full battle movement allowance as a battle Round opens.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Nothing carries over: the pool is set to the compiled allowance whatever was left in it. Round 1 is included, so a Force that spent its movement in an earlier Battle starts the next one full.
 /// </para>
 /// <para>
-/// When a Battle commences, its Forces' starting tiles are not yet committed, so only <see cref="TurnPipelineContextData.SharedDbContext"/> can see them.
+/// When a Battle commences, its Forces' place in it is not yet committed, so only <see cref="TurnPipelineContextData.SharedDbContext"/> can see them.
 /// </para>
 /// </remarks>
 internal class ReplenishBattleMovement(ILogger<ReplenishBattleMovement> logger) : IStartBattleRoundProcess
@@ -47,9 +47,7 @@ internal class ReplenishBattleMovement(ILogger<ReplenishBattleMovement> logger) 
         }
 
         List<UnitInstance> forces = await db.UnitInstances
-            .Where(unit => unit.GameId == battle.GameId)
-            .Where(unit => unit.CampaignMapTileId == battle.CampaignMapTileId)
-            .Where(unit => unit.BattleMapTileId != null)
+            .Where(unit => unit.BattleId == battle.Id)
             .Where(unit => unit.HealthyCount + unit.InjuredCount > 0)
             .ToListAsync();
 

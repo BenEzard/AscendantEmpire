@@ -66,7 +66,7 @@ internal class ForcePerilReaderTests : InMemoryTestBase
             .Returns(ServiceResult<IReadOnlyDictionary<int, TileSupport?>>.Succeed(support));
     }
 
-    private async Task AddForceAsync(int id, int healthyCount, int injuredCount, int tileId = _HUNGRY_TILE_ID, int? battleMapTileId = null, int playerId = _PLAYER_ID)
+    private async Task AddForceAsync(int id, int healthyCount, int injuredCount, int tileId = _HUNGRY_TILE_ID, int? battleId = null, int playerId = _PLAYER_ID)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -76,7 +76,7 @@ internal class ForcePerilReaderTests : InMemoryTestBase
             GameId = _GAME_ID,
             PlayerId = playerId,
             CampaignMapTileId = tileId,
-            BattleMapTileId = battleMapTileId,
+            BattleId = battleId,
             UnitTemplateId = 5,
             Name = "Alpha",
             InitialStrength = 10,
@@ -133,7 +133,7 @@ internal class ForcePerilReaderTests : InMemoryTestBase
     [Test, Description("A Force in a Battle is fighting rather than foraging, so it does not starve and is not in peril.")]
     public async Task ShouldNotReportAForceInABattle()
     {
-        await AddForceAsync(7, healthyCount: 0, injuredCount: 1, battleMapTileId: 900);
+        await AddForceAsync(7, healthyCount: 0, injuredCount: 1, battleId: 900);
 
         Assert.That(await ReadAsync(), Is.Empty);
     }

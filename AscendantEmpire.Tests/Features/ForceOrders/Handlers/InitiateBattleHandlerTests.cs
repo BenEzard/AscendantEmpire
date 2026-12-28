@@ -87,7 +87,7 @@ internal class InitiateBattleHandlerTests : InMemoryTestBase
             _battleEngagementService);
     }
 
-    private async Task AddForceAsync(int unitInstanceId, int playerId, int tileId = _TILE_ID, int? battleMapTileId = null, int? buildingStructureInstanceId = null)
+    private async Task AddForceAsync(int unitInstanceId, int playerId, int tileId = _TILE_ID, int? battleId = null, int? buildingStructureInstanceId = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -97,7 +97,7 @@ internal class InitiateBattleHandlerTests : InMemoryTestBase
             GameId = _GAME_ID,
             PlayerId = playerId,
             CampaignMapTileId = tileId,
-            BattleMapTileId = battleMapTileId,
+            BattleId = battleId,
             BuildingStructureInstanceId = buildingStructureInstanceId,
             UnitTemplateId = 1,
             Name = "Warrior",
@@ -170,7 +170,7 @@ internal class InitiateBattleHandlerTests : InMemoryTestBase
             Assert.That(engagement.CampaignMapTileId, Is.EqualTo(_TILE_ID));
             Assert.That(engagement.RoundNumber, Is.EqualTo(_ROUND));
             Assert.That(engagement.PlayerTurnId, Is.EqualTo(_PLAYER_TURN_ID));
-            Assert.That(engagement.StepDirection, Is.EqualTo(MoveDirection.North), "Neither Force has a recorded step onto the tile.");
+            Assert.That(engagement.StepDirectionsByAttackerId[_OWN_FORCE_ID], Is.EqualTo(MoveDirection.North), "The Force has no recorded step onto the tile.");
         }
     }
 
@@ -241,7 +241,7 @@ internal class InitiateBattleHandlerTests : InMemoryTestBase
     public async Task ShouldRefuseAForceAlreadyInBattleAsync()
     {
         await GivenASpottedEnemyOnTheTileAsync();
-        await AddForceAsync(_OWN_SECOND_FORCE_ID, _PLAYER_ID, battleMapTileId: 42);
+        await AddForceAsync(_OWN_SECOND_FORCE_ID, _PLAYER_ID, battleId: 42);
 
         AssertRefused(await AttackWithAsync(_OWN_SECOND_FORCE_ID));
     }

@@ -80,6 +80,21 @@ internal sealed class GetPlayerBattleMapHandler(
             .Select(queue => queue.BattleId)
             .SingleOrDefaultAsync(cancelToken);
 
+        List<UndeployedUnit> undeployedUnits = await context.UnitInstances
+            .Where(unit => battleId != null && unit.BattleId == battleId && unit.PlayerId == request.PlayerId)
+            .Where(unit => unit.BattleMapTileId == null && unit.HealthyCount + unit.InjuredCount > 0)
+            .OrderBy(unit => unit.Id)
+            .Select(unit => new UndeployedUnit
+            {
+                Id = unit.Id,
+                DeploymentArea = unit.DeploymentArea!.Value,
+                UnitTemplateId = unit.UnitTemplateId,
+                HealthyTroops = unit.HealthyCount,
+                InjuredTroops = unit.InjuredCount,
+                InitialStrength = unit.InitialStrength
+            })
+            .ToListAsync(cancelToken);
+
         return ServiceResult<PlayerBattleMapView>.Succeed(new PlayerBattleMapView
         {
             BattleId = battleId,
@@ -94,7 +109,8 @@ internal sealed class GetPlayerBattleMapHandler(
                     .Where(unit => unit.Details.OwnerPlayerId != request.PlayerId && watched.Value.Contains(unit.Position))
                     .Select(unit => ToEnemy(unit.Details))]
             })],
-            Units = [.. units.Where(unit => unit.Details.OwnerPlayerId == request.PlayerId).Select(unit => unit.Details)]
+            Units = [.. units.Where(unit => unit.Details.OwnerPlayerId == request.PlayerId).Select(unit => unit.Details)],
+            UndeployedUnits = undeployedUnits
         });
     }
 

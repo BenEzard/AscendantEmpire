@@ -83,7 +83,7 @@ internal class InitiateBattleHandler(
 
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
-        // Tracked, because each starting battle tile is written onto them.
+        // Tracked, because the Battle and each deployment area are written onto them.
         List<UnitInstance> attackers = await context.UnitInstances
             .Where(unit => unit.GameId == request.GameId && unitInstanceIds.Contains(unit.Id))
             .OrderBy(unit => unit.Id)
@@ -139,7 +139,7 @@ internal class InitiateBattleHandler(
             return ServiceResult<InitiateBattleResult>.Fail(gameInfoResult.Errors.Prepend("The battle could not be started."));
         }
 
-        MoveDirection entryDirection = await battleEntryDirectionReader.GetEntryDirectionAsync(
+        IReadOnlyDictionary<int, MoveDirection> entryDirections = await battleEntryDirectionReader.GetEntryDirectionsAsync(
             context,
             request.GameId,
             campaignMapTileId,
@@ -155,7 +155,7 @@ internal class InitiateBattleHandler(
                 Attackers = attackers,
                 Defenders = defenders,
                 CampaignMapTileId = campaignMapTileId,
-                StepDirection = entryDirection,
+                StepDirectionsByAttackerId = entryDirections,
                 RoundNumber = turnResult.SuccessValue.RoundNumber,
                 PlayerTurnId = turnResult.SuccessValue.PlayerTurnId
             },
@@ -206,7 +206,7 @@ internal class InitiateBattleHandler(
             return "A force with no troops left cannot attack.";
         }
 
-        if (attackers.Any(attacker => attacker.BattleMapTileId is not null))
+        if (attackers.Any(attacker => attacker.BattleId is not null))
         {
             return "A force that is already in battle cannot start another.";
         }

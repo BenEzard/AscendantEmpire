@@ -260,7 +260,7 @@ internal class MoveForceHandler(
             return Fail(error);
         }
 
-        if (force.BattleMapTileId is not null)
+        if (force.BattleId is not null)
         {
             string error = $"Unit Instance Id {request.UnitInstanceId} is currently in battle and cannot receive a campaign move order.";
             logger.LogWarning("Unit Instance Id {UnitInstanceId} is currently in battle and cannot receive a campaign move order.", request.UnitInstanceId);

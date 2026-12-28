@@ -45,7 +45,7 @@ internal sealed class CampaignRemainingMovementCheck(
                 //
                 // A builder already has its orders until its Structure is finished.
                 CanStep = unit.CampaignMovementRemaining > 0
-                    && unit.BattleMapTileId == null
+                    && unit.BattleId == null
                     && unit.BuildingStructureInstanceId == null
                     && unit.HealthyCount + unit.InjuredCount > 0
             })

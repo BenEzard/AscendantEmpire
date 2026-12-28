@@ -222,7 +222,7 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
         int injuredCount = 0,
         long campaignMovementRemaining = _CAMPAIGN_MOVEMENT_POINTS,
         string? name = null,
-        int? battleMapTileId = null,
+        int? battleId = null,
         int? buildingStructureInstanceId = null)
     {
         context.UnitInstances.Add(new UnitInstance
@@ -231,7 +231,7 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             GameId = _GAME_ID,
             PlayerId = playerId,
             CampaignMapTileId = campaignMapTileId,
-            BattleMapTileId = battleMapTileId,
+            BattleId = battleId,
             UnitTemplateId = unitTemplateId,
             Name = name,
             InitialStrength = healthyCount + injuredCount,
@@ -344,7 +344,7 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
-            await AddForceAsync(context, unitInstanceId: 5, battleMapTileId: 42);
+            await AddForceAsync(context, unitInstanceId: 5, battleId: 42);
             await AddForceAsync(context, unitInstanceId: 6);
         }
 

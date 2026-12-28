@@ -1,0 +1,14 @@
+using AscendantEmpire.Domain.Enums.Battle;
+using AscendantEmpire.FrontendContracts.CampaignMaps.GetPlayerBattleMap;
+
+namespace AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerBattleMap;
+
+public record UndeployedUnit : IUndeployedUnit
+{
+    public int Id { get; init; }
+    public BattleDeploymentArea DeploymentArea { get; init; }
+    public int UnitTemplateId { get; init; }
+    public int HealthyTroops { get; init; }
+    public int InjuredTroops { get; init; }
+    public int InitialStrength { get; init; }
+}
