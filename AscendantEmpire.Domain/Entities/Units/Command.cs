@@ -46,7 +46,7 @@ public class Command
     public int CampaignMapTileId { get; set; }
 
     /// <summary>
-    /// Only populated for Battle Maps, matching <see cref="UnitInstance.BattleMapTileId"/>.
+    /// Never set: where a Command stands on a battle map is in <c>BattleUnit.BattleMapTileId</c>, one for each of its groups.
     /// </summary>
     public int? BattleMapTileId { get; set; }
 

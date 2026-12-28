@@ -3,7 +3,6 @@
 public interface IPlayerForce
 {
     int CampaignMapTileId { get; }
-    int? BattleMapTileId { get; }
     int CampaignXCoord { get; }
     int CampaignYCoord { get; }
     int SightRange { get; }
@@ -31,12 +30,4 @@ public interface IPlayerForce
     /// This Force's full movement allowance for a turn, from its compiled template.
     /// </summary>
     decimal CampaignMovementPoints { get; }
-
-    /// <summary>
-    /// The battle movement points this Force has left in its current Battle.
-    /// </summary>
-    /// <remarks>
-    /// A separate pool from <see cref="CampaignMovementRemaining"/>. Granted when the Unit is fielded and not yet replenished by anything.
-    /// </remarks>
-    decimal BattleMovementRemaining { get; }
 }

@@ -102,7 +102,7 @@ internal class SettlementRecruitmentService(
             .AsNoTracking()
             .WhereAvailableTo(context, gameId, playerId)
             .Where(t => templateIds.Contains(t.Id) && t.Compiled != null)
-            .Select(t => new { t.Id, t.Compiled!.DisplayName, t.Compiled.MovementDomain, t.Compiled.BattlefieldMovementPoints, t.Compiled.OrganisationTag })
+            .Select(t => new { t.Id, t.Compiled!.DisplayName, t.Compiled.MovementDomain, t.Compiled.OrganisationTag })
             .ToDictionaryAsync(t => t.Id, cancelToken);
 
         foreach (int templateId in templateIds)
@@ -188,7 +188,6 @@ internal class SettlementRecruitmentService(
                 CampaignMovementRemaining = 0,
                 CampaignMovementAtTurnStart = 0,
                 CampaignMovementReplenishedOnRound = roundNumber,
-                BattleMovementRemaining = templates[unit.UnitTemplateId].BattlefieldMovementPoints,
                 Command = command
             })
         ];

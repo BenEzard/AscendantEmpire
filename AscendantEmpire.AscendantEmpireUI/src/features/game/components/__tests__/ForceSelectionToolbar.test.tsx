@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ObservedForceTile } from "@/features/map/components/TileTypes";
 import ForceSelectionToolbar, { type ForceSelectionToolbarTile } from "../ForceSelectionToolbar";
@@ -26,8 +26,6 @@ function force(overrides: Partial<ObservedForceTile> = {}): ObservedForceTile {
     hasCampaignMovementRemaining: true,
     campaignMovementRemaining: 2,
     campaignMovementPoints: 2,
-    // Nothing spends battle movement yet, so the bar never shows it; null is its masked value.
-    battleMovementRemaining: null,
     building: null,
     ...overrides,
   };
@@ -92,17 +90,49 @@ describe("ForceSelectionToolbar", () => {
     expect(counts).toEqual(["100", "25"]);
   });
 
-  it("shows a Command as one entry, with its total strength and the movement of its slowest unit", () => {
+  it("groups a Command's units, strongest first, each with its own figures, and leaves a lone unit outside", () => {
     renderToolbar({
       tile: tile([
-        force({ id: 1, commandId: 40, healthyTroops: 80, injuredTroops: 20, campaignMovementRemaining: 2 }),
-        force({ id: 2, commandId: 40, healthyTroops: 15, injuredTroops: 10, campaignMovementRemaining: 0.5 }),
+        force({ id: 1, commandId: 40, healthyTroops: 15, injuredTroops: 10, campaignMovementRemaining: 0.5 }),
+        force({ id: 2, commandId: 40, healthyTroops: 80, injuredTroops: 20, campaignMovementRemaining: 2 }),
+        force({ id: 3 }),
       ]),
     });
 
-    const button = screen.getByRole("button", { name: "Command #40 — 95 healthy, 30 injured, 0.5 / 2 movement points" });
+    const group = screen.getByRole("group", { name: "Command #40 — 95 healthy, 30 injured, 0.5 / 2 movement points" });
+    const names = within(group)
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label"));
 
-    expect(button.querySelector(".force-selection-toolbar__troops")?.textContent).toBe("125");
+    expect(group).toHaveClass("force-selection-toolbar__group--command");
+    expect(names).toEqual([
+      "Unit #2 — 80 healthy, 20 injured, 2 / 2 movement points",
+      "Unit #1 — 15 healthy, 10 injured, 0.5 / 2 movement points",
+    ]);
+    expect(screen.getAllByRole("group")).toHaveLength(1);
+    expect(group).not.toContainElement(screen.getByRole("button", { name: /Force #3/ }));
+  });
+
+  it("presses every unit of a selected Command", () => {
+    renderToolbar({
+      tile: tile([force({ id: 1, commandId: 40 }), force({ id: 2, commandId: 40 }), force({ id: 3 })]),
+      selectedForceIds: new Set([1, 2]),
+    });
+
+    expect(screen.getByRole("button", { name: /Unit #1/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Unit #2/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Force #3/ })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  /** A Command moves together, so one spent unit holds the rest in place. */
+  it("fades every unit of a Command when one of them has no movement remaining", () => {
+    renderToolbar({
+      tile: tile([force({ id: 1, commandId: 40 }), force({ id: 2, commandId: 40, hasCampaignMovementRemaining: false })]),
+    });
+
+    for (const button of screen.getAllByRole("button")) {
+      expect(markerFor(button)).toHaveClass("force-selection-toolbar__marker--spent");
+    }
   });
 
   it("shows what movement each force has left, out of a full turn", () => {

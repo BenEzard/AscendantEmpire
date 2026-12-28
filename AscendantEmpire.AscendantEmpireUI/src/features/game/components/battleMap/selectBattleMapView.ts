@@ -9,7 +9,7 @@ export interface BattleMapSelectionView {
 
 const NOTHING_SELECTED: BattleMapSelectionView = { selectedUnitIds: new Set(), watchedTileKeys: new Set(), enemies: [] };
 
-/** What the selected Unit sees, or its whole group when it belongs to a Command. Forces do not share what they see on a battle map. */
+/** Selects a Unit with its battle group, and shows what its whole Force sees. Separate Forces do not share what they see on a battle map. */
 export function selectBattleMapView(map: PlayerBattleMap, selectedUnitId: number | null): BattleMapSelectionView {
   const selected = map.units.find((unit) => unit.id === selectedUnitId);
 
@@ -17,14 +17,13 @@ export function selectBattleMapView(map: PlayerBattleMap, selectedUnitId: number
     return NOTHING_SELECTED;
   }
 
-  const { commandId, battleGroupNumber } = selected;
-  const selectedUnits =
-    commandId == null ? [selected] : map.units.filter((unit) => unit.commandId === commandId && unit.battleGroupNumber === battleGroupNumber);
-  const recordType = commandId == null ? "Unit" : "Command";
-  const observer = map.observers.find(
-    (candidate) =>
-      candidate.recordType === recordType && candidate.id === (commandId ?? selected.id) && candidate.battleGroupNumber === battleGroupNumber,
+  const { commandId, unitInstanceId, battleGroupNumber } = selected;
+  const selectedUnits = map.units.filter(
+    (unit) =>
+      unit.battleGroupNumber === battleGroupNumber && (commandId == null ? unit.unitInstanceId === unitInstanceId : unit.commandId === commandId),
   );
+  const recordType = commandId == null ? "Unit" : "Command";
+  const observer = map.observers.find((candidate) => candidate.recordType === recordType && candidate.id === (commandId ?? unitInstanceId));
 
   return {
     selectedUnitIds: new Set(selectedUnits.map((unit) => unit.id)),

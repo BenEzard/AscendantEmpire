@@ -120,7 +120,7 @@ are nullable, so nothing in the type system can express "exactly one", and the i
 constraints entirely and would pass while proving nothing. They confirmed the constraint is really created and
 really enforced, not merely scaffolded.
 
-**Not built**: forming a Command from separate Forces, joining one, and any enforcement of the officer-derived limits. A Command is recruited whole at a settlement (F-64), unled Units included, and can be split in the field (F-72). It moves and is spotted as one Force, and the map and selection bar show it as one by grouping its Units on their `CommandId`. The context actions other than Split Force judge its Units separately.
+**Not built**: forming a Command from separate Forces, joining one, and any enforcement of the officer-derived limits. A Command is recruited whole at a settlement (F-64), unled Units included, and can be split in the field (F-72). It moves and is spotted as one Force, and the client groups its Units on their `CommandId`: the map shows them as one, and the selection bar puts a border around them. The context actions other than Split Force judge its Units separately.
 
 `ForceOrderParticipant.UnitInstanceId` is Unit-only. A split of a Command writes one participant for each resulting Unit, so it needs no Command column.
 

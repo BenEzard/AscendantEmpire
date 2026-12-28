@@ -20,7 +20,6 @@ export function fieldUnit(overrides: Partial<ObservedForceTile>): ObservedForceT
     hasCampaignMovementRemaining: true,
     campaignMovementRemaining: 2,
     campaignMovementPoints: 2,
-    battleMovementRemaining: null,
     building: null,
     ...overrides,
   };

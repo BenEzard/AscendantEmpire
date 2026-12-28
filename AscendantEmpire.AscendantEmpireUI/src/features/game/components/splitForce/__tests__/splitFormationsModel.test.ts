@@ -1,8 +1,8 @@
-import { createDivision, cutOut, joinForces, moveTo, pieceTroops, toSplitGroups, type Division, type SplitUnit } from "../splitFormationsModel";
+import { createDivision, cutOut, joinForces, moveTo, pieceTroops, toBattleGroups, toSplitGroups, type Division, type SplitUnit } from "../splitFormationsModel";
 
-const PLATOON: SplitUnit = { unitInstanceId: 1, isUnled: false, size: 50, healthy: 50, injured: 0 };
-const COMPANY: SplitUnit = { unitInstanceId: 2, isUnled: false, size: 10, healthy: 10, injured: 0 };
-const SETTLERS: SplitUnit = { unitInstanceId: 3, isUnled: true, size: 100, healthy: 100, injured: 0 };
+const PLATOON: SplitUnit = { unitInstanceId: 1, joinsInAnyForce: false, size: 50, healthy: 50, injured: 0 };
+const COMPANY: SplitUnit = { unitInstanceId: 2, joinsInAnyForce: false, size: 10, healthy: 10, injured: 0 };
+const SETTLERS: SplitUnit = { unitInstanceId: 3, joinsInAnyForce: true, size: 100, healthy: 100, injured: 0 };
 
 /** Each Force left to right, as its pieces: "1:40*" is 40 of Unit 1, keeping the original. */
 function outline(division: Division): string[][] {
@@ -17,6 +17,39 @@ function pieceId(division: Division, force: number, piece = 0): number {
 function forceId(division: Division, force: number): number {
   return division.forces[force].id;
 }
+
+describe("a division for a battle", () => {
+  const PLATOON_IN_BATTLE: SplitUnit = { ...PLATOON, joinsInAnyForce: true };
+
+  it("opens a Unit already divided for a battle in the groups it is in", () => {
+    const division = createDivision(
+      [PLATOON_IN_BATTLE, { ...COMPANY, joinsInAnyForce: true }],
+      [
+        { unitInstanceId: 1, size: 30, battleGroupNumber: null },
+        { unitInstanceId: 1, size: 20, battleGroupNumber: 1 },
+        { unitInstanceId: 2, size: 10, battleGroupNumber: 1 },
+      ],
+    );
+
+    expect(toBattleGroups(division)).toEqual([
+      { pieces: [{ unitInstanceId: 1, size: 30 }] },
+      {
+        pieces: [
+          { unitInstanceId: 1, size: 20 },
+          { unitInstanceId: 2, size: 10 },
+        ],
+      },
+    ]);
+  });
+
+  it("joins two formations of a Unit that share a battle group", () => {
+    const start = createDivision([PLATOON_IN_BATTLE], [{ unitInstanceId: 1, size: 50, battleGroupNumber: null }]);
+    const once = cutOut(start, pieceId(start, 0), 10);
+    const twice = cutOut(once, pieceId(once, 0), 10);
+
+    expect(outline(joinForces(twice, forceId(twice, 1), forceId(twice, 2)))).toEqual([["1:30"], ["1:20"]]);
+  });
+});
 
 describe("cutOut", () => {
   it("cuts a formation into a new Force to the right, leaving the rest with the original", () => {

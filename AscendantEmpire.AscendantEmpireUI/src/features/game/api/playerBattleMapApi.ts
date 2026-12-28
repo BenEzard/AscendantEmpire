@@ -26,21 +26,27 @@ export interface BattleMapUnit extends BattleMapPosition {
 
 export type BattleDeploymentArea = "North" | "East" | "South" | "West" | "Centre";
 
+/** One of the player's own Units on the map, or a piece of a divided one. Its `id` is only for this battle. */
 export interface OwnBattleMapUnit extends BattleMapUnit {
+  /** The Unit itself, the same for each of its pieces. */
+  unitInstanceId: number;
   /** The Command the Unit belongs to, or null when it stands alone. */
   commandId: number | null;
-  /** Which group of its divided Command it is in, or null when it is with the rest of the Command. */
+  /** Which group of its divided Command or Unit it is in, or null when it is with the part that was not separated. */
   battleGroupNumber: number | null;
 }
 
-/** One of the player's Units that is in the battle but not on the map yet. */
+/** One of the player's Units, or a piece of a divided one, that is in the battle but not on the map yet. Its size and troops are the piece's own. */
 export interface UndeployedUnit {
+  /** The id of the Unit or piece in this battle. */
   id: number;
+  /** The Unit itself, the same for each of its pieces. */
+  unitInstanceId: number;
   deploymentArea: BattleDeploymentArea;
   commandId: number | null;
   /** The player's own name for its Command, or null when it has none. */
   commandName: string | null;
-  /** Which group of its divided Command it is in, or null when it is with the rest of the Command. */
+  /** Which group of its divided Command or Unit it is in, or null when it is with the part that was not separated. */
   battleGroupNumber: number | null;
   unitTemplateId: number;
   healthyTroops: number;
@@ -48,11 +54,11 @@ export interface UndeployedUnit {
   initialStrength: number;
 }
 
-/** One of the player's lone Units, or one group of a Command, with what it alone can see. */
+/** One of the player's Commands or lone Units, with what it can see. The groups it is divided into share this view. */
 export interface BattleMapObserver {
   recordType: "Unit" | "Command";
+  /** The Command's id, or the lone Unit's own. */
   id: number;
-  battleGroupNumber: number | null;
   watchedTiles: BattleMapPosition[];
   enemies: BattleMapUnit[];
 }
@@ -99,8 +105,13 @@ export async function getPlayerBattleMapTiles(): Promise<BattleMapPosition[]> {
   return data.tiles;
 }
 
-/** Divide a Command's undeployed Units into groups, each given as its Unit ids. One group puts the Command back together. */
-export async function setBattleGroups(groups: number[][]): Promise<void> {
+/** One group of a Force, deployed separately from the rest. */
+export interface BattleGroup {
+  pieces: { unitInstanceId: number; size: number }[];
+}
+
+/** Divide everything a Force has waiting to be deployed into groups. One group puts it back together. */
+export async function setBattleGroups(groups: BattleGroup[]): Promise<void> {
   await http.put("/force-orders/battle-groups", { groups });
 }
 

@@ -25,7 +25,7 @@ Companion to:
 
 | Table | Holds | Notably missing |
 |---|---|---|
-| `units.UnitInstances` | game, player, tile, template, `InitialStrength`, `HealthyCount`, `InjuredCount`, `CampaignMovementRemaining`, `BattleMovementRemaining`, `Name`, `CommandId` | authorised strength, veterancy, stance, facing, supply, concurrency token, creation turn |
+| `units.UnitInstances` | game, player, tile, template, `InitialStrength`, `HealthyCount`, `InjuredCount`, `CampaignMovementRemaining`, `Name`, `CommandId` | authorised strength, veterancy, stance, facing, supply, concurrency token, creation turn |
 | `units.Commands` | game, owner, tile, `Name` | a commander, limits on what it may hold |
 | `units.ForceOrders` | the order, its target (`UnitInstanceId` XOR `CommandId`), progress, debug fields | nothing reads or cancels them over HTTP |
 | `units.ForceOrderMovementSteps` | the planned path | — |
@@ -96,7 +96,6 @@ and until they are true the later phases cannot be judged by looking at the scre
 |---|---|---|
 | `AuthorisedStrength` | `int` | The design separates **Authorised** (what this Unit is established at), **Initial** (the ceiling it can ever be reinforced back to) and **Current** (`Healthy + Injured`). Only the last two exist. Reinforcement in a later phase has nothing to aim at without it. |
 | ~~`MovementStrengthCarried`~~ | — | **Not added (F-14).** The carry needs no column: what a Force is still holding when its turn opens *is* the carry, so nothing has to be banked at end of turn and nothing can drift out of step with the movement it describes. |
-| `BattleMovementRemaining` | `long` | **Added (F-14).** Battle movement as its own pool, so a Force drawn into a Battle keeps the campaign movement it will need once the Battle releases it. Seeded at spawn from `CompiledUnitTemplate.BattlefieldMovementPoints`; nothing replenishes it yet. |
 | `CampaignMovementReplenishedOnRound` | `int` | **Added (F-14).** The idempotency stamp for start-of-turn replenishment — see the turn pipeline section below for why it is load-bearing. |
 | `CreatedTurnNumber` | `int` | Every order row carries one; the Unit itself does not. Needed by the roster and the event log. |
 | `HomeSettlementId` | `int?` | **Added (F-63).** Where the Unit was raised, as a foreign key to `settlement.Settlements`. Units split off a Unit inherit it, and it breaks a tie over which settlement a camp feeds. It is also meant to drive reinforcement (a bloodied Unit returns home to be topped back up toward its Initial Strength), upkeep attribution, and what happens to a Unit whose home is captured. **Nullable, and not as an edge case**: `GameSetupService` spawns the starter settler and scout at a start position *before* any settlement exists, so the game's first Forces have no home by construction. |
@@ -573,8 +572,7 @@ of a handler, and both are expensive to reverse.
 
 ## Deliberately out of scope
 
-* **Battle-map behaviour.** `BattleMapTileId` exists on both Force tables, and everything above is campaign-map.
-  Battle-map Forces are their own plan.
+* **Battle-map behaviour.** A Unit's place, movement and group in a Battle are held on `battle.BattleUnit`, and everything above is campaign-map. Battle-map Forces are their own plan.
 * **Combat resolution.** Phase 6 supplies veterancy because `combat.md` needs it; actually resolving an attack
   is `COMM` work, and is sketched rather than settled in the design.
 * **Specialists as entities.** They attach to Forces *and* settlements, progress along class paths, and can be

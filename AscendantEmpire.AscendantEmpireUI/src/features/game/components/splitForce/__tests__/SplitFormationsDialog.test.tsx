@@ -7,6 +7,7 @@ import { toUnlockedUnitTemplates } from "@/features/settlements/components/force
 import { templateSummary } from "@/features/settlements/components/forces/__tests__/unitTemplateFixtures";
 
 import SplitFormationsDialog, { type DivisibleUnit } from "../SplitFormationsDialog";
+import type { BattlePiece } from "../splitFormationsModel";
 import { fieldUnit } from "./splitFormationsFixtures";
 
 const { splitFormations, setBattleGroups } = vi.hoisted(() => ({ splitFormations: vi.fn(), setBattleGroups: vi.fn() }));
@@ -30,21 +31,14 @@ const SETTLERS: ForceOrganisation = { kind: "unled", baseSize: 25, defaultSize: 
 const PLATOON: DivisibleUnit = { unit: fieldUnit({ id: 1 }), template: INFANTRY_TEMPLATE, organisation: INFANTRY };
 const SETTLER_UNIT: DivisibleUnit = { unit: fieldUnit({ id: 2 }), template: SETTLER_TEMPLATE, organisation: SETTLERS };
 
-function renderDialog(units: readonly DivisibleUnit[] = [PLATOON, SETTLER_UNIT], battleGroupNumberByUnitId?: ReadonlyMap<number, number | null>) {
+function renderDialog(units: readonly DivisibleUnit[] = [PLATOON, SETTLER_UNIT], battlePieces?: readonly BattlePiece[]) {
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   const onClose = vi.fn();
   const onSplit = vi.fn();
 
   render(
     <QueryClientProvider client={queryClient}>
-      <SplitFormationsDialog
-        units={units}
-        battleGroupNumberByUnitId={battleGroupNumberByUnitId}
-        gameId={1}
-        playerId={1}
-        onClose={onClose}
-        onSplit={onSplit}
-      />
+      <SplitFormationsDialog units={units} battlePieces={battlePieces} gameId={1} playerId={1} onClose={onClose} onSplit={onSplit} />
     </QueryClientProvider>,
   );
 
@@ -211,33 +205,53 @@ describe("SplitFormationsDialog", () => {
       setBattleGroups.mockResolvedValue(undefined);
     });
 
-    it("cuts between whole units only, and sends the units of each group", async () => {
-      const { user, onClose } = renderDialog(
-        undefined,
-        new Map([
-          [1, null],
-          [2, null],
-        ]),
-      );
+    it("cuts a formation out of a unit, but never divides an unled one", async () => {
+      const { user, onClose } = renderDialog(undefined, [
+        { unitInstanceId: 1, size: 50, battleGroupNumber: null },
+        { unitInstanceId: 2, size: 50, battleGroupNumber: null },
+      ]);
 
-      expect(within(trees()[0]).getAllByRole("button", { name: /^Cut out / })).toHaveLength(2);
+      expect(within(trees()[0]).getAllByRole("button", { name: "Cut out Settler" })).toHaveLength(1);
+      expect(within(trees()[0]).queryByRole("button", { name: "Cut out Settler group" })).not.toBeInTheDocument();
+
+      await user.click(cutLine(trees()[0], "Company"));
+      await user.click(screen.getByRole("button", { name: "Split into 2 forces" }));
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+      expect(setBattleGroups).toHaveBeenCalledWith([
+        {
+          pieces: [
+            { unitInstanceId: 1, size: 40 },
+            { unitInstanceId: 2, size: 50 },
+          ],
+        },
+        { pieces: [{ unitInstanceId: 1, size: 10 }] },
+      ]);
+      expect(splitFormations).not.toHaveBeenCalled();
+    });
+
+    it("moves an unled unit whole at the size it was recruited at, whatever it has left", async () => {
+      const { user } = renderDialog(
+        [PLATOON, { ...SETTLER_UNIT, unit: fieldUnit({ id: 2, initialStrength: 200, healthyTroops: 150 }) }],
+        [
+          { unitInstanceId: 1, size: 50, battleGroupNumber: null },
+          { unitInstanceId: 2, size: 200, battleGroupNumber: null },
+        ],
+      );
 
       await user.click(cutLine(trees()[0], "Settler"));
       await user.click(screen.getByRole("button", { name: "Split into 2 forces" }));
 
-      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-      expect(setBattleGroups).toHaveBeenCalledWith([[1], [2]]);
-      expect(splitFormations).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(setBattleGroups).toHaveBeenCalledWith([{ pieces: [{ unitInstanceId: 1, size: 50 }] }, { pieces: [{ unitInstanceId: 2, size: 200 }] }]),
+      );
     });
 
     it("opens on the groups the Command is already in, and can put it back together", async () => {
-      const { user } = renderDialog(
-        undefined,
-        new Map([
-          [1, null],
-          [2, 1],
-        ]),
-      );
+      const { user } = renderDialog(undefined, [
+        { unitInstanceId: 1, size: 50, battleGroupNumber: null },
+        { unitInstanceId: 2, size: 50, battleGroupNumber: 1 },
+      ]);
 
       expect(trees()).toHaveLength(2);
       expect(screen.getByRole("button", { name: "Split into 2 forces" })).toBeDisabled();
@@ -245,7 +259,16 @@ describe("SplitFormationsDialog", () => {
       await user.click(screen.getByRole("button", { name: "Join force 1 and force 2" }));
       await user.click(screen.getByRole("button", { name: "Keep together" }));
 
-      await waitFor(() => expect(setBattleGroups).toHaveBeenCalledWith([[1, 2]]));
+      await waitFor(() =>
+        expect(setBattleGroups).toHaveBeenCalledWith([
+          {
+            pieces: [
+              { unitInstanceId: 1, size: 50 },
+              { unitInstanceId: 2, size: 50 },
+            ],
+          },
+        ]),
+      );
     });
   });
 });

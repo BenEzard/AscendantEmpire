@@ -331,7 +331,7 @@ What a Unit sees on a battle map is worked out on every read by `BattleFieldOfVi
 
 **Line of sight.** The eye and the target are both half a level above their tile. Water, shallow or deep, counts as level with the ground (height 0), so a flat shore never hides it. A tile between them blocks the view when its top is at or above the line joining them, and a tree adds 2 levels to the top of its tile. The two ends never block, so a tree is seen but hides what is behind it, and a Unit among trees can see out.
 
-**Who shares what.** Explored ground is shared by all of a Player's Forces. Watched ground, and the enemies on it, are shared only within a Command, so a Unit in no Command sees for itself alone. A Command [divided for the battle](design/battlefield-maps.md#dividing-a-command) shares them only within each group.
+**Who shares what.** Explored ground is shared by all of a Player's Forces. Watched ground, and the enemies on it, are shared only within a Command, so a Unit in no Command sees for itself alone. A Command or Unit [divided for the battle](design/battlefield-maps.md#dividing-a-command-or-a-unit) still shares them between all of its groups.
 
 | Endpoint | What it does |
 |---|---|

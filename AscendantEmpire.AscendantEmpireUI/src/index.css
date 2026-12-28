@@ -828,6 +828,18 @@ body {
   backdrop-filter: blur(8px);
 }
 
+.force-selection-toolbar__group {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.force-selection-toolbar__group--command {
+  gap: 4px;
+  padding: 2px;
+  border: 2px solid #64748b;
+  border-radius: 12px;
+}
+
 .force-selection-toolbar__force {
   display: flex;
   flex-direction: column;

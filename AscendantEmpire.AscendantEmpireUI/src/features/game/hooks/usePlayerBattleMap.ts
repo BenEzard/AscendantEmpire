@@ -4,6 +4,7 @@ import {
   getPlayerBattleMap,
   getPlayerBattleMapTiles,
   setBattleGroups,
+  type BattleGroup,
   type BattleMapPosition,
   type BattleMapVision,
   type BattleMapVisionParams,
@@ -27,11 +28,11 @@ export function usePlayerBattleMapQuery(gameId: number | undefined, playerId: nu
   });
 }
 
-/** Divides a Command into groups for its battle, and refreshes the battle map. */
+/** Divides a Force into groups for its battle, and refreshes the battle map. */
 export function useSetBattleGroupsMutation(onSuccess: () => void) {
   const queryClient = useQueryClient();
 
-  return useMutation<void, Error, number[][]>({
+  return useMutation<void, Error, BattleGroup[]>({
     mutationFn: (groups) => setBattleGroups(groups),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX });

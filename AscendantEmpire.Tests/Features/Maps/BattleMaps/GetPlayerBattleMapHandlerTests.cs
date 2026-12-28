@@ -59,6 +59,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
     private int _tileId;
     private int _otherTileId;
     private int _battleMapIndexId;
+    private int _battleId;
 
     private CapturingLogger<GetPlayerBattleMapHandler> _logger = null!;
 
@@ -89,6 +90,11 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         _tileId = await TileIdAsync(context, x: 2, y: 2);
         _otherTileId = await TileIdAsync(context, x: 3, y: 3);
         _battleMapIndexId = await AddBattleMapAsync(context, _tileId, _FIRST_BATTLE_TILE_ID, _SIZE);
+
+        Battle battle = new() { GameId = _gameId, CampaignMapTileId = _tileId, CommencedAtRoundNumber = 1, RowVersion = [] };
+        context.Battles.Add(battle);
+        await context.SaveChangesAsync();
+        _battleId = battle.Id;
     }
 
     [Test, Description("Looking at the map explores what the Player's Units see: those tiles come back with their ground, and are remembered as seen this Turn.")]
@@ -141,7 +147,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
 
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
-            await context.UnitInstances.Where(unit => unit.Id == unitId).ExecuteUpdateAsync(set => set.SetProperty(unit => unit.BattleMapTileId, (int?)BattleTileId(12, 9)));
+            await context.BattleUnits.Where(unit => unit.UnitInstanceId == unitId).ExecuteUpdateAsync(set => set.SetProperty(unit => unit.BattleMapTileId, (int?)BattleTileId(12, 9)));
             laterTurnId = await OpenNextTurnAsync(context);
         }
 
@@ -199,8 +205,8 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("The groups of a divided Command are Forces of their own on the battle map, so each watches for itself.")]
-    public async Task ShouldNotShareWatchedGroundBetweenGroupsOfACommandAsync()
+    [Test, Description("Dividing a Command for a battle does not divide what it sees: its groups share one view.")]
+    public async Task ShouldShareWatchedGroundBetweenGroupsOfACommandAsync()
     {
         int commandId = await AddCommandAsync();
         await AddUnitAsync(_playerId, x: 4, y: 9, commandId);
@@ -208,36 +214,55 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         await SetBattleGroupNumberAsync(detachedUnitId, 1);
 
         PlayerBattleMapView view = await ReadAsync();
+        IBattleMapObserver observer = view.Observers.Single();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(view.Observers, Has.Count.EqualTo(2).And.All.Matches<IBattleMapObserver>(observer => observer.RecordType == RecordType.Command && observer.Id == commandId));
-            Assert.That(WatchedBy(view.Observers.Single(observer => observer.BattleGroupNumber == null)), Is.EquivalentTo(SquareAround(4, 9)));
-            Assert.That(WatchedBy(view.Observers.Single(observer => observer.BattleGroupNumber == 1)), Is.EquivalentTo(SquareAround(12, 9)));
-            Assert.That(view.Units.Single(unit => unit.Id == detachedUnitId).BattleGroupNumber, Is.EqualTo(1));
+            Assert.That((observer.RecordType, observer.Id), Is.EqualTo((RecordType.Command, commandId)));
+            Assert.That(WatchedBy(observer), Is.EquivalentTo(SquareAround(4, 9).Union(SquareAround(12, 9))));
+            Assert.That(view.Units.Single(unit => unit.UnitInstanceId == detachedUnitId).BattleGroupNumber, Is.EqualTo(1));
+        }
+    }
+
+    [Test, Description("Pieces of a lone Unit stand separately but share what they see, as the groups of a Command do.")]
+    public async Task ShouldShareWatchedGroundBetweenPiecesOfALoneUnitAsync()
+    {
+        int unitId = await AddUnitAsync(_playerId, x: 4, y: 9);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.BattleUnits.Add(new BattleUnit { BattleId = _battleId, UnitInstanceId = unitId, BattleGroupNumber = 1, BattleMapTileId = BattleTileId(12, 9), Size = 20, HealthyCount = 15 });
+            await context.SaveChangesAsync();
+        }
+
+        PlayerBattleMapView view = await ReadAsync();
+        IBattleMapObserver observer = view.Observers.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((observer.RecordType, observer.Id), Is.EqualTo((RecordType.Unit, unitId)));
+            Assert.That(WatchedBy(observer), Is.EquivalentTo(SquareAround(4, 9).Union(SquareAround(12, 9))));
+            Assert.That(view.Units.Select(unit => (unit.UnitInstanceId, unit.InitialStrength, unit.HealthyTroops)), Is.EquivalentTo(new[] { (unitId, 50, 50), (unitId, 20, 15) }));
+            Assert.That(view.Units.Select(unit => unit.Id), Is.Unique);
         }
     }
 
     [Test, Description("A waiting Unit is sent with its Command, that Command's name and its group, which is what the deployment panel lists it by.")]
     public async Task ShouldSendTheGroupOfAnUndeployedUnitAsync()
     {
-        int battleId = await AddBattleAsync(_playerId, isCompleted: false);
+        await AddLaneAsync(_playerId, isCompleted: false);
         int commandId = await AddCommandAsync();
-        int unitId = await AddUnitAsync(_playerId, x: 0, y: 0, commandId);
+        int unitId = await AddUnitAsync(_playerId, battleTileId: null, commandId: commandId);
         await SetBattleGroupNumberAsync(unitId, 2);
 
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
             await context.Commands.Where(command => command.Id == commandId).ExecuteUpdateAsync(set => set.SetProperty(command => command.Name, "Vanguard"));
-            await context.UnitInstances.Where(unit => unit.Id == unitId).ExecuteUpdateAsync(set => set
-                .SetProperty(unit => unit.BattleId, battleId)
-                .SetProperty(unit => unit.DeploymentArea, BattleDeploymentArea.West)
-                .SetProperty(unit => unit.BattleMapTileId, (int?)null));
         }
 
         IUndeployedUnit undeployed = (await ReadAsync()).UndeployedUnits.Single();
 
-        Assert.That((undeployed.CommandId, undeployed.CommandName, undeployed.BattleGroupNumber), Is.EqualTo(((int?)commandId, "Vanguard", (int?)2)));
+        Assert.That((undeployed.UnitInstanceId, undeployed.CommandId, undeployed.CommandName, undeployed.BattleGroupNumber), Is.EqualTo((unitId, (int?)commandId, "Vanguard", (int?)2)));
     }
 
     [Test, Description("An enemy is sent under the Force that sees it and no other, so the client cannot show it while another is selected.")]
@@ -255,7 +280,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
             Assert.That(view.Observers.Single(observer => observer.Id == farUnitId).Enemies, Is.Empty);
             Assert.That(enemy, Is.EqualTo(new BattleMapUnit
             {
-                Id = enemyId,
+                Id = await BattleUnitIdAsync(enemyId),
                 X = 6,
                 Y = 9,
                 OwnerPlayerId = _enemyPlayerId,
@@ -277,8 +302,8 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(json, Does.Contain($"\"Id\":{ownUnitId},"), "The search has to be able to find a Unit that is sent.");
-            Assert.That(json, Does.Not.Contain($"\"Id\":{enemyId},"));
+            Assert.That(json, Does.Contain($"\"Id\":{await BattleUnitIdAsync(ownUnitId)},"), "The search has to be able to find a Unit that is sent.");
+            Assert.That(json, Does.Not.Contain($"\"Id\":{await BattleUnitIdAsync(enemyId)},"));
         }
     }
 
@@ -313,7 +338,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
 
         PlayerBattleMapView view = await ReadAsync();
 
-        Assert.That(view.Observers.Single().Enemies.Select(enemy => enemy.Id), Is.EqualTo(new[] { enemyId }));
+        Assert.That(view.Observers.Single().Enemies.Select(enemy => enemy.Id), Is.EqualTo(new[] { await BattleUnitIdAsync(enemyId) }));
     }
 
     [Test, Description("The Player always knows where their own Units are, and which Command each is in.")]
@@ -325,7 +350,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
 
         PlayerBattleMapView view = await ReadAsync();
 
-        Assert.That(view.Units.Select(unit => (unit.Id, unit.X, unit.Y, unit.OwnerPlayerId, unit.CommandId)), Is.EquivalentTo(new[]
+        Assert.That(view.Units.Select(unit => (unit.UnitInstanceId, unit.X, unit.Y, unit.OwnerPlayerId, unit.CommandId)), Is.EquivalentTo(new[]
         {
             (loneUnitId, 4, 9, _playerId, (int?)null),
             (commandedUnitId, 14, 3, _playerId, (int?)commandId)
@@ -335,27 +360,17 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
     [Test, Description("Units waiting to be deployed are sent with their area but are not on the map and see nothing, and an enemy's are never sent.")]
     public async Task ShouldSendOnlyThePlayersOwnUndeployedUnitsAsync()
     {
-        int battleId = await AddBattleAsync(_playerId, isCompleted: false);
-        int undeployedId = await AddUnitAsync(_playerId, x: 0, y: 0);
+        await AddLaneAsync(_playerId, isCompleted: false);
+        int undeployedId = await AddUnitAsync(_playerId, battleTileId: null);
         int deployedId = await AddUnitAsync(_playerId, x: 4, y: 9);
-        int enemyId = await AddUnitAsync(_enemyPlayerId, x: 0, y: 0);
-
-        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
-        {
-            await context.UnitInstances
-                .Where(unit => unit.BattleMapTileId != null)
-                .ExecuteUpdateAsync(set => set.SetProperty(unit => unit.BattleId, battleId).SetProperty(unit => unit.DeploymentArea, BattleDeploymentArea.West));
-            await context.UnitInstances
-                .Where(unit => unit.Id == undeployedId || unit.Id == enemyId)
-                .ExecuteUpdateAsync(set => set.SetProperty(unit => unit.BattleMapTileId, (int?)null));
-        }
+        await AddUnitAsync(_enemyPlayerId, battleTileId: null);
 
         PlayerBattleMapView view = await ReadAsync();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(view.UndeployedUnits.Select(unit => (unit.Id, unit.DeploymentArea, unit.HealthyTroops)), Is.EqualTo(new[] { (undeployedId, BattleDeploymentArea.West, 50) }));
-            Assert.That(view.Units.Select(unit => unit.Id), Is.EqualTo(new[] { deployedId }));
+            Assert.That(view.UndeployedUnits.Select(unit => (unit.UnitInstanceId, unit.DeploymentArea, unit.HealthyTroops)), Is.EqualTo(new[] { (undeployedId, BattleDeploymentArea.West, 50) }));
+            Assert.That(view.Units.Select(unit => unit.UnitInstanceId), Is.EqualTo(new[] { deployedId }));
             Assert.That(ExploredTiles(view), Is.EquivalentTo(SquareAround(4, 9)));
         }
     }
@@ -371,7 +386,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(view.Units.Select(unit => unit.Id), Is.EqualTo(new[] { unitId }));
+            Assert.That(view.Units.Select(unit => unit.UnitInstanceId), Is.EqualTo(new[] { unitId }));
             Assert.That(view.Observers.Single().Enemies, Is.Empty);
             Assert.That(ExploredTiles(view), Is.EquivalentTo(SquareAround(4, 9)));
         }
@@ -394,7 +409,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(view.Observers.Select(observer => observer.Id), Is.EqualTo(new[] { unitId }));
-            Assert.That(view.Units.Select(unit => unit.Id), Is.EqualTo(new[] { unitId }));
+            Assert.That(view.Units.Select(unit => unit.UnitInstanceId), Is.EqualTo(new[] { unitId }));
             Assert.That(_logger.Entries, Has.Some.Matches<CapturedLogEntry>(entry => entry.Level == LogLevel.Warning && entry.Message.Contains(strayUnitId.ToString())));
         }
     }
@@ -404,11 +419,11 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
     [TestCase(true, true, false, Description = "A finished Battle has no Turns left to take, so its id is not sent.")]
     public async Task ShouldNameOnlyAnOpenBattleThePlayerIsFightingAsync(bool isFighting, bool isCompleted, bool isNamed)
     {
-        int battleId = await AddBattleAsync(isFighting ? _playerId : _enemyPlayerId, isCompleted);
+        await AddLaneAsync(isFighting ? _playerId : _enemyPlayerId, isCompleted);
 
         PlayerBattleMapView view = await ReadAsync();
 
-        Assert.That(view.BattleId, Is.EqualTo(isNamed ? battleId : null));
+        Assert.That(view.BattleId, Is.EqualTo(isNamed ? _battleId : null));
     }
 
     [Test, Description("After the battle the map still opens with what was explored, and nothing watched.")]
@@ -561,7 +576,8 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         return AddUnitAsync(playerId, BattleTileId(x, y), commandId: commandId, healthy: healthy, injured: injured);
     }
 
-    private async Task<int> AddUnitAsync(int playerId, int battleTileId, int? campaignTileId = null, int? commandId = null, int healthy = 50, int injured = 0)
+    /// <summary>Adds a Unit fighting whole in the Battle, waiting to be deployed when it has no tile, and returns the Unit's own id.</summary>
+    private async Task<int> AddUnitAsync(int playerId, int? battleTileId, int? campaignTileId = null, int? commandId = null, int healthy = 50, int injured = 0)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -572,7 +588,8 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
             PopulationAssetId = _civiliansAssetId,
             NationalityPlayerId = playerId,
             CampaignMapTileId = campaignTileId ?? _tileId,
-            BattleMapTileId = battleTileId,
+            BattleId = _battleId,
+            DeploymentArea = BattleDeploymentArea.West,
             CommandId = commandId,
             UnitTemplateId = _settlerTemplateId,
             InitialStrength = 50,
@@ -581,23 +598,29 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
             CampaignMovementRemaining = 0
         };
 
-        context.UnitInstances.Add(unit);
+        context.BattleUnits.Add(new BattleUnit { BattleId = _battleId, UnitInstance = unit, BattleMapTileId = battleTileId, Size = 50, HealthyCount = healthy, InjuredCount = injured });
         await context.SaveChangesAsync();
 
         return unit.Id;
     }
 
-    private async Task<int> AddBattleAsync(int fightingPlayerId, bool isCompleted)
+    private async Task<int> BattleUnitIdAsync(int unitId)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        var battle = new Battle { GameId = _gameId, CampaignMapTileId = _tileId, CommencedAtRoundNumber = 1, RowVersion = [] };
+        return await context.BattleUnits.Where(unit => unit.UnitInstanceId == unitId).Select(unit => unit.Id).SingleAsync();
+    }
+
+    /// <summary>Gives the Battle its lane, with one Player in it.</summary>
+    private async Task AddLaneAsync(int fightingPlayerId, bool isCompleted)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         context.TurnQueues.Add(new TurnQueue
         {
             GameId = _gameId,
             QueueType = TurnQueueType.Battle,
-            Battle = battle,
+            BattleId = _battleId,
             CurrentRoundNumber = 1,
             IsCompleted = isCompleted,
             RowVersion = [],
@@ -605,14 +628,12 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         });
 
         await context.SaveChangesAsync();
-
-        return battle.Id;
     }
 
     private async Task SetBattleGroupNumberAsync(int unitId, int number)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        await context.UnitInstances.Where(unit => unit.Id == unitId).ExecuteUpdateAsync(set => set.SetProperty(unit => unit.BattleGroupNumber, (int?)number));
+        await context.BattleUnits.Where(unit => unit.UnitInstanceId == unitId).ExecuteUpdateAsync(set => set.SetProperty(unit => unit.BattleGroupNumber, (int?)number));
     }
 
     private async Task<int> AddCommandAsync()

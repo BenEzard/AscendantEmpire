@@ -31,12 +31,14 @@ export const ownUnit = (id: number, commandId: number | null, x: number): OwnBat
   healthyTroops: id,
   injuredTroops: 0,
   initialStrength: 50,
+  unitInstanceId: id,
   commandId,
   battleGroupNumber: null,
 });
 
 export const undeployedUnit = (id: number, deploymentArea: BattleDeploymentArea, overrides: Partial<UndeployedUnit> = {}): UndeployedUnit => ({
   id,
+  unitInstanceId: id,
   deploymentArea,
   commandId: null,
   commandName: null,
@@ -51,7 +53,6 @@ export const undeployedUnit = (id: number, deploymentArea: BattleDeploymentArea,
 export const observer = (recordType: "Unit" | "Command", id: number, x: number, enemies: BattleMapUnit[]): BattleMapObserver => ({
   recordType,
   id,
-  battleGroupNumber: null,
   watchedTiles: [{ x, y: 3 }],
   enemies,
 });

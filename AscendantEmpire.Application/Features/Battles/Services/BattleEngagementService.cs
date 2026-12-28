@@ -150,10 +150,20 @@ internal sealed class BattleEngagementService(
             Battle battle = BuildBattle(engagement, sidePlayerIds, factionNamesByPlayerId, tileOwnership, playerIdsWithSight);
 
             // Nobody is given a battle map tile: each Force waits to be deployed. Staged on the caller's tracked Forces and saved by the lifecycle writer below, with the Battle itself.
+            // Their battle movement is left at none, because opening Round 1 below fills it.
             foreach (UnitInstance unit in attackers.Concat(defenders))
             {
                 unit.Battle = battle;
                 unit.DeploymentArea = areasByUnitId[unit.Id];
+
+                context.BattleUnits.Add(new BattleUnit
+                {
+                    Battle = battle,
+                    UnitInstanceId = unit.Id,
+                    Size = unit.InitialStrength,
+                    HealthyCount = unit.HealthyCount,
+                    InjuredCount = unit.InjuredCount
+                });
             }
 
             // One transaction for every write from here on. It is opened only now, after the battle map exists, because the generator holds an exclusive lock on battle.BattleMap inside its own

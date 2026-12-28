@@ -124,8 +124,8 @@ internal class BattleTurnHandlerTests : InMemoryTestBase
     [Test, Description("Forces that can still move on this Battle are reported without ending the Turn, and those on another Battle are not mentioned.")]
     public async Task ShouldReportOnlyThisBattlesForcesAndKeepTheTurnAsync()
     {
-        await AddForceAsync(_FORCE_ID, _TILE_ID);
-        await AddForceAsync(_OTHER_FORCE_ID, _OTHER_TILE_ID);
+        await AddForceAsync(_FORCE_ID, _BATTLE_ID);
+        await AddForceAsync(_OTHER_FORCE_ID, _OTHER_BATTLE_ID);
 
         ServiceResult<EndBattleTurnOutcome> result = await EndTurnAsync(_ATTACKER_ID, force: false);
 
@@ -138,11 +138,21 @@ internal class BattleTurnHandlerTests : InMemoryTestBase
         await AssertTurnNotEndedAsync();
     }
 
-    [TestCase(_TILE_ID, true, Description = "Forcing ends the Turn even though a Force here could still move.")]
-    [TestCase(_OTHER_TILE_ID, false, Description = "A Force left to move on another Battle does not hold this Turn open.")]
-    public async Task ShouldEndTheTurnOnThisBattlesLaneAsync(int forceTileId, bool force)
+    [Test, Description("The prompt is about the Unit, and its notification id must be unique, so two pieces raise one.")]
+    public async Task ShouldPromptOnceForADividedUnitAsync()
     {
-        await AddForceAsync(_FORCE_ID, forceTileId);
+        await AddForceAsync(_FORCE_ID, _BATTLE_ID, pieceCount: 2);
+
+        ServiceResult<EndBattleTurnOutcome> result = await EndTurnAsync(_ATTACKER_ID, force: false);
+
+        Assert.That(result.SuccessValue?.PossibleActions.Select(action => action.Id), Is.EqualTo(new[] { _FORCE_ID }));
+    }
+
+    [TestCase(_BATTLE_ID, true, Description = "Forcing ends the Turn even though a Force here could still move.")]
+    [TestCase(_OTHER_BATTLE_ID, false, Description = "A Force left to move on another Battle does not hold this Turn open.")]
+    public async Task ShouldEndTheTurnOnThisBattlesLaneAsync(int forceBattleId, bool force)
+    {
+        await AddForceAsync(_FORCE_ID, forceBattleId);
 
         ServiceResult<EndBattleTurnOutcome> result = await EndTurnAsync(_ATTACKER_ID, force);
 
@@ -183,7 +193,8 @@ internal class BattleTurnHandlerTests : InMemoryTestBase
         await _battleRoundService.DidNotReceive().EndTurnAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
 
-    private async Task AddForceAsync(int id, int tileId)
+    /// <summary>Adds a deployed Unit with all its movement, in equal pieces.</summary>
+    private async Task AddForceAsync(int id, int battleId, int pieceCount = 1)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -192,14 +203,24 @@ internal class BattleTurnHandlerTests : InMemoryTestBase
             Id = id,
             GameId = _GAME_ID,
             PlayerId = _ATTACKER_ID,
-            CampaignMapTileId = tileId,
-            BattleMapTileId = 900 + id,
+            CampaignMapTileId = battleId == _BATTLE_ID ? _TILE_ID : _OTHER_TILE_ID,
+            BattleId = battleId,
             UnitTemplateId = _TEMPLATE_ID,
             Name = "Alpha",
             InitialStrength = 100,
-            HealthyCount = 100,
-            BattleMovementRemaining = _FULL_MOVEMENT
+            HealthyCount = 100
         });
+
+        context.BattleUnits.AddRange(Enumerable.Range(0, pieceCount).Select(index => new BattleUnit
+        {
+            BattleId = battleId,
+            UnitInstanceId = id,
+            BattleGroupNumber = index,
+            BattleMapTileId = 900 + index,
+            Size = 100 / pieceCount,
+            HealthyCount = 100 / pieceCount,
+            BattleMovementRemaining = _FULL_MOVEMENT
+        }));
 
         await context.SaveChangesAsync();
     }

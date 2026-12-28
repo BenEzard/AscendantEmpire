@@ -4,13 +4,28 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { getBattleMapVision, getPlayerBattleMap } from "@/features/game/api/playerBattleMapApi";
 import type { SplitSelectedForceDialogProps } from "@/features/game/components/splitForce/SplitSelectedForceDialog";
 import { PLAYER_BATTLE_MAP_KEY_PREFIX } from "@/features/game/hooks/usePlayerBattleMap";
+import {
+  INFANTRY_TEMPLATE_ID,
+  SETTLER_TEMPLATE_ID,
+  mockOrganisations,
+} from "@/features/game/components/splitForce/__tests__/splitFormationsFixtures";
 import BattleMapScreen, { type BattleMapScreenProps } from "../BattleMapScreen";
 import { playerBattleMap, SIZE, undeployedUnit } from "./battleMapFixtures";
 
+const { getPlayerTemplates, getOrganisationTags, getOrganisationStructure } = vi.hoisted(() => ({
+  getPlayerTemplates: vi.fn(),
+  getOrganisationTags: vi.fn(),
+  getOrganisationStructure: vi.fn(),
+}));
+
+vi.mock("@/features/unitdesign/api/templatesApi", () => ({ getPlayerTemplates }));
+vi.mock("@/features/game/advisors/military/militaryApi", () => ({ getOrganisationTags, getOrganisationStructure }));
 vi.mock("@/features/game/api/playerBattleMapApi", () => ({ getPlayerBattleMap: vi.fn(), getPlayerBattleMapTiles: vi.fn(), getBattleMapVision: vi.fn() }));
 vi.mock("@/features/game/components/splitForce/SplitSelectedForceDialog", () => ({
-  default: ({ units, battleGroupNumberByUnitId }: SplitSelectedForceDialogProps) =>
-    units?.length ? <div role="dialog">{units.map(({ id }) => `${id}:${battleGroupNumberByUnitId?.get(id)}`).join(" ")}</div> : null,
+  default: ({ units, battlePieces }: SplitSelectedForceDialogProps) =>
+    units?.length ? (
+      <div role="dialog">{battlePieces?.map(({ unitInstanceId, size, battleGroupNumber }) => `${unitInstanceId}:${size}:${battleGroupNumber}`).join(" ")}</div>
+    ) : null,
 }));
 vi.mock("@/hooks/useBattleMapBiomes", () => ({
   useBattleMapBiomesQuery: () => ({
@@ -63,6 +78,7 @@ const tileAt = (x: number, y: number) => screen.getByTitle(new RegExp(`^\\(${x},
 describe("BattleMapScreen", () => {
   beforeEach(() => {
     queryClient = new QueryClient();
+    mockOrganisations({ getPlayerTemplates, getOrganisationTags, getOrganisationStructure });
     getPlayerBattleMapMock.mockReset().mockResolvedValue(playerBattleMap());
     getBattleMapVisionMock.mockReset().mockResolvedValue({
       size: SIZE,
@@ -85,6 +101,16 @@ describe("BattleMapScreen", () => {
     expect(await screen.findByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: ROMAN_ENEMY })).toBeInTheDocument();
     expect(getPlayerBattleMapMock).toHaveBeenCalledWith(12, 13, expect.anything());
+  });
+
+  it("selects the Unit whose Battle button opened the map by its Unit id", async () => {
+    const { units, observers } = playerBattleMap();
+    // Another Unit's id on the map is the same as the Unit id asked for.
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [{ ...units[0], id: 501 }, { ...units[1], id: 1 }], observers }));
+    renderScreen({ initialUnitId: 1 });
+
+    expect(await screen.findByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: COMMAND_UNIT })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("brings the Force it was opened from into view, and leaves the scroll alone after that", async () => {
@@ -293,15 +319,46 @@ describe("BattleMapScreen", () => {
 
     fireEvent.click(within(entries[2]).getByRole("button", { name: "Split Vanguard" }));
 
-    expect(screen.getByRole("dialog")).toHaveTextContent("2:null 3:1 4:null");
+    expect(screen.getByRole("dialog")).toHaveTextContent("2:50:null 3:50:1 4:50:null");
   });
 
-  it("offers no split for a Command with one Unit left to deploy", async () => {
-    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ undeployedUnits: [undeployedUnit(4, "West", { commandId: 9 })] }));
-    renderScreen();
-    await screen.findByRole("region", { name: "West deployment" });
+  it("offers Split to a lone Unit with formations, and not to a single company or an unled Unit", async () => {
+    getPlayerBattleMapMock.mockResolvedValue(
+      playerBattleMap({
+        undeployedUnits: [
+          undeployedUnit(4, "West", { unitTemplateId: INFANTRY_TEMPLATE_ID, initialStrength: 50 }),
+          undeployedUnit(5, "West", { unitTemplateId: INFANTRY_TEMPLATE_ID, initialStrength: 10 }),
+          undeployedUnit(6, "West", { unitTemplateId: SETTLER_TEMPLATE_ID, initialStrength: 200 }),
+          undeployedUnit(7, "West", { unitTemplateId: SETTLER_TEMPLATE_ID, initialStrength: 200, commandId: 9 }),
+        ],
+      }),
+    );
+    renderScreen({ unitNameByUnitTemplateId: new Map([[INFANTRY_TEMPLATE_ID, "Infantry"]]) });
 
-    expect(screen.queryByRole("button", { name: /^Split/ })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Split Infantry" }));
+
+    expect(screen.getAllByRole("button", { name: /^Split/ })).toHaveLength(1);
+    expect(screen.getByRole("dialog")).toHaveTextContent("4:50:null");
+  });
+
+  it("lists each piece of a divided lone Unit as its own entry", async () => {
+    getPlayerBattleMapMock.mockResolvedValue(
+      playerBattleMap({
+        undeployedUnits: [
+          undeployedUnit(501, "West", { unitInstanceId: 1, initialStrength: 30, healthyTroops: 30 }),
+          undeployedUnit(502, "West", { unitInstanceId: 1, initialStrength: 20, healthyTroops: 20, battleGroupNumber: 1 }),
+        ],
+      }),
+    );
+    renderScreen();
+
+    const entries = within(await screen.findByRole("region", { name: "West deployment" })).getAllByRole("listitem");
+
+    expect(entries.map((entry) => entry.textContent)).toEqual(["Settler30 troopsSplit", "Settler20 troopsSplit"]);
+
+    fireEvent.click(within(entries[1]).getByRole("button", { name: "Split Settler" }));
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("1:30:null 1:20:1");
   });
 
   it("shows no deployment panel once every Force is on the map", async () => {

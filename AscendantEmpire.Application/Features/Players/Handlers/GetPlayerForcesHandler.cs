@@ -71,7 +71,6 @@ internal class GetPlayerForcesHandler(
                 RecordType = RecordType.Unit,
                 PlayerId = pu.PlayerId,
                 CampaignMapTileId = pu.CampaignMapTileId,
-                BattleMapTileId = pu.BattleMapTileId,
                 CampaignXCoord = pu.CampaignMap.XCoord,
                 CampaignYCoord = pu.CampaignMap.YCoord,
                 SightRange = (int)(pu.UnitTemplate.Compiled!.TotalSight / ScaledAmount.Scale),
@@ -89,7 +88,6 @@ internal class GetPlayerForcesHandler(
                 // as SQL; the scale constant is shared so the two representations cannot drift apart.
                 CampaignMovementRemaining = pu.CampaignMovementRemaining / (decimal)ScaledAmount.Scale,
                 CampaignMovementPoints = pu.UnitTemplate.Compiled!.CampaignMovementPoints / (decimal)ScaledAmount.Scale,
-                BattleMovementRemaining = pu.BattleMovementRemaining / (decimal)ScaledAmount.Scale,
             })
             .ToListAsync(cancelToken);
 

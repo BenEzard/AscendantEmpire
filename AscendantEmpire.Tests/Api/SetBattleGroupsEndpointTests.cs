@@ -33,14 +33,17 @@ public sealed class SetBattleGroupsEndpointTests
         await using var factory = new ApiTestFactory { ConfigureAdditionalTestServices = services => services.AddSingleton(mediator) };
 
         HttpResponseMessage response = await factory.CreateClientWithPermissions()
-            .PutAsync("/force-orders/battle-groups", new StringContent("""{ "groups": [[1, 3], [2]] }""", Encoding.UTF8, "application/json"));
+            .PutAsync("/force-orders/battle-groups", new StringContent(
+                """{ "groups": [{ "pieces": [{ "unitInstanceId": 1, "size": 30 }, { "unitInstanceId": 3, "size": 50 }] }, { "pieces": [{ "unitInstanceId": 1, "size": 20 }] }] }""",
+                Encoding.UTF8,
+                "application/json"));
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That((sent!.GameId, sent.PlayerId), Is.EqualTo((1, 1)));
-            Assert.That(sent.Groups, Is.EqualTo(new int[][] { [1, 3], [2] }));
+            Assert.That(sent.Groups.Select(group => group.Pieces.Select(piece => (piece.UnitInstanceId, piece.Size)).ToArray()), Is.EqualTo(new (int, int)[][] { [(1, 30), (3, 50)], [(1, 20)] }));
         }
     }
 }

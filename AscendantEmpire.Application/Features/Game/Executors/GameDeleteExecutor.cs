@@ -315,6 +315,11 @@ internal sealed class GameDeleteExecutor(
                 .Where(a => playerIds.Contains(a.PlayerId))
                 .ExecuteDeleteAsync(cancellationToken)),
 
+            // Battle units name a unit and a battle, so they go before both.
+            ("battle units", () => purge.BattleUnits
+                .Where(b => b.UnitInstance.GameId == gameId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
             // Units carry a CommandId, so they go before the commands.
             ("units", () => purge.UnitInstances
                 .Where(u => u.GameId == gameId)

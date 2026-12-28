@@ -75,8 +75,6 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
     private async Task AddForceAsync(
         int id,
         long campaignMovementRemaining = 0,
-        long battleMovementRemaining = 0,
-        int? battleMapTileId = null,
         int? buildingStructureInstanceId = null,
         int healthyCount = 100,
         int injuredCount = 0,
@@ -90,14 +88,12 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
             GameId = _GAME_ID,
             PlayerId = _PLAYER_ID,
             CampaignMapTileId = _TILE_ID,
-            BattleMapTileId = battleMapTileId,
             UnitTemplateId = _TEMPLATE_ID,
             Name = "Alpha",
             InitialStrength = 100,
             HealthyCount = healthyCount,
             InjuredCount = injuredCount,
             CampaignMovementRemaining = campaignMovementRemaining,
-            BattleMovementRemaining = battleMovementRemaining,
             BuildingStructureInstanceId = buildingStructureInstanceId,
             CommandId = commandId
         });
@@ -190,8 +186,8 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
     [Test, Description("A Force in battle is measured against its battlefield allowance, since campaign movement means nothing on a Battle Map.")]
     public async Task ShouldDescribeBattleForceAgainstBattlefieldMovement()
     {
-        await AddBattleAsync(TurnQueueParticipantStatus.TakingTurn);
-        await AddForceAsync(8, campaignMovementRemaining: 500, battleMovementRemaining: 2_000, battleMapTileId: 900);
+        await AddForceAsync(8, campaignMovementRemaining: 500);
+        await AddBattleAsync(TurnQueueParticipantStatus.TakingTurn, unitId: 8, battleMovementRemaining: 2_000);
 
         PossibleAction action = (await new BattleRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None)).Single();
 
@@ -205,24 +201,29 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
     [Test, Description("A Force in a Battle where it is not its owner's battle Turn is left off the list, because they could not move it anyway.")]
     public async Task ShouldLeaveOffABattleForceWhenItIsNotItsOwnersBattleTurn()
     {
-        await AddBattleAsync(TurnQueueParticipantStatus.Pending);
-        await AddForceAsync(8, battleMovementRemaining: 2_000, battleMapTileId: 900);
+        await AddForceAsync(8);
+        await AddBattleAsync(TurnQueueParticipantStatus.Pending, unitId: 8, battleMovementRemaining: 2_000);
 
         IReadOnlyList<PossibleAction> actions = await new BattleRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);
 
         Assert.That(actions, Is.Empty);
     }
 
-    private async Task AddBattleAsync(TurnQueueParticipantStatus status)
+    /// <summary>Adds a Battle with the Unit deployed in it.</summary>
+    private async Task AddBattleAsync(TurnQueueParticipantStatus status, int unitId, long battleMovementRemaining)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Battle battle = new() { GameId = _GAME_ID, CampaignMapTileId = _TILE_ID, RowVersion = [] };
+
+        context.BattleUnits.Add(new BattleUnit { Battle = battle, UnitInstanceId = unitId, BattleMapTileId = 900, Size = 100, HealthyCount = 100, BattleMovementRemaining = battleMovementRemaining });
 
         context.TurnQueues.Add(new TurnQueue
         {
             GameId = _GAME_ID,
             QueueType = TurnQueueType.Battle,
             RowVersion = [],
-            Battle = new Battle { GameId = _GAME_ID, CampaignMapTileId = _TILE_ID, RowVersion = [] },
+            Battle = battle,
             TurnQueueParticipants = [new TurnQueueParticipant { PlayerId = _PLAYER_ID, TurnOrder = 1, Status = status, IsActiveInLane = true, RowVersion = [] }]
         });
 

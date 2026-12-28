@@ -577,14 +577,14 @@ public class ForceOrdersController : ControllerBase
     }
 
     /// <summary>
-    /// Divide a Command into groups for the Battle it is in, or put it back together.
+    /// Divide a Command, or a lone commissioned Unit, into groups for the Battle it is in, or put it back together.
     /// </summary>
     /// <remarks>
-    /// The body lists the groups, which together hold every Unit of the Command still waiting to be deployed. It costs nothing, can be sent on anyone's turn and replaces the groups before it.
-    /// The Command itself does not change.
+    /// The body lists the pieces of each group, which together hold everything of the Force still waiting to be deployed. It costs nothing, can be sent on anyone's turn and replaces the
+    /// groups before it. The Command and its Units do not change.
     /// </remarks>
     /// <response code="204">The groups were saved</response>
-    /// <response code="400">Validation error, or the groups are not a whole, undeployed Command in a Battle</response>
+    /// <response code="400">Validation error, the groups are not everything one Force has waiting in a Battle, or a Unit cannot be divided that way</response>
     /// <response code="403">The caller has not entered a game, or does not own every Unit</response>
     /// <response code="404">A Unit is not in this game</response>
     /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>

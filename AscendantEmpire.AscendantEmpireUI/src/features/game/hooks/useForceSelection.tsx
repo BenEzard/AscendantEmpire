@@ -288,7 +288,7 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
     (force: ObservedForceTile, append: boolean = false) => {
       const wasSelected = selectedForces.some((selected) => isSameForce(selected, force));
 
-      // The bar's entry for a Command only sums its units up, so the units themselves come from the tile.
+      // The bar reports the one unit clicked, so the rest of its Command comes from the tile.
       const units = (forceSelectionTile?.forces ?? [force]).filter((unit) => isSameForce(unit, force));
 
       if (!append) {

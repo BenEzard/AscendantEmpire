@@ -70,7 +70,6 @@ public static class ObserverSightPresentation
                     HasCampaignMovementRemaining = force.HasCampaignMovementRemaining,
                     CampaignMovementRemaining = force.CampaignMovementRemaining,
                     CampaignMovementPoints = force.CampaignMovementPoints,
-                    BattleMovementRemaining = force.BattleMovementRemaining,
                     Building = force.Building
                 }) ?? []]
             })]

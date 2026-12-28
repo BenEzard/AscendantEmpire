@@ -35,6 +35,7 @@ public class AscendantEmpireContext : DbContext
     #region Battle Schema
     public DbSet<Battle> Battles { get; set; }
     public DbSet<BattleParticipant> BattleParticipants { get; set; }
+    public DbSet<BattleUnit> BattleUnits { get; set; }
 
     /// <summary>
     /// The raw combat feed: one append-only row per engagement commencing, gaining or losing a side, or concluding during a Turn. Written only through <c>IBattleLifecycleWriter</c>.
@@ -1229,6 +1230,24 @@ public class AscendantEmpireContext : DbContext
 
             entity.HasIndex(x => new { x.BattleId, x.IsStillInBattle });
             entity.HasIndex(x => new { x.PlayerId, x.IsStillInBattle });
+        });
+
+        modelBuilder.Entity<BattleUnit>(entity =>
+        {
+            entity.ToTable("BattleUnit", schema);
+
+            entity.HasKey(x => x.Id);
+
+            entity.HasOne(x => x.Battle)
+                .WithMany()
+                .HasForeignKey(x => x.BattleId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            // A destroyed Unit is deleted, and its place in the Battle goes with it.
+            entity.HasOne(x => x.UnitInstance)
+                .WithMany()
+                .HasForeignKey(x => x.UnitInstanceId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         #region BattleHistory
@@ -3776,8 +3795,6 @@ public class AscendantEmpireContext : DbContext
             entity.ToTable("UnitInstances", schema);
 
             entity.HasKey(e => e.Id);
-
-            entity.Property(e => e.BattleMapTileId).IsRequired(false);
 
             // UnitInstance -> GameIndex (many units per game)
             entity.HasOne(e => e.Game)

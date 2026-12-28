@@ -19,7 +19,18 @@ import {
 } from "@/features/settlements/components/forces/hierarchyTree";
 import type { UnlockedUnitTemplate } from "@/features/settlements/components/forces/unitTemplates";
 
-import { createDivision, cutOut, joinForces, moveTo, pieceTroops, toSplitGroups, type Division, type ResultingForce } from "./splitFormationsModel";
+import {
+  createDivision,
+  cutOut,
+  joinForces,
+  moveTo,
+  pieceTroops,
+  toBattleGroups,
+  toSplitGroups,
+  type BattlePiece,
+  type Division,
+  type ResultingForce,
+} from "./splitFormationsModel";
 
 /** What the dialog needs to know of a unit, on either map. */
 export type FieldedUnit = Pick<ObservedForceTile, "id" | "unitTemplateId" | "healthyTroops" | "injuredTroops" | "initialStrength">;
@@ -34,8 +45,8 @@ export interface DivisibleUnit {
 export interface SplitFormationsDialogProps {
   /** Every unit of the Force. */
   units: readonly DivisibleUnit[];
-  /** The group each unit is in now. When given, the Command is divided for its battle only: it is free, cuts between whole units, and can be undone. */
-  battleGroupNumberByUnitId?: ReadonlyMap<number, number | null>;
+  /** What is waiting to be deployed, as it is divided now. When given, the Force is divided for its battle only: it is free, keeps unled units whole, and can be undone. */
+  battlePieces?: readonly BattlePiece[];
   gameId: number | undefined;
   playerId: number | undefined;
   onClose: () => void;
@@ -46,8 +57,8 @@ export interface SplitFormationsDialogProps {
 const DIALOG_WIDTH_PX = 1400;
 
 /** Divides a Command, or a commissioned unit, by cutting its tree of formations into several. Nothing is sent until the player confirms. */
-export default function SplitFormationsDialog({ units, battleGroupNumberByUnitId, gameId, playerId, onClose, onSplit }: SplitFormationsDialogProps) {
-  const [initialDivision] = useState(() => createInitialDivision(units, battleGroupNumberByUnitId));
+export default function SplitFormationsDialog({ units, battlePieces, gameId, playerId, onClose, onSplit }: SplitFormationsDialogProps) {
+  const [initialDivision] = useState(() => createInitialDivision(units, battlePieces));
   const [division, setDivision] = useState(initialDivision);
   const [collapseByForceId, setCollapseByForceId] = useState<ReadonlyMap<number, CollapseState>>(new Map());
   const [dragged, setDragged] = useState<{ pieceId: number; size: number } | null>(null);
@@ -62,7 +73,7 @@ export default function SplitFormationsDialog({ units, battleGroupNumberByUnitId
   });
   const battleGroupsMutation = useSetBattleGroupsMutation(onClose);
 
-  const isForBattle = battleGroupNumberByUnitId != null;
+  const isForBattle = battlePieces != null;
   const { isPending: isLocked, error: refusal, reset: clearRefusal } = isForBattle ? battleGroupsMutation : splitMutation;
 
   const { forces } = division;
@@ -92,7 +103,7 @@ export default function SplitFormationsDialog({ units, battleGroupNumberByUnitId
 
   function submit() {
     if (isForBattle) {
-      battleGroupsMutation.mutate(forces.map((force) => force.pieces.map((piece) => piece.unitInstanceId)));
+      battleGroupsMutation.mutate(toBattleGroups(division));
     } else {
       splitMutation.mutate({ unitInstanceIds: units.map(({ unit }) => unit.id), groups: toSplitGroups(division) });
     }
@@ -111,10 +122,11 @@ export default function SplitFormationsDialog({ units, battleGroupNumberByUnitId
   function renderTree(force: ResultingForce, label: string): ReactNode {
     const hierarchyForces = toHierarchyForces(force);
     const root = hierarchyForces.length === 1 ? buildForceNode(hierarchyForces[0]) : buildCommandTree(hierarchyForces);
+    const unledIds = new Set(hierarchyForces.filter(({ organisation }) => organisation.kind === "unled").map(({ id }) => id));
 
     return (
       <FormationTree
-        root={isForBattle ? withWholeUnits(root) : root}
+        root={isForBattle ? withWholeUnits(root, unledIds) : root}
         // A unit by itself keeps the path it would have in a Command, so its branches stay as they were.
         rootPath={root.forceId == null ? COMMAND_PATH : childPath(COMMAND_PATH, root, 0)}
         label={`${label} formations`}
@@ -153,8 +165,7 @@ export default function SplitFormationsDialog({ units, battleGroupNumberByUnitId
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1 text-sm text-slate-600">
           <div>
-            Click the line above a unit{isForBattle ? "" : " or formation"} to cut it out, drag one onto another force to move it there, or press a plus to join
-            two forces.
+            Click the line above a unit or formation to cut it out, drag one onto another force to move it there, or press a plus to join two forces.
           </div>
           <div>
             {isForBattle
@@ -218,25 +229,29 @@ export default function SplitFormationsDialog({ units, battleGroupNumberByUnitId
   );
 }
 
-/** The tree with each unit as a single card, so nothing inside one can be cut. */
-function withWholeUnits(node: HierarchyNode): HierarchyNode {
-  return { ...node, children: node.forceId == null ? node.children.map(withWholeUnits) : [] };
+/** The tree with each of these pieces as a single card, so nothing inside one can be cut. */
+function withWholeUnits(node: HierarchyNode, wholeIds: ReadonlySet<number>): HierarchyNode {
+  const isWhole = node.forceId != null && wholeIds.has(node.forceId);
+
+  return { ...node, children: isWhole ? [] : node.children.map((child) => withWholeUnits(child, wholeIds)) };
 }
 
-function createInitialDivision(units: readonly DivisibleUnit[], battleGroupNumberByUnitId?: ReadonlyMap<number, number | null>): Division {
+function createInitialDivision(units: readonly DivisibleUnit[], battlePieces?: readonly BattlePiece[]): Division {
+  const isForBattle = battlePieces != null;
+
   return createDivision(
     units.map(({ unit, organisation }) => {
       const isUnled = organisation.kind === "unled";
 
       return {
         unitInstanceId: unit.id,
-        isUnled,
-        size: isUnled ? unit.healthyTroops + unit.injuredTroops : unit.initialStrength,
+        joinsInAnyForce: isUnled || isForBattle,
+        size: isUnled && !isForBattle ? unit.healthyTroops + unit.injuredTroops : unit.initialStrength,
         healthy: unit.healthyTroops,
         injured: unit.injuredTroops,
       };
     }),
-    battleGroupNumberByUnitId,
+    battlePieces,
   );
 }
 

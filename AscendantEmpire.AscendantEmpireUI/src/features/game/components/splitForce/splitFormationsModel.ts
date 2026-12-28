@@ -3,6 +3,7 @@
 // Every function returns a new division, or the same object when nothing changes. The rules mirror UnitDivisionRules on the server, and are in
 // docs/design/units/military-organisation.md, "Splitting and merging".
 
+import type { BattleGroup } from "@/features/game/api/playerBattleMapApi";
 import type { SplitFormationsGroup } from "@/features/game/api/splitForceApi";
 
 import { apportionByLargestRemainder } from "./splitForceModel";
@@ -10,8 +11,9 @@ import { apportionByLargestRemainder } from "./splitForceModel";
 /** A Unit of the Force being split. */
 export interface SplitUnit {
   unitInstanceId: number;
-  isUnled: boolean;
-  /** What its pieces add up to: a commissioned Unit's initial strength, or the troops an unled one has left. */
+  /** Whether its pieces join wherever they meet, rather than only with the original: so for an unled Unit, and for any Unit in a battle. */
+  joinsInAnyForce: boolean;
+  /** What its pieces add up to: the troops an unled Unit has left, or otherwise its initial strength. In a battle, the initial strength still waiting. */
   size: number;
   healthy: number;
   injured: number;
@@ -22,8 +24,15 @@ export interface SplitPiece {
   id: number;
   unitInstanceId: number;
   size: number;
-  /** Whether this is the part the existing Unit becomes. */
+  /** Whether this is the part the existing Unit becomes. Never so in a battle, where the Unit itself does not change. */
   keepsOriginal: boolean;
+}
+
+/** A Unit waiting to be deployed in a battle, or a piece of one already divided. */
+export interface BattlePiece {
+  unitInstanceId: number;
+  size: number;
+  battleGroupNumber: number | null;
 }
 
 /** One of the Forces the split would produce. Never empty. */
@@ -41,15 +50,24 @@ export interface Division {
 }
 
 /** The Force as it stands: one Force, or the battle groups it is already in when they are given. */
-export function createDivision(units: readonly SplitUnit[], battleGroupNumberByUnitId?: ReadonlyMap<number, number | null>): Division {
-  const pieces = units.map(({ unitInstanceId, size }, index): SplitPiece => ({ id: index + 1, unitInstanceId, size, keepsOriginal: true }));
-  const groupOf = (piece: SplitPiece) => battleGroupNumberByUnitId?.get(piece.unitInstanceId) ?? null;
+export function createDivision(units: readonly SplitUnit[], battlePieces?: readonly BattlePiece[]): Division {
+  if (battlePieces == null) {
+    const pieces = units.map(({ unitInstanceId, size }, index): SplitPiece => ({ id: index + 1, unitInstanceId, size, keepsOriginal: true }));
 
-  const forces = [...new Set(pieces.map(groupOf))].map(
-    (group, index): ResultingForce => ({ id: pieces.length + index + 1, pieces: pieces.filter((piece) => groupOf(piece) === group) }),
+    return { units, forces: [{ id: pieces.length + 1, pieces }], nextId: pieces.length + 2 };
+  }
+
+  const groupNumbers = [...new Set(battlePieces.map((piece) => piece.battleGroupNumber))];
+  const forces = groupNumbers.map(
+    (groupNumber, groupIndex): ResultingForce => ({
+      id: battlePieces.length + groupIndex + 1,
+      pieces: battlePieces.flatMap(({ unitInstanceId, size, battleGroupNumber }, index) =>
+        battleGroupNumber === groupNumber ? [{ id: index + 1, unitInstanceId, size, keepsOriginal: false }] : [],
+      ),
+    }),
   );
 
-  return { units, forces, nextId: pieces.length + forces.length + 1 };
+  return { units, forces, nextId: battlePieces.length + forces.length + 1 };
 }
 
 /** Cuts this much of a piece, or all of it, into a new Force directly to the right. */
@@ -134,6 +152,11 @@ export function toSplitGroups(division: Division): SplitFormationsGroup[] {
   }));
 }
 
+/** The division as the server takes it for a battle. */
+export function toBattleGroups(division: Division): BattleGroup[] {
+  return division.forces.map(({ pieces }) => ({ pieces: pieces.map(({ unitInstanceId, size }) => ({ unitInstanceId, size })) }));
+}
+
 interface TakenPiece {
   piece: SplitPiece;
   /** The Force it came from, without it. Empty when it was all there was. */
@@ -162,17 +185,17 @@ function take(division: Division, pieceId: number, size: number): TakenPiece | n
 }
 
 /**
- * Joins the pieces of a Unit that share a Force: all of them when it is unled, otherwise only once the piece that keeps the original is there.
+ * Joins the pieces of a Unit that share a Force: always when it joins in any Force, otherwise only once the piece that keeps the original is there.
  *
  * The joined piece takes the place of the first.
  */
 function joinPieces(pieces: readonly SplitPiece[], units: readonly SplitUnit[]): SplitPiece[] {
   return pieces.flatMap((piece, index) => {
     const sameUnit = pieces.filter((other) => other.unitInstanceId === piece.unitInstanceId);
-    const isUnled = units.some((unit) => unit.unitInstanceId === piece.unitInstanceId && unit.isUnled);
+    const joinsInAnyForce = units.some((unit) => unit.unitInstanceId === piece.unitInstanceId && unit.joinsInAnyForce);
     const keepsOriginal = sameUnit.some((other) => other.keepsOriginal);
 
-    if (!isUnled && !keepsOriginal) {
+    if (!joinsInAnyForce && !keepsOriginal) {
       return [piece];
     }
 

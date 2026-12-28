@@ -45,7 +45,7 @@ CombatantProfile {
   Domain   MovementDomain               // the domain the unit occupies/moves in
   long     CampaignMovementRemaining    // raw Scale 1,000 fixed point, not a float; may be negative, and may
                                         // exceed the template allowance because unspent movement carries
-  long     BattleMovementRemaining      // the battle pool, held separately
+  long     BattleMovementRemaining      // the battle pool, held on the BattleUnit and filled as each battle round opens
   Tag[]    Tags
   int      HealthyCount
   int      InjuredCount

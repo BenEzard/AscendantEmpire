@@ -70,8 +70,7 @@ internal static class UnitDivision
             InjuredCount = troops.Injured,
             CampaignMovementRemaining = 0,
             CampaignMovementAtTurnStart = original.CampaignMovementAtTurnStart,
-            CampaignMovementReplenishedOnRound = original.CampaignMovementReplenishedOnRound,
-            BattleMovementRemaining = original.BattleMovementRemaining
+            CampaignMovementReplenishedOnRound = original.CampaignMovementReplenishedOnRound
         };
     }
 }

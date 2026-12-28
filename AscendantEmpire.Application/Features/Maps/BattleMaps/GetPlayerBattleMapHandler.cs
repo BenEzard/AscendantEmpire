@@ -60,7 +60,7 @@ internal sealed class GetPlayerBattleMapHandler(
 
         BattleMapTerrain terrain = terrainResult.SuccessValue!;
         List<UnitOnMap> units = await ReadUnitsAsync(context, request.GameId, terrain, cancelToken);
-        Dictionary<BattleForceKey, HashSet<int>> watchedByObserver =GetWatchedPositions(terrain, units.Where(unit => unit.Details.OwnerPlayerId == request.PlayerId));
+        Dictionary<ForceKey, HashSet<int>> watchedByObserver = GetWatchedPositions(terrain, units.Where(unit => unit.Details.OwnerPlayerId == request.PlayerId));
 
         ServiceResult<int> exploreResult = await ExploreAsync(context, request, terrain, [.. watchedByObserver.Values.SelectMany(positions => positions).Distinct()], cancelToken);
 
@@ -80,21 +80,23 @@ internal sealed class GetPlayerBattleMapHandler(
             .Select(queue => queue.BattleId)
             .SingleOrDefaultAsync(cancelToken);
 
-        List<UndeployedUnit> undeployedUnits = await context.UnitInstances
-            .Where(unit => battleId != null && unit.BattleId == battleId && unit.PlayerId == request.PlayerId)
+        List<UndeployedUnit> undeployedUnits = await context.BattleUnits
+            .Where(unit => battleId != null && unit.BattleId == battleId && unit.UnitInstance.PlayerId == request.PlayerId)
             .Where(unit => unit.BattleMapTileId == null && unit.HealthyCount + unit.InjuredCount > 0)
-            .OrderBy(unit => unit.Id)
+            .OrderBy(unit => unit.UnitInstanceId)
+            .ThenBy(unit => unit.Id)
             .Select(unit => new UndeployedUnit
             {
                 Id = unit.Id,
-                DeploymentArea = unit.DeploymentArea!.Value,
-                CommandId = unit.CommandId,
-                CommandName = unit.Command!.Name,
+                UnitInstanceId = unit.UnitInstanceId,
+                DeploymentArea = unit.UnitInstance.DeploymentArea!.Value,
+                CommandId = unit.UnitInstance.CommandId,
+                CommandName = unit.UnitInstance.Command!.Name,
                 BattleGroupNumber = unit.BattleGroupNumber,
-                UnitTemplateId = unit.UnitTemplateId,
+                UnitTemplateId = unit.UnitInstance.UnitTemplateId,
                 HealthyTroops = unit.HealthyCount,
                 InjuredTroops = unit.InjuredCount,
-                InitialStrength = unit.InitialStrength
+                InitialStrength = unit.Size
             })
             .ToListAsync(cancelToken);
 
@@ -105,9 +107,8 @@ internal sealed class GetPlayerBattleMapHandler(
             Tiles = [.. terrain.Tiles.Select(tile => ToPlayerTile(tile, exploredTileIds.Contains(tile.Id)))],
             Observers = [.. watchedByObserver.Select(watched => new BattleMapObserver
             {
-                RecordType = watched.Key.Force.Kind,
-                Id = watched.Key.Force.Id,
-                BattleGroupNumber = watched.Key.BattleGroupNumber,
+                RecordType = watched.Key.Kind,
+                Id = watched.Key.Id,
                 WatchedTiles = [.. watched.Value.Order().Select(position => new Coord(terrain.Tiles[position].X, terrain.Tiles[position].Y))],
                 Enemies = [.. units
                     .Where(unit => unit.Details.OwnerPlayerId != request.PlayerId && watched.Value.Contains(unit.Position))
@@ -123,25 +124,27 @@ internal sealed class GetPlayerBattleMapHandler(
     /// </summary>
     private async Task<List<UnitOnMap>> ReadUnitsAsync(AscendantEmpireContext context, int gameId, BattleMapTerrain terrain, CancellationToken cancelToken)
     {
-        var rows = await context.UnitInstances
+        var rows = await context.BattleUnits
             .AsNoTracking()
-            .Where(unit => unit.GameId == gameId
-                && unit.CampaignMapTileId == terrain.CampaignMapId
+            .Where(unit => unit.UnitInstance.GameId == gameId
+                && unit.UnitInstance.CampaignMapTileId == terrain.CampaignMapId
                 && unit.BattleMapTileId != null
                 && unit.HealthyCount + unit.InjuredCount > 0)
-            .OrderBy(unit => unit.Id)
+            .OrderBy(unit => unit.UnitInstanceId)
+            .ThenBy(unit => unit.Id)
             .Select(unit => new
             {
                 unit.Id,
-                unit.PlayerId,
-                unit.CommandId,
+                unit.UnitInstanceId,
+                unit.UnitInstance.PlayerId,
+                unit.UnitInstance.CommandId,
                 unit.BattleGroupNumber,
                 BattleMapTileId = unit.BattleMapTileId!.Value,
-                unit.UnitTemplateId,
+                unit.UnitInstance.UnitTemplateId,
                 unit.HealthyCount,
                 unit.InjuredCount,
-                unit.InitialStrength,
-                SightRaw = unit.UnitTemplate.Compiled!.TotalSight
+                unit.Size,
+                SightRaw = unit.UnitInstance.UnitTemplate.Compiled!.TotalSight
             })
             .ToListAsync(cancelToken);
 
@@ -154,7 +157,7 @@ internal sealed class GetPlayerBattleMapHandler(
             {
                 logger.LogWarning(
                     "Unit Instance Id {UnitInstanceId} stands on Battle Map Tile Id {BattleMapTileId}, which is not on Battle Map Index Id {BattleMapIndexId} of its campaign tile, so it sees nothing.",
-                    row.Id,
+                    row.UnitInstanceId,
                     row.BattleMapTileId,
                     terrain.BattleMapIndexId);
 
@@ -164,6 +167,7 @@ internal sealed class GetPlayerBattleMapHandler(
             OwnBattleMapUnit details = new()
             {
                 Id = row.Id,
+                UnitInstanceId = row.UnitInstanceId,
                 X = terrain.Tiles[position].X,
                 Y = terrain.Tiles[position].Y,
                 OwnerPlayerId = row.PlayerId,
@@ -172,7 +176,7 @@ internal sealed class GetPlayerBattleMapHandler(
                 UnitTemplateId = row.UnitTemplateId,
                 HealthyTroops = row.HealthyCount,
                 InjuredTroops = row.InjuredCount,
-                InitialStrength = row.InitialStrength
+                InitialStrength = row.Size
             };
 
             units.Add(new UnitOnMap(details, position, row.SightRaw));
@@ -181,12 +185,15 @@ internal sealed class GetPlayerBattleMapHandler(
         return units;
     }
 
-    private Dictionary<BattleForceKey, HashSet<int>> GetWatchedPositions(BattleMapTerrain terrain, IEnumerable<UnitOnMap> ownUnits)
+    /// <summary>
+    /// What each Force sees. The groups of a divided one share it.
+    /// </summary>
+    private Dictionary<ForceKey, HashSet<int>> GetWatchedPositions(BattleMapTerrain terrain, IEnumerable<UnitOnMap> ownUnits)
     {
         int multiplier = gameSettings.Value.BattleMapSettings.BattlefieldSightMultiplier;
 
         return ownUnits
-            .GroupBy(unit => new BattleForceKey(ForceKey.Of(unit.Details.Id, unit.Details.CommandId), unit.Details.BattleGroupNumber))
+            .GroupBy(unit => ForceKey.Of(unit.Details.UnitInstanceId, unit.Details.CommandId))
             .ToDictionary(
                 force => force.Key,
                 force => force
@@ -239,7 +246,7 @@ internal sealed class GetPlayerBattleMapHandler(
     }
 
     /// <summary>
-    /// The same Unit without its Command, which is not for its enemies to know.
+    /// The same Unit without its Command or which Unit it is a piece of, which are not for its enemies to know.
     /// </summary>
     private static BattleMapUnit ToEnemy(OwnBattleMapUnit unit)
     {
@@ -255,9 +262,6 @@ internal sealed class GetPlayerBattleMapHandler(
             InitialStrength = unit.InitialStrength
         };
     }
-
-    /// <summary>A Force on the battle map: a Unit in no Command, or one group of a Command.</summary>
-    private readonly record struct BattleForceKey(ForceKey Force, int? BattleGroupNumber);
 
     /// <param name="Position">Its tile's index in the terrain.</param>
     /// <param name="SightRaw">Its Sight, scaled as it is stored.</param>

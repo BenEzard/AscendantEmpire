@@ -1,4 +1,8 @@
+using AscendantEmpire.Application.Common.Messaging;
+using AscendantEmpire.Application.Features.Military.Handlers;
 using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
+
+using static AscendantEmpire.Application.Common.ServiceResultBase;
 
 namespace AscendantEmpire.Application.Features.Military;
 
@@ -31,5 +35,13 @@ public static class FormationSizes
         }
 
         return sizes;
+    }
+
+    /// <summary>The same sizes for the organisation a tag names, or none when it cannot be read.</summary>
+    internal static async Task<IReadOnlyCollection<int>> ReadAsync(IMediator mediator, int playerId, int tagId, CancellationToken cancelToken)
+    {
+        ServiceResult<OrganisationStructureView> result = await mediator.Send(new GetOrganisationStructureRequest(playerId, tagId), cancelToken);
+
+        return result is { HasSucceeded: true, SuccessValue: OrganisationStructureView structure } ? For(structure) : [];
     }
 }

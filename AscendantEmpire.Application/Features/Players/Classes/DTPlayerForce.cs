@@ -6,8 +6,6 @@ public class DTPlayerForce : IPlayerForce
 {
     public int CampaignMapTileId { get; set; }
 
-    public int? BattleMapTileId { get; set; }
-
     public int CampaignXCoord { get; set; }
 
     public int CampaignYCoord { get; set; }
@@ -24,7 +22,4 @@ public class DTPlayerForce : IPlayerForce
 
     /// <inheritdoc />
     public decimal CampaignMovementPoints { get; set; }
-
-    /// <inheritdoc />
-    public decimal BattleMovementRemaining { get; set; }
 }

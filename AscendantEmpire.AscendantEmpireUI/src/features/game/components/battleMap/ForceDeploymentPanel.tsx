@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { Button } from "@/components/ui";
 import type { BattleDeploymentArea, UndeployedUnit } from "@/features/game/api/playerBattleMapApi";
 import ObservedForce from "@/features/map/components/ObservedForce";
+import { waitingForceKey } from "./waitingForces";
 
 const PICTURE_SIZE_PX = 50;
 
@@ -11,19 +12,22 @@ export interface ForceDeploymentPanelProps {
   units: readonly UndeployedUnit[];
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   unitNameByUnitTemplateId?: ReadonlyMap<number, string>;
-  /** Asks to divide a Command into groups, or regroup one already divided. */
-  onSplitCommand: (commandId: number) => void;
+  /** The Forces with something to divide, by `waitingForceKey`. */
+  splittableForceKeys: ReadonlySet<string>;
+  /** Asks to divide a Force into groups, or regroup one already divided. */
+  onSplitForce: (forceKey: string) => void;
   className?: string;
   style?: CSSProperties;
 }
 
-/** The player's Forces waiting to be deployed in one area of the battle map, or nothing when there are none. Each group of a Command is one entry. */
+/** The player's Forces waiting to be deployed in one area of the battle map, or nothing when there are none. Each group of a divided Force is one entry. */
 export default function ForceDeploymentPanel({
   area,
   units,
   unitImageSrcByUnitTemplateId,
   unitNameByUnitTemplateId,
-  onSplitCommand,
+  splittableForceKeys,
+  onSplitForce,
   className = "",
   style,
 }: ForceDeploymentPanelProps) {
@@ -37,12 +41,13 @@ export default function ForceDeploymentPanel({
     <section aria-label={`${area} deployment`} className={`rounded border border-slate-200 bg-white p-2 text-sm text-slate-800 ${className}`} style={style}>
       <span className="font-semibold">{area} deployment</span>
       <ul className="m-0 mt-2 flex list-none flex-wrap gap-2 p-0">
-        {[...groupByForce(areaUnits)].map(([key, forceUnits]) => {
+        {[...groupByBattleGroup(areaUnits)].map(([key, forceUnits]) => {
           const largest = forceUnits.reduce((best, unit) => (troopsOf(unit) > troopsOf(best) ? unit : best));
-          const { commandId } = largest;
-          const isGroup = forceUnits.length > 1;
-          const name = isGroup ? (largest.commandName ?? "Command") : (unitNameByUnitTemplateId?.get(largest.unitTemplateId) ?? "Unit");
-          const canSplit = commandId != null && areaUnits.filter((unit) => unit.commandId === commandId).length > 1;
+          const forceKey = waitingForceKey(largest);
+          const unitCount = new Set(forceUnits.map((unit) => unit.unitInstanceId)).size;
+          const isGroup = unitCount > 1;
+          const unitName = unitNameByUnitTemplateId?.get(largest.unitTemplateId) ?? "Unit";
+          const commandName = largest.commandName ?? "Command";
 
           return (
             <li key={key} className="flex items-center gap-2">
@@ -54,17 +59,20 @@ export default function ForceDeploymentPanel({
                     injuredTroops: total(forceUnits, (unit) => unit.injuredTroops),
                     initialStrength: total(forceUnits, (unit) => unit.initialStrength),
                   }}
-                  unitInstanceCount={forceUnits.length}
+                  unitInstanceCount={unitCount}
                   unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
                   hasFallbackImage
                 />
               </div>
               <div>
-                <div>{name}</div>
-                {isGroup && <div>{forceUnits.length} units</div>}
+                <div>{isGroup ? commandName : unitName}</div>
+                {isGroup && <div>{unitCount} units</div>}
                 <div>{total(forceUnits, troopsOf)} troops</div>
-                {canSplit && (
-                  <Button variant="outline-secondary" aria-label={`Split ${largest.commandName ?? "Command"}`} onClick={() => onSplitCommand(commandId)}>
+                {splittableForceKeys.has(forceKey) && (
+                  <Button
+                    variant="outline-secondary"
+                    aria-label={`Split ${largest.commandId == null ? unitName : commandName}`}
+                    onClick={() => onSplitForce(forceKey)}>
                     Split
                   </Button>
                 )}
@@ -77,16 +85,16 @@ export default function ForceDeploymentPanel({
   );
 }
 
-/** Lone Units by themselves, and the Units of a Command by the group they are in. */
-function groupByForce(units: readonly UndeployedUnit[]): ReadonlyMap<string, UndeployedUnit[]> {
-  const unitsByForce = new Map<string, UndeployedUnit[]>();
+/** The Units and pieces by the group of their Force they are in. */
+function groupByBattleGroup(units: readonly UndeployedUnit[]): ReadonlyMap<string, UndeployedUnit[]> {
+  const unitsByGroup = new Map<string, UndeployedUnit[]>();
 
   for (const unit of units) {
-    const key = unit.commandId == null ? `unit-${unit.id}` : `command-${unit.commandId}-${unit.battleGroupNumber}`;
-    unitsByForce.set(key, [...(unitsByForce.get(key) ?? []), unit]);
+    const key = `${waitingForceKey(unit)}-${unit.battleGroupNumber}`;
+    unitsByGroup.set(key, [...(unitsByGroup.get(key) ?? []), unit]);
   }
 
-  return unitsByForce;
+  return unitsByGroup;
 }
 
 function troopsOf(unit: UndeployedUnit): number {

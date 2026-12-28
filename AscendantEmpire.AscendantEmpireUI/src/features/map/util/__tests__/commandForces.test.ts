@@ -14,7 +14,6 @@ function unit(overrides: Partial<ObservedForceTile>): ObservedForceTile {
     hasCampaignMovementRemaining: true,
     campaignMovementRemaining: 2,
     campaignMovementPoints: 2,
-    battleMovementRemaining: null,
     building: null,
     ...overrides,
   };

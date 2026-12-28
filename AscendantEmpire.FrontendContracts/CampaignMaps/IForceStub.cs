@@ -44,12 +44,6 @@ public interface IForceStub
     public decimal? CampaignMovementPoints { get; }
 
     /// <summary>
-    /// The battle movement points this Force has left in its current Battle, or <c>null</c> when the observing player does not own it.
-    /// </summary>
-    /// <remarks>A separate pool from <see cref="CampaignMovementRemaining"/>, masked for the same reason.</remarks>
-    public decimal? BattleMovementRemaining { get; }
-
-    /// <summary>
     /// The Settlement this Force is building, or <c>null</c> when it is not building one or the observing player does not own it.
     /// </summary>
     public IForceBuildingProgress? Building { get; }

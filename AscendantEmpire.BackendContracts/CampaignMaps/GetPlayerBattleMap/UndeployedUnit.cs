@@ -6,6 +6,7 @@ namespace AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerBattleMap;
 public record UndeployedUnit : IUndeployedUnit
 {
     public int Id { get; init; }
+    public int UnitInstanceId { get; init; }
     public BattleDeploymentArea DeploymentArea { get; init; }
     public int? CommandId { get; init; }
     public string? CommandName { get; init; }

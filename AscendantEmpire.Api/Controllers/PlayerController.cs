@@ -131,15 +131,13 @@ public class PlayerController : ControllerBase
         return response.ToActionResult(contract => response.SuccessValue?.Select(s => new DTPlayerForce
         {
             CampaignMapTileId = s.CampaignMapTileId,
-            BattleMapTileId = s.BattleMapTileId,
             CampaignXCoord = s.CampaignXCoord,
             CampaignYCoord = s.CampaignYCoord,
             SightRange = s.SightRange,
             MapImagePath = s.MapImagePath,
             HasCampaignMovementRemaining = s.HasCampaignMovementRemaining,
             CampaignMovementRemaining = s.CampaignMovementRemaining,
-            CampaignMovementPoints = s.CampaignMovementPoints,
-            BattleMovementRemaining = s.BattleMovementRemaining
+            CampaignMovementPoints = s.CampaignMovementPoints
         }).ToList() ?? []);
     }
 

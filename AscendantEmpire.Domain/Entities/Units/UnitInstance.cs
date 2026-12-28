@@ -53,27 +53,14 @@ public class UnitInstance
     /// The Battle this Unit is in, or null when it is not in one.
     /// </summary>
     /// <remarks>
-    /// This is what says a Unit is in battle. One with no <see cref="BattleMapTileId"/> is waiting to be deployed.
+    /// This is what says a Unit is in battle. Where it stands there, and in how many pieces, is in its <see cref="BattleUnit"/> rows.
     /// </remarks>
     public int? BattleId { get; set; }
-
-    /// <summary>
-    /// The battle map tile the Unit stands on, or null when it is not in a Battle or has not been deployed in it.
-    /// </summary>
-    public int? BattleMapTileId { get; set; }
 
     /// <summary>
     /// Where on the battle map this Unit may be deployed in its Battle, or null when it has not been in one since areas were first saved.
     /// </summary>
     public BattleDeploymentArea? DeploymentArea { get; set; }
-
-    /// <summary>
-    /// Which group of its divided Command this Unit fights in, or null when it is with the rest of the Command.
-    /// </summary>
-    /// <remarks>
-    /// Units of one Command with the same number form one group, and null counts as a group too. It lasts only for the Battle, and never changes the Command itself.
-    /// </remarks>
-    public int? BattleGroupNumber { get; set; }
 
     /// <summary>
     /// The <see cref="UnitTemplate"/> this Unit was created from. Runtime reads (map image, movement points,
@@ -134,19 +121,6 @@ public class UnitInstance
     /// </para>
     /// </remarks>
     public long CampaignMovementRemaining { get; set; }
-
-    /// <summary>
-    /// How many battle-map Movement Points (MP) this Unit has remaining in its current Battle.
-    /// </summary>
-    /// <remarks>
-    /// The same raw Scale 1,000 convention as <see cref="CampaignMovementRemaining"/>, matching <c>CompiledUnitTemplate.BattlefieldMovementPoints</c>.
-    /// Held apart from the campaign figure because the two are spent on different maps against different costs, and a Unit drawn into a Battle still
-    /// holds the campaign movement it will need once the Battle releases it.
-    /// <para>
-    /// Granted when the Unit is fielded, and restored in full by <c>ReplenishBattleMovement</c> as each battle Round opens. Unlike campaign movement, nothing carries over.
-    /// </para>
-    /// </remarks>
-    public long BattleMovementRemaining { get; set; }
 
     /// <summary>
     /// The Campaign Round in which this Unit was last granted its campaign movement allowance. Zero means it never has been.

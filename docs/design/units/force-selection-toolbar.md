@@ -95,6 +95,12 @@ standing, not the strength it was created at. The health bar already shows what 
 
 ## Decisions
 
+### A Command is a bordered group of Units
+
+Each Unit has its own button, with its own picture, strength, movement or building progress and name tooltip. A border surrounds the Units of one Command, strongest first; a lone Unit has none. The Command's name, total strength and lowest remaining movement are the group's accessible name, and are not shown on screen.
+
+The Command is still one Force. Clicking any of its Units selects all of them, and ctrl+clicking any adds or removes them all, because a Command moves together. It is ordered as one Force too, and every Unit in it fades when any one has no movement left, since that Unit holds the rest in place.
+
 ### Only the player's own Forces
 
 The bar never lists an enemy or ally sharing the tile. That filtering happens in `selectForceFromTile`,
@@ -230,7 +236,7 @@ The API works out the turns left, with the same `ConstructionRateCalculator.Esti
 
 | Area | Tier | Tests |
 |---|---|---|
-| `ForceSelectionToolbar` | Vitest | Visibility guards, troop count, movement figure, building progress, both ordering keys, selection, ctrl/⌘+click reporting, several entries pressed at once, the empty selection, fade, clickability when spent, name tooltip, no checkboxes |
+| `ForceSelectionToolbar` | Vitest | Visibility guards, troop count, movement figure, building progress, both ordering keys, Command grouping, selection and fade, selection, ctrl/⌘+click reporting, several entries pressed at once, the empty selection, fade, clickability when spent, name tooltip, no checkboxes |
 | `useForceSelection` | Vitest | 10 — own-Forces-only filtering, default selection, choosing, the whole gesture trace, emptying the selection, pinning on removal, resetting from the map, id-set identity |
 | `HasMovementRemaining` projection | SqlServer | 1 — reported for the viewer's own Force, `null` for a rival's standing on the same tile |
 | `Building` masking | SqlServer | Reported for the viewer's own builder, `null` for a rival's standing on the same tile |

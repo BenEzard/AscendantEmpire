@@ -1,5 +1,5 @@
 using AscendantEmpire.Application.Data;
-using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Entities.Battles;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -11,10 +11,10 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Battl
 /// </summary>
 /// <remarks>
 /// <para>
-/// Nothing carries over: the pool is set to the compiled allowance whatever was left in it. Round 1 is included, so a Force that spent its movement in an earlier Battle starts the next one full.
+/// Nothing carries over: the pool is set to the compiled allowance whatever was left in it. Round 1 is included, as a Force joins a Battle with none. Each piece of a divided Unit has a pool of its own.
 /// </para>
 /// <para>
-/// When a Battle commences, its Forces' place in it is not yet committed, so only <see cref="TurnPipelineContextData.SharedDbContext"/> can see them.
+/// When a Battle starts, its Forces' place in it is not yet committed, so only <see cref="TurnPipelineContextData.SharedDbContext"/> can see them.
 /// </para>
 /// </remarks>
 internal class ReplenishBattleMovement(ILogger<ReplenishBattleMovement> logger) : IStartBattleRoundProcess
@@ -46,12 +46,13 @@ internal class ReplenishBattleMovement(ILogger<ReplenishBattleMovement> logger) 
             return string.Empty;
         }
 
-        List<UnitInstance> forces = await db.UnitInstances
-            .Where(unit => unit.BattleId == battle.Id)
-            .Where(unit => unit.HealthyCount + unit.InjuredCount > 0)
+        List<BattleUnit> battleUnits = await db.BattleUnits
+            .Include(battleUnit => battleUnit.UnitInstance)
+            .Where(battleUnit => battleUnit.BattleId == battle.Id)
+            .Where(battleUnit => battleUnit.HealthyCount + battleUnit.InjuredCount > 0)
             .ToListAsync();
 
-        int[] templateIds = [.. forces.Select(force => force.UnitTemplateId).Distinct()];
+        int[] templateIds = [.. battleUnits.Select(battleUnit => battleUnit.UnitInstance.UnitTemplateId).Distinct()];
 
         // Scalars only: the in-memory provider cannot read back the snapshot's damage profiles.
         Dictionary<int, long> allowanceByTemplateId = await db.CompiledUnitTemplates
@@ -59,21 +60,23 @@ internal class ReplenishBattleMovement(ILogger<ReplenishBattleMovement> logger) 
             .Select(compiled => new { compiled.UnitTemplateId, compiled.BattlefieldMovementPoints })
             .ToDictionaryAsync(compiled => compiled.UnitTemplateId, compiled => compiled.BattlefieldMovementPoints);
 
-        foreach (UnitInstance force in forces)
+        foreach (BattleUnit battleUnit in battleUnits)
         {
-            if (allowanceByTemplateId.TryGetValue(force.UnitTemplateId, out long allowanceRaw) == false)
+            int templateId = battleUnit.UnitInstance.UnitTemplateId;
+
+            if (allowanceByTemplateId.TryGetValue(templateId, out long allowanceRaw) == false)
             {
                 // Skipped rather than failed: the pipeline is fail-fast, so an error here would leave the Battle unable to open its Round.
                 logger.LogWarning(
                     "Unit Instance Id {UnitInstanceId} has no compiled snapshot for Unit Template Id {UnitTemplateId}, so its battle movement was not replenished in battle Round {RoundNumber}.",
-                    force.Id,
-                    force.UnitTemplateId,
+                    battleUnit.UnitInstanceId,
+                    templateId,
                     context.CurrentRoundNumber);
 
                 continue;
             }
 
-            force.BattleMovementRemaining = allowanceRaw;
+            battleUnit.BattleMovementRemaining = allowanceRaw;
         }
 
         battle.MovementReplenishedOnRound = context.CurrentRoundNumber;

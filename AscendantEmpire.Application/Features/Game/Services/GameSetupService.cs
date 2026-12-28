@@ -753,7 +753,6 @@ internal class GameSetupService(
                 Template = template,
                 SpawnSize = organisationTag.UnledDefaultSize.Value,
                 CampaignMovementPoints = compiled.CampaignMovementPoints,
-                BattlefieldMovementPoints = compiled.BattlefieldMovementPoints,
                 CarryingCapacity = compiled.CarryingCapacity
             });
         }
@@ -887,7 +886,6 @@ internal class GameSetupService(
                 InjuredCount = 0,
                 CampaignMovementRemaining = starter.CampaignMovementPoints,
                 CampaignMovementAtTurnStart = starter.CampaignMovementPoints,
-                BattleMovementRemaining = starter.BattlefieldMovementPoints,
 
                 // Setup opens the Queue on the first Round and StartGameAsync runs that Round's start-of-Turn pipeline straight afterwards.
                 // Stamping the starters as already granted for it is what stops them being handed a second allowance before anybody has played.
@@ -1242,8 +1240,6 @@ internal class GameSetupService(
         public required int SpawnSize { get; init; }
 
         public required long CampaignMovementPoints { get; init; }
-
-        public required long BattlefieldMovementPoints { get; init; }
 
         /// <summary>The compiled per-individual Carrying Capacity, which is what bounds the Forage a Settler may be handed.</summary>
         public required long CarryingCapacity { get; init; }

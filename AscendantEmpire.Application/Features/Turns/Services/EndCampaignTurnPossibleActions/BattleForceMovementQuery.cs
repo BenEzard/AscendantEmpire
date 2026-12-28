@@ -14,43 +14,44 @@ namespace AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPos
 /// </summary>
 /// <remarks>
 /// Shared by the prompts on ending a campaign Turn, which covers every such Battle, and on ending a battle Turn, which covers only its own.
+/// A divided Unit is reported once, by its piece with the most movement left, because the client tells prompts apart by Unit.
 /// </remarks>
 internal static class BattleForceMovementQuery
 {
     /// <param name="battleId">The one Battle to look in, or null for all of them.</param>
     public static async Task<IReadOnlyList<PossibleAction>> GetAsync(AscendantEmpireContext context, int gameId, int playerId, int? battleId, CancellationToken cancelToken)
     {
-        var idleBattleForces = await context.UnitInstances
-            .Where(t => t.GameId == gameId)
-            .Where(t => t.PlayerId == playerId)
+        var idleBattleUnits = await context.BattleUnits
+            .Where(t => battleId == null || t.BattleId == battleId)
+            .Where(t => t.UnitInstance.GameId == gameId)
+            .Where(t => t.UnitInstance.PlayerId == playerId)
             .Where(t => t.BattleMapTileId != null)
             .Where(t => t.HealthyCount + t.InjuredCount > 0)
             // Movement on a Battle Map always costs 1 MP, which is one whole Scale 1,000 unit of the raw fixed-point value stored on the Force.
             .Where(t => t.BattleMovementRemaining >= ScaledAmount.Scale)
             .Where(t => context.TurnQueueParticipants.Any(participant =>
-                participant.PlayerId == t.PlayerId
+                participant.PlayerId == playerId
                 && participant.Status == TurnQueueParticipantStatus.TakingTurn
                 && participant.IsActiveInLane
-                && participant.TurnQueue.GameId == t.GameId
                 && participant.TurnQueue.QueueType == TurnQueueType.Battle
                 && participant.TurnQueue.IsCompleted == false
-                && (battleId == null || participant.TurnQueue.BattleId == battleId)
-                && participant.TurnQueue.Battle!.CampaignMapTileId == t.CampaignMapTileId))
+                && participant.TurnQueue.BattleId == t.BattleId))
+            .OrderBy(t => t.UnitInstanceId)
             .Select(t => new
             {
-                t.Id,
-                t.UnitTemplateId,
-                TemplateName = t.UnitTemplate.Compiled!.DisplayName,
+                Id = t.UnitInstanceId,
+                t.UnitInstance.UnitTemplateId,
+                TemplateName = t.UnitInstance.UnitTemplate.Compiled!.DisplayName,
                 t.BattleMovementRemaining,
-                t.UnitTemplate.Compiled!.BattlefieldMovementPoints,
-                t.HealthyCount,
-                t.InjuredCount,
-                t.InitialStrength,
-                Coord = new Coord(t.CampaignMap.XCoord, t.CampaignMap.YCoord),
+                t.UnitInstance.UnitTemplate.Compiled!.BattlefieldMovementPoints,
+                t.UnitInstance.HealthyCount,
+                t.UnitInstance.InjuredCount,
+                t.UnitInstance.InitialStrength,
+                Coord = new Coord(t.UnitInstance.CampaignMap.XCoord, t.UnitInstance.CampaignMap.YCoord),
             })
             .ToListAsync(cancelToken);
 
-        return [.. idleBattleForces.Select(t =>
+        return [.. idleBattleUnits.GroupBy(t => t.Id).Select(pieces => pieces.MaxBy(t => t.BattleMovementRemaining)!).Select(t =>
             new PossibleAction
             {
                 Category = InformationCategory.Military,

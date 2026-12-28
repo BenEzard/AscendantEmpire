@@ -16,7 +16,6 @@ public class PlayerForce
     public int? CommandId { get; set; }
     public int PlayerId { get; set; }
     public int CampaignMapTileId { get; set; }
-    public int? BattleMapTileId { get; set; }
     public int CampaignXCoord { get; set; }
     public int CampaignYCoord { get; set; }
     public int UnitTemplateId { get; set; }
@@ -65,15 +64,6 @@ public class PlayerForce
     /// This Force's full movement allowance for a turn, from its compiled template.
     /// </summary>
     public decimal CampaignMovementPoints { get; set; }
-
-    /// <summary>
-    /// The battle movement points this Force has left in its current Battle.
-    /// </summary>
-    /// <remarks>
-    /// A separate pool from <see cref="CampaignMovementRemaining"/>, held so a Force drawn into a Battle keeps the campaign movement it will need once
-    /// the Battle releases it. Granted when the Unit is fielded and not yet replenished by anything, so today it only decreases when a Battle spends it.
-    /// </remarks>
-    public decimal BattleMovementRemaining { get; set; }
 
     /// <summary>
     /// The Settlement this Force is building, or <c>null</c> when it is not building one.

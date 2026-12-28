@@ -42,9 +42,6 @@ export type ObservedForceTile = {
   campaignMovementRemaining: number | null;
   campaignMovementPoints: number | null;
 
-  // Battle movement is a separate pool; masked the same way. Nothing spends or replenishes it yet.
-  battleMovementRemaining: number | null;
-
   // The settlement this force is building. Null when it is building nothing, and for a builder we don't own.
   building: ForceBuildingProgress | null;
 };

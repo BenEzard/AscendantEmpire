@@ -3,7 +3,7 @@ import Tooltip from "@/components/ui/Tooltip";
 import ObservedForce from "@/features/map/components/ObservedForce";
 import { TILE_SIZE_PX } from "@/features/map/components/TileGrid";
 import type { ObservedForceTile } from "@/features/map/components/TileTypes";
-import { describeForceId, groupUnitsIntoForces } from "@/features/map/util/commandForces";
+import { describeForceId, groupUnitsIntoForces, isSameForce } from "@/features/map/util/commandForces";
 import type { ForceBuildingProgress } from "@/types/map/ForceBuildingProgress";
 import { formatCompactAmount } from "@/util/number";
 import { formatMovementPoints } from "../util/formatMovementPoints";
@@ -12,7 +12,7 @@ export interface ForceSelectionToolbarTile {
   x: number;
   y: number;
   /**
-   * The units to offer, which the bar shows as one entry per Command or lone unit. Only ever the player's own — the caller
+   * The units to offer, one button each, with a border around those of a Command. Only ever the player's own — the caller
    * filters by ownership before building this, so an enemy force sharing the tile is drawn on the map but never selectable here.
    */
   forces: ObservedForceTile[];
@@ -36,7 +36,7 @@ export interface ForceSelectionToolbarProps {
   unitNameByUnitTemplateId?: ReadonlyMap<number, string>;
 
   /**
-   * Reports a click on a force, and whether it was modified.
+   * Reports a click on a unit, which stands for its whole Command, and whether it was modified.
    *
    * `append` is true for a ctrl (or ⌘) click. What that *means* is the caller's decision — the bar reports the
    * gesture, not the intent — but it is what turns the click into "add this force to the selection, or take it
@@ -88,13 +88,13 @@ function describeStatus(force: ObservedForceTile): string | null {
   return movement == null ? null : `${movement} MP`;
 }
 
-/** The accessible name for a force's button. */
-function buildForceLabel(force: ObservedForceTile): string {
+/** The accessible name for a unit's button, or for the group around a Command. */
+function buildForceLabel(force: ObservedForceTile, name: string): string {
   const movement = describeMovement(force);
   const movementSuffix = movement == null ? "" : `, ${movement} movement points`;
   const statusSuffix = force.building == null ? movementSuffix : `, ${describeBuilding(force.building, false)}`;
 
-  return `${describeForceId(force)} — ${force.healthyTroops} healthy, ${force.injuredTroops} injured${statusSuffix}`;
+  return `${name} — ${force.healthyTroops} healthy, ${force.injuredTroops} injured${statusSuffix}`;
 }
 
 /**
@@ -144,62 +144,76 @@ export default function ForceSelectionToolbar({
       {orderedForces.map((force) => {
         const isSelected = selectedForceIds?.has(force.id) ?? false;
         const isScrollTarget = force.id === scrollTargetForceId;
-        const status = describeStatus(force);
+        const isCommand = force.commandId != null;
+        const units = tile.forces
+          .filter((unit) => isSameForce(unit, force))
+          .sort((a, b) => b.healthyTroops - a.healthyTroops || a.id - b.id);
 
         return (
           <div
-            key={force.id}
-            className="force-selection-toolbar__force"
+            key={describeForceId(force)}
+            className={`force-selection-toolbar__group${isCommand ? " force-selection-toolbar__group--command" : ""}`}
+            role={isCommand ? "group" : undefined}
+            aria-label={isCommand ? buildForceLabel(force, describeForceId(force)) : undefined}
             ref={isScrollTarget ? selectedEntryRef : undefined}>
-            {/* Tooltip renders its children bare when content is undefined, so a template whose name hasn't
-                arrived (or resolved) simply gets no tooltip rather than an empty bubble. */}
-            <Tooltip content={unitNameByUnitTemplateId?.get(force.unitTemplateId)}>
-              <button
-                type="button"
-                className="force-selection-toolbar__button"
-                aria-pressed={isSelected}
-                // ObservedForce is aria-hidden and the troop count alone says nothing, so without this the button
-                // has no accessible name at all.
-                aria-label={buildForceLabel(force)}
-                // metaKey as well as ctrlKey: on macOS ctrl+click is the system context-menu gesture, so ⌘ is what
-                // a Mac player will reach for. Both are read here rather than in the hook so the DOM event stays
-                // inside the presenter.
-                onClick={(event) => onSelect(force, event.ctrlKey || event.metaKey)}>
-                {/* ObservedForce is absolutely positioned within its parent, so this span has to be sized and
-                    relative. Sized to a map tile, and from the same constant the grid uses: ObservedForce insets
-                    and scales itself from whatever box it is given, so making that box a tile is what makes the
-                    unit render here at exactly the size it does on the map — and keeps it that way if the tile
-                    size ever changes. The spent modifier fades it — and only it, so the count stays legible. */}
-                <span
-                  style={{ width: TILE_SIZE_PX, height: TILE_SIZE_PX }}
-                  className={[
-                    "force-selection-toolbar__marker",
-                    force.hasCampaignMovementRemaining ? "" : "force-selection-toolbar__marker--spent",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}>
-                  {/* isSelected is deliberately not passed. It draws the map's yellow corner brackets and glow,
-                      which earn their place picking a unit out of a crowded grid but are noise on a tile sitting
-                      in a row of tiles — the button's own border and tint already say which entry is selected. */}
-                  <ObservedForce
-                    force={force}
-                    unitInstanceCount={1}
-                    unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
-                  />
-                </span>
+            {units.map((unit) => {
+              const status = describeStatus(unit);
 
-                <span className="force-selection-toolbar__troops">{force.healthyTroops + force.injuredTroops}</span>
+              return (
+                <div key={unit.id} className="force-selection-toolbar__force">
+                  {/* Tooltip renders its children bare when content is undefined, so a template whose name hasn't
+                      arrived (or resolved) simply gets no tooltip rather than an empty bubble. */}
+                  <Tooltip content={unitNameByUnitTemplateId?.get(unit.unitTemplateId)}>
+                    <button
+                      type="button"
+                      className="force-selection-toolbar__button"
+                      aria-pressed={isSelected}
+                      // ObservedForce is aria-hidden and the troop count alone says nothing, so without this the button
+                      // has no accessible name at all.
+                      aria-label={buildForceLabel(unit, isCommand ? `Unit #${unit.id}` : describeForceId(unit))}
+                      // metaKey as well as ctrlKey: on macOS ctrl+click is the system context-menu gesture, so ⌘ is what
+                      // a Mac player will reach for. Both are read here rather than in the hook so the DOM event stays
+                      // inside the presenter.
+                      onClick={(event) => onSelect(unit, event.ctrlKey || event.metaKey)}>
+                      {/* ObservedForce is absolutely positioned within its parent, so this span has to be sized and
+                          relative. Sized to a map tile, and from the same constant the grid uses: ObservedForce insets
+                          and scales itself from whatever box it is given, so making that box a tile is what makes the
+                          unit render here at exactly the size it does on the map — and keeps it that way if the tile
+                          size ever changes. The spent modifier fades it — and only it, so the count stays legible.
+                          Read from the Force, since one spent unit holds its whole Command in place. */}
+                      <span
+                        style={{ width: TILE_SIZE_PX, height: TILE_SIZE_PX }}
+                        className={[
+                          "force-selection-toolbar__marker",
+                          force.hasCampaignMovementRemaining ? "" : "force-selection-toolbar__marker--spent",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}>
+                        {/* isSelected is deliberately not passed. It draws the map's yellow corner brackets and glow,
+                            which earn their place picking a unit out of a crowded grid but are noise on a tile sitting
+                            in a row of tiles — the button's own border and tint already say which entry is selected. */}
+                        <ObservedForce
+                          force={unit}
+                          unitInstanceCount={1}
+                          unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
+                        />
+                      </span>
 
-                {/* Omitted entirely when masked, rather than shown as a dash or a zero: for a force we don't own, how
-                    far it can still go is something we were deliberately not told. Already in the button's accessible
-                    name above, so this span is decorative. */}
-                {status != null && (
-                  <span className="force-selection-toolbar__status" aria-hidden="true">
-                    {status}
-                  </span>
-                )}
-              </button>
-            </Tooltip>
+                      <span className="force-selection-toolbar__troops">{unit.healthyTroops + unit.injuredTroops}</span>
+
+                      {/* Omitted entirely when masked, rather than shown as a dash or a zero: for a force we don't own, how
+                          far it can still go is something we were deliberately not told. Already in the button's accessible
+                          name above, so this span is decorative. */}
+                      {status != null && (
+                        <span className="force-selection-toolbar__status" aria-hidden="true">
+                          {status}
+                        </span>
+                      )}
+                    </button>
+                  </Tooltip>
+                </div>
+              );
+            })}
           </div>
         );
       })}

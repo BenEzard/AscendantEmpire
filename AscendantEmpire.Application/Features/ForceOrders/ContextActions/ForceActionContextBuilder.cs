@@ -11,12 +11,8 @@ using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Maps.TileAssets.Classes;
 using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
 using AscendantEmpire.Application.Features.Military;
-using AscendantEmpire.Application.Features.Military.Handlers;
-using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
 
 using Microsoft.EntityFrameworkCore;
-
-using static AscendantEmpire.Application.Common.ServiceResultBase;
 
 namespace AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 
@@ -238,9 +234,7 @@ internal sealed class ForceActionContextBuilder(
 
         foreach (int tagId in commissionedTagIds)
         {
-            ServiceResult<OrganisationStructureView> structureResult = await mediator.Send(new GetOrganisationStructureRequest(playerId, tagId), cancelToken);
-
-            sizesByTagId[tagId] = structureResult is { HasSucceeded: true, SuccessValue: OrganisationStructureView structure } ? FormationSizes.For(structure) : [];
+            sizesByTagId[tagId] = await FormationSizes.ReadAsync(mediator, playerId, tagId, cancelToken);
         }
 
         return forces.ConvertAll(force => force.Organisation is ForceActionOrganisation organisation && sizesByTagId.TryGetValue(organisation.TagId, out IReadOnlyCollection<int>? tierSizes)

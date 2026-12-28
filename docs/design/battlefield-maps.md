@@ -167,7 +167,7 @@ instead of on the edge it came from, and chooses nothing. See
 
 What is built today. The defender's stance isn't modelled, and there is no way yet for a Player to put a unit on the map.
 
-As the battle starts, each unit joins it (`UnitInstance.BattleId`) and is given a deployment area, saved as `UnitInstance.DeploymentArea`: north, east, south, west or centre (`BattleDeploymentAreaRules`). It has no `BattleMapTileId`, so it is **undeployed**: it is in battle and can do nothing on the campaign map, but it is not on the battle map, sees nothing there and cannot be seen.
+As the battle starts, each unit joins it (`UnitInstance.BattleId`) and is given a deployment area, saved as `UnitInstance.DeploymentArea`: north, east, south, west or centre (`BattleDeploymentAreaRules`). It also gets a `BattleUnit`, which stands for it in the battle. While that has no `BattleMapTileId` the unit is **undeployed**: it is in battle and can do nothing on the campaign map, but it is not on the battle map, sees nothing there and cannot be seen.
 
 - Each **attacker** starts from the edge it entered by: the edge behind the direction of its own latest step onto the tile. Stepping North means it starts on the south edge. One Player's attackers can start from different edges.
 - A **diagonal** step came in through a corner, so one of the two edges beside that corner is chosen at random, from the game's seed. Attackers that stepped in the same direction get the same edge.
@@ -175,18 +175,21 @@ As the battle starts, each unit joins it (`UnitInstance.BattleId`) and is given 
 - The **defenders** start on the opposite edge when every attacker shares one edge. When the attackers start from two or more edges, the defenders start in the centre: the middle third of the map both ways.
 - An edge area is the first row or column inside the red border.
 
-While the Player has undeployed units, a `ForceDeploymentPanel` beside the map lists them, one panel for each area: above the map for north, below for south or centre, left for west, right for east. A unit in no Command is one entry, and so is each group of a Command. A group of several units shows its largest unit's picture, the Command's name and the number of units and troops. An enemy's undeployed units are never sent to the Player.
+While the Player has undeployed units, a `ForceDeploymentPanel` beside the map lists them, one panel for each area: above the map for north, below for south or centre, left for west, right for east. Each group of a Command, or of a unit in no Command, is one entry, and one that is not divided is a single group. A group of several units shows its largest unit's picture, the Command's name and the number of units and troops. An enemy's undeployed units are never sent to the Player.
 
-### Dividing a Command
+### Dividing a Command or a unit
 
-A Player can divide a Command into groups before deploying it. The Command itself is not changed, so it is whole again when the battle ends.
+A Player can divide a Command, or a single unit, into groups before deploying it. The Command and its units are not changed, so they are whole again when the battle ends.
 
-- `UnitInstance.BattleGroupNumber` says which group a unit is in. Null means it is with the rest of its Command. Units of one Command with the same number form one group.
-- On the battle map a Force is a unit in no Command, or one group of a Command. Each takes one tile, so an undivided Command takes one tile. Groups do not share what they see.
-- Split, on any entry of a Command with two or more undeployed units, opens the campaign map's split dialog on the groups as they are now. It cuts between whole units only.
-- It is free, needs no turn and can be changed until a group is deployed. Units still waiting can be regrouped among themselves, but cannot join a group that is already on the map.
+- A `BattleUnit` is a whole unit in a battle, or one piece of it, with its own size, healthy and wounded troops, battle movement and tile. The pieces of a unit always add up to its `UnitInstance`, which campaign systems keep reading as one unit. No piece is the original.
+- `BattleUnit.BattleGroupNumber` says which group it is in. Null is the part that was not separated. Pieces of one unit in the same group are always one `BattleUnit`.
+- On the battle map a Force is one group of a Command, or of a unit in no Command. Each takes one tile, so an undivided Command takes one tile. The groups of one Command, or of one unit, share everything they see.
+- A Command can be cut between its units, and a commissioned unit between its formations. A formation can share a group with other units of its Command. An unled unit, or one whose size does not fit its tiers, only moves whole.
+- Troops and wounded are shared out by size, as in a campaign split. A piece left with no troops is refused.
+- Split, on any entry of a Force with something to divide, opens the campaign map's split dialog on the groups as they are now, with each unled unit as a single card.
+- It is free, needs no turn and can be changed until a group is deployed. A deployed piece keeps its troops and group. What is still waiting can be divided again, but cannot join a group that is already on the map.
 - No cargo moves, and Carrying Capacity is not checked.
-- `PUT /force-orders/battle-groups` (`SetBattleGroupsHandler`) takes the unit ids of each group, which together must be every undeployed unit of the Command. The first group stays with the Command where it can, and one group puts it back together. No `ForceOrder` is recorded.
+- `PUT /force-orders/battle-groups` (`SetBattleGroupsHandler`) takes the pieces of each group, each a unit id and a size, which together must be everything the Force has undeployed. The first group takes the null number where it is free, and one group puts the Force back together. The undeployed `BattleUnit` rows are replaced in one save, and no `ForceOrder` is recorded.
 
 ### Battle flow
 

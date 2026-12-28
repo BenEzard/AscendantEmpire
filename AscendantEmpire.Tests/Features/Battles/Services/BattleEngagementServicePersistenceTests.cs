@@ -205,6 +205,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
 
         UnitInstance attacker = await verify.UnitInstances.SingleAsync(u => u.Id == _attackerId);
         UnitInstance defender = await verify.UnitInstances.SingleAsync(u => u.Id == _defenderId);
+        List<BattleUnit> battleUnits = await verify.BattleUnits.Where(unit => unit.BattleId == battle.Id).ToListAsync();
         MovementHistory moved = await verify.MovementHistory.SingleAsync(h => h.UnitInstanceId == _attackerId);
 
         long battleAllowance = await verify.CompiledUnitTemplates.Where(c => c.UnitTemplateId == attacker.UnitTemplateId).Select(c => c.BattlefieldMovementPoints).SingleAsync();
@@ -235,11 +236,14 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             Assert.That(moved.EventType, Is.EqualTo(ForceHistoryEventType.Moved));
 
             Assert.That(battleAllowance, Is.Positive);
-            Assert.That((attacker.BattleMovementRemaining, defender.BattleMovementRemaining), Is.EqualTo((battleAllowance, battleAllowance)), "Both arrived with no battle movement, and Round 1 filled it.");
+            Assert.That(battleUnits.Select(unit => unit.UnitInstanceId), Is.EquivalentTo(new[] { attacker.Id, defender.Id }));
+            Assert.That(battleUnits, Has.All.Matches<BattleUnit>(unit => unit.BattleMapTileId == null && unit.BattleGroupNumber == null && unit.BattleMovementRemaining == battleAllowance),
+                "Both wait to be deployed whole, and Round 1 filled their battle movement.");
+            Assert.That(battleUnits.Where(unit => unit.UnitInstanceId == attacker.Id).Select(unit => (unit.Size, unit.HealthyCount, unit.InjuredCount)),
+                Is.EqualTo(new[] { (attacker.InitialStrength, attacker.HealthyCount, attacker.InjuredCount) }));
 
             Assert.That(battleMap.GenerationStatus, Is.EqualTo(MapCreationStatus.Complete));
             Assert.That((attacker.BattleId, defender.BattleId), Is.EqualTo(((int?)battle.Id, (int?)battle.Id)));
-            Assert.That((attacker.BattleMapTileId, defender.BattleMapTileId), Is.EqualTo(((int?)null, (int?)null)), "Both wait to be deployed, so neither stands on the map.");
             Assert.That((attacker.DeploymentArea, defender.DeploymentArea), Is.EqualTo(((BattleDeploymentArea?)BattleDeploymentArea.West, (BattleDeploymentArea?)BattleDeploymentArea.East)),
                 "Stepping East entered from the west, and the defender faces it.");
         }

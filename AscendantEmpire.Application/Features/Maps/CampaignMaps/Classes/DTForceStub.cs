@@ -16,6 +16,5 @@ public class DTForceStub : IForceStub
     public bool? HasCampaignMovementRemaining { get; set; }
     public decimal? CampaignMovementRemaining { get; set; }
     public decimal? CampaignMovementPoints { get; set; }
-    public decimal? BattleMovementRemaining { get; set; }
     public IForceBuildingProgress? Building { get; set; }
 }

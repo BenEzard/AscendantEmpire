@@ -11,15 +11,14 @@ template's movement stats are assembled, see [unit-design-system.md](../unit-des
 
 ### Two pools
 
-A Unit holds two separate movement pools on `units.UnitInstances`:
+A Unit has two separate movement pools:
 
 | Column | Spent on | Allowance from |
 |---|---|---|
-| `CampaignMovementRemaining` | The campaign map | `CompiledUnitTemplate.CampaignMovementPoints` |
-| `BattleMovementRemaining` | A battlefield map | `CompiledUnitTemplate.BattlefieldMovementPoints` |
+| `UnitInstance.CampaignMovementRemaining` | The campaign map | `CompiledUnitTemplate.CampaignMovementPoints` |
+| `BattleUnit.BattleMovementRemaining` | A battlefield map | `CompiledUnitTemplate.BattlefieldMovementPoints` |
 
-They are kept apart because they are spent on different maps against different costs, and a Unit drawn into a
-Battle still holds the campaign movement it will need once the Battle releases it.
+They are kept apart because they are spent on different maps against different costs, and a Unit drawn into a Battle still holds the campaign movement it will need once the Battle releases it. The battle pool exists only during a Battle, and each piece of a [divided Unit](../battlefield-maps.md#dividing-a-command-or-a-unit) has its own.
 
 ### Representation
 
@@ -36,9 +35,7 @@ pool and its allowance compare directly with no conversion.
 
 ### Creation
 
-A new Unit starts with **both pools full**: `CampaignMovementRemaining` set to its template's
-`CampaignMovementPoints`, and `BattleMovementRemaining` to its `BattlefieldMovementPoints`. `SpawnUnitHandler`
-does this for a spawned Unit, and `GameSetupService` for each player's starting Units.
+A new Unit starts with its **campaign pool full**: `CampaignMovementRemaining` set to its template's `CampaignMovementPoints`. `SpawnUnitHandler` does this for a spawned Unit, and `GameSetupService` for each player's starting Units.
 
 ### Movement domain
 
@@ -326,7 +323,8 @@ A Command moves as one Force: a step takes every Unit in it, and the Command's o
 - The step is refused whole, naming each Unit at fault, if any Unit has no troops, has no movement left, is in battle, is building, cannot enter the tile, or would be held there too long.
 - Each Unit gets its own `Moved` history row. The rows of one step share a turn sequence number, and spotting rolls once, for the Command.
 - Stepping onto a spotted enemy attacks with every Unit in the Command.
-- The map, the selection bar and the needs-orders list each show a Command as one Force: its total troops, its lowest remaining movement and its strongest Unit's picture. A spotted enemy Command is shown the same way, with its movement masked.
+- The map and the needs-orders list each show a Command as one Force: its total troops, its lowest remaining movement and its strongest Unit's picture. A spotted enemy Command is shown the same way, with its movement masked.
+- The selection bar shows each Unit of a Command, with [a border around them](force-selection-toolbar.md#a-command-is-a-bordered-group-of-units), and selects them together.
 - Founding a settlement and cancelling an activity act on a single Unit, so the client offers them to a Command only while it holds one Unit.
 
 **Design, not built.** Where a Unit cannot enter a tile, the player can **separate** it from the Command and move the rest.
@@ -374,12 +372,8 @@ The campaign map read (`PlayerForce` → `ObservedForce` → `IForceStub` / `DTF
 | `HasCampaignMovementRemaining` | `bool?` | `CampaignMovementRemaining > 0` |
 | `CampaignMovementRemaining` | `decimal?` | What is left, in decimal MP. May be negative or above the allowance. |
 | `CampaignMovementPoints` | `decimal?` | The allowance, as the denominator for the figure above. |
-| `BattleMovementRemaining` | `decimal?` | The battle pool, in decimal MP. |
 
-**All four are `null` for a Force the viewer does not own.** How far an enemy can still move is intel the vision
-rules never granted; seeing that a Force is standing there is one thing, knowing whether it can still act is
-another. The client normalizer defaults a missing `hasCampaignMovementRemaining` to `true`, so nothing is faded
-on no evidence, and leaves the numbers `null`, so nothing is shown.
+**All of them are `null` for a Force the viewer does not own.** How far an enemy can still move is intel the vision rules never granted; seeing that a Force is standing there is one thing, knowing whether it can still act is another. The client normalizer defaults a missing `hasCampaignMovementRemaining` to `true`, so nothing is faded on no evidence, and leaves the numbers `null`, so nothing is shown.
 
 The boolean is a display hint, never authorisation: whether a Force may act is decided server-side against a
 freshly built context.
@@ -489,7 +483,7 @@ shows the derived value read-only. Removing the column is tracked as **UD-53**.
 
 ### The pool — built
 
-`BattleMovementRemaining` is granted in full when a Unit is fielded (see [Creation](#creation)), and `ReplenishBattleMovement` restores it in full as each battle round opens, round 1 included. It covers every Force with troops left on that Battle's map, whoever owns it, and nothing carries over. **Nothing spends it yet** (COMM-12).
+`ReplenishBattleMovement` fills `BattleUnit.BattleMovementRemaining` as each battle round opens, round 1 included. It covers every `BattleUnit` of that Battle with troops left, deployed or not and whoever owns it, and nothing carries over. **Nothing spends it yet** (COMM-12).
 
 `Battle.MovementReplenishedOnRound` makes the restore happen once per round. It is held on the Battle, not the Unit, because battle round numbers restart with each Battle.
 
@@ -541,8 +535,7 @@ stat, and starts to matter only if fractional terrain costs arrive.
 
 ### What the client is told — built
 
-`BattleMovementRemaining` travels as decimal MP on the same projections as the campaign figures, masked to `null`
-for Forces the viewer does not own. See [What the client is told](#what-the-client-is-told--built).
+Nothing yet. No screen shows battle movement, so neither the campaign map nor the battle map responses carry it.
 
 ### Open questions
 

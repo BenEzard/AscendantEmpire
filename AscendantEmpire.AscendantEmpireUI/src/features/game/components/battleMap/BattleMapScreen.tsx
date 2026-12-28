@@ -2,15 +2,19 @@ import { useCallback, useMemo, useState } from "react";
 import { FaArrowLeft } from "react-icons/fa6";
 import { Alert, Button, Spinner, inputClass } from "@/components/ui";
 import type { BattleMapPosition, BattleMapUnit } from "@/features/game/api/playerBattleMapApi";
+import type { DivisibleUnit } from "@/features/game/components/splitForce/SplitFormationsDialog";
 import SplitSelectedForceDialog from "@/features/game/components/splitForce/SplitSelectedForceDialog";
+import { useDivisibleUnits } from "@/features/game/components/splitForce/useDivisibleUnits";
 import { useBattleMapVisionQuery, usePlayerBattleMapQuery } from "@/features/game/hooks/usePlayerBattleMap";
 import { nameOfPeople } from "@/features/game/unknownPeople";
+import { buildForceNode } from "@/features/settlements/components/forces/hierarchyTree";
 import { useBattleMapBiomesQuery } from "@/hooks/useBattleMapBiomes";
 import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import { apiErrorMessages } from "@/util/apiErrors";
 import BattleMapGrid, { type BattleMapGridUnit } from "./BattleMapGrid";
 import ForceDeploymentPanel from "./ForceDeploymentPanel";
 import { selectBattleMapView } from "./selectBattleMapView";
+import { groupWaitingForces, type WaitingForce } from "./waitingForces";
 
 /** One shared empty list, so the grid is not redrawn while the biomes load. */
 const NO_BIOMES: BattleMapBiome[] = [];
@@ -50,12 +54,13 @@ export default function BattleMapScreen({
   unitNameByUnitTemplateId,
   onClose,
 }: BattleMapScreenProps) {
-  const [selectedUnitId, setSelectedUnitId] = useState(initialUnitId);
+  /** The map id of the Unit last clicked, null for empty ground, or undefined until the player clicks something. */
+  const [clickedUnitId, setClickedUnitId] = useState<number | null>();
   const [showNumbers, setShowNumbers] = useState(false);
   const [showLegend, setShowLegend] = useState(false);
   const [sight, setSight] = useState("1");
   const [visionTile, setVisionTile] = useState<BattleMapPosition | null>(null);
-  const [splittingCommandId, setSplittingCommandId] = useState<number | null>(null);
+  const [splittingForceKey, setSplittingForceKey] = useState<string | null>(null);
 
   if (!isCheckingVision && visionTile != null) {
     setVisionTile(null);
@@ -71,6 +76,9 @@ export default function BattleMapScreen({
 
   const map = mapQuery.data;
   const vision = isVisionShown ? visionQuery.data : undefined;
+
+  const initialMapUnitId = map?.units.find((unit) => unit.unitInstanceId === initialUnitId)?.id ?? null;
+  const selectedUnitId = clickedUnitId === undefined ? initialMapUnitId : clickedUnitId;
 
   const selection = useMemo(() => (map ? selectBattleMapView(map, selectedUnitId) : null), [map, selectedUnitId]);
   const visionTileKeys = useMemo(
@@ -99,7 +107,7 @@ export default function BattleMapScreen({
       if (isCheckingVision) {
         setVisionTile({ x, y });
       } else {
-        setSelectedUnitId(null);
+        setClickedUnitId(null);
       }
     },
     [isCheckingVision],
@@ -114,20 +122,23 @@ export default function BattleMapScreen({
           setVisionTile({ x: clicked.x, y: clicked.y });
         }
       } else if (ownUnits?.some((unit) => unit.id === unitId)) {
-        setSelectedUnitId(unitId);
+        setClickedUnitId(unitId);
       }
     },
     [isCheckingVision, units, ownUnits],
   );
 
-  const undeployedUnits = map?.undeployedUnits ?? [];
-  const splittingUnits = splittingCommandId == null ? [] : undeployedUnits.filter((unit) => unit.commandId === splittingCommandId);
+  const waitingForces = useMemo(() => groupWaitingForces(map?.undeployedUnits ?? []), [map]);
+  const waitingUnits = useMemo(() => waitingForces.flatMap((force) => force.units), [waitingForces]);
+  const { divisibleUnits } = useDivisibleUnits(gameId, playerId, waitingUnits);
+  const splittingForce = waitingForces.find((force) => force.key === splittingForceKey);
 
   const deploymentPanelProps = {
-    units: undeployedUnits,
+    units: map?.undeployedUnits ?? [],
     unitImageSrcByUnitTemplateId,
     unitNameByUnitTemplateId,
-    onSplitCommand: setSplittingCommandId,
+    splittableForceKeys: new Set(waitingForces.filter((force) => canSplit(force, divisibleUnits)).map((force) => force.key)),
+    onSplitForce: setSplittingForceKey,
   };
 
   const sidePanelTopPx = toolbarBottomPx + HEADER_CLEARANCE_PX;
@@ -203,7 +214,7 @@ export default function BattleMapScreen({
                 watchedTileKeys={visionTileKeys ?? selection.watchedTileKeys}
                 units={units}
                 selectedUnitIds={selection.selectedUnitIds}
-                initialUnitId={initialUnitId}
+                initialUnitId={initialMapUnitId}
                 unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
                 onTileClick={handleTileClick}
                 onUnitClick={handleUnitClick}
@@ -217,12 +228,25 @@ export default function BattleMapScreen({
       )}
 
       <SplitSelectedForceDialog
-        units={splittingUnits}
-        battleGroupNumberByUnitId={new Map(splittingUnits.map((unit) => [unit.id, unit.battleGroupNumber]))}
+        units={splittingForce?.units ?? null}
+        battlePieces={splittingForce?.pieces}
         gameId={gameId}
         playerId={playerId}
-        onClose={() => setSplittingCommandId(null)}
+        onClose={() => setSplittingForceKey(null)}
       />
     </section>
+  );
+}
+
+/** Whether a Force has several pieces to regroup, or a commissioned Unit with formations to cut. */
+function canSplit({ units, pieces }: WaitingForce, divisibleUnits: readonly DivisibleUnit[]): boolean {
+  return (
+    pieces.length > 1 ||
+    divisibleUnits.some(
+      ({ unit, template, organisation }) =>
+        units.includes(unit) &&
+        organisation.kind === "commissioned" &&
+        buildForceNode({ id: unit.id, template, organisation, troops: unit.initialStrength }).children.length > 1,
+    )
   );
 }

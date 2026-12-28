@@ -19,13 +19,13 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace AscendantEmpire.Tests.Features.Units;
 
 /// <summary>
-/// Tests that a newly spawned Unit is fielded holding its template's full movement allowance on both maps.
+/// Tests that a newly spawned Unit is fielded holding its template's full campaign movement allowance.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <c>CampaignMovementRemaining</c> used to be left at its column default of 0, which made a Unit immobile
 /// from the moment it was created: <c>MoveForceHandler</c> refuses a Force with nothing left to spend, and
-/// the start-of-Turn replenishment will not reach it until its owner's next Turn. Both allowances are copied
+/// the start-of-Turn replenishment will not reach it until its owner's next Turn. The allowance is copied
 /// from the template's <see cref="CompiledUnitTemplate"/> snapshot at spawn time.
 /// </para>
 /// <para>
@@ -121,7 +121,7 @@ internal class SpawnUnitMovementPointsTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("A spawned Unit starts with the campaign and battle movement of its template's compiled snapshot and is stamped for the current Round, rather than sitting at the column defaults of zero.")]
+    [Test, Description("A spawned Unit starts with the campaign movement of its template's compiled snapshot and is stamped for the current Round, rather than sitting at the column defaults of zero.")]
     public async Task SpawnGivesTheUnitItsTemplatesFullMovementAsync()
     {
         int gameId = await SetupGameAsync();
@@ -131,11 +131,11 @@ internal class SpawnUnitMovementPointsTests : GameSqlServerTestBase
         Player player = await context.Players.Where(p => p.GameId == gameId).OrderBy(p => p.Id).FirstAsync();
         int settlerTemplateId = (await context.UnitTemplates.SingleAsync(t => t.Code == "SETTLER")).Id;
 
-        // The allowances the spawned Unit is expected to carry. Read from the database rather than hard-coded so
+        // The allowance the spawned Unit is expected to carry. Read from the database rather than hard-coded so
         // the test pins the handler's behaviour, not the seed's numbers.
-        var templateMovement = await context.CompiledUnitTemplates
+        long templateMovement = await context.CompiledUnitTemplates
             .Where(c => c.UnitTemplateId == settlerTemplateId)
-            .Select(c => new { c.CampaignMovementPoints, c.BattlefieldMovementPoints })
+            .Select(c => c.CampaignMovementPoints)
             .SingleAsync();
 
         // The Game was started above, so its campaign Queue is open on a Round the spawned Unit should be stamped with.
@@ -168,20 +168,16 @@ internal class SpawnUnitMovementPointsTests : GameSqlServerTestBase
         {
             // Without these the assertions below would pass on a template compiled to zero movement, which is the
             // exact bug being guarded against.
-            Assert.That(templateMovement.CampaignMovementPoints, Is.GreaterThan(0), "The seeded template must have campaign movement for this test to mean anything.");
-            Assert.That(templateMovement.BattlefieldMovementPoints, Is.GreaterThan(0), "The seeded template must have battlefield movement for this test to mean anything.");
+            Assert.That(templateMovement, Is.GreaterThan(0), "The seeded template must have campaign movement for this test to mean anything.");
             Assert.That(currentRoundNumber, Is.GreaterThan(0), "The Game must be on an open Round for the stamp assertion to mean anything.");
 
-            Assert.That(spawned.CampaignMovementRemaining, Is.EqualTo(templateMovement.CampaignMovementPoints),
+            Assert.That(spawned.CampaignMovementRemaining, Is.EqualTo(templateMovement),
                 "The Unit is fielded holding a full turn's campaign movement, copied from its compiled template.");
-
-            Assert.That(spawned.BattleMovementRemaining, Is.EqualTo(templateMovement.BattlefieldMovementPoints),
-                "The Unit is fielded holding a full battle allowance too — a separate pool, and the only place it is ever written.");
 
             Assert.That(spawned.CampaignMovementReplenishedOnRound, Is.EqualTo(currentRoundNumber),
                 "Stamped as already granted for this Round, so the next start-of-Turn run cannot hand it a second allowance.");
 
-            Assert.That(spawned.CampaignMovementAtTurnStart, Is.EqualTo(templateMovement.CampaignMovementPoints),
+            Assert.That(spawned.CampaignMovementAtTurnStart, Is.EqualTo(templateMovement),
                 "Recorded as its movement at Turn start, so a Unit that does nothing after being fielded reads as taking no actions.");
         }
     }

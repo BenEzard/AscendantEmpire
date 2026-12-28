@@ -52,11 +52,12 @@ internal class ReplenishBattleMovementTests : InMemoryTestBase
         await context.SaveChangesAsync();
     }
 
+    /// <summary>Adds a Unit with a <see cref="BattleUnit"/> of the same id.</summary>
     private async Task AddForceAsync(
         int id,
         long battleMovementRemaining,
         int playerId = _ATTACKING_PLAYER_ID,
-        int? battleId = _BATTLE_ID,
+        int battleId = _BATTLE_ID,
         int unitTemplateId = _TEMPLATE_ID)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -70,9 +71,10 @@ internal class ReplenishBattleMovementTests : InMemoryTestBase
             BattleId = battleId,
             UnitTemplateId = unitTemplateId,
             InitialStrength = 100,
-            HealthyCount = 100,
-            BattleMovementRemaining = battleMovementRemaining
+            HealthyCount = 100
         });
+
+        context.BattleUnits.Add(new BattleUnit { Id = id, BattleId = battleId, UnitInstanceId = id, Size = 100, HealthyCount = 100, BattleMovementRemaining = battleMovementRemaining });
 
         await context.SaveChangesAsync();
     }
@@ -81,8 +83,8 @@ internal class ReplenishBattleMovementTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        UnitInstance force = await context.UnitInstances.SingleAsync(unit => unit.Id == id);
-        force.BattleMovementRemaining = remaining;
+        BattleUnit battleUnit = await context.BattleUnits.SingleAsync(unit => unit.Id == id);
+        battleUnit.BattleMovementRemaining = remaining;
 
         await context.SaveChangesAsync();
     }
@@ -98,7 +100,7 @@ internal class ReplenishBattleMovementTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        return await context.UnitInstances.Where(unit => unit.Id == id).Select(unit => unit.BattleMovementRemaining).SingleAsync();
+        return await context.BattleUnits.Where(unit => unit.Id == id).Select(unit => unit.BattleMovementRemaining).SingleAsync();
     }
 
     [Test, Description("Both sides' Forces are set to the plain allowance, because battle movement left over from the last Round does not carry the way campaign movement does.")]
@@ -136,11 +138,26 @@ internal class ReplenishBattleMovementTests : InMemoryTestBase
         }
     }
 
-    [TestCase(_OTHER_BATTLE_ID, Description = "A Force in another Battle keeps to its own Battle's Rounds.")]
-    [TestCase(null, Description = "Standing on the Battle's campaign tile does not put a Force in the Battle.")]
-    public async Task ShouldLeaveForcesOutsideTheBattleAloneAsync(int? battleId)
+    [Test, Description("Every piece of a divided Unit moves for itself, so each gets the full allowance.")]
+    public async Task ShouldReplenishEveryPieceOfADividedUnitAsync()
     {
-        await AddForceAsync(id: 1, battleMovementRemaining: 500, battleId: battleId);
+        await AddForceAsync(id: 1, battleMovementRemaining: 0);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.BattleUnits.Add(new BattleUnit { Id = 2, BattleId = _BATTLE_ID, UnitInstanceId = 1, BattleGroupNumber = 1, Size = 50, HealthyCount = 50 });
+            await context.SaveChangesAsync();
+        }
+
+        await OpenRoundAsync(roundNumber: 1);
+
+        Assert.That((await MovementOfAsync(1), await MovementOfAsync(2)), Is.EqualTo((_BATTLEFIELD_MOVEMENT_POINTS, _BATTLEFIELD_MOVEMENT_POINTS)));
+    }
+
+    [Test, Description("A Force in another Battle keeps to its own Battle's Rounds.")]
+    public async Task ShouldLeaveForcesInAnotherBattleAloneAsync()
+    {
+        await AddForceAsync(id: 1, battleMovementRemaining: 500, battleId: _OTHER_BATTLE_ID);
 
         await OpenRoundAsync(roundNumber: 1);
 

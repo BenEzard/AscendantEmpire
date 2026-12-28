@@ -72,15 +72,6 @@ public record ObservedForce
     public decimal? CampaignMovementPoints { get; init; }
 
     /// <summary>
-    /// The battle movement points this Force has left in its current Battle, or <c>null</c> when the observing player does not own it.
-    /// </summary>
-    /// <remarks>
-    /// Masked for the same reason as the campaign figures. A separate pool, so a Force drawn into a Battle keeps the campaign movement it will need
-    /// once the Battle releases it. Granted when the Unit is fielded and not yet replenished by anything.
-    /// </remarks>
-    public decimal? BattleMovementRemaining { get; init; }
-
-    /// <summary>
     /// The Settlement this Force is building, or <c>null</c> when it is not building one or the observing player does not own it.
     /// </summary>
     /// <remarks>Masked because the rate gives away the Force's strength and movement. A rival still sees the Structure's own completion percentage.</remarks>

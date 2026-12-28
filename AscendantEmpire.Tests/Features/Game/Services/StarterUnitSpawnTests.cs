@@ -80,10 +80,6 @@ internal class StarterUnitSpawnTests : GameSqlServerTestBase
             .Where(c => c.UnitTemplateId == settlerTemplateId || c.UnitTemplateId == scoutTemplateId)
             .ToDictionaryAsync(c => c.UnitTemplateId, c => c.CampaignMovementPoints);
 
-        Dictionary<int, long> battlefieldMovementByTemplate = await verify.CompiledUnitTemplates
-            .Where(c => c.UnitTemplateId == settlerTemplateId || c.UnitTemplateId == scoutTemplateId)
-            .ToDictionaryAsync(c => c.UnitTemplateId, c => c.BattlefieldMovementPoints);
-
         // Setup opens the campaign Queue on this Round, and the starters must be stamped with it.
         int firstRoundNumber = await verify.TurnQueues
             .Where(q => q.GameId == gameId && q.IsCompleted == false)
@@ -110,13 +106,11 @@ internal class StarterUnitSpawnTests : GameSqlServerTestBase
                 Assert.That(scout.InitialStrength, Is.EqualTo(1));
                 Assert.That(scout.HealthyCount, Is.EqualTo(1));
 
-                // Starting units are fielded with a full turn's movement on both maps. Left at the column default of 0
+                // Starting units are fielded with a full turn's movement. Left at the column default of 0
                 // both would be frozen on the start tile until their owner's first Turn opened.
                 Assert.That(movementPointsByTemplate[settlerTemplateId], Is.GreaterThan(0), "The seeded settler template must have movement points for the assertion below to mean anything.");
                 Assert.That(settler.CampaignMovementRemaining, Is.EqualTo(movementPointsByTemplate[settlerTemplateId]), "The settler starts with its template's full campaign movement.");
                 Assert.That(scout.CampaignMovementRemaining, Is.EqualTo(movementPointsByTemplate[scoutTemplateId]), "The scout starts with its template's full campaign movement.");
-                Assert.That(settler.BattleMovementRemaining, Is.EqualTo(battlefieldMovementByTemplate[settlerTemplateId]), "The settler starts with its template's full battle movement.");
-                Assert.That(scout.BattleMovementRemaining, Is.EqualTo(battlefieldMovementByTemplate[scoutTemplateId]), "The scout starts with its template's full battle movement.");
 
                 // Stamped for the Round the Queue is opened on, so that opening it does not hand them a second allowance
                 // on top of the one they were just fielded with.

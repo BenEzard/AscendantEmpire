@@ -200,10 +200,10 @@ internal class ReplenishMovementPointsTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("A Force standing on a Battle Map still receives its campaign allowance, so it is not frozen on the campaign map when the Battle releases it.")]
-    public async Task ShouldReplenishAForceOnABattleMapAsync()
+    [Test, Description("A Force in a Battle still receives its campaign allowance, so it is not frozen on the campaign map when the Battle releases it.")]
+    public async Task ShouldReplenishAForceInABattleAsync()
     {
-        await AddForceAsync(unitInstanceId: 1, campaignMovementRemaining: 0, battleMapTileId: 77);
+        await AddForceAsync(unitInstanceId: 1, campaignMovementRemaining: 0, battleId: 77);
 
         await _process.ProcessAsync(StartTurnContext());
 
@@ -222,18 +222,6 @@ internal class ReplenishMovementPointsTests : InMemoryTestBase
         UnitInstance force = await ReloadForceAsync(1);
 
         Assert.That(force.CampaignMovementRemaining, Is.Zero);
-    }
-
-    [Test, Description("Battle movement is untouched by campaign replenishment, because Battle Rounds are not Campaign Rounds and the two pools run on different clocks.")]
-    public async Task ShouldLeaveBattleMovementUntouchedAsync()
-    {
-        await AddForceAsync(unitInstanceId: 1, campaignMovementRemaining: 0, battleMovementRemaining: 1_000);
-
-        await _process.ProcessAsync(StartTurnContext());
-
-        UnitInstance force = await ReloadForceAsync(1);
-
-        Assert.That(force.BattleMovementRemaining, Is.EqualTo(1_000));
     }
 
     [Test, Description("A start-of-Turn context carrying no Player Id fails the pipeline rather than replenishing every Player in the Game.")]
@@ -268,8 +256,7 @@ internal class ReplenishMovementPointsTests : InMemoryTestBase
         int unitTemplateId = _TEMPLATE_ID,
         int healthyCount = 100,
         int injuredCount = 0,
-        int? battleMapTileId = null,
-        long battleMovementRemaining = 0,
+        int? battleId = null,
         int replenishedOnRound = 0)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -280,13 +267,12 @@ internal class ReplenishMovementPointsTests : InMemoryTestBase
             GameId = gameId,
             PlayerId = playerId,
             CampaignMapTileId = _TILE_ID,
-            BattleMapTileId = battleMapTileId,
+            BattleId = battleId,
             UnitTemplateId = unitTemplateId,
             InitialStrength = healthyCount + injuredCount,
             HealthyCount = healthyCount,
             InjuredCount = injuredCount,
             CampaignMovementRemaining = campaignMovementRemaining,
-            BattleMovementRemaining = battleMovementRemaining,
             CampaignMovementReplenishedOnRound = replenishedOnRound
         });
 

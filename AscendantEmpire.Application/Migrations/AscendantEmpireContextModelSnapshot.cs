@@ -816,6 +816,47 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("BattleParticipant", "battle");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleUnit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BattleGroupNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BattleId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BattleMapTileId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("BattleMovementRemaining")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("HealthyCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InjuredCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Size")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UnitInstanceId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BattleId");
+
+                    b.HasIndex("UnitInstanceId");
+
+                    b.ToTable("BattleUnit", "battle");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.CampaignMap", b =>
                 {
                     b.Property<int>("CampaignMapId")
@@ -5530,17 +5571,8 @@ namespace AscendantEmpire.Application.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int?>("BattleGroupNumber")
-                        .HasColumnType("int");
-
                     b.Property<int?>("BattleId")
                         .HasColumnType("int");
-
-                    b.Property<int?>("BattleMapTileId")
-                        .HasColumnType("int");
-
-                    b.Property<long>("BattleMovementRemaining")
-                        .HasColumnType("bigint");
 
                     b.Property<int?>("BuildingStructureInstanceId")
                         .HasColumnType("int");
@@ -6035,6 +6067,25 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Battle");
 
                     b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleUnit", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Battles.Battle", "Battle")
+                        .WithMany()
+                        .HasForeignKey("BattleId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Units.UnitInstance", "UnitInstance")
+                        .WithMany()
+                        .HasForeignKey("UnitInstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Battle");
+
+                    b.Navigation("UnitInstance");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.CampaignMap", b =>

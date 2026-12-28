@@ -7,12 +7,10 @@ using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Military;
-using AscendantEmpire.Application.Features.Military.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
-using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Forces;
@@ -273,7 +271,7 @@ internal class SplitFormationsHandler(
 
             if (pieces.Length > 1 && tag is { LeadershipModel: not LeadershipModel.Unled } && tierSizesByTagId.TryGetValue(tag.Id, out tierSizes!) == false)
             {
-                tierSizes = await GetTierSizesAsync(playerId, tag.Id, cancelToken);
+                tierSizes = await FormationSizes.ReadAsync(mediator, playerId, tag.Id, cancelToken);
                 tierSizesByTagId[tag.Id] = tierSizes;
             }
 
@@ -289,13 +287,6 @@ internal class SplitFormationsHandler(
         }
 
         return refusals;
-    }
-
-    private async Task<IReadOnlyCollection<int>> GetTierSizesAsync(int playerId, int tagId, CancellationToken cancelToken)
-    {
-        ServiceResult<OrganisationStructureView> result = await mediator.Send(new GetOrganisationStructureRequest(playerId, tagId), cancelToken);
-
-        return result is { HasSucceeded: true, SuccessValue: OrganisationStructureView structure } ? FormationSizes.For(structure) : [];
     }
 
     /// <summary>Reduces each cut Unit to the piece it keeps, builds the rest as new Units, and takes every Unit's movement.</summary>
