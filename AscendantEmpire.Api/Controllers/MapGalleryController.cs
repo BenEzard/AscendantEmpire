@@ -12,6 +12,7 @@ using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Handlers;
 using AscendantEmpire.Application.MapGeneration;
 using AscendantEmpire.BackendContracts.MapGallery.GetBattleMapPreview;
+using AscendantEmpire.BackendContracts.MapGallery.GetBattleMapPreviewVision;
 using AscendantEmpire.BackendContracts.MapGallery.GetCampaignMapStartPositions;
 using AscendantEmpire.BackendContracts.MapGallery.GetCampaignMapTiles;
 using AscendantEmpire.BackendContracts.MapGallery.PutCampaignMapStartPositions;
@@ -25,6 +26,7 @@ using AscendantEmpire.Domain.Enums.Processing;
 using AscendantEmpire.Domain.Enums.System;
 using AscendantEmpire.FrontendContracts;
 using AscendantEmpire.FrontendContracts.MapGallery.GetBattleMapPreview;
+using AscendantEmpire.FrontendContracts.MapGallery.GetBattleMapPreviewVision;
 using AscendantEmpire.FrontendContracts.MapGallery.GetCampaignMapGalleryIndex;
 using AscendantEmpire.FrontendContracts.MapGallery.GetCampaignMapStartPositions;
 using AscendantEmpire.FrontendContracts.MapGallery.GetCampaignMapTiles;
@@ -213,6 +215,38 @@ public class MapGalleryController : ControllerBase
                 BattleMapBiomeTypeId = tile.BattleMapBiomeTypeId
             })]
         });
+    }
+
+    /// <summary>
+    /// List the tiles a Unit of the given Sight would see from one tile of a previewed Battle Map, ignoring trees
+    /// </summary>
+    /// <response code="200">The tiles in sight</response>
+    /// <response code="400">A value is missing or out of range</response>
+    /// <response code="404">Campaign Map not found, or the campaign tile is not on it</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [Authorize(Policy = nameof(PermissionType.MapEditor))]
+    [HttpGet("{id:int}/tiles/{x:int}/{y:int}/battle-map-preview/vision")]
+    [ProducesResponseType(typeof(IBattleMapPreviewVision), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetBattleMapPreviewVisionAsync(
+        [FromServices] IMediator mediator,
+        int id,
+        int x,
+        int y,
+        [FromQuery, BindRequired] long seed,
+        [FromQuery, BindRequired] int size,
+        [FromQuery, BindRequired] int battleX,
+        [FromQuery, BindRequired] int battleY,
+        [FromQuery, BindRequired] decimal sight,
+        CancellationToken cancelToken)
+    {
+        ServiceResult<BattleMapPreviewVision> response = await mediator.Send(
+            new GetBattleMapPreviewVisionRequest(id, x, y, seed, size, battleX, battleY, sight),
+            cancelToken);
+
+        return response.ToActionResult(contract => (IBattleMapPreviewVision)contract);
     }
 
     /// <summary>

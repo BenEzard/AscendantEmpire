@@ -30,3 +30,22 @@ export async function getBattleMapPreview({ mapId, x, y, seed, size }: BattleMap
 
   return data;
 }
+
+export interface BattleMapPreviewVision {
+  seenTiles: { x: number; y: number }[];
+}
+
+export interface BattleMapPreviewVisionParams extends BattleMapPreviewParams {
+  /** The battle tile to look from. */
+  battleX: number;
+  battleY: number;
+  sight: number;
+}
+
+/** What a Unit of the given Sight would see from a tile of a previewed Battle Map. Trees are ignored, as the preview has none. */
+export async function getBattleMapPreviewVision(params: BattleMapPreviewVisionParams, signal?: AbortSignal): Promise<BattleMapPreviewVision> {
+  const { mapId, x, y, ...query } = params;
+  const { data } = await http.get<BattleMapPreviewVision>(`/map-gallery/${mapId}/tiles/${x}/${y}/battle-map-preview/vision`, { params: query, signal });
+
+  return data;
+}

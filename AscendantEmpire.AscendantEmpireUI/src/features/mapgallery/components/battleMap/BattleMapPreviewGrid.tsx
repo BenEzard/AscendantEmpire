@@ -4,6 +4,7 @@ import { BATTLE_MAP_BORDER_TILES } from "@/components/map/battleMapBorder";
 import BiomeTextureLayer, { hasBiomeTexture, type TexturedTile } from "@/components/map/BiomeTextureLayer";
 import HeightNumbersLayer from "@/components/map/HeightNumbersLayer";
 import HeightReliefLayer from "@/components/map/HeightReliefLayer";
+import TileOutlineLayer from "@/components/map/TileOutlineLayer";
 import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import type { BattleMapPreviewTile } from "../../api/battleMapPreviewApi";
 import BattleMapPreviewLegend from "./BattleMapPreviewLegend";
@@ -43,6 +44,8 @@ export interface BattleMapPreviewGridProps {
   showLegend: boolean;
   /** The tile to draw a yellow circle on. */
   circledTile?: { x: number; y: number };
+  /** The tiles to draw a yellow line around, as `"x,y"`. */
+  outlinedTileKeys?: ReadonlySet<string>;
   onTileClick: (x: number, y: number) => void;
 }
 
@@ -54,6 +57,7 @@ const BattleMapPreviewGrid = React.memo(function BattleMapPreviewGrid({
   showNumbers,
   showLegend,
   circledTile,
+  outlinedTileKeys,
   onTileClick,
 }: BattleMapPreviewGridProps) {
   // Pattern ids are document-wide, so each grid gets its own; useId's colons are not safe inside url(#…).
@@ -128,6 +132,8 @@ const BattleMapPreviewGrid = React.memo(function BattleMapPreviewGrid({
           {showNumbers && <HeightNumbersLayer altitudes={altitudes} tileSizePx={TILE_SIZE_PX} />}
 
           <div style={GAMEPLAY_AREA_STYLE} aria-hidden="true" data-testid="gameplay-area" />
+
+          {outlinedTileKeys != null && <TileOutlineLayer tileKeys={outlinedTileKeys} columns={size} rows={size} tileSizePx={TILE_SIZE_PX} />}
 
           {circledTile != null && (
             <div

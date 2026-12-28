@@ -16,6 +16,11 @@ internal static class BattleFieldOfView
     internal const int TREE_HEIGHT = 2;
 
     /// <summary>
+    /// The highest Sight that the vision checks accept, in whole points.
+    /// </summary>
+    internal const int MAXIMUM_CHECKED_SIGHT = 1_000;
+
+    /// <summary>
     /// How many battle tiles a Unit sees. The one place where night and weather will reduce Sight.
     /// </summary>
     /// <param name="sightRaw">The Unit's Sight, scaled as it is stored.</param>

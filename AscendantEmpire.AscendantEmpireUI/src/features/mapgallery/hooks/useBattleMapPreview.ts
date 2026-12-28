@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getBattleMapPreview, type BattleMapPreview, type BattleMapPreviewParams } from "../api/battleMapPreviewApi";
+import {
+  getBattleMapPreview,
+  getBattleMapPreviewVision,
+  type BattleMapPreview,
+  type BattleMapPreviewParams,
+  type BattleMapPreviewVision,
+  type BattleMapPreviewVisionParams,
+} from "../api/battleMapPreviewApi";
 
 export interface BattleMapPreviewResult {
   /** The last map that loaded. It stays set while the next one loads or fails. */
@@ -30,4 +37,17 @@ export function useBattleMapPreview(params: BattleMapPreviewParams): BattleMapPr
   }
 
   return { map, error: query.error, isFetching: query.isFetching, refetch: () => void query.refetch() };
+}
+
+/** What can be seen from a tile of a previewed map. Null asks for nothing. */
+export function useBattleMapPreviewVision(params: BattleMapPreviewVisionParams | null) {
+  return useQuery<BattleMapPreviewVision, Error>({
+    queryKey: ["battleMapPreviewVision", params],
+    enabled: params != null,
+    refetchOnWindowFocus: false,
+    retry: false,
+    // The campaign tiles may have been painted since the last check.
+    staleTime: 0,
+    queryFn: ({ signal }) => getBattleMapPreviewVision(params!, signal),
+  });
 }

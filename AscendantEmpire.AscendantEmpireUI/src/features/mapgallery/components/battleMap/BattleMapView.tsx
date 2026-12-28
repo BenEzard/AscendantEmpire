@@ -1,12 +1,13 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Alert, Spinner, ToolBar } from "@/components/ui";
 import { useNewGameSettingsQuery } from "@/features/matchmaker/hooks/useNewGameSettings";
 import { useBattleMapBiomesQuery } from "@/hooks/useBattleMapBiomes";
 import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import { apiErrorMessages } from "@/util/apiErrors";
-import { useBattleMapPreview } from "../../hooks/useBattleMapPreview";
+import { useBattleMapPreview, useBattleMapPreviewVision } from "../../hooks/useBattleMapPreview";
 import { useBattleMapToolbar } from "../../hooks/useBattleMapToolbar";
 import { randomSeed, seedError } from "../../tools/battleMapSeed";
+import { parseSight } from "../../tools/battleMapSight";
 import type { BattleMapChoice, BattleMapTile } from "../../types/BattleMapTypes";
 import BattleMapPreviewGrid from "./BattleMapPreviewGrid";
 
@@ -30,7 +31,9 @@ export default function BattleMapView({ mapId, tile, initial, onChoiceChange, on
   const [hasTriedToGenerate, setHasTriedToGenerate] = useState(false);
   const [showNumbers, setShowNumbers] = useState(false);
   const [showLegend, setShowLegend] = useState(false);
-  const [clickedTile, setClickedTile] = useState<{ x: number; y: number } | null>(null);
+  const [showSight, setShowSight] = useState(false);
+  const [sight, setSight] = useState("1");
+  const [clickedTile,setClickedTile] = useState<{ x: number; y: number } | null>(null);
   const selectTile = useCallback((x: number, y: number) => setClickedTile({ x, y }), []);
 
   const { data: biomes, error: biomeError } = useBattleMapBiomesQuery();
@@ -42,6 +45,16 @@ export default function BattleMapView({ mapId, tile, initial, onChoiceChange, on
   // Looked up by coordinate, so a new map shows the same spot, and a smaller one drops a tile it no longer has.
   const selectedTile = clickedTile == null ? undefined : map?.tiles.find((tile) => tile.x === clickedTile.x && tile.y === clickedTile.y);
   const selectedBiomeName = biomes?.find((biome) => biome.battleMapBiomeType === selectedTile?.battleMapBiomeTypeId)?.name ?? "(unknown biome)";
+
+  // The seed and size come from the map on screen, which stays while another loads or fails.
+  const sightValue = parseSight(sight);
+  const visionQuery = useBattleMapPreviewVision(
+    showSight && map && selectedTile && sightValue != null
+      ? { mapId, x: tile.x, y: tile.y, seed: map.seed, size: map.size, battleX: selectedTile.x, battleY: selectedTile.y, sight: sightValue }
+      : null,
+  );
+  const seenTiles = visionQuery.data?.seenTiles;
+  const seenTileKeys = useMemo(() => seenTiles && new Set(seenTiles.map((seen) => `${seen.x},${seen.y}`)), [seenTiles]);
 
   const ask = (choice: BattleMapChoice) => {
     setHasTriedToGenerate(false);
@@ -76,6 +89,11 @@ export default function BattleMapView({ mapId, tile, initial, onChoiceChange, on
     setShowNumbers,
     showLegend,
     setShowLegend,
+    showSight,
+    setShowSight,
+    sight,
+    setSight,
+    isSightInvalid: sightValue == null,
     onClose,
   });
 
@@ -83,6 +101,7 @@ export default function BattleMapView({ mapId, tile, initial, onChoiceChange, on
     shownSeedError,
     error && `Battle Map failed: ${apiErrorMessages(error).join(" ")}`,
     biomeError && `Biomes failed: ${apiErrorMessages(biomeError).join(" ")}`,
+    visionQuery.error && `Line of sight failed: ${apiErrorMessages(visionQuery.error).join(" ")}`,
   ].filter(Boolean);
 
   return (
@@ -92,7 +111,7 @@ export default function BattleMapView({ mapId, tile, initial, onChoiceChange, on
         containerClassName="toolbar flex justify-start border-b border-slate-200 bg-stone-100 sticky top-0 z-10"
         trailing={
           <span className="flex items-center gap-2 truncate text-sm text-slate-700">
-            {isFetching && <Spinner size="sm" />}
+            {(isFetching || visionQuery.isFetching) && <Spinner size="sm" />}
             Tile ({tile.x}, {tile.y}): {tile.description}
           </span>
         }
@@ -117,6 +136,7 @@ export default function BattleMapView({ mapId, tile, initial, onChoiceChange, on
             showNumbers={showNumbers}
             showLegend={showLegend}
             circledTile={selectedTile}
+            outlinedTileKeys={seenTileKeys}
             onTileClick={selectTile}
           />
         )}

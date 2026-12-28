@@ -6,12 +6,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { getBattleMapBiomes } from "@/api/biomesApi";
 import { getNewGameSettings } from "@/features/matchmaker/api/gameSettingsApi";
-import { getBattleMapPreview, type BattleMapPreview, type BattleMapPreviewParams } from "../../../api/battleMapPreviewApi";
+import { getBattleMapPreview, getBattleMapPreviewVision, type BattleMapPreview, type BattleMapPreviewParams } from "../../../api/battleMapPreviewApi";
 import BattleMapView from "../BattleMapView";
 
 vi.mock("@/api/biomesApi", () => ({ getBattleMapBiomes: vi.fn() }));
 vi.mock("@/features/matchmaker/api/gameSettingsApi", () => ({ getNewGameSettings: vi.fn() }));
-vi.mock("../../../api/battleMapPreviewApi", () => ({ getBattleMapPreview: vi.fn() }));
+vi.mock("../../../api/battleMapPreviewApi", () => ({ getBattleMapPreview: vi.fn(), getBattleMapPreviewVision: vi.fn() }));
 
 /** A tiny map whose first tile has the given height, so one answer can be told from another. */
 function mapOf(params: BattleMapPreviewParams, altitudeLevel: number): BattleMapPreview {
@@ -30,6 +30,7 @@ function mapOf(params: BattleMapPreviewParams, altitudeLevel: number): BattleMap
 const firstTile = (altitudeLevel: number) => `(0, 0); Grassland, height ${altitudeLevel}`;
 
 const preview = vi.mocked(getBattleMapPreview);
+const vision = vi.mocked(getBattleMapPreviewVision);
 
 async function renderView() {
   const onClose = vi.fn();
@@ -60,6 +61,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   preview.mockReset();
   preview.mockImplementation(async (params) => mapOf(params, 1));
+  vision.mockResolvedValue({ seenTiles: [{ x: 0, y: 0 }] });
   vi.mocked(getBattleMapBiomes).mockResolvedValue([
     { battleMapBiomeType: "Grassland", name: "Grassland", mapEditorHtmlColor: "#90ee90", mapEditorIcon: null },
     { battleMapBiomeType: "Shallows", name: "Shallows", mapEditorHtmlColor: "#4fb3f0", mapEditorIcon: "Ripple" },
@@ -184,6 +186,42 @@ describe("BattleMapView", () => {
 
     expect(screen.getByLabelText("Tile toolbar")).toHaveTextContent("Shallows, height -1(1, 1)");
     expect(screen.getByTestId("tile-circle")).toBeInTheDocument();
+  });
+
+  it("outlines what can be seen from the clicked tile, only while line of sight is switched on", async () => {
+    await renderView();
+    await userEvent.click(await screen.findByTitle(firstTile(1)));
+
+    expect(vision).not.toHaveBeenCalled();
+
+    await click("Line of sight");
+
+    expect(await screen.findByTestId("tile-outline")).toBeInTheDocument();
+    expect(vision.mock.calls[0][0]).toEqual({ mapId: 7, x: 3, y: 4, seed: "11", size: 2, battleX: 0, battleY: 0, sight: 1 });
+
+    await userEvent.click(screen.getByTitle("(1, 1); Shallows, height -1"));
+
+    await waitFor(() => expect(vision.mock.lastCall?.[0]).toMatchObject({ battleX: 1, battleY: 1 }));
+
+    await click("Line of sight");
+
+    expect(screen.queryByTestId("tile-outline")).not.toBeInTheDocument();
+  });
+
+  it("asks again with a new Sight, but not with one the server would refuse", async () => {
+    await renderView();
+    await userEvent.click(await screen.findByTitle(firstTile(1)));
+    await click("Line of sight");
+    await screen.findByTestId("tile-outline");
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Sight" }), { target: { value: "2.5" } });
+
+    await waitFor(() => expect(vision.mock.lastCall?.[0].sight).toBe(2.5));
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Sight" }), { target: { value: "1001" } });
+
+    expect(screen.queryByTestId("tile-outline")).not.toBeInTheDocument();
+    expect(vision).toHaveBeenCalledTimes(2);
   });
 
   it("goes back to the campaign map", async () => {

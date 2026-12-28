@@ -30,13 +30,11 @@ internal sealed class GetBattleMapVisionHandler(
     IOptions<GameSettings> gameSettings
 ) : IRequestHandler<GetBattleMapVisionRequest, ServiceResult<BattleMapVision>>
 {
-    private const int _MAXIMUM_SIGHT = 1_000;
-
     public async Task<ServiceResult<BattleMapVision>> Handle(GetBattleMapVisionRequest request, CancellationToken cancelToken)
     {
-        if (request.Sight is < 0 or > _MAXIMUM_SIGHT)
+        if (request.Sight is < 0 or > BattleFieldOfView.MAXIMUM_CHECKED_SIGHT)
         {
-            return ServiceResult<BattleMapVision>.Fail($"Sight must be between 0 and {_MAXIMUM_SIGHT}.");
+            return ServiceResult<BattleMapVision>.Fail($"Sight must be between 0 and {BattleFieldOfView.MAXIMUM_CHECKED_SIGHT}.");
         }
 
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);

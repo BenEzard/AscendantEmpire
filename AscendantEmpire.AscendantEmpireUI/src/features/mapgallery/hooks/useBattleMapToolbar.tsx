@@ -1,8 +1,9 @@
-import { FaArrowLeft, FaDice, FaHashtag, FaList, FaPlay } from "react-icons/fa6";
+import { FaArrowLeft, FaDice, FaEye, FaHashtag, FaList, FaPlay } from "react-icons/fa6";
 
 import { WholeNumberSlider, errorClass } from "@/components/ui";
 import type { ToolBarGroup } from "@/components/ui/toolbar/Toolbar";
 import type { NewGameSettings } from "@/features/matchmaker/api/gameSettingsApi";
+import { MAXIMUM_SIGHT } from "../tools/battleMapSight";
 import type { BattleMapChoice } from "../types/BattleMapTypes";
 
 type Args = {
@@ -20,12 +21,20 @@ type Args = {
   showLegend: boolean;
   setShowLegend: (show: boolean) => void;
 
+  /** Whether what can be seen from the clicked tile is outlined. */
+  showSight: boolean;
+  setShowSight: (show: boolean) => void;
+  sight: string;
+  setSight: (sight: string) => void;
+  isSightInvalid: boolean;
+
   onClose: () => void;
 };
 
 /** The toolbar shown while a Battle Map is open in the Map Editor. */
 export function useBattleMapToolbar(args: Args): ToolBarGroup[] {
   const { draft, setDraft, isSeedInvalid, sizeLimits, onGenerate, onRandom, showNumbers, setShowNumbers, showLegend, setShowLegend, onClose } = args;
+  const { showSight, setShowSight, sight, setSight, isSightInvalid } = args;
 
   return [
     {
@@ -96,6 +105,36 @@ export function useBattleMapToolbar(args: Args): ToolBarGroup[] {
           active: showLegend,
           onClick: () => setShowLegend(!showLegend),
         },
+        {
+          key: "line-of-sight",
+          icon: <FaEye />,
+          tooltip: "Line of sight",
+          active: showSight,
+          onClick: () => setShowSight(!showSight),
+        },
+        ...(showSight
+          ? [
+              {
+                key: "sight",
+                render: () => (
+                  <label className="mx-1 flex items-center gap-2 text-sm text-slate-700">
+                    Sight
+                    <span className="w-20">
+                      <input
+                        type="number"
+                        min={0}
+                        max={MAXIMUM_SIGHT}
+                        step="any"
+                        className={`${errorClass(isSightInvalid)} bg-white`}
+                        value={sight}
+                        onChange={(event) => setSight(event.target.value)}
+                      />
+                    </span>
+                  </label>
+                ),
+              },
+            ]
+          : []),
       ],
     },
   ];
