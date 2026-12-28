@@ -543,6 +543,39 @@ public class ForceOrdersController : ControllerBase
         });
     }
 
+    /// <summary>
+    /// Split a Command, or a commissioned Unit, into several Forces on the tile it stands on.
+    /// </summary>
+    /// <remarks>
+    /// The body lists every Unit of the Force and the groups to divide them into. The split takes effect at once and uses all the movement of every Unit in the Force.
+    /// An unled Unit that stands alone is split with <c>POST /force-orders/split</c>.
+    /// </remarks>
+    /// <response code="204">The Force was split</response>
+    /// <response code="400">Validation error, or the order was refused — the groups are not a legal division, or the Force cannot split right now</response>
+    /// <response code="403">The caller has not entered a game, does not own every Unit, or it is not their turn</response>
+    /// <response code="404">A Unit is not in this game</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpPost("split-formations")]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> SplitFormationsAsync(
+        [FromServices] IMediator mediator,
+        [FromBody] SplitFormationsDto request,
+        CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResultBase response = await mediator.Send(new SplitFormationsRequest(gameId, playerId, request.UnitInstanceIds, request.Groups), cancelToken);
+
+        return response.ToActionResult();
+    }
+
     // --- Taking resources -----------------------------------------------------------------------------------------
 
     /// <summary>

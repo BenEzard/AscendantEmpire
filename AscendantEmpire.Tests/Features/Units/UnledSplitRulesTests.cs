@@ -174,7 +174,7 @@ internal class UnledSplitRulesTests
     [Test, Description("The wounded travel with their group in proportion to its size, because nothing in the design concentrates them anywhere.")]
     public void ShouldApportionTheInjuredInProportionToGroupSize()
     {
-        List<int> injured = UnledSplitRules.ApportionInjured([25, 75, 100], totalInjuredCount: 20);
+        List<int> injured = UnledSplitRules.ApportionByLargestRemainder([25, 75, 100], total: 20);
 
         Assert.That(injured, Is.EqualTo(new[] { 3, 7, 10 }));
     }
@@ -182,7 +182,7 @@ internal class UnledSplitRulesTests
     [Test, Description("Rounding must not invent or lose a casualty, so the apportioned parts add back to exactly what the Force was carrying.")]
     public void ShouldApportionEveryInjuredSoldierWhenTheSharesDoNotDivideCleanly()
     {
-        List<int> injured = UnledSplitRules.ApportionInjured([25, 75, 50, 50], totalInjuredCount: 7);
+        List<int> injured = UnledSplitRules.ApportionByLargestRemainder([25, 75, 50, 50], total: 7);
 
         Assert.That(injured.Sum(), Is.EqualTo(7));
     }
@@ -190,7 +190,7 @@ internal class UnledSplitRulesTests
     [Test, Description("Ties go to the earlier group so the result is deterministic, and the server's outcome matches the preview the player confirmed.")]
     public void ShouldGiveTheRoundingLeftoverToTheEarlierGroupWhenFractionsTie()
     {
-        List<int> injured = UnledSplitRules.ApportionInjured([1, 1, 1], totalInjuredCount: 10);
+        List<int> injured = UnledSplitRules.ApportionByLargestRemainder([1, 1, 1], total: 10);
 
         Assert.That(injured, Is.EqualTo(new[] { 4, 3, 3 }));
     }
@@ -198,7 +198,7 @@ internal class UnledSplitRulesTests
     [Test, Description("An unwounded Force divides into unwounded groups; apportioning nothing must not hand out a phantom casualty.")]
     public void ShouldApportionNothingWhenTheForceCarriesNoInjured()
     {
-        List<int> injured = UnledSplitRules.ApportionInjured([25, 75, 100], totalInjuredCount: 0);
+        List<int> injured = UnledSplitRules.ApportionByLargestRemainder([25, 75, 100], total: 0);
 
         Assert.That(injured, Is.EqualTo(new[] { 0, 0, 0 }));
     }

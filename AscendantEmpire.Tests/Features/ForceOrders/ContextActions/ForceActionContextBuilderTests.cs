@@ -1,3 +1,4 @@
+using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Diplomacy.Services;
@@ -5,7 +6,9 @@ using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
+using AscendantEmpire.Application.Features.Military.Handlers;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
+using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
@@ -22,6 +25,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
+
+using static AscendantEmpire.Application.Common.ServiceResultBase;
 
 namespace AscendantEmpire.Tests.Features.ForceOrders.ContextActions;
 
@@ -55,12 +60,14 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
     /// <summary>Three Turns' food per individual, as the seeded body grants.</summary>
     private const long _CARRYING_CAPACITY_PER_INDIVIDUAL = 3_000;
 
+    private IMediator _mediator = null!;
     private IContactReachReader _contactReachReader = null!;
     private ForceActionContextBuilder _builder = null!;
 
     [SetUp]
     public async Task SetUp()
     {
+        _mediator = Substitute.For<IMediator>();
         _contactReachReader = Substitute.For<IContactReachReader>();
         GivenPlayersInReach(new Dictionary<int, IReadOnlySet<int>>());
 
@@ -73,7 +80,8 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             new TileAssetReader(),
             new SpottedForceReader(),
             new PlayerRelationshipReader(),
-            _contactReachReader);
+            _contactReachReader,
+            _mediator);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -223,7 +231,9 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
         long campaignMovementRemaining = _CAMPAIGN_MOVEMENT_POINTS,
         string? name = null,
         int? battleId = null,
-        int? buildingStructureInstanceId = null)
+        int? buildingStructureInstanceId = null,
+        int? commandId = null,
+        int? initialStrength = null)
     {
         context.UnitInstances.Add(new UnitInstance
         {
@@ -234,7 +244,8 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             BattleId = battleId,
             UnitTemplateId = unitTemplateId,
             Name = name,
-            InitialStrength = healthyCount + injuredCount,
+            CommandId = commandId,
+            InitialStrength = initialStrength ?? healthyCount + injuredCount,
             HealthyCount = healthyCount,
             InjuredCount = injuredCount,
             CampaignMovementRemaining = campaignMovementRemaining,
@@ -277,6 +288,69 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             Assert.That(result.SelectedForce.Organisation!.IsUnled, Is.True);
             Assert.That(result.SelectedForce.Organisation.UnledBaseSize, Is.EqualTo(25));
         }
+    }
+
+    [Test, Description("The split rules need to know which Command a Unit is in and its full size, not only the troops it has left.")]
+    public async Task ShouldCarryTheCommandAndInitialStrengthAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddForceAsync(context, unitInstanceId: 5, commandId: 30, initialStrength: 200);
+        }
+
+        ForceActionContext? result = await BuildSingleAsync(5);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result!.SelectedForce.CommandId, Is.EqualTo(30));
+            Assert.That(result.SelectedForce.InitialStrength, Is.EqualTo(200));
+        }
+    }
+
+    [Test, Description("A commissioned Unit's formations depend on the Player's own organisation, so its tier sizes are read from there.")]
+    public async Task ShouldReadTheTierSizesOfACommissionedUnitAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            Tag tag = await context.Tags.SingleAsync(t => t.Id == _ORGANISATION_TAG_ID);
+            tag.LeadershipModel = LeadershipModel.Commissioned;
+            await AddForceAsync(context, unitInstanceId: 5);
+        }
+
+        _mediator
+            .Send(new GetOrganisationStructureRequest(_PLAYER_ID, _ORGANISATION_TAG_ID), Arg.Any<CancellationToken>())
+            .Returns(ServiceResult<OrganisationStructureView>.Succeed(new OrganisationStructureView
+            {
+                TagId = _ORGANISATION_TAG_ID,
+                TagCode = "infantry",
+                TagDisplayName = "Infantry",
+                MaxTiers = 2,
+                RankTitles = [],
+                RankMaxSoldiers = [],
+                IsDefault = true,
+                Tiers =
+                [
+                    new OrganisationTierView { TierIndex = 1, Name = "Company", NamePlural = null, Multiplier = 10 },
+                    new OrganisationTierView { TierIndex = 2, Name = "Platoon", NamePlural = null, Multiplier = 5 }
+                ]
+            }));
+
+        ForceActionContext? result = await BuildSingleAsync(5);
+
+        Assert.That(result!.SelectedForce.Organisation!.TierSizes, Is.EqualTo(new[] { 10, 50 }));
+    }
+
+    [Test, Description("An unled Unit has no tiers, so nothing is read for it.")]
+    public async Task ShouldNotReadAnOrganisationForAnUnledUnitAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await AddForceAsync(context, unitInstanceId: 5);
+        }
+
+        await BuildSingleAsync(5);
+
+        Assert.That(_mediator.ReceivedCalls(), Is.Empty);
     }
 
     [Test, Description("A builder carries the name of what it is building and a free Force carries none, which is what the service blocks every action on.")]

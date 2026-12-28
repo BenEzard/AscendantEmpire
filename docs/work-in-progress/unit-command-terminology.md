@@ -120,10 +120,9 @@ are nullable, so nothing in the type system can express "exactly one", and the i
 constraints entirely and would pass while proving nothing. They confirmed the constraint is really created and
 really enforced, not merely scaffolded.
 
-**Not built**: forming a Command in the field, joining or disbanding one, and any enforcement of the officer-derived limits. A Command can only be recruited whole at a settlement (F-64), unled Units included. It moves as one Force, and the map and selection bar show it as one by grouping its Units on their `CommandId`. Vision and the context actions have no Command arm, so they treat its Units separately.
+**Not built**: forming a Command from separate Forces, joining one, and any enforcement of the officer-derived limits. A Command is recruited whole at a settlement (F-64), unled Units included, and can be split in the field (F-72). It moves and is spotted as one Force, and the map and selection bar show it as one by grouping its Units on their `CommandId`. The context actions other than Split Force judge its Units separately.
 
-`ForceOrderParticipant.UnitInstanceId` is likewise still Unit-only. It wants the same nullable pair when
-Commands can combine and split, and that is the same decision deferred rather than a different one.
+`ForceOrderParticipant.UnitInstanceId` is Unit-only. A split of a Command writes one participant for each resulting Unit, so it needs no Command column.
 
 Outstanding and Ben's to run: applying `TM-6_AddCommandAndForceOrderTarget`, and the click-through.
 

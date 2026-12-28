@@ -21,7 +21,7 @@ internal sealed record SpottingStep(int GameId, int ActingPlayerId, int PlayerTu
 /// so a member missing the row is given a copy with the earliest stamp rather than rolled for.
 /// </para>
 /// <para>
-/// Neither method saves: the caller owns the unit of work, so the rows go in with whatever else the Round or the step writes.
+/// No method saves: the caller owns the unit of work, so the rows go in with whatever else the Round, step or split writes.
 /// </para>
 /// </remarks>
 internal interface ISpottingService
@@ -39,4 +39,15 @@ internal interface ISpottingService
     /// database still has them.
     /// </remarks>
     Task<ServiceResultBase> RollOnStepAsync(AscendantEmpireContext context, SpottingStep step, CancellationToken cancelToken = default);
+
+    /// <summary>
+    /// Gives every Force a split left behind the original's spotting, with the same stamp and answer, so splitting never hides a Force.
+    /// </summary>
+    /// <param name="original">The Force as it was before the split. It may be among <paramref name="resultingForces"/>, and keeps the rows it has.</param>
+    Task CopySpottingAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        ForceKey original,
+        IReadOnlyCollection<ForceKey> resultingForces,
+        CancellationToken cancelToken = default);
 }

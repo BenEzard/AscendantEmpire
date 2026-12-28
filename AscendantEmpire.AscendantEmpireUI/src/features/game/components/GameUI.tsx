@@ -24,10 +24,9 @@ import CreateSettlementDialog from "./CreateSettlementDialog";
 import ReplaceStructureDialog from "./ReplaceStructureDialog";
 import SettlementManagerDialog from "./SettlementManagerDialog";
 import { ownedSettlementOnTile } from "./ownedSettlementOnTile";
-import SplitForceDialog from "./splitForce/SplitForceDialog";
+import SplitSelectedForceDialog from "./splitForce/SplitSelectedForceDialog";
 import ManageResourcesDialog from "./ManageResourcesDialog";
 import { describeFounding } from "@/features/game/hooks/useSettleForce";
-import { describeSplit } from "@/features/game/hooks/useSplitForce";
 import { useManageResourcesDialogData } from "@/features/game/hooks/useManageResourcesDialogData";
 import { describeTake, useTakeResourcesMutation } from "@/features/game/hooks/useTakeResources";
 import OpenGameDialog from "./OpenGameDialog";
@@ -194,8 +193,9 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     replaceStructurePrompt,
     confirmReplaceStructure,
     closeReplaceStructureDialog,
-    splitDialogForceId,
+    splitDialogUnits,
     closeSplitDialog,
+    onForceSplit,
     manageResourcesDialogOpen,
     closeManageResourcesDialog,
     cancelActivityPrompt,
@@ -989,16 +989,16 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
           onUnitRecruited={openToast}
         />
 
-        {/* Opened from the Split Force button on the context action toolbar. Only ever offered for a single-force selection,
-            so the force's map image comes from selectedForces[0] — one dialog carves one force into groups. */}
-        <SplitForceDialog
-          show={splitDialogForceId != null}
+        {/* Opened from the Split Force button on the context action toolbar. */}
+        <SplitSelectedForceDialog
+          units={splitDialogUnits}
           gameId={gameId ?? undefined}
           playerId={playerId ?? undefined}
-          forceId={splitDialogForceId}
-          unitImageSrc={selectedForces[0] != null ? unitImageSrcByUnitTemplateId?.get(selectedForces[0].unitTemplateId) : undefined}
           onClose={closeSplitDialog}
-          onSplit={(result) => openToast(describeSplit(result), "success")}
+          onSplit={(message) => {
+            openToast(message, "success");
+            onForceSplit();
+          }}
         />
 
         {/* Opened from the Manage Cargo button on the context action toolbar. The plan is a destination — what each force

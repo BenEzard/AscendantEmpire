@@ -2,13 +2,17 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Forces;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -28,7 +32,7 @@ namespace AscendantEmpire.Application.Features.ForceOrders.Handlers;
 /// </para>
 /// <para>
 /// <c>GroupSizes</c> is the whole parameterisation of the split, in the order the player composed it. The <b>first</b> group is the one the original Force
-/// keeps. Casualty counts are deliberately absent — see <see cref="UnledSplitRules.ApportionInjured"/>.
+/// keeps. Casualty counts are deliberately absent — see <see cref="UnledSplitRules.ApportionByLargestRemainder"/>.
 /// </para>
 /// </remarks>
 public record SplitForceRequest(
@@ -81,7 +85,9 @@ internal class SplitForceHandler(
     IDbContextFactory<AscendantEmpireContext> dbFactory,
     IOwnCampaignTurnService ownCampaignTurnService,
     IForceContextActionService contextActionService,
-    IForceLifecycleWriter forceLifecycleWriter
+    IForceLifecycleWriter forceLifecycleWriter,
+    ICargoDivisionService cargoDivisionService,
+    ISpottingService spottingService
 ) : IRequestHandler<SplitForceRequest, ServiceResult<SplitForceResult>>
 {
     public async Task<ServiceResult<SplitForceResult>> Handle(SplitForceRequest request, CancellationToken cancelToken)
@@ -164,6 +170,16 @@ internal class SplitForceHandler(
             return ServiceResult<SplitForceResult>.Fail(availability.DisabledReasons);
         }
 
+        // The strategy also allows Forces that only the split-formations order can describe, so those are turned away here.
+        string? wrongOrderError = await GetWrongOrderErrorAsync(context, force, cancelToken);
+
+        if (wrongOrderError is not null)
+        {
+            logger.LogInformation("Refused {ActionType} for Unit Instance Id {UnitInstanceId}: {Reasons}", ForceActionType.SplitForce, force.Id, wrongOrderError);
+
+            return ServiceResult<SplitForceResult>.Fail(wrongOrderError);
+        }
+
         // The strategy says this Force *can* split; this says whether the sizes asked for are a division it is allowed to take.
         int totalStrength = force.HealthyCount + force.InjuredCount;
         List<int> groupSizes = [.. request.GroupSizes];
@@ -178,58 +194,50 @@ internal class SplitForceHandler(
             return ServiceResult<SplitForceResult>.Fail(sizeErrors);
         }
 
-        List<int> injuredCounts = UnledSplitRules.ApportionInjured(groupSizes, force.InjuredCount);
+        List<PieceTroops> groupTroops = UnitDivisionRules.ShareTroops(groupSizes, force.HealthyCount, force.InjuredCount);
 
         await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancelToken);
 
-        // The Force the player was holding keeps the first group. Splitting costs the whole Turn, which is the gate SplitForceStrategy already assumes.
-        force.HealthyCount = groupSizes[0] - injuredCounts[0];
-        force.InjuredCount = injuredCounts[0];
-        // Re-based on what the Force came out of the split with, not what it was raised at: the soldiers in the other groups left with them, so a survivor
-        // still claiming the whole 200 would read as a Force that had lost three quarters of its strength to casualties.
-        force.InitialStrength = groupSizes[0];
-        force.CampaignMovementRemaining = 0;
-
-        List<UnitInstance> newForces = [];
-
-        for (int groupIndex = 1; groupIndex < groupSizes.Count; groupIndex++)
+        if (await UnitDivision.TryClaimAsync(context, [force], cancelToken) == false)
         {
-            newForces.Add(new UnitInstance
-            {
-                GameId = force.GameId,
-                PlayerId = force.PlayerId,
-                PopulationAssetId = force.PopulationAssetId,
-                NationalityPlayerId = force.NationalityPlayerId,
-                ControlledSinceRound = force.ControlledSinceRound,
-                CampaignMapTileId = force.CampaignMapTileId,
-                HomeSettlementId = force.HomeSettlementId,
-                UnitTemplateId = force.UnitTemplateId,
-                // Its own size, same as the survivor's: every Force a split leaves behind reports the group it holds, so none of them looks depleted.
-                InitialStrength = groupSizes[groupIndex],
-                HealthyCount = groupSizes[groupIndex] - injuredCounts[groupIndex],
-                InjuredCount = injuredCounts[groupIndex],
-                CampaignMovementRemaining = 0,
-                CampaignMovementAtTurnStart = force.CampaignMovementAtTurnStart,
-                // Neither the player's name for the Force nor its Command is inherited. A custom name copied onto eight groups names none of them, and a
-                // split-off group stands on its own rather than silently joining a Command whose member limit nobody checked.
-                Name = null,
-                CommandId = null
-            });
+            await transaction.RollbackAsync(cancelToken);
+
+            logger.LogInformation("Refused {ActionType} for Unit Instance Id {UnitInstanceId}: {Reasons}",
+                ForceActionType.SplitForce, force.Id, UnitDivision.FORCE_CHANGED_ERROR);
+
+            return ServiceResult<SplitForceResult>.Fail(UnitDivision.FORCE_CHANGED_ERROR);
         }
 
-        // Saves, and joins the transaction opened above, so the reduced original and the new Forces commit together with the rows that record them.
-        ServiceResultBase createResult = await forceLifecycleWriter.CreateAsync(context, newForces, playerTurnId, cancelToken);
+        // The new Forces are built first, while the original still holds the values they copy.
+        List<UnitInstance> newForces = [.. groupSizes.Zip(groupTroops, (size, troops) => UnitDivision.CreatePiece(force, size, troops)).Skip(1)];
 
-        if (createResult.HasSucceeded == false)
+        UnitDivision.Reduce(force, groupSizes[0], groupTroops[0]);
+
+        // Saves, and joins the transaction opened above, so the reduced original and the new Forces commit together with the rows that record them.
+        ServiceResultBase recordResult = await forceLifecycleWriter.CreateAsync(context, newForces, playerTurnId, cancelToken);
+
+        if (recordResult.HasSucceeded)
+        {
+            recordResult = await cargoDivisionService.DivideAsync(context, force, newForces, cancelToken);
+        }
+
+        if (recordResult.HasSucceeded == false)
         {
             await transaction.RollbackAsync(cancelToken);
 
             const string error = "The split could not be recorded, so the force has been left as it was.";
-            logger.LogError("Creating the {NewForceCount} forces for a split of Unit Instance Id {UnitInstanceId} failed: {Errors}",
-                newForces.Count, request.UnitInstanceId, string.Join("; ", createResult.Errors));
+            logger.LogError("Recording the {NewForceCount} new forces for a split of Unit Instance Id {UnitInstanceId} failed: {Errors}",
+                newForces.Count, request.UnitInstanceId, string.Join("; ", recordResult.Errors));
 
-            return ServiceResult<SplitForceResult>.Fail(createResult.Errors.Prepend(error));
+            return ServiceResult<SplitForceResult>.Fail(recordResult.Errors.Prepend(error));
         }
+
+        await spottingService.CopySpottingAsync(
+            context,
+            force.GameId,
+            ForceKey.Of(force.Id, force.CommandId),
+            [.. newForces.Select(created => ForceKey.Of(created.Id, created.CommandId))],
+            cancelToken);
 
         // Written after the creation, because the Result participants need the new Forces' ids.
         context.ForceOrders.Add(new ForceOrder
@@ -264,45 +272,43 @@ internal class SplitForceHandler(
         {
             XCoord = force.CampaignMap.XCoord,
             YCoord = force.CampaignMap.YCoord,
-            Groups = BuildGroups(force, newForces, groupSizes, injuredCounts)
+            Groups = BuildGroups(force, newForces)
         });
+    }
+
+    /// <summary>
+    /// Why group sizes alone cannot describe a split of this Unit, or null when it is unled and stands alone.
+    /// </summary>
+    private static async Task<string?> GetWrongOrderErrorAsync(AscendantEmpireContext context, UnitInstance force, CancellationToken cancelToken)
+    {
+        string name = force.Name ?? force.UnitTemplate.Compiled?.DisplayName ?? force.UnitTemplate.DisplayName;
+
+        if (force.UnitTemplate.Compiled?.OrganisationTag is not { LeadershipModel: LeadershipModel.Unled })
+        {
+            return $"{name} is not an unled force, so it cannot be split into groups this way.";
+        }
+
+        bool servesBesideOthers = force.CommandId is int commandId
+            && await context.UnitInstances.AnyAsync(unit => unit.CommandId == commandId && unit.Id != force.Id && unit.HealthyCount + unit.InjuredCount > 0, cancelToken);
+
+        return servesBesideOthers ? $"{name} is part of a command, so the whole command has to be split." : null;
     }
 
     /// <summary>
     /// Describes the Forces the split produced, in the order the sizes were asked for, with the original first.
     /// </summary>
-    private static List<SplitForceGroup> BuildGroups(
-        UnitInstance force,
-        IReadOnlyList<UnitInstance> newForces,
-        IReadOnlyList<int> groupSizes,
-        IReadOnlyList<int> injuredCounts)
+    private static List<SplitForceGroup> BuildGroups(UnitInstance force, IReadOnlyCollection<UnitInstance> newForces)
     {
-        List<SplitForceGroup> groups =
+        return
         [
-            new SplitForceGroup
+            .. newForces.Prepend(force).Select(group => new SplitForceGroup
             {
-                UnitInstanceId = force.Id,
-                Size = groupSizes[0],
-                HealthyCount = force.HealthyCount,
-                InjuredCount = force.InjuredCount,
-                IsOriginalForce = true
-            }
+                UnitInstanceId = group.Id,
+                Size = group.InitialStrength,
+                HealthyCount = group.HealthyCount,
+                InjuredCount = group.InjuredCount,
+                IsOriginalForce = group == force
+            })
         ];
-
-        for (int groupIndex = 1; groupIndex < groupSizes.Count; groupIndex++)
-        {
-            UnitInstance created = newForces[groupIndex - 1];
-
-            groups.Add(new SplitForceGroup
-            {
-                UnitInstanceId = created.Id,
-                Size = groupSizes[groupIndex],
-                HealthyCount = created.HealthyCount,
-                InjuredCount = injuredCounts[groupIndex],
-                IsOriginalForce = false
-            });
-        }
-
-        return groups;
     }
 }

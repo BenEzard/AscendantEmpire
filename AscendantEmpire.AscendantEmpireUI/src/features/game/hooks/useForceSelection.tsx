@@ -120,12 +120,8 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
   // Set while the player is being asked whether a new settlement may replace what stands on the tile. Null closes the dialog.
   const [replaceStructurePrompt, setReplaceStructurePrompt] = useState<ReplaceStructurePrompt | null>(null);
 
-  // The force the split dialog is carving up, or null while it is closed. Held here for the same reason as the dialog
-  // above: a toolbar action opens it, and turning actions into interactions is this hook's job.
-  //
-  // Only ever one force. The dialog divides a single force into groups, and a selection of several would need a tree and a
-  // confirmation per force, so a multi-force selection is turned away rather than pooled.
-  const [splitDialogForceId, setSplitDialogForceId] = useState<number | null>(null);
+  // Every unit of the one force the split dialog is dividing, or null while it is closed.
+  const [splitDialogUnits, setSplitDialogUnits] = useState<readonly ObservedForceTile[] | null>(null);
 
   // A flag rather than an id, because the dialog covers the whole selection, which the hook already has.
   const [manageResourcesDialogOpen, setManageResourcesDialogOpen] = useState(false);
@@ -205,7 +201,7 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
       setForceSelectionTile(null);
       setSettlementDialogTier(null);
       setReplaceStructurePrompt(null);
-      setSplitDialogForceId(null);
+      setSplitDialogUnits(null);
       setManageResourcesDialogOpen(false);
       setCancelActivityPrompt(null);
     }
@@ -215,7 +211,13 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
   const closeSettlementDialog = useCallback(() => setSettlementDialogTier(null), []);
 
   /** Closes the split dialog, discarding whatever division was composed in it. */
-  const closeSplitDialog = useCallback(() => setSplitDialogForceId(null), []);
+  const closeSplitDialog = useCallback(() => setSplitDialogUnits(null), []);
+
+  /** Clears the selection once a force has been split, since the units held here describe it as it was. */
+  const onForceSplit = useCallback(() => {
+    setSelectedForces([]);
+    setForceSelectionTile(null);
+  }, []);
 
   /** Closes the Manage Cargo dialog, discarding the moves made in it. */
   const closeManageResourcesDialog = useCallback(() => setManageResourcesDialogOpen(false), []);
@@ -476,18 +478,15 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
       if (selectedForces.length === 0) return;
 
       switch (actionType) {
-        // Splitting needs parameters — how many ways, and how big each part is — so it opens a dialog rather than posting
-        // directly. The dialog works entirely in memory until the player confirms.
-        //
-        // One force, one dialog: a selection of several is turned away rather than pooled, because each force divides along
-        // its own organisation's quantum and would need its own tree and its own confirmation.
+        // Opens a dialog, which works in memory until the player confirms. It divides one force, so a selection of several is
+        // turned away. A Command is one force.
         case "SplitForce": {
-          if (selectedForces.length > 1) {
+          if (selectedForceCount > 1) {
             openToast(`Select a single force to split — ${describeSelection()} is more than one.`, "info");
             break;
           }
 
-          setSplitDialogForceId(selectedForces[0].id);
+          setSplitDialogUnits(selectedForces);
           break;
         }
 
@@ -562,7 +561,7 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
         }
       }
     },
-    [checkReplacement, describeSelection, makeContact, onOpenBattle, openToast, selectedForceIdList, selectedForces, startBattle, startFounding, startTakeResources, tileByForceId],
+    [checkReplacement, describeSelection, makeContact, onOpenBattle, openToast, selectedForceCount, selectedForceIdList, selectedForces, startBattle, startFounding, startTakeResources, tileByForceId],
   );
 
   /**
@@ -652,8 +651,9 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
     replaceStructurePrompt,
     confirmReplaceStructure,
     closeReplaceStructureDialog,
-    splitDialogForceId,
+    splitDialogUnits,
     closeSplitDialog,
+    onForceSplit,
     manageResourcesDialogOpen,
     closeManageResourcesDialog,
     cancelActivityPrompt,

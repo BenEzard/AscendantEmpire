@@ -91,7 +91,80 @@ internal class SplitForceStrategyTests
         Assert.That(result, Is.Null, "A force with no organisation tag should not be offered the split action at all.");
     }
 
-    [Test, Description("Commissioned formations detach instead, a different action, so this one is hidden rather than greyed out.")]
+    [Test, Description("A Command can always be divided between its Units, so what each one's organisation allows does not matter.")]
+    public void ShouldAllowTheSplitOfACommandWhateverItsUnitsAre()
+    {
+        ForceActionAvailability? result = _strategy.Evaluate(CommandContext(CommissionedForce(initialStrength: 10)));
+
+        Assert.That(result!.IsEnabled, Is.True);
+    }
+
+    [Test, Description("Splitting a Command costs every Unit in it a full turn, so one Unit short of movement blocks it.")]
+    public void ShouldBlockTheSplitOfACommandWhenAUnitHasMoved()
+    {
+        ForceActionForce force = CommissionedForce(initialStrength: 10) with { CampaignMovementRemaining = _FULL_CAMPAIGN_MOVEMENT - 1 };
+
+        ForceActionAvailability? result = _strategy.Evaluate(CommandContext(force));
+
+        Assert.That(result!.DisabledReasons, Is.EqualTo(new[] { "Settler has already moved this turn. Splitting requires a full turn." }));
+    }
+
+    [Test, Description("A Unit in battle cannot reorganise, and nor can the Command it belongs to.")]
+    public void ShouldBlockTheSplitOfACommandWhenAUnitIsInBattle()
+    {
+        ForceActionAvailability? result = _strategy.Evaluate(CommandContext(CommissionedForce(initialStrength: 10) with { IsInBattle = true }));
+
+        Assert.That(result!.DisabledReasons, Is.EqualTo(new[] { "Settler is in battle." }));
+    }
+
+    [Test, Description("A platoon alone can be divided into its companies.")]
+    public void ShouldAllowTheSplitOfALoneCommissionedUnitWithSeveralFormations()
+    {
+        ForceActionAvailability? result = _strategy.Evaluate(Context(CommissionedForce(initialStrength: 50)));
+
+        Assert.That(result!.IsEnabled, Is.True);
+    }
+
+    [Test, Description("A company alone is a single formation, and nothing the Player does this turn will change that, so the action is hidden.")]
+    public void ShouldHideTheActionForALoneSmallestFormation()
+    {
+        Assert.That(_strategy.Evaluate(Context(CommissionedForce(initialStrength: 10))), Is.Null);
+    }
+
+    [Test, Description("An unled Unit in battle cannot reorganise either.")]
+    public void ShouldBlockTheSplitOfALoneUnledUnitInBattle()
+    {
+        ForceActionAvailability? result = _strategy.Evaluate(Context(Force() with { IsInBattle = true }));
+
+        Assert.That(result!.DisabledReasons, Is.EqualTo(new[] { "Settler is in battle." }));
+    }
+
+    [Test, Description("The only Unit in its Command has nobody to be split from, so it is judged as though it were alone.")]
+    public void ShouldJudgeTheOnlyUnitInACommandByItsOwnSize()
+    {
+        ForceActionForce neighbour = Force() with { UnitInstanceId = 6, CommandId = 8 };
+        ForceActionContext context = Context(Force(healthyCount: _UNLED_BASE_SIZE) with { CommandId = 7 }) with { OtherForcesOnTile = [neighbour] };
+
+        ForceActionAvailability? result = _strategy.Evaluate(context);
+
+        Assert.That(result!.DisabledReasons, Is.EqualTo(new[] { "Settler is too small to split." }));
+    }
+
+    private static ForceActionForce CommissionedForce(int initialStrength)
+    {
+        return Force(healthyCount: initialStrength, organisation: Organisation(LeadershipModel.Commissioned, unledBaseSize: null) with { TierSizes = [10, 50, 100] }) with
+        {
+            InitialStrength = initialStrength
+        };
+    }
+
+    /// <summary>The Force beside another Unit of its own Command.</summary>
+    private static ForceActionContext CommandContext(ForceActionForce force)
+    {
+        return Context(force with { CommandId = 7 }) with { OtherForcesOnTile = [Force() with { UnitInstanceId = 6, CommandId = 7 }] };
+    }
+
+    [Test, Description("A commissioned Unit whose tier sizes are unknown has no formations to cut along, so the action is hidden rather than greyed out.")]
     public void ShouldHideTheActionWhenTheOrganisationIsCommissioned()
     {
         ForceActionAvailability? result = _strategy.Evaluate(Context(Force(organisation: Organisation(LeadershipModel.Commissioned))));
@@ -99,7 +172,7 @@ internal class SplitForceStrategyTests
         Assert.That(result, Is.Null, "A commissioned force should not be offered the unled split action.");
     }
 
-    [Test, Description("An unspecified leadership model reads as commissioned here too, not as permission by absence.")]
+    [Test, Description("An unspecified leadership model reads as commissioned here too, so with no tier sizes it is hidden, not permitted by absence.")]
     public void ShouldHideTheActionWhenTheLeadershipModelIsUnspecified()
     {
         ForceActionAvailability? result = _strategy.Evaluate(Context(Force(organisation: Organisation(leadershipModel: null))));

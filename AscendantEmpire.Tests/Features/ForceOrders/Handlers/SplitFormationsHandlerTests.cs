@@ -1,0 +1,612 @@
+using AscendantEmpire.Application.Common;
+using AscendantEmpire.Application.Common.Messaging;
+using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
+using AscendantEmpire.Application.Features.ForceOrders.Handlers;
+using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Military.Handlers;
+using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Features.Units.Services;
+using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
+using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
+using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
+using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.UnitDesigns;
+using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Assets;
+using AscendantEmpire.Domain.Enums.Forces;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+
+using NSubstitute;
+
+using static AscendantEmpire.Application.Common.ServiceResultBase;
+
+namespace AscendantEmpire.Tests.Features.ForceOrders.Handlers;
+
+/// <summary>
+/// Tests for <see cref="SplitFormationsHandler"/>: the Units and Commands a split leaves standing, and what it refuses.
+/// </summary>
+/// <remarks>
+/// On the containerised tier because the split runs in a transaction and the force lifecycle writer allocates its sequence numbers with raw SQL. The settler
+/// template stands in for a commissioned Unit, with formations of 10, 50 and 100, except where a test says it is unled.
+/// </remarks>
+[TestFixture]
+internal class SplitFormationsHandlerTests : GameSqlServerTestBase
+{
+    private const string _COMMAND_NAME = "First Army";
+
+    private int _gameId;
+    private int _playerId;
+    private int _otherPlayerId;
+    private int _tileId;
+    private int _settlerTemplateId;
+    private int _hidesAssetId;
+    private int[] _preExistingUnitIds = [];
+
+    private IForceContextActionService _contextActionService = null!;
+    private ICampaignTurnService _campaignTurnService = null!;
+    private IMediator _mediator = null!;
+
+    [SetUp]
+    public async Task SetUpGameAsync()
+    {
+        await SeedGameAsync(mapWidth: 4, mapHeight: 4, numberOfPlayers: 2);
+
+        ServiceResult<int> setupResult = await _service.SetupGameAsync(
+            new SetupGameRequest(GalleryMapId: _galleryIndexId, GameName: "Split Formations Game", NumberOfPlayers: 2, BattleMapSize: 50, GenerationSeed: null),
+            CancellationToken.None);
+
+        Assert.That(setupResult.HasSucceeded, Is.True, () => string.Join("; ", setupResult.Errors));
+
+        _gameId = setupResult.SuccessValue;
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int[] playerIds = await context.Players.Where(p => p.GameId == _gameId).OrderBy(p => p.Id).Select(p => p.Id).ToArrayAsync();
+
+        _playerId = playerIds[0];
+        _otherPlayerId = playerIds[1];
+        _tileId = await context.CampaignMaps.Where(t => t.GameId == _gameId).OrderBy(t => t.CampaignMapId).Select(t => t.CampaignMapId).FirstAsync();
+        _settlerTemplateId = await context.UnitTemplates.Where(t => t.Code == "SETTLER").Select(t => t.Id).SingleAsync();
+        _hidesAssetId = await context.Assets.Where(a => a.Code == "RawMaterials.RawMaterials.Hides").Select(a => a.Id).SingleAsync();
+        _preExistingUnitIds = await context.UnitInstances.Where(unit => unit.GameId == _gameId).Select(unit => unit.Id).ToArrayAsync();
+
+        _contextActionService = Substitute.For<IForceContextActionService>();
+        TheStrategySays(ForceActionAvailability.Available());
+
+        _campaignTurnService = Substitute.For<ICampaignTurnService>();
+        ItIsTheTurnOf(_playerId, await OpenFirstPlayerTurnAsync(_gameId));
+
+        _mediator = Substitute.For<IMediator>();
+        await SetLeadershipAsync(LeadershipModel.Commissioned);
+    }
+
+    private void TheStrategySays(ForceActionAvailability availability)
+    {
+        _contextActionService
+            .EvaluateActionAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), ForceActionType.SplitForce, Arg.Any<CancellationToken>())
+            .Returns(ServiceResult<ForceActionAvailability>.Succeed(availability));
+    }
+
+    private void ItIsTheTurnOf(int playerId, int playerTurnId)
+    {
+        _campaignTurnService
+            .GetCurrentCampaignTurnAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ServiceResult<CurrentCampaignTurn>.Succeed(new CurrentCampaignTurn { PlayerId = playerId, PlayerTurnId = playerTurnId, CurrentRoundNumber = 1, FactionName = "Us" }));
+    }
+
+    private async Task SetLeadershipAsync(LeadershipModel leadershipModel)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Tag tag = await context.CompiledUnitTemplates.Where(c => c.UnitTemplateId == _settlerTemplateId).Select(c => c.OrganisationTag!).SingleAsync();
+        tag.LeadershipModel = leadershipModel;
+        await context.SaveChangesAsync();
+
+        _mediator
+            .Send(new GetOrganisationStructureRequest(_playerId, tag.Id), Arg.Any<CancellationToken>())
+            .Returns(ServiceResult<OrganisationStructureView>.Succeed(new OrganisationStructureView
+            {
+                TagId = tag.Id,
+                TagCode = tag.Code,
+                TagDisplayName = tag.DisplayName,
+                MaxTiers = 3,
+                RankTitles = [],
+                RankMaxSoldiers = [],
+                IsDefault = true,
+                Tiers =
+                [
+                    new OrganisationTierView { TierIndex = 1, Name = "Company", NamePlural = null, Multiplier = 10 },
+                    new OrganisationTierView { TierIndex = 2, Name = "Platoon", NamePlural = null, Multiplier = 5 },
+                    new OrganisationTierView { TierIndex = 3, Name = "Battalion", NamePlural = null, Multiplier = 2 }
+                ]
+            }));
+    }
+
+    private async Task<ServiceResultBase> HandleAsync(IReadOnlyCollection<int> unitIds, params SplitFormationsPiece[][] groups)
+    {
+        var provisioningService = new AssetBankProvisioningService(
+            NullLogger<AssetBankProvisioningService>.Instance,
+            new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance));
+
+        var handler = new SplitFormationsHandler(
+            NullLogger<SplitFormationsHandler>.Instance,
+            DbFactory,
+            new OwnCampaignTurnService(NullLogger<OwnCampaignTurnService>.Instance, _campaignTurnService),
+            _contextActionService,
+            new ForceLifecycleWriter(NullLogger<ForceLifecycleWriter>.Instance, new PlayerTurnService(NullLogger<PlayerTurnService>.Instance, DbFactory), provisioningService),
+            new CargoDivisionService(
+                new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()),
+                provisioningService,
+                new AssetBankCargoService(NullLogger<AssetBankCargoService>.Instance)),
+            new SpottingService(
+                NullLogger<SpottingService>.Instance,
+                Substitute.For<ISightDataReader>(),
+                Substitute.For<IFieldOfViewService>(),
+                Substitute.For<IWitnessService>(),
+                Substitute.For<ICoalitionResolver>()),
+            _mediator);
+
+        return await handler.Handle(
+            new SplitFormationsRequest(_gameId, _playerId, unitIds, [.. groups.Select(pieces => new SplitFormationsGroup { Pieces = pieces })]),
+            CancellationToken.None);
+    }
+
+    private async Task SplitAsync(IReadOnlyCollection<int> unitIds, params SplitFormationsPiece[][] groups)
+    {
+        ServiceResultBase result = await HandleAsync(unitIds, groups);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+    }
+
+    /// <summary>The part of a Unit that carries on as the Unit itself.</summary>
+    private static SplitFormationsPiece Kept(int unitId, int size)
+    {
+        return new SplitFormationsPiece { UnitInstanceId = unitId, Size = size, KeepsOriginal = true };
+    }
+
+    /// <summary>A part of a Unit that becomes a new one.</summary>
+    private static SplitFormationsPiece Cut(int unitId, int size)
+    {
+        return new SplitFormationsPiece { UnitInstanceId = unitId, Size = size, KeepsOriginal = false };
+    }
+
+    private async Task<int> SeedUnitAsync(int size = 10, int? healthy = null, int injured = 0, int? commandId = null, int? playerId = null)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var unit = new UnitInstance
+        {
+            GameId = _gameId,
+            PlayerId = playerId ?? _playerId,
+            PopulationAssetId = _civiliansAssetId,
+            NationalityPlayerId = playerId ?? _playerId,
+            CampaignMapTileId = _tileId,
+            CommandId = commandId,
+            UnitTemplateId = _settlerTemplateId,
+            InitialStrength = size,
+            HealthyCount = healthy ?? size - injured,
+            InjuredCount = injured,
+            CampaignMovementRemaining = 2_000
+        };
+
+        context.UnitInstances.Add(unit);
+        await context.SaveChangesAsync();
+
+        return unit.Id;
+    }
+
+    /// <summary>A named Command of Units of the sizes given.</summary>
+    private async Task<(int CommandId, int[] UnitIds)> SeedCommandAsync(params int[] sizes)
+    {
+        int commandId;
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            var command = new Command { GameId = _gameId, OwnerPlayerId = _playerId, CampaignMapTileId = _tileId, Name = _COMMAND_NAME };
+            context.Commands.Add(command);
+            await context.SaveChangesAsync();
+            commandId = command.Id;
+        }
+
+        List<int> unitIds = [];
+
+        foreach (int size in sizes)
+        {
+            unitIds.Add(await SeedUnitAsync(size, commandId: commandId));
+        }
+
+        return (commandId, [.. unitIds]);
+    }
+
+    private async Task SeedCargoAsync(int unitId, long quantity)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var bank = new AssetBank { PlayerId = _playerId, Kind = AssetBankKind.Unit, UnitInstanceId = unitId };
+        context.AssetBankBalances.Add(new AssetBankBalance { Bank = bank, AssetId = _hidesAssetId, Quantity = quantity });
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>This test's Units, oldest first, so the seeded ones come before any the split created.</summary>
+    private async Task<List<UnitInstance>> GetUnitsAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.UnitInstances
+            .AsNoTracking()
+            .Include(unit => unit.Command)
+            .Where(unit => unit.GameId == _gameId && !_preExistingUnitIds.Contains(unit.Id))
+            .OrderBy(unit => unit.Id)
+            .ToListAsync();
+    }
+
+    private async Task<ForceOrder> GetOrderAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.ForceOrders.AsNoTracking().Include(order => order.Participants).SingleAsync(order => order.GameId == _gameId);
+    }
+
+    [Test, Description("Dividing whole Units creates none, and the second Command must still be saved; the first keeps its identity and name.")]
+    public async Task ShouldGiveTheSecondHalfOfACommandANewCommandAsync()
+    {
+        (int commandId, int[] ids) = await SeedCommandAsync(10, 10, 10, 10);
+
+        await SplitAsync(ids, [Kept(ids[0], 10), Kept(ids[1], 10)], [Kept(ids[2], 10), Kept(ids[3], 10)]);
+
+        List<UnitInstance> units = await GetUnitsAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(units, Has.Count.EqualTo(4));
+            Assert.That(units.Take(2).Select(unit => unit.CommandId), Is.All.EqualTo(commandId));
+            Assert.That(units[0].Command!.Name, Is.EqualTo(_COMMAND_NAME));
+            Assert.That(units[2].CommandId, Is.Not.Null.And.Not.EqualTo(commandId).And.EqualTo(units[3].CommandId));
+            Assert.That((units[2].Command!.Name, units[2].Command!.OwnerPlayerId, units[2].Command!.CampaignMapTileId), Is.EqualTo(((string?)null, _playerId, _tileId)));
+            Assert.That(units.Select(unit => unit.CampaignMovementRemaining), Is.All.Zero, "Splitting takes the whole turn, from uncut Units too.");
+        }
+    }
+
+    [Test, Description("A Unit by itself is in no Command, so the original Command goes to the first group that has two.")]
+    public async Task ShouldKeepTheCommandForTheFirstGroupWithSeveralUnitsAsync()
+    {
+        (int commandId, int[] ids) = await SeedCommandAsync(10, 10, 10);
+
+        await SplitAsync(ids, [Kept(ids[0], 10)], [Kept(ids[1], 10), Kept(ids[2], 10)]);
+
+        List<UnitInstance> units = await GetUnitsAsync();
+
+        Assert.That(units.Select(unit => unit.CommandId), Is.EqualTo(new int?[] { null, commandId, commandId }));
+    }
+
+    [Test, Description("Past orders refer to the Command, so its row outlives its last Unit.")]
+    public async Task ShouldKeepTheCommandRowWhenEveryUnitEndsUpAloneAsync()
+    {
+        (int commandId, int[] ids) = await SeedCommandAsync(10, 10);
+
+        await SplitAsync(ids, [Kept(ids[0], 10)], [Kept(ids[1], 10)]);
+
+        List<UnitInstance> units = await GetUnitsAsync();
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(units.Select(unit => unit.CommandId), Is.All.Null);
+            Assert.That(await context.Commands.AnyAsync(command => command.Id == commandId), Is.True);
+        }
+    }
+
+    [Test, Description("Companies cut from one platoon stay separate Units, so two in one Force need a Command.")]
+    public async Task ShouldPutTwoCompaniesCutFromALonePlatoonInANewCommandAsync()
+    {
+        int platoonId = await SeedUnitAsync(size: 50);
+
+        await SplitAsync([platoonId], [Kept(platoonId, 30)], [Cut(platoonId, 10), Cut(platoonId, 10)]);
+
+        List<UnitInstance> units = await GetUnitsAsync();
+        ForceOrder order = await GetOrderAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(units.Select(unit => unit.InitialStrength), Is.EqualTo(new[] { 30, 10, 10 }));
+            Assert.That(units[0].CommandId, Is.Null);
+            Assert.That(units[1].CommandId, Is.Not.Null.And.EqualTo(units[2].CommandId));
+            Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)platoonId, (int?)null)));
+        }
+    }
+
+    [Test, Description("Companies sent off separately are Forces of their own, in no Command.")]
+    public async Task ShouldLeaveSeparateCompaniesOutOfAnyCommandAsync()
+    {
+        int platoonId = await SeedUnitAsync(size: 50);
+
+        await SplitAsync([platoonId], [Kept(platoonId, 30)], [Cut(platoonId, 10)], [Cut(platoonId, 10)]);
+
+        List<UnitInstance> units = await GetUnitsAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(units, Has.Count.EqualTo(3));
+            Assert.That(units.Select(unit => unit.CommandId), Is.All.Null);
+        }
+    }
+
+    [Test, Description("Losses and wounded are shared by size, and nobody is created or lost.")]
+    public async Task ShouldShareTheLossesAndTheWoundedAsync()
+    {
+        int platoonId = await SeedUnitAsync(size: 50, healthy: 35, injured: 5);
+
+        await SplitAsync([platoonId], [Kept(platoonId, 40)], [Cut(platoonId, 10)]);
+
+        List<UnitInstance> units = await GetUnitsAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(units.Select(unit => unit.HealthyCount + unit.InjuredCount), Is.EqualTo(new[] { 32, 8 }));
+            Assert.That(units.Select(unit => unit.InitialStrength), Is.EqualTo(new[] { 40, 10 }));
+            Assert.That(units.Sum(unit => unit.HealthyCount), Is.EqualTo(35));
+            Assert.That(units.Sum(unit => unit.InjuredCount), Is.EqualTo(5));
+        }
+    }
+
+    [Test, Description("Two requests can both read a Force before either saves, and dividing it twice would create troops.")]
+    public async Task ShouldRefuseASplitOfAForceThatChangedAfterItWasReadAsync()
+    {
+        int platoonId = await SeedUnitAsync(size: 50);
+        bool hasOverlapped = false;
+
+        // The strategy is asked after the Unit is loaded, so a whole split made here overlaps the first one.
+        _contextActionService
+            .EvaluateActionAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), ForceActionType.SplitForce, Arg.Any<CancellationToken>())
+            .Returns(async _ =>
+            {
+                if (hasOverlapped == false)
+                {
+                    hasOverlapped = true;
+                    await SplitAsync([platoonId], [Kept(platoonId, 40)], [Cut(platoonId, 10)]);
+                }
+
+                return ServiceResult<ForceActionAvailability>.Succeed(ForceActionAvailability.Available());
+            });
+
+        ServiceResultBase result = await HandleAsync([platoonId], [Kept(platoonId, 40)], [Cut(platoonId, 10)]);
+
+        List<UnitInstance> units = await GetUnitsAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(units.Select(unit => unit.HealthyCount), Is.EqualTo(new[] { 40, 10 }));
+        }
+    }
+
+    [Test, Description("An unled Unit is measured by the troops it has left, not the strength it was recruited at.")]
+    public async Task ShouldDivideAnUnledUnitByTheTroopsItHasLeftAsync()
+    {
+        await SetLeadershipAsync(LeadershipModel.Unled);
+        (int commandId, int[] ids) = await SeedCommandAsync(100);
+        int settlerId = await SeedUnitAsync(size: 200, healthy: 150, commandId: commandId);
+
+        await SplitAsync([ids[0], settlerId], [Kept(ids[0], 100), Kept(settlerId, 125)], [Cut(settlerId, 25)]);
+
+        List<UnitInstance> units = await GetUnitsAsync();
+
+        Assert.That(units.Select(unit => unit.HealthyCount), Is.EqualTo(new[] { 100, 125, 25 }));
+    }
+
+    [Test, Description("Base groups have no commanders to keep them apart, so those sent to one Force become one Unit.")]
+    public async Task ShouldJoinUnledBaseGroupsInTheSameForceAsync()
+    {
+        await SetLeadershipAsync(LeadershipModel.Unled);
+        (int commandId, int[] ids) = await SeedCommandAsync(100, 100);
+
+        await SplitAsync(ids, [Kept(ids[0], 50), Kept(ids[1], 100)], [Cut(ids[0], 25), Cut(ids[0], 25)]);
+
+        List<UnitInstance> units = await GetUnitsAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(units.Select(unit => unit.InitialStrength), Is.EqualTo(new[] { 50, 100, 50 }));
+            Assert.That(units.Select(unit => unit.CommandId), Is.EqualTo(new int?[] { commandId, commandId, null }));
+        }
+    }
+
+    [Test, Description("The order names the Command, with the first group as what carried on and the rest as what the split produced.")]
+    public async Task ShouldRecordTheSplitOfACommandAsync()
+    {
+        (int commandId, int[] ids) = await SeedCommandAsync(50, 10);
+
+        await SplitAsync(ids, [Kept(ids[0], 40)], [Kept(ids[1], 10), Cut(ids[0], 10)]);
+
+        List<UnitInstance> units = await GetUnitsAsync();
+        ForceOrder order = await GetOrderAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((order.OrderType, order.OrderStatus), Is.EqualTo((ForceOrderType.SplitForce, ForceOrderStatus.Completed)));
+            Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)null, (int?)commandId)));
+            Assert.That(order.Participants.Where(p => p.Role == ForceOrderParticipantRole.Primary).Select(p => p.UnitInstanceId), Is.EqualTo(new[] { ids[0] }));
+            Assert.That(order.Participants.Where(p => p.Role == ForceOrderParticipantRole.Result).Select(p => p.UnitInstanceId), Is.EquivalentTo(new[] { ids[1], units[2].Id }));
+            Assert.That(units[2].CommandId, Is.EqualTo(commandId), "The first group with two Units keeps the Command, new Units included.");
+        }
+    }
+
+    [Test, Description("A Player who had spotted the Command has spotted every Force it became, or splitting would be a way to vanish.")]
+    public async Task ShouldKeepEveryResultingForceSpottedAsync()
+    {
+        (int commandId, int[] ids) = await SeedCommandAsync(10, 10, 10, 10);
+
+        await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
+        {
+            arrange.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _gameId, PlayerId = _otherPlayerId, CommandId = commandId, SpottedAtRound = 1, SpottedAtTurnSequence = 3 });
+            await arrange.SaveChangesAsync();
+        }
+
+        await SplitAsync(ids, [Kept(ids[0], 10), Kept(ids[1], 10)], [Kept(ids[2], 10)], [Kept(ids[3], 10)]);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        List<PlayerSpottedForce> rows = await context.PlayerSpottedForces.AsNoTracking().Where(row => row.GameId == _gameId).ToListAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rows.Select(row => (row.CommandId, row.UnitInstanceId)), Is.EquivalentTo(new (int?, int?)[] { (commandId, null), (null, ids[2]), (null, ids[3]) }));
+            Assert.That(rows.Select(row => (row.PlayerId, row.SpottedAtRound, row.SpottedAtTurnSequence)), Is.All.EqualTo((_otherPlayerId, 1, 3)));
+        }
+    }
+
+    [Test, Description("Only a Unit that is cut shares its cargo; the one beside it keeps its own.")]
+    public async Task ShouldShareOnlyTheCargoOfTheUnitThatIsCutAsync()
+    {
+        (_, int[] ids) = await SeedCommandAsync(50, 10);
+        await SeedCargoAsync(ids[0], 20_000);
+        await SeedCargoAsync(ids[1], 7_000);
+
+        await SplitAsync(ids, [Kept(ids[0], 40), Kept(ids[1], 10)], [Cut(ids[0], 10)]);
+
+        int newUnitId = (await GetUnitsAsync())[2].Id;
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Dictionary<int, long> quantityByUnitId = await context.AssetBankBalances
+            .Include(balance => balance.Bank)
+            .Where(balance => balance.Bank.UnitInstanceId == ids[0] || balance.Bank.UnitInstanceId == ids[1] || balance.Bank.UnitInstanceId == newUnitId)
+            .ToDictionaryAsync(balance => balance.Bank.UnitInstanceId!.Value, balance => balance.Quantity);
+
+        Assert.That(quantityByUnitId, Is.EquivalentTo(new Dictionary<int, long> { [ids[0]] = 16_000, [ids[1]] = 7_000, [newUnitId] = 4_000 }));
+    }
+
+    [Test, Description("One group is the Force as it stands.")]
+    public async Task ShouldRefuseASingleGroupAsync()
+    {
+        (_, int[] ids) = await SeedCommandAsync(10, 10);
+
+        await AssertRefusedAsync(ids, "A split must produce at least 2 forces.", [Kept(ids[0], 10), Kept(ids[1], 10)]);
+    }
+
+    [Test, Description("A Force with nobody in it is not a Force.")]
+    public async Task ShouldRefuseAnEmptyGroupAsync()
+    {
+        (_, int[] ids) = await SeedCommandAsync(10, 10);
+
+        await AssertRefusedAsync(ids, "Every force must have at least one unit.", [Kept(ids[0], 10), Kept(ids[1], 10)], []);
+    }
+
+    [Test, Description("A negative size could balance an oversized one, and so add up.")]
+    public async Task ShouldRefuseANegativeSizeAsync()
+    {
+        int platoonId = await SeedUnitAsync(size: 50);
+
+        await AssertRefusedAsync([platoonId], "Every piece must be larger than zero.", [Kept(platoonId, 60)], [Cut(platoonId, -10)]);
+    }
+
+    [Test, Description("A Unit of the Command left out of the order would be left out of the split without the Player being told.")]
+    public async Task ShouldRefuseToLeaveOutAUnitOfTheCommandAsync()
+    {
+        (_, int[] ids) = await SeedCommandAsync(10, 10, 10);
+
+        await AssertRefusedAsync([ids[0], ids[1]], "The split must cover the whole force.", [Kept(ids[0], 10)], [Kept(ids[1], 10)]);
+    }
+
+    [Test, Description("A listed Unit that no piece names would vanish from the division.")]
+    public async Task ShouldRefuseToLeaveAListedUnitOutOfTheGroupsAsync()
+    {
+        (_, int[] ids) = await SeedCommandAsync(10, 10, 10);
+
+        await AssertRefusedAsync(ids, "The split must cover the whole force.", [Kept(ids[0], 10)], [Kept(ids[1], 10)]);
+    }
+
+    [Test, Description("Splitting must not double as a way to combine Forces.")]
+    public async Task ShouldRefuseAUnitFromAnotherForceAsync()
+    {
+        (_, int[] ids) = await SeedCommandAsync(10, 10);
+        int strangerId = await SeedUnitAsync();
+
+        await AssertRefusedAsync([.. ids, strangerId], "The split must cover the whole force.", [Kept(ids[0], 10)], [Kept(ids[1], 10), Kept(strangerId, 10)]);
+    }
+
+    [Test, Description("Pieces that do not add up would create or lose troops.")]
+    public async Task ShouldRefusePiecesThatDoNotAddUpAsync()
+    {
+        int platoonId = await SeedUnitAsync(size: 50);
+
+        await AssertRefusedAsync([platoonId], "must add up to its full size of 50", [Kept(platoonId, 30)], [Cut(platoonId, 10)]);
+    }
+
+    [Test, Description("A Unit cannot be left standing with nobody in it.")]
+    public async Task ShouldRefuseAPieceWithNoTroopsAsync()
+    {
+        int platoonId = await SeedUnitAsync(size: 50, healthy: 1);
+
+        await AssertRefusedAsync([platoonId], "troops are left to divide it that way", [Kept(platoonId, 40)], [Cut(platoonId, 10)]);
+    }
+
+    [Test, Description("The toolbar's rules are run again on fresh state, and refuse in the same words.")]
+    public async Task ShouldRefuseInTheStrategysOwnWordsAsync()
+    {
+        (_, int[] ids) = await SeedCommandAsync(10, 10);
+        TheStrategySays(ForceActionAvailability.Blocked(["Settler is in battle."]));
+
+        await AssertRefusedAsync(ids, "Settler is in battle.", [Kept(ids[0], 10)], [Kept(ids[1], 10)]);
+    }
+
+    [Test, Description("Another Player's Unit cannot be reorganised.")]
+    public async Task ShouldForbidSplittingAnotherPlayersUnitAsync()
+    {
+        int unitId = await SeedUnitAsync(size: 50, playerId: _otherPlayerId);
+
+        ServiceResultBase result = await AssertRefusedAsync([unitId], "does not belong to you", [Kept(unitId, 40)], [Cut(unitId, 10)]);
+
+        Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Forbidden));
+    }
+
+    [Test, Description("A Unit that is not in the game is not found, rather than a fault in the division.")]
+    public async Task ShouldNotFindAnUnknownUnitAsync()
+    {
+        ServiceResultBase result = await AssertRefusedAsync([999_999], "not in this game", [Kept(999_999, 40)], [Cut(999_999, 10)]);
+
+        Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.NotFound));
+    }
+
+    [Test, Description("The toolbar never checks whose turn it is, so the order has to.")]
+    public async Task ShouldForbidSplittingOnAnotherPlayersTurnAsync()
+    {
+        (_, int[] ids) = await SeedCommandAsync(10, 10);
+        ItIsTheTurnOf(_otherPlayerId, playerTurnId: 1);
+
+        ServiceResultBase result = await AssertRefusedAsync(ids, expectedError: null, [Kept(ids[0], 10)], [Kept(ids[1], 10)]);
+
+        Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Forbidden));
+    }
+
+    /// <summary>Asserts the split fails and leaves every Unit as it was.</summary>
+    private async Task<ServiceResultBase> AssertRefusedAsync(IReadOnlyCollection<int> unitIds, string? expectedError, params SplitFormationsPiece[][] groups)
+    {
+        List<UnitInstance> before = await GetUnitsAsync();
+        ServiceResultBase result = await HandleAsync(unitIds, groups);
+        List<UnitInstance> after = await GetUnitsAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(after.Select(Describe), Is.EqualTo(before.Select(Describe)));
+
+            if (expectedError is not null)
+            {
+                Assert.That(result.Errors, Has.Some.Contains(expectedError));
+            }
+        }
+
+        return result;
+
+        static (int, int?, int, int, int, long) Describe(UnitInstance unit)
+        {
+            return (unit.Id, unit.CommandId, unit.InitialStrength, unit.HealthyCount, unit.InjuredCount, unit.CampaignMovementRemaining);
+        }
+    }
+}

@@ -1,3 +1,4 @@
+using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Diplomacy.Services;
@@ -284,7 +285,8 @@ internal class CancelForceActivityHandlerTests : GameSqlServerTestBase
             new TileAssetReader(),
             new SpottedForceReader(),
             new PlayerRelationshipReader(),
-            Substitute.For<IContactReachReader>());
+            Substitute.For<IContactReachReader>(),
+            Substitute.For<IMediator>());
 
         var handler = new CancelForceActivityHandler(
             NullLogger<CancelForceActivityHandler>.Instance,

@@ -282,4 +282,20 @@ describe("SplitForceDialog", () => {
 
     expect(await screen.findByText(/already moved this turn/)).toBeInTheDocument();
   });
+
+  /** Closing then would hide a refusal. */
+  it("stays open while the split is being sent", async () => {
+    const user = userEvent.setup();
+    splitForce.mockReturnValue(new Promise(() => {}));
+
+    const { onClose } = renderDialog();
+
+    await waitForLayout();
+    await user.click(cutButtons()[0]);
+    await user.click(screen.getByRole("button", { name: "Split into 2 forces" }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

@@ -115,6 +115,38 @@ internal class SpottingService(
         return ServiceResultBase.Succeed();
     }
 
+    /// <inheritdoc />
+    public async Task CopySpottingAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        ForceKey original,
+        IReadOnlyCollection<ForceKey> resultingForces,
+        CancellationToken cancelToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(resultingForces);
+
+        IQueryable<PlayerSpottedForce> rows = context.PlayerSpottedForces.AsNoTracking().Where(row => row.GameId == gameId);
+
+        rows = original.Kind == RecordType.Command ? rows.Where(row => row.CommandId == original.Id) : rows.Where(row => row.UnitInstanceId == original.Id);
+
+        List<PlayerSpottedForce> originalRows = await rows.ToListAsync(cancelToken);
+
+        context.PlayerSpottedForces.AddRange(resultingForces
+            .Where(force => force != original)
+            .SelectMany(force => originalRows.Select(row => new PlayerSpottedForce
+            {
+                GameId = gameId,
+                PlayerId = row.PlayerId,
+                UnitInstanceId = force.Kind == RecordType.Unit ? force.Id : null,
+                CommandId = force.Kind == RecordType.Command ? force.Id : null,
+                SpottedAtRound = row.SpottedAtRound,
+                SpottedOnPlayerTurnId = row.SpottedOnPlayerTurnId,
+                SpottedAtTurnSequence = row.SpottedAtTurnSequence,
+                AnsweredAtRound = row.AnsweredAtRound
+            })));
+    }
+
     /// <summary>
     /// Every other coalition that can see the moved Force at its destination rolls for it, using the witness service's search rather than each coalition's whole view.
     /// </summary>

@@ -1,3 +1,4 @@
+using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
@@ -9,8 +10,13 @@ using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Maps.TileAssets.Classes;
 using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
+using AscendantEmpire.Application.Features.Military;
+using AscendantEmpire.Application.Features.Military.Handlers;
+using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
 
 using Microsoft.EntityFrameworkCore;
+
+using static AscendantEmpire.Application.Common.ServiceResultBase;
 
 namespace AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 
@@ -22,7 +28,8 @@ internal sealed class ForceActionContextBuilder(
     ITileAssetReader tileAssetReader,
     ISpottedForceReader spottedForceReader,
     IPlayerRelationshipReader relationshipReader,
-    IContactReachReader contactReachReader) : IForceActionContextBuilder
+    IContactReachReader contactReachReader,
+    IMediator mediator) : IForceActionContextBuilder
 {
     public async Task<IReadOnlyCollection<ForceActionContext>?> BuildAsync(
         int gameId,
@@ -57,6 +64,7 @@ internal sealed class ForceActionContextBuilder(
         }
 
         selectedForces = await HideUnmetTileOwnersAsync(context, gameId, playerId, selectedForces, cancelToken);
+        selectedForces = await WithTierSizesAsync(playerId, selectedForces, cancelToken);
 
         // Every tile the selection stands on. The selection bar can only offer Forces from one tile today, so this is virtually always a single id —
         // but grouping by tile costs nothing here and means a cross-tile selection would need no change to this builder.
@@ -94,8 +102,7 @@ internal sealed class ForceActionContextBuilder(
         IReadOnlyDictionary<int, IReadOnlySet<int>> unmetPlayersInReachByTileId =
             await contactReachReader.GetPlayersInReachAsync(context, gameId, playerId, occupiedTileIds, cancelToken);
 
-        // A fixed number of queries, whatever the size of the selection. That fixed cost is the promise the pure-strategy design rests on: the toolbar's price is
-        // set by the pipeline, not by how many Forces the player selected or how many action types exist.
+        // The queries above grow only with the distinct commissioned organisations selected, never with how many Forces are selected or how many action types exist.
         Dictionary<int, List<ForceActionForce>> forcesByTileId = forcesOnOccupiedTiles
             .Select(force => WithCarrying(force, capacityByForceId))
             .GroupBy(force => force.CampaignMapTileId)
@@ -159,6 +166,8 @@ internal sealed class ForceActionContextBuilder(
                     UnitInstanceId = force.Id,
                     PlayerId = force.PlayerId,
                     CampaignMapTileId = force.CampaignMapTileId,
+                    CommandId = force.CommandId,
+                    InitialStrength = force.InitialStrength,
                     // The compiled snapshot always exists: a Force cannot be spawned from an uncompiled template.
                     DisplayName = force.Name ?? force.UnitTemplate.Compiled!.DisplayName,
                     HealthyCount = force.HealthyCount,
@@ -215,6 +224,27 @@ internal sealed class ForceActionContextBuilder(
 
         return forces.ConvertAll(force => force.TileOwnedByPlayerId is int ownerPlayerId && unmetPlayerIds.Contains(ownerPlayerId)
             ? force with { TileOwnerFactionName = UnknownPeople.DISPLAY_NAME }
+            : force);
+    }
+
+    /// <summary>
+    /// Fills in the formation sizes of each commissioned Force, reading each organisation once. One that cannot be read is left with none.
+    /// </summary>
+    private async Task<List<ForceActionForce>> WithTierSizesAsync(int playerId, List<ForceActionForce> forces, CancellationToken cancelToken)
+    {
+        int[] commissionedTagIds = [.. forces.Select(force => force.Organisation).OfType<ForceActionOrganisation>().Where(organisation => !organisation.IsUnled).Select(organisation => organisation.TagId).Distinct()];
+
+        var sizesByTagId = new Dictionary<int, IReadOnlyCollection<int>>();
+
+        foreach (int tagId in commissionedTagIds)
+        {
+            ServiceResult<OrganisationStructureView> structureResult = await mediator.Send(new GetOrganisationStructureRequest(playerId, tagId), cancelToken);
+
+            sizesByTagId[tagId] = structureResult is { HasSucceeded: true, SuccessValue: OrganisationStructureView structure } ? FormationSizes.For(structure) : [];
+        }
+
+        return forces.ConvertAll(force => force.Organisation is ForceActionOrganisation organisation && sizesByTagId.TryGetValue(organisation.TagId, out IReadOnlyCollection<int>? tierSizes)
+            ? force with { Organisation = organisation with { TierSizes = tierSizes } }
             : force);
     }
 

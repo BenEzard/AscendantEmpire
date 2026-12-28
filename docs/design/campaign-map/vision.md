@@ -158,6 +158,8 @@ The roll is deterministic, seeded from the round, the observing Player and the F
 
 What is spotted is the **Force**: a Unit in no Command, or a whole Command. Spotting any Unit in a Command spots the Command, so its Units are shown or hidden together.
 
+Splitting never hides anybody: every Force a split leaves behind is spotted by each Player who had spotted the original, with the same stamp and the same answer on a shared tile.
+
 The start of each round first clears every Force that has left a Player's Sight, then rolls for every enemy Force in it not yet spotted. A step rolls in both directions: every other Player who can see the moved Force at its destination rolls for it, and the moving Player rolls for every enemy Force now in their Sight. Spotting by one ally is copied to the rest, keeping the earliest stamp.
 
 When spotting first goes live in a game already under way, every enemy Force starts hidden until the next round's roll.

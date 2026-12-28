@@ -99,6 +99,13 @@ export default function SplitForceDialog({ show, gameId, playerId, forceId, unit
     splitMutation.mutate({ unitInstanceId: forceId, groupSizes: groups.map((group) => group.size) });
   };
 
+  // Escape, the backdrop and the close button all come through here, and closing mid-split would hide a refusal.
+  const closeUnlessSplitting = () => {
+    if (!splitMutation.isPending) {
+      onClose();
+    }
+  };
+
   return (
     <Modal
       open={show}
@@ -107,7 +114,7 @@ export default function SplitForceDialog({ show, gameId, playerId, forceId, unit
         "Split Force",
         options == null ? null : `${options.displayName} (${options.leadershipModel}) - ${options.totalStrength.toLocaleString()}`,
       )}
-      onClose={onClose}
+      onClose={closeUnlessSplitting}
       size="lg"
       panelClassName="thick-border-modal"
       footer={

@@ -97,6 +97,12 @@ internal sealed record ForceActionForce
 
     public required int CampaignMapTileId { get; init; }
 
+    /// <summary>The Command the Unit serves in, or null when it is in none.</summary>
+    public int? CommandId { get; init; }
+
+    /// <summary>The Unit's full size, which sets a commissioned Unit's formations whatever it has lost since.</summary>
+    public int InitialStrength { get; init; }
+
     /// <summary>The Force's own name, or the compiled template's display name when it has not been named.</summary>
     public required string DisplayName { get; init; }
 
@@ -248,6 +254,9 @@ internal sealed record ForceActionOrganisation
 
     /// <summary>The largest a single unled Force may be; null otherwise.</summary>
     public required int? UnledMaxSize { get; init; }
+
+    /// <summary>The troops in one formation of each tier the Player may field, smallest first. Filled only for a selected commissioned Unit.</summary>
+    public IReadOnlyCollection<int> TierSizes { get; init; } = [];
 
     /// <summary>Whether this tag's formations are unled, and so sized in whole multiples of <see cref="UnledBaseSize"/>.</summary>
     public bool IsUnled => LeadershipModel == Domain.Enums.UnitDesigns.LeadershipModel.Unled;

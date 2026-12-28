@@ -12,7 +12,10 @@ export default function HierarchyNodeCard({ node }: { node: HierarchyNode }) {
       {node.rank != null ? <RankInsignia rank={node.rank} /> : null}
       {node.imageSrc != null ? <img className="h-10 w-10 object-contain" alt="" src={node.imageSrc} draggable={false} /> : null}
       <span className="whitespace-pre text-xs font-semibold text-slate-800">{node.label}</span>
-      <span className="text-[10px] text-slate-500">{node.troops.toLocaleString()}</span>
+      <span className="text-[10px] text-slate-500">
+        {node.troops.toLocaleString()}
+        {node.injured ? ` (${node.injured.toLocaleString()} wounded)` : null}
+      </span>
     </div>
   );
 }

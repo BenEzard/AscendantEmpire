@@ -2,6 +2,7 @@ import { toCommissionedOrganisation, type ForceOrganisation } from "../forceOrga
 import {
   INITIAL_COLLAPSE_STATE,
   buildCommandTree,
+  buildForceNode,
   collapsibleLevels,
   isBranchCollapsed,
   summariseChildren,
@@ -46,6 +47,11 @@ function savedOrganisation(staffPlural: string | null, cohortPlural: string | nu
       { tierIndex: 2, name: "Cohort", namePlural: cohortPlural, multiplier: 5 },
     ],
   });
+}
+
+/** A Unit as the split dialog shows it: its label, and the full size of each formation directly under it. */
+function outline(node: HierarchyNode): [string, number[]] {
+  return [node.label, node.children.map((child) => child.size)];
 }
 
 function levels(node: HierarchyNode): (number | undefined)[] {
@@ -118,6 +124,40 @@ describe("collapsibleLevels", () => {
 
     expect(isBranchCollapsed(collapse, "command/1/0")).toBe(true);
     expect(isBranchCollapsed(collapse, "command/1")).toBe(true);
+  });
+});
+
+describe("buildForceNode", () => {
+  /** A Unit belongs to the smallest tier that can hold it, with full formations first and the remainder last. */
+  it.each([
+    { size: 10, expected: ["Settler Company", []] },
+    { size: 30, expected: ["Settler Platoon", [10, 10, 10]] },
+    { size: 60, expected: ["Settler Battalion", [50, 10]] },
+    { size: 90, expected: ["Settler Battalion", [50, 40]] },
+  ])("works out the formations of a Unit of $size", ({ size, expected }) => {
+    expect(outline(buildForceNode(force(INFANTRY, size)))).toEqual(expected);
+  });
+
+  it("divides a formation under strength by the same rule", () => {
+    const [, remainder] = buildForceNode(force(INFANTRY, 90)).children;
+
+    expect(outline(remainder)).toEqual(["Platoon", [10, 10, 10, 10]]);
+  });
+
+  /** The Player has changed their tiers since it was recruited, so no formation can be cut from it. */
+  it.each([55, 200])("shows a Unit of %i, which fits no tier, as a single card with nobody in command", (size) => {
+    expect(buildForceNode(force(INFANTRY, size))).toMatchObject({ label: "Settler", rank: null, children: [] });
+  });
+
+  it("keeps the shape of a Unit with losses, and shares the troops it has left between its formations", () => {
+    const platoon = buildForceNode({ ...force(INFANTRY, 50), current: { troops: 40, injured: 5 } });
+
+    expect(platoon).toMatchObject({ troops: 40, injured: 5, size: 50 });
+    expect(platoon.children.map(({ troops, size, injured }) => [troops, size, injured])).toEqual(Array(5).fill([8, 10, undefined]));
+  });
+
+  it("puts what is left over from an unled Unit's base groups on the last of them", () => {
+    expect(buildForceNode(force(SETTLERS, 160)).children.map((group) => group.size)).toEqual([25, 25, 25, 25, 25, 35]);
   });
 });
 

@@ -21,7 +21,7 @@ This is the design for the toolbar as a whole. It offers **Split Force**, **Crea
 | Make Contact — availability, the contact endpoint and the introduction card | Built — **D-1**, see [The Make Contact strategy](#the-make-contact-strategy-d-1) |
 | Manage Cargo — availability, options endpoint, write handler and dialog | Built — **F-34**, **F-42**, **F-40** and **RS-60**, see [The Manage Cargo strategy](#the-manage-cargo-strategy-f-34) |
 | Cancel Activity — availability, confirmation and the cancel endpoint | Built — **CD-18**, see [The Cancel Activity strategy](#the-cancel-activity-strategy-cd-18) |
-| Executing a split — split handler, options endpoint and parameter dialog | Built — **TM-4**, see [Executing a split](#executing-a-split-tm-4) |
+| Executing a split — split handler, options endpoint and parameter dialog | Built — **TM-4** and **F-72**, see [Executing a split](#executing-a-split-tm-4) |
 | Executing a settlement founding — the settle endpoint, the name dialog and construction | Built — **CD-1**, see [settlements.md](../settlements.md#founding-one) |
 
 Every action the toolbar offers now executes. See [Open questions](#open-questions) for what is
@@ -33,10 +33,7 @@ Per [Terminology.md](../../Terminology.md), a **Force** is whatever occupies a t
 either a single `Unit` (modelled by `UnitInstance`) or a `Command` of several. That is what the player
 selects and what this toolbar acts on, so everything here is named `Force*`.
 
-Force is a category rather than a type — there is no Force entity — so the pipeline works on flat
-projections carrying a `RecordType` that says which kind it holds. Today only Units are ever fielded,
-so every Force the toolbar sees is a Unit; the naming is what lets Commands arrive without a second
-pipeline beside this one.
+Force is a category rather than a type — there is no Force entity — so the pipeline works on flat projections, one for each Unit. A selected Command is sent as all of its Units, and each is judged by itself. A strategy that needs to know a Unit serves beside others reads `CommandId` on the projections, as Split Force does.
 
 ## Context: the surrounding code
 
@@ -211,11 +208,14 @@ evaluates all of its rules and returns every failure.
 
 | Rule | Read from | Outcome when it fails |
 |---|---|---|
-| Organisation tag's `LeadershipModel` is `Unled` | `Compiled.OrganisationTag` | **Hidden** (`null`) — structural, cannot change this turn |
-| `Healthy + Injured >= 2 × UnledBaseSize` | tag + soldier counts | Disabled: *"…is too small to split — splitting requires at least 50 troops (2 × 25)."* |
-| No campaign movement points spent this turn | Force vs. compiled template | Disabled: *"Unit has already moved this turn. Splitting requires a full turn."* |
+| A lone commissioned Unit has formations under its commander, and its size fits the player's tiers | `InitialStrength` + the player's structure for the tag | **Hidden** (`null`) — structural, cannot change this turn |
+| A lone unled Unit has `Healthy + Injured >= 2 × UnledBaseSize` | tag + troop counts | Disabled: *"…is too small to split."* |
+| Not in battle | Force | Disabled: *"…is in battle."* |
+| No campaign movement points spent this turn | Force vs. compiled template | Disabled: *"…has already moved this turn. Splitting requires a full turn."* |
 
-Note the third rule is *full* movement, not *any* movement — splitting costs the whole turn, so
+A Unit serving in a Command beside others skips the first two rules, because the Command can always be divided between its Units.
+
+Note the last rule is *full* movement, not *any* movement — splitting costs the whole turn, so
 `CampaignMovementRemaining` must still be **at least** the template's `CampaignMovementPoints`. Because
 unspent movement carries, that does not prove the Force has not moved — see
 [unit-movement.md](unit-movement.md#movement-in-context-actions).
@@ -228,6 +228,8 @@ The floor is `UnledSplitRules.MINIMUM_DIVISIONS × UnledBaseSize`, read from the
 path validates against, so the button and the handler cannot disagree about what is too small to divide.
 
 ### Executing a split (TM-4)
+
+The button opens one of two dialogs, and `SplitSelectedForceDialog` picks which. An unled Unit by itself is divided into a row of groups, described here. A commissioned Unit or a Command is divided as a tree, described under [Splitting a Command or a commissioned Unit](#splitting-a-command-or-a-commissioned-unit-f-72).
 
 The button opens a dialog, because a split needs the sizes of the groups it is to produce and nothing else
 can supply them. The dialog reads what it needs from
@@ -281,8 +283,9 @@ going to the earlier one. The dialog previews that apportionment with the same a
 it: letting a player choose where the casualties go would let them concentrate every one into a group they
 then disband.
 
-Three things about `SplitForceHandler` are worth knowing from here:
+What to know about `SplitForceHandler` from here:
 
+- **It takes only an unled Unit that stands alone.** Any other Force is refused, since its pieces have to follow its formations.
 - **It re-runs this very strategy** through `IForceContextActionService.EvaluateActionAsync` before it
   divides anything, and refuses with the reasons it collects — the same arrangement the settlement handler
   uses, so a refusal's wording is the wording the disabled button would have shown.
@@ -295,9 +298,26 @@ Three things about `SplitForceHandler` are worth knowing from here:
   row is written, with the original as the `Primary` participant and one `Result` participant per Force
   created. It is not a standing order; it exists because that row is what the event log reads.
 
-**One force, not a selection.** One dialog carves one Force, so a selection of several is turned away with
-a toast rather than pooled — the same exception the settlement dialog makes, and for the same reason: the
-endpoint takes one force id, so there is nothing for the backend to aggregate.
+**One Force, not a selection.** One dialog divides one Force, so a selection of several is turned away with a toast rather than pooled. A Command counts as one Force. After either kind of split the selection is cleared, because it describes the Force as it was.
+
+### Splitting a Command or a commissioned Unit (F-72)
+
+`SplitFormationsDialog` shows the Force as the same tree of formations the Forces page draws, and every tree in it is one Force the split would produce. The rules for what can be cut are in [military-organisation.md](military-organisation.md#splitting-and-merging).
+
+- **Cut** — clicking the line above a Unit or formation moves it into a new tree to the right.
+- **Drag** — a Unit or formation can be dropped on any other tree. A tree whose last piece leaves is removed.
+- **Join** — the plus between two trees puts them together, in the place of the left one.
+
+A formation rejoins the Unit it was cut from when both are in the same tree. Two formations of a commissioned Unit without that Unit stay apart, as Units of their own. Each piece's card shows the troops it would have, which the server works out again for itself. The figures on the formations inside a piece are approximate when it has losses, because rounding can move a soldier or so once one is cut out.
+
+It posts to `POST /force-orders/split-formations`: every Unit of the Force, and each resulting Force as a list of pieces. A piece is a Unit id, a size, and whether it is the part the existing Unit becomes. `SplitFormationsHandler` checks that:
+
+- the Units are the player's own, it is the player's Turn, and this strategy allows the split;
+- they are every living Unit of one Force, and the pieces name exactly those Units;
+- each Unit's pieces add up to its size, follow its organisation, and each come away with some troops;
+- no Unit has changed since it was read, so two requests sent together cannot divide the same troops twice. `SplitForceHandler` makes the same check.
+
+The first resulting Force with two or more Units keeps the original Command, any other such Force gets a new one, and a Unit left by itself is in none. A Command left with no Units stays as a row, because past orders refer to it. Everyone who could see the original Force can see each resulting one, and every Unit's movement is spent. One completed `ForceOrder` is written against the original Force, with the first resulting Force's Units as `Primary` participants and the others as `Result`.
 
 ## The settlement strategies — Create Village and Establish Camp (UD-56)
 

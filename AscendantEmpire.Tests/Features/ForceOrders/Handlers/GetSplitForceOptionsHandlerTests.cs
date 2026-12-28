@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Common;
+using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Diplomacy.Services;
@@ -7,7 +8,9 @@ using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Maps.TileAssets.Services;
+using AscendantEmpire.Application.Features.Military.Handlers;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
+using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
@@ -54,6 +57,12 @@ internal class GetSplitForceOptionsHandlerTests : InMemoryTestBase
     [SetUp]
     public async Task SetUp()
     {
+        IMediator mediator = Substitute.For<IMediator>();
+
+        mediator
+            .Send(Arg.Any<GetOrganisationStructureRequest>(), Arg.Any<CancellationToken>())
+            .Returns(ServiceResult<OrganisationStructureView>.Fail("No organisation is set up in these tests."));
+
         _handler = new GetSplitForceOptionsHandler(
             NullLogger<GetSplitForceOptionsHandler>.Instance,
             new ForceActionContextBuilder(
@@ -63,7 +72,8 @@ internal class GetSplitForceOptionsHandlerTests : InMemoryTestBase
                 new TileAssetReader(),
                 new SpottedForceReader(),
                 new PlayerRelationshipReader(),
-                Substitute.For<IContactReachReader>()));
+                Substitute.For<IContactReachReader>(),
+                mediator));
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 

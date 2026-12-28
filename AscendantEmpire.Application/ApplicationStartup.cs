@@ -151,6 +151,7 @@ public static class ApplicationStartup
         services.AddScoped<IAssetBankCreditService, AssetBankCreditService>();
         services.AddScoped<IAssetBankDeliveryService, AssetBankDeliveryService>();
         services.AddScoped<IAssetBankCargoService, AssetBankCargoService>();
+        services.AddScoped<ICargoDivisionService, CargoDivisionService>();
         services.AddScoped<IAssetRoundRecorder, AssetRoundRecorder>();
         services.AddScoped<IForceCarryingCapacityReader, ForceCarryingCapacityReader>();
         services.AddScoped<IForceCargoReader, ForceCargoReader>();

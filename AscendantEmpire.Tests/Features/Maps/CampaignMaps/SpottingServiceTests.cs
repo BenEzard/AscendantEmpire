@@ -345,6 +345,48 @@ internal class SpottingServiceTests : InMemoryTestBase
         Assert.That(row.SpottedAtRound, Is.EqualTo(3));
     }
 
+    [Test, Description("Every Force a split leaves is spotted by whoever had spotted the original, with the same stamp and answer, so splitting never hides anybody.")]
+    public async Task ShouldCopySpottingToEveryForceASplitLeavesAsync()
+    {
+        const int thirdPlayerId = 3;
+
+        await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
+        {
+            arrange.PlayerSpottedForces.AddRange(
+                new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = _WATCHER_PLAYER_ID, CommandId = 5, SpottedAtRound = 3, SpottedOnPlayerTurnId = 40, SpottedAtTurnSequence = 7, AnsweredAtRound = 4 },
+                new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = thirdPlayerId, CommandId = 5, SpottedAtRound = 2 });
+
+            await arrange.SaveChangesAsync();
+        }
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await _service.CopySpottingAsync(
+                context,
+                _GAME_ID,
+                new ForceKey(RecordType.Command, 5),
+                [new ForceKey(RecordType.Command, 5), new ForceKey(RecordType.Command, 6), new ForceKey(RecordType.Unit, 9)]);
+
+            await context.SaveChangesAsync();
+        }
+
+        (int PlayerId, int Round, int? TurnId, int Sequence, int? Answered)[] expected = [(_WATCHER_PLAYER_ID, 3, 40, 7, 4), (thirdPlayerId, 2, null, 0, null)];
+        List<PlayerSpottedForce> rows = await RowsAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rows, Has.Count.EqualTo(6));
+            Assert.That(StampsOf(row => row.CommandId == 5), Is.EquivalentTo(expected));
+            Assert.That(StampsOf(row => row.CommandId == 6 && row.UnitInstanceId is null), Is.EquivalentTo(expected));
+            Assert.That(StampsOf(row => row.UnitInstanceId == 9 && row.CommandId is null), Is.EquivalentTo(expected));
+        }
+
+        IEnumerable<(int, int, int?, int, int?)> StampsOf(Func<PlayerSpottedForce, bool> isForce)
+        {
+            return rows.Where(isForce).Select(row => (row.PlayerId, row.SpottedAtRound, row.SpottedOnPlayerTurnId, row.SpottedAtTurnSequence, row.AnsweredAtRound));
+        }
+    }
+
     private async Task ReconcileAsync()
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();

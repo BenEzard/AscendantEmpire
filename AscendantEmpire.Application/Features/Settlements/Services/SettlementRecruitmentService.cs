@@ -5,6 +5,7 @@ using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Military;
 using AscendantEmpire.Application.Features.Military.Handlers;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Turns.Services;
@@ -235,7 +236,7 @@ internal class SettlementRecruitmentService(
             return structureResult;
         }
 
-        List<int> legalSizes = GetTierSizes(structureResult.SuccessValue);
+        List<int> legalSizes = FormationSizes.For(structureResult.SuccessValue);
 
         if (legalSizes.Count == 0)
         {
@@ -245,32 +246,6 @@ internal class SettlementRecruitmentService(
         return legalSizes.Contains(unit.Troops)
             ? ServiceResultBase.Succeed()
             : Refuse(playerId, settlementId, [$"This unit can only be recruited at these sizes: {string.Join(", ", legalSizes)}."]);
-    }
-
-    /// <summary>The troops in one formation of each tier the Player may field, smallest first.</summary>
-    /// <remarks>
-    /// Stops at the first tier too large for the officer who leads it, since every tier above contains it.
-    /// </remarks>
-    private static List<int> GetTierSizes(OrganisationStructureView structure)
-    {
-        List<int> sizes = [];
-        long size = 1;
-
-        foreach (OrganisationTierView tier in structure.Tiers.OrderBy(tier => tier.TierIndex).Take(structure.MaxTiers))
-        {
-            size *= tier.Multiplier;
-
-            int maximumSize = structure.RankMaxSoldiers.ElementAtOrDefault(tier.TierIndex - 1) ?? int.MaxValue;
-
-            if (size > maximumSize)
-            {
-                break;
-            }
-
-            sizes.Add((int)size);
-        }
-
-        return sizes;
     }
 
     /// <summary>

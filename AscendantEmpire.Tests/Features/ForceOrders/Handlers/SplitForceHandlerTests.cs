@@ -3,12 +3,18 @@ using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
 using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
+using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Forces;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -130,17 +136,26 @@ internal class SplitForceHandlerTests : GameSqlServerTestBase
     {
         var playerTurnService = new PlayerTurnService(NullLogger<PlayerTurnService>.Instance, DbFactory);
 
+        var provisioningService = new AssetBankProvisioningService(
+            NullLogger<AssetBankProvisioningService>.Instance,
+            new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance));
+
         var handler = new SplitForceHandler(
             NullLogger<SplitForceHandler>.Instance,
             DbFactory,
             new OwnCampaignTurnService(NullLogger<OwnCampaignTurnService>.Instance, _campaignTurnService),
             _contextActionService,
-            new ForceLifecycleWriter(
-                NullLogger<ForceLifecycleWriter>.Instance,
-                playerTurnService,
-                new AssetBankProvisioningService(
-                    NullLogger<AssetBankProvisioningService>.Instance,
-                    new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance))));
+            new ForceLifecycleWriter(NullLogger<ForceLifecycleWriter>.Instance, playerTurnService, provisioningService),
+            new CargoDivisionService(
+                new ForceCarryingCapacityReader(new PlayerCarryingCapacityReader()),
+                provisioningService,
+                new AssetBankCargoService(NullLogger<AssetBankCargoService>.Instance)),
+            new SpottingService(
+                NullLogger<SpottingService>.Instance,
+                Substitute.For<ISightDataReader>(),
+                Substitute.For<IFieldOfViewService>(),
+                Substitute.For<IWitnessService>(),
+                Substitute.For<ICoalitionResolver>()));
 
         return await handler.Handle(new SplitForceRequest(_gameId, _playerId, unitInstanceId, groupSizes), CancellationToken.None);
     }
@@ -318,6 +333,41 @@ internal class SplitForceHandlerTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Two requests can both read a Force before either saves, and dividing it twice would create troops.")]
+    public async Task ShouldRefuseASplitOfAForceThatChangedAfterItWasReadAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        int settlerId = await SeedSettlerAsync();
+        bool hasOverlapped = false;
+
+        // The strategy is asked after the Unit is loaded, so a whole split made here overlaps the first one.
+        _contextActionService
+            .EvaluateActionAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<IReadOnlyCollection<int>>(), Arg.Any<ForceActionType>(), Arg.Any<CancellationToken>())
+            .Returns(async _ =>
+            {
+                if (hasOverlapped == false)
+                {
+                    hasOverlapped = true;
+                    ServiceResult<SplitForceResult> overlapping = await HandleAsync(settlerId, [_UNLED_BASE_SIZE, 75]);
+                    Assert.That(overlapping.HasSucceeded, Is.True, () => string.Join("; ", overlapping.Errors));
+                }
+
+                return ServiceResult<ForceActionAvailability>.Succeed(ForceActionAvailability.Available());
+            });
+
+        ServiceResult<SplitForceResult> result = await HandleAsync(settlerId, [_UNLED_BASE_SIZE, 75]);
+
+        List<UnitInstance> forcesOnTile = await SplitForcesOnTileAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(forcesOnTile.Select(force => force.HealthyCount), Is.EqualTo(new[] { _UNLED_BASE_SIZE, 75 }));
+        }
+    }
+
     [Test, Description("Splitting costs the whole turn, so no group may march on afterwards — otherwise a player could divide a Force and still move every piece of it.")]
     public async Task ShouldSpendTheWholeTurnOnEveryGroupAsync()
     {
@@ -389,6 +439,122 @@ internal class SplitForceHandlerTests : GameSqlServerTestBase
             .AnyAsync(row => row.UnitInstanceId == newForceId && row.EventType == ForceHistoryEventType.Created);
 
         Assert.That(hasCreatedRow, Is.True);
+    }
+
+    [Test, Description("Cargo is shared by healthy troops, so a split neither strands the load with the original Unit nor changes how much there is.")]
+    public async Task ShouldShareTheCargoBetweenTheGroupsAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        int settlerId = await SeedSettlerAsync();
+
+        await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
+        {
+            var bank = new AssetBank { PlayerId = _playerId, Kind = AssetBankKind.Unit, UnitInstanceId = settlerId };
+            int hidesAssetId = await arrange.Assets.Where(a => a.Code == "RawMaterials.RawMaterials.Hides").Select(a => a.Id).SingleAsync();
+
+            arrange.AssetBankBalances.Add(new AssetBankBalance { Bank = bank, AssetId = hidesAssetId, Quantity = 40_000 });
+            await arrange.SaveChangesAsync();
+        }
+
+        ServiceResult<SplitForceResult> result = await HandleAsync(settlerId, [_UNLED_BASE_SIZE, 75]);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int newForceId = result.SuccessValue!.Groups.Single(group => !group.IsOriginalForce).UnitInstanceId;
+
+        Dictionary<int, long> quantityByForceId = await context.AssetBankBalances
+            .Include(balance => balance.Bank)
+            .Where(balance => balance.Bank.UnitInstanceId == settlerId || balance.Bank.UnitInstanceId == newForceId)
+            .ToDictionaryAsync(balance => balance.Bank.UnitInstanceId!.Value, balance => balance.Quantity);
+
+        Assert.That(quantityByForceId, Is.EquivalentTo(new Dictionary<int, long> { [settlerId] = 10_000, [newForceId] = 30_000 }));
+    }
+
+    [Test, Description("The strategy now also allows commissioned Units, which these sizes cannot describe, so they are refused here rather than cut anywhere.")]
+    public async Task ShouldRefuseACommissionedUnitAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        int settlerId = await SeedSettlerAsync();
+
+        await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
+        {
+            Tag tag = await arrange.CompiledUnitTemplates.Where(c => c.UnitTemplateId == _settlerTemplateId).Select(c => c.OrganisationTag!).SingleAsync();
+            tag.LeadershipModel = LeadershipModel.Commissioned;
+            await arrange.SaveChangesAsync();
+        }
+
+        ServiceResult<SplitForceResult> result = await HandleAsync(settlerId, [33, 67]);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Has.One.Contains("is not an unled force"));
+            Assert.That(await SplitForcesOnTileAsync(), Has.Exactly(1).Items);
+        }
+    }
+
+    [Test, Description("A Unit serving beside others is part of a larger Force, which has to be split as a whole.")]
+    public async Task ShouldRefuseAUnitServingBesideOthersInACommandAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        int settlerId = await SeedSettlerAsync();
+        int otherSettlerId = await SeedSettlerAsync();
+
+        await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
+        {
+            var command = new Command { GameId = _gameId, OwnerPlayerId = _playerId, CampaignMapTileId = _tileId };
+
+            foreach (UnitInstance unit in await arrange.UnitInstances.Where(unit => unit.Id == settlerId || unit.Id == otherSettlerId).ToListAsync())
+            {
+                unit.Command = command;
+            }
+
+            await arrange.SaveChangesAsync();
+        }
+
+        ServiceResult<SplitForceResult> result = await HandleAsync(settlerId, [_UNLED_BASE_SIZE, 75]);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Has.One.Contains("is part of a command"));
+            Assert.That(await SplitForcesOnTileAsync(), Has.Exactly(2).Items);
+        }
+    }
+
+    [Test, Description("A Player who had spotted the Force has spotted every part of it, or dividing it would be a way to vanish.")]
+    public async Task ShouldKeepEveryGroupSpottedAsync()
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        int settlerId = await SeedSettlerAsync();
+
+        await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
+        {
+            arrange.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _gameId, PlayerId = _otherPlayerId, UnitInstanceId = settlerId, SpottedAtRound = 1, SpottedAtTurnSequence = 3 });
+            await arrange.SaveChangesAsync();
+        }
+
+        ServiceResult<SplitForceResult> result = await HandleAsync(settlerId, [_UNLED_BASE_SIZE, 75]);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        List<PlayerSpottedForce> rows = await context.PlayerSpottedForces.AsNoTracking().Where(row => row.GameId == _gameId).ToListAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rows.Select(row => row.UnitInstanceId), Is.EquivalentTo(result.SuccessValue!.Groups.Select(group => (int?)group.UnitInstanceId)));
+            Assert.That(rows.Select(row => (row.PlayerId, row.SpottedAtRound, row.SpottedAtTurnSequence)), Is.All.EqualTo((_otherPlayerId, 1, 3)));
+        }
     }
 
     [Test, Description("Sizes that are not a legal unled division are refused outright, because a client that got the arithmetic wrong must not be able to reshape a Force into something the design forbids.")]

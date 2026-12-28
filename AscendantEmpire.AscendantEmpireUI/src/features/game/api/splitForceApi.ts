@@ -64,6 +64,31 @@ export interface SplitForceResult {
   groups: SplitForceGroup[];
 }
 
+/** A unit, or a part cut from one. */
+export interface SplitFormationsPiece {
+  unitInstanceId: number;
+  /** Its full size: a share of a commissioned unit's initial strength, or of the troops an unled unit has left. */
+  size: number;
+  /** Whether this is the part the existing unit becomes. Exactly one piece of each unit is. */
+  keepsOriginal: boolean;
+}
+
+/** One of the forces to produce. */
+export interface SplitFormationsGroup {
+  pieces: SplitFormationsPiece[];
+}
+
+export interface SplitFormationsRequest {
+  /** Every unit of the force being split. */
+  unitInstanceIds: number[];
+  groups: SplitFormationsGroup[];
+}
+
+/** Split a command, or a commissioned unit, into the given forces. A refusal's message is written for the player. */
+export async function splitFormations(request: SplitFormationsRequest): Promise<void> {
+  await http.post("/force-orders/split-formations", request);
+}
+
 /**
  * Get what a legal division of this force looks like.
  *

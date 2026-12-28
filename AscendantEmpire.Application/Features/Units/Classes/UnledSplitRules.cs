@@ -107,7 +107,7 @@ internal static class UnledSplitRules
     }
 
     /// <summary>
-    /// Divides a Force's injured across the groups a split produces, in proportion to each group's size.
+    /// Shares troops, or the wounded among them, across the groups a split produces in proportion to each group's weight.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -115,30 +115,30 @@ internal static class UnledSplitRules
     /// The server owns it rather than taking casualty counts from the client, which would let a player sweep every casualty into one group and disband it.
     /// </para>
     /// <para>
-    /// Rounding is settled by largest remainder, so the parts sum back to exactly <paramref name="totalInjuredCount"/> — no soldier is invented or lost by
+    /// Rounding is settled by largest remainder, so the shares sum back to exactly <paramref name="total"/> — no soldier is invented or lost by
     /// the split. Ties fall to the earlier group, which makes the result deterministic and matches the dialog's preview soldier for soldier.
     /// </para>
     /// </remarks>
-    /// <returns>One injured count per group, in the order the groups were given.</returns>
-    public static List<int> ApportionInjured(IReadOnlyCollection<int> groupSizes, int totalInjuredCount)
+    /// <returns>One share per group, in the order the weights were given.</returns>
+    public static List<int> ApportionByLargestRemainder(IReadOnlyCollection<int> weights, int total)
     {
-        ArgumentNullException.ThrowIfNull(groupSizes);
+        ArgumentNullException.ThrowIfNull(weights);
 
-        int apportionableStrength = groupSizes.Sum();
+        int totalWeight = weights.Sum();
 
         // Nothing to hand out, or nothing to hand it out across. Returning a zero per group keeps the result the same shape as the input, so callers never
         // have to special-case an unwounded Force.
-        if (apportionableStrength <= 0 || totalInjuredCount <= 0)
+        if (totalWeight <= 0 || total <= 0)
         {
-            return [.. groupSizes.Select(_unused => 0)];
+            return [.. weights.Select(_unused => 0)];
         }
 
-        List<double> exactShares = [.. groupSizes.Select(size => (double)totalInjuredCount * size / apportionableStrength)];
+        List<double> exactShares = [.. weights.Select(weight => (double)total * weight / totalWeight)];
 
         // Each group's share rounded down. That always leaves something over unless every share was whole, which is what the pass below hands out.
-        List<int> injuredCounts = [.. exactShares.Select(share => (int)Math.Floor(share))];
+        List<int> shares = [.. exactShares.Select(share => (int)Math.Floor(share))];
 
-        int soldiersToDistribute = totalInjuredCount - injuredCounts.Sum();
+        int soldiersToDistribute = total - shares.Sum();
 
         // What rounding down threw away, given back one soldier at a time to whichever group lost the most to it.
         List<int> groupsByDiscardedFraction =
@@ -157,10 +157,10 @@ internal static class UnledSplitRules
                 break;
             }
 
-            injuredCounts[groupIndex]++;
+            shares[groupIndex]++;
             soldiersToDistribute--;
         }
 
-        return injuredCounts;
+        return shares;
     }
 }

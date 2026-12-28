@@ -1048,23 +1048,44 @@ describe("useForceSelection", () => {
       expect(result.current.forceSelectionTile?.forces).toEqual(arrived);
     });
 
-    it.each([
-      { commandUnits: [strongMember], isOffered: true },
-      { commandUnits: [strongMember, weakMember], isOffered: false },
-    ])("can be split only while it holds one unit: $commandUnits.length", async ({ commandUnits, isOffered }) => {
-      vi.mocked(getForceContextActions).mockResolvedValue([
-        { actionType: "SplitForce", label: "Split Force", displayOrder: 1, isEnabled: true, disabledReasons: [], confirmationMessage: null },
-      ]);
+    describe("being split", () => {
+      beforeEach(() => {
+        vi.mocked(getForceContextActions).mockResolvedValue([
+          { actionType: "SplitForce", label: "Split Force", displayOrder: 1, isEnabled: true, disabledReasons: [], confirmationMessage: null },
+        ]);
+      });
 
-      const openToast = vi.fn();
-      const { result } = renderForceSelection(openToast);
+      it("opens the dialog on every unit of the Command", async () => {
+        const { result } = selectCommand();
 
-      act(() => result.current.selectForceFromTile(tile(commandUnits)));
-      await waitFor(() => expect(result.current.contextActionToolbarActions).toHaveLength(1));
-      act(() => result.current.contextActionToolbarActions[0].onClick());
+        await waitFor(() => expect(result.current.contextActionToolbarActions).toHaveLength(1));
+        act(() => result.current.contextActionToolbarActions[0].onClick());
 
-      expect(result.current.splitDialogForceId).toBe(isOffered ? 1 : null);
-      expect(openToast).toHaveBeenCalledTimes(isOffered ? 0 : 1);
+        expect(result.current.splitDialogUnits).toEqual([strongMember, weakMember]);
+      });
+
+      it("is turned away while another Force is selected with it", async () => {
+        const openToast = vi.fn();
+        const { result } = renderForceSelection(openToast);
+
+        act(() => result.current.selectForceFromTile(tile([strongMember, weakMember, loneForce])));
+        act(() => result.current.chooseForce(loneForce, true));
+        await waitFor(() => expect(result.current.contextActionToolbarActions).toHaveLength(1));
+        act(() => result.current.contextActionToolbarActions[0].onClick());
+
+        expect(result.current.splitDialogUnits).toBeNull();
+        expect(openToast).toHaveBeenCalledWith(expect.stringContaining("Select a single force to split"), "info");
+      });
+
+      /** What is held here describes the Force before the split, and the map refetch does not reach it. */
+      it("leaves nothing selected afterwards", () => {
+        const { result } = selectCommand();
+
+        act(() => result.current.onForceSplit());
+
+        expect(selectedIds(result)).toEqual([]);
+        expect(result.current.forceSelectionTile).toBeNull();
+      });
     });
   });
 

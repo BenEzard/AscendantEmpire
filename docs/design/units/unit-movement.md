@@ -327,7 +327,7 @@ A Command moves as one Force: a step takes every Unit in it, and the Command's o
 - Each Unit gets its own `Moved` history row. The rows of one step share a turn sequence number, and spotting rolls once, for the Command.
 - Stepping onto a spotted enemy attacks with every Unit in the Command.
 - The map, the selection bar and the needs-orders list each show a Command as one Force: its total troops, its lowest remaining movement and its strongest Unit's picture. A spotted enemy Command is shown the same way, with its movement masked.
-- Splitting, founding a settlement and cancelling an activity act on a single Unit, so the client offers them to a Command only while it holds one Unit.
+- Founding a settlement and cancelling an activity act on a single Unit, so the client offers them to a Command only while it holds one Unit.
 
 **Design, not built.** Where a Unit cannot enter a tile, the player can **separate** it from the Command and move the rest.
 

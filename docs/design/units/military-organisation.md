@@ -338,12 +338,19 @@ A structure with fewer tiers simply uses fewer labels — a 2-tier militia struc
 
 Splitting is a **player action, available at any time in the field** — not only at creation.
 
+It costs every Unit of the Force its whole turn, and a Force in battle cannot be split from the campaign map.
+
+### A Command
+
+A Command is divided between its Units, and any of those Units can be cut in the same split. Each resulting Force of two or more Units is a Command, and a Unit left by itself is in none.
+
 ### Commissioned
 
-Splitting detaches **whole formations along tier lines**; the detachment takes its officer
-with it. The legal split points are exactly the structure's tiers — a Division can release a
-Regiment, a Regiment a Battalion, and so on. (This is unchanged behaviour, recorded here for
-the first time.)
+Splitting detaches **whole formations along tier lines**; the detachment takes its officer with it. The legal split points are exactly the structure's tiers — a Division can release a Regiment, a Regiment a Battalion, and so on.
+
+A Unit's formations are worked out from its size, which is its strength when recruited and not the troops it has left. It belongs to the smallest tier that can hold it, and is filled with full formations of the tier below, with any remainder as a last, smaller one. In a 10 / 50 / 100 structure a Unit of 90 is a Battalion of a full Platoon and a Platoon of 40, so a Unit that has given up a formation can be split again.
+
+A Unit whose size is not a multiple of the smallest tier, or is above the largest, no longer fits the player's structure. It can only move whole.
 
 ### Unled
 
@@ -359,6 +366,10 @@ quantum cannot split at all.
 
 This is the mechanic behind the settler decision: a 200-strong party can found one
 200-resident city, split into two 100s for two towns, or peel off 25s for work camps.
+
+### What each piece takes
+
+The troops a Unit has left are shared between its pieces by size, and its wounded by the troops each piece receives, so no piece has more wounded than troops. Cargo is shared by healthy troops, since only they carry, and what a new piece cannot carry stays with the original. A cut that would leave a piece with no troops is refused.
 
 ### Merging
 
