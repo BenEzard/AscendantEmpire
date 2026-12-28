@@ -6,4 +6,7 @@ namespace AscendantEmpire.FrontendContracts.CampaignMaps.GetPlayerBattleMap;
 public interface IOwnBattleMapUnit : IBattleMapUnit
 {
     int? CommandId { get; }
+
+    /// <summary>Which group of its divided Command it is in, or null when it is with the rest of the Command.</summary>
+    int? BattleGroupNumber { get; }
 }

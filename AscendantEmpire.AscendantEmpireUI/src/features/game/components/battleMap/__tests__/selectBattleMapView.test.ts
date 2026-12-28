@@ -24,6 +24,16 @@ describe("selectBattleMapView", () => {
     });
   });
 
+  it("selects only the Unit's own group of a divided Command", () => {
+    const map = playerBattleMap({
+      units: [ownUnit(2, 9, 4), { ...ownUnit(3, 9, 5), battleGroupNumber: 1 }],
+      observers: [observer("Command", 9, 4, [ENEMY_OF_COMMAND]), { ...observer("Command", 9, 5, [ENEMY_OF_LONE_UNIT]), battleGroupNumber: 1 }],
+    });
+
+    expect(selectBattleMapView(map, 2)).toMatchObject({ selectedUnitIds: new Set([2]), enemies: [ENEMY_OF_COMMAND] });
+    expect(selectBattleMapView(map, 3)).toMatchObject({ selectedUnitIds: new Set([3]), enemies: [ENEMY_OF_LONE_UNIT] });
+  });
+
   it("never mixes up a Unit and a Command with the same id", () => {
     const map = playerBattleMap({
       units: [ownUnit(9, null, 1), ownUnit(2, 9, 4)],

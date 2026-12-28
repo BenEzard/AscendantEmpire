@@ -68,6 +68,14 @@ public class UnitInstance
     public BattleDeploymentArea? DeploymentArea { get; set; }
 
     /// <summary>
+    /// Which group of its divided Command this Unit fights in, or null when it is with the rest of the Command.
+    /// </summary>
+    /// <remarks>
+    /// Units of one Command with the same number form one group, and null counts as a group too. It lasts only for the Battle, and never changes the Command itself.
+    /// </remarks>
+    public int? BattleGroupNumber { get; set; }
+
+    /// <summary>
     /// The <see cref="UnitTemplate"/> this Unit was created from. Runtime reads (map image, movement points,
     /// combat stats) come from the template's 1:1 <see cref="CompiledUnitTemplate"/> snapshot.
     /// </summary>

@@ -1,12 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { getBattleMapVision, getPlayerBattleMap } from "@/features/game/api/playerBattleMapApi";
+import type { SplitSelectedForceDialogProps } from "@/features/game/components/splitForce/SplitSelectedForceDialog";
 import { PLAYER_BATTLE_MAP_KEY_PREFIX } from "@/features/game/hooks/usePlayerBattleMap";
 import BattleMapScreen, { type BattleMapScreenProps } from "../BattleMapScreen";
 import { playerBattleMap, SIZE, undeployedUnit } from "./battleMapFixtures";
 
 vi.mock("@/features/game/api/playerBattleMapApi", () => ({ getPlayerBattleMap: vi.fn(), getPlayerBattleMapTiles: vi.fn(), getBattleMapVision: vi.fn() }));
+vi.mock("@/features/game/components/splitForce/SplitSelectedForceDialog", () => ({
+  default: ({ units, battleGroupNumberByUnitId }: SplitSelectedForceDialogProps) =>
+    units?.length ? <div role="dialog">{units.map(({ id }) => `${id}:${battleGroupNumberByUnitId?.get(id)}`).join(" ")}</div> : null,
+}));
 vi.mock("@/hooks/useBattleMapBiomes", () => ({
   useBattleMapBiomesQuery: () => ({
     data: [{ battleMapBiomeType: "Grassland", name: "Grassland", mapEditorHtmlColor: "#98c760", mapEditorIcon: null }],
@@ -264,6 +269,39 @@ describe("BattleMapScreen", () => {
     expect(screen.getByRole("region", { name: "South deployment" })).toHaveTextContent("Settler2 troopsSettler3 troops");
     expect(screen.getAllByRole("region", { name: / deployment$/ })).toHaveLength(2);
     expect(screen.queryByRole("button", { name: /troops$/ })).not.toBeInTheDocument();
+  });
+
+  it("lists each group of a Command as one entry, and opens the whole Command to be divided", async () => {
+    const vanguard = { commandId: 9, commandName: "Vanguard" };
+    getPlayerBattleMapMock.mockResolvedValue(
+      playerBattleMap({
+        units: [],
+        observers: [],
+        undeployedUnits: [
+          undeployedUnit(1, "West"),
+          undeployedUnit(2, "West", vanguard),
+          undeployedUnit(3, "West", { ...vanguard, battleGroupNumber: 1 }),
+          undeployedUnit(4, "West", { ...vanguard, unitTemplateId: 5 }),
+        ],
+      }),
+    );
+    renderScreen();
+
+    const entries = within(await screen.findByRole("region", { name: "West deployment" })).getAllByRole("listitem");
+
+    expect(entries.map((entry) => entry.textContent)).toEqual(["Settler1 troops", "Vanguard2 units6 troopsSplit", "Settler3 troopsSplit"]);
+
+    fireEvent.click(within(entries[2]).getByRole("button", { name: "Split Vanguard" }));
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("2:null 3:1 4:null");
+  });
+
+  it("offers no split for a Command with one Unit left to deploy", async () => {
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ undeployedUnits: [undeployedUnit(4, "West", { commandId: 9 })] }));
+    renderScreen();
+    await screen.findByRole("region", { name: "West deployment" });
+
+    expect(screen.queryByRole("button", { name: /^Split/ })).not.toBeInTheDocument();
   });
 
   it("shows no deployment panel once every Force is on the map", async () => {

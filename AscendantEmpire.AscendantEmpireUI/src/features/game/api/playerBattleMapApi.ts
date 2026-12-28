@@ -29,22 +29,30 @@ export type BattleDeploymentArea = "North" | "East" | "South" | "West" | "Centre
 export interface OwnBattleMapUnit extends BattleMapUnit {
   /** The Command the Unit belongs to, or null when it stands alone. */
   commandId: number | null;
+  /** Which group of its divided Command it is in, or null when it is with the rest of the Command. */
+  battleGroupNumber: number | null;
 }
 
 /** One of the player's Units that is in the battle but not on the map yet. */
 export interface UndeployedUnit {
   id: number;
   deploymentArea: BattleDeploymentArea;
+  commandId: number | null;
+  /** The player's own name for its Command, or null when it has none. */
+  commandName: string | null;
+  /** Which group of its divided Command it is in, or null when it is with the rest of the Command. */
+  battleGroupNumber: number | null;
   unitTemplateId: number;
   healthyTroops: number;
   injuredTroops: number;
   initialStrength: number;
 }
 
-/** One of the player's Commands or lone Units, with what it alone can see. */
+/** One of the player's lone Units, or one group of a Command, with what it alone can see. */
 export interface BattleMapObserver {
   recordType: "Unit" | "Command";
   id: number;
+  battleGroupNumber: number | null;
   watchedTiles: BattleMapPosition[];
   enemies: BattleMapUnit[];
 }
@@ -89,6 +97,11 @@ export async function getPlayerBattleMapTiles(): Promise<BattleMapPosition[]> {
   const { data } = await http.get<{ tiles: BattleMapPosition[] }>("/campaign-map/player/battle-maps");
 
   return data.tiles;
+}
+
+/** Divide a Command's undeployed Units into groups, each given as its Unit ids. One group puts the Command back together. */
+export async function setBattleGroups(groups: number[][]): Promise<void> {
+  await http.put("/force-orders/battle-groups", { groups });
 }
 
 /** What a Unit of the given Sight would see from a battle tile. Served only in Development. */

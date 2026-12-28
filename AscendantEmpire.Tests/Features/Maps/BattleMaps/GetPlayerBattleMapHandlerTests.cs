@@ -199,6 +199,47 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("The groups of a divided Command are Forces of their own on the battle map, so each watches for itself.")]
+    public async Task ShouldNotShareWatchedGroundBetweenGroupsOfACommandAsync()
+    {
+        int commandId = await AddCommandAsync();
+        await AddUnitAsync(_playerId, x: 4, y: 9, commandId);
+        int detachedUnitId = await AddUnitAsync(_playerId, x: 12, y: 9, commandId);
+        await SetBattleGroupNumberAsync(detachedUnitId, 1);
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(view.Observers, Has.Count.EqualTo(2).And.All.Matches<IBattleMapObserver>(observer => observer.RecordType == RecordType.Command && observer.Id == commandId));
+            Assert.That(WatchedBy(view.Observers.Single(observer => observer.BattleGroupNumber == null)), Is.EquivalentTo(SquareAround(4, 9)));
+            Assert.That(WatchedBy(view.Observers.Single(observer => observer.BattleGroupNumber == 1)), Is.EquivalentTo(SquareAround(12, 9)));
+            Assert.That(view.Units.Single(unit => unit.Id == detachedUnitId).BattleGroupNumber, Is.EqualTo(1));
+        }
+    }
+
+    [Test, Description("A waiting Unit is sent with its Command, that Command's name and its group, which is what the deployment panel lists it by.")]
+    public async Task ShouldSendTheGroupOfAnUndeployedUnitAsync()
+    {
+        int battleId = await AddBattleAsync(_playerId, isCompleted: false);
+        int commandId = await AddCommandAsync();
+        int unitId = await AddUnitAsync(_playerId, x: 0, y: 0, commandId);
+        await SetBattleGroupNumberAsync(unitId, 2);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await context.Commands.Where(command => command.Id == commandId).ExecuteUpdateAsync(set => set.SetProperty(command => command.Name, "Vanguard"));
+            await context.UnitInstances.Where(unit => unit.Id == unitId).ExecuteUpdateAsync(set => set
+                .SetProperty(unit => unit.BattleId, battleId)
+                .SetProperty(unit => unit.DeploymentArea, BattleDeploymentArea.West)
+                .SetProperty(unit => unit.BattleMapTileId, (int?)null));
+        }
+
+        IUndeployedUnit undeployed = (await ReadAsync()).UndeployedUnits.Single();
+
+        Assert.That((undeployed.CommandId, undeployed.CommandName, undeployed.BattleGroupNumber), Is.EqualTo(((int?)commandId, "Vanguard", (int?)2)));
+    }
+
     [Test, Description("An enemy is sent under the Force that sees it and no other, so the client cannot show it while another is selected.")]
     public async Task ShouldShowAnEnemyOnlyToTheObserverThatSeesItAsync()
     {
@@ -566,6 +607,12 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         await context.SaveChangesAsync();
 
         return battle.Id;
+    }
+
+    private async Task SetBattleGroupNumberAsync(int unitId, int number)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        await context.UnitInstances.Where(unit => unit.Id == unitId).ExecuteUpdateAsync(set => set.SetProperty(unit => unit.BattleGroupNumber, (int?)number));
     }
 
     private async Task<int> AddCommandAsync()

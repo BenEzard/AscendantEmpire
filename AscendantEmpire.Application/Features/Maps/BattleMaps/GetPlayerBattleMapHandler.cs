@@ -60,7 +60,7 @@ internal sealed class GetPlayerBattleMapHandler(
 
         BattleMapTerrain terrain = terrainResult.SuccessValue!;
         List<UnitOnMap> units = await ReadUnitsAsync(context, request.GameId, terrain, cancelToken);
-        Dictionary<ForceKey, HashSet<int>> watchedByObserver = GetWatchedPositions(terrain, units.Where(unit => unit.Details.OwnerPlayerId == request.PlayerId));
+        Dictionary<BattleForceKey, HashSet<int>> watchedByObserver =GetWatchedPositions(terrain, units.Where(unit => unit.Details.OwnerPlayerId == request.PlayerId));
 
         ServiceResult<int> exploreResult = await ExploreAsync(context, request, terrain, [.. watchedByObserver.Values.SelectMany(positions => positions).Distinct()], cancelToken);
 
@@ -88,6 +88,9 @@ internal sealed class GetPlayerBattleMapHandler(
             {
                 Id = unit.Id,
                 DeploymentArea = unit.DeploymentArea!.Value,
+                CommandId = unit.CommandId,
+                CommandName = unit.Command!.Name,
+                BattleGroupNumber = unit.BattleGroupNumber,
                 UnitTemplateId = unit.UnitTemplateId,
                 HealthyTroops = unit.HealthyCount,
                 InjuredTroops = unit.InjuredCount,
@@ -102,8 +105,9 @@ internal sealed class GetPlayerBattleMapHandler(
             Tiles = [.. terrain.Tiles.Select(tile => ToPlayerTile(tile, exploredTileIds.Contains(tile.Id)))],
             Observers = [.. watchedByObserver.Select(watched => new BattleMapObserver
             {
-                RecordType = watched.Key.Kind,
-                Id = watched.Key.Id,
+                RecordType = watched.Key.Force.Kind,
+                Id = watched.Key.Force.Id,
+                BattleGroupNumber = watched.Key.BattleGroupNumber,
                 WatchedTiles = [.. watched.Value.Order().Select(position => new Coord(terrain.Tiles[position].X, terrain.Tiles[position].Y))],
                 Enemies = [.. units
                     .Where(unit => unit.Details.OwnerPlayerId != request.PlayerId && watched.Value.Contains(unit.Position))
@@ -131,6 +135,7 @@ internal sealed class GetPlayerBattleMapHandler(
                 unit.Id,
                 unit.PlayerId,
                 unit.CommandId,
+                unit.BattleGroupNumber,
                 BattleMapTileId = unit.BattleMapTileId!.Value,
                 unit.UnitTemplateId,
                 unit.HealthyCount,
@@ -163,6 +168,7 @@ internal sealed class GetPlayerBattleMapHandler(
                 Y = terrain.Tiles[position].Y,
                 OwnerPlayerId = row.PlayerId,
                 CommandId = row.CommandId,
+                BattleGroupNumber = row.BattleGroupNumber,
                 UnitTemplateId = row.UnitTemplateId,
                 HealthyTroops = row.HealthyCount,
                 InjuredTroops = row.InjuredCount,
@@ -175,12 +181,12 @@ internal sealed class GetPlayerBattleMapHandler(
         return units;
     }
 
-    private Dictionary<ForceKey, HashSet<int>> GetWatchedPositions(BattleMapTerrain terrain, IEnumerable<UnitOnMap> ownUnits)
+    private Dictionary<BattleForceKey, HashSet<int>> GetWatchedPositions(BattleMapTerrain terrain, IEnumerable<UnitOnMap> ownUnits)
     {
         int multiplier = gameSettings.Value.BattleMapSettings.BattlefieldSightMultiplier;
 
         return ownUnits
-            .GroupBy(unit => ForceKey.Of(unit.Details.Id, unit.Details.CommandId))
+            .GroupBy(unit => new BattleForceKey(ForceKey.Of(unit.Details.Id, unit.Details.CommandId), unit.Details.BattleGroupNumber))
             .ToDictionary(
                 force => force.Key,
                 force => force
@@ -249,6 +255,9 @@ internal sealed class GetPlayerBattleMapHandler(
             InitialStrength = unit.InitialStrength
         };
     }
+
+    /// <summary>A Force on the battle map: a Unit in no Command, or one group of a Command.</summary>
+    private readonly record struct BattleForceKey(ForceKey Force, int? BattleGroupNumber);
 
     /// <param name="Position">Its tile's index in the terrain.</param>
     /// <param name="SightRaw">Its Sight, scaled as it is stored.</param>

@@ -1,8 +1,9 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getBattleMapVision,
   getPlayerBattleMap,
   getPlayerBattleMapTiles,
+  setBattleGroups,
   type BattleMapPosition,
   type BattleMapVision,
   type BattleMapVisionParams,
@@ -26,7 +27,20 @@ export function usePlayerBattleMapQuery(gameId: number | undefined, playerId: nu
   });
 }
 
-/** Refetched on every focus, however fresh, because another player can start a battle while this tab sits in the background. */
+/** Divides a Command into groups for its battle, and refreshes the battle map. */
+export function useSetBattleGroupsMutation(onSuccess: () => void) {
+  const queryClient = useQueryClient();
+
+  return useMutation<void, Error, number[][]>({
+    mutationFn: (groups) => setBattleGroups(groups),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX });
+      onSuccess();
+    },
+  });
+}
+
+/** Refetched on every focus,however fresh, because another player can start a battle while this tab sits in the background. */
 export function usePlayerBattleMapTilesQuery(gameId: number | undefined, playerId: number | undefined, enabled: boolean) {
   return useQuery<BattleMapPosition[], Error>({
     queryKey: playerBattleMapTilesKey(gameId, playerId),

@@ -175,7 +175,18 @@ As the battle starts, each unit joins it (`UnitInstance.BattleId`) and is given 
 - The **defenders** start on the opposite edge when every attacker shares one edge. When the attackers start from two or more edges, the defenders start in the centre: the middle third of the map both ways.
 - An edge area is the first row or column inside the red border.
 
-While the Player has undeployed units, a `ForceDeploymentPanel` beside the map lists them, one panel for each area: above the map for north, below for south or centre, left for west, right for east. An enemy's undeployed units are never sent to the Player.
+While the Player has undeployed units, a `ForceDeploymentPanel` beside the map lists them, one panel for each area: above the map for north, below for south or centre, left for west, right for east. A unit in no Command is one entry, and so is each group of a Command. A group of several units shows its largest unit's picture, the Command's name and the number of units and troops. An enemy's undeployed units are never sent to the Player.
+
+### Dividing a Command
+
+A Player can divide a Command into groups before deploying it. The Command itself is not changed, so it is whole again when the battle ends.
+
+- `UnitInstance.BattleGroupNumber` says which group a unit is in. Null means it is with the rest of its Command. Units of one Command with the same number form one group.
+- On the battle map a Force is a unit in no Command, or one group of a Command. Each takes one tile, so an undivided Command takes one tile. Groups do not share what they see.
+- Split, on any entry of a Command with two or more undeployed units, opens the campaign map's split dialog on the groups as they are now. It cuts between whole units only.
+- It is free, needs no turn and can be changed until a group is deployed. Units still waiting can be regrouped among themselves, but cannot join a group that is already on the map.
+- No cargo moves, and Carrying Capacity is not checked.
+- `PUT /force-orders/battle-groups` (`SetBattleGroupsHandler`) takes the unit ids of each group, which together must be every undeployed unit of the Command. The first group stays with the Command where it can, and one group puts it back together. No `ForceOrder` is recorded.
 
 ### Battle flow
 

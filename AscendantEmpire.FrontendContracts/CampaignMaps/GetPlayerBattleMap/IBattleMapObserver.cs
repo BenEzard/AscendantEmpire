@@ -4,7 +4,7 @@ using AscendantEmpire.FrontendContracts.Maps;
 namespace AscendantEmpire.FrontendContracts.CampaignMaps.GetPlayerBattleMap;
 
 /// <summary>
-/// One of the Player's Commands or lone Units, with what it alone can see.
+/// One of the Player's lone Units, or one group of a Command, with what it alone can see.
 /// </summary>
 /// <remarks>
 /// Kept apart because Forces do not share what they watch on a battle map: an enemy seen by one is not shown while another is selected.
@@ -15,6 +15,9 @@ public interface IBattleMapObserver
     RecordType RecordType { get; }
 
     int Id { get; }
+
+    /// <summary>Which group of a divided Command this is. Null for a lone Unit, and for the Units left with the rest of the Command.</summary>
+    int? BattleGroupNumber { get; }
 
     IReadOnlyCollection<ICoord> WatchedTiles { get; }
 

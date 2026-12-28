@@ -9,8 +9,9 @@ import { templateSummary } from "@/features/settlements/components/forces/__test
 import SplitFormationsDialog, { type DivisibleUnit } from "../SplitFormationsDialog";
 import { fieldUnit } from "./splitFormationsFixtures";
 
-const splitFormations = vi.hoisted(() => vi.fn());
+const { splitFormations, setBattleGroups } = vi.hoisted(() => ({ splitFormations: vi.fn(), setBattleGroups: vi.fn() }));
 
+vi.mock("@/features/game/api/playerBattleMapApi", () => ({ setBattleGroups }));
 vi.mock("@/features/game/api/splitForceApi", () => ({ splitFormations, splitForce: vi.fn(), getSplitForceOptions: vi.fn() }));
 
 const [INFANTRY_TEMPLATE] = toUnlockedUnitTemplates([templateSummary(10, "Infantry")]);
@@ -29,14 +30,21 @@ const SETTLERS: ForceOrganisation = { kind: "unled", baseSize: 25, defaultSize: 
 const PLATOON: DivisibleUnit = { unit: fieldUnit({ id: 1 }), template: INFANTRY_TEMPLATE, organisation: INFANTRY };
 const SETTLER_UNIT: DivisibleUnit = { unit: fieldUnit({ id: 2 }), template: SETTLER_TEMPLATE, organisation: SETTLERS };
 
-function renderDialog(units: readonly DivisibleUnit[] = [PLATOON, SETTLER_UNIT]) {
+function renderDialog(units: readonly DivisibleUnit[] = [PLATOON, SETTLER_UNIT], battleGroupNumberByUnitId?: ReadonlyMap<number, number | null>) {
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   const onClose = vi.fn();
   const onSplit = vi.fn();
 
   render(
     <QueryClientProvider client={queryClient}>
-      <SplitFormationsDialog units={units} gameId={1} playerId={1} onClose={onClose} onSplit={onSplit} />
+      <SplitFormationsDialog
+        units={units}
+        battleGroupNumberByUnitId={battleGroupNumberByUnitId}
+        gameId={1}
+        playerId={1}
+        onClose={onClose}
+        onSplit={onSplit}
+      />
     </QueryClientProvider>,
   );
 
@@ -195,5 +203,49 @@ describe("SplitFormationsDialog", () => {
 
     expect(await screen.findByText("Infantry is in battle.")).toBeInTheDocument();
     expect(onSplit).not.toHaveBeenCalled();
+  });
+
+  describe("for a battle", () => {
+    beforeEach(() => {
+      setBattleGroups.mockReset();
+      setBattleGroups.mockResolvedValue(undefined);
+    });
+
+    it("cuts between whole units only, and sends the units of each group", async () => {
+      const { user, onClose } = renderDialog(
+        undefined,
+        new Map([
+          [1, null],
+          [2, null],
+        ]),
+      );
+
+      expect(within(trees()[0]).getAllByRole("button", { name: /^Cut out / })).toHaveLength(2);
+
+      await user.click(cutLine(trees()[0], "Settler"));
+      await user.click(screen.getByRole("button", { name: "Split into 2 forces" }));
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+      expect(setBattleGroups).toHaveBeenCalledWith([[1], [2]]);
+      expect(splitFormations).not.toHaveBeenCalled();
+    });
+
+    it("opens on the groups the Command is already in, and can put it back together", async () => {
+      const { user } = renderDialog(
+        undefined,
+        new Map([
+          [1, null],
+          [2, 1],
+        ]),
+      );
+
+      expect(trees()).toHaveLength(2);
+      expect(screen.getByRole("button", { name: "Split into 2 forces" })).toBeDisabled();
+
+      await user.click(screen.getByRole("button", { name: "Join force 1 and force 2" }));
+      await user.click(screen.getByRole("button", { name: "Keep together" }));
+
+      await waitFor(() => expect(setBattleGroups).toHaveBeenCalledWith([[1, 2]]));
+    });
   });
 });

@@ -331,11 +331,11 @@ What a Unit sees on a battle map is worked out on every read by `BattleFieldOfVi
 
 **Line of sight.** The eye and the target are both half a level above their tile. Water, shallow or deep, counts as level with the ground (height 0), so a flat shore never hides it. A tile between them blocks the view when its top is at or above the line joining them, and a tree adds 2 levels to the top of its tile. The two ends never block, so a tree is seen but hides what is behind it, and a Unit among trees can see out.
 
-**Who shares what.** Explored ground is shared by all of a Player's Forces. Watched ground, and the enemies on it, are shared only within a Command, so a Unit in no Command sees for itself alone.
+**Who shares what.** Explored ground is shared by all of a Player's Forces. Watched ground, and the enemies on it, are shared only within a Command, so a Unit in no Command sees for itself alone. A Command [divided for the battle](design/battlefield-maps.md#dividing-a-command) shares them only within each group.
 
 | Endpoint | What it does |
 |---|---|
-| `GET /campaign-map/player/tiles/{x}/{y}/battle-map` | The battle map as the Player knows it. Explores what their Units see, then returns every tile, the Player's own Units on the map, those still waiting to be deployed with their deployment areas, and an observer for each Command and lone Unit with its Watched tiles and the enemies on them. An unexplored tile is sent with nothing but its position. Answers `404` in the same words whether the tile has no battle map or the Player has not fought on it. |
+| `GET /campaign-map/player/tiles/{x}/{y}/battle-map` | The battle map as the Player knows it. Explores what their Units see, then returns every tile, the Player's own Units on the map, those still waiting to be deployed with their deployment areas, Commands and groups, and an observer for each lone Unit and each group of a Command with its Watched tiles and the enemies on them. An unexplored tile is sent with nothing but its position. Answers `404` in the same words whether the tile has no battle map or the Player has not fought on it. |
 | `GET /campaign-map/player/battle-maps` | The campaign tiles whose battle map the Player can open. |
 | `GET /dev/battle-map-vision?x=&y=&battleX=&battleY=&sight=` | Development only. The whole battle map, marked with what a Unit of that Sight would see from one tile. Saves nothing. |
 

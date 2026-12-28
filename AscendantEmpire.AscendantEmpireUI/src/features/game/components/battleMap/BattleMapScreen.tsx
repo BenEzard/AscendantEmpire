@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { FaArrowLeft } from "react-icons/fa6";
 import { Alert, Button, Spinner, inputClass } from "@/components/ui";
 import type { BattleMapPosition, BattleMapUnit } from "@/features/game/api/playerBattleMapApi";
+import SplitSelectedForceDialog from "@/features/game/components/splitForce/SplitSelectedForceDialog";
 import { useBattleMapVisionQuery, usePlayerBattleMapQuery } from "@/features/game/hooks/usePlayerBattleMap";
 import { nameOfPeople } from "@/features/game/unknownPeople";
 import { useBattleMapBiomesQuery } from "@/hooks/useBattleMapBiomes";
@@ -54,6 +55,7 @@ export default function BattleMapScreen({
   const [showLegend, setShowLegend] = useState(false);
   const [sight, setSight] = useState("1");
   const [visionTile, setVisionTile] = useState<BattleMapPosition | null>(null);
+  const [splittingCommandId, setSplittingCommandId] = useState<number | null>(null);
 
   if (!isCheckingVision && visionTile != null) {
     setVisionTile(null);
@@ -118,10 +120,14 @@ export default function BattleMapScreen({
     [isCheckingVision, units, ownUnits],
   );
 
+  const undeployedUnits = map?.undeployedUnits ?? [];
+  const splittingUnits = splittingCommandId == null ? [] : undeployedUnits.filter((unit) => unit.commandId === splittingCommandId);
+
   const deploymentPanelProps = {
-    units: map?.undeployedUnits ?? [],
+    units: undeployedUnits,
     unitImageSrcByUnitTemplateId,
     unitNameByUnitTemplateId,
+    onSplitCommand: setSplittingCommandId,
   };
 
   const sidePanelTopPx = toolbarBottomPx + HEADER_CLEARANCE_PX;
@@ -209,6 +215,14 @@ export default function BattleMapScreen({
           <ForceDeploymentPanel area="Centre" {...deploymentPanelProps} />
         </div>
       )}
+
+      <SplitSelectedForceDialog
+        units={splittingUnits}
+        battleGroupNumberByUnitId={new Map(splittingUnits.map((unit) => [unit.id, unit.battleGroupNumber]))}
+        gameId={gameId}
+        playerId={playerId}
+        onClose={() => setSplittingCommandId(null)}
+      />
     </section>
   );
 }

@@ -5530,6 +5530,9 @@ namespace AscendantEmpire.Application.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("BattleGroupNumber")
+                        .HasColumnType("int");
+
                     b.Property<int?>("BattleId")
                         .HasColumnType("int");
 

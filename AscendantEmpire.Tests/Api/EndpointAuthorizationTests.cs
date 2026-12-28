@@ -207,6 +207,7 @@ public sealed class EndpointAuthorizationTests
         "POST /force-orders/cancel-activity",
         "POST /force-orders/split",
         "POST /force-orders/split-formations",
+        "PUT /force-orders/battle-groups",
         "POST /force-orders/take-resources",
         "POST /force-orders/initiate-battle",
         "POST /force-orders/make-contact",

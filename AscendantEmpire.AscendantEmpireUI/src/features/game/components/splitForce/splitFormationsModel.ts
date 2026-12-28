@@ -40,11 +40,16 @@ export interface Division {
   nextId: number;
 }
 
-/** The Force as it stands, before anything is cut. */
-export function createDivision(units: readonly SplitUnit[]): Division {
-  const pieces = units.map(({ unitInstanceId, size }, index): SplitPiece => ({ id: index + 2, unitInstanceId, size, keepsOriginal: true }));
+/** The Force as it stands: one Force, or the battle groups it is already in when they are given. */
+export function createDivision(units: readonly SplitUnit[], battleGroupNumberByUnitId?: ReadonlyMap<number, number | null>): Division {
+  const pieces = units.map(({ unitInstanceId, size }, index): SplitPiece => ({ id: index + 1, unitInstanceId, size, keepsOriginal: true }));
+  const groupOf = (piece: SplitPiece) => battleGroupNumberByUnitId?.get(piece.unitInstanceId) ?? null;
 
-  return { units, forces: [{ id: 1, pieces }], nextId: units.length + 2 };
+  const forces = [...new Set(pieces.map(groupOf))].map(
+    (group, index): ResultingForce => ({ id: pieces.length + index + 1, pieces: pieces.filter((piece) => groupOf(piece) === group) }),
+  );
+
+  return { units, forces, nextId: pieces.length + forces.length + 1 };
 }
 
 /** Cuts this much of a piece, or all of it, into a new Force directly to the right. */
