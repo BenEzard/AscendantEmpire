@@ -1061,6 +1061,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
               tile={battleMap}
               initialUnitId={battleMap.unitId}
               isCheckingVision={isCheckingVision}
+              isCovered={encounter != null || isIntroducing || unitDesignOpen}
+              openToast={openToast}
               toolbarBottomPx={toolbarBottomPx}
               ruler={ownRuler}
               factionNameByPlayerId={factionNameByPlayerId}

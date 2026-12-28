@@ -190,6 +190,8 @@ The Player drags each entry of a `ForceDeploymentPanel` onto its own tile of the
 - `POST /force-orders/deploy` (`DeployForceHandler`) takes the `BattleUnit` ids of one whole group and a tile. No `ForceOrder` is recorded. A refusal leaves the Force in the panel, and the reason is shown.
 - Every deployment also updates the `Battle` row, so of two sent at the same moment the second fails its `RowVersion` check and two Forces cannot share a tile. `BattleUnit.BattleMapTileId` is a concurrency token, so a Force cannot be deployed and divided at once.
 
+Once deployed, a Force can be moved. See [Stepping a Force on the battle map](units/unit-movement.md#stepping-a-force-on-the-battle-map--built).
+
 ### Dividing a Command or a unit
 
 A Player can divide a Command, or a single unit, into groups before deploying it. The Command and its units are not changed, so they are whole again when the battle ends.

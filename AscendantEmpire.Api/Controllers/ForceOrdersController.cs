@@ -15,6 +15,7 @@ using AscendantEmpire.BackendContracts.ForceOrders.MakeContact;
 using AscendantEmpire.BackendContracts.ForceOrders.MoveForces;
 using AscendantEmpire.BackendContracts.ForceOrders.SettleForce;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
+using AscendantEmpire.BackendContracts.ForceOrders.StepBattleForce;
 using AscendantEmpire.BackendContracts.ForceOrders.StepForce;
 using AscendantEmpire.BackendContracts.ForceOrders.TakeResources;
 using AscendantEmpire.FrontendContracts;
@@ -632,6 +633,35 @@ public class ForceOrdersController : ControllerBase
         }
 
         ServiceResultBase response = await mediator.Send(new DeployForceRequest(gameId, playerId, request.BattleUnitIds, request.X, request.Y), cancelToken);
+
+        return response.ToActionResult();
+    }
+
+    /// <summary>
+    /// Step a deployed Command, one of its groups or a lone Unit onto a neighbouring tile of the battle map.
+    /// </summary>
+    /// <remarks>
+    /// Allowed only during the caller's own battle turn, onto a free tile inside the red border. For now it costs no movement and the ground never blocks it.
+    /// </remarks>
+    /// <response code="204">The Force is on the neighbouring tile. Read the battle map again for what it now sees</response>
+    /// <response code="400">Validation error, it is not the caller's battle turn, the Force is not on the map, or the tile is taken or outside the border</response>
+    /// <response code="403">The caller has not entered a game, or does not own the Force</response>
+    /// <response code="404">The Force is not in this game</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpPost("battle-step")]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> StepBattleForceAsync([FromServices] IMediator mediator, [FromBody] StepBattleForceDto request, CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResultBase response = await mediator.Send(new StepBattleForceRequest(gameId, playerId, request.BattleUnitId, request.Direction), cancelToken);
 
         return response.ToActionResult();
     }

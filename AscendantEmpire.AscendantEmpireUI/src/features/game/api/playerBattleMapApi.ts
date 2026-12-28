@@ -1,6 +1,7 @@
 import { http } from "@/api/http";
 import type { BattleMapBiomeType } from "@/types/map/BattleMapBiome";
 import type { BiomeType } from "@/types/map/Biome";
+import type { MoveDirection } from "./forceMovementApi";
 
 export interface BattleMapPosition {
   x: number;
@@ -123,6 +124,18 @@ export interface Deployment extends BattleMapPosition {
 /** Put a group onto the battle map, for good. */
 export async function deployForce(deployment: Deployment): Promise<void> {
   await http.post("/force-orders/deploy", deployment);
+}
+
+/** One tile's move for the whole group that a Unit or piece on the battle map stands in. */
+export interface BattleStep {
+  /** The id of the Unit or piece in this battle. */
+  battleUnitId: number;
+  direction: MoveDirection;
+}
+
+/** Step a group onto a neighbouring tile of the battle map. */
+export async function stepBattleForce(step: BattleStep): Promise<void> {
+  await http.post("/force-orders/battle-step", step);
 }
 
 /** What a Unit of the given Sight would see from a battle tile. Served only in Development. */

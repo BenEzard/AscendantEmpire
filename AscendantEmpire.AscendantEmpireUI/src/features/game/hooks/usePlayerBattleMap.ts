@@ -5,10 +5,12 @@ import {
   getPlayerBattleMap,
   getPlayerBattleMapTiles,
   setBattleGroups,
+  stepBattleForce,
   type BattleGroup,
   type BattleMapPosition,
   type BattleMapVision,
   type BattleMapVisionParams,
+  type BattleStep,
   type Deployment,
   type PlayerBattleMap,
 } from "@/features/game/api/playerBattleMapApi";
@@ -49,6 +51,17 @@ export function useDeployForceMutation() {
 
   return useMutation<void, Error, Deployment>({
     mutationFn: (deployment) => deployForce(deployment),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX }),
+  });
+}
+
+/** Steps a Force across the battle map. Pending until the map has been fetched again, whether or not it was refused. */
+export function useStepBattleForceMutation(onError: (error: Error) => void) {
+  const queryClient = useQueryClient();
+
+  return useMutation<void, Error, BattleStep>({
+    mutationFn: (step) => stepBattleForce(step),
+    onError,
     onSettled: () => queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX }),
   });
 }

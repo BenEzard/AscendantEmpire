@@ -5,6 +5,7 @@ import type { TileAssetMarker, TileCell, TileMapResourceMarker } from "./TileTyp
 import AssetIconImage from "@/components/assets/AssetIconImage";
 import { iconMap } from "./mapEditorIcons";
 import MapResourceIcon from "@/components/map/MapResourceIcon";
+import { useHoldGesture } from "@/components/map/useHoldGesture";
 import { describeMapResources } from "@/features/map/util/mapResourceMarkers";
 import { cssColorToRgba, pickTextColorOnBg } from "@/util/color";
 import ObservedStructure from "./ObservedStructure";
@@ -84,8 +85,6 @@ export interface TileProps {
   title?: string;
 }
 
-const HOLD_DELAY_MS = 350;
-
 /** The outline drawn around a highlighted tile. Inset by its own width so it sits inside the tile rather than under its neighbours. */
 const HIGHLIGHT_OUTLINE = "2px solid rgba(255, 255, 0, 0.8)";
 const HIGHLIGHT_OUTLINE_OFFSET = "-2px";
@@ -117,17 +116,7 @@ const Tile = React.memo(function Tile({
   title,
 }: TileProps) {
   const clickable = !!onClick;
-  const holdTimerRef = React.useRef<number | null>(null);
-  const holdTriggeredRef = React.useRef(false);
-
-  const clearHoldTimer = React.useCallback(() => {
-    if (holdTimerRef.current != null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-  }, []);
-
-  React.useEffect(() => () => clearHoldTimer(), [clearHoldTimer]);
+  const { startHold, cancelHold, consumeHold } = useHoldGesture();
 
   // A faint default, for a tile whose caller has no background to give it.
   const tileBackground = background ?? DEFAULT_BACKGROUND;
@@ -197,44 +186,19 @@ const Tile = React.memo(function Tile({
       className={combinedClassName}
       role={clickable ? "button" : undefined}
       title={titleWithMapResources}
-      onPointerDown={(event) => {
-        holdTriggeredRef.current = false;
-        clearHoldTimer();
-
-        if (!onHold) return;
-
-        // Primary button only. Touch and pen both report 0 here, so this costs them nothing — it is right- and
-        // middle-click that must not start the timer, now that a completed hold issues a move order rather than
-        // merely showing a toast.
-        if (event.button !== 0) return;
-
-        holdTimerRef.current = window.setTimeout(() => {
-          holdTriggeredRef.current = true;
-          holdTimerRef.current = null;
-          onHold(tile);
-        }, HOLD_DELAY_MS);
-      }}
+      onPointerDown={(event) => startHold(event, onHold && (() => onHold(tile)))}
       onPointerEnter={() => {
         // Only entering is reported. Leaving one tile is always entering another, or leaving the map, which the grid reports itself — so reporting leaves
         // too would briefly say the pointer was nowhere between every pair of tiles.
         onHover?.(tile);
       }}
-      onPointerUp={() => {
-        clearHoldTimer();
-      }}
-      onPointerLeave={() => {
-        clearHoldTimer();
-      }}
-      onPointerCancel={() => {
-        clearHoldTimer();
-      }}
+      onPointerUp={cancelHold}
+      onPointerLeave={cancelHold}
+      onPointerCancel={cancelHold}
       onClick={() => {
-        if (holdTriggeredRef.current) {
-          holdTriggeredRef.current = false;
-          return;
+        if (!consumeHold()) {
+          onClick?.(tile);
         }
-
-        onClick?.(tile);
       }}
       onDoubleClick={() => {
         onDoubleClick?.(tile);

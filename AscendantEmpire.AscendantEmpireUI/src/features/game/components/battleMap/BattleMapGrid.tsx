@@ -5,6 +5,7 @@ import FogLayer, { type FoggedTile } from "@/components/map/FogLayer";
 import HeightNumbersLayer from "@/components/map/HeightNumbersLayer";
 import HeightReliefLayer from "@/components/map/HeightReliefLayer";
 import TreeLayer from "@/components/map/TreeLayer";
+import { useHoldGesture } from "@/components/map/useHoldGesture";
 import ObservedForce from "@/features/map/components/ObservedForce";
 import type { BattleMapBiome, BattleMapBiomeType } from "@/types/map/BattleMapBiome";
 import type { BiomeType } from "@/types/map/Biome";
@@ -69,6 +70,8 @@ export interface BattleMapGridProps {
   initialUnitId?: number | null;
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   onTileClick?: (x: number, y: number) => void;
+  /** Called while the pointer is still down. The click that ends the hold is not reported. */
+  onTileHold?: (x: number, y: number) => void;
   onUnitClick?: (unitId: number) => void;
   /** The tiles to mark while a Force is dragged, or null when none is. */
   deploymentArea?: TileBlock | null;
@@ -88,11 +91,17 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
   initialUnitId,
   unitImageSrcByUnitTemplateId,
   onTileClick,
+  onTileHold,
   onUnitClick,
   deploymentArea,
   onDeploymentDrop,
 }: BattleMapGridProps) {
   const initialUnitRef = React.useRef<HTMLButtonElement>(null);
+  const { startHold, cancelHold, consumeHold } = useHoldGesture();
+
+  // Read when the hold completes, so that it acts on where the selected Force stands by then.
+  const onTileHoldRef = React.useRef(onTileHold);
+  onTileHoldRef.current = onTileHold;
 
   // Optional-called because jsdom doesn't implement scrollIntoView.
   React.useEffect(() => {
@@ -160,7 +169,15 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
           <div
             key={`${tile.x},${tile.y}`}
             title={`(${tile.x}, ${tile.y}); ${description}`}
-            onClick={onTileClick && (() => onTileClick(tile.x, tile.y))}
+            onPointerDown={(event) => startHold(event, () => onTileHoldRef.current?.(tile.x, tile.y))}
+            onPointerUp={cancelHold}
+            onPointerLeave={cancelHold}
+            onPointerCancel={cancelHold}
+            onClick={() => {
+              if (!consumeHold()) {
+                onTileClick?.(tile.x, tile.y);
+              }
+            }}
             style={{
               gridColumn: tile.x + 1,
               gridRow: tile.y + 1,
@@ -170,7 +187,7 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
           />
         );
       }),
-    [tiles, biomeByType, onTileClick],
+    [tiles, biomeByType, onTileClick, startHold, cancelHold, consumeHold],
   );
 
   return (

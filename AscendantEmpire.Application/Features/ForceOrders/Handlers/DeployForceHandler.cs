@@ -7,7 +7,6 @@ using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Battle;
-using AscendantEmpire.Domain.Enums.Turns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -94,12 +93,7 @@ internal class DeployForceHandler(ILogger<DeployForceHandler> logger, IDbContext
             return Refuse(request, ["A group can only be deployed whole, and by itself."]);
         }
 
-        bool isPlayersTurn = await BattleTurnQueueQuery.OpenForPlayer(context, request.GameId, request.PlayerId)
-            .Where(queue => queue.BattleId == battleId)
-            .SelectMany(queue => queue.TurnQueueParticipants)
-            .AnyAsync(participant => participant.PlayerId == request.PlayerId && participant.IsActiveInLane && participant.Status == TurnQueueParticipantStatus.TakingTurn, cancelToken);
-
-        if (isPlayersTurn == false)
+        if (await BattleTurnQueueQuery.IsTakingTurnAsync(context, request.GameId, request.PlayerId, battleId, cancelToken) == false)
         {
             return Refuse(request, ["You can only deploy during your own battle turn."]);
         }

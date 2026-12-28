@@ -2,6 +2,8 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Enums.Turns;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace AscendantEmpire.Application.Features.Turns.Services;
 
 /// <summary>
@@ -20,5 +22,16 @@ internal static class BattleTurnQueueQuery
             .Where(queue => queue.BattleId != null)
             .Where(queue => queue.IsCompleted == false)
             .Where(queue => queue.TurnQueueParticipants.Any(participant => participant.PlayerId == playerId && participant.IsActiveInLane));
+    }
+
+    /// <summary>
+    /// Whether it is the Player's turn in the Battle.
+    /// </summary>
+    public static Task<bool> IsTakingTurnAsync(AscendantEmpireContext context, int gameId, int playerId, int battleId, CancellationToken cancelToken)
+    {
+        return OpenForPlayer(context, gameId, playerId)
+            .Where(queue => queue.BattleId == battleId)
+            .SelectMany(queue => queue.TurnQueueParticipants)
+            .AnyAsync(participant => participant.PlayerId == playerId && participant.IsActiveInLane && participant.Status == TurnQueueParticipantStatus.TakingTurn, cancelToken);
     }
 }

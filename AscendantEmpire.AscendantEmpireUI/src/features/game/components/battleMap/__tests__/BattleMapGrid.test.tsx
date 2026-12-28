@@ -174,6 +174,35 @@ describe("BattleMapGrid", () => {
     expect(onTileClick).toHaveBeenCalledExactlyOnceWith(2, 1);
   });
 
+  it("reports holding the ground, and not the click that ends the hold", () => {
+    vi.useFakeTimers();
+
+    try {
+      const onTileClick = vi.fn();
+      const onTileHold = vi.fn();
+      render(<BattleMapGrid size={SIZE} tiles={TILES} biomes={[]} showNumbers={false} onTileClick={onTileClick} onTileHold={onTileHold} />);
+      const tile = screen.getByTitle(/^\(2, 1\);/);
+
+      fireEvent.pointerDown(tile, { button: 0 });
+      vi.advanceTimersByTime(400);
+      fireEvent.pointerUp(tile);
+      fireEvent.click(tile);
+
+      expect(onTileHold).toHaveBeenCalledExactlyOnceWith(2, 1);
+      expect(onTileClick).not.toHaveBeenCalled();
+
+      fireEvent.pointerDown(tile, { button: 0 });
+      fireEvent.pointerUp(tile);
+      fireEvent.click(tile);
+      vi.advanceTimersByTime(400);
+
+      expect(onTileHold).toHaveBeenCalledOnce();
+      expect(onTileClick).toHaveBeenCalledExactlyOnceWith(2, 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reports a click on a Unit, and not on the ground beneath it", () => {
     const onTileClick = vi.fn();
     const onUnitClick = vi.fn();

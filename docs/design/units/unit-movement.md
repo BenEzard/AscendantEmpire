@@ -487,9 +487,24 @@ shows the derived value read-only. Removing the column is tracked as **UD-53**.
 
 `Battle.MovementReplenishedOnRound` makes the restore happen once per round. It is held on the Battle, not the Unit, because battle round numbers restart with each Battle.
 
-### Tile cost — built
+### Stepping a Force on the battle map — built
 
-Battle-map movement costs a **flat 1 MP per tile**. When a player ends their campaign turn, `BattleRemainingMovementCheck` lists their Forces with `BattleMovementRemaining >= ScaledAmount.Scale`, but only in Battles where it is currently their battle turn, since those are the only Forces they could still move.
+A deployed Force moves one tile at a time, through `POST /force-orders/battle-step` (`StepBattleForceHandler`). The request names any `BattleUnit` of the Force and one of the eight directions, and everything with troops left in that group moves with it. The Player steps the selected Force with the **numpad** or by **holding** one of the eight tiles around it, as on the campaign map.
+
+**Movement is unrestrained for now**, for testing: a step neither needs nor spends movement, water, cliffs and trees don't block it, and no history is recorded. COMM-12 adds the cost and the history.
+
+A step is refused when:
+
+- the Force belongs to another player, is not deployed or has no troops left;
+- it is not the Player's own battle turn;
+- it would leave the area inside the red border;
+- another Force with troops left is on the tile, whoever owns it. This gives away an enemy the Player has not seen.
+
+Each step also updates the `Battle` row, so a step and a deployment, or two steps, sent at the same moment cannot put two Forces on one tile. The step itself explores nothing: the client reads the battle map again after each one, and that read explores what the Force now sees. It sends no second step until the read is back.
+
+### Tile cost — design
+
+Battle-map movement will cost a **flat 1 MP per tile** (COMM-12). When a player ends their campaign turn, `BattleRemainingMovementCheck` lists their Forces with `BattleMovementRemaining >= ScaledAmount.Scale`, but only in Battles where it is currently their battle turn, since those are the only Forces they could still move. As nothing is spent yet, it lists Forces that have already moved.
 
 A half tile does not buy half a move: 6.5 spends as six tiles with 0.5 stranded. The fraction is precision in the
 stat, and starts to matter only if fractional terrain costs arrive.

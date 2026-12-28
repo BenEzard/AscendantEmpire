@@ -1,14 +1,18 @@
 import { useCallback, useMemo, useState } from "react";
 import { FaArrowLeft } from "react-icons/fa6";
 import { Alert, Button, Spinner, inputClass } from "@/components/ui";
+import type { MoveDirection } from "@/features/game/api/forceMovementApi";
 import type { BattleMapPosition, BattleMapUnit, UndeployedUnit } from "@/features/game/api/playerBattleMapApi";
 import type { DivisibleUnit } from "@/features/game/components/splitForce/SplitFormationsDialog";
 import SplitSelectedForceDialog from "@/features/game/components/splitForce/SplitSelectedForceDialog";
 import { useDivisibleUnits } from "@/features/game/components/splitForce/useDivisibleUnits";
-import { useBattleMapVisionQuery, useDeployForceMutation, usePlayerBattleMapQuery } from "@/features/game/hooks/usePlayerBattleMap";
+import { useNumpadMovement } from "@/features/game/hooks/useNumpadMovement";
+import { useBattleMapVisionQuery, useDeployForceMutation, usePlayerBattleMapQuery, useStepBattleForceMutation } from "@/features/game/hooks/usePlayerBattleMap";
 import { nameOfPeople } from "@/features/game/unknownPeople";
+import { directionBetween } from "@/features/map/util/mapDirections";
 import { buildForceNode } from "@/features/settlements/components/forces/hierarchyTree";
 import { useBattleMapBiomesQuery } from "@/hooks/useBattleMapBiomes";
+import type { ToastVariant } from "@/hooks/useToast";
 import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import { apiErrorMessages } from "@/util/apiErrors";
 import BattleMapGrid, { type BattleMapGridUnit } from "./BattleMapGrid";
@@ -34,6 +38,9 @@ export interface BattleMapScreenProps {
   initialUnitId: number | null;
   /** Whether a click shows what a Unit would see from that tile, rather than selecting. */
   isCheckingVision: boolean;
+  /** Whether something is open over the map, so the numpad should not move a Force behind it. */
+  isCovered: boolean;
+  openToast: (message: string, variant?: ToastVariant) => void;
   /** Where the game's fixed toolbar ends, so the header can stay in view below it. */
   toolbarBottomPx: number;
   /** The player's own ruler, title first. Undefined until it is known. */
@@ -51,6 +58,8 @@ export default function BattleMapScreen({
   tile,
   initialUnitId,
   isCheckingVision,
+  isCovered,
+  openToast,
   toolbarBottomPx,
   ruler,
   factionNameByPlayerId,
@@ -134,6 +143,43 @@ export default function BattleMapScreen({
       }
     },
     [isCheckingVision, units, ownUnits],
+  );
+
+  const { mutate: step, isPending: isStepping } = useStepBattleForceMutation((error) => openToast(apiErrorMessages(error).join(" "), "danger"));
+  const selectedUnit = ownUnits?.find((unit) => unit.id === selectedUnitId);
+
+  const stepSelected = (direction: MoveDirection) => {
+    // One step at a time, so that each starts from where the last one ended.
+    if (selectedUnit && !isStepping) {
+      step({ battleUnitId: selectedUnit.id, direction });
+    }
+  };
+
+  useNumpadMovement({
+    enabled: !isCheckingVision && !isCovered && splittingForceKey == null,
+    isMapHidden: false,
+    selectedForceCount: selectedUnit ? 1 : 0,
+    onStep: stepSelected,
+    // Only one Force can be selected on a battle map.
+    onUnsupportedSelection: () => {},
+  });
+
+  // The grid is memoised, so this keeps one identity while nothing it reads has changed.
+  const handleTileHold = useCallback(
+    (x: number, y: number) => {
+      if (isCheckingVision || !selectedUnit || isStepping) {
+        return;
+      }
+
+      const direction = directionBetween(selectedUnit, { x, y });
+
+      if (direction) {
+        step({ battleUnitId: selectedUnit.id, direction });
+      } else {
+        openToast("Forces can only be moved to a neighbouring tile for now.", "warning");
+      }
+    },
+    [isCheckingVision, selectedUnit, isStepping, step, openToast],
   );
 
   const mapSize = map?.size;
@@ -249,6 +295,7 @@ export default function BattleMapScreen({
                 initialUnitId={initialMapUnitId}
                 unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
                 onTileClick={handleTileClick}
+                onTileHold={handleTileHold}
                 onUnitClick={handleUnitClick}
                 deploymentArea={deploymentArea}
                 onDeploymentDrop={handleDeploymentDrop}

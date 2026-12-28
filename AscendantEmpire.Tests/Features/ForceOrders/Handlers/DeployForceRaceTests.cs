@@ -71,6 +71,29 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("A Force stepping onto a tile loses it to one deployed there first, and stays where it was.")]
+    public async Task ShouldRefuseAStepOntoATileDeployedToMeanwhileAsync()
+    {
+        await DeployAsync(_pieces[0], DbFactory);
+        ServiceResultBase steppedAway = await StepAsync(_pieces[0], MoveDirection.East, DbFactory);
+
+        ServiceResultBase? deployed = null;
+        var factory = new RacingDbContextFactory(DbFactory, async () => deployed = await DeployAsync(_pieces[1], DbFactory));
+
+        ServiceResultBase steppedBack = await StepAsync(_pieces[0], MoveDirection.West, factory);
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+        int?[] tileIds = await verify.BattleUnits.OrderBy(piece => piece.Id).Select(piece => piece.BattleMapTileId).ToArrayAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(steppedAway.HasSucceeded, Is.True);
+            Assert.That(deployed?.HasSucceeded, Is.True);
+            Assert.That(steppedBack.HasSucceeded, Is.False);
+            Assert.That(tileIds, Is.EqualTo(new int?[] { _FIRST_TILE_ID + (5 * _SIZE) + 3, _FIRST_TILE_ID + (5 * _SIZE) + 2 }));
+        }
+    }
+
     [Test, Description("A Force deployed while it is being regrouped stays where it was put, and is not also left waiting.")]
     public async Task ShouldKeepAForceDeployedWhenItIsRegroupedMeanwhileAsync()
     {
@@ -94,6 +117,11 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
     private Task<ServiceResultBase> DeployAsync(BattleUnit piece, IDbContextFactory<AscendantEmpireContext> factory)
     {
         return new DeployForceHandler(NullLogger<DeployForceHandler>.Instance, factory).Handle(new DeployForceRequest(_gameId, _playerId, [piece.Id], X: 2, Y: 5), CancellationToken.None);
+    }
+
+    private Task<ServiceResultBase> StepAsync(BattleUnit piece, MoveDirection direction, IDbContextFactory<AscendantEmpireContext> factory)
+    {
+        return new StepBattleForceHandler(NullLogger<StepBattleForceHandler>.Instance, factory).Handle(new StepBattleForceRequest(_gameId, _playerId, piece.Id, direction), CancellationToken.None);
     }
 
     /// <summary>Starts a Battle on its Player's turn, with two lone Units waiting in the west.</summary>

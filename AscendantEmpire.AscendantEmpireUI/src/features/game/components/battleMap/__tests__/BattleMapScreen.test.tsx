@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-import { deployForce, getBattleMapVision, getPlayerBattleMap } from "@/features/game/api/playerBattleMapApi";
+import { deployForce, getBattleMapVision, getPlayerBattleMap, stepBattleForce } from "@/features/game/api/playerBattleMapApi";
 import type { SplitSelectedForceDialogProps } from "@/features/game/components/splitForce/SplitSelectedForceDialog";
 import { PLAYER_BATTLE_MAP_KEY_PREFIX } from "@/features/game/hooks/usePlayerBattleMap";
 import {
@@ -25,6 +25,7 @@ vi.mock("@/features/game/api/playerBattleMapApi", () => ({
   getPlayerBattleMapTiles: vi.fn(),
   getBattleMapVision: vi.fn(),
   deployForce: vi.fn(),
+  stepBattleForce: vi.fn(),
 }));
 vi.mock("@/features/game/components/splitForce/SplitSelectedForceDialog", () => ({
   default: ({ units, battlePieces }: SplitSelectedForceDialogProps) =>
@@ -42,6 +43,7 @@ vi.mock("@/hooks/useBattleMapBiomes", () => ({
 const getPlayerBattleMapMock = vi.mocked(getPlayerBattleMap);
 const getBattleMapVisionMock = vi.mocked(getBattleMapVision);
 const deployForceMock = vi.mocked(deployForce);
+const stepBattleForceMock = vi.mocked(stepBattleForce);
 
 const LONE_UNIT = "Settler, 1 troops";
 const COMMAND_UNIT = "Settler, 2 troops";
@@ -57,6 +59,8 @@ const renderScreen = (overrides: Partial<BattleMapScreenProps> = {}) => {
     tile: { x: 12, y: 13 },
     initialUnitId: null,
     isCheckingVision: false,
+    isCovered: false,
+    openToast: vi.fn(),
     toolbarBottomPx: 0,
     ruler: "Queen Boudica",
     factionNameByPlayerId: new Map([[20, "Rome"]]),
@@ -91,8 +95,17 @@ const dropOn = (target: Element) => {
   }
 };
 
+/** Holds a tile for longer than a hold needs, then lets go. */
+const holdTile = async (x: number, y: number) => {
+  fireEvent.pointerDown(tileAt(x, y), { button: 0 });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+  fireEvent.pointerUp(tileAt(x, y));
+  fireEvent.click(tileAt(x, y));
+};
+
 describe("BattleMapScreen", () => {
   beforeEach(() => {
+    stepBattleForceMock.mockReset().mockResolvedValue();
     queryClient = new QueryClient();
     mockOrganisations({ getPlayerTemplates, getOrganisationTags, getOrganisationStructure });
     deployForceMock.mockReset().mockResolvedValue();
@@ -483,6 +496,78 @@ describe("BattleMapScreen", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("You can only deploy during your own battle turn.");
     expect(screen.getByRole("listitem")).toHaveTextContent("Settler (501)");
+  });
+
+  it("steps the selected Force with the numpad, then shows what it sees from there", async () => {
+    getPlayerBattleMapMock.mockResolvedValueOnce(playerBattleMap());
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [ownUnit(1, null, 2)], observers: [observer("Unit", 1, 2, [ENEMY_OF_COMMAND])] }));
+    renderScreen({ initialUnitId: 1 });
+    await screen.findByRole("button", { name: LONE_UNIT });
+
+    fireEvent.keyDown(window, { code: "Numpad6" });
+
+    expect(await screen.findByRole("button", { name: UNKNOWN_ENEMY })).toBeInTheDocument();
+    expect(stepBattleForceMock).toHaveBeenCalledExactlyOnceWith({ battleUnitId: 1, direction: "East" });
+    expect(screen.queryByRole("button", { name: ROMAN_ENEMY })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("takes no second step until the map shows the first", async () => {
+    let finishStep = () => {};
+    stepBattleForceMock.mockImplementation(() => new Promise<void>((resolve) => (finishStep = resolve)));
+    renderScreen({ initialUnitId: 1 });
+    await screen.findByRole("button", { name: LONE_UNIT });
+
+    fireEvent.keyDown(window, { code: "Numpad6" });
+    await waitFor(() => expect(stepBattleForceMock).toHaveBeenCalledOnce());
+    fireEvent.keyDown(window, { code: "Numpad6" });
+    await act(async () => finishStep());
+
+    expect(stepBattleForceMock).toHaveBeenCalledOnce();
+  });
+
+  it("steps onto a neighbouring tile that is held, and keeps the selection", async () => {
+    renderScreen({ initialUnitId: 1 });
+    await screen.findByRole("button", { name: LONE_UNIT });
+
+    await holdTile(0, 4);
+
+    expect(stepBattleForceMock).toHaveBeenCalledExactlyOnceWith({ battleUnitId: 1, direction: "SouthWest" });
+    expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("says when a held tile is too far away", async () => {
+    const { props } = renderScreen({ initialUnitId: 1 });
+    await screen.findByRole("button", { name: LONE_UNIT });
+
+    await holdTile(1, 6);
+
+    expect(stepBattleForceMock).not.toHaveBeenCalled();
+    expect(props.openToast).toHaveBeenCalledExactlyOnceWith("Forces can only be moved to a neighbouring tile for now.", "warning");
+  });
+
+  it("says why a step was refused", async () => {
+    stepBattleForceMock.mockRejectedValue(new Error("Another force is already on that tile."));
+    const { props } = renderScreen({ initialUnitId: 1 });
+    await screen.findByRole("button", { name: LONE_UNIT });
+
+    fireEvent.keyDown(window, { code: "Numpad6" });
+
+    await waitFor(() => expect(props.openToast).toHaveBeenCalledExactlyOnceWith("Another force is already on that tile.", "danger"));
+  });
+
+  it.each<[string, Partial<BattleMapScreenProps>]>([
+    ["nothing is selected", {}],
+    ["the vision tool is on", { initialUnitId: 1, isCheckingVision: true }],
+    ["something covers the map", { initialUnitId: 1, isCovered: true }],
+  ])("moves nothing with the numpad while %s", async (_, props) => {
+    renderScreen(props);
+    await screen.findByRole("button", { name: LONE_UNIT });
+
+    fireEvent.keyDown(window, { code: "Numpad6" });
+    await act(async () => {});
+
+    expect(stepBattleForceMock).not.toHaveBeenCalled();
   });
 
   it("shows no deployment panel once every Force is on the map", async () => {
