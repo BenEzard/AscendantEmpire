@@ -960,6 +960,12 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "NaturalExploration" }
+                ],
+                Grants =
+                [
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.POULTRY },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.EGGS },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.FEATHERS }
                 ]
             },
             new UpsertTechnologyDto

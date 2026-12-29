@@ -83,6 +83,8 @@ A meat shared by animals of different sizes sits in the tier of its **largest** 
 
 Every meat must be granted by something. A meat nothing grants is one the Player never unlocks, so a hunted herd would yield an Asset they cannot see.
 
+Small Game Hunting also grants **Eggs** and **Feathers**. Eggs are not a meat of their own animal but sit beside Poultry in the Meat category and the human-food supply set. No MapResource yields them: they are produce (see [Not part of seeding](#not-part-of-seeding)).
+
 ## Yields
 
 | Yield | Default | Notes |
@@ -90,7 +92,7 @@ Every meat must be granted by something. A meat nothing grants is one the Player
 | Meat | On | One of the shared meats above. |
 | Bone | On | |
 | Hides | Off | Switched on by Hide Scrapers once technologies can write yield switches (see [Switches](map-resources.md#switches)). |
-| Feathers | Off | As Hides, for birds. |
+| Feathers | Off | As Hides, for birds, though no technology is chosen yet to switch them on. |
 | By-products | Varies | Ivory, Furs, Antler, Horn, Fat, Blubber, Oil, Shell, Honey, Wax, Silk. Each is added by the first animal that needs it. |
 
 An animal kept for something other than food still yields meat when hunted, if people ate it: wolves and dogs were eaten. Only an animal with no real food value (raptors, parrots) yields no meat.

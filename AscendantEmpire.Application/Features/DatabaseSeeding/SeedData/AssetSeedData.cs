@@ -68,7 +68,8 @@ internal static class AssetSeedData
     /// </summary>
     /// <remarks>
     /// Meats are kept apart for food variety, but close kin share one: horses and donkeys both yield <see cref="EQUINE_MEAT"/>, ibex and goats
-    /// <see cref="GOAT_MEAT"/>, every bovine <see cref="BEEF"/>, and every megafauna <see cref="BIG_GAME_MEAT"/>. See <c>docs/design/campaign-map/animals.md</c>.
+    /// <see cref="GOAT_MEAT"/>, every bovine <see cref="BEEF"/>, every bird <see cref="POULTRY"/>, and every megafauna <see cref="BIG_GAME_MEAT"/>. See
+    /// <c>docs/design/campaign-map/animals.md</c>.
     /// </remarks>
     public const string CAMEL = "Livestock.Livestock.Camel";
     public const string CAMEL_MEAT = "Foodstuffs.Meat.CamelMeat";
@@ -81,6 +82,16 @@ internal static class AssetSeedData
     public const string BEEF = "Foodstuffs.Meat.Beef";
     public const string ELEPHANT = "Livestock.Livestock.Elephant";
     public const string BIG_GAME_MEAT = "Foodstuffs.Meat.BigGameMeat";
+    public const string POULTRY = "Foodstuffs.Meat.Poultry";
+
+    /// <summary>
+    /// What birds give besides their meat, spelled out because <c>TechnologySeedData</c> grants them by code.
+    /// </summary>
+    /// <remarks>
+    /// Nothing yields <see cref="EGGS"/> yet: they are produce, which waits on RS-97.
+    /// </remarks>
+    public const string EGGS = "Foodstuffs.Meat.Eggs";
+    public const string FEATHERS = "RawMaterials.RawMaterials.Feathers";
 
     /// <summary>
     /// The artwork for the three armed services. One per service, and used once each, unlike the population icons above.
@@ -608,6 +619,16 @@ internal static class AssetSeedData
                         },
                         new UpsertAssetDto
                         {
+                            Code = FEATHERS,
+                            DisplayName = "Feathers",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
+                            IconPath = "/resources/consumer-goods/feather_40px.png",
+                            StorageClassCode = StorageClassSeedData.SUNDRIES,
+                            Description = "Plumes and flight feathers plucked from birds. Feathers fletch arrows and adorn headdresses and ceremonial dress.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
                             DisplayName = "Tallow",
                             CarryingWeight = _LIGHT_CARRYING_WEIGHT,
                             StorageClassCode = StorageClassSeedData.FUEL_DUMP,
@@ -734,6 +755,26 @@ internal static class AssetSeedData
                             Description = "Coarse, dark meat butchered from the great beasts, an elephant or its like, brought down by a hunting party, enough to feed a camp for days.",
                             IsNaturallyOccurring = true
                         },
+                        new UpsertAssetDto
+                        {
+                            Code = POULTRY,
+                            DisplayName = "Poultry",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
+                            IconPath = "/resources/food/poultry_40px.png",
+                            StorageClassCode = StorageClassSeedData.LARDER,
+                            Description = "Tender meat from birds of every kind, whether taken wild or raised in the yard.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
+                            Code = EGGS,
+                            DisplayName = "Eggs",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
+                            IconPath = "/resources/food/egg_40px.png",
+                            StorageClassCode = StorageClassSeedData.LARDER,
+                            Description = "Birds' eggs, gathered from the nest. Rich and filling, and good eating at any meal.",
+                            IsNaturallyOccurring = true
+                        }
                     ]
                 },
                 new UpsertAssetCategoryDto
