@@ -302,7 +302,7 @@ internal static partial class BattleMovementRules
     {
         if (unit.Allowance <= ScaledAmount.Zero)
         {
-            return BattleStepOutcome.Refuse("Carrying too much to move.");
+            return BattleStepOutcome.RefuseForMovement("Carrying too much to move.");
         }
 
         if (unit.Remaining >= cost)
@@ -312,7 +312,7 @@ internal static partial class BattleMovementRules
 
         return unit.Remaining >= unit.Allowance
             ? BattleStepOutcome.Allow(unit.Remaining)
-            : BattleStepOutcome.Refuse($"Insufficient movement points remain. Need: {cost}, Have: {unit.Remaining}");
+            : BattleStepOutcome.RefuseForMovement($"Insufficient movement points remain. Need: {cost}, Have: {unit.Remaining}");
     }
 
     /// <summary>

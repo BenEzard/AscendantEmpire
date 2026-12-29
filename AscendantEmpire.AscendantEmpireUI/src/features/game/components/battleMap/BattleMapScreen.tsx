@@ -16,7 +16,9 @@ import { useBattleMapBiomesQuery } from "@/hooks/useBattleMapBiomes";
 import type { ToastVariant } from "@/hooks/useToast";
 import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import { apiErrorMessages } from "@/util/apiErrors";
+import BattleForceToolbar from "./BattleForceToolbar";
 import BattleMapGrid, { type BattleMapGridUnit } from "./BattleMapGrid";
+import BattleTileToolbar from "./BattleTileToolbar";
 import BattleTurnControls from "./BattleTurnControls";
 import { deploymentAreaTiles } from "./deploymentArea";
 import ForceDeploymentPanel from "./ForceDeploymentPanel";
@@ -71,6 +73,8 @@ export default function BattleMapScreen({
 }: BattleMapScreenProps) {
   /** The map id of the Unit last clicked, null for empty ground, or undefined until the player clicks something. */
   const [clickedUnitId, setClickedUnitId] = useState<number | null>();
+  /** The clicked tile beside the selected Force, with the Force and place it was clicked for. */
+  const [inspectedTile, setInspectedTile] = useState<(BattleMapPosition & { forceKey: string }) | null>(null);
   const [showNumbers, setShowNumbers] = useState(false);
   const [showLegend, setShowLegend] = useState(false);
   const [sight, setSight] = useState("1");
@@ -123,34 +127,61 @@ export default function BattleMapScreen({
     ];
   }, [ownUnits, enemies, vision, factionNameByPlayerId, unitNameByUnitTemplateId]);
 
+  const selectedUnit = ownUnits?.find((unit) => unit.id === selectedUnitId);
+  const selectedForceKey = selectedUnit ? `${selectedUnit.id}:${selectedUnit.x},${selectedUnit.y}` : null;
+
+  // Adjusted during render, so a tile is never described for a Force that has moved or is no longer selected.
+  if (inspectedTile != null && inspectedTile.forceKey !== selectedForceKey) {
+    setInspectedTile(null);
+  }
+
+  const steps = useMemo(() => map?.groupSteps.find((group) => selectedUnitId != null && group.battleUnitIds.includes(selectedUnitId))?.steps, [map, selectedUnitId]);
+  const blockedTiles = useMemo(() => (isCheckingVision ? undefined : steps?.filter((step) => step.isBlocked)), [isCheckingVision, steps]);
+
+  /** Describes a tile beside the selected Force. Returns false for any other tile. */
+  const inspectTile = useCallback(
+    (x: number, y: number) => {
+      if (!selectedUnit || selectedForceKey == null || !directionBetween(selectedUnit, { x, y })) {
+        return false;
+      }
+
+      setInspectedTile({ x, y, forceKey: selectedForceKey });
+
+      return true;
+    },
+    [selectedUnit, selectedForceKey],
+  );
+
   const handleTileClick = useCallback(
     (x: number, y: number) => {
       if (isCheckingVision) {
         setVisionTile({ x, y });
-      } else {
+      } else if (!inspectTile(x, y)) {
         setClickedUnitId(null);
       }
     },
-    [isCheckingVision],
+    [isCheckingVision, inspectTile],
   );
 
   const handleUnitClick = useCallback(
     (unitId: number) => {
-      if (isCheckingVision) {
-        const clicked = units.find((unit) => unit.id === unitId);
+      const clicked = units.find((unit) => unit.id === unitId);
 
+      if (isCheckingVision) {
         if (clicked) {
           setVisionTile({ x: clicked.x, y: clicked.y });
         }
       } else if (ownUnits?.some((unit) => unit.id === unitId)) {
         setClickedUnitId(unitId);
+        setInspectedTile(null);
+      } else if (clicked) {
+        inspectTile(clicked.x, clicked.y);
       }
     },
-    [isCheckingVision, units, ownUnits],
+    [isCheckingVision, units, ownUnits, inspectTile],
   );
 
   const { mutate: step, isPending: isStepping } = useStepBattleForceMutation((error) => openToast(apiErrorMessages(error).join(" "), "danger"));
-  const selectedUnit = ownUnits?.find((unit) => unit.id === selectedUnitId);
 
   const stepSelected = (direction: MoveDirection) => {
     // One step at a time, so that each starts from where the last one ended.
@@ -221,6 +252,11 @@ export default function BattleMapScreen({
     onDragStart: setDraggedUnits,
     onDragEnd: () => setDraggedUnits(null),
   };
+
+  // The Force's own tile, until one beside it is clicked.
+  const shownPosition = isCheckingVision ? null : (inspectedTile ?? selectedUnit);
+  const shownTile = map?.tiles.find((candidate) => candidate.x === shownPosition?.x && candidate.y === shownPosition.y) ?? null;
+  const shownGroundName = biomes?.find((biome) => biome.battleMapBiomeType === shownTile?.battleMapBiomeTypeId)?.name;
 
   const sidePanelTopPx = toolbarBottomPx + HEADER_CLEARANCE_PX;
   const sidePanelProps = {
@@ -307,6 +343,7 @@ export default function BattleMapScreen({
                 watchedTileKeys={visionTileKeys ?? selection.watchedTileKeys}
                 units={units}
                 selectedUnitIds={selection.selectedUnitIds}
+                blockedTiles={blockedTiles}
                 initialUnitId={initialMapUnitId}
                 unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
                 onTileClick={handleTileClick}
@@ -319,6 +356,19 @@ export default function BattleMapScreen({
             <ForceDeploymentPanel area="East" {...deploymentPanelProps} {...sidePanelProps} />
           </div>
           <ForceDeploymentPanel area="South" {...deploymentPanelProps} />
+        </div>
+      )}
+
+      {selection && selectedUnit && (
+        <div className="command-dock">
+          <div className="command-dock__row">
+            <BattleTileToolbar tile={shownTile} groundName={shownGroundName} step={steps?.find((step) => step.x === shownTile?.x && step.y === shownTile.y)} />
+            <BattleForceToolbar
+              units={ownUnits?.filter((unit) => selection.selectedUnitIds.has(unit.id)) ?? []}
+              unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
+              unitNameByUnitTemplateId={unitNameByUnitTemplateId}
+            />
+          </div>
         </div>
       )}
 

@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.BattleMaps;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
@@ -344,7 +345,59 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
             Assert.That(view.Tiles.Single(tile => tile is { X: 5, Y: 9 }).AltitudeLevel, Is.EqualTo(3));
             Assert.That(WatchedBy(view.Observers.Single()), Does.Not.Contain((5, 9)));
             Assert.That(view.Observers.Single().Enemies, Is.Empty);
+            Assert.That(view.GroupSteps.Single().Steps.Single(step => step is { X: 5, Y: 9 }).Refusals, Does.Not.Contain(BattleGroupStepRules.OCCUPIED_MESSAGE));
         }
+    }
+
+    [Test, Description("The tiles around a Force say what a step costs, and tell one it cannot enter from one it only lacks the movement for.")]
+    public async Task ShouldJudgeTheTilesAroundAForceAsync()
+    {
+        int unitId = await AddUnitAsync(_playerId, x: 2, y: 9);
+        await AddUnitAsync(_enemyPlayerId, x: 3, y: 9);
+        await SetBattleMovementAsync(unitId, remainingRaw: 1_500, allowanceRaw: 6_000);
+        await SetGroundAsync(x: 2, y: 8, BattleMapBiomeType.Coastal);
+        await SetGroundAsync(x: 2, y: 10, BattleMapBiomeType.DeepSnow);
+
+        PlayerBattleMapView view = await ReadAsync();
+        IBattleMapGroupSteps group = view.GroupSteps.Single();
+        IBattleMapStep StepTo(int x, int y) => group.Steps.Single(step => step.X == x && step.Y == y);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(view.Units.Select(unit => (unit.BattleMovementRemaining, unit.BattleMovementPoints)), Is.EqualTo(new[] { (1.5m, 6m) }));
+            Assert.That(group.BattleUnitIds, Is.EqualTo(new[] { await BattleUnitIdAsync(unitId) }), "An enemy's steps are never sent.");
+            Assert.That(group.Steps, Has.Count.EqualTo(8));
+
+            Assert.That(StepTo(3, 10), Has.Property(nameof(IBattleMapStep.Cost)).EqualTo(1m).And.Property(nameof(IBattleMapStep.IsBlocked)).False.And.Property(nameof(IBattleMapStep.Refusals)).Empty);
+
+            Assert.That(StepTo(2, 10).IsBlocked, Is.False);
+            Assert.That(StepTo(2, 10).Cost, Is.Null);
+            Assert.That(StepTo(2, 10).Refusals.Single(), Does.EndWith(": Insufficient movement points remain. Need: 2, Have: 1.5"));
+
+            Assert.That(StepTo(2, 8).IsBlocked, Is.True);
+            Assert.That(StepTo(2, 8).Refusals.Single(), Does.EndWith(": Cannot enter the sea."));
+            Assert.That(StepTo(3, 9).IsBlocked, Is.True);
+            Assert.That(StepTo(3, 9).Refusals, Is.EqualTo(new[] { BattleGroupStepRules.OCCUPIED_MESSAGE }));
+            Assert.That(StepTo(1, 9).IsBlocked, Is.True);
+            Assert.That(StepTo(1, 9).Refusals, Is.EqualTo(new[] { BattleGroupStepRules.OUTSIDE_BATTLEFIELD_MESSAGE }));
+        }
+    }
+
+    [Test, Description("A group's cost is the most any of its Units would pay, since they all have to take the step together.")]
+    public async Task ShouldSendTheHighestCostInAGroupAsync()
+    {
+        int commandId = await AddCommandAsync();
+        int cheaperUnitId = await AddUnitAsync(_playerId, x: 4, y: 9, commandId);
+        int dearerUnitId = await AddUnitAsync(_playerId, x: 4, y: 9, commandId);
+
+        // The first still has its full allowance, so it may pay all of it for ground that costs more.
+        await SetBattleMovementAsync(cheaperUnitId, remainingRaw: 1_000, allowanceRaw: 1_000);
+        await SetBattleMovementAsync(dearerUnitId, remainingRaw: 3_000, allowanceRaw: 1_000);
+        await SetGroundAsync(x: 5, y: 9, BattleMapBiomeType.DeepSnow);
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        Assert.That(view.GroupSteps.Single().Steps.Single(step => step is { X: 5, Y: 9 }).Cost, Is.EqualTo(2m));
     }
 
     [Test, Description("A battle map has no spotting roll: an enemy in sight is shown even if the Player never spotted it on the campaign map.")]
@@ -574,6 +627,20 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
     private async Task SetSightAsync(AscendantEmpireContext context, long sightRaw)
     {
         await context.CompiledUnitTemplates.Where(compiled => compiled.UnitTemplateId == _settlerTemplateId).ExecuteUpdateAsync(set => set.SetProperty(compiled => compiled.TotalSight, sightRaw));
+    }
+
+    private async Task SetBattleMovementAsync(int unitId, long remainingRaw, long allowanceRaw)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        await context.BattleUnits.Where(unit => unit.UnitInstanceId == unitId).ExecuteUpdateAsync(set => set.SetProperty(unit => unit.BattleMovementRemaining, remainingRaw));
+        await context.CompiledUnitTemplates.Where(compiled => compiled.UnitTemplateId == _settlerTemplateId).ExecuteUpdateAsync(set => set.SetProperty(compiled => compiled.BattlefieldMovementPoints, allowanceRaw));
+    }
+
+    private async Task SetGroundAsync(int x, int y, BattleMapBiomeType ground)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        int tileId = BattleTileId(x, y);
+        await context.BattleMap.Where(tile => tile.Id == tileId).ExecuteUpdateAsync(set => set.SetProperty(tile => tile.BattleMapBiomeTypeId, ground));
     }
 
     /// <summary>Writes a level, treeless battle map, and gives both Players an unexplored view of it.</summary>

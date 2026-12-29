@@ -35,6 +35,27 @@ export interface OwnBattleMapUnit extends BattleMapUnit {
   commandId: number | null;
   /** Which group of its divided Command or Unit it is in, or null when it is with the part that was not separated. */
   battleGroupNumber: number | null;
+  /** The movement it has left this battle round. */
+  battleMovementRemaining: number;
+  /** The movement it opens each battle round with. */
+  battleMovementPoints: number;
+}
+
+/** A group's step onto one of the tiles around it, judged by the server. */
+export interface BattleMapStep extends BattleMapPosition {
+  /** The most any Unit of the group would pay, or null when the step would be refused. */
+  cost: number | null;
+  /** Whether the tile cannot be entered at all, as opposed to costing more movement than is left. */
+  isBlocked: boolean;
+  /** Why the step would be refused. Empty when it would not be. */
+  refusals: string[];
+}
+
+export interface BattleMapGroupSteps {
+  /** Every Unit or piece that moves together, by its id in this battle. */
+  battleUnitIds: number[];
+  /** The explored tiles around the group. */
+  steps: BattleMapStep[];
 }
 
 /** One of the player's Units, or a piece of a divided one, that is in the battle but not on the map yet. Its size and troops are the piece's own. */
@@ -71,6 +92,8 @@ export interface PlayerBattleMap {
   tiles: PlayerBattleMapTile[];
   observers: BattleMapObserver[];
   units: OwnBattleMapUnit[];
+  /** Where each of the player's groups on the map could step. */
+  groupSteps: BattleMapGroupSteps[];
   undeployedUnits: UndeployedUnit[];
 }
 

@@ -9,5 +9,6 @@ public record PlayerBattleMapView : IPlayerBattleMapView
     public required IReadOnlyCollection<IPlayerBattleMapTile> Tiles { get; init; }
     public required IReadOnlyCollection<IBattleMapObserver> Observers { get; init; }
     public required IReadOnlyCollection<IOwnBattleMapUnit> Units { get; init; }
+    public required IReadOnlyCollection<IBattleMapGroupSteps> GroupSteps { get; init; }
     public required IReadOnlyCollection<IUndeployedUnit> UndeployedUnits { get; init; }
 }

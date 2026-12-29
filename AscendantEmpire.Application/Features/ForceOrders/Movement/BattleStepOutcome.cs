@@ -25,6 +25,9 @@ internal sealed record BattleStepOutcome
     /// <summary>Why the step is refused, or null when it is allowed.</summary>
     public MovementEntryRefusal? Refusal { get; }
 
+    /// <summary>Whether the Unit could enter the tile, but has not the movement for it.</summary>
+    public bool IsShortOfMovement { get; private init; }
+
     public static BattleStepOutcome Allow(ScaledAmount cost)
     {
         return new BattleStepOutcome(cost, refusal: null);
@@ -34,6 +37,15 @@ internal sealed record BattleStepOutcome
     public static BattleStepOutcome Refuse(string reason)
     {
         return new BattleStepOutcome(cost: null, new MovementEntryRefusal(reason, IsRuleFault: false));
+    }
+
+    /// <summary>
+    /// Refuses a step onto ground that is open to the Unit, because of the movement it has.
+    /// </summary>
+    /// <param name="reason">The player-facing explanation, which does not name the Unit.</param>
+    public static BattleStepOutcome RefuseForMovement(string reason)
+    {
+        return Refuse(reason) with { IsShortOfMovement = true };
     }
 
     /// <summary>

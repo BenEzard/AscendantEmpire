@@ -7,13 +7,10 @@ using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
-using AscendantEmpire.Application.Helpers.ScaledNumerics;
-using AscendantEmpire.Application.MapGeneration;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Maps;
-using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -60,9 +57,6 @@ internal class StepBattleForceHandler(
     IBattleWitnessReader witnessReader,
     IBattleMovementWriter movementWriter) : IRequestHandler<StepBattleForceRequest, ServiceResultBase>
 {
-    /// <summary>What a Unit's template says about how it moves on a battle map.</summary>
-    private sealed record MovementProfile(string TemplateName, DomainType Domain, MovementClass? MovementClass, long AllowanceRaw, List<string> TagCodes);
-
     public async Task<ServiceResultBase> Handle(StepBattleForceRequest request, CancellationToken cancelToken)
     {
         ValidationResult validationResult = new StepBattleForceRequestValidator().Validate(request);
@@ -117,9 +111,9 @@ internal class StepBattleForceHandler(
         int x = origin.XCoord + deltaX;
         int y = origin.YCoord + deltaY;
 
-        if (IsInsideBorder(mapSize, x, y) == false)
+        if (BattleGroupStepRules.IsInsideBorder(mapSize, x, y) == false)
         {
-            return Refuse(request, ["Forces cannot move outside of the battlefield unless a retreat has been declared."]);
+            return Refuse(request, [BattleGroupStepRules.OUTSIDE_BATTLEFIELD_MESSAGE]);
         }
 
         int tileId = await context.BattleMap
@@ -131,7 +125,7 @@ internal class StepBattleForceHandler(
 
         if (isOccupied)
         {
-            return Refuse(request, ["Another force is already on that tile."]);
+            return Refuse(request, [BattleGroupStepRules.OCCUPIED_MESSAGE]);
         }
 
         int? playerTurnId = await BattleTurnQueueQuery.GetOpenTurnIdAsync(context, request.GameId, request.PlayerId, battle.Id, cancelToken);
@@ -151,14 +145,17 @@ internal class StepBattleForceHandler(
         }
 
         List<BattleUnit> members = await GetGroupAsync(context, piece, cancelToken);
-        BattleMapTerrainTile TileAt(int tileX, int tileY) => terrain.Tiles[(tileY * terrain.Grid.Size) + tileX];
-        BattleStep step = new(TileAt(origin.XCoord, origin.YCoord), TileAt(x, y), Beside: (TileAt(x, origin.YCoord), TileAt(origin.XCoord, y)));
+        Dictionary<int, BattleMovementProfile> profilesByTemplateId = await BattleGroupStepRules.ReadProfilesAsync(context, members, cancelToken);
+        BattleGroupStepOutcome outcome = BattleGroupStepRules.Evaluate(members, profilesByTemplateId, BattleGroupStepRules.GetStep(terrain, fromX: origin.XCoord, fromY: origin.YCoord, toX: x, toY: y));
 
-        (Dictionary<int, ScaledAmount> costsByBattleUnitId, List<string> refusals) = await PriceStepAsync(context, members, step, cancelToken);
-
-        if (refusals.Count > 0)
+        foreach (BattleGroupStepRefusal fault in outcome.Refusals.Where(refusal => refusal.IsRuleFault))
         {
-            return Refuse(request, [.. refusals]);
+            logger.LogError("The battle movement rules could not judge a step by Battle Unit Id {BattleUnitId}: {Reason}", fault.BattleUnitId, fault.Message);
+        }
+
+        if (outcome.Refusals.Count > 0)
+        {
+            return Refuse(request, [.. outcome.Refusals.Select(refusal => refusal.Message)]);
         }
 
         IReadOnlyList<BattleStepWitness> witnesses = await witnessReader.GetWitnessesAsync(context, request.GameId, battle.Id, request.PlayerId, terrain, fromTileId: origin.Id, toTileId: tileId, cancelToken);
@@ -171,7 +168,7 @@ internal class StepBattleForceHandler(
 
         foreach (BattleUnit member in members)
         {
-            member.BattleMovementRemaining -= costsByBattleUnitId[member.Id].RawValue;
+            member.BattleMovementRemaining -= outcome.CostsByBattleUnitId[member.Id].RawValue;
         }
 
         battle.UpdatedAt = DateTimeOffset.UtcNow;
@@ -216,82 +213,6 @@ internal class StepBattleForceHandler(
         }
 
         return terrainResult.SuccessValue;
-    }
-
-    /// <summary>
-    /// Asks the battle movement rules what the step costs each Unit, and names every Unit that cannot take it.
-    /// </summary>
-    private async Task<(Dictionary<int, ScaledAmount> CostsByBattleUnitId, List<string> Refusals)> PriceStepAsync(
-        AscendantEmpireContext context,
-        List<BattleUnit> members,
-        BattleStep step,
-        CancellationToken cancelToken)
-    {
-        int[] templateIds = [.. members.Select(member => member.UnitInstance.UnitTemplateId).Distinct()];
-
-        // Scalars only: the in-memory provider cannot read back the snapshot's damage profiles.
-        Dictionary<int, MovementProfile> profilesByTemplateId = await context.CompiledUnitTemplates
-            .Where(compiled => templateIds.Contains(compiled.UnitTemplateId))
-            .Select(compiled => new
-            {
-                compiled.UnitTemplateId,
-                compiled.DisplayName,
-                compiled.MovementDomain,
-                compiled.MovementClass,
-                compiled.BattlefieldMovementPoints,
-                TagCodes = compiled.Capabilities.Select(capability => capability.TagCode).ToList()
-            })
-            .ToDictionaryAsync(
-                compiled => compiled.UnitTemplateId,
-                compiled => new MovementProfile(compiled.DisplayName, compiled.MovementDomain, compiled.MovementClass, compiled.BattlefieldMovementPoints, compiled.TagCodes),
-                cancelToken);
-
-        Dictionary<int, ScaledAmount> costsByBattleUnitId = [];
-        List<string> refusals = [];
-
-        foreach (BattleUnit member in members)
-        {
-            if (!profilesByTemplateId.TryGetValue(member.UnitInstance.UnitTemplateId, out MovementProfile? profile))
-            {
-                logger.LogError("Battle Unit Id {BattleUnitId} has no compiled snapshot for Unit Template Id {UnitTemplateId}, so it cannot step.", member.Id, member.UnitInstance.UnitTemplateId);
-                refusals.Add($"{StepForceHandler.DescribeUnit(member.UnitInstance, templateName: "Unit")}: How it moves is unknown.");
-
-                continue;
-            }
-
-            BattleMover mover = new(
-                profile.Domain,
-                profile.MovementClass,
-                profile.TagCodes,
-                Allowance: ScaledAmount.FromRaw(profile.AllowanceRaw),
-                Remaining: ScaledAmount.FromRaw(member.BattleMovementRemaining));
-
-            BattleStepOutcome outcome = BattleMovementRules.EvaluateStep(mover, step);
-
-            if (outcome.IsAllowed)
-            {
-                costsByBattleUnitId[member.Id] = outcome.Cost.Value;
-
-                continue;
-            }
-
-            if (outcome.Refusal.IsRuleFault)
-            {
-                logger.LogError("The battle movement rules could not judge a step by Battle Unit Id {BattleUnitId}: {Reason}", member.Id, outcome.Refusal.Reason);
-            }
-
-            refusals.Add($"{StepForceHandler.DescribeUnit(member.UnitInstance, profile.TemplateName)}: {outcome.Refusal.Reason}");
-        }
-
-        return (costsByBattleUnitId, refusals);
-    }
-
-    private static bool IsInsideBorder(int mapSize, int x, int y)
-    {
-        const int first = BattleMapGenerator.BORDER_WIDTH;
-        int last = mapSize - 1 - first;
-
-        return x >= first && x <= last && y >= first && y <= last;
     }
 
     /// <summary>Everything with troops left that stands with the piece as one Force, the piece included.</summary>

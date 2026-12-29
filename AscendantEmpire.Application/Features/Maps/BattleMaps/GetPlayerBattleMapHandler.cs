@@ -1,13 +1,16 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Application.Options;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerBattleMap;
+using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Enums.Maps;
 
 using Microsoft.EntityFrameworkCore;
@@ -117,8 +120,100 @@ internal sealed class GetPlayerBattleMapHandler(
                     .Select(unit => ToEnemy(unit.Details))]
             })],
             Units = [.. units.Where(unit => unit.Details.OwnerPlayerId == request.PlayerId).Select(unit => unit.Details)],
+            GroupSteps = await GetGroupStepsAsync(context, request.PlayerId, terrain, units, watchedByObserver, exploredTileIds, cancelToken),
             UndeployedUnits = undeployedUnits
         });
+    }
+
+    /// <summary>
+    /// Judges the explored tiles around each of the Player's groups, by the same rules as the step itself.
+    /// </summary>
+    /// <remarks>
+    /// A Force on one of them counts only if this group's own Force sees it, so that an enemy the map is not showing is not given away.
+    /// </remarks>
+    private async Task<List<BattleMapGroupSteps>> GetGroupStepsAsync(
+        AscendantEmpireContext context,
+        int playerId,
+        BattleMapTerrain terrain,
+        List<UnitOnMap> units,
+        Dictionary<ForceKey, HashSet<int>> watchedByObserver,
+        HashSet<int> exploredTileIds,
+        CancellationToken cancelToken)
+    {
+        List<UnitOnMap> ownUnits = [.. units.Where(unit => unit.Details.OwnerPlayerId == playerId)];
+        int[] ownUnitIds = [.. ownUnits.Select(unit => unit.Details.Id)];
+
+        Dictionary<int, BattleUnit> battleUnitsById = await context.BattleUnits
+            .AsNoTracking()
+            .Include(unit => unit.UnitInstance)
+            .Where(unit => ownUnitIds.Contains(unit.Id))
+            .ToDictionaryAsync(unit => unit.Id, cancelToken);
+
+        Dictionary<int, BattleMovementProfile> profilesByTemplateId = await BattleGroupStepRules.ReadProfilesAsync(context, battleUnitsById.Values, cancelToken);
+        List<BattleMapGroupSteps> groupSteps = [];
+        Dictionary<int, string> faultsByBattleUnitId = [];
+
+        foreach (var group in ownUnits.GroupBy(unit => (Force: ForceKey.Of(unit.Details.UnitInstanceId, unit.Details.CommandId), unit.Details.BattleGroupNumber, unit.Position)))
+        {
+            BattleMapTerrainTile origin = terrain.Tiles[group.Key.Position];
+            BattleUnit[] members = [.. group.Select(unit => battleUnitsById[unit.Details.Id])];
+            HashSet<int> watched = watchedByObserver[group.Key.Force];
+            HashSet<int> occupied = [.. units.Where(unit => unit.Details.OwnerPlayerId == playerId || watched.Contains(unit.Position)).Select(unit => unit.Position)];
+            List<BattleMapStep> steps = [];
+
+            foreach (MoveDirection direction in Enum.GetValues<MoveDirection>())
+            {
+                (int deltaX, int deltaY) = MapDirections.GetDelta(direction);
+                int x = origin.X + deltaX;
+                int y = origin.Y + deltaY;
+                int position = (y * terrain.Grid.Size) + x;
+
+                if (x < 0 || y < 0 || x >= terrain.Grid.Size || y >= terrain.Grid.Size || !exploredTileIds.Contains(terrain.Tiles[position].Id))
+                {
+                    continue;
+                }
+
+                if (!BattleGroupStepRules.IsInsideBorder(terrain.Grid.Size, x, y))
+                {
+                    steps.Add(new BattleMapStep { X = x, Y = y, IsBlocked = true, Refusals = [BattleGroupStepRules.OUTSIDE_BATTLEFIELD_MESSAGE] });
+
+                    continue;
+                }
+
+                if (occupied.Contains(position))
+                {
+                    steps.Add(new BattleMapStep { X = x, Y = y, IsBlocked = true, Refusals = [BattleGroupStepRules.OCCUPIED_MESSAGE] });
+
+                    continue;
+                }
+
+                BattleGroupStepOutcome outcome = BattleGroupStepRules.Evaluate(members, profilesByTemplateId, BattleGroupStepRules.GetStep(terrain, fromX: origin.X, fromY: origin.Y, toX: x, toY: y));
+
+                foreach (BattleGroupStepRefusal fault in outcome.Refusals.Where(refusal => refusal.IsRuleFault))
+                {
+                    faultsByBattleUnitId[fault.BattleUnitId] = fault.Message;
+                }
+
+                steps.Add(new BattleMapStep
+                {
+                    X = x,
+                    Y = y,
+                    Cost = outcome.Refusals.Count == 0 ? outcome.CostsByBattleUnitId.Values.Max().ToDecimal() : null,
+                    IsBlocked = outcome.Refusals.Any(refusal => !refusal.IsShortOfMovement),
+                    Refusals = [.. outcome.Refusals.Select(refusal => refusal.Message)]
+                });
+            }
+
+            groupSteps.Add(new BattleMapGroupSteps { BattleUnitIds = [.. members.Select(member => member.Id)], Steps = steps });
+        }
+
+        // Once per Unit, because the same fault usually repeats on all eight tiles.
+        foreach ((int battleUnitId, string message) in faultsByBattleUnitId)
+        {
+            logger.LogError("The battle movement rules could not judge the tiles around Battle Unit Id {BattleUnitId}: {Reason}", battleUnitId, message);
+        }
+
+        return groupSteps;
     }
 
     /// <summary>
@@ -146,6 +241,8 @@ internal sealed class GetPlayerBattleMapHandler(
                 unit.HealthyCount,
                 unit.InjuredCount,
                 unit.Size,
+                unit.BattleMovementRemaining,
+                unit.UnitInstance.UnitTemplate.Compiled!.BattlefieldMovementPoints,
                 SightRaw = unit.UnitInstance.UnitTemplate.Compiled!.TotalSight
             })
             .ToListAsync(cancelToken);
@@ -178,7 +275,9 @@ internal sealed class GetPlayerBattleMapHandler(
                 UnitTemplateId = row.UnitTemplateId,
                 HealthyTroops = row.HealthyCount,
                 InjuredTroops = row.InjuredCount,
-                InitialStrength = row.Size
+                InitialStrength = row.Size,
+                BattleMovementRemaining = ScaledAmount.FromRaw(row.BattleMovementRemaining).ToDecimal(),
+                BattleMovementPoints = ScaledAmount.FromRaw(row.BattlefieldMovementPoints).ToDecimal()
             };
 
             units.Add(new UnitOnMap(details, position, row.SightRaw));
@@ -244,7 +343,7 @@ internal sealed class GetPlayerBattleMapHandler(
     }
 
     /// <summary>
-    /// The same Unit without its Command or which Unit it is a piece of, which are not for its enemies to know.
+    /// The same Unit without its Command, its movement or which Unit it is a piece of, which are not for its enemies to know.
     /// </summary>
     private static BattleMapUnit ToEnemy(OwnBattleMapUnit unit)
     {

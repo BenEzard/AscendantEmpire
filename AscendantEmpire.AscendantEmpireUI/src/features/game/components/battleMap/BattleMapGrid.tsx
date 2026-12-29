@@ -29,7 +29,19 @@ const GAMEPLAY_AREA_STYLE: React.CSSProperties = {
   pointerEvents: "none",
 };
 
-const NO_UNITS: readonly BattleMapGridUnit[] = [];
+const BLOCKED_TILE_INSET_PX = 4;
+const BLOCKED_TILE_SIZE_PX = TILE_SIZE_PX - 2 * BLOCKED_TILE_INSET_PX;
+
+/** Dashed and inset, to be told apart from the solid line round the playable area. */
+const BLOCKED_TILE_STYLE: React.CSSProperties = {
+  position: "absolute",
+  width: BLOCKED_TILE_SIZE_PX,
+  height: BLOCKED_TILE_SIZE_PX,
+  border: "2px dashed #dc2626",
+  pointerEvents: "none",
+};
+
+const NO_UNITS:readonly BattleMapGridUnit[] = [];
 
 /** A tile whose biome is null has not been explored, and nothing else about it is known either. */
 export interface BattleMapGridTile {
@@ -66,6 +78,8 @@ export interface BattleMapGridProps {
   watchedTileKeys?: ReadonlySet<string>;
   units?: readonly BattleMapGridUnit[];
   selectedUnitIds?: ReadonlySet<number>;
+  /** Tiles the selected Force cannot enter. */
+  blockedTiles?: readonly { x: number; y: number }[];
   /** The Unit to scroll to when the grid first appears. */
   initialUnitId?: number | null;
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
@@ -88,6 +102,7 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
   watchedTileKeys,
   units = NO_UNITS,
   selectedUnitIds,
+  blockedTiles,
   initialUnitId,
   unitImageSrcByUnitTemplateId,
   onTileClick,
@@ -210,6 +225,14 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
           {watchedTileKeys != null && <FogLayer tiles={foggedTiles} columns={size} rows={size} tileSizePx={TILE_SIZE_PX} />}
 
           <div style={GAMEPLAY_AREA_STYLE} aria-hidden="true" data-testid="gameplay-area" />
+          {blockedTiles?.map(({ x, y }) => (
+            <div
+              key={`${x},${y}`}
+              style={{ ...BLOCKED_TILE_STYLE, left: x * TILE_SIZE_PX + BLOCKED_TILE_INSET_PX, top: y * TILE_SIZE_PX + BLOCKED_TILE_INSET_PX }}
+              aria-hidden="true"
+              data-testid={`blocked-tile-${x}-${y}`}
+            />
+          ))}
           {deploymentArea && onDeploymentDrop && <DeploymentAreaLayer area={deploymentArea} tileSizePx={TILE_SIZE_PX} onDrop={onDeploymentDrop} />}
 
           {units.map((unit) => {

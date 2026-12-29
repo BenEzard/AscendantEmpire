@@ -602,7 +602,20 @@ A half point does not buy half a move: on open ground, 6.5 is six tiles with 0.5
 
 ### What the client is told — built
 
-Nothing yet. No screen shows battle movement, so neither the campaign map nor the battle map responses carry it.
+The battle map read (`GetPlayerBattleMapHandler`) carries battle movement for the Player's own Units only, never an enemy's. The campaign map carries none. Figures are decimal in the response.
+
+- Each Unit on the map has `BattleMovementRemaining` and `BattleMovementPoints`, its allowance.
+- `GroupSteps` has one entry for each group on the map, with the ids of its Units and a step for each explored tile around it. Unexplored tiles are left out.
+
+| Step field | Type | Meaning |
+|---|---|---|
+| `Cost` | `decimal?` | The most any Unit of the group would pay, or `null` when the step would be refused |
+| `IsBlocked` | `bool` | The tile cannot be entered: closed ground, a slope or cliff, a blocked diagonal, outside the red border, or another Force. One Unit that cannot enter is enough. It is `false` when the group only lacks the movement |
+| `Refusals` | `string[]` | Why the step would be refused, in the words the step itself uses |
+
+`BattleGroupStepRules` judges both these tiles and the step itself, so the two agree on ground and cost. Steps are sent whether or not it is the Player's battle turn. An enemy blocks a tile only when the group's own Force sees it, even if another of the Player's Forces does, because the map does not show it while this one is selected. Trying to step there is still refused.
+
+The client works out no costs. `BattleMapScreen` shows the selected group in `BattleForceToolbar`, puts a dashed red border on each blocked tile, and describes the tile the group stands on in `BattleTileToolbar`, or a neighbouring one once it is clicked, without a request. These are separate from the campaign map's toolbars, which they resemble.
 
 ### Open questions
 

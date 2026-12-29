@@ -34,6 +34,8 @@ export const ownUnit = (id: number, commandId: number | null, x: number): OwnBat
   unitInstanceId: id,
   commandId,
   battleGroupNumber: null,
+  battleMovementRemaining: 4.5,
+  battleMovementPoints: 6,
 });
 
 export const undeployedUnit = (id: number, deploymentArea: BattleDeploymentArea, overrides: Partial<UndeployedUnit> = {}): UndeployedUnit => ({
@@ -75,6 +77,7 @@ export const playerBattleMap = (overrides: Partial<PlayerBattleMap> = {}): Playe
   }),
   observers: [observer("Unit", 1, 1, [ENEMY_OF_LONE_UNIT]), observer("Command", 9, 4, [ENEMY_OF_COMMAND])],
   units: [ownUnit(1, null, 1), ownUnit(2, 9, 4), ownUnit(3, 9, 5)],
+  groupSteps: [],
   undeployedUnits: [],
   ...overrides,
 });

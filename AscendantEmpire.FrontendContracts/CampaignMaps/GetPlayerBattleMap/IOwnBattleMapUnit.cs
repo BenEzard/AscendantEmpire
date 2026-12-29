@@ -12,4 +12,10 @@ public interface IOwnBattleMapUnit : IBattleMapUnit
 
     /// <summary>Which group of its divided Command or Unit it is in, or null when it is with the part that was not separated.</summary>
     int? BattleGroupNumber { get; }
+
+    /// <summary>The movement it has left this battle round.</summary>
+    decimal BattleMovementRemaining { get; }
+
+    /// <summary>The movement it opens each battle round with.</summary>
+    decimal BattleMovementPoints { get; }
 }
