@@ -49,6 +49,34 @@ internal static class TagSeedData
                 Description = "Always spotted once in an enemy's Sight.",
                 TagType = TagType.Ability,
             },
+            new TagDto
+            {
+                Code = CapabilityTagCodes.WATER_BORNE,
+                DisplayName = "Water-borne",
+                Description = "Can swim Medium rivers and lakes slowly, unless too heavily loaded.",
+                TagType = TagType.Movement,
+            },
+            new TagDto
+            {
+                Code = CapabilityTagCodes.AMPHIBIOUS,
+                DisplayName = "Amphibious",
+                Description = "Crosses any river or lake at no extra cost.",
+                TagType = TagType.Movement,
+            },
+            new TagDto
+            {
+                Code = CapabilityTagCodes.ROCK_CLIMBER,
+                DisplayName = "Rock Climber",
+                Description = "Can go up cliffs.",
+                TagType = TagType.Movement,
+            },
+            new TagDto
+            {
+                Code = CapabilityTagCodes.ABSEILER,
+                DisplayName = "Abseiler",
+                Description = "Can go down cliffs.",
+                TagType = TagType.Movement,
+            },
 
             // --- Military organisational groups -----------------------------------------------
             // The commissioned fallback: a human body is infantry until a fitted component overrides it.

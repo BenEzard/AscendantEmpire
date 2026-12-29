@@ -88,6 +88,12 @@ Template Slots (`UnitComponentSlot`) hang off `UnitComponentBody` — only bodie
 
 The class is authored on the body's Properties page in the Entity Setup Tool, where a new Land body starts with none chosen. `CompileUnitTemplateHandler` copies it onto `CompiledUnitTemplate`, and the catalogue export and import carry it. The seeded human is `Foot`. Nothing reads the class yet, and the player-facing reads do not return it. The battle map ground costs that will use it are designed in [the battle map movement spec](../../superpowers/specs/2026-12-29-battle-map-movement-design.md).
 
+### Movement tags
+
+Movement tags say which rivers, lakes and cliffs a Unit can cross on a battle map. The seeded human is `water-borne`, and the Rock Climbing and Abseiling Training components carry `rock-climber` and `abseiler`. The technology `TerrainMasteryHilly` grants both components. The human body has one Training slot, so a design takes one or the other.
+
+A swimmer that carries too much compiles with a `drownable` capability, which is worked out rather than authored. What each tag means, and the drownable rule, are in [tags-and-modifiers.md](tags-and-modifiers.md#movement-tags). Nothing reads any of them yet.
+
 ### Tags and supersession
 
 Bonus/classification tags live in `Tag` (`TagType` categorises them) and attach to components through the `UnitComponentTag` join. Upgrade paths are directed links: `ComponentSupersession` between components and `TemplateSupersession` between templates, each keyed predecessor→successor with an `IsRecommended` flag.
@@ -140,6 +146,6 @@ Unit design is served by **five controllers**, split out of a single 712-line `U
 
 **Transfer** round-trips the catalogue between databases as a zip through the dev Entity Setup Tool, carrying each component with its slots nested under the body. It is the only controller here that is not purely mediator-dispatched: export and import run as background processes and return a `processId` the caller polls, while the download reads the process row through an `IDbContextFactory` and streams a file off disk. That mix of authorization posture (`SystemPanel`, not `EntitySetupTool`) and architectural style is why transfer is its own controller rather than part of the catalogue.
 
-**Global templates** are separated from the player templates they share a table with because they are a different asset: no game, no player, a required and unique `Code`, and no unlock check on save. `POST /global-unit-templates/recompile-all` is the exception to that controller's name — it rebuilds every compiled snapshot, custom templates included, and lives there for its permission gate rather than its scope. Run it after editing catalogue components, whose changes do not propagate to snapshots already built from them.
+**Global templates** are separated from the player templates they share a table with because they are a different asset: no game, no player, a required and unique `Code`, and no unlock check on save. `POST /global-unit-templates/recompile-all` is the exception to that controller's name — it rebuilds every compiled snapshot, custom templates included, and lives there for its permission gate rather than its scope. Saving a component, singly or in bulk (the database seed included), already recompiles every template built on it, through `AffectedTemplateRecompiler`. A template that fails to recompile there is only logged, so run `recompile-all` to see the failures, or after a change to the compile itself.
 
 > **Four reads carry no permission gate**: `GET /unit-design-catalogue`, `GET /unit-design-catalogue/{code}`, `GET /unit-design-tags` and `GET /unit-design-tags/types`. They are not anonymous — the `FallbackPolicy` still requires a token — but any authenticated account can read the whole dev catalogue. Gating them is tracked as **UD-35**, and is blocked on the designer moving onto its own unlock-scoped feeds rather than loading through the god-view.

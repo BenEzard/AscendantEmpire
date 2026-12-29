@@ -2872,6 +2872,11 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "TerrainExpertiseHilly" }
+                ],
+                Grants =
+                [
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.UnitComponent, TargetCode = "rock-climbing" },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.UnitComponent, TargetCode = "abseiling" }
                 ]
             },
             new UpsertTechnologyDto

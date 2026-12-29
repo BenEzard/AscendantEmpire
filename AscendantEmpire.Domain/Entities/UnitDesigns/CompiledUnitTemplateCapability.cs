@@ -5,7 +5,8 @@ namespace AscendantEmpire.Domain.Entities.UnitDesigns;
 /// blob — so "which templates can found a city" is a simple <c>WHERE</c>.
 /// </summary>
 /// <remarks>
-/// Capabilities are the union of the buff/bonus tag codes carried by the template's components.
+/// Capabilities are the union of the buff/bonus tag codes carried by the template's components, plus <see cref="CapabilityTagCodes.DROWNABLE"/> where the
+/// compile works out that it applies.
 /// </remarks>
 public class CompiledUnitTemplateCapability
 {

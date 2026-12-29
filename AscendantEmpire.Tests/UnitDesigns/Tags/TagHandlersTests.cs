@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.UnitComponents.Handlers;
+using AscendantEmpire.BackendContracts.UnitDesigns.BulkUpsertUnitComponents;
 using AscendantEmpire.BackendContracts.UnitDesigns.GetTags;
 using AscendantEmpire.BackendContracts.UnitDesigns.UpsertTag;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
@@ -89,6 +90,26 @@ internal class TagHandlersTests : InMemoryTestBase
             Assert.That(updated.StatusCode, Is.EqualTo(ServiceResultStatus.Success));
             Assert.That(updated.SuccessValue!.SystemCreated, Is.True);
         }
+    }
+
+    [Test, Description("The drownable code is refused in any casing, since a fitted tag of that code would collide with the one the compile works out.")]
+    public async Task CreateTagWithReservedCodeFailsAsync()
+    {
+        ServiceResult<TagView> result = await CreateAsync(BuildDto("Drownable"));
+
+        Assert.That(result.HasSucceeded, Is.False);
+    }
+
+    [Test, Description("The bulk path the seed uses refuses the drownable code too, so an import is not a way round the Tag manager.")]
+    public async Task BulkUpsertTagWithReservedCodeFailsAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        var handler = new BulkUpsertTagsHandler(new NullLogger<BulkUpsertTagsHandler>(), context);
+        var tag = new TagDto { Code = CapabilityTagCodes.DROWNABLE, DisplayName = "Drownable", TagType = TagType.Movement };
+
+        ServiceResult<int> result = await handler.Handle(new BulkUpsertTagsRequest([tag]), CancellationToken.None);
+
+        Assert.That(result.HasSucceeded, Is.False);
     }
 
     /// <summary>

@@ -246,6 +246,88 @@ internal class CompileUnitTemplateHandlerTests : SqlServerTestBase
         }
     }
 
+    [Test, Description("A tag on a fitted Training component reaches the compiled template, which is how Rock Climbing and Abseiling take effect.")]
+    public async Task ShouldCompileTheTagOfAFittedTrainingComponentAsync()
+    {
+        await SeedAsync();
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            UnitTemplateComponent fitted = await context.UnitTemplates
+                .Where(template => template.Id == _templateId)
+                .SelectMany(template => template.Components)
+                .SingleAsync(component => component.UnitComponentId == _equipmentComponentId);
+
+            fitted.UnitComponent = new UnitComponent
+            {
+                Code = "abseiling",
+                DisplayName = "Abseiling",
+                ComponentType = ComponentType.Training,
+                Weight = 0,
+                Tags = [new UnitComponentTag { Tag = BuildMovementTag(CapabilityTagCodes.ABSEILER) }],
+            };
+
+            await context.SaveChangesAsync();
+        }
+
+        await CompileAsync(compiledOnTurn: 1);
+
+        Assert.That(await ReadCapabilityCodesAsync(), Does.Contain(CapabilityTagCodes.ABSEILER));
+    }
+
+    [Test, Description("Drownable is worked out from the fitted weight alone, so a heavy body does not count, and it goes again once the load is light enough.")]
+    public async Task ShouldCompileDrownableFromTheFittedWeightAsync()
+    {
+        await SeedAsync();
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            UnitComponent body = await context.UnitComponents.SingleAsync(component => component.Code == "test_body");
+            body.Weight = 5000;
+            body.Tags.Add(new UnitComponentTag { Tag = BuildMovementTag(CapabilityTagCodes.WATER_BORNE) });
+
+            await context.SaveChangesAsync();
+        }
+
+        await SetArmourWeightAsync(2000);
+        await CompileAsync(compiledOnTurn: 1);
+        List<string> heavilyLoaded = await ReadCapabilityCodesAsync();
+
+        await SetArmourWeightAsync(30);
+        await CompileAsync(compiledOnTurn: 2);
+        List<string> lightlyLoaded = await ReadCapabilityCodesAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(heavilyLoaded, Is.SupersetOf(new[] { CapabilityTagCodes.WATER_BORNE, CapabilityTagCodes.DROWNABLE }));
+            Assert.That(lightlyLoaded, Does.Contain(CapabilityTagCodes.WATER_BORNE).And.Not.Contain(CapabilityTagCodes.DROWNABLE));
+        }
+    }
+
+    private static Tag BuildMovementTag(string code)
+    {
+        return new Tag { Code = code, DisplayName = code, TagType = TagType.Movement };
+    }
+
+    private async Task SetArmourWeightAsync(long weight)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        UnitComponent armour = await context.UnitComponents.SingleAsync(component => component.Code == "arm");
+        armour.Weight = weight;
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task<List<string>> ReadCapabilityCodesAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.CompiledUnitTemplateCapabilities
+            .Where(capability => capability.CompiledUnitTemplateId == _templateId)
+            .Select(capability => capability.TagCode)
+            .ToListAsync();
+    }
+
     [Test, Description("A design's Carrying Capacity is its body's figure plus every fitted component's, so a pack-carrying component raises what the whole design can haul.")]
     public async Task ShouldSumCarryingCapacityAcrossBodyAndFittedComponentsAsync()
     {

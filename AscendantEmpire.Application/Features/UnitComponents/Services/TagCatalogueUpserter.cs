@@ -91,6 +91,10 @@ internal static class TagCatalogueUpserter
         {
             errors.Add($"Tag code '{tag.Code}' exceeds {Tag.CODE_MAX_LENGTH} characters.");
         }
+        else if (TagValidation.IsReservedCode(tag.Code))
+        {
+            errors.Add(TagValidation.BuildReservedCodeError(tag.Code));
+        }
 
         if (string.IsNullOrWhiteSpace(tag.DisplayName))
         {

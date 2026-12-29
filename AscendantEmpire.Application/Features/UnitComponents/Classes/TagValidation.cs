@@ -1,3 +1,4 @@
+using AscendantEmpire.Application.Features.UnitComponents.Services;
 using AscendantEmpire.BackendContracts.UnitDesigns.UpsertTag;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Maps;
@@ -30,6 +31,10 @@ internal static class TagValidation
         {
             errors.Add($"Tag code '{tag.Code}' exceeds {Tag.CODE_MAX_LENGTH} characters.");
         }
+        else if (IsReservedCode(tag.Code))
+        {
+            errors.Add(BuildReservedCodeError(tag.Code));
+        }
 
         if (string.IsNullOrWhiteSpace(tag.DisplayName))
         {
@@ -61,6 +66,23 @@ internal static class TagValidation
             tag.UnledMaxSize));
 
         return errors;
+    }
+
+    /// <summary>
+    /// Whether a code belongs to a capability the compile works out for itself, which no tag may take.
+    /// </summary>
+    /// <remarks>
+    /// Covers only codes that never have a <see cref="Tag"/> row, because the create and update handlers already check the table for the rest. Existing tag codes must
+    /// not be refused here: this also runs when a tag is edited, seeded or imported, and each of those legitimately names a code that already exists.
+    /// </remarks>
+    public static bool IsReservedCode(string code)
+    {
+        return UnitComponentReconciler.CODE_COMPARER.Equals(code, CapabilityTagCodes.DROWNABLE);
+    }
+
+    public static string BuildReservedCodeError(string code)
+    {
+        return $"Tag code '{code}' already exists as a capability worked out when a template is compiled, so it cannot be used for a tag.";
     }
 
     /// <summary>

@@ -156,6 +156,11 @@ internal class CompileUnitTemplateHandler(
                 DisplayName = group.First().DisplayName,
             })];
 
+        if (DrownableRule.IsDrownable(snapshotCapabilities.Select(capability => capability.TagCode), bodyPowerRaw: body.Power, carriedWeightRaw: carriedWeight))
+        {
+            snapshotCapabilities.Add(new CompiledUnitTemplateCapability { TagCode = CapabilityTagCodes.DROWNABLE, DisplayName = "Drownable" });
+        }
+
         // Resolve the template's military organisation tag from its components (there is no field on the
         // template itself): a non-body component's organisation tag (e.g. camping-goods -> Settler)
         // overrides the body's default (e.g. human -> Infantry). More than one organisation tag at the

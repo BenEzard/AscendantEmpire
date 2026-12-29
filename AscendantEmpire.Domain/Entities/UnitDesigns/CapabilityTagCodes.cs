@@ -1,7 +1,7 @@
 namespace AscendantEmpire.Domain.Entities.UnitDesigns;
 
 /// <summary>
-/// The <see cref="Tag.Code"/> values of the ability tags the application itself gates behaviour on, as opposed to the ones only an author ever names.
+/// The <see cref="Tag.Code"/> values of the ability and movement tags the application itself gates behaviour on, as opposed to the ones only an author ever names.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -10,13 +10,13 @@ namespace AscendantEmpire.Domain.Entities.UnitDesigns;
 /// one of those would otherwise compile and quietly stop matching.
 /// </para>
 /// <para>
-/// Only ability tags belong here, and only the ones something decides on. Classification tags and the long tail of authored buff tags are ordinary catalogue
+/// Only ability and movement tags belong here, and only the ones something decides on. Classification tags and the long tail of authored buff tags are ordinary catalogue
 /// content: nothing in the application names them, so a constant would be a second place to keep them correct for no gain. Organisation tags are named by
 /// the seed rather than decided on, so the few that need a constant have their own - see <see cref="OrganisationTagCodes"/>.
 /// </para>
 /// <para>
 /// A tag listed here is still ordinary catalogue data. It can be absent from a database that has not run the seed's Tags target, and every caller has to cope
-/// with no Force carrying it.
+/// with no Force carrying it. <see cref="DROWNABLE"/> is the exception: it is never a Tag, only a compiled capability.
 /// </para>
 /// </remarks>
 public static class CapabilityTagCodes
@@ -44,4 +44,34 @@ public static class CapabilityTagCodes
     /// can cancel it. Read by <c>SpottingRules</c>.
     /// </remarks>
     public const string CONSPICUOUS = "conspicuous";
+
+    /// <summary>
+    /// Lets a Unit swim Medium rivers and lakes, slowly, unless it is <see cref="DROWNABLE"/>.
+    /// </summary>
+    /// <remarks>Carried by bodies, the human among them. Does not open coastal water or ocean.</remarks>
+    public const string WATER_BORNE = "water-borne";
+
+    /// <summary>
+    /// Lets a Unit cross any river or lake at no extra cost, whatever it carries.
+    /// </summary>
+    /// <remarks>Meant for bodies. Does not open coastal water or ocean.</remarks>
+    public const string AMPHIBIOUS = "amphibious";
+
+    /// <summary>
+    /// Lets a Unit go up cliffs, but not down them.
+    /// </summary>
+    /// <remarks>Carried by the <c>rock-climbing</c> Training component.</remarks>
+    public const string ROCK_CLIMBER = "rock-climber";
+
+    /// <summary>
+    /// Lets a Unit go down cliffs, but not up them.
+    /// </summary>
+    /// <remarks>Carried by the <c>abseiling</c> Training component.</remarks>
+    public const string ABSEILER = "abseiler";
+
+    /// <summary>
+    /// Marks a swimmer that is carrying too much to swim.
+    /// </summary>
+    /// <remarks>Worked out when a template is compiled and never authored, so saving or importing a Tag with this code is refused.</remarks>
+    public const string DROWNABLE = "drownable";
 }

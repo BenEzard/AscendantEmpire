@@ -84,6 +84,24 @@ Two consequences worth carrying into the next capability:
   absent from `Features/DatabaseSeeding/SeedData/`, so on a database where nobody has authored them the gated
   action simply never appears. Correct, but the first place to look when a capability seems not to work.
 
+#### Movement tags
+
+Tags of `TagType.Movement` that say which rivers, lakes and cliffs a Unit can cross on a battle map. They are seeded in `TagSeedData`, with constants in `CapabilityTagCodes`, and compile into capabilities like any other tag. Nothing reads them yet: the movement costs that will are designed in [the battle map movement spec](../../superpowers/specs/2026-12-29-battle-map-movement-design.md).
+
+| Tag | Lets a Unit | Carried by |
+|---|---|---|
+| `water-borne` | Swim Medium rivers and lakes, slowly | The human body |
+| `amphibious` | Cross any river or lake at no extra cost | No body yet |
+| `rock-climber` | Go up cliffs | The Rock Climbing Training component |
+| `abseiler` | Go down cliffs | The Abseiling Training component |
+
+None of them lets a Unit onto coastal water or ocean.
+
+**Drownable.** `drownable` is a capability but not a tag. `CompileUnitTemplateHandler` adds it, through `DrownableRule`, when a Unit has a swimming tag and the parts fitted to its body weigh more than 25% of the body's Power. The body's own weight does not count, and exactly 25% is not drownable. A human has Power 7, so its limit is 1.75: a spear and shield (1.5) can swim, but a spear, shield and armour (2.0) or a settler's camping materials (6.0) cannot.
+
+- `water-borne` is the only swimming tag today. A new one is added to the list in `DrownableRule`. `amphibious` is not one, because such a Unit crosses whatever it carries.
+- Saving or importing a tag with the code `drownable` is refused, because a fitted one would collide with the row the compile adds.
+
 ### 4. Combat Trigger Effects — deferred
 
 Examples: `hit-and-run` (move after attacking, if movement points remain), `porcupine-defence` (double defence damage vs. a melee cavalry attacker), `zone-of-control` (long bows attack an incoming attacker), `penetrate-and-explode` (chance of splash damage to nearby units on death).
@@ -114,7 +132,7 @@ Structured Modifier shape (concept 2) should gain an optional `ApplyTo` field (s
 
 ## Remaining open work
 
-- Wire the remaining `MoveModifier` cases (`ForestWalker`, `Amphibious`, `RoadAffinity`, `RailAffinity`, `MagTubeAffinity`) through the existing JSON `Effect`/`Conditions` shape.
+- Wire the remaining `MoveModifier` cases (`ForestWalker`, `RoadAffinity`, `RailAffinity`, `MagTubeAffinity`) through the existing JSON `Effect`/`Conditions` shape.
 - Build an authoring UI for movement modifiers (none exists today — they're compiled server-side only).
 - ~~Design Capability Grants (concept 3) once a first concrete use case is prioritized.~~ **Done** in UD-56 —
   `found-settlement` and `found-camp` on the `camping-materials` component. The remaining gap is an authoring

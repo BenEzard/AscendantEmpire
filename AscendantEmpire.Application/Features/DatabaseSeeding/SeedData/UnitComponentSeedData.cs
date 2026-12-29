@@ -68,6 +68,8 @@ internal static class UnitComponentSeedData
                 BuildCampingMaterials(),
                 BuildScoutTraining(),
                 BuildBasicRecon(),
+                BuildRockClimbing(),
+                BuildAbseiling(),
                 BuildPrimitiveSpear(),
                 BuildClub(),
                 BuildSling(),
@@ -96,7 +98,7 @@ internal static class UnitComponentSeedData
             Sight = 1_000,
             Detection = 1_000,
             CarryingCapacity = BASE_CARRYING_CAPACITY_PER_INDIVIDUAL,
-            TagCodes = ["infantry"],
+            TagCodes = ["infantry", CapabilityTagCodes.WATER_BORNE],
 
             // Stated here rather than left to the designer because the bulk upsert reconciles requirements to exactly the payload: a seed that named none
             // would delete the body's food need every time this target was re-run, and nothing would say so.
@@ -260,6 +262,41 @@ internal static class UnitComponentSeedData
             Sight = 1_000,
             Detection = 9_000,
             TagCodes = ["scout"],
+        };
+    }
+
+    /// <summary>
+    /// Training that lets a Unit go up cliffs.
+    /// </summary>
+    /// <remarks>
+    /// Separate from <see cref="BuildAbseiling"/> so that each is worth the body's Training slot. Both are granted by <c>TerrainMasteryHilly</c>.
+    /// </remarks>
+    private static UnitComponentDto BuildRockClimbing()
+    {
+        return new UnitComponentDto
+        {
+            Code = "rock-climbing",
+            DisplayName = "Rock Climbing",
+            Description = "Going up cliffs.",
+            ComponentType = ComponentType.Training,
+            Weight = 0,
+            TagCodes = [CapabilityTagCodes.ROCK_CLIMBER],
+        };
+    }
+
+    /// <summary>
+    /// Training that lets a Unit go down cliffs.
+    /// </summary>
+    private static UnitComponentDto BuildAbseiling()
+    {
+        return new UnitComponentDto
+        {
+            Code = "abseiling",
+            DisplayName = "Abseiling",
+            Description = "Going down cliffs.",
+            ComponentType = ComponentType.Training,
+            Weight = 0,
+            TagCodes = [CapabilityTagCodes.ABSEILER],
         };
     }
 

@@ -62,6 +62,23 @@ internal class TechnologySeedDataTests
         Assert.That(grantedCodes, Is.Not.Empty.And.SubsetOf(explicitCodes));
     }
 
+    [Test, Description("Mastering hilly terrain teaches both halves of cliff work, under codes the component seed creates, so a rename cannot reject the whole seed batch.")]
+    public void ShouldGrantRockClimbingAndAbseilingFromHillyTerrainMastery()
+    {
+        IEnumerable<string> seededComponentCodes = UnitComponentSeedData.Build().Components.Select(component => component.Code);
+
+        string[] grantedCodes = [.. _technologies
+            .Single(technology => technology.Code == "TerrainMasteryHilly").Grants
+            .Where(grant => grant.TargetType == TechnologyGrantTargetType.UnitComponent)
+            .Select(grant => grant.TargetCode)];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(grantedCodes, Is.EquivalentTo(new[] { "rock-climbing", "abseiling" }));
+            Assert.That(grantedCodes, Is.SubsetOf(seededComponentCodes));
+        }
+    }
+
     [Test, Description("Every starter technology code game setup demands resolves to a seeded Technology, which guards a set that is empty today but breaks game creation the moment it is not.")]
     public void ShouldSeedATechnologyForEveryStarterCode()
     {
