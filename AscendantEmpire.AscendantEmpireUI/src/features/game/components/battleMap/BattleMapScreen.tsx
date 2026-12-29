@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { FaArrowLeft } from "react-icons/fa6";
 import { Alert, Button, Spinner, inputClass } from "@/components/ui";
 import type { MoveDirection } from "@/features/game/api/forceMovementApi";
@@ -7,10 +8,13 @@ import type { DivisibleUnit } from "@/features/game/components/splitForce/SplitF
 import SplitSelectedForceDialog from "@/features/game/components/splitForce/SplitSelectedForceDialog";
 import { useDivisibleUnits } from "@/features/game/components/splitForce/useDivisibleUnits";
 import { useBattleTurn } from "@/features/game/hooks/useBattleTurn";
+import { campaignPossibleActionsKey } from "@/features/game/hooks/useCampaignPossibleActions";
 import { useNumpadMovement } from "@/features/game/hooks/useNumpadMovement";
 import { useBattleMapVisionQuery, useDeployForceMutation, usePlayerBattleMapQuery, useStepBattleForceMutation } from "@/features/game/hooks/usePlayerBattleMap";
 import { nameOfPeople } from "@/features/game/unknownPeople";
 import { directionBetween } from "@/features/map/util/mapDirections";
+import NotificationsDock from "@/features/notifications/NotificationsDock";
+import type { NotificationGroup, NotificationItem } from "@/features/notifications/types";
 import { buildForceNode } from "@/features/settlements/components/forces/hierarchyTree";
 import { useBattleMapBiomesQuery } from "@/hooks/useBattleMapBiomes";
 import type { ToastVariant } from "@/hooks/useToast";
@@ -19,6 +23,7 @@ import { apiErrorMessages } from "@/util/apiErrors";
 import BattleForceToolbar from "./BattleForceToolbar";
 import BattleMapGrid, { type BattleMapGridUnit } from "./BattleMapGrid";
 import BattleTileToolbar from "./BattleTileToolbar";
+import { buildBattleNotificationGroups } from "./battleNotifications";
 import BattleTurnControls from "./BattleTurnControls";
 import { deploymentAreaTiles } from "./deploymentArea";
 import ForceDeploymentPanel from "./ForceDeploymentPanel";
@@ -27,6 +32,7 @@ import { groupWaitingForces, type WaitingForce } from "./waitingForces";
 
 /** One shared empty list, so the grid is not redrawn while the biomes load. */
 const NO_BIOMES: BattleMapBiome[] = [];
+const NO_NOTIFICATIONS: NotificationGroup[] = [];
 
 /** Matches the server's limit. */
 const MAXIMUM_SIGHT = 1_000;
@@ -61,6 +67,7 @@ export interface BattleMapScreenProps {
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   unitNameByUnitTemplateId?: ReadonlyMap<number, string>;
   onClose: () => void;
+  onNotificationPanelOpenChange?: (open: boolean) => void;
   /** Remove in F-18. Told the battle turn as it changes, and null when there is none or the map closes. Must keep one identity. */
   onBattleTurnChange?: (turn: ShownBattleTurn | null) => void;
 }
@@ -80,8 +87,11 @@ export default function BattleMapScreen({
   unitImageSrcByUnitTemplateId,
   unitNameByUnitTemplateId,
   onClose,
+  onNotificationPanelOpenChange,
   onBattleTurnChange,
 }: BattleMapScreenProps) {
+  const sectionRef = useRef<HTMLElement>(null);
+  const queryClient = useQueryClient();
   /** The map id of the Unit last clicked, null for empty ground, or undefined until the player clicks something. */
   const [clickedUnitId, setClickedUnitId] = useState<number | null>();
   /** The clicked tile beside the selected Force, with the Force and place it was clicked for. */
@@ -204,6 +214,33 @@ export default function BattleMapScreen({
     return () => onBattleTurnChange?.(null);
   }, [onBattleTurnChange, battleId, isYourTurn, isOrderPending]);
 
+  // The campaign's notifications count the Units that can still move in each battle, which this map may have changed.
+  useEffect(
+    () => () => {
+      void queryClient.invalidateQueries({ queryKey: campaignPossibleActionsKey(gameId, playerId) });
+    },
+    [queryClient, gameId, playerId],
+  );
+
+  const notificationGroups = useMemo(
+    () => (map && isYourTurn ? buildBattleNotificationGroups(map, unitImageSrcByUnitTemplateId, unitNameByUnitTemplateId) : NO_NOTIFICATIONS),
+    [map, isYourTurn, unitImageSrcByUnitTemplateId, unitNameByUnitTemplateId],
+  );
+
+  const handleNotificationClick = useCallback(({ action }: NotificationItem) => {
+    // Optional-called because jsdom doesn't implement scrollIntoView.
+    const scrollTo = (selector: string) =>
+      sectionRef.current?.querySelector(selector)?.scrollIntoView?.({ block: "center", inline: "center", behavior: "smooth" });
+
+    if (action?.kind === "select-battle-unit") {
+      setClickedUnitId(action.battleUnitId);
+      setInspectedTile(null);
+      scrollTo(`[data-battle-unit-id="${action.battleUnitId}"]`);
+    } else if (action?.kind === "show-deployment") {
+      scrollTo(`[data-deployment-area="${action.area}"]`);
+    }
+  }, []);
+
   const stepSelected = (direction: MoveDirection) => {
     // One step at a time, so that each starts from where the last one ended.
     if (selectedUnit && !isStepping) {
@@ -289,9 +326,17 @@ export default function BattleMapScreen({
   const problems = [failedQuery?.error, biomeError, deploymentError].flatMap((error) => (error ? apiErrorMessages(error) : []));
 
   return (
-    <section aria-label={`Battle map (${tile.x}, ${tile.y})`}>
+    <section ref={sectionRef} aria-label={`Battle map (${tile.x}, ${tile.y})`}>
+      <NotificationsDock
+        toolbarBottomPx={toolbarBottomPx}
+        groups={notificationGroups}
+        onClickItem={handleNotificationClick}
+        onPanelOpenChange={onNotificationPanelOpenChange}
+      />
+
+      {/* The right padding keeps End Battle Turn clear of the notifications button. */}
       <header
-        className="z-10 flex flex-wrap items-center gap-3 border-b border-slate-200 bg-stone-100 px-3 py-2"
+        className="z-10 flex flex-wrap items-center gap-3 border-b border-slate-200 bg-stone-100 py-2 pl-3 pr-16"
         style={{ position: "sticky", top: toolbarBottomPx }}>
         <Button variant="outline-secondary" onClick={onClose}>
           <FaArrowLeft aria-hidden /> Campaign Map

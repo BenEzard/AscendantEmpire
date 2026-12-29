@@ -241,6 +241,7 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
             return (
               <button
                 key={unit.id}
+                data-battle-unit-id={unit.id}
                 ref={unit.id === initialUnitId ? initialUnitRef : undefined}
                 type="button"
                 className="absolute cursor-pointer border-0 bg-transparent p-0"

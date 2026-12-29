@@ -6,10 +6,10 @@ using Microsoft.EntityFrameworkCore;
 namespace AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPossibleActions.Checks;
 
 /// <summary>
-/// Gets any Forces belonging to the Player that still have movement points remaining in Battles where it is currently their battle Turn.
+/// Gets any Battles where it is currently the Player's battle Turn and their Units still have movement points remaining.
 /// </summary>
 /// <remarks>
-/// A Force in a Battle where somebody else holds the battle Turn cannot move, so it is not reported.
+/// A Unit in a Battle where somebody else holds the battle Turn cannot move, so it is not counted.
 /// </remarks>
 internal sealed class BattleRemainingMovementCheck(
     IDbContextFactory<AscendantEmpireContext> dbFactory) : IPossibleActionCheck
@@ -23,6 +23,6 @@ internal sealed class BattleRemainingMovementCheck(
     {
         await using AscendantEmpireContext db = await dbFactory.CreateDbContextAsync(cancellationToken);
 
-        return await BattleForceMovementQuery.GetAsync(db, actionContext.GameId, actionContext.PlayerId, battleId: null, cancellationToken);
+        return await BattleForceMovementQuery.GetByBattleAsync(db, actionContext.GameId, actionContext.PlayerId, cancellationToken);
     }
 }

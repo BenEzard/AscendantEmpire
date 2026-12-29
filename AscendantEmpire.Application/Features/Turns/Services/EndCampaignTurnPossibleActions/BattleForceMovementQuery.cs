@@ -14,13 +14,49 @@ namespace AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPos
 /// Reads the Forces a Player could still move in Battles where it is currently their battle Turn.
 /// </summary>
 /// <remarks>
-/// Shared by the prompts on ending a campaign Turn, which covers every such Battle, and on ending a battle Turn, which covers only its own.
-/// A divided Unit is reported once, by its piece with the most movement left, because the client tells prompts apart by Unit.
+/// Shared by the prompts on ending a campaign Turn, which has one for each such Battle, and on ending a battle Turn, which has one for each Unit in it.
+/// A divided Unit is counted once, by its piece with the most movement left.
 /// </remarks>
 internal static class BattleForceMovementQuery
 {
-    /// <param name="battleId">The one Battle to look in, or null for all of them.</param>
-    public static async Task<IReadOnlyList<PossibleAction>> GetAsync(AscendantEmpireContext context, int gameId, int playerId, int? battleId, CancellationToken cancelToken)
+    /// <summary>
+    /// One action for each Unit that could still move in a Battle.
+    /// </summary>
+    public static async Task<IReadOnlyList<PossibleAction>> GetForBattleAsync(AscendantEmpireContext context, int gameId, int playerId, int battleId, CancellationToken cancelToken)
+    {
+        return [.. (await ReadAsync(context, gameId, playerId, battleId, cancelToken)).Select(unit => unit.Action)];
+    }
+
+    /// <summary>
+    /// One action for each Battle that has Units that could still move.
+    /// </summary>
+    public static async Task<IReadOnlyList<PossibleAction>> GetByBattleAsync(AscendantEmpireContext context, int gameId, int playerId, CancellationToken cancelToken)
+    {
+        var movableUnits = await ReadAsync(context, gameId, playerId, battleId: null, cancelToken);
+
+        return [.. movableUnits.GroupBy(unit => unit.BattleId).OrderBy(battle => battle.Key).Select(battle =>
+        {
+            Coord coord = battle.First().Action.Coord!;
+            int unitCount = battle.Count();
+
+            return new PossibleAction
+            {
+                Category = InformationCategory.Military,
+                Type = PossibleActionType.BattleNeedsOrders,
+                Description = $"Battle at {coord}: {unitCount} {(unitCount == 1 ? "unit" : "units")} can still move",
+                Id = battle.Key,
+                Coord = coord,
+                RecordTypeId = (int)RecordType.None
+            };
+        })];
+    }
+
+    private static async Task<IReadOnlyList<(int BattleId, PossibleAction Action)>> ReadAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        int playerId,
+        int? battleId,
+        CancellationToken cancelToken)
     {
         var battleUnits = await context.BattleUnits
             .Where(t => battleId == null || t.BattleId == battleId)
@@ -62,7 +98,7 @@ internal static class BattleForceMovementQuery
             .SelectMany(group => group);
 
         return [.. movableUnits.GroupBy(t => t.Id).OrderBy(pieces => pieces.Key).Select(pieces => pieces.MaxBy(t => t.BattleMovementRemaining)!).Select(t =>
-            new PossibleAction
+            (t.BattleId, new PossibleAction
             {
                 Category = InformationCategory.Military,
                 Type = PossibleActionType.ForceNeedsOrders,
@@ -74,6 +110,6 @@ internal static class BattleForceMovementQuery
                 HealthyCount = t.HealthyCount,
                 InjuredCount = t.InjuredCount,
                 InitialStrength = t.InitialStrength
-            })];
+            }))];
     }
 }

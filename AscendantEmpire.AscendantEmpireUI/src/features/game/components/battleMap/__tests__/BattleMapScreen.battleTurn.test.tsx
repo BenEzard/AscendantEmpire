@@ -90,6 +90,32 @@ describe("BattleMapScreen battle turn", () => {
     expect(screen.getByText("Round 3: Rome's battle turn")).toBeInTheDocument();
   });
 
+  it("notifies the player of what is left to do in the battle only during their own turn, and selects the Unit clicked", async () => {
+    getPlayerBattleMapMock.mockResolvedValue(
+      playerBattleMap({ battleId: BATTLE_ID, groupSteps: [{ battleUnitIds: [1], steps: [{ x: 1, y: 2, cost: 1, isBlocked: false, refusals: [] }] }] }),
+    );
+    renderScreen();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Notifications (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: /Unit \(4\.5\/6\)$/ }));
+    expect(screen.getByRole("button", { name: "Unit, 1 troops" })).toHaveAttribute("aria-pressed", "true");
+
+    getCurrentBattleTurnMock.mockResolvedValue(ROMAN_TURN);
+    await refocusWindow();
+    await screen.findByText("Round 3: Rome's battle turn");
+    expect(screen.queryByRole("button", { name: /^Notifications \(/ })).not.toBeInTheDocument();
+  });
+
+  it("has the campaign's prompts read again when the map closes, since they count the Units that can still move", () => {
+    const possibleActionsKey = campaignPossibleActionsKey(1, 10);
+    queryClient.setQueryData(possibleActionsKey, { isYourTurn: true, possibleActions: [MOVABLE_UNIT] });
+    const { unmount } = renderScreen();
+
+    unmount();
+
+    expect(queryClient.getQueryState(possibleActionsKey)?.isInvalidated).toBe(true);
+  });
+
   it("shows no turn for a map with no Battle the player is fighting", async () => {
     getPlayerBattleMapMock.mockResolvedValue(playerBattleMap());
     renderScreen();

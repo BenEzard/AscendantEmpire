@@ -189,12 +189,32 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
         await AddForceAsync(8, campaignMovementRemaining: 500);
         await AddBattleAsync(TurnQueueParticipantStatus.TakingTurn, unitId: 8, battleMovementRemaining: 2_000);
 
-        PossibleAction action = (await new BattleRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None)).Single();
+        PossibleAction action = (await GetForOnlyBattleAsync()).Single();
 
         Assert.Multiple(() =>
         {
             Assert.That(action.Description, Is.EqualTo("Settler (2/3)"));
             Assert.That(action.UnitTemplateId, Is.EqualTo(_TEMPLATE_ID));
+        });
+    }
+
+    [Test, Description("On ending a campaign Turn each Battle is one action however many Units can move in it, with the tile the client opens its map from.")]
+    public async Task ShouldListEachBattleOnce()
+    {
+        await AddForceAsync(7);
+        await AddForceAsync(8);
+        await AddForceAsync(9);
+        await AddBattleAsync(TurnQueueParticipantStatus.TakingTurn, BuildBattleUnit(7, 3_000), BuildBattleUnit(8, 3_000));
+        await AddBattleAsync(TurnQueueParticipantStatus.TakingTurn, unitId: 9, battleMovementRemaining: 3_000);
+
+        IReadOnlyList<PossibleAction> actions = await new BattleRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actions.Select(action => action.Description), Is.EqualTo(new[] { "Battle at (3, 4): 2 units can still move", "Battle at (3, 4): 1 unit can still move" }));
+            Assert.That(actions.Select(action => action.Type), Is.All.EqualTo(PossibleActionType.BattleNeedsOrders));
+            Assert.That(actions.Select(action => action.Id), Is.Unique);
+            Assert.That(actions.Select(action => (action.XCoord, action.YCoord)), Is.All.EqualTo(((int?)3, (int?)4)));
         });
     }
 
@@ -238,9 +258,18 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
         await AddForceAsync(9, commandId: 40);
         await AddBattleAsync(TurnQueueParticipantStatus.TakingTurn, BuildBattleUnit(7, 3_000), BuildBattleUnit(8, 0), BuildBattleUnit(9, 3_000, groupNumber: 1));
 
-        IReadOnlyList<PossibleAction> actions = await new BattleRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);
+        IReadOnlyList<PossibleAction> actions = await GetForOnlyBattleAsync();
 
         Assert.That(actions.Select(action => action.Id), Is.EqualTo(new[] { 9 }));
+    }
+
+    /// <summary>What ending the battle Turn reports, in a test with one Battle.</summary>
+    private async Task<IReadOnlyList<PossibleAction>> GetForOnlyBattleAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        int battleId = context.Battles.Single().Id;
+
+        return await BattleForceMovementQuery.GetForBattleAsync(context, _GAME_ID, _PLAYER_ID, battleId, CancellationToken.None);
     }
 
     private static BattleUnit BuildBattleUnit(int unitId, long battleMovementRemaining, int? groupNumber = null)

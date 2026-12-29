@@ -26,5 +26,10 @@ public enum PossibleActionType
     /// <summary>
     /// A trade deal expires unless renewed.
     /// </summary>
-    TradeExpiry = 4
+    TradeExpiry = 4,
+
+    /// <summary>
+    /// A Battle has Units that still have movement to spend.
+    /// </summary>
+    BattleNeedsOrders = 5
 }

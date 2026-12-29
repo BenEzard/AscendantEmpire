@@ -1,6 +1,10 @@
-﻿export type NotificationGroupType =
+﻿import type { BattleDeploymentArea } from "@/features/game/api/playerBattleMapApi";
+
+export type NotificationGroupType =
   | "force-in-peril"
+  | "force-to-deploy"
   | "unit-needs-orders"
+  | "battles"
   | "sighting-reports"
   | "trade-opportunity"
   | "city-under-siege"
@@ -17,7 +21,9 @@ export interface NotificationGroupTypeMeta {
 export const notificationGroupTypeMeta: Record<NotificationGroupType, NotificationGroupTypeMeta> = {
   // First of all: a Force about to be lost outweighs anything else the player has outstanding.
   "force-in-peril": { label: "Forces in peril", displayOrder: 5 },
+  "force-to-deploy": { label: "Forces to deploy", displayOrder: 7 },
   "unit-needs-orders": { label: "Forces need orders", displayOrder: 10 },
+  "battles": { label: "Battles", displayOrder: 12 },
   // Straight after orders: what other players were seen doing is the other thing a player needs before deciding their own moves.
   "sighting-reports": { label: "Sightings", displayOrder: 15 },
   "city-under-siege": { label: "City Under Siege", displayOrder: 20 },
@@ -42,6 +48,12 @@ export type NotificationItemAction =
   | { kind: "select-force"; forceId: number; recordTypeId: number }
   /** Shows everything learned about a people the player has met. */
   | { kind: "open-introduction"; playerId: number }
+  /** Opens the battle map of a campaign tile. */
+  | { kind: "open-battle-map"; x: number; y: number }
+  /** Selects a Unit on the open battle map, by its id in that battle. */
+  | { kind: "select-battle-unit"; battleUnitId: number }
+  /** Shows the panel of Forces waiting to be deployed in one area of the open battle map. */
+  | { kind: "show-deployment"; area: BattleDeploymentArea }
   | { kind: "none" };
 
 export interface NotificationItem {

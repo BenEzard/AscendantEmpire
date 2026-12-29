@@ -24,6 +24,10 @@ function groupTypeFor(action: PossibleAction): NotificationGroupType {
     return "force-in-peril";
   }
 
+  if (action.type === "BattleNeedsOrders") {
+    return "battles";
+  }
+
   switch (action.category) {
     case "Technology":
       return "research";
@@ -55,6 +59,10 @@ function actionFor(groupType: NotificationGroupType, action: PossibleAction): No
     return { kind: "select-force", forceId: action.id, recordTypeId: action.recordTypeId };
   }
 
+  if (groupType === "battles" && action.xCoord != null && action.yCoord != null) {
+    return { kind: "open-battle-map", x: action.xCoord, y: action.yCoord };
+  }
+
   return { kind: "none" };
 }
 
@@ -62,7 +70,7 @@ function iconFor(
   groupType: NotificationGroupType,
   action: PossibleAction,
   unitImageSrcByUnitTemplateId: ReadonlyMap<number, string> | undefined,
-): { iconSrc: string; iconAlt: string } {
+): Pick<NotificationItem, "iconSrc" | "iconAlt"> {
   switch (groupType) {
     case "unit-needs-orders":
     case "force-in-peril": {
@@ -72,6 +80,9 @@ function iconFor(
 
       return { iconSrc: templateImageSrc ?? unitIconSrc, iconAlt };
     }
+
+    case "battles":
+      return {};
 
     case "city-under-siege":
       return { iconSrc: SANDSTONE_BLOCK_ICON_SRC, iconAlt: "City" };
@@ -101,7 +112,8 @@ export function buildEndTurnActionGroups(actions: PossibleAction[], unitImageSrc
       label: action.description,
       iconSrc,
       iconAlt,
-      location: action.xCoord != null && action.yCoord != null ? { x: action.xCoord, y: action.yCoord } : undefined,
+      // A battle opens its own map, so the campaign map is not panned to it.
+      location: groupType !== "battles" && action.xCoord != null && action.yCoord != null ? { x: action.xCoord, y: action.yCoord } : undefined,
       action: actionFor(groupType, action),
       isHandled: false,
       isHighPriority: action.isHighPriority,

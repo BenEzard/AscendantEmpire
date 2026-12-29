@@ -84,4 +84,14 @@ describe("buildEndTurnActionGroups", () => {
     expect(orders?.items[0].isHighPriority).toBe(false);
     expect(peril?.items[0].id).not.toBe(orders?.items[0].id);
   });
+
+  it("opens a battle's own map on click, without panning the campaign map to it", () => {
+    const [group] = buildEndTurnActionGroups([
+      forceAction({ type: "BattleNeedsOrders", description: "Battle at (3, 4): 2 units can still move", id: 42, recordTypeId: 0, unitTemplateId: null }),
+    ]);
+
+    expect(group.label).toBe("Battles");
+    expect(group.items[0].action).toEqual({ kind: "open-battle-map", x: 3, y: 4 });
+    expect(group.items[0].location).toBeUndefined();
+  });
 });

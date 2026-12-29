@@ -59,7 +59,7 @@ export default function ForceDeploymentPanel({
   const unitNameOf = (unit: UndeployedUnit) => unitNameByUnitTemplateId?.get(unit.unitTemplateId) ?? "Unit";
 
   return (
-    <section aria-label={`${area} deployment`} className={`rounded border border-slate-200 bg-white p-2 text-sm text-slate-800 ${className}`} style={style}>
+    <section data-deployment-area={area} aria-label={`${area} deployment`} className={`rounded border border-slate-200 bg-white p-2 text-sm text-slate-800 ${className}`} style={style}>
       <div className="font-semibold">{ruler}</div>
       <div>{entryCount} to deploy.</div>
       <div className="mt-2 flex flex-wrap gap-2">

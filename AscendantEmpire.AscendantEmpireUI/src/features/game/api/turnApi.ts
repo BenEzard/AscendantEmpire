@@ -8,7 +8,7 @@
 export type InformationCategory = "Military" | "Technology" | "Diplomacy" | "DomesticManagement";
 
 /** What an outstanding action asks of the player: the `PossibleActionType` enum's member names. */
-export type PossibleActionType = "ForceNeedsOrders" | "ForceInPeril" | "ResearchSelection" | "TradeExpiry";
+export type PossibleActionType = "ForceNeedsOrders" | "ForceInPeril" | "ResearchSelection" | "TradeExpiry" | "BattleNeedsOrders";
 
 /**
  * Something the player could still do this turn, reported back when they ask to end it.

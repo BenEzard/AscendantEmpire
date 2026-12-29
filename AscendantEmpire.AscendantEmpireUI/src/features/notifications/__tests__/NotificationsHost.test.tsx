@@ -33,6 +33,7 @@ function renderHost(initial: PlayerNotification[]) {
         onOpenDialog={() => {}}
         onSelectForce={() => {}}
         onOpenIntroduction={() => {}}
+        onOpenBattleMap={() => {}}
         onPanelOpenChange={onPanelOpenChange}
       />
     </NotificationsProvider>

@@ -641,6 +641,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     [tiles2d, returnToCampaignMap, selectForceFromTile],
   );
 
+  const openNotifiedBattleMap = useCallback((x: number, y: number) => showBattleMap({ x, y, unitId: null }), [showBattleMap]);
+
   // --- Tile click: vision + force selection + tile toolbar ---
   const onTileClick = useCallback(
     (t: TileCell) => {
@@ -816,13 +818,14 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
 
         {/* Everything that floats over the map. A game panel covers it, so it is made inert while one is open. */}
         <div inert={unitDesignOpen}>
-          {gameSelection != null && (
+          {gameSelection != null && battleMap == null && (
             <NotificationsHost
               toolbarBottomPx={toolbarBottomPx}
               onPanTo={panMapTo}
               onOpenDialog={openNotificationDialog}
               onSelectForce={selectNotifiedForce}
               onOpenIntroduction={openIntroduction}
+              onOpenBattleMap={openNotifiedBattleMap}
               onPanelOpenChange={setNotificationPanelOpen}
             />
           )}
@@ -1075,6 +1078,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
               unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
               unitNameByUnitTemplateId={unitNameByUnitTemplateId}
               onClose={closeBattleMap}
+              onNotificationPanelOpenChange={setNotificationPanelOpen}
               onBattleTurnChange={setShownBattleTurn}
             />
           )}

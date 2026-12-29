@@ -49,7 +49,7 @@ internal sealed class EndBattleTurnHandler(
         if (request.Force == false)
         {
             // Empty when it is not this Player's Turn, which the round service then refuses.
-            IReadOnlyList<PossibleAction> possibleActions = await BattleForceMovementQuery.GetAsync(context, request.GameId, request.PlayerId, request.BattleId, cancelToken);
+            IReadOnlyList<PossibleAction> possibleActions = await BattleForceMovementQuery.GetForBattleAsync(context, request.GameId, request.PlayerId, request.BattleId, cancelToken);
 
             if (possibleActions.Count > 0)
             {
