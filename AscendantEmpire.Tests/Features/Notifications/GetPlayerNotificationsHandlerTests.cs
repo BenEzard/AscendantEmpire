@@ -159,8 +159,15 @@ internal class GetPlayerNotificationsHandlerTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("An abandoned construction reads with the settlement's own name, under domestic management, so the player knows which site was left.")]
-    public async Task ShouldNameTheSettlementWhenItsConstructionWasAbandonedAsync()
+    [TestCase(
+        PlayerNotificationType.SettlementConstructionAbandoned,
+        "The founding of settlement 'Riverhold' has been abandoned.",
+        Description = "An abandoned construction reads with the settlement's own name, under domestic management, so the player knows which site was left.")]
+    [TestCase(
+        PlayerNotificationType.GoldenAgeBegun,
+        "A golden age has begun: word of 'Riverhold' is spreading, and newcomers are on their way while it is well fed. More children will be born in all your settlements.",
+        Description = "A golden age names the village people are joining, under domestic management, so the player knows which one to keep fed.")]
+    public async Task ShouldNameTheSettlementWhenTheNewsIsAboutOneAsync(PlayerNotificationType notificationType, string expectedMessage)
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
@@ -181,7 +188,7 @@ internal class GetPlayerNotificationsHandlerTests : InMemoryTestBase
                 GameId = _GAME_ID,
                 PlayerId = _playerId,
                 RoundNumber = _CURRENT_ROUND_NUMBER - 1,
-                NotificationType = PlayerNotificationType.SettlementConstructionAbandoned,
+                NotificationType = notificationType,
                 SubjectType = PlayerNotificationSubjectType.Settlement,
                 SubjectId = 30
             });
@@ -193,7 +200,7 @@ internal class GetPlayerNotificationsHandlerTests : InMemoryTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(notification.Message, Is.EqualTo("The founding of settlement 'Riverhold' has been abandoned."));
+            Assert.That(notification.Message, Is.EqualTo(expectedMessage));
             Assert.That(notification.Category, Is.EqualTo(InformationCategory.DomesticManagement));
         }
     }

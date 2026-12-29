@@ -1998,6 +1998,28 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerMapResourceTypeKnowledge", "game");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerMilestone", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MilestoneType")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReachedOnRound")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SettlementId")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerId", "MilestoneType");
+
+                    b.HasIndex("SettlementId")
+                        .HasDatabaseName("IX_PlayerMilestone_Settlement");
+
+                    b.ToTable("PlayerMilestone", "game");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerNotification", b =>
                 {
                     b.Property<long>("Id")
@@ -3686,6 +3708,25 @@ namespace AscendantEmpire.Application.Migrations
                         .HasDatabaseName("UX_SettlementExpansionTile_Settlement_Order");
 
                     b.ToTable("SettlementExpansionTiles", "settlement");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementPopulationChange", b =>
+                {
+                    b.Property<int>("SettlementId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoundNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Arrivals")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Births")
+                        .HasColumnType("int");
+
+                    b.HasKey("SettlementId", "RoundNumber");
+
+                    b.ToTable("SettlementPopulationChange", "settlement");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Structures.Structure", b =>
@@ -6875,6 +6916,26 @@ namespace AscendantEmpire.Application.Migrations
                         .HasConstraintName("FK_PlayerMapResourceTypeKnowledge_Player_PlayerId");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerMilestone", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerMilestone_Player_PlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "Settlement")
+                        .WithMany()
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_PlayerMilestone_Settlements_SettlementId");
+
+                    b.Navigation("Player");
+
+                    b.Navigation("Settlement");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerNotification", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.CampaignMap", null)
@@ -7563,6 +7624,18 @@ namespace AscendantEmpire.Application.Migrations
                         .HasConstraintName("FK_SettlementExpansionTiles_Settlements_SettlementId");
 
                     b.Navigation("CampaignMap");
+
+                    b.Navigation("Settlement");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementPopulationChange", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "Settlement")
+                        .WithMany()
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementPopulationChange_Settlements_SettlementId");
 
                     b.Navigation("Settlement");
                 });

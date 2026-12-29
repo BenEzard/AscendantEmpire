@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Button, PagedDialog, dialogTitle } from "@/components/ui";
 import BuildingsPage from "@/features/settlements/components/buildings/BuildingsPage";
 import ForcesPage from "@/features/settlements/components/forces/ForcesPage";
+import PopulationPage from "@/features/settlements/components/population/PopulationPage";
 import StockpilePage from "@/features/settlements/components/stockpile/StockpilePage";
 import TerritoryPage from "@/features/settlements/components/territory/TerritoryPage";
 import { SETTLEMENT_TIER_LABELS, type SettlementTier } from "@/types/map/SettlementTier";
@@ -62,7 +63,8 @@ function TabIcon({ fileName }: { fileName: string }) {
  * <remarks>
  * <para>
  * Opened by double-clicking a Campaign Map tile one of the player's own settlements stands on. The Territory page reads the settlement's tiles and the
- * Buildings page its buildings, and the Stockpile page what its own bank holds; the Forces page recruits Units but lists no defenders yet, and the other pages are placeholders until something reads what they would show.
+ * Buildings page its buildings, the Population page its births and arrivals, and the Stockpile page what its own bank holds; the Forces page recruits Units but
+ * lists no defenders yet, and the other pages are placeholders until something reads what they would show.
  * </para>
  * <para>
  * Large and pinned, both deliberately. The panel takes Modal's widest preset, and the content region is fixed at
@@ -140,7 +142,7 @@ export default function SettlementManagerDialog({
           icon: <TabIcon fileName="population.svg" />,
           content: (
             <SettlementPage heading="Population">
-              <Placeholder>Nothing to show here yet.</Placeholder>
+              <PopulationPage gameId={gameId} playerId={playerId} settlementId={show ? settlementId : null} />
             </SettlementPage>
           ),
         },

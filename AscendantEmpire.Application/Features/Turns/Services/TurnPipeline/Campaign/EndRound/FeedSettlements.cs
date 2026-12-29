@@ -11,7 +11,10 @@ using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.Application.Helpers.Randomness;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Enums.Assets;
+using AscendantEmpire.Domain.Enums.Games;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -37,6 +40,10 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// <b>Growth</b> is the meal's second phase, since it needs the meal's groups, its need and who went short. A Settlement short by any amount does not grow;
 /// the rest grow on this Round's recorded harvest less the meal, or less a full meal where that is more (<see cref="SettlementGrowthCalculator"/>). Each group's
 /// share of the children is then cut by its ration's fertility.
+/// </para>
+/// <para>
+/// A <see cref="GoldenAge"/> raises its Player's growth cap, and brings newcomers to their first village on the same "fed in full" test as healing. Births and
+/// arrivals are recorded for every Settlement that ate.
 /// </para>
 /// <para>
 /// See "The meal" and "Growth" in <c>docs/superpowers/specs/2026-12-21-settlement-population-loop-design.md</c>.
@@ -115,21 +122,29 @@ internal class FeedSettlements(
         SettlementMeal[] fedInFull = [.. meals.Where(meal => wentShortIds.Contains(meal.SettlementId) == false)];
         IReadOnlyDictionary<int, long> rationCostByAssetId = amountsPerUnitBySetId.GetValueOrDefault(diet.SupplySetId) ?? new Dictionary<int, long>();
 
-        int born = await GrowAsync(db, context.GameId, context.CurrentRoundNumber, fedInFull, rationCostByAssetId);
+        IReadOnlyDictionary<int, PlayerMilestone> goldenAgesByPlayerId = await ReadGoldenAgesAsync(db, context.CurrentRoundNumber, meals);
+
+        IReadOnlyDictionary<int, int> bornBySettlementId = await GrowAsync(db, context.GameId, context.CurrentRoundNumber, fedInFull, rationCostByAssetId, goldenAgesByPlayerId);
 
         // After growth, so people who recover this Round only count towards it from the next.
         int healed = HealSick(fedInFull);
 
+        // Last, so newcomers neither bear children nor count as healed in the Round they join.
+        IReadOnlyDictionary<int, int> joinedBySettlementId = await AddNewcomersAsync(db, fedInFull, goldenAgesByPlayerId);
+
+        await RecordPopulationChangesAsync(db, context.CurrentRoundNumber, meals, bornBySettlementId, joinedBySettlementId);
+
         await db.SaveChangesAsync();
 
         logger.LogInformation(
-            "Fed {SettlementCount} Settlement(s) in Game Id {GameId} at the end of Round {RoundNumber}; {HungryCount} went short, {Born} people were born and {Healed} recovered.",
+            "Fed {SettlementCount} Settlement(s) in Game Id {GameId} at the end of Round {RoundNumber}; {HungryCount} went short, {Born} people were born, {Healed} recovered and {Joined} joined.",
             meals.Count,
             context.GameId,
             context.CurrentRoundNumber,
             hungry.Count,
-            born,
-            healed);
+            bornBySettlementId.Values.Sum(),
+            healed,
+            joinedBySettlementId.Values.Sum());
 
         return string.Empty;
     }
@@ -155,7 +170,99 @@ internal class FeedSettlements(
     }
 
     /// <summary>
-    /// Grows every Settlement fed in full by what its own harvest left over this Round, and returns how many people were born.
+    /// The first village of every Player with a meal whose <see cref="GoldenAge"/> covers this Round, by Player.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<int, PlayerMilestone>> ReadGoldenAgesAsync(AscendantEmpireContext db, int roundNumber, IReadOnlyList<SettlementMeal> meals)
+    {
+        int[] playerIds = [.. meals.Select(meal => meal.PlayerId).Distinct()];
+
+        List<PlayerMilestone> firstVillages = await db.PlayerMilestones
+            .AsNoTracking()
+            .Where(milestone => playerIds.Contains(milestone.PlayerId) && milestone.MilestoneType == PlayerMilestoneType.FirstVillageCompleted)
+            .ToListAsync();
+
+        return firstVillages
+            .Where(milestone => GoldenAge.IsRunning(milestone.ReachedOnRound, roundNumber))
+            .ToDictionary(milestone => milestone.PlayerId);
+    }
+
+    /// <summary>
+    /// Adds the people a golden age brings to each first village fed in full and still held by its Player, and returns how many joined by Settlement.
+    /// </summary>
+    /// <remarks>
+    /// They join the holder's own civilians, whatever other groups live there. Stages, never saves.
+    /// </remarks>
+    private static async Task<IReadOnlyDictionary<int, int>> AddNewcomersAsync(
+        AscendantEmpireContext db,
+        IReadOnlyList<SettlementMeal> fedInFull,
+        IReadOnlyDictionary<int, PlayerMilestone> goldenAgesByPlayerId)
+    {
+        SettlementMeal[] joinedVillages = [.. fedInFull.Where(meal => goldenAgesByPlayerId.GetValueOrDefault(meal.PlayerId)?.SettlementId == meal.SettlementId)];
+
+        if (joinedVillages.Length == 0)
+        {
+            return new Dictionary<int, int>();
+        }
+
+        int civiliansAssetId = await PopulationAssetCodes.GetCiviliansAssetIdAsync(db);
+
+        foreach (SettlementMeal village in joinedVillages)
+        {
+            PopulationSegment? civilians = village.Groups.FirstOrDefault(group => group.AssetId == civiliansAssetId && group.NationalityPlayerId == village.PlayerId);
+
+            if (civilians is null)
+            {
+                civilians = new PopulationSegment
+                {
+                    AssetBankId = village.Groups[0].AssetBankId,
+                    AssetId = civiliansAssetId,
+                    NationalityPlayerId = village.PlayerId
+                };
+
+                db.PopulationSegments.Add(civilians);
+                village.Groups.Add(civilians);
+            }
+
+            civilians.HealthyCount += GoldenAge.NEWCOMERS_PER_ROUND;
+        }
+
+        return joinedVillages.ToDictionary(village => village.SettlementId, _ => GoldenAge.NEWCOMERS_PER_ROUND);
+    }
+
+    /// <summary>
+    /// Records the births and arrivals of every Settlement that had a meal. Stages, never saves.
+    /// </summary>
+    /// <remarks>
+    /// Adds to a row the Round already has, as the usage records do, because a Round whose later step failed is processed again.
+    /// </remarks>
+    private static async Task RecordPopulationChangesAsync(
+        AscendantEmpireContext db,
+        int roundNumber,
+        IReadOnlyList<SettlementMeal> meals,
+        IReadOnlyDictionary<int, int> bornBySettlementId,
+        IReadOnlyDictionary<int, int> joinedBySettlementId)
+    {
+        int[] settlementIds = [.. meals.Select(meal => meal.SettlementId)];
+
+        Dictionary<int, SettlementPopulationChange> recordedBySettlementId = await db.SettlementPopulationChanges
+            .Where(change => change.RoundNumber == roundNumber && settlementIds.Contains(change.SettlementId))
+            .ToDictionaryAsync(change => change.SettlementId);
+
+        foreach (int settlementId in settlementIds)
+        {
+            if (recordedBySettlementId.TryGetValue(settlementId, out SettlementPopulationChange? change) == false)
+            {
+                change = new SettlementPopulationChange { SettlementId = settlementId, RoundNumber = roundNumber };
+                db.SettlementPopulationChanges.Add(change);
+            }
+
+            change.Births += bornBySettlementId.GetValueOrDefault(settlementId);
+            change.Arrivals += joinedBySettlementId.GetValueOrDefault(settlementId);
+        }
+    }
+
+    /// <summary>
+    /// Grows every Settlement fed in full by what its own harvest left over this Round, and returns how many people were born by Settlement.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -168,11 +275,19 @@ internal class FeedSettlements(
     /// they serve the full term. Stages, never saves.
     /// </para>
     /// </remarks>
-    private async Task<int> GrowAsync(AscendantEmpireContext db, int gameId, int roundNumber, IReadOnlyList<SettlementMeal> fedInFull, IReadOnlyDictionary<int, long> rationCostByAssetId)
+    private async Task<IReadOnlyDictionary<int, int>> GrowAsync(
+        AscendantEmpireContext db,
+        int gameId,
+        int roundNumber,
+        IReadOnlyList<SettlementMeal> fedInFull,
+        IReadOnlyDictionary<int, long> rationCostByAssetId,
+        IReadOnlyDictionary<int, PlayerMilestone> goldenAgesByPlayerId)
     {
+        var bornBySettlementId = new Dictionary<int, int>();
+
         if (fedInFull.Count == 0)
         {
-            return 0;
+            return bornBySettlementId;
         }
 
         int[] settlementIds = [.. fedInFull.Select(meal => meal.SettlementId)];
@@ -205,8 +320,6 @@ internal class FeedSettlements(
                 roundNumber);
         }
 
-        int born = 0;
-
         foreach (SettlementMeal meal in fedInFull)
         {
             // Against at least a full meal, so a short ration never buys children, while a generous one still costs them.
@@ -214,7 +327,9 @@ internal class FeedSettlements(
 
             PopulationSegment[] parents = [.. meal.Groups.Where(group => group.AssetId != prisonersAssetId && group.HealthyCount > 0).OrderBy(group => group.Id)];
 
-            int newPeople = SettlementGrowthCalculator.CalculateNewPeople(surplus, parents.Sum(group => group.HealthyCount));
+            int growthRatePerThousand = goldenAgesByPlayerId.ContainsKey(meal.PlayerId) ? GoldenAge.GROWTH_RATE_PER_THOUSAND : SettlementGrowthCalculator.MAX_GROWTH_RATE_PER_THOUSAND;
+
+            int newPeople = SettlementGrowthCalculator.CalculateNewPeople(surplus, parents.Sum(group => group.HealthyCount), growthRatePerThousand);
 
             if (newPeople == 0)
             {
@@ -240,7 +355,7 @@ internal class FeedSettlements(
                 continue;
             }
 
-            born += newPeople;
+            bornBySettlementId[meal.SettlementId] = newPeople;
 
             logger.LogInformation(
                 "Settlement Id {SettlementId} in Game Id {GameId} grew by {Born} at the end of Round {RoundNumber} on a surplus of {Surplus}.",
@@ -251,7 +366,7 @@ internal class FeedSettlements(
                 surplus.ToDecimal());
         }
 
-        return born;
+        return bornBySettlementId;
     }
 
     /// <summary>

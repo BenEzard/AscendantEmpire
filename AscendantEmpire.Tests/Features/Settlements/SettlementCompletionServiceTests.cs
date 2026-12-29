@@ -8,8 +8,10 @@ using AscendantEmpire.Application.Features.Settlements.Services;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Settlements;
+using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Games;
+using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
 
@@ -34,7 +36,11 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
     private const int _MAP_SIZE = 8;
 
     private const int _VILLAGE_ID = 10;
+    private const int _SECOND_VILLAGE_ID = 11;
     private const int _CAMP_ID = 20;
+
+    private const int _COMPLETED_ON_TURN_ID = 2;
+    private const int _COMPLETED_ON_ROUND = 5;
 
     private const int _ASSET_ID = 30;
 
@@ -403,6 +409,161 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
         Assert.That(await context.PopulationSegments.AnyAsync(), Is.False);
     }
 
+    [Test, Description("A player's first village is recorded with the round it was completed in, which is what their golden age is worked out from.")]
+    public async Task ShouldRecordTheFirstVillageWhenItCompletesAsync()
+    {
+        await SeedTurnAsync();
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+
+        await SetUpAsync(_VILLAGE_ID);
+
+        Assert.That(await ReadFirstVillagesAsync(), Is.EqualTo(new[] { (_PLAYER_ID, _VILLAGE_ID, _COMPLETED_ON_ROUND) }));
+    }
+
+    [Test, Description("A camp is not a village, so completing one neither records a first village nor uses up the player's chance of one.")]
+    public async Task ShouldNotCountACampAsTheFirstVillageAsync()
+    {
+        await SeedTurnAsync();
+        await SeedSettlementAsync(_CAMP_ID, SettlementTier.Camp, x: 1);
+        await SetUpAsync(_CAMP_ID);
+        (int, int, int)[] afterTheCamp = await ReadFirstVillagesAsync();
+
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+        await SetUpAsync(_VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(afterTheCamp, Is.Empty);
+            Assert.That(await ReadFirstVillagesAsync(), Is.EqualTo(new[] { (_PLAYER_ID, _VILLAGE_ID, _COMPLETED_ON_ROUND) }));
+        }
+    }
+
+    [TestCase(false, Description = "A second village is not the first, so it must not move the golden age to itself.")]
+    [TestCase(true, Description = "Losing the first village does not make a later one the first, so a golden age can never restart.")]
+    public async Task ShouldKeepTheFirstVillageWhenAnotherCompletesAsync(bool isFirstLost)
+    {
+        await SeedTurnAsync();
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+        await SetUpAsync(_VILLAGE_ID);
+
+        if (isFirstLost)
+        {
+            await RazeAsync(_VILLAGE_ID);
+        }
+
+        await SeedSettlementAsync(_SECOND_VILLAGE_ID, SettlementTier.Village, x: 4);
+        await SetUpAsync(_SECOND_VILLAGE_ID);
+
+        Assert.That(await ReadFirstVillagesAsync(), Is.EqualTo(new[] { (_PLAYER_ID, _VILLAGE_ID, _COMPLETED_ON_ROUND) }));
+    }
+
+    [TestCase(false, Description = "A village completed before milestones were recorded has none, but the next one is still not the player's first.")]
+    [TestCase(true, Description = "A village completed before milestones were recorded still counts after it is lost.")]
+    public async Task ShouldRecordNothingWhenAVillageWasCompletedBeforeMilestonesExistedAsync(bool isEarlierLost)
+    {
+        await SeedTurnAsync();
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+
+        if (isEarlierLost)
+        {
+            await RazeAsync(_VILLAGE_ID);
+        }
+
+        await SeedSettlementAsync(_SECOND_VILLAGE_ID, SettlementTier.Village, x: 4);
+        await SetUpAsync(_SECOND_VILLAGE_ID);
+
+        Assert.That(await ReadFirstVillagesAsync(), Is.Empty);
+    }
+
+    [Test, Description("A village still being built is not completed, so it does not cost the player their golden age.")]
+    public async Task ShouldRecordTheFirstVillageWhenAnotherIsUnderConstructionAsync()
+    {
+        await SeedTurnAsync();
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0, complete: false);
+        await SeedSettlementAsync(_SECOND_VILLAGE_ID, SettlementTier.Village, x: 4);
+
+        await SetUpAsync(_SECOND_VILLAGE_ID);
+
+        Assert.That(await ReadFirstVillagesAsync(), Is.EqualTo(new[] { (_PLAYER_ID, _SECOND_VILLAGE_ID, _COMPLETED_ON_ROUND) }));
+    }
+
+    [Test, Description("Of two villages completed in one turn the one founded first is the first, so the choice does not depend on the order they are handed over in.")]
+    public async Task ShouldChooseTheVillageFoundedFirstWhenTwoCompleteTogetherAsync()
+    {
+        await SeedTurnAsync();
+        await SeedSettlementAsync(_SECOND_VILLAGE_ID, SettlementTier.Village, x: 4);
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+
+        await SetUpAsync(_SECOND_VILLAGE_ID, _VILLAGE_ID);
+
+        Assert.That(await ReadFirstVillagesAsync(), Is.EqualTo(new[] { (_PLAYER_ID, _VILLAGE_ID, _COMPLETED_ON_ROUND) }));
+    }
+
+    [Test, Description("Another player's villages say nothing about this one's, so each player has a first village of their own.")]
+    public async Task ShouldRecordTheFirstVillageWhenAnotherPlayerAlreadyHasOneAsync()
+    {
+        await SeedTurnAsync();
+        await SeedSettlementAsync(_SECOND_VILLAGE_ID, SettlementTier.Village, x: 4, playerId: _NATIONALITY_PLAYER_ID);
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+
+        await SetUpAsync(_VILLAGE_ID);
+
+        Assert.That(await ReadFirstVillagesAsync(), Is.EqualTo(new[] { (_PLAYER_ID, _VILLAGE_ID, _COMPLETED_ON_ROUND) }));
+    }
+
+    [Test, Description("The player is told of their golden age once, in the round the first village completed, and a later village brings no second announcement.")]
+    public async Task ShouldAnnounceTheGoldenAgeOnceWhenTheFirstVillageCompletesAsync()
+    {
+        await SeedTurnAsync();
+        await SeedSettlementAsync(_VILLAGE_ID, SettlementTier.Village, x: 0);
+        await SetUpAsync(_VILLAGE_ID);
+
+        await SeedSettlementAsync(_SECOND_VILLAGE_ID, SettlementTier.Village, x: 4);
+        await SetUpAsync(_SECOND_VILLAGE_ID);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        List<PlayerNotification> notifications = await context.PlayerNotifications.AsNoTracking().ToListAsync();
+
+        Assert.That(
+            notifications.Select(row => (row.GameId, row.PlayerId, row.RoundNumber, row.NotificationType, row.SubjectType, row.SubjectId)),
+            Is.EqualTo(new[]
+            {
+                (_GAME_ID, _PLAYER_ID, _COMPLETED_ON_ROUND, PlayerNotificationType.GoldenAgeBegun, (PlayerNotificationSubjectType?)PlayerNotificationSubjectType.Settlement, (int?)_VILLAGE_ID)
+            }));
+    }
+
+    /// <summary>The Turn every seeded Settlement was completed on.</summary>
+    private async Task SeedTurnAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerTurns.Add(new PlayerTurn { Id = _COMPLETED_ON_TURN_ID, TurnQueueId = 1, PlayerId = _PLAYER_ID, RoundNumber = _COMPLETED_ON_ROUND });
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task RazeAsync(int structureInstanceId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        StructureInstance structure = await context.StructureInstances.SingleAsync(instance => instance.Id == structureInstanceId);
+        context.Entry(structure).Property(instance => instance.RemovedOnTurnId).CurrentValue = 9;
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task<(int PlayerId, int SettlementId, int Round)[]> ReadFirstVillagesAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        List<PlayerMilestone> milestones = await context.PlayerMilestones
+            .AsNoTracking()
+            .Where(milestone => milestone.MilestoneType == PlayerMilestoneType.FirstVillageCompleted)
+            .ToListAsync();
+
+        return [.. milestones.Select(milestone => (milestone.PlayerId, milestone.SettlementId!.Value, milestone.ReachedOnRound))];
+    }
+
     private Task SetUpAsync(params int[] structureInstanceIds)
     {
         return SetUpWithCargoAsync([], structureInstanceIds);
@@ -467,7 +628,7 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
     }
 
     /// <summary>A settlement and the structure it stands on, which shares its id.</summary>
-    private async Task SeedSettlementAsync(int settlementId, SettlementTier tier, int x, bool complete = true)
+    private async Task SeedSettlementAsync(int settlementId, SettlementTier tier, int x, bool complete = true, int playerId = _PLAYER_ID)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -479,9 +640,9 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
             StructureId = 1,
             SlotType = TileSlotType.Primary,
             Position = PositionOnTile.WholeTile,
-            OwnedByPlayerId = _PLAYER_ID,
+            OwnedByPlayerId = playerId,
             CreatedOnTurnId = 1,
-            CompletedOnTurnId = complete ? 2 : null
+            CompletedOnTurnId = complete ? _COMPLETED_ON_TURN_ID : null
         });
 
         context.Settlements.Add(new Settlement
@@ -489,7 +650,7 @@ internal class SettlementCompletionServiceTests : InMemoryTestBase
             Id = settlementId,
             GameId = _GAME_ID,
             StructureInstanceId = settlementId,
-            FoundingPlayerId = _PLAYER_ID,
+            FoundingPlayerId = playerId,
             Name = tier == SettlementTier.Camp ? null : $"Settlement {settlementId}",
             Tier = tier,
             FoundedOnRoundNumber = 1,

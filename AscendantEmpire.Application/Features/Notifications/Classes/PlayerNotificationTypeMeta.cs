@@ -36,6 +36,9 @@ internal sealed record PlayerNotificationTypeMeta(
     string SingularFrame,
     string PluralFrame)
 {
+    private const string _GOLDEN_AGE_FRAME =
+        "A golden age has begun: word of '{0}' is spreading, and newcomers are on their way while it is well fed. More children will be born in all your settlements.";
+
     // Declared ahead of ByType, which reads it: static fields are set in the order they are written.
     private static readonly string _FIRST_CONTACT_FRAME = $"First contact: {{0}} have introduced themselves. (+{FirstContactRewards.OtherPoints} Diplomacy experience points)";
 
@@ -92,5 +95,13 @@ internal sealed record PlayerNotificationTypeMeta(
                 Folds: false,
                 SingularFrame: _FIRST_CONTACT_FRAME,
                 PluralFrame: _FIRST_CONTACT_FRAME),
+
+            // Not folding: a Player has only one.
+            [PlayerNotificationType.GoldenAgeBegun] = new(
+                InformationCategory.DomesticManagement,
+                DisplayOrder: 25,
+                Folds: false,
+                SingularFrame: _GOLDEN_AGE_FRAME,
+                PluralFrame: _GOLDEN_AGE_FRAME),
         };
 }

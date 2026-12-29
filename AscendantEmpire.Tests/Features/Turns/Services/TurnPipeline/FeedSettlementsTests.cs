@@ -50,6 +50,9 @@ internal class FeedSettlementsTests : InMemoryTestBase
     private const int _PREVIOUS_ROUND_TURN_ID = 2;
     private const int _CURRENT_ROUND_TURN_ID = 3;
 
+    /// <summary>Enough for a thousand people to grow by whatever the growth cap allows.</summary>
+    private const long _AMPLE_HARVEST = 1_000 + (SettlementGrowthCalculator.FOOD_PER_NEW_PERSON * 1_000);
+
     private FeedSettlements _process = null!;
     private int _gameId;
     private int _berriesAssetId;
@@ -92,6 +95,17 @@ internal class FeedSettlementsTests : InMemoryTestBase
         int metaCategoryId = await context.AssetMetaCategories.Select(category => category.Id).SingleAsync();
 
         context.Assets.AddRange(
+            new Asset
+            {
+                Id = _CIVILIANS_ASSET_ID,
+                Code = PopulationAssetCodes.CIVILIANS,
+                DisplayName = "Civilians",
+                IconPath = "/icon.png",
+                IsGradedAsset = false,
+                SortOrder = 99,
+                AssetMetaCategoryId = metaCategoryId,
+                StorageClassId = storageClassId
+            },
             new Asset
             {
                 Id = _PRISONERS_ASSET_ID,
@@ -546,6 +560,202 @@ internal class FeedSettlementsTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("The higher growth cap belongs to the player, so it covers every settlement they hold and none of anybody else's.")]
+    public async Task ShouldRaiseTheGrowthCapInEverySettlementOfThatPlayerOnlyAsync()
+    {
+        const int RIVAL_VILLAGE_ID = 13;
+
+        await AddFirstVillageAsync(_VILLAGE_ID);
+        await AddVillageAsync(_SECOND_VILLAGE_ID, berries: 1_000, Civilians(healthy: 1_000));
+        await AddVillageAsync(RIVAL_VILLAGE_ID, berries: 1_000, playerId: _OTHER_PLAYER_ID, people: [Civilians(healthy: 1_000)]);
+        await AddProductionAsync(_SECOND_VILLAGE_ID, _berriesAssetId, produced: _AMPLE_HARVEST);
+        await AddProductionAsync(RIVAL_VILLAGE_ID, _berriesAssetId, produced: _AMPLE_HARVEST, playerId: _OTHER_PLAYER_ID);
+
+        await FeedAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await ReadPeopleAsync(_SECOND_VILLAGE_ID), Is.EqualTo(new[] { (1_000 + GoldenAge.GROWTH_RATE_PER_THOUSAND, 0) }));
+            Assert.That(await ReadPeopleAsync(RIVAL_VILLAGE_ID), Is.EqualTo(new[] { (1_000 + SettlementGrowthCalculator.MAX_GROWTH_RATE_PER_THOUSAND, 0) }));
+        }
+    }
+
+    [Test, Description("Newcomers join once births and healing are worked out, so they bring no children in the round they arrive.")]
+    public async Task ShouldAddTheNewcomersAfterTheBirthsAsync()
+    {
+        // The newcomers would lift this headcount over the next whole child.
+        const int HEALTHY = 1_000 - GoldenAge.NEWCOMERS_PER_ROUND;
+
+        await AddFirstVillageAsync(_VILLAGE_ID, Civilians(healthy: HEALTHY));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: _AMPLE_HARVEST);
+
+        await FeedAsync();
+
+        const int BIRTHS = HEALTHY * GoldenAge.GROWTH_RATE_PER_THOUSAND / 1_000;
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (HEALTHY + BIRTHS + GoldenAge.NEWCOMERS_PER_ROUND, 0) }));
+    }
+
+    [Test, Description("The joining belongs to the first village, so the player's other settlements gain nobody from outside.")]
+    public async Task ShouldAddNewcomersToTheFirstVillageOnlyAsync()
+    {
+        await AddFirstVillageAsync(_VILLAGE_ID, Civilians(healthy: 100));
+        await AddVillageAsync(_SECOND_VILLAGE_ID, berries: 100, Civilians(healthy: 100));
+
+        await FeedAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (100 + GoldenAge.NEWCOMERS_PER_ROUND, 0) }));
+            Assert.That(await ReadPeopleAsync(_SECOND_VILLAGE_ID), Is.EqualTo(new[] { (100, 0) }));
+        }
+    }
+
+    [Test, Description("Nobody joins a village that went short by any amount, even too little to cost anyone, which is the test healing uses.")]
+    public async Task ShouldAddNobodyWhenTheFirstVillageWentShortAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 999, Civilians(healthy: 1_000));
+        await CompleteFirstVillageAsync(_VILLAGE_ID);
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (1_000, 0) }));
+    }
+
+    [Test, Description("The first village has no meal in the round it is completed, so nobody joins until the round after.")]
+    public async Task ShouldAddNobodyInTheRoundTheFirstVillageCompletesAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 1_000, completedOnTurnId: _CURRENT_ROUND_TURN_ID, people: [Civilians(healthy: 100)]);
+        await CompleteFirstVillageAsync(_VILLAGE_ID, onRound: _ROUND_NUMBER);
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (100, 0) }));
+    }
+
+    [Test, Description("Once its rounds are up the golden age leaves nothing behind: the ordinary growth cap is back and nobody joins.")]
+    public async Task ShouldGrowAsNormalWhenTheGoldenAgeIsOverAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 1_000, Civilians(healthy: 1_000));
+        await CompleteFirstVillageAsync(_VILLAGE_ID, onRound: _ROUND_NUMBER - GoldenAge.LENGTH_IN_ROUNDS - 1);
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: _AMPLE_HARVEST);
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (1_000 + SettlementGrowthCalculator.MAX_GROWTH_RATE_PER_THOUSAND, 0) }));
+    }
+
+    [Test, Description("Losing the first village ends the joining, but the higher growth cap is the player's and runs its course.")]
+    public async Task ShouldKeepTheHigherGrowthCapButAddNobodyWhenTheFirstVillageIsLostAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 1_000, removedOnTurnId: 9, people: [Civilians(healthy: 100)]);
+        await CompleteFirstVillageAsync(_VILLAGE_ID);
+        await AddVillageAsync(_SECOND_VILLAGE_ID, berries: 1_000, Civilians(healthy: 1_000));
+        await AddProductionAsync(_SECOND_VILLAGE_ID, _berriesAssetId, produced: _AMPLE_HARVEST);
+
+        await FeedAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (100, 0) }));
+            Assert.That(await ReadPeopleAsync(_SECOND_VILLAGE_ID), Is.EqualTo(new[] { (1_000 + GoldenAge.GROWTH_RATE_PER_THOUSAND, 0) }));
+        }
+    }
+
+    [TestCase(false, Description = "People join their own tribe's village, so a captor gains nobody by holding it.")]
+    [TestCase(true, Description = "A captor's own golden age is tied to their own first village, not to one they captured.")]
+    public async Task ShouldAddNobodyWhenTheFirstVillageIsHeldByAnotherPlayerAsync(bool hasCaptorAGoldenAge)
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 100, playerId: _OTHER_PLAYER_ID, people: [Civilians(healthy: 100)]);
+        await CompleteFirstVillageAsync(_VILLAGE_ID);
+
+        if (hasCaptorAGoldenAge)
+        {
+            await CompleteFirstVillageAsync(_SECOND_VILLAGE_ID, playerId: _OTHER_PLAYER_ID);
+        }
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (100, 0) }));
+    }
+
+    [Test, Description("Newcomers are the player's own civilians, so a village of slaves gains a group of civilians rather than more slaves.")]
+    public async Task ShouldAddNewcomersAsOwnCiviliansWhenTheVillageHasNoneAsync()
+    {
+        await AddFirstVillageAsync(_VILLAGE_ID, Slaves(healthy: 100));
+
+        await FeedAsync();
+
+        List<PopulationSegment> groups = await ReadGroupsAsync(_VILLAGE_ID);
+        PopulationSegment civilians = groups.Single(group => group.AssetId == _CIVILIANS_ASSET_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(groups.Single(group => group.AssetId == _SLAVES_ASSET_ID).HealthyCount, Is.EqualTo(100));
+            Assert.That(civilians.HealthyCount, Is.EqualTo(GoldenAge.NEWCOMERS_PER_ROUND));
+            Assert.That(civilians.NationalityPlayerId, Is.EqualTo(_PLAYER_ID));
+            Assert.That(civilians.ControlledSinceRound, Is.Null, "Nobody holds civilians under control.");
+        }
+    }
+
+    [Test, Description("Births and arrivals are recorded apart, which is what lets the player see where new people came from.")]
+    public async Task ShouldRecordBirthsAndArrivalsApartAsync()
+    {
+        await AddFirstVillageAsync(_VILLAGE_ID, Civilians(healthy: 100));
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 100 + (SettlementGrowthCalculator.FOOD_PER_NEW_PERSON * 2));
+        await AddVillageAsync(_SECOND_VILLAGE_ID, berries: 0, Civilians(healthy: 100));
+
+        await FeedAsync();
+
+        Assert.That(
+            await ReadPopulationChangesAsync(),
+            Is.EqualTo(new[] { (_VILLAGE_ID, _ROUND_NUMBER, 2, GoldenAge.NEWCOMERS_PER_ROUND), (_SECOND_VILLAGE_ID, _ROUND_NUMBER, 0, 0) }));
+    }
+
+    [Test, Description("A round's processing can be run again after a later step fails, so a round already recorded is added to rather than breaking the key.")]
+    public async Task ShouldAddToTheRecordWhenTheRoundIsProcessedAgainAsync()
+    {
+        await AddFirstVillageAsync(_VILLAGE_ID, Civilians(healthy: 100));
+
+        await FeedAsync();
+        await FeedAsync();
+
+        Assert.That(await ReadPopulationChangesAsync(), Is.EqualTo(new[] { (_VILLAGE_ID, _ROUND_NUMBER, 0, GoldenAge.NEWCOMERS_PER_ROUND * 2) }));
+    }
+
+    private async Task<(int SettlementId, int Round, int Births, int Arrivals)[]> ReadPopulationChangesAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        List<SettlementPopulationChange> changes = await context.SettlementPopulationChanges.AsNoTracking().OrderBy(change => change.SettlementId).ToListAsync();
+
+        return [.. changes.Select(change => (change.SettlementId, change.RoundNumber, change.Births, change.Arrivals))];
+    }
+
+    /// <summary>
+    /// Writes a well-stocked village completed last Round as the Player's first.
+    /// </summary>
+    private async Task AddFirstVillageAsync(int settlementId, params PopulationSegment[] people)
+    {
+        await AddVillageAsync(settlementId, berries: 10_000, people);
+        await CompleteFirstVillageAsync(settlementId);
+    }
+
+    private async Task CompleteFirstVillageAsync(int settlementId, int onRound = _ROUND_NUMBER - 1, int playerId = _PLAYER_ID)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerMilestones.Add(new PlayerMilestone
+        {
+            PlayerId = playerId,
+            MilestoneType = PlayerMilestoneType.FirstVillageCompleted,
+            ReachedOnRound = onRound,
+            SettlementId = settlementId
+        });
+
+        await context.SaveChangesAsync();
+    }
+
     private async Task SetRationAsync(int assetId, int nationalityPlayerId, Ration ration)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -615,6 +825,7 @@ internal class FeedSettlementsTests : InMemoryTestBase
         Guid? networkKey = null,
         int? removedOnTurnId = null,
         int completedOnTurnId = _PREVIOUS_ROUND_TURN_ID,
+        int playerId = _PLAYER_ID,
         params PopulationSegment[] people)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -628,7 +839,7 @@ internal class FeedSettlementsTests : InMemoryTestBase
             CampaignMapTileId = structureId,
             StructureId = 1,
             SlotType = TileSlotType.Primary,
-            OwnedByPlayerId = _PLAYER_ID,
+            OwnedByPlayerId = playerId,
             CreatedOnTurnId = 1,
             CompletedOnTurnId = completedOnTurnId,
             RemovedOnTurnId = removedOnTurnId
@@ -647,7 +858,7 @@ internal class FeedSettlementsTests : InMemoryTestBase
 
         var bank = new AssetBank
         {
-            PlayerId = _PLAYER_ID,
+            PlayerId = playerId,
             Kind = AssetBankKind.Settlement,
             SettlementId = settlementId,
             NetworkKey = networkKey ?? Guid.NewGuid(),

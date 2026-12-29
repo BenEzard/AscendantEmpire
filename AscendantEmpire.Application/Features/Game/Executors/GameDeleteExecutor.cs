@@ -348,6 +348,15 @@ internal sealed class GameDeleteExecutor(
                 .Where(b => b.Settlement.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),
 
+            ("settlement population changes", () => purge.SettlementPopulationChanges
+                .Where(c => c.Settlement.GameId == gameId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
+            // A milestone names a Player and may name a Settlement, so it goes before both.
+            ("player milestones", () => purge.PlayerMilestones
+                .Where(m => playerIds.Contains(m.PlayerId))
+                .ExecuteDeleteAsync(cancellationToken)),
+
             // The one cycle in the whole purge, and the only step here that updates rather than deletes.
             //
             // A tile owned through a Settlement names it; a Settlement names its Structure; a Structure names its tile. Three real foreign keys in a ring, so no deletion

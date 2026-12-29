@@ -34,6 +34,9 @@ internal interface ISettlementCompletionService
     /// <para>
     /// A builder's people become a population segment in its own Settlement's bank, added to a segment of the same status, nationality and control Round if there is one.
     /// </para>
+    /// <para>
+    /// The Player's first completed village is recorded as a <c>PlayerMilestone</c>, which starts their <c>GoldenAge</c>, and they are notified of it.
+    /// </para>
     /// </remarks>
     /// <param name="playerId">The Player who owns the Structures, and so the banks.</param>
     /// <param name="builderCargo">What the builders were carrying. Cargo for a Structure that is nobody's Settlement is ignored, since there is no bank to put it in.</param>

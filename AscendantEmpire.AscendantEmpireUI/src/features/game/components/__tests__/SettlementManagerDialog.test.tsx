@@ -15,6 +15,10 @@ vi.mock("@/features/settlements/components/buildings/BuildingsPage", () => ({
   default: ({ settlementId }: { settlementId: number | null }) => <div data-testid="buildings-page">{settlementId}</div>,
 }));
 
+vi.mock("@/features/settlements/components/population/PopulationPage", () => ({
+  default: ({ settlementId }: { settlementId: number | null }) => <div data-testid="population-page">{settlementId}</div>,
+}));
+
 function renderDialog(overrides: Partial<React.ComponentProps<typeof SettlementManagerDialog>> = {}) {
   const onClose = vi.fn();
 
@@ -92,6 +96,14 @@ describe("SettlementManagerDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Buildings" }));
 
     expect(screen.getByTestId("buildings-page")).toHaveTextContent("7");
+  });
+
+  it("shows the settlement's births and arrivals on the Population page", async () => {
+    renderDialog();
+
+    await userEvent.click(screen.getByRole("button", { name: "Population" }));
+
+    expect(screen.getByTestId("population-page")).toHaveTextContent("7");
   });
 
   it("heads every page with its name", async () => {

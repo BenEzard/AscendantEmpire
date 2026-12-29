@@ -405,6 +405,54 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Players' milestones and settlements' population records go with their game, and before the Settlements they name, while another game's survive.")]
+    public async Task ShouldRemoveTheGamesMilestonesAndPopulationChangesWhenItIsDeletedAsync()
+    {
+        int doomedGameId = await SetupGameAsync("Doomed");
+        int survivorGameId = await SetupGameAsync("Survivor");
+
+        await SeedFirstVillageRecordsAsync(doomedGameId);
+        await SeedFirstVillageRecordsAsync(survivorGameId);
+
+        Processing job = await ExecuteDeleteAsync(doomedGameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int[] milestoneGameIds = [.. await context.PlayerMilestones.Select(milestone => milestone.Player.GameId).ToListAsync()];
+        int[] populationChangeGameIds = [.. await context.SettlementPopulationChanges.Select(change => change.Settlement.GameId).ToListAsync()];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
+            Assert.That(milestoneGameIds, Is.EqualTo(new[] { survivorGameId }));
+            Assert.That(populationChangeGameIds, Is.EqualTo(new[] { survivorGameId }));
+        }
+    }
+
+    /// <summary>
+    /// Gives the game a Settlement, recorded as its founder's first village, and one Round of births and arrivals.
+    /// </summary>
+    private async Task SeedFirstVillageRecordsAsync(int gameId)
+    {
+        await SeedSettlementExpansionTileAsync(gameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var settlement = await context.Settlements.Where(s => s.GameId == gameId).Select(s => new { s.Id, s.FoundingPlayerId }).SingleAsync();
+
+        context.PlayerMilestones.Add(new PlayerMilestone
+        {
+            PlayerId = settlement.FoundingPlayerId,
+            MilestoneType = PlayerMilestoneType.FirstVillageCompleted,
+            ReachedOnRound = 1,
+            SettlementId = settlement.Id
+        });
+
+        context.SettlementPopulationChanges.Add(new SettlementPopulationChange { SettlementId = settlement.Id, RoundNumber = 2, Births = 3, Arrivals = 5 });
+
+        await context.SaveChangesAsync();
+    }
+
     [Test, Description("Campaign map depletion goes with its game, and before the campaign map tiles it names, while another game's depletion survives.")]
     public async Task ShouldRemoveTheGamesCampaignMapDepletionWhenItIsDeletedAsync()
     {

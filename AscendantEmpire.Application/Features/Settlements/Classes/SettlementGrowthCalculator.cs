@@ -39,7 +39,8 @@ internal static class SettlementGrowthCalculator
     /// </remarks>
     /// <param name="surplus">This Round's food produced less this Round's meal, in rations.</param>
     /// <param name="eligibleHealthy">The healthy people of every group that can grow.</param>
-    public static int CalculateNewPeople(ScaledAmount surplus, int eligibleHealthy)
+    /// <param name="growthRatePerThousand">The growth cap, which a <see cref="GoldenAge"/> raises.</param>
+    public static int CalculateNewPeople(ScaledAmount surplus, int eligibleHealthy, int growthRatePerThousand = MAX_GROWTH_RATE_PER_THOUSAND)
     {
         if (surplus <= ScaledAmount.Zero || eligibleHealthy <= 0)
         {
@@ -47,7 +48,7 @@ internal static class SettlementGrowthCalculator
         }
 
         long affordable = surplus.RawValue / ScaledAmount.FromWhole(FOOD_PER_NEW_PERSON).RawValue;
-        long cap = Math.Max(1, eligibleHealthy * (long)MAX_GROWTH_RATE_PER_THOUSAND / _PER_THOUSAND);
+        long cap = Math.Max(1, eligibleHealthy * (long)growthRatePerThousand / _PER_THOUSAND);
 
         return (int)Math.Min(affordable, cap);
     }

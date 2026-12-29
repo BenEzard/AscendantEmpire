@@ -43,5 +43,10 @@ public enum PlayerNotificationType
     /// <summary>
     /// Another Player introduced themselves.
     /// </summary>
-    FirstContact = 6
+    FirstContact = 6,
+
+    /// <summary>
+    /// The Player completed their first village, which started their golden age.
+    /// </summary>
+    GoldenAgeBegun = 7
 }

@@ -282,6 +282,11 @@ public class AscendantEmpireContext : DbContext
     public DbSet<SettlementBuilding> SettlementBuildings { get; set; }
 
     /// <summary>
+    /// The births and arrivals of each Settlement, Round by Round.
+    /// </summary>
+    public DbSet<SettlementPopulationChange> SettlementPopulationChanges { get; set; }
+
+    /// <summary>
     /// The raw structure feed: one append-only row per Structure founded, built, captured or razed during a Turn. Lives in the <c>structure</c> schema; written only through
     /// <c>IStructureLifecycleWriter</c>.
     /// </summary>
@@ -301,6 +306,11 @@ public class AscendantEmpireContext : DbContext
     /// What changed for each Player, a row per subject per Round. Read as the digest their Notifications panel shows.
     /// </summary>
     public DbSet<PlayerNotification> PlayerNotifications { get; set; }
+
+    /// <summary>
+    /// What each Player has achieved once, and the Round they achieved it in.
+    /// </summary>
+    public DbSet<PlayerMilestone> PlayerMilestones { get; set; }
 
     /// <summary>
     /// Each Player's last observed position and state for every Force they have watched.
@@ -1666,6 +1676,31 @@ public class AscendantEmpireContext : DbContext
                 .HasForeignKey<PlayerEdicts>(x => x.PlayerId)
                 .OnDelete(DeleteBehavior.NoAction)
                 .HasConstraintName("FK_PlayerEdicts_Player_PlayerId");
+        });
+
+        modelBuilder.Entity<PlayerMilestone>(entity =>
+        {
+            entity.ToTable("PlayerMilestone", schema);
+
+            // Each milestone is reached at most once per Player, which is what keeps a golden age from restarting.
+            entity.HasKey(x => new { x.PlayerId, x.MilestoneType });
+
+            entity.Property(x => x.MilestoneType).HasConversion<int>();
+
+            entity.HasOne(x => x.Player)
+                .WithMany()
+                .HasForeignKey(x => x.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerMilestone_Player_PlayerId");
+
+            entity.HasOne(x => x.Settlement)
+                .WithMany()
+                .HasForeignKey(x => x.SettlementId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerMilestone_Settlements_SettlementId");
+
+            entity.HasIndex(x => x.SettlementId)
+                .HasDatabaseName("IX_PlayerMilestone_Settlement");
         });
 
         modelBuilder.Entity<Player>(entity =>
@@ -3624,6 +3659,19 @@ public class AscendantEmpireContext : DbContext
 
             entity.HasIndex(e => e.BuildingId)
                 .HasDatabaseName("IX_SettlementBuilding_Building");
+        });
+
+        modelBuilder.Entity<SettlementPopulationChange>(entity =>
+        {
+            entity.ToTable("SettlementPopulationChange", schema);
+
+            entity.HasKey(e => new { e.SettlementId, e.RoundNumber });
+
+            entity.HasOne(e => e.Settlement)
+                .WithMany()
+                .HasForeignKey(e => e.SettlementId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_SettlementPopulationChange_Settlements_SettlementId");
         });
     }
 

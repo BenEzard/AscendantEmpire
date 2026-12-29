@@ -5,8 +5,11 @@ using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Enums.Assets;
+using AscendantEmpire.Domain.Enums.Games;
+using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Settlements;
 
 using Microsoft.EntityFrameworkCore;
@@ -82,6 +85,8 @@ internal sealed class SettlementCompletionService(
             return buildingResult;
         }
 
+        await RecordFirstVillageAsync(context, gameId, playerId, settlements, cancelToken);
+
         await context.SaveChangesAsync(cancelToken);
 
         foreach (Settlement camp in settlements.Where(settlement => settlement.Tier == SettlementTier.Camp))
@@ -130,6 +135,83 @@ internal sealed class SettlementCompletionService(
         logger.LogInformation("Set up {Count} completed settlement(s) for Player Id {PlayerId} in Game Id {GameId}.", settlements.Count, playerId, gameId);
 
         return Succeed();
+    }
+
+    /// <summary>
+    /// Records the Player's first village, if one of these is it, and tells them of the golden age it starts. Stages, never saves.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Any other village the Player founded and completed rules it out, standing or lost. That covers Games begun before milestones were recorded, whose first village
+    /// has no row.
+    /// </para>
+    /// <para>
+    /// Of several completed together, the one founded first is the first, which the lowest id gives.
+    /// </para>
+    /// </remarks>
+    private async Task RecordFirstVillageAsync(AscendantEmpireContext context, int gameId, int playerId, IReadOnlyCollection<Settlement> settlements, CancellationToken cancelToken)
+    {
+        Settlement? village = settlements.Where(settlement => settlement.Tier >= SettlementTier.Village).MinBy(settlement => settlement.Id);
+
+        if (village is null)
+        {
+            return;
+        }
+
+        bool isRecorded = await context.PlayerMilestones
+            .AnyAsync(milestone => milestone.PlayerId == playerId && milestone.MilestoneType == PlayerMilestoneType.FirstVillageCompleted, cancelToken);
+
+        if (isRecorded)
+        {
+            return;
+        }
+
+        int[] completedIds = [.. settlements.Select(settlement => settlement.Id)];
+
+        bool hasEarlierVillage = await context.Settlements
+            .WhereComplete()
+            .Where(settlement => settlement.FoundingPlayerId == playerId && settlement.Tier >= SettlementTier.Village)
+            .AnyAsync(settlement => completedIds.Contains(settlement.Id) == false, cancelToken);
+
+        if (hasEarlierVillage)
+        {
+            return;
+        }
+
+        // The same Turn that FeedSettlements skips the village's meal by, so the two agree on which Round it was completed in.
+        int? completedOnRound = await context.StructureInstances
+            .Where(structure => structure.Id == village.StructureInstanceId)
+            .SelectMany(structure => context.PlayerTurns.Where(turn => turn.Id == structure.CompletedOnTurnId))
+            .Select(turn => (int?)turn.RoundNumber)
+            .SingleOrDefaultAsync(cancelToken);
+
+        if (completedOnRound is not int roundNumber)
+        {
+            logger.LogError("Settlement Id {SettlementId} was completed outside any Turn, so it was not recorded as the first village of Player Id {PlayerId}.", village.Id, playerId);
+
+            return;
+        }
+
+        context.PlayerMilestones.Add(new PlayerMilestone
+        {
+            PlayerId = playerId,
+            MilestoneType = PlayerMilestoneType.FirstVillageCompleted,
+            ReachedOnRound = roundNumber,
+            SettlementId = village.Id
+        });
+
+        // Read the Round after, which is the golden age's first.
+        context.PlayerNotifications.Add(new PlayerNotification
+        {
+            GameId = gameId,
+            PlayerId = playerId,
+            RoundNumber = roundNumber,
+            NotificationType = PlayerNotificationType.GoldenAgeBegun,
+            SubjectType = PlayerNotificationSubjectType.Settlement,
+            SubjectId = village.Id
+        });
+
+        logger.LogInformation("Settlement Id {SettlementId} is the first village of Player Id {PlayerId}, completed in Round {RoundNumber}.", village.Id, playerId, roundNumber);
     }
 
     /// <summary>

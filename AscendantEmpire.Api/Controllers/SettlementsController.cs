@@ -7,11 +7,13 @@ using AscendantEmpire.BackendContracts.Settlements.CreateCommand;
 using AscendantEmpire.BackendContracts.Settlements.CreateUnit;
 using AscendantEmpire.BackendContracts.Settlements.GetSettlementBuildings;
 using AscendantEmpire.BackendContracts.Settlements.GetSettlementExpansionOrder;
+using AscendantEmpire.BackendContracts.Settlements.GetSettlementPopulation;
 using AscendantEmpire.BackendContracts.Settlements.GetSettlementTerritory;
 using AscendantEmpire.BackendContracts.Settlements.UpdateSettlementExpansionOrder;
 using AscendantEmpire.FrontendContracts;
 using AscendantEmpire.FrontendContracts.Settlements.GetSettlementBuildings;
 using AscendantEmpire.FrontendContracts.Settlements.GetSettlementExpansionOrder;
+using AscendantEmpire.FrontendContracts.Settlements.GetSettlementPopulation;
 using AscendantEmpire.FrontendContracts.Settlements.GetSettlementTerritory;
 
 using Microsoft.AspNetCore.Authorization;
@@ -89,6 +91,38 @@ public class SettlementsController : ControllerBase
         }
 
         ServiceResult<SettlementBuildings> response = await mediator.Send(new GetSettlementBuildingsRequest(gameId, playerId, settlementId), cancelToken);
+
+        return response.ToActionResult();
+    }
+
+    /// <summary>
+    /// Get the births and arrivals of one of the calling Player's Settlements over its latest Rounds, for the Settlement Manager's Population page.
+    /// </summary>
+    /// <remarks>
+    /// Newest Round first. A Round the Settlement had no meal in, such as the one it was completed in, is not listed.
+    /// </remarks>
+    /// <response code="200">The Settlement's latest Rounds</response>
+    /// <response code="400">Validation error</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">No Settlement with this id that the Player holds</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpGet("{settlementId:int}/population")]
+    [ProducesResponseType(typeof(ISettlementPopulation), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetSettlementPopulationAsync(
+        [FromServices] IMediator mediator,
+        int settlementId,
+        CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResult<SettlementPopulation> response = await mediator.Send(new GetSettlementPopulationRequest(gameId, playerId, settlementId), cancelToken);
 
         return response.ToActionResult();
     }

@@ -393,6 +393,22 @@ Straight after the meal, in the same process, every settlement **fed in full** g
 
 In the worked example above, the village's surplus of 175 rations would buy 17 people, but the cap allows 3, so the village grows to 103. The arithmetic is `SettlementGrowthCalculator`.
 
+#### Golden age
+
+A player's **first completed village** starts a golden age of **10 rounds**. It happens once per player per game and never restarts, even if that village is lost and another founded. Camps do not count. The first of the ten is the round after the village completes, because a settlement has no meal on the round it completes.
+
+- **More births.** The growth cap is 6% rather than 3% in every settlement the player holds. Births still need the surplus food, and the cap runs its course even if the first village is lost.
+- **People joining.** 5 healthy people join the first village at the end of each round, provided it was fed in full, the same test growth and healing use. A round that falls short is lost, not carried over. They join the player's own civilians, as a new group if the village has none. They come after the births and the healing, so they add to neither that round, and first eat and work in the next.
+- **Only while the player holds the village.** Nobody joins a village that is razed or in another player's hands. If its player retakes it, the joining resumes for whatever is left of the ten rounds; the last round does not move.
+
+`SettlementCompletionService` records the first village as a `PlayerMilestone` row holding the round it completed and which village it is, and `GoldenAge` works out from that round whether a given round is covered, so nothing counts down. Of two villages completing together, the one founded first (the lowest id) is the first. A player who already founded and completed a village, standing or lost, before milestones were recorded has no row and gets no golden age.
+
+#### What the player sees of it
+
+In the golden age's first round the Notifications panel tells the player, among the domestic news, that it has begun: it names the first village, says newcomers are on their way while the village is well fed, and that more children will be born in all their settlements. `SettlementCompletionService` writes that notification (`GoldenAgeBegun`) with the milestone, so it appears once. Nothing announces the end.
+
+The Settlement Manager's **Population page** lists the settlement's latest 10 recorded rounds, newest first, with births and arrivals in separate columns so it is clear where new people came from. It does not say that a golden age is running or how long is left. `FeedSettlements` writes one `SettlementPopulationChange` row per settlement per round for every settlement that had a meal, zeros included, and `GET /settlements/{settlementId}/population` reads them for the player who holds the settlement.
+
 ### Healing
 
 After growth, in the same process, every settlement **fed in full** heals 5% of the sick in each of its groups, rounded up per group, so a group with any sick always recovers at least one. It is the rate a Force heals at in its own settlement — see [Healing without medical supplies](units/unit-support-and-supply.md#healing-without-medical-supplies). Those who recover count as healthy towards growth from the next round. A settlement that went short by any amount heals nobody, and neither does one completed this round, since it has no meal.
@@ -417,7 +433,7 @@ A Force's ration scales only what it eats. Sickness and discontent from a short 
 
 - **Every settlement strips its patches.** The setting that switches a settlement, or a Player by default, to the sustainable take is not built.
 - **Occupation is not written yet.** Nothing sets `OccupiedByPlayerId` in play, so a hostile Force on a territory tile does not yet stop the harvest; a Force on another Player's managed tile feeds as on wild land meanwhile.
-- **Nothing is shown to the player.** What a settlement gathered, and what was wasted, is recorded each round but not read yet — see [Records per round](asset-banks.md#records-per-round).
+- **The harvest is not shown to the player.** What a settlement gathered, and what was wasted, is recorded each round but not read yet — see [Records per round](asset-banks.md#records-per-round).
 
 ## Asset banks
 
