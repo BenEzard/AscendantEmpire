@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { FaCheck } from "react-icons/fa6";
 
-import { Tooltip } from "@/components/ui";
+import { inputClass, Tooltip } from "@/components/ui";
 import AssetIconImage from "@/components/assets/AssetIconImage";
 import GrantBadgeSquare from "@/components/technology/GrantBadgeSquare";
 import { GRANT_BADGE_KINDS, GRANT_BADGE_SIZE, technologyGrantBadges, type GrantBadgeKind } from "@/util/technologyGrantBadges";
@@ -237,7 +238,7 @@ function Grants({ technology }: { technology: ResearchableTechnology }) {
  */
 function GrantKey() {
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500" data-testid="research-grant-key">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500" data-testid="research-grant-key">
       {(Object.keys(GRANT_BADGE_KINDS) as GrantBadgeKind[]).map((kind) => (
         <span key={kind} className="flex items-center gap-1">
           {/* Hidden from the accessibility tree, because the description beside it is the same words in visible text. */}
@@ -265,6 +266,13 @@ function CardRow({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
+/** Whether a technology's name, or the wording of any of its grants, contains the search text. Expects the text already trimmed and lower-cased. */
+function matchesSearch(technology: ResearchableTechnology, normalisedSearch: string): boolean {
+  return [technology.displayName, ...technologyGrantBadges(technology).map((badge) => badge.label)].some((text) =>
+    text.toLowerCase().includes(normalisedSearch),
+  );
+}
+
 export interface AvailableResearchTableProps {
   /** The researchable technologies, in the order the server returned them — array order is render order. */
   technologies: ResearchableTechnology[];
@@ -277,13 +285,18 @@ export interface AvailableResearchTableProps {
 /**
  * The technologies the player could research now, as a grid of cards.
  *
- * Presentational: data in, a callback out, no fetching and no state of its own. That is what makes it testable, since this project has no
- * network mocking — a component that loaded its own data could only be exercised through the hook.
+ * Presentational: data in, a callback out, no fetching and no state beyond the search text. That is what makes it testable, since this
+ * project has no network mocking — a component that loaded its own data could only be exercised through the hook.
  *
  * Every card here is researchable by definition. Locked and Discovered technologies never arrive, because the researchable list holds only
- * what the player can choose between, so there is no filtering or greying-out to do.
+ * what the player can choose between, so there is no greying-out to do and the search is the only filter.
  */
 export default function AvailableResearchTable({ technologies, onSelect, selectingTechnologyId = null }: AvailableResearchTableProps) {
+  const [searchText, setSearchText] = useState("");
+
+  const normalisedSearch = searchText.trim().toLowerCase();
+  const shownTechnologies = technologies.filter((technology) => matchesSearch(technology, normalisedSearch));
+
   if (technologies.length === 0) {
     return (
       <p className="p-4 text-sm text-slate-500" data-testid="available-research-empty">
@@ -294,12 +307,26 @@ export default function AvailableResearchTable({ technologies, onSelect, selecti
 
   return (
     <>
-      <GrantKey />
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-1 bg-white pb-2">
+        <div className="w-64">
+          <input
+            type="search"
+            className={inputClass}
+            placeholder="Search technologies…"
+            aria-label="Search technologies"
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
+          />
+        </div>
+        <GrantKey />
+      </div>
+
+      {shownTechnologies.length === 0 && <p className="p-4 text-sm text-slate-500">No technologies match.</p>}
 
       {/* Four across once there is room for it, stepping down rather than letting the cards squeeze: at four columns a card is about 330px in
           the dialog's width, which is the narrowest the title, the bar figures and a row of cost icons all stay legible at. */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-testid="available-research-grid">
-        {technologies.map((technology) => {
+        {shownTechnologies.map((technology) => {
           const isSelecting = selectingTechnologyId === technology.technologyId;
 
           return (

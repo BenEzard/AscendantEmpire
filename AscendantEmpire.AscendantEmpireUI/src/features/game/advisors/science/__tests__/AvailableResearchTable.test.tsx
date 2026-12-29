@@ -244,6 +244,45 @@ describe("choosing a project", () => {
 
 // #endregion
 
+describe("searching", () => {
+  const technologies = [
+    researchable(1, { displayName: "Fire-Making" }),
+    researchable(2, { displayName: "Knapping", grants: [grant(3, "Flint Axe")] }),
+    researchable(3, { displayName: "Tracking", yieldModifierGrants: [yieldGrant()] }),
+  ];
+
+  /** The test ids of the cards currently shown, in render order. */
+  function shownCards(): (string | null)[] {
+    return screen.queryAllByTestId(/^research-card-/).map((card) => card.getAttribute("data-testid"));
+  }
+
+  it.each([
+    ["a name, ignoring case and surrounding spaces", "  fire ", "research-card-1"],
+    ["the target of a grant", "axe", "research-card-2"],
+    ["a yield modifier's words", "arid", "research-card-3"],
+  ])("matches %s", async (_matched, searchText, expectedCard) => {
+    renderGrid({ technologies });
+
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search technologies" }), searchText);
+
+    expect(shownCards()).toEqual([expectedCard]);
+  });
+
+  it("says nothing matched rather than blaming prerequisites, and keeps the search box so it can be cleared", async () => {
+    renderGrid({ technologies });
+    const searchBox = screen.getByRole("searchbox", { name: "Search technologies" });
+
+    await userEvent.type(searchBox, "zzz");
+
+    expect(screen.getByText("No technologies match.")).toBeInTheDocument();
+    expect(screen.queryByTestId("available-research-empty")).not.toBeInTheDocument();
+
+    await userEvent.clear(searchBox);
+
+    expect(shownCards()).toHaveLength(3);
+  });
+});
+
 // #region Nothing researchable
 
 describe("with nothing researchable", () => {

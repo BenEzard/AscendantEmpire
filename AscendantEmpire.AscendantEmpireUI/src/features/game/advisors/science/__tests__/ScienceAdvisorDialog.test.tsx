@@ -99,8 +99,8 @@ describe("accomplishments", () => {
 
     expect(researchPage).toContainElement(screen.getByTestId("available-research-grid"));
     expect(accomplishmentsPage).toContainElement(screen.getByTestId("accomplishments-table"));
-    expect(researchPage).toHaveStyle({ height: "330px" });
-    expect(accomplishmentsPage).toHaveStyle({ height: "330px" });
+    expect(researchPage).toHaveStyle({ height: "352px" });
+    expect(accomplishmentsPage).toHaveStyle({ height: "352px" });
   });
 });
 
