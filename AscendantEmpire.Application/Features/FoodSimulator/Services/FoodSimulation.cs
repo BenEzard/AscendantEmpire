@@ -1,0 +1,679 @@
+using AscendantEmpire.Application.Features.Assets.Classes;
+using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Domestic.Classes;
+using AscendantEmpire.Application.Features.FoodSimulator.Classes;
+using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
+using AscendantEmpire.Application.Features.Maps.Biomes.Services;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Maps.Depletion.Classes;
+using AscendantEmpire.Application.Features.Maps.Depletion.Services;
+using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
+using AscendantEmpire.Application.Features.Settlements.Classes;
+using AscendantEmpire.Application.Features.Structures.Services;
+using AscendantEmpire.Application.Features.Units.Classes;
+using AscendantEmpire.Application.Features.Units.Services;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
+using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
+using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Enums.Assets;
+using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Settlements;
+
+namespace AscendantEmpire.Application.Features.FoodSimulator.Services;
+
+/// <summary>
+/// Follows one Settler Round by Round from its first Turn to the village it founds, working out who eats, starves, heals and is born.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Pure: the same scenario and values always give the same result. Every figure comes from the calculators the game itself uses, so the one thing written here is the
+/// order they are called in, which has to match the turn pipeline. <c>FoodSimulationParityTests</c> runs the real steps beside it to catch the two drifting apart.
+/// </para>
+/// <para>
+/// It departs from the game only where the game rolls, so that two runs can be compared: starvation kills the average share of its casualties, and patches neither
+/// spread nor reseed. See <c>docs/design/food-simulator.md</c>.
+/// </para>
+/// </remarks>
+internal static class FoodSimulation
+{
+    /// <summary>
+    /// Stands in for the Player, whose identity decides nothing here.
+    /// </summary>
+    private const int _PLAYER_ID = 1;
+
+    /// <summary>
+    /// The founding tile's id. The surrounding tiles count up from it.
+    /// </summary>
+    private const int _FOUNDING_TILE_ID = 1;
+
+    private static readonly SustenanceResource[] _SUSTENANCE_RESOURCES = Enum.GetValues<SustenanceResource>();
+
+    /// <summary>
+    /// Runs a scenario against a set of catalogue figures.
+    /// </summary>
+    /// <exception cref="ArgumentException">The scenario cannot be played, or names a Biome or MapResource the values do not hold.</exception>
+    public static FoodSimulationResult Run(FoodSimulationScenario scenario, FoodSimulationValues values)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        ArgumentNullException.ThrowIfNull(values);
+
+        Validate(scenario, values);
+
+        var state = new State(scenario, values);
+        var rounds = new List<FoodSimulationRound>(scenario.Rounds);
+        FoodSimulationOutcome? ending = null;
+
+        for (int roundNumber = 1; roundNumber <= scenario.Rounds && ending is null; roundNumber++)
+        {
+            if (roundNumber == scenario.FoundOnRound && state.People < SettlementTierRules.For(SettlementTier.Village)!.MinimumTroops)
+            {
+                ending = FoodSimulationOutcome.TooFewToFound;
+
+                break;
+            }
+
+            var round = new FoodSimulationRound { RoundNumber = roundNumber };
+
+            ending = PlayRound(state, ref round);
+
+            rounds.Add(round with
+            {
+                Healthy = state.Healthy,
+                Injured = state.Injured,
+                FoodHeld = PriceInRations(state.HeldRawByAssetId, state.IsVillageFinished ? values.CivilianDiet : values.Settler.Diet),
+                BuildProgress = ScaledAmount.FromRaw(state.BuildPointsRaw)
+            });
+        }
+
+        ending ??= state.IsVillageFinished ? FoodSimulationOutcome.VillageFinished : FoodSimulationOutcome.VillageNotFinished;
+
+        return new FoodSimulationResult(ending.Value, state.VillageFinishedOnRound, rounds);
+    }
+
+    /// <summary>
+    /// Plays one Round in the turn pipeline's order.
+    /// </summary>
+    /// <returns>How the run ended, or <see langword="null"/> where it carries on.</returns>
+    private static FoodSimulationOutcome? PlayRound(State state, ref FoodSimulationRound round)
+    {
+        int roundNumber = round.RoundNumber;
+
+        if (state.IsVillageFinished)
+        {
+            HarvestTerritory(state, ref round);
+        }
+        else
+        {
+            if (state.Scenario.MovesUntilFounding && roundNumber <= state.Scenario.FoundOnRound)
+            {
+                state.Depletion = new CampaignMapDepletion();
+            }
+
+            bool wentShort = Gather(state, ref round);
+
+            if (state.People == 0)
+            {
+                return FoodSimulationOutcome.Starved;
+            }
+
+            if (roundNumber >= state.Scenario.FoundOnRound && Build(state, roundNumber) == false)
+            {
+                return FoodSimulationOutcome.ConstructionAbandoned;
+            }
+
+            // A Settler that finished its village has moved in, and nobody in the village heals until its first meal.
+            if (state.IsVillageFinished == false)
+            {
+                if (wentShort == false)
+                {
+                    round = round with { Healed = Heal(state, NaturalHealing.GetForceHealingRate(_PLAYER_ID, tileOwnerPlayerId: null, isInOwnSettlement: false)) };
+                }
+
+                RegenerateFoundingTile(state, roundNumber);
+            }
+        }
+
+        RegeneratePatches(state);
+
+        if (state.VillageFinishedOnRound < roundNumber)
+        {
+            FeedVillage(state, ref round);
+        }
+
+        return state.People == 0 ? FoodSimulationOutcome.Starved : null;
+    }
+
+    /// <summary>
+    /// <c>HarvestSettlementTerritory</c>: places the village's workers, banks what they bring in, and strips the patches they worked.
+    /// </summary>
+    private static void HarvestTerritory(State state, ref FoodSimulationRound round)
+    {
+        FoodSimulationValues values = state.Values;
+
+        Dictionary<int, SettlementTileHarvest> harvestByTileId = state.Tiles.ToDictionary(
+            tile => tile.Id,
+            tile => SettlementTileHarvestCalculator.MeasureFullYield(tile.Biome, tile.IsWater, tile.Rivers, ReadSettlementPatches(tile, values), state.HarvestValues));
+
+        WorkAllocation allocation = SettlementTileHarvestCalculator.AllocateWorkers(
+            RationedWorkforce.Calculate([(state.Healthy, state.Scenario.CivilianRation)]),
+            _FOUNDING_TILE_ID,
+            state.Tiles.Select(tile => tile.Id).ToHashSet(),
+            state.ExpansionOrder,
+            harvestByTileId);
+
+        // A tile the workers spill onto keeps its place in the order from then on.
+        state.ExpansionOrder = [.. allocation.Tiles.Select((tile, index) => new ExpansionTileRow(tile.CampaignMapId, index + 1, tile.Status))];
+
+        round = round with { SpareWorkers = allocation.SpareWorkers, TilesWorked = allocation.Tiles.Count(tile => tile.Workers > 0) };
+
+        SettlementHarvestTake harvest = SettlementTileHarvestCalculator.MeasureTake(allocation, harvestByTileId, state.HarvestValues.Rates);
+
+        if (harvest.TakenByAssetId.Count == 0)
+        {
+            return;
+        }
+
+        Dictionary<int, long> producedRaw = harvest.TakenByAssetId.ToDictionary(entry => entry.Key, entry => entry.Value.RawValue);
+        IReadOnlyDictionary<int, long> wastedRaw = Bank(state, producedRaw);
+
+        foreach (SettlementPatchTake take in harvest.PatchTakes)
+        {
+            state.PatchesById[take.Patch.MapResourceInstanceId].Charge(take);
+        }
+
+        round = round with { FoodProduced = PriceInRations(producedRaw, values.CivilianDiet), FoodWasted = PriceInRations(wastedRaw, values.CivilianDiet) };
+    }
+
+    /// <summary>
+    /// <c>Gathering</c>: the Settler eats off its tile, then from what it carries, and starves for whatever is still missing.
+    /// </summary>
+    /// <returns>Whether it went short, which stops it healing this Round.</returns>
+    private static bool Gather(State state, ref FoodSimulationRound round)
+    {
+        FoodSimulationDiet diet = state.Values.Settler.Diet;
+        ScaledAmount need = RationEffects.ScaleMeal(diet.RationsPerPerson * state.People, state.Scenario.ForceRation);
+
+        if (need <= ScaledAmount.Zero)
+        {
+            return false;
+        }
+
+        SimulatedTile tile = state.FoundingTile;
+        bool isTravelling = state.Scenario.MovesUntilFounding && round.RoundNumber < state.Scenario.FoundOnRound;
+        IReadOnlyList<SimulatedPatch> patches = isTravelling ? [] : tile.Patches;
+
+        IReadOnlyCollection<FoodSource> sources = TileFoodSources.GetAvailable(
+            tile.IsWater,
+            state.HarvestValues.Yields,
+            tile.Biome,
+            state.Depletion,
+            state.Values.SustenanceAssetIds,
+            diet.RationCostByAssetId,
+            [.. patches.SelectMany(patch => patch.ReadFoodStocks())],
+            isTravelling ? null : tile.Rivers);
+
+        FoodExtraction extraction = FoodExtractionCalculator.Extract(need, sources);
+
+        foreach ((FoodSourceKey source, ScaledAmount taken) in extraction.Taken)
+        {
+            if (source.SourceType == FoodSourceType.Tile)
+            {
+                DepletionTaken.AddTaken(state.Depletion, source.Resource!.Value, taken);
+            }
+            else
+            {
+                state.PatchesById[source.MapResourceInstanceId!.Value].Eat(source.AssetId, taken);
+            }
+        }
+
+        state.Depletion.FedOnRound = round.RoundNumber;
+
+        ScaledAmount fedFromCargo = Eat(state, diet, extraction.Shortfall);
+        ScaledAmount shortfall = extraction.Shortfall - fedFromCargo;
+
+        round = round with { FoodEaten = extraction.NeedMet + fedFromCargo, Deaths = Starve(state, need, shortfall) };
+
+        return shortfall > ScaledAmount.Zero;
+    }
+
+    /// <summary>
+    /// <c>BuildingStructure</c>: a Turn's work on the village, moving the Settler into it when that finishes it.
+    /// </summary>
+    /// <returns><see langword="false"/> where the Settler is too weak to go on and gives up.</returns>
+    private static bool Build(State state, int roundNumber)
+    {
+        ScaledAmount movementPoints = state.Values.Settler.CampaignMovementPoints;
+        ScaledAmount movementLeft = roundNumber == state.Scenario.FoundOnRound ? movementPoints.CalculateBonus(state.Scenario.MovementLeftWhenFounding) : movementPoints;
+        long buildPointsRequiredRaw = state.Values.VillageBuildPoints.RawValue;
+
+        bool isTooSlow = ConstructionRateCalculator.IsTooSlowToFinishSettlement(
+            buildPointsRemainingRaw: buildPointsRequiredRaw - state.BuildPointsRaw,
+            bodyPowerRaw: state.Values.Settler.Power.RawValue,
+            healthyCount: state.Healthy,
+            campaignMovementRemainingRaw: movementLeft.RawValue,
+            campaignMovementPointsRaw: movementPoints.RawValue);
+
+        if (isTooSlow)
+        {
+            return false;
+        }
+
+        long workRaw = ConstructionRateCalculator.CalculateBuildPointsPerTurn(
+            bodyPowerRaw: state.Values.Settler.Power.RawValue,
+            healthyCount: state.Healthy,
+            campaignMovementRemainingRaw: movementLeft.RawValue,
+            campaignMovementPointsRaw: movementPoints.RawValue);
+
+        state.BuildPointsRaw = Math.Min(buildPointsRequiredRaw, state.BuildPointsRaw + workRaw);
+
+        if (state.BuildPointsRaw < buildPointsRequiredRaw)
+        {
+            return true;
+        }
+
+        Dictionary<int, long> cargo = new(state.HeldRawByAssetId);
+
+        state.VillageFinishedOnRound = roundNumber;
+        state.HeldRawByAssetId.Clear();
+        Bank(state, cargo);
+
+        return true;
+    }
+
+    /// <summary>
+    /// <c>RegenerateTileSustenance</c>, for the tile the Settler fed on.
+    /// </summary>
+    /// <remarks>
+    /// Only wild land needs it: a village's territory is managed land, which gives its full yield whatever was taken from it.
+    /// </remarks>
+    private static void RegenerateFoundingTile(State state, int roundNumber)
+    {
+        SimulatedTile tile = state.FoundingTile;
+        FoodSimulationBiome biome = state.Values.Biomes[tile.Biome];
+
+        if (biome.RegenerationPercent is not decimal regenerationPercent)
+        {
+            return;
+        }
+
+        foreach (SustenanceResource resource in _SUSTENANCE_RESOURCES)
+        {
+            ScaledAmount? biomeValue = biome.BaseValues.TryGetValue((TileResource)resource, out ScaledAmount value) ? value : null;
+
+            if (RiverSustenanceBonus.Apply(biomeValue, resource, tile.Rivers, tile.IsWater) is not ScaledAmount baseValue)
+            {
+                continue;
+            }
+
+            ScaledAmount taken = DepletionTaken.GetTaken(state.Depletion, resource);
+
+            DepletionTaken.SetTaken(state.Depletion, resource, TileRegenerationCalculator.Regenerate(taken, baseValue, regenerationPercent, fedOn: state.Depletion.FedOnRound == roundNumber));
+        }
+    }
+
+    /// <summary>
+    /// <c>RegenerateMapResources</c>, without the spreading and reseeding that the game rolls for.
+    /// </summary>
+    private static void RegeneratePatches(State state)
+    {
+        foreach (SimulatedPatch patch in state.PatchesById.Values)
+        {
+            patch.Grow();
+        }
+    }
+
+    /// <summary>
+    /// <c>FeedSettlements</c>: the meal, then starvation if it fell short, or else growth, healing and newcomers.
+    /// </summary>
+    private static void FeedVillage(State state, ref FoodSimulationRound round)
+    {
+        Ration ration = state.Scenario.CivilianRation;
+        ScaledAmount fullNeed = state.Values.CivilianDiet.RationsPerPerson * state.People;
+        ScaledAmount need = RationEffects.ScaleMeal(fullNeed, ration);
+        ScaledAmount fed = Eat(state, state.Values.CivilianDiet, need);
+        ScaledAmount surplus = SettlementGrowthCalculator.CalculateSurplus(round.FoodProduced, need, fullNeed);
+
+        round = round with { FoodEaten = fed, Surplus = surplus };
+
+        if (fed < need)
+        {
+            round = round with { Deaths = Starve(state, need, need - fed) };
+
+            return;
+        }
+
+        bool isGoldenAge = state.Scenario.HasGoldenAge && GoldenAge.IsRunning(state.VillageFinishedOnRound!.Value, round.RoundNumber);
+        int growthRatePerThousand = isGoldenAge ? GoldenAge.GROWTH_RATE_PER_THOUSAND : SettlementGrowthCalculator.MAX_GROWTH_RATE_PER_THOUSAND;
+        int births = SettlementGrowthCalculator.ApplyFertility([SettlementGrowthCalculator.CalculateNewPeople(surplus, state.Healthy, growthRatePerThousand)], [ration])[0];
+
+        state.Healthy += births;
+
+        int healed = Heal(state, NaturalHealing.OWN_SETTLEMENT_RATE);
+        int joined = isGoldenAge ? GoldenAge.NEWCOMERS_PER_ROUND : 0;
+
+        state.Healthy += joined;
+
+        round = round with { Births = births, Healed = healed, Joined = joined };
+    }
+
+    /// <summary>
+    /// Kills and injures for a meal that fell short.
+    /// </summary>
+    /// <returns>The dead, counted off the totals because a wound with nobody healthy left to take it kills instead.</returns>
+    private static int Starve(State state, ScaledAmount need, ScaledAmount shortfall)
+    {
+        int peopleBefore = state.People;
+
+        StarvationCasualties casualties = StarvationCasualtyCalculator.Calculate(peopleBefore, need, shortfall, StarvationCasualtyCalculator.AVERAGE_DEAD_SHARE_PER_THOUSAND);
+
+        (state.Healthy, state.Injured) = StarvationCasualtyCalculator.Apply(state.Healthy, state.Injured, casualties);
+
+        return peopleBefore - state.People;
+    }
+
+    private static int Heal(State state, decimal rate)
+    {
+        int healed = NaturalHealing.CalculateHealed(state.Injured, rate);
+
+        state.Injured -= healed;
+        state.Healthy += healed;
+
+        return healed;
+    }
+
+    /// <summary>
+    /// Eats up to a need out of what is carried or banked.
+    /// </summary>
+    /// <returns>The rations that fed.</returns>
+    private static ScaledAmount Eat(State state, FoodSimulationDiet diet, ScaledAmount need)
+    {
+        RationTake take = RationLeveller.Level([.. ReadCarriedRations(state.HeldRawByAssetId, diet)], need);
+
+        foreach ((int assetId, long takenRaw) in take.TakeRawByAssetId)
+        {
+            state.HeldRawByAssetId[assetId] -= takenRaw;
+        }
+
+        return take.Fed;
+    }
+
+    /// <summary>
+    /// Banks as much as the village has room for, in Asset order as the game credits it.
+    /// </summary>
+    /// <returns>What there was no room for, raw by Asset.</returns>
+    private static IReadOnlyDictionary<int, long> Bank(State state, IReadOnlyDictionary<int, long> amountsRaw)
+    {
+        IReadOnlyDictionary<int, int> storageClassIds = state.Values.StorageClassIdByBankableAssetId;
+
+        if (SettlementStorageRules.TryGetGenericPoolCapacity(SettlementTier.Village, out long poolCapacityRaw) == false)
+        {
+            throw new InvalidOperationException("A village has no authored storage pool.");
+        }
+
+        var capacity = new SettlementStorageCapacity(
+            poolCapacityRaw,
+            rawDedicatedCapacityByClassId: new Dictionary<int, long>(),
+            rawHeldByClassId: state.HeldRawByAssetId.GroupBy(entry => storageClassIds[entry.Key]).ToDictionary(group => group.Key, group => group.Sum(entry => entry.Value)));
+
+        var unplacedRaw = new Dictionary<int, long>();
+
+        foreach ((int assetId, long amountRaw) in amountsRaw.Where(entry => entry.Value > 0).OrderBy(entry => entry.Key))
+        {
+            long placedRaw = capacity.Store(storageClassIds[assetId], amountRaw);
+
+            state.HeldRawByAssetId[assetId] = state.HeldRawByAssetId.GetValueOrDefault(assetId) + placedRaw;
+            unplacedRaw[assetId] = amountRaw - placedRaw;
+        }
+
+        return unplacedRaw;
+    }
+
+    private static ScaledAmount PriceInRations(IReadOnlyDictionary<int, long> amountsRaw, FoodSimulationDiet diet)
+    {
+        return ReadCarriedRations(amountsRaw, diet).Aggregate(ScaledAmount.Zero, (sum, ration) => sum + ration.InRations);
+    }
+
+    private static IEnumerable<CarriedRation> ReadCarriedRations(IReadOnlyDictionary<int, long> amountsRaw, FoodSimulationDiet diet)
+    {
+        return amountsRaw
+            .Where(entry => diet.RationCostByAssetId.ContainsKey(entry.Key))
+            .Select(entry => new CarriedRation(entry.Key, entry.Value, diet.RationCostByAssetId[entry.Key]));
+    }
+
+    /// <summary>
+    /// A tile's patches as <c>SettlementPatchReader</c> hands them to the harvest, leaving out any a village would not work.
+    /// </summary>
+    private static List<SettlementPatch> ReadSettlementPatches(SimulatedTile tile, FoodSimulationValues values)
+    {
+        return [.. tile.Patches.Select(patch => patch.ToSettlementPatch(values.StorageClassIdByBankableAssetId)).OfType<SettlementPatch>()];
+    }
+
+    private static void Validate(FoodSimulationScenario scenario, FoodSimulationValues values)
+    {
+        if (scenario.StartingTroops <= 0 || scenario.Rounds <= 0 || scenario.FoundOnRound <= 0 || scenario.StartingForage < ScaledAmount.Zero)
+        {
+            throw new ArgumentException("The starting troops, the Rounds and the founding Round must be above 0, and the starting Forage cannot be negative.", nameof(scenario));
+        }
+
+        if (scenario.MovementLeftWhenFounding.RawValue <= 0 || scenario.MovementLeftWhenFounding.RawValue > ScaledPercent.Scale)
+        {
+            throw new ArgumentException("A Settler needs some of its movement left to found a village, and cannot have more than all of it.", nameof(scenario));
+        }
+
+        FoodSimulationTile[] tiles = [scenario.FoundingTile, .. scenario.SurroundingTiles];
+
+        if (tiles.FirstOrDefault(tile => values.Biomes.ContainsKey(tile.Biome) == false) is FoodSimulationTile unknownBiome)
+        {
+            throw new ArgumentException($"The values hold no Biome {unknownBiome.Biome}.", nameof(scenario));
+        }
+
+        if (tiles.SelectMany(tile => tile.Patches).FirstOrDefault(patch => values.MapResourceTypes.ContainsKey(patch.MapResourceTypeId) == false) is FoodSimulationPatch unknownPatch)
+        {
+            throw new ArgumentException($"The values hold no renewable MapResource type Id {unknownPatch.MapResourceTypeId}.", nameof(scenario));
+        }
+
+        if (CampaignTileTerrain.IsWater(values.Biomes[scenario.FoundingTile.Biome].IsWater, values.WaterGeographies.Contains(scenario.FoundingTile.Geography)))
+        {
+            throw new ArgumentException("A village must be founded on land.", nameof(scenario));
+        }
+    }
+
+    /// <summary>
+    /// The scenario as it stands part-way through a run.
+    /// </summary>
+    private sealed class State
+    {
+        public State(FoodSimulationScenario scenario, FoodSimulationValues values)
+        {
+            Scenario = scenario;
+            Values = values;
+            Healthy = scenario.StartingTroops;
+
+            if (scenario.StartingForage > ScaledAmount.Zero)
+            {
+                HeldRawByAssetId[values.SustenanceAssetIds[SustenanceResource.Forage]] = scenario.StartingForage.RawValue;
+            }
+
+            int nextPatchId = 1;
+
+            Tiles =
+            [
+                .. new[] { scenario.FoundingTile }.Concat(scenario.SurroundingTiles).Select((tile, index) => new SimulatedTile(
+                    _FOUNDING_TILE_ID + index,
+                    tile.Biome,
+                    CampaignTileTerrain.IsWater(values.Biomes[tile.Biome].IsWater, values.WaterGeographies.Contains(tile.Geography)),
+                    tile.Rivers,
+                    [.. tile.Patches.Select(patch => new SimulatedPatch(nextPatchId++, patch, values.MapResourceTypes[patch.MapResourceTypeId], tile))]))
+            ];
+
+            PatchesById = Tiles.SelectMany(tile => tile.Patches).ToDictionary(patch => patch.Id);
+            HarvestValues = BuildHarvestValues(values);
+        }
+
+        public FoodSimulationScenario Scenario { get; }
+        public FoodSimulationValues Values { get; }
+        public SettlementHarvestValues HarvestValues { get; }
+
+        public int Healthy { get; set; }
+        public int Injured { get; set; }
+        public int People => Healthy + Injured;
+
+        /// <summary>What the Settler carries, then what the village has banked.</summary>
+        public Dictionary<int, long> HeldRawByAssetId { get; } = [];
+
+        /// <summary>What has been taken from the tile the Settler stands on.</summary>
+        public CampaignMapDepletion Depletion { get; set; } = new();
+
+        public IReadOnlyList<SimulatedTile> Tiles { get; }
+        public SimulatedTile FoundingTile => Tiles[0];
+        public IReadOnlyDictionary<int, SimulatedPatch> PatchesById { get; }
+        public IReadOnlyList<ExpansionTileRow> ExpansionOrder { get; set; } = [];
+
+        public long BuildPointsRaw { get; set; }
+        public int? VillageFinishedOnRound { get; set; }
+        public bool IsVillageFinished => VillageFinishedOnRound is not null;
+
+        /// <summary>
+        /// The figures as a Player with no technology has them.
+        /// </summary>
+        private static SettlementHarvestValues BuildHarvestValues(FoodSimulationValues values)
+        {
+            Dictionary<(BiomeType Biome, TileResource Resource), ScaledAmount?> yields = values.Biomes
+                .SelectMany(biome => biome.Value.BaseValues, (biome, baseValue) => (Biome: biome.Key, Resource: baseValue.Key, BaseValue: baseValue.Value))
+                .ToDictionary(entry => (entry.Biome, entry.Resource), entry => YieldValueCalculator.CalculateEffectiveValue(entry.BaseValue, ScaledAmount.Zero, ScaledPercent.Zero));
+
+            Dictionary<BiomeType, int> requirements = values.Biomes
+                .ToDictionary(biome => biome.Key, biome => LabourRequirementCalculator.CalculateRequirement(biome.Value.LabourRequirement, ScaledAmount.Zero, ScaledPercent.Zero));
+
+            var stripRates = ExtractionRateCalculator.BASE_STRIP_RATES
+                .ToDictionary(rate => rate.Key, rate => ExtractionRateCalculator.CalculateStripRate(rate.Value, ScaledPercent.Zero, ScaledPercent.Zero));
+
+            return new SettlementHarvestValues(
+                new PlayerYieldValues(_PLAYER_ID, yields),
+                new PlayerLabourRequirements(_PLAYER_ID, requirements),
+                new PlayerExtractionRates(_PLAYER_ID, stripRates),
+                values.SustenanceAssetIds,
+                values.MaterialAssetIds,
+                values.CivilianDiet.RationCostByAssetId);
+        }
+    }
+
+    private sealed record SimulatedTile(int Id, BiomeType Biome, bool IsWater, TileRivers Rivers, IReadOnlyList<SimulatedPatch> Patches);
+
+    /// <summary>
+    /// One patch as it stands part-way through a run.
+    /// </summary>
+    private sealed class SimulatedPatch(int id, FoodSimulationPatch patch, FoodSimulationMapResourceType type, FoodSimulationTile tile)
+    {
+        /// <summary>Null where the type does not belong on the tile, which leaves the patch unworked and unable to regrow.</summary>
+        private readonly RenewableHabitat? _habitat = MapResourceRegenerationRules.FindHabitat(
+            new Dictionary<int, Dictionary<HabitatScope, RenewableHabitat>>
+            {
+                [type.Id] = type.Habitats.ToDictionary(habitat => new HabitatScope(habitat.BiomeTypeId, habitat.CampaignMapGeographyTypeId))
+            },
+            type.Id,
+            tile.Biome,
+            tile.Geography);
+
+        private long? _quantityRaw = type.IsDistribution ? null : patch.Quantity.RawValue;
+
+        private IReadOnlyCollection<DistributedQuantity> _amounts = type.IsDistribution
+            ? [.. patch.AmountByAssetId.Select(entry => new DistributedQuantity { AssetId = entry.Key, Amount = entry.Value.RawValue })]
+            : [];
+
+        public int Id { get; } = id;
+
+        public IEnumerable<TileMapResourceStock> ReadFoodStocks()
+        {
+            return type.Yields.Select(yield => new TileMapResourceStock(
+                Id,
+                yield.AssetId,
+                _quantityRaw is long quantityRaw ? PatchFoodQuantity.ToAssetAmount(quantityRaw, yield.AmountPerUnit) : null,
+                yield.IsEnabledByDefault));
+        }
+
+        public void Eat(int assetId, ScaledAmount eaten)
+        {
+            long amountPerUnit = type.Yields.Single(yield => yield.AssetId == assetId).AmountPerUnit;
+
+            if (eaten > ScaledAmount.Zero && amountPerUnit > 0)
+            {
+                _quantityRaw = PatchFoodQuantity.LowerBy(_quantityRaw!.Value, eaten, amountPerUnit);
+            }
+        }
+
+        public SettlementPatch? ToSettlementPatch(IReadOnlyDictionary<int, int> storageClassIdByBankableAssetId)
+        {
+            if (_habitat is null || ExtractionRateCalculator.BASE_STRIP_RATES.ContainsKey(type.ExtractionMethod) == false)
+            {
+                return null;
+            }
+
+            DistributedQuantity[] amounts = [.. _amounts.Where(amount => amount.Amount > 0 && storageClassIdByBankableAssetId.ContainsKey(amount.AssetId))];
+            long quantityRaw = _quantityRaw ?? amounts.Sum(amount => amount.Amount);
+
+            SettlementPatchYield[] yields = type.IsDistribution
+                ? []
+                : [
+                    .. type.Yields
+                        .Where(yield => yield.AmountPerUnit > 0 && yield.IsEnabledByDefault && storageClassIdByBankableAssetId.ContainsKey(yield.AssetId))
+                        .OrderBy(yield => yield.AssetId)
+                        .Select(yield => new SettlementPatchYield(yield.AssetId, yield.AmountPerUnit))
+                ];
+
+            if (quantityRaw <= 0 || (type.IsDistribution == false && yields.Length == 0))
+            {
+                return null;
+            }
+
+            // The slot only orders the patches on a tile, which their ids already do.
+            return new SettlementPatch(
+                Id,
+                type.Id,
+                Slot: 0,
+                type.ExtractionMethod,
+                type.IsDistribution,
+                quantityRaw,
+                amounts,
+                yields,
+                _habitat.MaximumQuantity,
+                _habitat.GrowthPercentage);
+        }
+
+        public void Charge(SettlementPatchTake take)
+        {
+            if (_quantityRaw is long quantityRaw)
+            {
+                _quantityRaw = Math.Max(0, quantityRaw - take.ChargeRaw);
+
+                return;
+            }
+
+            _amounts = [.. _amounts.Select(amount => amount with { Amount = Math.Max(0, amount.Amount - take.AssetsRawByAssetId.GetValueOrDefault(amount.AssetId)) })];
+        }
+
+        public void Grow()
+        {
+            if (_habitat is null)
+            {
+                return;
+            }
+
+            var instance = new MapResourceRegenerationInstance { MapResourceInstanceId = Id, MapResourceTypeId = type.Id, Quantity = _quantityRaw, InstanceAmounts = _amounts };
+            RegenerationCandidateType step = MapResourceRegenerationRules.Classify(instance, _habitat);
+
+            if (step != RegenerationCandidateType.Grow)
+            {
+                return;
+            }
+
+            var candidate = new MapResourceRegenerationCandidate(instance, _habitat, step);
+
+            MapResourceRegenerationRules.ApplyGrowth(candidate);
+
+            _quantityRaw = candidate.Quantity;
+            _amounts = candidate.InstanceAmounts;
+        }
+    }
+}

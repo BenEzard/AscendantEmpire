@@ -38,6 +38,11 @@ public static class ConstructionRateCalculator
     public const long MINIMUM_BUILD_POINTS_PER_TURN_RAW = 1;
 
     /// <summary>
+    /// The longest a builder will keep at a Settlement. One that would need longer to finish, starved or wounded down to too few hands, abandons it.
+    /// </summary>
+    public const int MAX_TURNS_TO_COMPLETE_SETTLEMENT = 10;
+
+    /// <summary>
     /// Calculates the construction work a Force does per Turn.
     /// </summary>
     /// <param name="bodyPowerRaw">The Force's Power, raw Scale-1,000, as its compiled template carries it from its body (7,000 = 7.0).</param>
@@ -138,6 +143,26 @@ public static class ConstructionRateCalculator
         int laterTurns = CalculateTurnsToComplete(buildPointsRemainingRaw - currentTurnRateRaw, fullTurnRateRaw);
 
         return laterTurns == int.MaxValue ? int.MaxValue : laterTurns + 1;
+    }
+
+    /// <summary>
+    /// Whether a Settlement's builder, as it stands, would need more than <see cref="MAX_TURNS_TO_COMPLETE_SETTLEMENT"/> Turns to finish what is left.
+    /// </summary>
+    /// <remarks>Estimated the way the toolbar estimates it, with <see cref="EstimateTurnsToComplete"/>.</remarks>
+    /// <inheritdoc cref="EstimateTurnsToComplete" path="/param"/>
+    public static bool IsTooSlowToFinishSettlement(
+        long buildPointsRemainingRaw,
+        long bodyPowerRaw,
+        int healthyCount,
+        long campaignMovementRemainingRaw,
+        long campaignMovementPointsRaw)
+    {
+        if (buildPointsRemainingRaw <= 0)
+        {
+            return false;
+        }
+
+        return EstimateTurnsToComplete(buildPointsRemainingRaw, bodyPowerRaw, healthyCount, campaignMovementRemainingRaw, campaignMovementPointsRaw) > MAX_TURNS_TO_COMPLETE_SETTLEMENT;
     }
 
     /// <summary>Keeps a rate from reaching zero, which would be a Structure that never finishes.</summary>

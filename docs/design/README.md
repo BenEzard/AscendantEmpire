@@ -37,6 +37,7 @@ is settled, some of it is still a working sketch with open questions called out 
 | [departments-advisors.md](departments-advisors.md) | Departments (the evolving "advisors" system). |
 | [manufacturing-chains.md](manufacturing-chains.md) | Infrastructure manufacturing chains, with farm and blacksmith examples. |
 | [early-game.md](early-game.md) | The nomadic early game and the path to settling. |
+| [food-simulator.md](food-simulator.md) | The food simulator: what it models and leaves out, and how it is kept in step with the game. |
 | [map-generation.md](map-generation.md) | Generating the campaign map from a source image. |
 | [open-questions.md](open-questions.md) | Cross-cutting unresolved design questions and "unorganised thoughts". |
 

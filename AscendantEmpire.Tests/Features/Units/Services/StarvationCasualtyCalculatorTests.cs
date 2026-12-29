@@ -120,6 +120,18 @@ internal class StarvationCasualtyCalculatorTests
         }
     }
 
+    [Test, Description("Given a share instead of a roll, the total is unchanged and the average share kills a fifth of it, midway between the gentlest roll and the harshest.")]
+    public void ShouldSplitTheSameTotalByAGivenDeadShare()
+    {
+        StarvationCasualties casualties = StarvationCasualtyCalculator.Calculate(
+            troops: 1_000,
+            need: ScaledAmount.FromWhole(1_000),
+            shortfall: ScaledAmount.FromWhole(1_000),
+            StarvationCasualtyCalculator.AVERAGE_DEAD_SHARE_PER_THOUSAND);
+
+        Assert.That(casualties, Is.EqualTo(new StarvationCasualties(Killed: 68, Wounded: 272)));
+    }
+
     [Test, Description("A Force that fed in full takes nothing, so a well-fed Force handed to the calculator by mistake is harmless.")]
     public void ShouldTakeNothingWithNoShortfall()
     {

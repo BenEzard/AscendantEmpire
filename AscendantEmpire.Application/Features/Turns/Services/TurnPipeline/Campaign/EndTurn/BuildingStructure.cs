@@ -70,11 +70,6 @@ internal class BuildingStructure(
     ISettlementCompletionService settlementCompletionService,
     ILogger<BuildingStructure> logger) : IEndCampaignTurnProcess
 {
-    /// <summary>
-    /// The longest a builder will keep at a Settlement. One that would need longer to finish, starved or wounded down to too few hands, abandons it.
-    /// </summary>
-    private const int _MAX_TURNS_TO_COMPLETE = 10;
-
     public string ItemName => "Building Structure";
 
     public int ExecutionOrder => (int)EndCampaignTurnProcessOrder.BuildingStructure;
@@ -330,32 +325,27 @@ internal class BuildingStructure(
     }
 
     /// <summary>
-    /// Whether the builder, as it stands now, would need more than <see cref="_MAX_TURNS_TO_COMPLETE"/> Turns to finish what is left.
+    /// Whether the builder, as it stands now, would take too long to finish what is left.
     /// </summary>
     /// <remarks>
-    /// Estimated the way the toolbar estimates it: this Turn at the movement the builder has left, every later Turn a full one. A builder whose compiled template is
-    /// missing cannot be estimated, so it is left building rather than abandoned on a guess.
+    /// A builder whose compiled template is missing cannot be estimated, so it is left building rather than abandoned on a guess.
     /// </remarks>
     private static bool IsTooSlowToFinish(
         StructureInstance structure,
         UnitInstance builder,
         IReadOnlyDictionary<int, (long PowerRaw, long CampaignMovementPointsRaw)> profilesByTemplateId)
     {
-        long buildPointsRemaining = structure.Structure.BuildPointsRequired - structure.BuildPointsProgress;
-
-        if (buildPointsRemaining <= 0 || !profilesByTemplateId.TryGetValue(builder.UnitTemplateId, out (long PowerRaw, long CampaignMovementPointsRaw) profile))
+        if (!profilesByTemplateId.TryGetValue(builder.UnitTemplateId, out (long PowerRaw, long CampaignMovementPointsRaw) profile))
         {
             return false;
         }
 
-        int turnsToComplete = ConstructionRateCalculator.EstimateTurnsToComplete(
-            buildPointsRemainingRaw: buildPointsRemaining,
+        return ConstructionRateCalculator.IsTooSlowToFinishSettlement(
+            buildPointsRemainingRaw: structure.Structure.BuildPointsRequired - structure.BuildPointsProgress,
             bodyPowerRaw: profile.PowerRaw,
             healthyCount: builder.HealthyCount,
             campaignMovementRemainingRaw: builder.CampaignMovementRemaining,
             campaignMovementPointsRaw: profile.CampaignMovementPointsRaw);
-
-        return turnsToComplete > _MAX_TURNS_TO_COMPLETE;
     }
 
     /// <summary>

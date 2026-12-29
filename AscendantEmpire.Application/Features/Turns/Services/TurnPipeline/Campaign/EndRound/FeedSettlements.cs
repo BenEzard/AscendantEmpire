@@ -322,8 +322,7 @@ internal class FeedSettlements(
 
         foreach (SettlementMeal meal in fedInFull)
         {
-            // Against at least a full meal, so a short ration never buys children, while a generous one still costs them.
-            ScaledAmount surplus = producedRationsBySettlementId.GetValueOrDefault(meal.SettlementId, ScaledAmount.Zero) - (meal.Need > meal.FullNeed ? meal.Need : meal.FullNeed);
+            ScaledAmount surplus = SettlementGrowthCalculator.CalculateSurplus(producedRationsBySettlementId.GetValueOrDefault(meal.SettlementId), meal.Need, meal.FullNeed);
 
             PopulationSegment[] parents = [.. meal.Groups.Where(group => group.AssetId != prisonersAssetId && group.HealthyCount > 0).OrderBy(group => group.Id)];
 

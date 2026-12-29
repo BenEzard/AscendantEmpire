@@ -68,16 +68,8 @@ internal sealed class TileFoodStockReader : ITileFoodStockReader
     /// <summary>
     /// How much of the Asset an instance's quantity amounts to, or <see langword="null"/> when it holds its amount in child rows instead.
     /// </summary>
-    /// <remarks>
-    /// Both figures are raw fixed-point, so the scale has to come back out of their product.
-    /// </remarks>
     private static ScaledAmount? ToAssetAmount(long? quantity, long amountPerUnit)
     {
-        if (quantity is null)
-        {
-            return null;
-        }
-
-        return ScaledAmount.FromRaw((long)((Int128)quantity.Value * amountPerUnit / ScaledAmount.Scale));
+        return quantity is null ? null : PatchFoodQuantity.ToAssetAmount(quantity.Value, amountPerUnit);
     }
 }

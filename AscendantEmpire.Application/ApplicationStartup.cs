@@ -8,6 +8,7 @@ using AscendantEmpire.Application.Features.Diplomacy.Services;
 using AscendantEmpire.Application.Features.Domestic.Services;
 using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Domain.Enums.Games;
+using AscendantEmpire.Application.Features.FoodSimulator.Services;
 using AscendantEmpire.Application.Features.Game.Executors;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.Intelligence.Services;
@@ -167,6 +168,8 @@ public static class ApplicationStartup
         services.AddScoped<ISettlementCompletionService, SettlementCompletionService>();
         services.AddScoped<ISettlementPatchReader, SettlementPatchReader>();
         services.AddScoped<ISettlementRecruitmentService, SettlementRecruitmentService>();
+
+        services.AddScoped<IFoodSimulationValuesReader, FoodSimulationValuesReader>();
 
         // Force context action pipeline. Display order comes from ForceActionType's value, so registration order here does not matter.
         services.AddScoped<IForceContextActionService, ForceContextActionService>();

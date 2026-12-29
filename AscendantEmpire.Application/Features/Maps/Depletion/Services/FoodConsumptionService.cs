@@ -87,9 +87,7 @@ internal sealed class FoodConsumptionService(ILogger<FoodConsumptionService> log
                 continue;
             }
 
-            long quantityTaken = (long)((Int128)taken.RawValue * ScaledAmount.Scale / amountPerUnit);
-
-            instance.Quantity = Math.Max(0, instance.Quantity.Value - quantityTaken);
+            instance.Quantity = PatchFoodQuantity.LowerBy(instance.Quantity.Value, taken, amountPerUnit);
         }
     }
 }

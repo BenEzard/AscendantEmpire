@@ -4,7 +4,6 @@ using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Domestic.Classes;
 using AscendantEmpire.Application.Features.Domestic.Services;
-using AscendantEmpire.Application.Features.ForceOrders.ContextActions.Strategies;
 using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
@@ -76,16 +75,6 @@ internal class HarvestSettlementTerritory(
     IAssetRoundRecorder recorder,
     ILogger<HarvestSettlementTerritory> logger) : IStartCampaignRoundProcess
 {
-    /// <summary>
-    /// Every sustenance resource, in declaration order.
-    /// </summary>
-    private static readonly SustenanceResource[] _SUSTENANCE_RESOURCES = Enum.GetValues<SustenanceResource>();
-
-    /// <summary>
-    /// Every material resource, in declaration order.
-    /// </summary>
-    private static readonly MaterialResource[] _MATERIAL_RESOURCES = Enum.GetValues<MaterialResource>();
-
     public string ItemName => "Harvest Settlement Territory";
 
     public int ExecutionOrder => (int)StartCampaignRoundProcessOrder.HarvestSettlementTerritory;
@@ -212,68 +201,38 @@ internal class HarvestSettlementTerritory(
                 continue;
             }
 
-            PlayerYieldValues values = valuesByPlayerId[settlement.OwnerPlayerId];
-            PlayerLabourRequirements labour = labourByPlayerId[settlement.OwnerPlayerId];
-            PlayerExtractionRates rates = ratesByPlayerId[settlement.OwnerPlayerId];
+            var values = new SettlementHarvestValues(
+                valuesByPlayerId[settlement.OwnerPlayerId],
+                labourByPlayerId[settlement.OwnerPlayerId],
+                ratesByPlayerId[settlement.OwnerPlayerId],
+                sustenanceAssetIds,
+                materialAssetIds,
+                rationCostByAssetId);
 
-            Dictionary<int, TileHarvest> fullYieldByTileId = workableTilesBySettlementId.GetValueOrDefault(settlement.Id, [])
+            Dictionary<int, SettlementTileHarvest> harvestByTileId = workableTilesBySettlementId.GetValueOrDefault(settlement.Id, [])
                 .ToDictionary(
                     tile => tile.CampaignMapId,
-                    tile => MeasureFullYield(
-                        tile,
-                        labour,
-                        values,
-                        rates,
+                    tile => SettlementTileHarvestCalculator.MeasureFullYield(
+                        tile.BiomeTypeId,
+                        CampaignTileTerrain.IsWater(tile.BiomeIsWater, tile.GeographyIsWater),
+                        riversByCoord?.GetValueOrDefault(new Coord(tile.XCoord, tile.YCoord)),
                         patchesByTileId.GetValueOrDefault(tile.CampaignMapId, []),
-                        riversByCoord,
-                        sustenanceAssetIds,
-                        materialAssetIds,
-                        rationCostByAssetId));
+                        values));
 
             List<SettlementExpansionTile> expansionRows = expansionRowsBySettlementId.GetValueOrDefault(settlement.Id, []);
             int workforce = workforceBySettlementId.GetValueOrDefault(settlement.Id);
 
-            WorkAllocation allocation = AllocateWorkers(workforce, settlement.OwnTileId, territoryIds, expansionRows, fullYieldByTileId);
+            WorkAllocation allocation = SettlementTileHarvestCalculator.AllocateWorkers(
+                workforce,
+                settlement.OwnTileId,
+                territoryIds,
+                [.. expansionRows.Select(row => new ExpansionTileRow(row.CampaignMapId, row.ExpansionOrder, row.Status))],
+                harvestByTileId);
 
             WriteExpansionStatuses(db, settlement.Id, allocation, expansionRows);
 
-            var takenByAssetId = new Dictionary<int, ScaledAmount>();
-            List<PatchTake> patchTakes = [];
-
-            foreach (StaffedTile staffed in allocation.Tiles)
-            {
-                if (fullYieldByTileId.TryGetValue(staffed.CampaignMapId, out TileHarvest? tileYield) == false)
-                {
-                    continue;
-                }
-
-                foreach ((int assetId, ScaledAmount fullYield) in tileYield.FullYieldByAssetId)
-                {
-                    ScaledAmount take = SettlementHarvestCalculator.CalculateTake(fullYield, staffed.Workers, staffed.Requirement);
-
-                    if (take > ScaledAmount.Zero)
-                    {
-                        takenByAssetId[assetId] = takenByAssetId.GetValueOrDefault(assetId) + take;
-                    }
-                }
-
-                foreach (SettlementPatch patch in tileYield.Patches)
-                {
-                    PatchTake? patchTake = MeasurePatchTake(patch, rates, staffed.Workers, staffed.Requirement);
-
-                    if (patchTake is null)
-                    {
-                        continue;
-                    }
-
-                    patchTakes.Add(patchTake);
-
-                    foreach ((int assetId, long amountRaw) in patchTake.AssetsRawByAssetId)
-                    {
-                        takenByAssetId[assetId] = takenByAssetId.GetValueOrDefault(assetId) + ScaledAmount.FromRaw(amountRaw);
-                    }
-                }
-            }
+            (IReadOnlyDictionary<int, ScaledAmount> takenByAssetId, IReadOnlyList<SettlementPatchTake> patchTakes) =
+                SettlementTileHarvestCalculator.MeasureTake(allocation, harvestByTileId, values.Rates);
 
             AssetCredit[] credits =
             [
@@ -392,37 +351,6 @@ internal class HarvestSettlementTerritory(
     }
 
     /// <summary>
-    /// Places one Settlement's workers: along its expansion order as it reads against the territory, then on the best unnumbered workable tiles.
-    /// </summary>
-    private static WorkAllocation AllocateWorkers(
-        int workforce,
-        int ownTileId,
-        HashSet<int> territoryIds,
-        List<SettlementExpansionTile> expansionRows,
-        Dictionary<int, TileHarvest> fullYieldByTileId)
-    {
-        ExpansionTileRow[] stored = [.. expansionRows.Select(row => new ExpansionTileRow(row.CampaignMapId, row.ExpansionOrder, row.Status))];
-
-        IReadOnlyList<ExpansionTileRow> order = ExpansionOrderRules.Read(ownTileId, stored, territoryIds);
-
-        // A tile that cannot be worked keeps its place but needs nobody, so its requirement is never read.
-        LabourTile[] labourTiles =
-        [
-            .. order.Select(row => fullYieldByTileId.TryGetValue(row.CampaignMapId, out TileHarvest? tile)
-                ? new LabourTile(row.CampaignMapId, tile.Requirement, IsWorkable: true)
-                : new LabourTile(row.CampaignMapId, LabourRequirementCalculator.MINIMUM_REQUIREMENT, IsWorkable: false))
-        ];
-
-        HashSet<int> orderedIds = [.. order.Select(row => row.CampaignMapId)];
-
-        IReadOnlyList<CandidateTile> candidates = SettlementWorkAllocation.RankCandidates(fullYieldByTileId
-            .Where(entry => orderedIds.Contains(entry.Key) == false)
-            .Select(entry => new CandidateTile(entry.Key, entry.Value.Requirement, entry.Value.FoodRations, entry.Value.Materials)));
-
-        return SettlementWorkAllocation.Allocate(workforce, labourTiles, candidates);
-    }
-
-    /// <summary>
     /// Writes each staffed tile's status onto its expansion row, adding the row where there is none: the own tile of a Settlement completed before the order
     /// existed, or a tile the allocator appended.
     /// </summary>
@@ -462,150 +390,13 @@ internal class HarvestSettlementTerritory(
     }
 
     /// <summary>
-    /// What one workable tile gives its owner when fully worked, its patches included, and the workers that takes.
-    /// </summary>
-    /// <remarks>
-    /// A patch's take joins the scores auto-selection ranks by, but not <see cref="TileHarvest.FullYieldByAssetId"/>: a patch is a stock rather than a rate, so its
-    /// take is measured again against the tile's actual staffing (<see cref="MeasurePatchTake"/>). Patch food the people do not eat counts as materials.
-    /// </remarks>
-    private static TileHarvest MeasureFullYield(
-        TerritoryTile tile,
-        PlayerLabourRequirements labour,
-        PlayerYieldValues values,
-        PlayerExtractionRates rates,
-        IReadOnlyList<SettlementPatch> patches,
-        IReadOnlyDictionary<Coord, TileRivers>? riversByCoord,
-        IReadOnlyDictionary<SustenanceResource, int> sustenanceAssetIds,
-        IReadOnlyDictionary<MaterialResource, int> materialAssetIds,
-        IReadOnlyDictionary<int, long> rationCostByAssetId)
-    {
-        bool isWater = CampaignTileTerrain.IsWater(tile.BiomeIsWater, tile.GeographyIsWater);
-        TileRivers? rivers = riversByCoord?.GetValueOrDefault(new Coord(tile.XCoord, tile.YCoord));
-
-        var fullYieldByAssetId = new Dictionary<int, ScaledAmount>();
-        ScaledAmount foodRations = ScaledAmount.Zero;
-        ScaledAmount materials = ScaledAmount.Zero;
-
-        foreach (SustenanceResource resource in _SUSTENANCE_RESOURCES)
-        {
-            // A missing Asset is a seeding fault, which SustenanceAssetReader documents.
-            if (sustenanceAssetIds.TryGetValue(resource, out int assetId) == false)
-            {
-                continue;
-            }
-
-            ScaledAmount? yieldValue = RiverSustenanceBonus.Apply(values.GetValue(tile.BiomeTypeId, resource), resource, rivers, isWater);
-
-            if (yieldValue is null || yieldValue.Value <= ScaledAmount.Zero)
-            {
-                continue;
-            }
-
-            fullYieldByAssetId[assetId] = yieldValue.Value;
-
-            // Food the people do not eat, such as fodder, is banked but does not make a tile worth picking for food.
-            if (rationCostByAssetId.TryGetValue(assetId, out long amountPerUnit))
-            {
-                foodRations += new CarriedRation(assetId, yieldValue.Value.RawValue, amountPerUnit).InRations;
-            }
-        }
-
-        // There is no river bonus, since a river adds only food.
-        foreach (MaterialResource resource in _MATERIAL_RESOURCES)
-        {
-            // A missing Asset is a seeding fault, which IMaterialAssetReader documents.
-            if (materialAssetIds.TryGetValue(resource, out int assetId) == false)
-            {
-                continue;
-            }
-
-            ScaledAmount? yieldValue = values.GetValue(tile.BiomeTypeId, resource);
-
-            if (yieldValue is null || yieldValue.Value <= ScaledAmount.Zero)
-            {
-                continue;
-            }
-
-            fullYieldByAssetId[assetId] = yieldValue.Value;
-            materials += yieldValue.Value;
-        }
-
-        int requirement = labour.GetRequirement(tile.BiomeTypeId);
-
-        foreach (SettlementPatch patch in patches)
-        {
-            PatchTake? fullyStaffed = MeasurePatchTake(patch, rates, requirement, requirement);
-
-            foreach ((int assetId, long amountRaw) in fullyStaffed?.AssetsRawByAssetId ?? new Dictionary<int, long>())
-            {
-                if (rationCostByAssetId.TryGetValue(assetId, out long amountPerUnit))
-                {
-                    foodRations += new CarriedRation(assetId, amountRaw, amountPerUnit).InRations;
-                }
-                else
-                {
-                    materials += ScaledAmount.FromRaw(amountRaw);
-                }
-            }
-        }
-
-        return new TileHarvest(requirement, fullYieldByAssetId, foodRations, materials, patches);
-    }
-
-    /// <summary>
-    /// What one patch gives at the tile's staffing in strip mode, and what that costs it, or <see langword="null"/> when it gives nothing.
-    /// </summary>
-    /// <remarks>
-    /// A single-quantity patch is charged the whole take whatever its switches leave on, since the yields switched off are extracted and lost. A Distribution is
-    /// charged only the whole units its split gives, so what the floors drop stays on the tile.
-    /// </remarks>
-    private static PatchTake? MeasurePatchTake(SettlementPatch patch, PlayerExtractionRates rates, long workers, int requirement)
-    {
-        // TODO: The take mode is a Settlement setting, with a Player-wide default, that a later ticket adds. Every Settlement strips until then.
-        ScaledPercent? stripRate = rates.GetStripRate(patch.ExtractionMethod);
-
-        if (stripRate is null)
-        {
-            return null;
-        }
-
-        long takeRaw = SettlementPatchHarvestCalculator.CalculateTakeRaw(
-            patch.QuantityRaw,
-            patch.MaximumQuantityRaw,
-            patch.GrowthPercentage,
-            stripRate.Value,
-            workers,
-            requirement,
-            PatchTakeMode.Strip);
-
-        if (takeRaw <= 0)
-        {
-            return null;
-        }
-
-        if (patch.IsDistribution)
-        {
-            IReadOnlyDictionary<int, long> split = SettlementPatchHarvestCalculator.SplitDistributionTake(patch.Amounts, takeRaw);
-
-            return split.Count == 0 ? null : new PatchTake(patch, split, split.Values.Sum());
-        }
-
-        Dictionary<int, long> assetsRaw = patch.Yields
-            .Select(yield => (yield.AssetId, AmountRaw: TakeResourcesRules.CalculateAssetAmountRaw(takeRaw, yield.AmountPerUnit)))
-            .Where(entry => entry.AmountRaw > 0)
-            .ToDictionary(entry => entry.AssetId, entry => entry.AmountRaw);
-
-        return new PatchTake(patch, assetsRaw, takeRaw);
-    }
-
-    /// <summary>
     /// Takes what a Settlement harvested off the patches it worked.
     /// </summary>
     /// <remarks>
     /// Floored at 0 against the row as it stands, so a patch charged twice in one Round cannot go negative. A patch run to 0 is left for regeneration to class as
     /// dormant at the end of the Round.
     /// </remarks>
-    private static async Task ChargePatchesAsync(AscendantEmpireContext db, IReadOnlyList<PatchTake> patchTakes)
+    private static async Task ChargePatchesAsync(AscendantEmpireContext db, IReadOnlyList<SettlementPatchTake> patchTakes)
     {
         if (patchTakes.Count == 0)
         {
@@ -625,7 +416,7 @@ internal class HarvestSettlementTerritory(
                 .Where(amount => distributionIds.Contains(amount.MapResourceInstanceId))
                 .ToDictionaryAsync(amount => (amount.MapResourceInstanceId, amount.AssetId));
 
-        foreach (PatchTake take in patchTakes)
+        foreach (SettlementPatchTake take in patchTakes)
         {
             if (take.Patch.IsDistribution)
             {
@@ -697,7 +488,7 @@ internal class HarvestSettlementTerritory(
     /// <summary>
     /// Amounts in whole units by resource, such as <c>Forage 12.5, Wood 30</c>, or <c>nothing</c> where every amount is zero.
     /// </summary>
-    private static string DescribeAmounts(Dictionary<int, ScaledAmount> amountsByAssetId, Dictionary<int, string> resourceNameByAssetId)
+    private static string DescribeAmounts(IReadOnlyDictionary<int, ScaledAmount> amountsByAssetId, Dictionary<int, string> resourceNameByAssetId)
     {
         string[] parts =
         [
@@ -710,7 +501,7 @@ internal class HarvestSettlementTerritory(
         return parts.Length == 0 ? "nothing" : string.Join(", ", parts);
     }
 
-    private static void AddInto(Dictionary<int, ScaledAmount> totals, Dictionary<int, ScaledAmount> amounts)
+    private static void AddInto(Dictionary<int, ScaledAmount> totals, IReadOnlyDictionary<int, ScaledAmount> amounts)
     {
         foreach ((int assetId, ScaledAmount amount) in amounts)
         {
@@ -754,19 +545,4 @@ internal class HarvestSettlementTerritory(
         CampaignMapGeographyType GeographyTypeId,
         bool BiomeIsWater,
         bool GeographyIsWater);
-
-    /// <summary>
-    /// One workable tile fully worked: the workers it takes, its owner's full yield of each Asset, the scores auto-selection ranks it by, and the patches on it.
-    /// </summary>
-    private sealed record TileHarvest(
-        int Requirement,
-        IReadOnlyDictionary<int, ScaledAmount> FullYieldByAssetId,
-        ScaledAmount FoodRations,
-        ScaledAmount Materials,
-        IReadOnlyList<SettlementPatch> Patches);
-
-    /// <summary>
-    /// What one patch gave a Settlement this Round, raw by Asset, and what it costs the patch: units of it, or for a Distribution the sum of its Assets taken.
-    /// </summary>
-    private sealed record PatchTake(SettlementPatch Patch, IReadOnlyDictionary<int, long> AssetsRawByAssetId, long ChargeRaw);
 }

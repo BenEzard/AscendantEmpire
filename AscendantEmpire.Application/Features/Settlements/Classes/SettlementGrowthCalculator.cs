@@ -31,6 +31,20 @@ internal static class SettlementGrowthCalculator
     private const long _PER_THOUSAND = 1_000;
 
     /// <summary>
+    /// What a Round's harvest left over once the people were fed, in rations. Negative where the harvest fell short.
+    /// </summary>
+    /// <remarks>
+    /// Against at least a full meal, so a short ration never buys children, while a generous one still costs them.
+    /// </remarks>
+    /// <param name="produced">The food produced this Round, whether or not there was room to store it.</param>
+    /// <param name="need">What the people ate on their rations.</param>
+    /// <param name="fullNeed">What they would have eaten on a full ration.</param>
+    public static ScaledAmount CalculateSurplus(ScaledAmount produced, ScaledAmount need, ScaledAmount fullNeed)
+    {
+        return produced - (need > fullNeed ? need : fullNeed);
+    }
+
+    /// <summary>
     /// The people a Round's surplus adds: as many whole people as the surplus buys, up to the growth cap.
     /// </summary>
     /// <remarks>

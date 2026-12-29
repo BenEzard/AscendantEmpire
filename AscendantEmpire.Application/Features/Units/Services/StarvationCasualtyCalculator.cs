@@ -37,6 +37,9 @@ internal static class StarvationCasualtyCalculator
     /// <summary>The most of a Turn's casualties that die rather than being wounded, per thousand.</summary>
     private const int _MAX_DEAD_SHARE_PER_THOUSAND = 300;
 
+    /// <summary>The share of a Turn's casualties that die on an average roll, per thousand.</summary>
+    internal const int AVERAGE_DEAD_SHARE_PER_THOUSAND = (_MIN_DEAD_SHARE_PER_THOUSAND + _MAX_DEAD_SHARE_PER_THOUSAND) / 2;
+
     /// <summary>
     /// The least a Force may go short by, as a share of what it needed, before the shortfall is worth a casualty at all.
     /// </summary>
@@ -78,9 +81,45 @@ internal static class StarvationCasualtyCalculator
     {
         ArgumentNullException.ThrowIfNull(random);
 
-        if (troops <= 0 || need.RawValue <= 0 || shortfall.RawValue <= 0)
+        int casualties = CountCasualties(troops, need, shortfall);
+
+        if (casualties == 0)
         {
             return StarvationCasualties.None;
+        }
+
+        // The one roll. Inclusive of both ends, hence the + 1 - Random.Next's upper bound is exclusive.
+        return Split(casualties, random.Next(_MIN_DEAD_SHARE_PER_THOUSAND, _MAX_DEAD_SHARE_PER_THOUSAND + 1));
+    }
+
+    /// <summary>
+    /// The same losses with a given share of them dying rather than a rolled one, so that two runs of a simulation can be compared.
+    /// </summary>
+    /// <inheritdoc cref="Calculate(int, ScaledAmount, ScaledAmount, Random)" path="/param[@name='troops' or @name='need' or @name='shortfall']"/>
+    /// <param name="deadSharePerThousand">The share of the casualties that die, such as <see cref="AVERAGE_DEAD_SHARE_PER_THOUSAND"/>.</param>
+    public static StarvationCasualties Calculate(int troops, ScaledAmount need, ScaledAmount shortfall, int deadSharePerThousand)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(deadSharePerThousand);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(deadSharePerThousand, _PER_THOUSAND);
+
+        return Split(CountCasualties(troops, need, shortfall), deadSharePerThousand);
+    }
+
+    private static StarvationCasualties Split(int casualties, int deadSharePerThousand)
+    {
+        int killed = (int)((long)casualties * deadSharePerThousand / _PER_THOUSAND);
+
+        return new StarvationCasualties(killed, casualties - killed);
+    }
+
+    /// <summary>
+    /// How many are lost, dead and wounded together.
+    /// </summary>
+    private static int CountCasualties(int troops, ScaledAmount need, ScaledAmount shortfall)
+    {
+        if (troops <= 0 || need.RawValue <= 0 || shortfall.RawValue <= 0)
+        {
+            return 0;
         }
 
         // A Force cannot go more than wholly without, whatever it was handed. Allocation already guarantees it; clamping here means the arithmetic below
@@ -100,19 +139,7 @@ internal static class StarvationCasualtyCalculator
             casualties = 1;
         }
 
-        casualties = Math.Min(casualties, troops);
-
-        if (casualties == 0)
-        {
-            return StarvationCasualties.None;
-        }
-
-        // The one roll. Inclusive of both ends, hence the + 1 - Random.Next's upper bound is exclusive.
-        int deadSharePerThousand = random.Next(_MIN_DEAD_SHARE_PER_THOUSAND, _MAX_DEAD_SHARE_PER_THOUSAND + 1);
-
-        int killed = (int)((long)casualties * deadSharePerThousand / _PER_THOUSAND);
-
-        return new StarvationCasualties(killed, casualties - killed);
+        return Math.Min(casualties, troops);
     }
 
     /// <summary>
