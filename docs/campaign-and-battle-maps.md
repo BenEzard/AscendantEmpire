@@ -252,18 +252,18 @@ Shallow water is always `Coastal` and deep water always `Ocean`. Land takes the 
 
 ### Ground cover
 
-Every battle tile also has a battle-map biome from the `map.BattleMapBiomes` catalogue. Most tiles have the plain row of their campaign biome, which shares its number. The rest have a sub-biome scattered over it, such as Tall Grass on Grassland or Thicket in a forest, a ford, or a [stream](#streams) and the lake or swamp at its end. Ground cover changes nothing yet: its effects on movement and sight are later work (BM-12).
+Every battle tile also has a battle-map biome from the `map.BattleMapBiomes` catalogue. Most tiles have the plain row of their campaign biome, which shares its number. The rest have a sub-biome scattered over it, such as Tall Grass on Grassland or Thicket in a forest, a [river](#rivers), a ford, or a [stream](#streams) and the lake or swamp at its end. Ground cover changes nothing yet: its effects on movement and sight are later work (BM-12).
 
 `LandscapeSubBiomes` places the sub-biomes. The landscape is cut into squares of 8 cells, and each square may hold one ragged, round patch. Each rule in `LandscapeSubBiomes.RULES` gives a sub-biome, the campaign biomes it may appear under, its share, its patch radius, its altitude range, and its setting:
 
 | Setting | Where |
 |---|---|
-| Anywhere | Any ground the rule allows, but never a river |
+| Anywhere | Any ground the rule allows |
 | Shoreline | Land within 2 tiles of sea, which is water that is not a river |
 | RiverBank | Land beside a river |
 | SeaWater | Water that is not a river |
 
-A rule's share is roughly how much of the ground it may appear on it covers. The shares under any one campaign biome add up to no more than a quarter. A cell joins a patch only where the rule's altitude and setting allow, so Mangrove stays at the waterline and a Crevasse Field stays high up. Beach, Rocky Shore, Salt Marsh, Salt Flat, Clearing, Water Body, Ford and Stream never hold a tree.
+A river tile never has a sub-biome. A rule's share is roughly how much of the ground it may appear on it covers. The shares under any one campaign biome add up to no more than a quarter. A cell joins a patch only where the rule's altitude and setting allow, so Mangrove stays at the waterline and a Crevasse Field stays high up. Beach, Rocky Shore, Salt Marsh, Salt Flat, Clearing, Water Body, Ford and Stream never hold a tree.
 
 `LandscapeFords` places the fords. A campaign tile owns the rivers on its east and south edges. With a river there, it has one ford 10% of the time and two 3% of the time. A ford is a short stretch of river cells, made shallow if they were deep, well away from the corners of its edge. It shows on the two battle maps either side of the river.
 
@@ -273,12 +273,14 @@ Like height and biome, all of this comes from the seed and each cell's own posit
 
 A campaign river runs along the edge between two tiles, so on the battle map it runs along the line between the inner tiles and the border, wandering from one side of that line to the other.
 
-| River | Width | Depth |
-|---|---|---|
-| Medium | 2 tiles, narrowing to 1 briefly where it bends | Shallow |
-| Large | 3–4 tiles | Along 30% of campaign edges, a deep channel 1–2 tiles wide with a shallow tile on each side. Along the rest, deep from bank to bank |
+| River | Width | Depth | [Ground cover](#ground-cover) |
+|---|---|---|---|
+| Medium | 2 tiles, narrowing to 1 briefly where it bends | Shallow | Medium River |
+| Large | 3–4 tiles | Deep from bank to bank | Major River |
 
-Each campaign edge decides from its own seed whether its Large river has shallows, so both battle maps agree. A river is never broken, and its banks rise by at most one level per tile. Land beside deep water is no higher than Ground, so a bank with no shallows is not a cliff. A Medium river leaves the outermost row of the border dry, except where it meets another river or the sea.
+Every river tile has its river's ground cover unless it is a ford, including where the river runs out through the sea. That is what tells a river from the sea, as both share the campaign biomes `Coastal` and `Ocean`. The two covers have the same colours as `Coastal` and `Ocean`. Where a Medium river joins a Large one, it keeps its own tiles right up to the Large river.
+
+A river is never broken, and its banks rise by at most one level per tile. Land beside a Large river is no higher than Ground, so its bank is never a cliff. A Medium river leaves the outermost row of the border dry, except where it meets another river or the sea.
 
 A river that reaches the corner of a water tile always runs out to open water. Near a corner the shore may fall on either side, so the river carries on as a channel into the water tile, as far as its centre: along the edge between two water tiles, or diagonally across a water tile with land on both sides.
 

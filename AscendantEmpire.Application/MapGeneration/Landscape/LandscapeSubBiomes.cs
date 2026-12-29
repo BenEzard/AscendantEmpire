@@ -129,9 +129,9 @@ internal static class LandscapeSubBiomes
         Setting Setting = Setting.Anywhere);
 
     /// <summary>
-    /// What a cell's sub-biome is chosen from: its campaign biome, its altitude, and the water around it.
+    /// What the sub-biome of a cell that is not river is chosen from: its campaign biome, its altitude, and the water around it.
     /// </summary>
-    internal readonly record struct SubBiomeSite(BiomeType Biome, int Altitude, bool IsRiver, bool NearSea, bool NearRiver);
+    internal readonly record struct SubBiomeSite(BiomeType Biome, int Altitude, bool NearSea, bool NearRiver);
 
     /// <summary>A rule with the slice of a square's pick draw that chooses it, for one campaign biome.</summary>
     private sealed record PickableRule(SubBiomeRule Rule, double From, double To);
@@ -230,8 +230,8 @@ internal static class LandscapeSubBiomes
         {
             Setting.Shoreline => isLand && site.NearSea,
             Setting.RiverBank => isLand && site.NearRiver,
-            Setting.SeaWater => !isLand && !site.IsRiver,
-            _ => !site.IsRiver,
+            Setting.SeaWater => !isLand,
+            _ => true,
         };
     }
 

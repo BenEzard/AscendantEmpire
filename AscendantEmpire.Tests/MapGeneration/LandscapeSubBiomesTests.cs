@@ -65,23 +65,21 @@ internal class LandscapeSubBiomesTests
         }
     }
 
-    [Test, Description("A site whose altitude, setting or water rules out every sub-biome keeps its plain row, wherever it lies.")]
+    [Test, Description("A site whose altitude or setting rules out every sub-biome keeps its plain row, wherever it lies.")]
     public void UnsuitableGroundStaysPlain()
     {
-        SubBiomeSite highJungle = new(BiomeType.Jungle, Altitude: 4, IsRiver: false, NearSea: true, NearRiver: false);
-        SubBiomeSite riverWater = new(BiomeType.Coastal, Altitude: -1, IsRiver: true, NearSea: false, NearRiver: true);
+        SubBiomeSite highJungle = new(BiomeType.Jungle, Altitude: 4, NearSea: true, NearRiver: false);
 
         foreach ((int x, int y) in Cells())
         {
             Assert.That(Choose(_SEED, x, y, 47, _GEOMETRY, highJungle), Is.EqualTo(BattleMapBiomeType.Jungle), "No jungle sub-biome grows at altitude 4.");
-            Assert.That(Choose(_SEED, x, y, 47, _GEOMETRY, riverWater), Is.EqualTo(BattleMapBiomeType.Coastal), "Shallows and reefs are for the sea, not rivers.");
         }
     }
 
     [Test, Description("Mangrove only grows at the waterline beside the sea, and does grow there somewhere.")]
     public void MangroveKeepsToTheShore()
     {
-        SubBiomeSite shore = new(BiomeType.Jungle, Altitude: 0, IsRiver: false, NearSea: true, NearRiver: false);
+        SubBiomeSite shore = new(BiomeType.Jungle, Altitude: 0, NearSea: true, NearRiver: false);
         SubBiomeSite inland = shore with { NearSea = false };
 
         Assert.That(Cells().Any(cell => Choose(_SEED, cell.X, cell.Y, 47, _GEOMETRY, shore) == BattleMapBiomeType.Mangrove), Is.True);

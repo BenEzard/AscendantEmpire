@@ -49,7 +49,7 @@ internal static class BattleMapGenerator
         int margin = Math.Max(LandscapeSubBiomes.SHORE_REACH, LandscapeSubBiomes.BANK_REACH);
         int windowSize = battleSize + (margin * 2);
         int[] windowAltitudes = new int[windowSize * windowSize];
-        bool[] windowRivers = new bool[windowSize * windowSize];
+        RiverWidth[] windowRivers = new RiverWidth[windowSize * windowSize];
 
         for (int y = 0; y < windowSize; y++)
         {
@@ -59,11 +59,18 @@ internal static class BattleMapGenerator
                 int cellY = firstCellY - margin + y;
 
                 windowAltitudes[(y * windowSize) + x] = terrain.GetAltitude(cellX, cellY);
-                windowRivers[(y * windowSize) + x] = terrain.IsRiver(cellX, cellY);
+                windowRivers[(y * windowSize) + x] = terrain.GetRiverWidth(cellX, cellY);
             }
         }
 
-        HashSet<(int X, int Y)> fords = LandscapeFords.Find(seed, inner, neighbourhood, firstCellX, firstCellY, battleSize, terrain.IsRiver);
+        HashSet<(int X, int Y)> fords = LandscapeFords.Find(
+            seed,
+            inner,
+            neighbourhood,
+            firstCellX,
+            firstCellY,
+            battleSize,
+            isRiver: (cellX, cellY) => terrain.GetRiverWidth(cellX, cellY) != RiverWidth.None);
         Dictionary<(int X, int Y), BattleMapBiomeType> streams = LandscapeStreams.Find(seed, inner, neighbourhood, terrain, firstCellX, firstCellY, battleSize);
 
         for (int y = 0; y < battleSize; y++)
@@ -89,12 +96,15 @@ internal static class BattleMapGenerator
                 {
                     battleMapBiomes[index] = stream;
                 }
+                else if (battleMapBiomes[index] != BattleMapBiomeType.Ford && windowRivers[windowIndex] != RiverWidth.None)
+                {
+                    battleMapBiomes[index] = windowRivers[windowIndex] == RiverWidth.Large ? BattleMapBiomeType.MajorRiver : BattleMapBiomeType.MediumRiver;
+                }
                 else if (battleMapBiomes[index] != BattleMapBiomeType.Ford)
                 {
                     LandscapeSubBiomes.SubBiomeSite site = new(
                         biomes[index],
                         altitude,
-                        IsRiver: windowRivers[windowIndex],
                         NearSea: IsNear(windowAltitudes, windowRivers, windowSize, x + margin, y + margin, LandscapeSubBiomes.SHORE_REACH, isSea: true),
                         NearRiver: IsNear(windowAltitudes, windowRivers, windowSize, x + margin, y + margin, LandscapeSubBiomes.BANK_REACH, isSea: false));
 
@@ -109,14 +119,15 @@ internal static class BattleMapGenerator
     /// <summary>
     /// Whether sea, or a river, lies within <paramref name="reach"/> cells of a window cell.
     /// </summary>
-    private static bool IsNear(int[] altitudes, bool[] rivers, int windowSize, int windowX, int windowY, int reach, bool isSea)
+    private static bool IsNear(int[] altitudes, RiverWidth[] rivers, int windowSize, int windowX, int windowY, int reach, bool isSea)
     {
         for (int y = windowY - reach; y <= windowY + reach; y++)
         {
             for (int x = windowX - reach; x <= windowX + reach; x++)
             {
                 int index = (y * windowSize) + x;
-                bool matches = isSea ? altitudes[index] < 0 && !rivers[index] : rivers[index];
+                bool isRiver = rivers[index] != RiverWidth.None;
+                bool matches = isSea ? altitudes[index] < 0 && !isRiver : isRiver;
 
                 if (matches)
                 {

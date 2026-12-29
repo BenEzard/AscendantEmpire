@@ -62,5 +62,15 @@ public enum BattleMapBiomeType
     /// <summary>
     /// A stream too small for the campaign map, running over the land at its own height.
     /// </summary>
-    Stream = 202
+    Stream = 202,
+
+    /// <summary>
+    /// A shallow river, <see cref="RiverWidth.Medium"/> on the campaign map.
+    /// </summary>
+    MediumRiver = 203,
+
+    /// <summary>
+    /// A deep river, <see cref="RiverWidth.Large"/> on the campaign map.
+    /// </summary>
+    MajorRiver = 204
 }

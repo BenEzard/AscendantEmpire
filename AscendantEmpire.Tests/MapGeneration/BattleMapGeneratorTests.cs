@@ -400,7 +400,7 @@ internal class BattleMapGeneratorTests(int size)
         return reached.Any(cell => corridor[cell].Across > isPastTheFoot);
     }
 
-    [Test, Description("Every tile's ground cover is its biome's plain row, a ford, a stream's, or a sub-biome whose rule allows that biome, altitude and setting, so no Mangrove sits up a hill.")]
+    [Test, Description("Every tile's ground cover is its biome's plain row, a river, a ford, a stream's, or a sub-biome whose rule allows that biome, altitude and setting, so no Mangrove sits up a hill.")]
     public void GroundCoverFollowsItsRules()
     {
         NeighbourhoodBuilder map = Map()
@@ -441,6 +441,12 @@ internal class BattleMapGeneratorTests(int size)
                 if (cover == BattleMapBiomeType.Ford)
                 {
                     Assert.That(data.Altitudes[index], Is.EqualTo(BattleMapAltitude.ShallowWater), $"Seed {seed}, tile {index}: a ford is wadeable.");
+                    continue;
+                }
+
+                if (cover == BattleMapBiomeType.MajorRiver)
+                {
+                    Assert.That(data.Altitudes[index], Is.EqualTo(BattleMapAltitude.DeepWater), $"Seed {seed}, tile {index}: a Major river is deep from bank to bank.");
                     continue;
                 }
 
@@ -564,7 +570,10 @@ internal class BattleMapGeneratorTests(int size)
     [Test, Description("The biome of water follows its depth, so rivers and shores are drawn as water whatever the land around them is.")]
     public void WaterBiomeFollowsDepth()
     {
-        CampaignNeighbourhood neighbourhood = Map().River(2, 2, RiverEdgeSide.East, RiverWidth.Large).Build(2, 2);
+        CampaignNeighbourhood neighbourhood = Map()
+            .River(2, 2, RiverEdgeSide.East, RiverWidth.Large)
+            .River(2, 2, RiverEdgeSide.South, RiverWidth.Medium)
+            .Build(2, 2);
         BattleMapData map = Generate(1, neighbourhood);
 
         IEnumerable<BiomeType> BiomesAt(BattleMapAltitude altitude)
@@ -661,6 +670,41 @@ internal class BattleMapGeneratorTests(int size)
             BattleMapAltitude[] altitudes = Generate(seed, neighbourhood).Altitudes;
 
             Assert.That(new[] { altitudes[size - 2], altitudes[size - 1], altitudes[(2 * size) - 2], altitudes[(2 * size) - 1] }, Is.All.LessThan(BattleMapAltitude.Ground), $"Seed {seed}.");
+        }
+    }
+
+    [Test, Description("Every river tile is a ford or its own river, even out through the sea, and nothing else is, so movement can tell a river from the sea.")]
+    public void RiverTilesAreSavedAsTheirRiver(
+        [Values(RiverWidth.Medium, RiverWidth.Large)] RiverWidth river,
+        [Values(CampaignMapGeographyType.ShallowWater, CampaignMapGeographyType.DeepWater)] CampaignMapGeographyType sea,
+        [Values] bool isHeadOn)
+    {
+        NeighbourhoodBuilder map = RiverMouth(river, CampaignMapGeographyType.Flat, sea, isHeadOn);
+        BattleMapBiomeType ownCover = river == RiverWidth.Large ? BattleMapBiomeType.MajorRiver : BattleMapBiomeType.MediumRiver;
+        BattleMapBiomeType[] riverCovers = [BattleMapBiomeType.Ford, BattleMapBiomeType.MediumRiver, BattleMapBiomeType.MajorRiver];
+        int inner = size - _OVERLAP;
+
+        foreach ((int tileX, int tileY) in new[] { (2, 2), (3, 1) })
+        {
+            CampaignNeighbourhood neighbourhood = map.Build(tileX, tileY);
+            int firstCellX = (tileX * inner) - BORDER_WIDTH;
+            int firstCellY = (tileY * inner) - BORDER_WIDTH;
+
+            foreach (long seed in Seeds)
+            {
+                BattleMapBiomeType[] covers = Generate(seed, neighbourhood).BattleMapBiomes;
+                LandscapeRivers rivers = new(seed, inner, neighbourhood);
+
+                int[] wrong = [.. Enumerable.Range(0, covers.Length).Where(index =>
+                {
+                    bool isRiver = rivers.GetDepth(firstCellX + (index % size), firstCellY + (index / size)) is not null;
+
+                    return isRiver ? covers[index] != BattleMapBiomeType.Ford && covers[index] != ownCover : riverCovers.Contains(covers[index]);
+                })];
+
+                Assert.That(wrong, Is.Empty, $"Seed {seed}, map ({tileX}, {tileY}).");
+                Assert.That(covers, Does.Contain(ownCover), $"Seed {seed}, map ({tileX}, {tileY}).");
+            }
         }
     }
 
