@@ -25,7 +25,7 @@ export type DevSwitchPlayerResult = {
   rulerLabel: string;
   campaignOffsetId: number;
 
-  /** How many turns were ended to get here: one for a single step, one per player for a whole round. */
+  /** How many turns were ended to get here: one for a single step, one per player for a whole round, none when it was already somebody else's battle turn. */
   turnsEnded: number;
   /** True when at least one of those turns closed the round. */
   roundEnded: boolean;
@@ -43,6 +43,17 @@ export type DevSwitchPlayerResult = {
  */
 export async function postEndTurnAndSwitchPlayer(cycleWholeRound: boolean): Promise<DevSwitchPlayerResult> {
   const { data } = await http.post<DevSwitchPlayerResult>("/dev/end-turn-and-switch-player", null, { params: { cycleWholeRound } });
+
+  return data;
+}
+
+/**
+ * The same switch for a battle's turns, leaving the campaign's alone. When it is not the player's battle turn, it ends nothing and switches to whoever's it is.
+ *
+ * Remove in F-18.
+ */
+export async function postEndBattleTurnAndSwitchPlayer(battleId: number, cycleWholeRound: boolean): Promise<DevSwitchPlayerResult> {
+  const { data } = await http.post<DevSwitchPlayerResult>(`/dev/battles/${battleId}/end-turn-and-switch-player`, null, { params: { cycleWholeRound } });
 
   return data;
 }

@@ -45,6 +45,7 @@ function renderToolbar(assetMetaCategories: PlayerAssetMetaCategory[], overrides
       onEndTurnAndSwitchPlayer: noop,
       onEndRoundAndReturnToPlayer: noop,
       devSwitchInProgress: false,
+      shownBattleTurn: null,
       ...overrides,
     }),
   );
@@ -105,6 +106,18 @@ describe("useGameToolbar", () => {
     expect(enabled.map((button) => button.key)).toEqual(["game-menu", "check-battle-vision"]);
     expect(buttonIn(groups, "end-turn")?.tooltip).toBe("End Turn (return to the campaign map to end your campaign turn)");
     expect(buttonIn(groups, "unit-design")?.tooltip).toBe("Unit Design (return to the campaign map to use this)");
+  });
+
+  // Remove in F-18.
+  it.each([
+    { situation: "the player's own battle turn", isYourTurn: true, isOrderPending: false, switchDisabled: false, roundDisabled: false },
+    { situation: "another player's battle turn", isYourTurn: false, isOrderPending: false, switchDisabled: false, roundDisabled: true },
+    { situation: "an order in flight", isYourTurn: true, isOrderPending: true, switchDisabled: true, roundDisabled: true },
+  ])("points the hot-seat buttons at the battle during $situation", ({ isYourTurn, isOrderPending, switchDisabled, roundDisabled }) => {
+    const groups = renderToolbar([], { battleMapOpen: true, shownBattleTurn: { battleId: 42, isYourTurn, isOrderPending } });
+
+    expect(buttonIn(groups, "end-turn-with-logout")).toMatchObject({ tooltip: "End battle turn with logout", disabled: switchDisabled });
+    expect(buttonIn(groups, "end-round-back-to-player")).toMatchObject({ tooltip: "End battle round, back to this player", disabled: roundDisabled });
   });
 
   it("keeps the campaign's controls as they were with no battle map open", () => {

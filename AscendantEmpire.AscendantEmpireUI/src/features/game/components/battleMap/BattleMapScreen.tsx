@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { FaArrowLeft } from "react-icons/fa6";
 import { Alert, Button, Spinner, inputClass } from "@/components/ui";
 import type { MoveDirection } from "@/features/game/api/forceMovementApi";
@@ -34,6 +34,14 @@ const MAXIMUM_SIGHT = 1_000;
 /** Keeps the side panels clear of the sticky header as the board scrolls. */
 const HEADER_CLEARANCE_PX = 64;
 
+/** Remove in F-18. What the toolbar's hot-seat buttons need to know about the battle being shown. */
+export interface ShownBattleTurn {
+  battleId: number;
+  isYourTurn: boolean;
+  /** Whether a step or deployment is still being carried out. */
+  isOrderPending: boolean;
+}
+
 export interface BattleMapScreenProps {
   gameId: number | undefined;
   playerId: number | undefined;
@@ -53,6 +61,8 @@ export interface BattleMapScreenProps {
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   unitNameByUnitTemplateId?: ReadonlyMap<number, string>;
   onClose: () => void;
+  /** Remove in F-18. Told the battle turn as it changes, and null when there is none or the map closes. Must keep one identity. */
+  onBattleTurnChange?: (turn: ShownBattleTurn | null) => void;
 }
 
 /** A battle map shown in place of the campaign map, under the fog of whichever Force is selected. */
@@ -70,6 +80,7 @@ export default function BattleMapScreen({
   unitImageSrcByUnitTemplateId,
   unitNameByUnitTemplateId,
   onClose,
+  onBattleTurnChange,
 }: BattleMapScreenProps) {
   /** The map id of the Unit last clicked, null for empty ground, or undefined until the player clicks something. */
   const [clickedUnitId, setClickedUnitId] = useState<number | null>();
@@ -182,6 +193,16 @@ export default function BattleMapScreen({
   );
 
   const { mutate: step, isPending: isStepping } = useStepBattleForceMutation((error) => openToast(apiErrorMessages(error).join(" "), "danger"));
+
+  const isYourTurn = battleTurn.turn?.isYourTurn;
+  const isOrderPending = isStepping || isDeploying;
+
+  // Remove in F-18.
+  useEffect(() => {
+    onBattleTurnChange?.(battleId != null && isYourTurn != null ? { battleId, isYourTurn, isOrderPending } : null);
+
+    return () => onBattleTurnChange?.(null);
+  }, [onBattleTurnChange, battleId, isYourTurn, isOrderPending]);
 
   const stepSelected = (direction: MoveDirection) => {
     // One step at a time, so that each starts from where the last one ended.
@@ -308,7 +329,7 @@ export default function BattleMapScreen({
             battleId={battleId}
             turn={battleTurn.turn}
             hasForcesToDeploy={waitingForces.length > 0}
-            isOrderPending={isStepping || isDeploying}
+            isOrderPending={isOrderPending}
             openToast={openToast}
           />
         )}

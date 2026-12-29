@@ -32,7 +32,7 @@ namespace AscendantEmpire.Api.Controllers;
 /// <para>
 /// The actions have <b>different lifetimes</b>, so this file is not a wholesale delete:
 /// <list type="bullet">
-///   <item><description><c>end-turn-and-switch-player</c> and <see cref="DTDevSwitchPlayerResult"/> go in F-18, with the frontend Dev Tools buttons that call them.</description></item>
+///   <item><description>both <c>end-turn-and-switch-player</c> actions and <see cref="DTDevSwitchPlayerResult"/> go in F-18, with the frontend Dev Tools buttons that call them.</description></item>
 ///   <item><description>the <c>player-assets</c> actions and their request types go when the Technology system takes over the unlock rows.</description></item>
 ///   <item><description><c>battle-map-vision</c> stays: it checks the sight rules, and stands in for nothing.</description></item>
 /// </list>
@@ -89,11 +89,68 @@ public class DevController : ControllerBase
             return contextError!;
         }
 
+        return await SwitchPlayerAsync(new DevEndTurnAndSwitchPlayerRequest(gameId, playerId, cycleWholeRound), mediator, tokenService, sessionService, jwtOptions.Value, cancelToken);
+    }
+
+    /// <summary>
+    /// End the caller's Turn in a Battle, log them out, and log in as whoever plays next in that Battle.
+    /// </summary>
+    /// <remarks>
+    /// <para>Remove in F-18. The battle counterpart of <c>end-turn-and-switch-player</c>, for playing every side of a Battle. Campaign Turns are left alone.</para>
+    /// <para>When it is not the caller's battle Turn, no Turn is ended and they are logged in as whoever's Turn it is.</para>
+    /// </remarks>
+    /// <param name="battleId">The Battle, which the caller must be fighting.</param>
+    /// <param name="mediator">Mediator used to dispatch the end-turn-and-switch request.</param>
+    /// <param name="tokenService">Mints the game token for the Player being switched to.</param>
+    /// <param name="sessionService">Revokes the caller's session and issues the new Player's.</param>
+    /// <param name="jwtOptions">Supplies the refresh token lifetime for the new session.</param>
+    /// <param name="cancelToken">Cancellation token.</param>
+    /// <param name="cycleWholeRound">End every battle Turn until it is the caller's again. Refused when it is not their battle Turn. Defaults to false.</param>
+    /// <response code="200">Returns the new Player's tokens and the Game detail to reopen with</response>
+    /// <response code="400">The Turn could not be ended, or the next Player has no user account</response>
+    /// <response code="401">Missing or invalid token</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">The Battle is over, or is not one the caller is fighting</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpPost("battles/{battleId:int}/end-turn-and-switch-player")]
+    [ProducesResponseType(typeof(DTDevSwitchPlayerResult), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(401)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> EndBattleTurnAndSwitchPlayerAsync(
+        int battleId,
+        [FromServices] IMediator mediator,
+        [FromServices] ITokenService tokenService,
+        [FromServices] IRefreshSessionService sessionService,
+        [FromServices] IOptions<JwtSettings> jwtOptions,
+        CancellationToken cancelToken,
+        [FromQuery] bool cycleWholeRound = false)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        return await SwitchPlayerAsync(new DevEndTurnAndSwitchPlayerRequest(gameId, playerId, cycleWholeRound, battleId), mediator, tokenService, sessionService, jwtOptions.Value, cancelToken);
+    }
+
+    /// <summary>
+    /// Ends the Turns asked for, then swaps the caller's session for one belonging to whoever is playing.
+    /// </summary>
+    /// <remarks>Remove in F-18.</remarks>
+    private async Task<IActionResult> SwitchPlayerAsync(
+        DevEndTurnAndSwitchPlayerRequest request,
+        IMediator mediator,
+        ITokenService tokenService,
+        IRefreshSessionService sessionService,
+        JwtSettings jwtSettings,
+        CancellationToken cancelToken)
+    {
         int? callerSessionId = User.GetSessionId();
 
-        ServiceResult<DevSwitchedPlayer> response = await mediator.Send(
-            new DevEndTurnAndSwitchPlayerRequest(gameId, playerId, cycleWholeRound),
-            cancelToken);
+        ServiceResult<DevSwitchedPlayer> response = await mediator.Send(request, cancelToken);
 
         if (response.HasSucceeded == false || response.SuccessValue is null)
         {
@@ -114,7 +171,7 @@ public class DevController : ControllerBase
         // Log the next Player in. The session records the Game and Player from the outset, so a later refresh re-issues a game token rather than dropping
         // the caller back to a user token mid-turn.
         GameContext context = switched.GameContext;
-        DateTimeOffset expiresAt = DateTimeOffset.UtcNow.AddDays(jwtOptions.Value.RefreshTokenDays);
+        DateTimeOffset expiresAt = DateTimeOffset.UtcNow.AddDays(jwtSettings.RefreshTokenDays);
 
         IssuedSession issued = await sessionService.IssueAsync(context.UserId, context.GameId, context.PlayerId, expiresAt, cancelToken);
 

@@ -9,11 +9,18 @@ import { HamburgerMenu } from "@/components/ui";
 import { useAccountMenu } from "@/features/auth/hooks/useAccountMenu";
 import type { PlayerAssetMetaCategory } from "@/features/game/api/playerAssetsApi";
 import { buildAssetToolbarButtons } from "./assetToolbarButtons";
+import type { ShownBattleTurn } from "./battleMap/BattleMapScreen";
 import { SHOW_DEV_HOT_SEAT_BUTTONS } from "./devHotSeat";
 import { SHOW_DEV_API_TOOLS } from "./devTools";
 
 /** What still works while a battle map is shown in place of the campaign map. The game menu disables its own items. */
-const BATTLE_MAP_BUTTON_KEYS: ReadonlySet<string> = new Set(["game-menu", "check-battle-vision"]);
+const BATTLE_MAP_BUTTON_KEYS: ReadonlySet<string> = new Set([
+  "game-menu",
+  "check-battle-vision",
+  // Remove in F-18.
+  "end-turn-with-logout",
+  "end-round-back-to-player",
+]);
 
 /** Matches the 1.5rem the toolbar's glyph icons come out at. */
 const ADVISOR_ICON_SIZE = 24;
@@ -68,6 +75,8 @@ interface UseGameToolbarArgs {
   onEndRoundAndReturnToPlayer: () => void;
   /** Remove in F-18. True while a developer switch is in flight, so neither button can be pressed twice. */
   devSwitchInProgress: boolean;
+  /** Remove in F-18. The turn on the battle map being shown, which the two buttons act on while it is open. Null when there is none. */
+  shownBattleTurn: ShownBattleTurn | null;
 }
 
 /** Builds the game screen's toolbar groups (Game menu, Dev Tools, Assets, Structures, Advisors). */
@@ -100,6 +109,7 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
     onEndTurnAndSwitchPlayer,
     onEndRoundAndReturnToPlayer,
     devSwitchInProgress,
+    shownBattleTurn,
   } = args;
 
   // The signed-in username and the Log out item, shared with every other page's hamburger menu.
@@ -110,6 +120,9 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
       // Assets — the raw materials a player draws on. One button per meta-category the player has unlocked, each opening its own panel. The API
       // withholds a meta-category whose panel would hold nothing, so this is already only what the player can usefully open.
       const assetButtons = buildAssetToolbarButtons(assetMetaCategories, openAssetMetaCategoryCode, onToggleAssetPanel);
+
+      // Remove in F-18. No turn to end without a game open, and the request would be refused for want of a game token.
+      const devSwitchDisabled = !gameOpen || devSwitchInProgress || (battleMapOpen && (shownBattleTurn == null || shownBattleTurn.isOrderPending));
 
       const groups: ToolBarGroup[] = [
         {
@@ -182,16 +195,15 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
                   {
                     key: "end-turn-with-logout",
                     icon: <FaPersonWalkingArrowRight />,
-                    tooltip: "End turn with logout",
-                    // No turn to end without a game open, and the request would be refused for want of a game token.
-                    disabled: !gameOpen || devSwitchInProgress,
+                    tooltip: battleMapOpen ? "End battle turn with logout" : "End turn with logout",
+                    disabled: devSwitchDisabled,
                     onClick: onEndTurnAndSwitchPlayer,
                   },
                   {
                     key: "end-round-back-to-player",
                     icon: <GrPowerCycle />,
-                    tooltip: "End round, back to this player",
-                    disabled: !gameOpen || devSwitchInProgress,
+                    tooltip: battleMapOpen ? "End battle round, back to this player" : "End round, back to this player",
+                    disabled: devSwitchDisabled || (battleMapOpen && !shownBattleTurn?.isYourTurn),
                     onClick: onEndRoundAndReturnToPlayer,
                   },
                 ]
@@ -264,7 +276,7 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
       // Over the finished groups, so a button added later is covered too.
       return battleMapOpen ? groups.map((group) => ({ ...group, buttons: group.buttons.map(disableForBattleMap) })) : groups;
     },
-    // onEndTurnAndSwitchPlayer, onEndRoundAndReturnToPlayer and devSwitchInProgress: remove in F-18.
+    // onEndTurnAndSwitchPlayer, onEndRoundAndReturnToPlayer, devSwitchInProgress and shownBattleTurn: remove in F-18.
     [
       gameOpen,
       battleMapOpen,
@@ -295,6 +307,7 @@ export function useGameToolbar(args: UseGameToolbarArgs): ToolBarGroup[] {
       onEndTurnAndSwitchPlayer,
       onEndRoundAndReturnToPlayer,
       devSwitchInProgress,
+      shownBattleTurn,
       accountHeader,
       accountGroup,
     ],

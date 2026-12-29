@@ -4,8 +4,9 @@ import { useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { setAuth } from "@/api/authToken";
 import type { ToastVariant } from "@/hooks/useToast";
-import { postEndTurnAndSwitchPlayer, type DevSwitchPlayerResult } from "../api/devTurnApi";
+import { postEndBattleTurnAndSwitchPlayer, postEndTurnAndSwitchPlayer, type DevSwitchPlayerResult } from "../api/devTurnApi";
 import { saveGameSelection } from "../storage/gameSelectionStorage";
+import type { OpenBattleMap } from "./useBattleMapView";
 
 /**
  * Carries the "you are now playing as ..." message across the page reload that completes the switch.
@@ -15,9 +16,16 @@ import { saveGameSelection } from "../storage/gameSelectionStorage";
  */
 const PENDING_MESSAGE_KEY = "ae_dev_switch_message";
 
+/** Remove in F-18. Carries the battle map to reopen across the same reload. */
+const PENDING_BATTLE_MAP_KEY = "ae_dev_switch_battle_map";
+
 export interface UseDevEndTurnSwitchArgs {
   /** Shown once the page has come back up as the new player, or immediately when the switch fails. */
   openToast: (message: string, variant?: ToastVariant) => void;
+  /** The battle being shown and its campaign tile, whose turns are then the ones ended. Null ends campaign turns. */
+  battle: { battleId: number; x: number; y: number } | null;
+  /** Reopens the battle map after a switch made from it. */
+  onReopenBattleMap: (map: OpenBattleMap) => void;
 }
 
 export interface UseDevEndTurnSwitch {
@@ -39,7 +47,7 @@ export interface UseDevEndTurnSwitch {
  * The new game selection is written to storage before the reload, and rehydrated by `useGameSession` on the way back up — which only accepts it because
  * the token stored alongside it now names the same game and player.
  */
-export function useDevEndTurnSwitch({ openToast }: UseDevEndTurnSwitchArgs): UseDevEndTurnSwitch {
+export function useDevEndTurnSwitch({ openToast, battle, onReopenBattleMap }: UseDevEndTurnSwitchArgs): UseDevEndTurnSwitch {
   // Drain whatever the switch before this reload left to say. Runs once on mount, and does nothing at all on an ordinary page load.
   useEffect(() => {
     const message = sessionStorage.getItem(PENDING_MESSAGE_KEY);
@@ -51,8 +59,18 @@ export function useDevEndTurnSwitch({ openToast }: UseDevEndTurnSwitchArgs): Use
     openToast(message, "info");
   }, [openToast]);
 
+  useEffect(() => {
+    const battleMap = sessionStorage.getItem(PENDING_BATTLE_MAP_KEY);
+    if (!battleMap) {
+      return;
+    }
+
+    sessionStorage.removeItem(PENDING_BATTLE_MAP_KEY);
+    onReopenBattleMap(JSON.parse(battleMap) as OpenBattleMap);
+  }, [onReopenBattleMap]);
+
   const switchPlayer = useMutation<DevSwitchPlayerResult, unknown, boolean>({
-    mutationFn: (cycleWholeRound) => postEndTurnAndSwitchPlayer(cycleWholeRound),
+    mutationFn: (cycleWholeRound) => (battle ? postEndBattleTurnAndSwitchPlayer(battle.battleId, cycleWholeRound) : postEndTurnAndSwitchPlayer(cycleWholeRound)),
     onSuccess: (result) => {
       // Take the new player's session first. Everything below is only allowed to be stored because this token now says who we are.
       setAuth({
@@ -75,8 +93,15 @@ export function useDevEndTurnSwitch({ openToast }: UseDevEndTurnSwitchArgs): Use
         campaignOffsetId: result.campaignOffsetId,
       });
 
-      const turns = result.turnsEnded === 1 ? "1 turn ended" : `${result.turnsEnded} turns ended`;
-      sessionStorage.setItem(PENDING_MESSAGE_KEY, `${turns}. Now playing as ${result.rulerLabel} (${result.username}).`);
+      const kind = battle ? "battle turn" : "turn";
+      const turns = result.turnsEnded === 0 ? "" : `${result.turnsEnded} ${kind}${result.turnsEnded === 1 ? "" : "s"} ended. `;
+      sessionStorage.setItem(PENDING_MESSAGE_KEY, `${turns}Now playing as ${result.rulerLabel} (${result.username}).`);
+
+      if (battle) {
+        // No Unit, since the one it was opened from belongs to the previous player.
+        const battleMap: OpenBattleMap = { x: battle.x, y: battle.y, unitId: null };
+        sessionStorage.setItem(PENDING_BATTLE_MAP_KEY, JSON.stringify(battleMap));
+      }
 
       window.location.reload();
     },

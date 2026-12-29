@@ -1,9 +1,11 @@
+using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Authentication.Classes;
 using AscendantEmpire.Application.Features.Authentication.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.BackendContracts.Turns.GetCurrentBattleTurn;
 using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Enums.Authentication;
 using AscendantEmpire.Domain.Enums.Turns;
@@ -19,7 +21,7 @@ namespace AscendantEmpire.Application.Features.Turns.Handlers;
 // when F-18 is done.
 
 /// <summary>
-/// Ends the calling Player's Campaign Turn and reports whoever is playing afterwards, so the caller can be logged straight in as them.
+/// Ends the calling Player's Campaign or battle Turn and reports whoever is playing afterwards, so the caller can be logged straight in as them.
 /// </summary>
 /// <remarks>
 /// <para>Remove in F-18. This exists only so that a single developer can play a multi-player Game on their own: it performs the Turn hand-over and hands
@@ -31,10 +33,12 @@ namespace AscendantEmpire.Application.Features.Turns.Handlers;
 /// <param name="GameId">The Game the caller has entered, taken from their game token.</param>
 /// <param name="PlayerId">The Player the caller controls, taken from their game token. This is the Player whose Turn ends first.</param>
 /// <param name="CycleWholeRound">End every Turn until it is <paramref name="PlayerId"/>'s Turn again, rather than stopping at the next Player.</param>
+/// <param name="BattleId">The Battle whose Turns to end, leaving the campaign's alone. Null ends Campaign Turns.</param>
 public record DevEndTurnAndSwitchPlayerRequest(
     int GameId,
     int PlayerId,
-    bool CycleWholeRound
+    bool CycleWholeRound,
+    int? BattleId = null
 ) : IRequest<ServiceResult<DevSwitchedPlayer>>;
 
 /// <summary>
@@ -65,7 +69,7 @@ public record DevSwitchedPlayer
     public int CampaignOffsetId { get; init; }
 
     /// <summary>
-    /// How many Turns were ended to get here: one for a single step, one per Player for a whole Round.
+    /// How many Turns were ended to get here: one for a single step, one per Player for a whole Round, none when a battle Turn was already somebody else's.
     /// </summary>
     public int TurnsEnded { get; init; }
 
@@ -118,11 +122,15 @@ internal class DevEndTurnAndSwitchPlayerHandler(
 
         // End the Turns. The ordinary end-turn request does all the real work — the pipelines, the Queue stamping, and starting whoever plays next —
         // so this only decides how many times to ask for it, and on whose behalf.
-        ServiceResult<DevTurnCycleOutcome> cycleResult = await EndTurnsAsync(request, cancelToken);
+        ServiceResult<DevTurnCycleOutcome> cycleResult = request.BattleId is int battleId
+            ? await EndBattleTurnsAsync(request, battleId, cancelToken)
+            : await EndTurnsAsync(request, cancelToken);
 
         if (cycleResult.HasSucceeded == false || cycleResult.SuccessValue is null)
         {
-            return ServiceResult<DevSwitchedPlayer>.Fail(cycleResult.Errors);
+            return cycleResult.StatusCode == ServiceResultStatus.NotFound
+                ? ServiceResult<DevSwitchedPlayer>.NotFound(cycleResult.Errors)
+                : ServiceResult<DevSwitchedPlayer>.Fail(cycleResult.Errors);
         }
 
         // Then describe whoever is now up, in enough detail for the client to reopen the board as them.
@@ -205,6 +213,96 @@ internal class DevEndTurnAndSwitchPlayerHandler(
             turnsEnded, request.GameId, currentPlayerId);
 
         return ServiceResult<DevTurnCycleOutcome>.Succeed(new DevTurnCycleOutcome(currentPlayerId, turnsEnded, roundEnded));
+    }
+
+    /// <summary>
+    /// Ends one Turn of a Battle, or every Turn up to the one that brings play back round to the caller.
+    /// </summary>
+    /// <remarks>
+    /// When it is not the caller's battle Turn, a single step ends nothing and settles on whoever's Turn it is.
+    /// </remarks>
+    private async Task<ServiceResult<DevTurnCycleOutcome>> EndBattleTurnsAsync(DevEndTurnAndSwitchPlayerRequest request, int battleId, CancellationToken cancelToken)
+    {
+        var currentTurnRequest = new GetCurrentBattleTurnRequest(request.GameId, request.PlayerId, battleId);
+        ServiceResult<CurrentBattleTurn> currentTurnResult = await mediator.Send(currentTurnRequest, cancelToken);
+
+        if (currentTurnResult.HasSucceeded == false || currentTurnResult.SuccessValue is null)
+        {
+            return ServiceResult<DevTurnCycleOutcome>.NotFound(currentTurnResult.Errors);
+        }
+
+        CurrentBattleTurn currentTurn = currentTurnResult.SuccessValue;
+
+        if (currentTurn.IsYourTurn == false)
+        {
+            return request.CycleWholeRound
+                ? ServiceResult<DevTurnCycleOutcome>.Fail("The battle Round can only be ended during your own battle Turn.")
+                : ServiceResult<DevTurnCycleOutcome>.Succeed(new DevTurnCycleOutcome(currentTurn.PlayerId, TurnsEnded: 0, RoundEnded: false));
+        }
+
+        // Checked first, so that a refusal leaves the Turn running.
+        if (request.CycleWholeRound == false && await NextBattlePlayerHasAccountAsync(request, battleId, currentTurn.TurnOrder, cancelToken) == false)
+        {
+            return ServiceResult<DevTurnCycleOutcome>.Fail("The next Player in this Battle has no user account, so there is nobody to log in as.");
+        }
+
+        int startingRound = currentTurn.RoundNumber;
+        int turnsEnded = 0;
+
+        do
+        {
+            if (turnsEnded >= _MAX_TURNS_TO_END)
+            {
+                logger.LogError("Gave up cycling the Turns of Battle Id {BattleId} after {TurnsEnded} without returning to Player Id {PlayerId}.",
+                    battleId, turnsEnded, request.PlayerId);
+
+                return ServiceResult<DevTurnCycleOutcome>.Fail($"Gave up after ending {turnsEnded} battle Turns without returning to Player Id {request.PlayerId}.");
+            }
+
+            ServiceResult<EndBattleTurnOutcome> endTurnResult = await mediator.Send(
+                new EndBattleTurnRequest(request.GameId, currentTurn.PlayerId, battleId, Force: true),
+                cancelToken);
+
+            if (endTurnResult.HasSucceeded == false)
+            {
+                return ServiceResult<DevTurnCycleOutcome>.Fail(endTurnResult.Errors.Prepend($"Failed to end the battle Turn of Player Id {currentTurn.PlayerId}."));
+            }
+
+            turnsEnded++;
+
+            currentTurnResult = await mediator.Send(currentTurnRequest, cancelToken);
+
+            if (currentTurnResult.HasSucceeded == false || currentTurnResult.SuccessValue is null)
+            {
+                return ServiceResult<DevTurnCycleOutcome>.Fail(
+                    currentTurnResult.Errors.Prepend("The battle Turn ended, but the Player now taking their Turn could not be determined."));
+            }
+
+            currentTurn = currentTurnResult.SuccessValue;
+        }
+        while (request.CycleWholeRound && currentTurn.PlayerId != request.PlayerId);
+
+        logger.LogInformation("Developer end turn ended {TurnsEnded} Turn(s) of Battle Id {BattleId}. Player Id {PlayerId} is now taking their Turn.",
+            turnsEnded, battleId, currentTurn.PlayerId);
+
+        return ServiceResult<DevTurnCycleOutcome>.Succeed(new DevTurnCycleOutcome(currentTurn.PlayerId, turnsEnded, RoundEnded: currentTurn.RoundNumber > startingRound));
+    }
+
+    /// <summary>
+    /// Whether whoever follows the given place in a Battle's turn order can be logged in as. The order wraps round to the first Player.
+    /// </summary>
+    private async Task<bool> NextBattlePlayerHasAccountAsync(DevEndTurnAndSwitchPlayerRequest request, int battleId, int turnOrder, CancellationToken cancelToken)
+    {
+        await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
+
+        return await BattleTurnQueueQuery.OpenForPlayer(context, request.GameId, request.PlayerId)
+            .Where(queue => queue.BattleId == battleId)
+            .SelectMany(queue => queue.TurnQueueParticipants)
+            .Where(participant => participant.IsActiveInLane)
+            .OrderBy(participant => participant.TurnOrder <= turnOrder)
+            .ThenBy(participant => participant.TurnOrder)
+            .Select(participant => participant.Player.UserId != null)
+            .FirstOrDefaultAsync(cancelToken);
     }
 
     /// <summary>

@@ -19,7 +19,7 @@ import ForeignAdvisorDialog from "@/features/game/advisors/foreign/ForeignAdviso
 import type { GamePlayer } from "@/features/game/api/gamePlayersApi";
 import MilitaryAdvisorDialog from "@/features/game/advisors/military/MilitaryAdvisorDialog";
 import ScienceAdvisorDialog from "@/features/game/advisors/science/ScienceAdvisorDialog";
-import BattleMapScreen from "./battleMap/BattleMapScreen";
+import BattleMapScreen, { type ShownBattleTurn } from "./battleMap/BattleMapScreen";
 import CreateSettlementDialog from "./CreateSettlementDialog";
 import ReplaceStructureDialog from "./ReplaceStructureDialog";
 import SettlementManagerDialog from "./SettlementManagerDialog";
@@ -749,7 +749,12 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const onEndTurn = useCallback(() => endTurn.mutate(endTurnArmed), [endTurn, endTurnArmed]);
 
   // Remove in F-18. Ends the turn and brings the client back up as the next player, so one developer can play every seat.
-  const { endTurnAndSwitchPlayer, endRoundAndReturnToPlayer, isSwitching } = useDevEndTurnSwitch({ openToast });
+  const [shownBattleTurn, setShownBattleTurn] = useState<ShownBattleTurn | null>(null);
+  const { endTurnAndSwitchPlayer, endRoundAndReturnToPlayer, isSwitching } = useDevEndTurnSwitch({
+    openToast,
+    battle: battleMap && shownBattleTurn ? { battleId: shownBattleTurn.battleId, x: battleMap.x, y: battleMap.y } : null,
+    onReopenBattleMap: showBattleMap,
+  });
 
   const unitDesignOpen = activePanel === "unit-design";
 
@@ -782,6 +787,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     onEndTurnAndSwitchPlayer: endTurnAndSwitchPlayer,
     onEndRoundAndReturnToPlayer: endRoundAndReturnToPlayer,
     devSwitchInProgress: isSwitching,
+    shownBattleTurn,
   });
 
   return (
@@ -1069,6 +1075,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
               unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
               unitNameByUnitTemplateId={unitNameByUnitTemplateId}
               onClose={closeBattleMap}
+              onBattleTurnChange={setShownBattleTurn}
             />
           )}
 
