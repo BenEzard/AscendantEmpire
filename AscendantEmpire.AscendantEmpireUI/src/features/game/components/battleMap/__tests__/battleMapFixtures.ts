@@ -59,6 +59,7 @@ export const observer = (recordType: "Unit" | "Command", id: number, x: number, 
 
 /** Lone Unit 1, and Units 2 and 3 in Command 9. Everything is explored but the south-east corner. */
 export const playerBattleMap = (overrides: Partial<PlayerBattleMap> = {}): PlayerBattleMap => ({
+  battleId: null,
   size: SIZE,
   tiles: Array.from({ length: SIZE * SIZE }, (_, index) => {
     const isExplored = index !== SIZE * SIZE - 1;

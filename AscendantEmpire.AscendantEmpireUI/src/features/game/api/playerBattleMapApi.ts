@@ -65,6 +65,8 @@ export interface BattleMapObserver {
 }
 
 export interface PlayerBattleMap {
+  /** The open Battle the player is fighting here, or null when there is none. */
+  battleId: number | null;
   size: number;
   tiles: PlayerBattleMapTile[];
   observers: BattleMapObserver[];

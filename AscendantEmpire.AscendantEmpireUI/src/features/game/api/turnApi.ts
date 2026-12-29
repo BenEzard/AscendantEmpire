@@ -159,3 +159,31 @@ export async function postEndCampaignTurn(force: boolean): Promise<EndCampaignTu
     possibleActions: mapPossibleActions(data.possibleActions),
   };
 }
+
+/** Whose turn it is on a Battle. The faction name is already masked when the player has not met them. */
+export type CurrentBattleTurn = {
+  playerId: number;
+  factionName: string;
+  /** The Battle's own round, not the campaign's. */
+  roundNumber: number;
+  isYourTurn: boolean;
+};
+
+/** Rejects with a 404 when the Battle is over, or is not one the player is fighting. */
+export async function getCurrentBattleTurn(battleId: number): Promise<CurrentBattleTurn> {
+  const { data } = await http.get<CurrentBattleTurn>(`/turn/battles/${battleId}`);
+
+  return data;
+}
+
+export type EndBattleTurnOutcome = Pick<EndCampaignTurnOutcome, "turnEnded" | "possibleActions">;
+
+/** Ends the player's turn on a Battle. Without `force`, any of their Units there that can still move are reported back instead, and the turn keeps running. */
+export async function postEndBattleTurn(battleId: number, force: boolean): Promise<EndBattleTurnOutcome> {
+  const { data } = await http.post<Pick<EndCampaignTurnWireDto, "turnEnded" | "possibleActions">>(`/turn/battles/${battleId}/end-turn`, null, { params: { force } });
+
+  return {
+    turnEnded: data.turnEnded ?? false,
+    possibleActions: mapPossibleActions(data.possibleActions),
+  };
+}

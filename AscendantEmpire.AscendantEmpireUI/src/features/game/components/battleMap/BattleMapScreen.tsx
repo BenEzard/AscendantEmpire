@@ -6,6 +6,7 @@ import type { BattleMapPosition, BattleMapUnit, UndeployedUnit } from "@/feature
 import type { DivisibleUnit } from "@/features/game/components/splitForce/SplitFormationsDialog";
 import SplitSelectedForceDialog from "@/features/game/components/splitForce/SplitSelectedForceDialog";
 import { useDivisibleUnits } from "@/features/game/components/splitForce/useDivisibleUnits";
+import { useBattleTurn } from "@/features/game/hooks/useBattleTurn";
 import { useNumpadMovement } from "@/features/game/hooks/useNumpadMovement";
 import { useBattleMapVisionQuery, useDeployForceMutation, usePlayerBattleMapQuery, useStepBattleForceMutation } from "@/features/game/hooks/usePlayerBattleMap";
 import { nameOfPeople } from "@/features/game/unknownPeople";
@@ -16,6 +17,7 @@ import type { ToastVariant } from "@/hooks/useToast";
 import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import { apiErrorMessages } from "@/util/apiErrors";
 import BattleMapGrid, { type BattleMapGridUnit } from "./BattleMapGrid";
+import BattleTurnControls from "./BattleTurnControls";
 import { deploymentAreaTiles } from "./deploymentArea";
 import ForceDeploymentPanel from "./ForceDeploymentPanel";
 import { selectBattleMapView } from "./selectBattleMapView";
@@ -92,6 +94,8 @@ export default function BattleMapScreen({
   const { mutate: deploy, isPending: isDeploying, error: deploymentError } = useDeployForceMutation();
 
   const map = mapQuery.data;
+  const battleId = map?.battleId ?? null;
+  const battleTurn = useBattleTurn(gameId, playerId, battleId);
   const vision = isVisionShown ? visionQuery.data : undefined;
 
   const initialMapUnitId = map?.units.find((unit) => unit.unitInstanceId === initialUnitId)?.id ?? null;
@@ -224,7 +228,7 @@ export default function BattleMapScreen({
     style: { top: sidePanelTopPx, maxHeight: `calc(100vh - ${sidePanelTopPx}px)` },
   };
 
-  const failedQuery = [mapQuery, ...(isVisionShown ? [visionQuery] : [])].find((query) => query.error != null);
+  const failedQuery = [mapQuery, battleTurn, ...(isVisionShown ? [visionQuery] : [])].find((query) => query.error != null);
   const problems = [failedQuery?.error, biomeError, deploymentError].flatMap((error) => (error ? apiErrorMessages(error) : []));
 
   return (
@@ -261,6 +265,17 @@ export default function BattleMapScreen({
           </label>
         )}
         {(mapQuery.isFetching || visionQuery.isFetching) && <Spinner size="sm" />}
+        {battleId != null && battleTurn.turn && (
+          <BattleTurnControls
+            gameId={gameId}
+            playerId={playerId}
+            battleId={battleId}
+            turn={battleTurn.turn}
+            hasForcesToDeploy={waitingForces.length > 0}
+            isOrderPending={isStepping || isDeploying}
+            openToast={openToast}
+          />
+        )}
       </header>
 
       {problems.length > 0 && (
