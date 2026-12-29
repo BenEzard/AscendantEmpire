@@ -107,7 +107,7 @@ internal class EstablishCampStrategyTests
         }
     }
 
-    [Test, Description("A camp needs a quarter of what a village does, so a 25-strong Force that could never settle must still be able to camp.")]
+    [Test, Description("A camp needs fewer troops than a village does, so a 25-strong Force that could never settle must still be able to camp.")]
     public void ShouldEnableTheActionWhenTheForceIsTooSmallToFoundAVillage()
     {
         ForceActionAvailability? result = _strategy.Evaluate(Context(Force(healthyCount: _MINIMUM_TROOPS)));

@@ -469,7 +469,7 @@ public class GameSqlServerTestBase : SqlServerTestBase
     {
         await using AscendantEmpireContext ctx = await DbFactory.CreateDbContextAsync();
 
-        // The design doc's worked sizes: settlers spawn at 200 by default, scouts are individuals.
+        // The fixture's own sizes, not the seed's: settlers spawn at 200 by default, scouts alone.
         var settlerTag = new Tag
         {
             Code = OrganisationTagCodes.SETTLER,

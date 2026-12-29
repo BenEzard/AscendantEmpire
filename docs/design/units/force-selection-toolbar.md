@@ -228,7 +228,7 @@ they are masked for Forces the player does not own, is in
 
 ## Building progress
 
-A Force that is building a Settlement shows its progress in place of the `X / Y MP` line: `Building Village 1,400/2,800 (1 turn)`. It reads the Force's `building` object, which carries the Structure, the tier, the progress, the total, the rate and the turns left. Build points are on the display scale, and progress is rounded down so a build never reads as finished early. `building` is `null` for a Force that is building nothing and for a builder the player does not own.
+A Force that is building a Settlement shows its progress in place of the `X / Y MP` line: `Building Village 700/1,200 (1 turn)`. It reads the Force's `building` object, which carries the Structure, the tier, the progress, the total, the rate and the turns left. Build points are on the display scale, and progress is rounded down so a build never reads as finished early. `building` is `null` for a Force that is building nothing and for a builder the player does not own.
 
 The API works out the turns left, with the same `ConstructionRateCalculator.EstimateTurnsToComplete` as the founding quote: this turn with the movement the builder has left, then full turns. See [settlements.md](../settlements.md#the-rate-follows-the-builder).
 

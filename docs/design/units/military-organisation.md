@@ -174,7 +174,7 @@ nothing. The same argument places the unled values on the **tag**: the rank ceil
 how many men one officer can effectively lead, so with no officer it measures nothing, and
 the tag's authored `Max` replaces it as the guardrail. The player's freedom moves to
 **creation time** instead: an unled unit may be created at any multiple of `Base` up to
-`Max` (e.g. a settler party of 50, 500 or 5,000), with `Default` used when no size is chosen
+`Max` (e.g. a settler party of 50, 100 or 200), with `Default` used when no size is chosen
 (e.g. game-start spawns).
 
 Unled tags therefore need **no per-player structure at all** — there are no tiers to author.
@@ -296,8 +296,8 @@ shape *is* the tiers of the OrganisationStructure the template points at.
   can ever have. A Unit created with 1,000 men that loses 200 still has an Initial Unit
   Strength of 1,000. This models a bloodied Unit being reinforced back up to — but never
   beyond — its authorised strength. **Unled units are not bound by it**: they are bounded by
-  their tag's `Max` instead, so a split-off settler group can later merge back up to full size
-  (see [Splitting and merging](#splitting-and-merging)).
+  their tag's `Max` instead, so a split-off settler group could merge back up to full size once
+  [merging](#merging) is built.
 * Bottom-tier formations persist through casualties, are not recalculated automatically, and
   may merge or disband during reorganisation (disbanded, merged, leaderless, or critically
   depleted).
@@ -364,8 +364,7 @@ Worked example — a 90-strength settler unit with `Base = 25` can split at most
 split. A lone 15 never exists — the remainder always rides with a group. A unit below one
 quantum cannot split at all.
 
-This is the mechanic behind the settler decision: a 200-strong party can found one
-200-resident city, split into two 100s for two towns, or peel off 25s for work camps.
+This is the mechanic behind the settler decision: the starting party of 100 can found one village, or peel off 25s for camps. A village needs at least 60 people, so 100 cannot split into two, while a full party of 200 can.
 
 ### What each piece takes
 
@@ -373,10 +372,9 @@ The troops a Unit has left are shared between its pieces by size, and its wounde
 
 ### Merging
 
-Unled units of the same tag on the **same tile** may merge, up to the tag's `Max` — so
-splitting is fully reversible (100 + 100 → 200), and ragged remainders can recombine into
-clean multiples (40 + 35 → 75). Commissioned merging remains governed by the reorganisation
-rules under [Structural concepts](#structural-concepts-not-labels).
+> **Not built.** No action merges Forces, so a split cannot be undone.
+
+The design is that Unled units of the same tag on the **same tile** may merge, up to the tag's `Max`. Splitting would then be fully reversible (100 + 100 → 200), and ragged remainders could recombine into clean multiples (40 + 35 → 75). Commissioned merging would be governed by the reorganisation rules under [Structural concepts](#structural-concepts-not-labels).
 
 ---
 
@@ -415,13 +413,9 @@ The same human Body, but the `camping-goods` component swaps the tag to `Settler
 
 | Base (quantum) | Default | Max |
 | --- | --- | --- |
-| 25 | 200 | 5,000 |
+| 25 | 100 | 200 |
 
-**Zero officers**, at any size. Legal sizes are any multiple of 25 up to 5,000; a unit
-created without an explicit choice is 200 strong. The payoff is the settlement decision: one
-200-resident city, two 100-resident towns, or smaller work camps split off in the field —
-and, because unled units merge freely up to `Max`, the choice stays open until the moment of
-settling.
+**Zero officers**, at any size. Legal sizes are any multiple of 25 up to 200; a unit created without an explicit choice is 100 strong. The payoff is the settlement decision: put everyone into one village, or split off camps of 25 in the field first. Split-off settlers cannot rejoin, because [merging](#merging) is not built, so each camp leaves fewer people for the village.
 
 ### Scout, sniper, drone — Unled individuals
 
@@ -459,7 +453,7 @@ that officer dies — intentionally left out of the current model; revisit later
 
 **The armed-settler hole** (known open risk — accepted for now). Because org tags derive from
 components, nothing stops a design of human body + `camping-goods` + swords + armour: it
-derives the `Settler` tag, is Unled, and can be 5,000 strong with **zero officer
+derives the `Settler` tag, is Unled, and can be 200 strong with **zero officer
 requirements** — sidestepping the officer economy. Banning weapons on unled templates is not
 an option (a sniper is unled *and* armed). The only committed guardrail today is the
 tag-authored `Max`. Candidate mechanical levers, deliberately **not** committed yet:

@@ -331,7 +331,7 @@ outcomes rather than configuring one.
 |---|---|---|
 | Enum value / display order | `CreateVillage = 1100` | `EstablishCamp = 1200` |
 | Capability that unlocks it | `create-settlement` | `create-early-camp` |
-| Minimum troops | 100 — four settler base groups | 25 — one settler base group |
+| Minimum troops | 60 — the starting 100 can drop off a camp and lose a few people, but cannot split into two villages | 25 — one settler base group |
 
 ### Rules
 
@@ -598,7 +598,7 @@ to and the casualty preview are all local, and nothing is sent until there is a 
 |---|---|---|
 | `SplitForceStrategy` | 1 — no database | 11 — per-Force only; selections are the aggregator's concern |
 | `SettlementFoundingRules` | 1 — no database | 11 — the shared boundaries: exactly at the troop minimum, movement at zero and in debt, hills allowed |
-| `CreateVillageStrategy` | 1 — no database | 8 — hidden without the capability, the 100-troop threshold, each rule's reason |
+| `CreateVillageStrategy` | 1 — no database | 8 — hidden without the capability, the 60-troop threshold, each rule's reason |
 | `EstablishCampStrategy` | 1 — no database | 10 — the same, at 25 troops, plus that camp and village unlock separately |
 | `BattleStrategy` | 1 — no database | 3 — its type and label, hidden out of battle, enabled in battle whatever its movement |
 | `InitiateBattleStrategy` | 1 — no database | 6 — its type and label, hidden without a spotted enemy and while in battle, offered whatever its movement, blocked by a battle under way |

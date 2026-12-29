@@ -12,7 +12,7 @@ namespace AscendantEmpire.Tests.Features.Units;
 internal class UnledSpawnRulesTests
 {
     /// <summary>
-    /// Builds an unled organisation tag with the design doc's Settler sizing (base 25, default 200, max 5,000).
+    /// Builds an unled organisation tag with sizes of the fixture's own (base 25, default 200, max 5,000).
     /// </summary>
     private static Tag BuildUnledTag(int baseSize = 25, int maxSize = 5000)
     {

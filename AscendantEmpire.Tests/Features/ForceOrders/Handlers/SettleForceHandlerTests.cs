@@ -60,7 +60,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
     private const int _MAP_WIDTH = 4;
     private const int _MAP_HEIGHT = 4;
 
-    /// <summary>Four of the settler organisation's 25-strong base groups - the smallest Force that may found a village.</summary>
+    /// <summary>Four of the settler organisation's 25-strong base groups, which is enough to found either tier.</summary>
     private const int _SETTLER_SIZE = 100;
 
     /// <summary>One base group, which is the smallest Force that may establish a camp and the number a camp takes when it splits off a larger one.</summary>
@@ -453,7 +453,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
         ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
 
-        // Twice the village minimum, which for a camp would have been a comfortable split.
+        // Over twice the village minimum, which for a camp would have been a comfortable split.
         int settlerId = await SeedSettlerAsync(healthyCount: _SETTLER_SIZE * 2);
 
         ServiceResult<SettleForceResult> result = await HandleAsync(settlerId, SettlementTier.Village, "Riverhold");

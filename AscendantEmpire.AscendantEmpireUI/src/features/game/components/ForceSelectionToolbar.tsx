@@ -58,8 +58,8 @@ function describeMovement(force: ObservedForceTile): string | null {
 }
 
 /**
- * Describes the settlement a force is building: `Building Village 1.4k/2.8k (1 turn)` when compact, as the tile toolbar abbreviates, or
- * `Building Village 1,400/2,800 (1 turn)` in full.
+ * Describes the settlement a force is building: `Building Village 700/1.2k (1 turn)` when compact, as the tile toolbar abbreviates, or
+ * `Building Village 700/1,200 (1 turn)` in full.
  */
 function describeBuilding(building: ForceBuildingProgress, compact: boolean): string {
   // Rounded down, so a build never reads as finished before it is.
@@ -68,7 +68,7 @@ function describeBuilding(building: ForceBuildingProgress, compact: boolean): st
   const compactProgress = formatCompactAmount(progress);
   const compactRequired = formatCompactAmount(required);
 
-  // Abbreviating can collapse an unfinished build onto its total ("2.8k/2.8k"), so that case falls back to the full figures.
+  // Abbreviating can collapse an unfinished build onto its total ("1.2k/1.2k"), so that case falls back to the full figures.
   const isCompact = compact && (progress >= required || compactProgress !== compactRequired);
   const progressText = isCompact ? compactProgress : progress.toLocaleString("en-US");
   const requiredText = isCompact ? compactRequired : required.toLocaleString("en-US");

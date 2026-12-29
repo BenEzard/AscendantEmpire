@@ -49,7 +49,7 @@ internal static class BuildingSeedData
     /// The building that gives a tier its general storage.
     /// </summary>
     /// <remarks>It has no footprint because every Settlement of the tier is given one on completion, so it must not use up space the player chooses how to fill.</remarks>
-    /// <param name="buildPointsRequired">Raw Scale-1,000. One turn's work for the tier's founding party.</param>
+    /// <param name="buildPointsRequired">Raw Scale-1,000. One turn's work for 25 healthy humans at a camp, or 200 at a village.</param>
     /// <param name="maxHitPoints">Raw Scale-1,000. A placeholder, as nothing reads hit points yet.</param>
     /// <param name="storageCapacity">Raw Scale-1,000.</param>
     private static UpsertBuildingDto StorageBuilding(

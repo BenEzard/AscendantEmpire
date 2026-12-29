@@ -21,10 +21,10 @@ internal static class StructureSeedData
     {
         return
         [
-            Structure(code: CAMP_CODE, name: "Camp", buildPointsRequired: 175_000, sightRange: 1, mapImagePath: "fire_40px.png"),
-            Structure(code: VILLAGE_CODE, name: "Village", buildPointsRequired: 2_800_000, sightRange: 2, mapImagePath: "grass-hut_40px.png"),
+            Structure(code: CAMP_CODE, name: "Camp", buildPointsRequired: 75_000, sightRange: 1, mapImagePath: "fire_40px.png"),
+            Structure(code: VILLAGE_CODE, name: "Village", buildPointsRequired: 1_200_000, sightRange: 2, mapImagePath: "grass-hut_40px.png"),
 
-            // Nothing builds a watch tower yet, so its work is calibrated against nothing - it is half the village's, for a structure half its size.
+            // Nothing builds a watch tower yet, so its work is a placeholder, calibrated against nothing.
             Structure(code: "wooden-watch-tower", name: "Wooden Watch Tower", buildPointsRequired: 1_400_000, sightRange: 3, mapImagePath: "wooden-watch-tower_40px.png",
                 canBeBuiltOnBattleMap: true,
                 dualMapBuildTrigger: true),

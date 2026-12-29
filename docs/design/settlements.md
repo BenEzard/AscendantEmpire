@@ -133,24 +133,24 @@ that:
 
 | Kind | `BuildPointsRequired` | Anchored on |
 | --- | --- | --- |
-| Village | 2,800 | 200 healthy humans, full turn → **2 turns** |
-| Camp | 175 | 25 healthy humans — the smallest force allowed one — full turn → **1 turn** |
+| Village | 1,200 | 100 healthy humans — the settlers a player starts with — full turn → **2 turns**, with 200 points to spare |
+| Camp | 75 | 25 healthy humans — the smallest force allowed one — full turn → **1 turn**, even with just over half the movement spent |
+
+The village's spare points are for hunger: builders eat before they build, so a party that loses a few people on the second turn still finishes on time.
 
 Which makes a village cost:
 
 | Force | Movement | Points/turn | Turns |
 | --- | --- | --- | --- |
-| 400 humans | full | 2,800 | 1 |
-| 200 humans | full | 1,400 | 2 |
-| 200 humans | half spent | 700, then 1,400 | 3 |
-| 100 humans — the minimum | full | 700 | 4 |
-| 100 humans | half spent | 350, then 700 | 5 |
+| 200 humans | full | 1,400 | 1 |
+| 100 humans | full | 700 | 2 |
+| 100 humans | half spent | 350, then 700 | 3 |
+| 75 humans — the starting settlers after dropping off a camp | full | 525 | 3 |
+| 75 humans | half spent | 262.5, then 525 | 3 |
+| 60 humans — the minimum | full | 420 | 3 |
+| 60 humans | half spent | 210, then 420 | 4 |
 
-The **owner's** turns, not rounds: the process runs at the end of one player's turn and touches only
-that player's structures, so a player who has not taken a turn builds nothing. A village founded during
-turn 4 by the anchor force is at 50% when turn 4 ends, reaches 100% when turn 5 ends, and is **complete
-during turn 6** — a building finished at an end-of-turn is usable the turn after, so a build that needs
-part of a fourth turn costs the whole of it. That is why the turn figure the player is quoted rounds up.
+The **owner's** turns, not rounds: the process runs at the end of one player's turn and touches only that player's structures, so a player who has not taken a turn builds nothing. A village founded during turn 4 by 100 healthy humans on a full turn is at 58% when turn 4 ends, reaches 100% when turn 5 ends, and is **complete during turn 6** — a building finished at an end-of-turn is usable the turn after, so a build that needs part of a third turn costs the whole of it. That is why the turn figure the player is quoted rounds up.
 
 A build whose work does not divide evenly into the rate — three turns of 33.33 — finishes on its last
 turn rather than needing an extra one to close the rounding gap.

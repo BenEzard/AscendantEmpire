@@ -29,7 +29,7 @@ internal class ConstructionRateCalculatorTests
     [Test, Description("The rate scales with the number of healthy, so twice the hands build twice as fast and half build half as fast.")]
     [TestCase(400, 2_800_000, Description = "Twice the anchor force.")]
     [TestCase(200, 1_400_000, Description = "The anchor force.")]
-    [TestCase(100, 700_000, Description = "Half the anchor force, and the smallest allowed a village.")]
+    [TestCase(100, 700_000, Description = "Half the anchor force.")]
     [TestCase(25, 175_000, Description = "The smallest force allowed a camp.")]
     [TestCase(1, 7_000, Description = "One person.")]
     public void ShouldScaleWithTheHealthyCount(int healthyCount, long expectedRate)
@@ -110,12 +110,12 @@ internal class ConstructionRateCalculatorTests
 
     // ── turns to complete ─────────────────────────────────────────────────────
 
-    [Test, Description("The village calibration in turns: 2,800 points at the anchor force's rate is two turns, and halving the rate doubles it.")]
+    [Test, Description("Work divides by the rate into turns: 2,800 points at the anchor force's rate is two turns, and halving the rate doubles it.")]
     [TestCase(1_400_000, 2, Description = "200 healthy humans on a full turn.")]
     [TestCase(700_000, 4, Description = "Half the force, or half the turn.")]
     [TestCase(350_000, 8, Description = "A quarter of either.")]
     [TestCase(2_800_000, 1, Description = "Twice the force finishes within one turn.")]
-    public void ShouldTurnAVillagesWorkIntoTurns(long rate, int expectedTurns)
+    public void ShouldDivideTheWorkByTheRateIntoTurns(long rate, int expectedTurns)
     {
         Assert.That(ConstructionRateCalculator.CalculateTurnsToComplete(2_800_000, rate), Is.EqualTo(expectedTurns));
     }

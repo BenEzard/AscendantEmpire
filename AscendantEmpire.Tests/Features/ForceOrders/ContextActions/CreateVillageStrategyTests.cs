@@ -9,13 +9,13 @@ namespace AscendantEmpire.Tests.Features.ForceOrders.ContextActions;
 /// Pure unit tests for <see cref="CreateVillageStrategy"/> — no database required, because the strategy reads only the context handed to it.
 /// </summary>
 /// <remarks>
-/// The numbers mirror the ticket: a settler carrying the <c>create-settlement</c> capability, needing 100 troops — four of its organisation's
-/// 25-strong base groups — and 1.0 campaign movement point (1,000 raw, on the Scale 1,000 fixed-point convention).
+/// The numbers mirror the ticket: a settler carrying the <c>create-settlement</c> capability, needing 60 troops and 1.0 campaign movement point
+/// (1,000 raw, on the Scale 1,000 fixed-point convention).
 /// </remarks>
 [TestFixture]
 internal class CreateVillageStrategyTests
 {
-    private const int _MINIMUM_TROOPS = 100;
+    private const int _MINIMUM_TROOPS = 60;
     private const long _FULL_CAMPAIGN_MOVEMENT = 1_000;
 
     private CreateVillageStrategy _strategy = null!;
@@ -113,7 +113,7 @@ internal class CreateVillageStrategyTests
         }
     }
 
-    [Test, Description("A village needs four of the settler organisation's base groups, so 99 troops is one short and must say so rather than failing silently.")]
+    [Test, Description("A village needs 60 troops, so 59 is one short and must say so rather than failing silently.")]
     public void ShouldDisableTheActionWhenTheForceIsBelowTheVillageThreshold()
     {
         ForceActionAvailability? result = _strategy.Evaluate(Context(Force(healthyCount: _MINIMUM_TROOPS - 1)));
@@ -123,11 +123,11 @@ internal class CreateVillageStrategyTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result!.IsEnabled, Is.False);
-            Assert.That(result.DisabledReasons, Does.Contain("Settler has 99 troops, and a village needs at least 100."));
+            Assert.That(result.DisabledReasons, Does.Contain("Settler has 59 troops, and a village needs at least 60."));
         }
     }
 
-    [Test, Description("The village threshold is four times the camp's; a Force big enough to camp but not to settle must still be refused the village.")]
+    [Test, Description("The village threshold is higher than the camp's; a Force big enough to camp but not to settle must still be refused the village.")]
     public void ShouldDisableTheActionWhenTheForceIsOnlyLargeEnoughForACamp()
     {
         ForceActionAvailability? result = _strategy.Evaluate(Context(Force(healthyCount: 25)));

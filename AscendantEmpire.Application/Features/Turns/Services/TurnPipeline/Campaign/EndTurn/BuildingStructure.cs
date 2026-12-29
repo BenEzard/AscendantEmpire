@@ -43,8 +43,8 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// whatever it carries, the owner is notified, and the Structure is left discontinued at the progress it reached.
 /// </para>
 /// <para>
-/// A village is 2,800 points, and 200 healthy humans on a full Turn make 1,400 of them: founded during Turn 4 it is at 50% at the end of Turn 4, reaches 100% at the end of
-/// Turn 5, and is complete during Turn 6. Half that Force takes twice as long. See <c>ConstructionRateCalculator</c> for the rate.
+/// A village is 1,200 points, and 100 healthy humans on a full Turn make 700 of them: founded during Turn 4 it is at 58% at the end of Turn 4, reaches 100% at the end of
+/// Turn 5, and is complete during Turn 6. Twice that Force finishes it in one Turn. See <c>ConstructionRateCalculator</c> for the rate.
 /// </para>
 /// <para>
 /// <b>The owner's Turns, not Rounds.</b> This runs at the end of one Player's Turn and only touches that Player's Structures, so a Structure advances once per Turn its

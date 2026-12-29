@@ -47,7 +47,7 @@ internal static class SettlementTierRules
             StructureCode = StructureSeedData.VILLAGE_CODE,
             StorageBuildingCode = BuildingSeedData.VILLAGE_CENTRE_CODE,
             IsNamed = true,
-            MinimumTroops = 100,
+            MinimumTroops = 60,
             SplitsFromFounder = false
         },
     };

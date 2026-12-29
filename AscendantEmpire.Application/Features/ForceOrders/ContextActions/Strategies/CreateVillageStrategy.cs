@@ -30,11 +30,16 @@ internal sealed class CreateVillageStrategy : IForceActionStrategy
     private const string _SETTLEMENT_NOUN = "village";
 
     /// <summary>
-    /// The smallest Force that can found a village — four of the settler organisation's 25-strong base groups.
+    /// The smallest Force that can found a village.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Read from <see cref="SettlementTierRules"/>, where every tier's minimum now lives so that the strategy and the settle handler cannot disagree about it. A village
     /// consumes whoever founds it however large they are, so unlike a camp nothing here is ever deducted.
+    /// </para>
+    /// <para>
+    /// Low enough that the starting settlers can drop off a camp and lose a few people and still found one, but over half of them, so they cannot split into two villages.
+    /// </para>
     /// </remarks>
     private static int MinimumTroops => SettlementTierRules.For(SettlementTier.Village)!.MinimumTroops;
 
