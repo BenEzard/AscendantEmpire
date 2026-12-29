@@ -305,6 +305,7 @@ internal class BulkUpsertComponentGraphTests : SqlServerTestBase
             Body = new UnitComponentBodyDto
             {
                 MovementDomain = DomainType.Land,
+                MovementClass = MovementClass.Foot,
                 // Raw fixed-point (Scale 1,000): 2,000 = 2.0 campaign, 4,000 = 4.0 battlefield movement points.
                 CampaignMovementPoints = 2000,
                 BattlefieldMovementPoints = 4000,
@@ -714,7 +715,53 @@ internal class BulkUpsertComponentGraphTests : SqlServerTestBase
             Assert.That(result.Errors, Has.Some.Contains("Military Organisational Group"));
         }
     }
-    // --- Payload builders -------------------------------------------------------------------
+
+    [Test, Description("A body's movement class is written on insert, overwritten on update, and restored by re-importing an export.")]
+    public async Task MovementClassSurvivesUpsertExportAndReimportAsync()
+    {
+        await UpsertBodyAsync(BuildBodyWithMovementClass(MovementClass.Mounted));
+        UnitComponentDto exported = await ExportBodyAsync();
+
+        await UpsertBodyAsync(BuildBodyWithMovementClass(MovementClass.Wheeled));
+        UnitComponentDto afterUpdate = await ExportBodyAsync();
+
+        await UpsertBodyAsync(exported);
+        UnitComponentDto afterReimport = await ExportBodyAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(exported.Body!.MovementClass, Is.EqualTo(MovementClass.Mounted), "Inserted and exported.");
+            Assert.That(afterUpdate.Body!.MovementClass, Is.EqualTo(MovementClass.Wheeled), "Overwritten on update.");
+            Assert.That(afterReimport.Body!.MovementClass, Is.EqualTo(MovementClass.Mounted), "Restored by the import.");
+        }
+    }
+
+    private static UnitComponentDto BuildBodyWithMovementClass(MovementClass movementClass)
+    {
+        UnitComponentDto body = BuildBodyWithSlots();
+
+        return body with { Body = body.Body! with { MovementClass = movementClass } };
+    }
+
+    private async Task UpsertBodyAsync(UnitComponentDto body)
+    {
+        BulkUpsertUnitComponentsHandler handler = await DbFactory.CreateBulkUpsertHandlerAsync();
+        ServiceResult<BulkUpsertUnitComponentsResult> result = await handler.Handle(
+            new BulkUpsertUnitComponentsRequest(new BulkUpsertUnitComponentsDto { Components = [body] }), CancellationToken.None);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+    }
+
+    private async Task<UnitComponentDto> ExportBodyAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitComponent persisted = await UnitComponentReconciler
+            .WithFullGraph(context.UnitComponents.Where(c => c.Code == BODY_CODE))
+            .SingleAsync();
+
+        return CatalogueExportProjections.ToUnitComponentDto(persisted);
+    }
 
     /// <summary>
     /// A catalogue with one of each extension type plus a tag referenced by the body.
@@ -737,6 +784,7 @@ internal class BulkUpsertComponentGraphTests : SqlServerTestBase
                     Body = new UnitComponentBodyDto
                     {
                         MovementDomain = DomainType.Land,
+                        MovementClass = MovementClass.Foot,
                         // Raw fixed-point (Scale 1,000): 3,000 = 3.0 campaign, 6,000 = 6.0 battlefield movement points.
                         CampaignMovementPoints = 3000,
                         BattlefieldMovementPoints = 6000,

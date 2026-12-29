@@ -72,6 +72,7 @@ internal class BulkUpsertSlotReconciliationTests : SqlServerTestBase
             Body = new UnitComponentBodyDto
             {
                 MovementDomain = DomainType.Land,
+                MovementClass = MovementClass.Foot,
                 CampaignMovementPoints = 3000,
                 BattlefieldMovementPoints = 6000,
                 Slots = [slot],

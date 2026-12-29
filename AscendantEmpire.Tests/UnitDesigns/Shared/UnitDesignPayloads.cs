@@ -94,6 +94,7 @@ internal static class UnitDesignPayloads
             Body = new UnitComponentBodyDto
             {
                 MovementDomain = DomainType.Land,
+                MovementClass = MovementClass.Foot,
                 // Raw fixed-point (Scale 1,000): 3,000 = 3.0 campaign, 6,000 = 6.0 battlefield movement points.
                 CampaignMovementPoints = 3000,
                 BattlefieldMovementPoints = 6000,

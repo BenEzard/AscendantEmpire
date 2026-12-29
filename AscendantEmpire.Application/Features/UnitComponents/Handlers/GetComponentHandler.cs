@@ -48,6 +48,7 @@ internal class GetComponentHandler(
                         : new UnitComponentBodyDto
                         {
                             MovementDomain = c.Body.MovementDomain,
+                            MovementClass = c.Body.MovementClass,
                             CampaignMovementPoints = c.Body.CampaignMovementPoints,
                             BattlefieldMovementPoints = c.Body.BattlefieldMovementPoints,
                             Power = c.Body.Power,

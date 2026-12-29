@@ -4297,6 +4297,9 @@ public class AscendantEmpireContext : DbContext
                 .HasConversion<int>()
                 .IsRequired();
 
+            entity.Property(e => e.MovementClass)
+                .HasConversion<int>();
+
             entity.HasOne(e => e.UnitComponent)
                 .WithOne(e => e.Body)
                 .HasForeignKey<UnitComponentBody>(e => e.UnitComponentId)
@@ -4800,6 +4803,9 @@ public class AscendantEmpireContext : DbContext
             entity.Property(e => e.MovementDomain)
                 .HasConversion<int>()
                 .IsRequired();
+
+            entity.Property(e => e.MovementClass)
+                .HasConversion<int>();
 
             // Two DamageProfile complex types share this table, so give each its own column prefix.
             entity.ComplexProperty(e => e.Attack, attack =>

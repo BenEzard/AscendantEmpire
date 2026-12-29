@@ -258,6 +258,7 @@ internal class CompileUnitTemplateHandler(
                 MapImagePath = template.MapImagePath,
                 BodyComponentId = template.BodyComponentId,
                 MovementDomain = body.MovementDomain,
+                MovementClass = body.MovementClass,
                 OrganisationTagId = organisationTagId,
                 TotalWeight = totalWeight,
                 TotalSight = totalSight,
@@ -289,6 +290,7 @@ internal class CompileUnitTemplateHandler(
             existing.MapImagePath = template.MapImagePath;
             existing.BodyComponentId = template.BodyComponentId;
             existing.MovementDomain = body.MovementDomain;
+            existing.MovementClass = body.MovementClass;
             existing.OrganisationTagId = organisationTagId;
             existing.TotalWeight = totalWeight;
             existing.TotalSight = totalSight;

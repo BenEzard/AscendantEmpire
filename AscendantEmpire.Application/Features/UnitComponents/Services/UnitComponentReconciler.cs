@@ -174,6 +174,11 @@ internal static class UnitComponentReconciler
             errors.Add($"Component '{component.Code}' is {component.ComponentType} but carries Body data.");
         }
 
+        if (component.Body is { } body)
+        {
+            ValidateMovementClass(component.Code, body, errors);
+        }
+
         // Weapon data: required for a Weapon, optional for a Body (inherent attack), forbidden otherwise.
         if (isWeapon && component.Weapon is null)
         {
@@ -229,6 +234,27 @@ internal static class UnitComponentReconciler
                     errors.Add($"Component '{component.Code}' has a slot rule Value exceeding {UnitComponentSlotRule.VALUE_MAX_LENGTH} characters.");
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Validates that a Land body states how it moves, and that a body of any other domain does not.
+    /// </summary>
+    private static void ValidateMovementClass(string componentCode, UnitComponentBodyDto body, List<string> errors)
+    {
+        if (body.MovementDomain == DomainType.Land && body.MovementClass is null)
+        {
+            errors.Add($"Component '{componentCode}' is a Land body and must state a MovementClass.");
+        }
+
+        if (body.MovementDomain != DomainType.Land && body.MovementClass is not null)
+        {
+            errors.Add($"Component '{componentCode}' moves in the {body.MovementDomain} domain but carries a MovementClass, which only a Land body may have.");
+        }
+
+        if (body.MovementClass is { } movementClass && !Enum.IsDefined(movementClass))
+        {
+            errors.Add($"Component '{componentCode}' has an undefined MovementClass value.");
         }
     }
 
@@ -476,6 +502,7 @@ internal static class UnitComponentReconciler
         return new UnitComponentBody
         {
             MovementDomain = dto.MovementDomain,
+            MovementClass = dto.MovementClass,
             CampaignMovementPoints = dto.CampaignMovementPoints,
             BattlefieldMovementPoints = dto.BattlefieldMovementPoints,
             Power = dto.Power,
@@ -830,6 +857,7 @@ internal static class UnitComponentReconciler
     private static void UpdateBody(UnitComponentBody body, UnitComponentBodyDto dto)
     {
         body.MovementDomain = dto.MovementDomain;
+        body.MovementClass = dto.MovementClass;
         body.CampaignMovementPoints = dto.CampaignMovementPoints;
         body.BattlefieldMovementPoints = dto.BattlefieldMovementPoints;
         body.Power = dto.Power;

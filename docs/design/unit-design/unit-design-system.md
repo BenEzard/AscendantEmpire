@@ -76,11 +76,17 @@ Template Slots (`UnitComponentSlot`) hang off `UnitComponentBody` — only bodie
 
 ### Bodies, weapons and armour
 
-* `UnitComponentBody` holds the movement Domain (`DomainType`), campaign and battlefield movement points, power, hitpoints, and the body's `Slots`. (The unit-size bounds — min/max/increment — were removed in UD-29; sizing is a military-organisation concern.) Its `BattlefieldMovementPoints` column is ignored, because the value is derived at compile time (see [Battle-map movement points](#battle-map-movement-points)). `CampaignMovementPoints` is authored and copied through unchanged.
+* `UnitComponentBody` holds the movement Domain (`DomainType`), the movement class (see [Movement class](#movement-class)), campaign and battlefield movement points, power, hitpoints, and the body's `Slots`. (The unit-size bounds — min/max/increment — were removed in UD-29; sizing is a military-organisation concern.) Its `BattlefieldMovementPoints` column is ignored, because the value is derived at compile time (see [Battle-map movement points](#battle-map-movement-points)). `CampaignMovementPoints` is authored and copied through unchanged.
 
 * `UnitComponentWeapon` holds an attack `DamageProfile` (a five-value complex type: Slash, Pierce, Crush, Burn, Poison), a min/max range, a dual-wield flag, and a set of `UnitComponentWeaponDomainModifier` rows. Each modifier both declares a Domain the weapon can attack and scales its damage there.
 
 * `UnitComponentArmour` holds a resistance `DamageProfile`.
+
+### Movement class
+
+`MovementClass` says how a Land body gets about: `Foot`, `Mounted` or `Wheeled`. It is required for a Land body and empty for any other Domain. `UnitComponentReconciler.ValidateComponent` enforces this for every path that saves a body: the Entity Setup Tool, the bulk upsert, the catalogue import and the database seed. There is no database constraint behind it.
+
+The class is authored on the body's Properties page in the Entity Setup Tool, where a new Land body starts with none chosen. `CompileUnitTemplateHandler` copies it onto `CompiledUnitTemplate`, and the catalogue export and import carry it. The seeded human is `Foot`. Nothing reads the class yet, and the player-facing reads do not return it. The battle map ground costs that will use it are designed in [the battle map movement spec](../../superpowers/specs/2026-12-29-battle-map-movement-design.md).
 
 ### Tags and supersession
 

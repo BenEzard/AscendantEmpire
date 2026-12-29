@@ -469,6 +469,18 @@ internal class UpsertUnitComponentHandlerTests : SqlServerTestBase
         }
     }
 
+    [Test, Description("The editable read returns a body's movement class, without which the editor would open it unset and the next save would be refused.")]
+    public async Task GetComponentReturnsMovementClassAsync()
+    {
+        UnitComponentDto body = BuildBodyWithSlots();
+        await CreateAsync(body with { Body = body.Body! with { MovementClass = MovementClass.Mounted } });
+
+        var handler = new GetComponentHandler(DbFactory);
+        ServiceResult<EditableComponentResult> result = await handler.Handle(new GetComponentRequest(BODY_CODE), CancellationToken.None);
+
+        Assert.That(result.SuccessValue!.Component.Body!.MovementClass, Is.EqualTo(MovementClass.Mounted));
+    }
+
     #endregion
 
     #region Weapon ammunition

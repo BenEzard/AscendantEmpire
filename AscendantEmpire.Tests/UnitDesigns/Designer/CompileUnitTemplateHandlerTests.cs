@@ -52,6 +52,7 @@ internal class CompileUnitTemplateHandlerTests : SqlServerTestBase
             Body = new UnitComponentBody
             {
                 MovementDomain = DomainType.Land,
+                MovementClass = MovementClass.Mounted,
                 // Raw fixed-point (Scale 1,000): 3,000 = 3.0 campaign, 6,000 = 6.0 battlefield movement points.
                 // The compile step unscales these into the snapshot's decimals (asserted as 3m below).
                 CampaignMovementPoints = 3000,
@@ -374,6 +375,43 @@ internal class CompileUnitTemplateHandlerTests : SqlServerTestBase
             Assert.That(fromOtherGame.StatusCode, Is.EqualTo(ServiceResultStatus.NotFound));
             Assert.That(fromOtherGame.SuccessValue, Is.Null);
         }
+    }
+
+    [Test, Description("The body's movement class is copied onto a new snapshot and refreshed on an existing one, so an edited body does not leave its templates moving the old way.")]
+    public async Task CompileCopiesMovementClassFromBodyAsync()
+    {
+        await SeedAsync();
+        await CompileAsync(compiledOnTurn: 1);
+
+        MovementClass? firstCompile = await ReadSnapshotMovementClassAsync();
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            UnitComponent body = await context.UnitComponents.Include(component => component.Body).SingleAsync(component => component.Code == "test_body");
+            body.Body!.MovementClass = MovementClass.Wheeled;
+
+            await context.SaveChangesAsync();
+        }
+
+        await CompileAsync(compiledOnTurn: 2);
+
+        MovementClass? secondCompile = await ReadSnapshotMovementClassAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(firstCompile, Is.EqualTo(MovementClass.Mounted));
+            Assert.That(secondCompile, Is.EqualTo(MovementClass.Wheeled));
+        }
+    }
+
+    private async Task<MovementClass?> ReadSnapshotMovementClassAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.CompiledUnitTemplates
+            .Where(compiled => compiled.UnitTemplateId == _templateId)
+            .Select(compiled => compiled.MovementClass)
+            .SingleAsync();
     }
 
     [Test, Description("Recompiling upserts in place — no duplicate snapshot rows or children.")]

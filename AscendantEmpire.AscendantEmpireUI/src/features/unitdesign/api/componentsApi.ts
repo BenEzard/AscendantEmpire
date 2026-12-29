@@ -8,6 +8,7 @@ import type {
   ComponentType,
   DamageProfile,
   DomainType,
+  MovementClass,
   UnitComponent,
   UnitComponentArmour,
   UnitComponentBody,
@@ -47,6 +48,7 @@ function mapDamageProfile(profile: DamageProfile) {
 function mapBody(body: UnitComponentBody) {
   return {
     movementDomain: body.movementDomain,
+    movementClass: body.movementClass,
     // Movement/power/hitpoints are raw Scale-1,000 longs, sent through as-is.
     campaignMovementPoints: body.campaignMovementPoints,
     battlefieldMovementPoints: body.battlefieldMovementPoints,
@@ -209,6 +211,7 @@ interface DamageProfileWire {
 
 interface BodyWire {
   movementDomain: DomainType;
+  movementClass: MovementClass | null;
   // Raw Scale-1,000 fixed-point values.
   campaignMovementPoints: number;
   battlefieldMovementPoints: number;
@@ -282,6 +285,7 @@ function mapDamageProfileFromWire(profile: DamageProfileWire): DamageProfile {
 function mapBodyFromWire(body: BodyWire): UnitComponentBody {
   return {
     movementDomain: body.movementDomain,
+    movementClass: body.movementClass,
     campaignMovementPoints: body.campaignMovementPoints,
     battlefieldMovementPoints: body.battlefieldMovementPoints,
     power: body.power,

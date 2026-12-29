@@ -111,6 +111,7 @@ internal static class UnitComponentSeedData
             Body = new UnitComponentBodyDto
             {
                 MovementDomain = DomainType.Land,
+                MovementClass = MovementClass.Foot,
                 CampaignMovementPoints = 1_000,
 
                 // Derived at compile time from the campaign allowance, so it is not authored here.

@@ -831,6 +831,7 @@ namespace AscendantEmpire.Application.Migrations
                         .HasColumnType("int");
 
                     b.Property<int?>("BattleMapTileId")
+                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.Property<long>("BattleMovementRemaining")
@@ -4480,6 +4481,9 @@ namespace AscendantEmpire.Application.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<int?>("MovementClass")
+                        .HasColumnType("int");
+
                     b.Property<int>("MovementDomain")
                         .HasColumnType("int");
 
@@ -4934,6 +4938,9 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Property<long>("Hitpoints")
                         .HasColumnType("bigint");
+
+                    b.Property<int?>("MovementClass")
+                        .HasColumnType("int");
 
                     b.Property<int>("MovementDomain")
                         .HasColumnType("int");

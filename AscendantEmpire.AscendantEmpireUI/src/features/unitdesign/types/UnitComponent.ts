@@ -60,6 +60,11 @@ export type DomainType = "Land" | "Water" | "BelowWater" | "Air" | "NearEarthOrb
 
 export const DOMAIN_TYPES: readonly DomainType[] = ["Land", "Water", "BelowWater", "Air", "NearEarthOrbit"];
 
+/** How a Land body gets about. Names match the C# `MovementClass` enum exactly. */
+export type MovementClass = "Foot" | "Mounted" | "Wheeled";
+
+export const MOVEMENT_CLASSES: readonly MovementClass[] = ["Foot", "Mounted", "Wheeled"];
+
 /**
  * Which attribute of a candidate component a slot acceptance rule matches against. Names match the C#
  * `SlotRuleType` enum exactly. (Weight/subtype rules are deferred backend-side, so only these two exist.)
@@ -95,6 +100,8 @@ export type DamageProfile = Record<DamageType, number>;
  */
 export interface UnitComponentBody {
   movementDomain: DomainType;
+  /** The backend requires one for a Land body and refuses one for any other domain. */
+  movementClass: MovementClass | null;
   campaignMovementPoints: number;
   battlefieldMovementPoints: number;
   power: number;
@@ -257,6 +264,8 @@ export function damageProfileHasPositiveValue(profile: DamageProfile): boolean {
 export function createEmptyBody(): UnitComponentBody {
   return {
     movementDomain: "Land",
+    // Left unset so the author has to choose, rather than saving a horse as Foot by default.
+    movementClass: null,
     campaignMovementPoints: 0,
     battlefieldMovementPoints: 0,
     power: 0,

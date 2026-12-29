@@ -1,4 +1,5 @@
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 namespace AscendantEmpire.Domain.Entities.UnitDesigns;
 
@@ -20,6 +21,11 @@ public class UnitComponentBody
     /// The Domain the unit moves in (land, sea, air, near-Earth orbit).
     /// </summary>
     public DomainType MovementDomain { get; set; }
+
+    /// <summary>
+    /// Whether the body walks, rides or rolls. Required for a Land body and null for any other domain.
+    /// </summary>
+    public MovementClass? MovementClass { get; set; }
 
     /// <summary>
     /// Movement Points available per turn on the campaign map.

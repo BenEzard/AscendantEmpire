@@ -1,4 +1,5 @@
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 namespace AscendantEmpire.Domain.Entities.UnitDesigns;
 
@@ -23,6 +24,9 @@ public class CompiledUnitTemplate
     /// <summary>The template's body component (the unit moves and is sized as its body).</summary>
     public int BodyComponentId { get; set; }
     public DomainType MovementDomain { get; set; }
+
+    /// <summary>Whether the unit walks, rides or rolls, copied from the body. Null for any domain but Land.</summary>
+    public MovementClass? MovementClass { get; set; }
 
     /// <summary>
     /// The military organisation tag resolved from the template's components at compile time (a non-body

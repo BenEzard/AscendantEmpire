@@ -73,6 +73,7 @@ internal static class CatalogueExportProjections
         return new UnitComponentBodyDto
         {
             MovementDomain = body.MovementDomain,
+            MovementClass = body.MovementClass,
             CampaignMovementPoints = body.CampaignMovementPoints,
             BattlefieldMovementPoints = body.BattlefieldMovementPoints,
             Power = body.Power,

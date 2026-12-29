@@ -3,10 +3,16 @@
 // Controlled component: it takes the body slice and emits the full updated body via onChange. A body
 // has no sparse key/value tables, so there's no working-row state to manage here.
 
-import { rawToScaled, type UnitComponentBody } from "@/features/unitdesign/types/UnitComponent";
+import {
+  MOVEMENT_CLASSES,
+  rawToScaled,
+  type DomainType,
+  type MovementClass,
+  type UnitComponentBody,
+} from "@/features/unitdesign/types/UnitComponent";
 import DomainSelection from "@/components/game/DomainSelection";
 import ScaledNumberField from "../../ScaledNumberField";
-import { FieldRow } from "@/components/ui/FieldRow";
+import { FieldRow, inputClass } from "@/components/ui/FieldRow";
 import { calculateBattleMovementPoints } from "@/features/unitdesign/model/battleMovement";
 
 interface BodyPropertiesProps {
@@ -20,14 +26,36 @@ export default function BodyProperties({ body, onChange }: BodyPropertiesProps) 
     onChange({ ...body, [field]: value });
   };
 
+  // Only a Land body may carry a movement class, so leaving Land drops it.
+  const handleDomainChange = (next: DomainType) => {
+    onChange({ ...body, movementDomain: next, movementClass: next === "Land" ? body.movementClass : null });
+  };
+
   return (
     <div className="w-full max-w-xl">
       <fieldset className="rounded-md border border-slate-200 px-3 pb-1 pt-1">
         <legend className="px-1 text-xs font-medium text-slate-500">Movement</legend>
 
         <FieldRow label="Domain">
-          <DomainSelection value={body.movementDomain} onChange={(next) => patch("movementDomain", next)} />
+          <DomainSelection value={body.movementDomain} onChange={handleDomainChange} />
         </FieldRow>
+
+        {body.movementDomain === "Land" && (
+          <FieldRow label="Movement Class">
+            <select
+              aria-label="Movement Class"
+              className={inputClass}
+              value={body.movementClass ?? ""}
+              onChange={(e) => patch("movementClass", e.target.value === "" ? null : (e.target.value as MovementClass))}>
+              <option value="">— choose —</option>
+              {MOVEMENT_CLASSES.map((movementClass) => (
+                <option key={movementClass} value={movementClass}>
+                  {movementClass}
+                </option>
+              ))}
+            </select>
+          </FieldRow>
+        )}
 
         {/* Movement points are stored as raw Scale-1,000 longs; ScaledNumberField shows the decimal. */}
         <FieldRow label="Campaign Points">
