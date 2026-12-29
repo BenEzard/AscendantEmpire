@@ -90,6 +90,8 @@ export interface BattleMapGridProps {
   /** The tiles to mark while a Force is dragged, or null when none is. */
   deploymentArea?: TileBlock | null;
   onDeploymentDrop?: (x: number, y: number) => void;
+  /** Tiles to scroll to: sideways for a single column, otherwise to the first row. A new object scrolls again. */
+  scrollTarget?: TileBlock | null;
 }
 
 /** A Battle Map as a grid of biome-coloured, textured tiles, with its heights and trees drawn over them, then any fog, then any Units; and a legend beside it. */
@@ -110,7 +112,10 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
   onUnitClick,
   deploymentArea,
   onDeploymentDrop,
+  scrollTarget,
 }: BattleMapGridProps) {
+  const containerRef = React.useRef<HTMLDivElement>(null);
+  const scrollTargetRowRef = React.useRef<HTMLDivElement>(null);
   const initialUnitRef = React.useRef<HTMLButtonElement>(null);
   const { startHold, cancelHold, consumeHold } = useHoldGesture();
 
@@ -122,6 +127,22 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
   React.useEffect(() => {
     initialUnitRef.current?.scrollIntoView?.({ block: "center", inline: "center" });
   }, []);
+
+  React.useEffect(() => {
+    const container = containerRef.current;
+
+    if (!scrollTarget || !container) {
+      return;
+    }
+
+    if (scrollTarget.left === scrollTarget.right) {
+      // scrollIntoView would also move the page, which a column beside its panel never needs.
+      container.scrollTo?.({ left: (scrollTarget.left + 0.5) * TILE_SIZE_PX - container.clientWidth / 2, behavior: "smooth" });
+    } else {
+      // The nearest edge, to keep the panel on screen where there is room for both.
+      scrollTargetRowRef.current?.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    }
+  }, [scrollTarget]);
 
   // Pattern ids are document-wide, so each grid gets its own; useId's colons are not safe inside url(#…).
   const textureIdPrefix = `biome-texture${React.useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -207,7 +228,7 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
 
   return (
     <div className="flex items-start gap-3">
-      <div style={CONTAINER_STYLE}>
+      <div ref={containerRef} style={CONTAINER_STYLE}>
         <div style={OVERLAY_LAYER_STYLE}>
           <div
             style={{
@@ -233,7 +254,21 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
               data-testid={`blocked-tile-${x}-${y}`}
             />
           ))}
-          {deploymentArea && onDeploymentDrop && <DeploymentAreaLayer area={deploymentArea} tileSizePx={TILE_SIZE_PX} onDrop={onDeploymentDrop} />}
+          {scrollTarget && (
+            <div
+              ref={scrollTargetRowRef}
+              className="pointer-events-none absolute"
+              style={{
+                left: scrollTarget.left * TILE_SIZE_PX,
+                top: scrollTarget.top * TILE_SIZE_PX,
+                width: (scrollTarget.right - scrollTarget.left + 1) * TILE_SIZE_PX,
+                height: TILE_SIZE_PX,
+                scrollMargin: BORDER_PX,
+              }}
+              aria-hidden="true"
+            />
+          )}
+          {deploymentArea && onDeploymentDrop &&<DeploymentAreaLayer area={deploymentArea} tileSizePx={TILE_SIZE_PX} onDrop={onDeploymentDrop} />}
 
           {units.map((unit) => {
             const isSelected = selectedUnitIds?.has(unit.id) ?? false;

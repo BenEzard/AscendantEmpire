@@ -25,6 +25,8 @@ export interface ForceDeploymentPanelProps {
   onDragStart: (units: readonly UndeployedUnit[]) => void;
   /** Called when a drag ends, wherever it was dropped. */
   onDragEnd: () => void;
+  /** Called when an entry is clicked, to show where it can be dropped. */
+  onShowArea: (area: BattleDeploymentArea) => void;
   className?: string;
   style?: CSSProperties;
 }
@@ -41,6 +43,7 @@ export default function ForceDeploymentPanel({
   canDrag,
   onDragStart,
   onDragEnd,
+  onShowArea,
   className = "",
   style,
 }: ForceDeploymentPanelProps) {
@@ -89,6 +92,7 @@ export default function ForceDeploymentPanel({
                       key={groupKey}
                       className={`flex items-center gap-2 px-1 py-2 ${canDrag ? "cursor-grab hover:bg-sky-100" : ""}`}
                       draggable={canDrag}
+                      onClick={() => onShowArea(area)}
                       onDragStart={(event) => {
                         // Firefox drags nothing without data.
                         event.dataTransfer.setData("text/plain", groupKey);

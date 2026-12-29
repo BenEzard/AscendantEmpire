@@ -182,6 +182,7 @@ While the Player has undeployed units, a `ForceDeploymentPanel` beside the map l
 
 The Player drags each entry of a `ForceDeploymentPanel` onto its own tile of the battle map.
 
+- Clicking an entry scrolls to where it can be dropped: sideways to the column for west or east, or to the first row of the area for north, south or centre.
 - While an entry is dragged, a faint green rectangle marks its deployment area, and the tile it would land on is marked more strongly. A drop on a free tile inside it deploys everything in the entry. A drop anywhere else changes nothing.
 - A tile holds one Force, whoever owns it. A Force with no troops left does not hold its tile.
 - Each drop is saved straight away and is final: the Force leaves the panel, and cannot be placed again, put back or regrouped.

@@ -518,6 +518,45 @@ describe("BattleMapScreen", () => {
     expect(deployForceMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["North", 2],
+    ["South", 5],
+    ["Centre", 2],
+  ] as const)("scrolls to the first row of the %s area each time a waiting Force is clicked", async (area, row) => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ undeployedUnits: [undeployedUnit(501, area)] }));
+    renderScreen();
+    const entry = await screen.findByRole("listitem");
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    fireEvent.click(entry);
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    expect(scrollIntoView.mock.contexts[0]).toHaveStyle({ top: `${row * 50}px`, height: "50px" });
+
+    fireEvent.click(entry);
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["West", 2],
+    ["East", 5],
+  ] as const)("scrolls the board sideways, and not the page, to the %s column", async (area, column) => {
+    const scrollIntoView = vi.fn();
+    const scrollTo = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    Element.prototype.scrollTo = scrollTo;
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ undeployedUnits: [undeployedUnit(501, area)] }));
+    renderScreen();
+
+    fireEvent.click(await screen.findByRole("listitem"));
+
+    // The middle of the column, as jsdom gives the board no width.
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ left: (column + 0.5) * 50, behavior: "smooth" });
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it("marks the tile a drop would land on, and none once the drag leaves the area", async () => {
     getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ undeployedUnits: [undeployedUnit(501, "West")] }));
     renderScreen();

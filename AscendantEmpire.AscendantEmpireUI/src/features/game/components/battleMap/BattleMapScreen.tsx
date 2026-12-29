@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { FaArrowLeft } from "react-icons/fa6";
 import { Alert, Button, Spinner, inputClass } from "@/components/ui";
 import type { MoveDirection } from "@/features/game/api/forceMovementApi";
-import type { BattleMapPosition, BattleMapUnit, UndeployedUnit } from "@/features/game/api/playerBattleMapApi";
+import type { BattleDeploymentArea, BattleMapPosition,BattleMapUnit, UndeployedUnit } from "@/features/game/api/playerBattleMapApi";
 import type { DivisibleUnit } from "@/features/game/components/splitForce/SplitFormationsDialog";
 import SplitSelectedForceDialog from "@/features/game/components/splitForce/SplitSelectedForceDialog";
 import { useDivisibleUnits } from "@/features/game/components/splitForce/useDivisibleUnits";
@@ -25,7 +25,7 @@ import BattleMapGrid, { type BattleMapGridUnit } from "./BattleMapGrid";
 import BattleTileToolbar from "./BattleTileToolbar";
 import { buildBattleNotificationGroups } from "./battleNotifications";
 import BattleTurnControls from "./BattleTurnControls";
-import { deploymentAreaTiles } from "./deploymentArea";
+import { deploymentAreaTiles, type TileBlock } from "./deploymentArea";
 import ForceDeploymentPanel from "./ForceDeploymentPanel";
 import { selectBattleMapView } from "./selectBattleMapView";
 import { groupWaitingForces, type WaitingForce } from "./waitingForces";
@@ -103,6 +103,8 @@ export default function BattleMapScreen({
   const [splittingForceKey, setSplittingForceKey] = useState<string | null>(null);
   /** Everything in the deployment panel entry being dragged. */
   const [draggedUnits, setDraggedUnits] = useState<readonly UndeployedUnit[] | null>(null);
+  /** The deployment area last asked for, as a new object each time so that asking again scrolls again. */
+  const [scrollTarget, setScrollTarget] = useState<TileBlock | null>(null);
 
   if (!isCheckingVision && visionTile != null) {
     setVisionTile(null);
@@ -309,6 +311,11 @@ export default function BattleMapScreen({
     canDrag: !isDeploying,
     onDragStart: setDraggedUnits,
     onDragEnd: () => setDraggedUnits(null),
+    onShowArea: (area: BattleDeploymentArea) => {
+      if (mapSize) {
+        setScrollTarget(deploymentAreaTiles(area, mapSize));
+      }
+    },
   };
 
   // The Force's own tile, until one beside it is clicked.
@@ -417,6 +424,7 @@ export default function BattleMapScreen({
                 onUnitClick={handleUnitClick}
                 deploymentArea={deploymentArea}
                 onDeploymentDrop={handleDeploymentDrop}
+                scrollTarget={scrollTarget}
               />
             </div>
             <ForceDeploymentPanel area="East" {...deploymentPanelProps} {...sidePanelProps} />
