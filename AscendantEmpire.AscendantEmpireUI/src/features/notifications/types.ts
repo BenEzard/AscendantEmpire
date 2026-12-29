@@ -4,6 +4,7 @@ export type NotificationGroupType =
   | "force-in-peril"
   | "force-to-deploy"
   | "unit-needs-orders"
+  | "force-has-orders"
   | "battles"
   | "sighting-reports"
   | "trade-opportunity"
@@ -23,6 +24,7 @@ export const notificationGroupTypeMeta: Record<NotificationGroupType, Notificati
   "force-in-peril": { label: "Forces in peril", displayOrder: 5 },
   "force-to-deploy": { label: "Forces to deploy", displayOrder: 7 },
   "unit-needs-orders": { label: "Forces need orders", displayOrder: 10 },
+  "force-has-orders": { label: "Forces have orders", displayOrder: 11 },
   "battles": { label: "Battles", displayOrder: 12 },
   // Straight after orders: what other players were seen doing is the other thing a player needs before deciding their own moves.
   "sighting-reports": { label: "Sightings", displayOrder: 15 },

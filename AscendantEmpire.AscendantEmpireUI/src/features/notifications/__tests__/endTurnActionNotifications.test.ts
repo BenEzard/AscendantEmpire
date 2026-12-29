@@ -85,6 +85,16 @@ describe("buildEndTurnActionGroups", () => {
     expect(peril?.items[0].id).not.toBe(orders?.items[0].id);
   });
 
+  it("lists a Force that has orders under its own heading, with the reason beneath its name, and selects it on click", () => {
+    const [group] = buildEndTurnActionGroups([forceAction({ type: "ForceHasOrders", description: "Settler", detail: "Building Settlement" })]);
+
+    expect(group.label).toBe("Forces have orders");
+    expect(group.items[0].label).toBe("Settler");
+    expect(group.items[0].detail).toBe("Building Settlement");
+    expect(group.items[0].action).toEqual({ kind: "select-force", forceId: 11, recordTypeId: 1 });
+    expect(group.items[0].location).toEqual({ x: 3, y: 4 });
+  });
+
   it("opens a battle's own map on click, without panning the campaign map to it", () => {
     const [group] = buildEndTurnActionGroups([
       forceAction({ type: "BattleNeedsOrders", description: "Battle at (3, 4): 2 units can still move", id: 42, recordTypeId: 0, unitTemplateId: null }),

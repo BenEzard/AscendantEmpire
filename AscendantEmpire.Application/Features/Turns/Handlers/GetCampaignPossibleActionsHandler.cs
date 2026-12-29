@@ -34,6 +34,13 @@ public record CampaignPossibleActions : ICampaignPossibleActions
     /// describes the wire shape to callers rather than reshaping what goes over it.
     /// </remarks>
     IReadOnlyCollection<IPossibleAction> ICampaignPossibleActions.PossibleActions => PossibleActions;
+
+    /// <summary>
+    /// The Player's Forces that need no orders this Turn.
+    /// </summary>
+    public List<PossibleAction> ForcesWithOrders { get; set; } = [];
+
+    IReadOnlyCollection<IPossibleAction> ICampaignPossibleActions.ForcesWithOrders => ForcesWithOrders;
 }
 
 internal class GetCampaignPossibleActionsRequestValidator : Validator<GetCampaignPossibleActionsRequest>
@@ -53,7 +60,7 @@ internal class GetCampaignPossibleActionsRequestValidator : Validator<GetCampaig
 /// </summary>
 /// <remarks>
 /// <para>
-/// The same checks an end-turn request runs, and nothing else. It exists because the end-turn route cannot be used to ask the question: in
+/// The same checks an end-turn request runs, plus the Forces that need no orders, which an end-turn request must not count. It exists because the end-turn route cannot be used to ask the question: in
 /// <see cref="AscendantEmpire.Domain.Enums.Turns.EndTurnMode.CheckForActions"/> mode it <i>ends the Turn</i> when it finds nothing outstanding, so a client calling it
 /// to populate a panel as the Game opens would end the Player's Turn for them.
 /// </para>
@@ -65,7 +72,8 @@ internal class GetCampaignPossibleActionsRequestValidator : Validator<GetCampaig
 internal class GetCampaignPossibleActionsHandler(
     ILogger<GetCampaignPossibleActionsHandler> logger,
     ICampaignTurnAccessService campaignTurnAccessService,
-    IEndCampaignTurnPossibleActionService possibleActionService
+    IEndCampaignTurnPossibleActionService possibleActionService,
+    IForcesWithOrdersReader forcesWithOrdersReader
 ) : IRequestHandler<GetCampaignPossibleActionsRequest, ServiceResult<CampaignPossibleActions>>
 {
     /// <summary>Nobody's Turn to act on, so nothing is outstanding for the caller. Shared by both not-your-turn paths.</summary>
@@ -119,11 +127,13 @@ internal class GetCampaignPossibleActionsHandler(
 
         var possibleActionContext = new PossibleActionContext(request.GameId, request.PlayerId, currentTurn.CurrentRoundNumber);
         IReadOnlyList<PossibleAction> possibleActions = await possibleActionService.GetPossibleActionsAsync(possibleActionContext, cancelToken);
+        IReadOnlyList<PossibleAction> forcesWithOrders = await forcesWithOrdersReader.GetForcesWithOrdersAsync(request.GameId, request.PlayerId, cancelToken);
 
         return ServiceResult<CampaignPossibleActions>.Succeed(new CampaignPossibleActions
         {
             IsYourTurn = true,
-            PossibleActions = [.. possibleActions]
+            PossibleActions = [.. possibleActions],
+            ForcesWithOrders = [.. forcesWithOrders]
         });
     }
 }

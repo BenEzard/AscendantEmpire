@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { openEncountersKey } from "@/features/diplomacy/hooks/useOpenEncounters";
-import { postEndCampaignTurn, type EndCampaignTurnOutcome } from "@/features/game/api/turnApi";
+import { postEndCampaignTurn, type CampaignPossibleActions, type EndCampaignTurnOutcome } from "@/features/game/api/turnApi";
 import { playerCampaignTilesKey } from "@/features/map/hooks/useCampaignMapTiles";
 import { unitDisplayInfoKey } from "@/features/map/hooks/useUnitDisplayInfo";
 import { knownForcesKey, knownStructuresKey, sightingReportsKey } from "@/features/intelligence/hooks/useIntelligenceQueries";
@@ -41,10 +41,12 @@ export function useEndTurnMutation(
       if (outcome.turnEnded === false) {
         // The check reported what the player still has outstanding, which is the same thing the possible-actions query holds. Writing it into that cache
         // rather than into state of its own keeps one answer to the question: whichever of the two routes last spoke, the panel is built from it.
-        queryClient.setQueryData(campaignPossibleActionsKey(gameId, playerId), {
+        // The check does not report the Forces that already have orders, so those are carried over.
+        queryClient.setQueryData<CampaignPossibleActions>(campaignPossibleActionsKey(gameId, playerId), (previous) => ({
           isYourTurn: true,
           possibleActions: outcome.possibleActions,
-        });
+          forcesWithOrders: previous?.forcesWithOrders ?? [],
+        }));
       }
 
       if (outcome.turnEnded) {

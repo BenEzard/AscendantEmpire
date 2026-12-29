@@ -18,6 +18,7 @@ const itemComponentMap: Record<NotificationGroupType, ComponentType<Notification
   "force-in-peril": UnitNeedsOrdersItem,
   "force-to-deploy": UnitNeedsOrdersItem,
   "unit-needs-orders": UnitNeedsOrdersItem,
+  "force-has-orders": UnitNeedsOrdersItem,
   "battles": InformationalItem,
   "sighting-reports": SightingReportItem,
   "city-under-siege": CityUnderSiegeItem,

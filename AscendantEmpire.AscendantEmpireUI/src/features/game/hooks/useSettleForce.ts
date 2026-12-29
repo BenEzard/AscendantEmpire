@@ -4,6 +4,7 @@ import { playerCampaignTilesKey } from "@/features/map/hooks/useCampaignMapTiles
 import { TILE_SUSTENANCE_KEY_PREFIX } from "@/features/map/hooks/useTileSustenance";
 import { TILE_SUPPORT_KEY_PREFIX } from "@/features/map/hooks/useTileSupportLevels";
 import { playerMapResourcesKey } from "@/features/map/hooks/usePlayerMapResources";
+import { campaignPossibleActionsKey } from "./useCampaignPossibleActions";
 
 /**
  * Founds a settlement, leaving the settlers on the tile to build it, and refreshes everything the founding changed.
@@ -44,6 +45,9 @@ export function useSettleForceMutation(
       // The settler is now a builder with no actions, so every cached verdict that judged it is wrong. The bare prefix rather than
       // a built key: each selection is cached separately, and the founder may sit in several of those entries.
       queryClient.invalidateQueries({ queryKey: ["forceContextActions"] });
+
+      // The builder moves from the Forces needing orders to those that have them.
+      queryClient.invalidateQueries({ queryKey: campaignPossibleActionsKey(gameId, playerId) });
 
       // A structure now stands on the tile and a builder may have split off, so what the tile supports and what draws on it have changed.
       queryClient.invalidateQueries({ queryKey: TILE_SUSTENANCE_KEY_PREFIX });

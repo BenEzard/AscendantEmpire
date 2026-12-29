@@ -24,6 +24,10 @@ function groupTypeFor(action: PossibleAction): NotificationGroupType {
     return "force-in-peril";
   }
 
+  if (action.type === "ForceHasOrders") {
+    return "force-has-orders";
+  }
+
   if (action.type === "BattleNeedsOrders") {
     return "battles";
   }
@@ -55,7 +59,7 @@ function actionFor(groupType: NotificationGroupType, action: PossibleAction): No
     return { kind: "open-dialog", dialog: "research" };
   }
 
-  if (groupType === "unit-needs-orders" || groupType === "force-in-peril") {
+  if (groupType === "unit-needs-orders" || groupType === "force-has-orders" || groupType === "force-in-peril") {
     return { kind: "select-force", forceId: action.id, recordTypeId: action.recordTypeId };
   }
 
@@ -73,6 +77,7 @@ function iconFor(
 ): Pick<NotificationItem, "iconSrc" | "iconAlt"> {
   switch (groupType) {
     case "unit-needs-orders":
+    case "force-has-orders":
     case "force-in-peril": {
       // The generic soldier stands in until the display lookup arrives, or for a Force the server sent no template for.
       const templateImageSrc = action.unitTemplateId == null ? undefined : unitImageSrcByUnitTemplateId?.get(action.unitTemplateId);
@@ -110,6 +115,7 @@ export function buildEndTurnActionGroups(actions: PossibleAction[], unitImageSrc
       // carries the group and record type too. It also has to be stable across re-checks, or dismissing an item would not stick.
       id: `end-turn:${groupType}:${action.recordTypeId}:${action.id}`,
       label: action.description,
+      detail: action.detail ?? undefined,
       iconSrc,
       iconAlt,
       // A battle opens its own map, so the campaign map is not panned to it.

@@ -33,6 +33,7 @@ public class GetCampaignPossibleActionsHandlerTests
 
     private ICampaignTurnAccessService _campaignTurnAccessService = null!;
     private IEndCampaignTurnPossibleActionService _possibleActionService = null!;
+    private IForcesWithOrdersReader _forcesWithOrdersReader = null!;
 
     private GetCampaignPossibleActionsHandler _handler = null!;
 
@@ -47,10 +48,14 @@ public class GetCampaignPossibleActionsHandlerTests
             .GetPossibleActionsAsync(Arg.Any<PossibleActionContext>(), Arg.Any<CancellationToken>())
             .Returns([]);
 
+        _forcesWithOrdersReader = Substitute.For<IForcesWithOrdersReader>();
+        _forcesWithOrdersReader.GetForcesWithOrdersAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([]);
+
         _handler = new GetCampaignPossibleActionsHandler(
             new NullLogger<GetCampaignPossibleActionsHandler>(),
             _campaignTurnAccessService,
-            _possibleActionService);
+            _possibleActionService,
+            _forcesWithOrdersReader);
     }
 
     /// <summary>
@@ -120,6 +125,21 @@ public class GetCampaignPossibleActionsHandlerTests
             Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
             Assert.That(result.SuccessValue!.IsYourTurn, Is.True);
             Assert.That(result.SuccessValue!.PossibleActions.Select(a => a.Id), Is.EqualTo(new[] { 11, 12 }));
+        }
+    }
+
+    [Test, Description("Forces with orders come back in their own list, never among the outstanding actions, because they ask nothing of the Player.")]
+    public async Task ShouldReportForcesWithOrdersApartFromTheOutstandingActionsAsync()
+    {
+        ArrangeOpenTurnFor(_PLAYER_ID);
+        _forcesWithOrdersReader.GetForcesWithOrdersAsync(_GAME_ID, _PLAYER_ID, Arg.Any<CancellationToken>()).Returns([AnAction(13, "Settler")]);
+
+        ServiceResult<CampaignPossibleActions> result = await HandleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.ForcesWithOrders.Select(force => force.Id), Is.EqualTo(new[] { 13 }));
+            Assert.That(result.SuccessValue!.PossibleActions, Is.Empty);
         }
     }
 

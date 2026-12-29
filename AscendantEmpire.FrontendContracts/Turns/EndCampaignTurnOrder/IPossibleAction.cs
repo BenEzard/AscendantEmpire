@@ -14,6 +14,11 @@ public interface IPossibleAction
     public string Description { get; }
 
     /// <summary>
+    /// A second line to show beneath the description, or null when there is nothing to add.
+    /// </summary>
+    public string? Detail { get; }
+
+    /// <summary>
     /// Whether the client should mark the action as urgent and list it ahead of the rest of its group.
     /// </summary>
     public bool IsHighPriority { get; }

@@ -37,6 +37,7 @@ function anAnswer(): CampaignPossibleActions {
         initialStrength: 100,
       },
     ],
+    forcesWithOrders: [],
   };
 }
 

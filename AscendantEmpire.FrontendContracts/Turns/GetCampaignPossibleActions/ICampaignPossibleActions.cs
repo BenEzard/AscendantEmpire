@@ -26,4 +26,12 @@ public interface ICampaignPossibleActions
     /// What the Player could still do before ending their Turn. Always empty when <see cref="IsYourTurn"/> is false.
     /// </summary>
     public IReadOnlyCollection<IPossibleAction> PossibleActions { get; }
+
+    /// <summary>
+    /// The Player's Forces that need no orders this Turn. Always empty when <see cref="IsYourTurn"/> is false.
+    /// </summary>
+    /// <remarks>
+    /// Kept apart from <see cref="PossibleActions"/> because these ask nothing of the Player and never hold up the end of the Turn.
+    /// </remarks>
+    public IReadOnlyCollection<IPossibleAction> ForcesWithOrders { get; }
 }

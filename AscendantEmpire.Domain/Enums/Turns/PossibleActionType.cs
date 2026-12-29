@@ -31,5 +31,10 @@ public enum PossibleActionType
     /// <summary>
     /// A Battle has Units that still have movement to spend.
     /// </summary>
-    BattleNeedsOrders = 5
+    BattleNeedsOrders = 5,
+
+    /// <summary>
+    /// A Force already has orders or is recovering its movement. Asks nothing of the Player, so it never holds up the end of the Turn.
+    /// </summary>
+    ForceHasOrders = 6
 }

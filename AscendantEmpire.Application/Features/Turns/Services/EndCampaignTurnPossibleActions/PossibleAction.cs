@@ -12,6 +12,7 @@ public record PossibleAction : IPossibleAction
     public InformationCategory Category { get; init; }
     public required PossibleActionType Type { get; init; }
     public required string Description { get; init; }
+    public string? Detail { get; init; }
     public bool IsHighPriority { get; init; }
     public Coord? Coord { get; init; }
     public int Id { get; init; }

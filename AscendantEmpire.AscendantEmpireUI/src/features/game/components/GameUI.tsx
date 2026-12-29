@@ -418,7 +418,10 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
 
   // What the notifications panel is built from: the server's answer as the game opened, or whatever the last End Turn check reported, whichever spoke
   // most recently — both write to the one cache. Empty out of turn, and empty while the first read is in flight.
-  const endTurnActions = possibleActions?.possibleActions ?? NO_POSSIBLE_ACTIONS;
+  const endTurnActions = useMemo(
+    () => (possibleActions ? [...possibleActions.possibleActions, ...possibleActions.forcesWithOrders] : NO_POSSIBLE_ACTIONS),
+    [possibleActions],
+  );
 
   // The grid, and the DTO-to-cell pairs it was built from, carried across rebuilds so unchanged tiles keep their object identity.
   // Rebuilt during render when either input changes, so the grid is never a frame behind them.

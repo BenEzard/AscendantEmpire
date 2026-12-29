@@ -3,6 +3,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { postEndCampaignTurn, type EndCampaignTurnOutcome } from "@/features/game/api/turnApi";
 import { playerNotificationsKey } from "@/features/notifications/hooks/useNotificationsQuery";
+import { campaignPossibleActionsKey } from "../useCampaignPossibleActions";
 import { useEndTurnMutation } from "../useEndTurn";
 import { gamePlayersKey } from "../useGamePlayers";
 import { PLAYER_BATTLE_MAP_KEY_PREFIX, playerBattleMapTilesKey } from "../usePlayerBattleMap";
@@ -74,6 +75,19 @@ describe("useEndTurnMutation", () => {
     const battleMapKeys = [PLAYER_BATTLE_MAP_KEY_PREFIX, playerBattleMapTilesKey(GAME_ID, PLAYER_ID)];
 
     expect(invalidated.filter((key) => battleMapKeys.some((battleMapKey) => JSON.stringify(battleMapKey) === JSON.stringify(key)))).toHaveLength(turnEnded ? 2 : 0);
+  });
+
+  it("keeps the Forces that have orders when the end-turn check replaces the outstanding actions, because the check does not report them", async () => {
+    postEndCampaignTurnMock.mockResolvedValue(anOutcome(false));
+    const forcesWithOrders = [{ id: 11 }];
+    queryClient.setQueryData(campaignPossibleActionsKey(GAME_ID, PLAYER_ID), { isYourTurn: true, possibleActions: [{ id: 12 }], forcesWithOrders });
+
+    const { result } = renderHook(() => useEndTurnMutation(GAME_ID, PLAYER_ID), { wrapper });
+    result.current.mutate(false);
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(queryClient.getQueryData(campaignPossibleActionsKey(GAME_ID, PLAYER_ID))).toEqual({ isYourTurn: true, possibleActions: [], forcesWithOrders });
   });
 
   it("leaves the digest alone when the turn did not end, because nothing on the server moved", async () => {

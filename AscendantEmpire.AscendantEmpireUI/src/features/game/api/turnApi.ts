@@ -8,7 +8,7 @@
 export type InformationCategory = "Military" | "Technology" | "Diplomacy" | "DomesticManagement";
 
 /** What an outstanding action asks of the player: the `PossibleActionType` enum's member names. */
-export type PossibleActionType = "ForceNeedsOrders" | "ForceInPeril" | "ResearchSelection" | "TradeExpiry" | "BattleNeedsOrders";
+export type PossibleActionType = "ForceNeedsOrders" | "ForceInPeril" | "ResearchSelection" | "TradeExpiry" | "BattleNeedsOrders" | "ForceHasOrders";
 
 /**
  * Something the player could still do this turn, reported back when they ask to end it.
@@ -19,6 +19,8 @@ export type PossibleAction = {
   category: InformationCategory;
   type: PossibleActionType;
   description: string;
+  /** A second line to show beneath the description. */
+  detail?: string | null;
   /** Whether the action is urgent: marked with an exclamation and listed first in its group. */
   isHighPriority: boolean;
   /** The tile the action is on, or null for actions with no place on the map (research, trade). */
@@ -82,6 +84,8 @@ export async function getCurrentCampaignTurn(): Promise<CurrentCampaignTurn> {
 export type CampaignPossibleActions = {
   isYourTurn: boolean;
   possibleActions: PossibleAction[];
+  /** Forces that need no orders this turn. Kept apart from `possibleActions` because they never hold up the end of the turn. */
+  forcesWithOrders: PossibleAction[];
 };
 
 type PossibleActionWireDto = Partial<PossibleAction>;
@@ -96,6 +100,7 @@ function mapPossibleActions(actions: PossibleActionWireDto[] | undefined): Possi
     category: action.category ?? "Military",
     type: action.type ?? "ForceNeedsOrders",
     description: action.description ?? "",
+    detail: action.detail ?? null,
     isHighPriority: action.isHighPriority ?? false,
     // Explicitly null rather than 0 when absent: 0 is a real tile, and a "go to" that silently sent the player to the map's corner would be worse
     // than no "go to" at all.
@@ -113,6 +118,7 @@ function mapPossibleActions(actions: PossibleActionWireDto[] | undefined): Possi
 type CampaignPossibleActionsWireDto = Partial<{
   isYourTurn: boolean;
   possibleActions: PossibleActionWireDto[];
+  forcesWithOrders: PossibleActionWireDto[];
 }>;
 
 /**
@@ -130,6 +136,7 @@ export async function getCampaignPossibleActions(): Promise<CampaignPossibleActi
     // Absent means no: a response the client cannot read should leave the panel empty rather than claim the turn.
     isYourTurn: data.isYourTurn ?? false,
     possibleActions: mapPossibleActions(data.possibleActions),
+    forcesWithOrders: mapPossibleActions(data.forcesWithOrders),
   };
 }
 

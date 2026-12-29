@@ -7,7 +7,7 @@ interface Props {
   onClickItem: (item: NotificationItem) => void;
 }
 
-/** A Force's line: its image with the health bar above it, as the campaign map draws it, then what the server said about it. Used for Forces needing orders and Forces in peril alike. */
+/** A Force's line: its image with the health bar above it, as the campaign map draws it, then what the server said about it. Used by every group that lists Forces. */
 export default function UnitNeedsOrdersItem({ item, onClickItem }: Props) {
   return (
     <NotificationItemShell item={item} onClickItem={onClickItem}>
@@ -20,7 +20,10 @@ export default function UnitNeedsOrdersItem({ item, onClickItem }: Props) {
             {item.iconSrc && <img src={item.iconSrc} alt={item.iconAlt ?? ""} className="block w-7 h-7 object-contain" draggable={false} />}
           </div>
         </div>
-        <div className="min-w-0 text-xs text-slate-900">{item.label}</div>
+        <div className="min-w-0">
+          <div className="text-xs text-slate-900">{item.label}</div>
+          {item.detail && <div className="text-[10px] text-slate-600">{item.detail}</div>}
+        </div>
       </div>
     </NotificationItemShell>
   );
