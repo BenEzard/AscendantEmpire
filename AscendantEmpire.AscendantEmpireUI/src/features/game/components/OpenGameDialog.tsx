@@ -23,8 +23,9 @@ export interface OpenGameDialogProps {
  *
  * The listing is scoped to the logged-in account, so every row is a game they hold an active player slot
  * in — there is no lobby of other people's games to wade through. Each game is a single row, and the
- * Campaign Turn column names whoever the campaign queue is currently waiting on, which is the one thing
- * that actually distinguishes "the game I can play now" from "the game I'm waiting on".
+ * Campaign Turn column names whoever the campaign queue is currently waiting on, while Battle Turns counts
+ * the battles waiting on the user. Together they distinguish "the game I can play now" from "the game I'm
+ * waiting on".
  */
 export default function OpenGameDialog({ show, onClose, onOpenGame }: OpenGameDialogProps) {
   const [filter, setFilter] = useState("");
@@ -131,13 +132,16 @@ export default function OpenGameDialog({ show, onClose, onOpenGame }: OpenGameDi
                   Size
                 </th>
                 <th className="px-3 py-2">Campaign Turn</th>
+                <th className="px-3 py-2" style={{ width: 130 }}>
+                  Battle Turns
+                </th>
               </tr>
             </thead>
 
             <tbody>
               {filteredGames.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="px-3 py-3 text-slate-500">
+                  <td colSpan={4} className="px-3 py-3 text-slate-500">
                     You are not currently in any games.
                   </td>
                 </tr>
@@ -195,6 +199,16 @@ export default function OpenGameDialog({ show, onClose, onOpenGame }: OpenGameDi
                             )}
                           </span>
                         </Tooltip>
+                      </td>
+
+                      <td className="px-3 py-2">
+                        {g.battleTurnsAwaiting > 0 ? (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                            {g.battleTurnsAwaiting} awaiting
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">–</span>
+                        )}
                       </td>
                     </tr>
                   );

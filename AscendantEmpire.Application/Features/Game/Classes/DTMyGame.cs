@@ -33,4 +33,7 @@ public class DTMyGame : IMyGame
 
     /// <inheritdoc />
     public bool IsYourTurn { get; set; }
+
+    /// <inheritdoc />
+    public int BattleTurnsAwaiting { get; set; }
 }

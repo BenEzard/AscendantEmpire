@@ -39,4 +39,7 @@ public interface IMyGame
 
     /// <summary>Whether the current campaign turn is the caller's own.</summary>
     bool IsYourTurn { get; }
+
+    /// <summary>How many Battles in this Game are waiting on the caller to take their battle turn.</summary>
+    int BattleTurnsAwaiting { get; }
 }

@@ -98,6 +98,7 @@ public class GamesController : ControllerBase
                 CurrentTurnPlayerId = g.CurrentTurnPlayerId,
                 CurrentTurnRulerLabel = g.CurrentTurnRulerLabel,
                 IsYourTurn = g.IsYourTurn,
+                BattleTurnsAwaiting = g.BattleTurnsAwaiting,
             }).ToList() ?? []
         });
     }

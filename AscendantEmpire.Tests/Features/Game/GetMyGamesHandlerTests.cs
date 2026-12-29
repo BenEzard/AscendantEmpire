@@ -248,6 +248,41 @@ internal class GetMyGamesHandlerTests : InMemoryTestBase
         Assert.That(game.CurrentTurnPlayerId, Is.Null);
     }
 
+    [Test, Description("Only open battles waiting on the caller count, so the dialog never sends them to a battle where they have nothing to do.")]
+    public async Task ShouldCountOnlyTheBattlesAwaitingTheCallersTurnAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            // A second battle awaiting the caller, beside the seeded one.
+            AddQueue(context, queueId: 20, gameId: _BATTLE_LANE_GAME_ID, TurnQueueType.Battle, battleId: 78);
+            AddParticipant(context, participantId: 20, queueId: 20, playerId: 5, TurnQueueParticipantStatus.TakingTurn, turnOrder: 1);
+
+            // The opponent's turn.
+            AddQueue(context, queueId: 21, gameId: _BATTLE_LANE_GAME_ID, TurnQueueType.Battle, battleId: 79);
+            AddParticipant(context, participantId: 21, queueId: 21, playerId: 5, TurnQueueParticipantStatus.Pending, turnOrder: 1);
+            AddParticipant(context, participantId: 22, queueId: 21, playerId: 50, TurnQueueParticipantStatus.TakingTurn, turnOrder: 2);
+
+            // A finished battle.
+            AddQueue(context, queueId: 22, gameId: _BATTLE_LANE_GAME_ID, TurnQueueType.Battle, battleId: 80, isCompleted: true);
+            AddParticipant(context, participantId: 23, queueId: 22, playerId: 5, TurnQueueParticipantStatus.TakingTurn, turnOrder: 1);
+
+            // A battle the caller has dropped out of.
+            AddQueue(context, queueId: 23, gameId: _BATTLE_LANE_GAME_ID, TurnQueueType.Battle, battleId: 81);
+            AddParticipant(context, participantId: 24, queueId: 23, playerId: 5, TurnQueueParticipantStatus.TakingTurn, turnOrder: 1, isActiveInLane: false);
+
+            await context.SaveChangesAsync();
+        }
+
+        MyGame battlingGame = await SingleGameAsync(_BATTLE_LANE_GAME_ID);
+        MyGame campaignTurnGame = await SingleGameAsync(_MY_TURN_GAME_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(battlingGame.BattleTurnsAwaiting, Is.EqualTo(2));
+            Assert.That(campaignTurnGame.BattleTurnsAwaiting, Is.Zero, "The caller's campaign turn is not a battle turn.");
+        }
+    }
+
     [Test, Description("A completed campaign lane's last taking-turn row is history rather than a live turn, so it must not be reported.")]
     public async Task ShouldIgnoreATakingTurnParticipantInACompletedLaneAsync()
     {

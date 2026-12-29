@@ -22,4 +22,7 @@ export type MyGame = {
   currentTurnPlayerId: number | null;
   currentTurnRulerLabel: string | null;
   isYourTurn: boolean;
+
+  // How many battles in this game are waiting on the caller's own battle turn.
+  battleTurnsAwaiting: number;
 };

@@ -54,4 +54,9 @@ public record MyGame
     /// Whether the current campaign turn is the caller's own.
     /// </summary>
     public bool IsYourTurn { get; init; }
+
+    /// <summary>
+    /// How many Battles in this Game are waiting on the caller to take their battle turn.
+    /// </summary>
+    public int BattleTurnsAwaiting { get; init; }
 }

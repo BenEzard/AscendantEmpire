@@ -46,20 +46,18 @@ internal sealed class GetMyGamesHandler(
 
         // Driven from the Player side rather than the Game side: the caller holds at most one slot per Game, so starting there gives one row per
         // Game for free, with no grouping to undo afterwards.
-        var rows = await (
-            from p in context.Players.AsNoTracking()
-            where p.UserId == request.UserId
-               && p.Status == PlayerStatus.Active
-            join gi in context.GameIndex.AsNoTracking()
-                on p.GameId equals gi.Id
-            where gi.CreationStatus == GameCreationStatus.SetupComplete
-               && gi.PlayStatus == GamePlayStatus.InProgress
-            select new
+        var rows = await context.Players
+            .AsNoTracking()
+            .Where(p => p.UserId == request.UserId)
+            .Where(p => p.Status == PlayerStatus.Active)
+            .Where(p => p.Game.CreationStatus == GameCreationStatus.SetupComplete)
+            .Where(p => p.Game.PlayStatus == GamePlayStatus.InProgress)
+            .Select(p => new
             {
-                GameId = gi.Id,
-                gi.GameName,
-                gi.MapWidth,
-                gi.MapHeight,
+                p.GameId,
+                p.Game.GameName,
+                p.Game.MapWidth,
+                p.Game.MapHeight,
 
                 YourPlayerId = p.Id,
                 p.RulerTitle,
@@ -73,7 +71,7 @@ internal sealed class GetMyGamesHandler(
                 // It has to behave as a left join. A Game sitting between turns, and one whose lane has not started, both have no participant
                 // taking a turn, and dropping those Games from the caller's own list would be worse than showing them with no ruler named.
                 CurrentTurn = context.TurnQueueParticipants
-                    .Where(tqp => tqp.TurnQueue.GameId == gi.Id)
+                    .Where(tqp => tqp.TurnQueue.GameId == p.GameId)
                     .Where(tqp => tqp.TurnQueue.QueueType == TurnQueueType.Campaign)
                     .Where(tqp => tqp.TurnQueue.BattleId == null)
                     .Where(tqp => tqp.TurnQueue.IsCompleted == false)
@@ -90,9 +88,19 @@ internal sealed class GetMyGamesHandler(
                         IsKnownToCaller = tqp.PlayerId == p.Id
                             || context.PlayerRelationships.Any(r => r.PlayerId == p.Id && r.OtherPlayerId == tqp.PlayerId && r.FirstContactRound != null)
                     })
-                    .FirstOrDefault()
-            }
-        ).ToListAsync(cancelToken);
+                    .FirstOrDefault(),
+
+                // The same predicate as BattleTurnQueueQuery, inlined for the same reason.
+                BattleTurnsAwaiting = context.TurnQueueParticipants
+                    .Where(tqp => tqp.TurnQueue.GameId == p.GameId)
+                    .Where(tqp => tqp.TurnQueue.QueueType == TurnQueueType.Battle)
+                    .Where(tqp => tqp.TurnQueue.BattleId != null)
+                    .Where(tqp => tqp.TurnQueue.IsCompleted == false)
+                    .Where(tqp => tqp.PlayerId == p.Id)
+                    .Where(tqp => tqp.IsActiveInLane)
+                    .Count(tqp => tqp.Status == TurnQueueParticipantStatus.TakingTurn)
+            })
+            .ToListAsync(cancelToken);
 
         List<MyGame> myGames = [.. rows
             .Select(r => new MyGame
@@ -113,7 +121,8 @@ internal sealed class GetMyGamesHandler(
                     { IsKnownToCaller: false } => UnknownPeople.DISPLAY_NAME,
                     _ => $"{r.CurrentTurn.RulerTitle} {r.CurrentTurn.RulerName} ({r.CurrentTurn.FactionName})"
                 },
-                IsYourTurn = r.CurrentTurn != null && r.CurrentTurn.PlayerId == r.YourPlayerId
+                IsYourTurn = r.CurrentTurn != null && r.CurrentTurn.PlayerId == r.YourPlayerId,
+                BattleTurnsAwaiting = r.BattleTurnsAwaiting
             })
             .OrderBy(g => g.GameName)];
 
