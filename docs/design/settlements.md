@@ -379,6 +379,8 @@ At the **end of every Campaign Round** (`FeedSettlements`, after the borders are
 
 The meal is drawn from the settlement's own bank and then its network, levelled across the set's Assets in rations, and recorded as the holder's usage for the round. Only what neither can cover is a shortfall: it makes people sick and then kills them, on the same footing as an underfed Force, with each group losing in proportion to its headcount. A group left with nobody is deleted.
 
+**A settlement does not eat in the round it is completed**, whatever its tier. Its people were already fed that round as the Force that built it, and its first harvest is not until the next round. It draws nothing from its bank or network, and nobody starves or is born, including where the builders went short, since they have already taken those losses. Its bank still feeds other settlements on its network as usual, and it eats as normal from the next round.
+
 ### Growth
 
 Straight after the meal, in the same process, every settlement **fed in full** grows on its own surplus. A settlement that went short by any amount does not grow that round, so it never starves and grows in the same step.

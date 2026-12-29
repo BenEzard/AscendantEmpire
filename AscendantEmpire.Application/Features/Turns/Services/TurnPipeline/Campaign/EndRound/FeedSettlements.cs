@@ -71,7 +71,7 @@ internal class FeedSettlements(
             return string.Empty;
         }
 
-        List<SettlementMeal> meals = await ReadMealsAsync(db, context.GameId, diet.QuantityPerPerson);
+        List<SettlementMeal> meals = await ReadMealsAsync(db, context.GameId, context.CurrentRoundNumber, diet.QuantityPerPerson);
 
         if (meals.Count == 0)
         {
@@ -270,15 +270,24 @@ internal class FeedSettlements(
     }
 
     /// <summary>
-    /// Every finished, standing Settlement in the Game with anybody in it, its groups, and what they need to eat this Round.
+    /// Every standing Settlement in the Game finished before this Round with anybody in it, its groups, and what they need to eat this Round.
     /// </summary>
-    /// <remarks>Tracked, because a group that starves is written back. Each group eats the ration its holder, the bank's Player, feeds it.</remarks>
-    private async Task<List<SettlementMeal>> ReadMealsAsync(AscendantEmpireContext db, int gameId, long quantityPerPerson)
+    /// <remarks>
+    /// <para>
+    /// Tracked, because a group that starves is written back. Each group eats the ration its holder, the bank's Player, feeds it.
+    /// </para>
+    /// <para>
+    /// A Settlement finished this Round is left out: its people already ate as the Force that built it, and it has had no harvest yet. One finished outside any
+    /// Turn matches no <c>PlayerTurn</c>, so it eats.
+    /// </para>
+    /// </remarks>
+    private async Task<List<SettlementMeal>> ReadMealsAsync(AscendantEmpireContext db, int gameId, int roundNumber, long quantityPerPerson)
     {
         int[] settlementIds = await db.Settlements
             .WhereComplete()
             .Where(settlement => settlement.GameId == gameId)
             .Where(settlement => settlement.StructureInstance.RemovedOnTurnId == null)
+            .Where(settlement => db.PlayerTurns.Any(turn => turn.Id == settlement.StructureInstance.CompletedOnTurnId && turn.RoundNumber == roundNumber) == false)
             .Select(settlement => settlement.Id)
             .ToArrayAsync();
 

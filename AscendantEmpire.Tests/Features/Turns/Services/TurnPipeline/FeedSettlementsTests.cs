@@ -12,6 +12,7 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Settlements;
+using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Games;
@@ -46,6 +47,8 @@ internal class FeedSettlementsTests : InMemoryTestBase
     private const int _PRISONERS_ASSET_ID = 902;
     private const int _WOOD_ASSET_ID = 903;
     private const int _OTHER_PLAYER_ID = 2;
+    private const int _PREVIOUS_ROUND_TURN_ID = 2;
+    private const int _CURRENT_ROUND_TURN_ID = 3;
 
     private FeedSettlements _process = null!;
     private int _gameId;
@@ -79,6 +82,10 @@ internal class FeedSettlementsTests : InMemoryTestBase
         };
 
         context.GameIndex.Add(game);
+
+        context.PlayerTurns.AddRange(
+            new PlayerTurn { Id = _PREVIOUS_ROUND_TURN_ID, TurnQueueId = 1, PlayerId = _PLAYER_ID, RoundNumber = _ROUND_NUMBER - 1 },
+            new PlayerTurn { Id = _CURRENT_ROUND_TURN_ID, TurnQueueId = 1, PlayerId = _PLAYER_ID, RoundNumber = _ROUND_NUMBER });
 
         // The prisoners are found by their code, which is how growth tells them apart. The wood is outside the Food set, so it feeds nobody.
         int storageClassId = await context.StorageClasses.Select(storageClass => storageClass.Id).SingleAsync();
@@ -224,6 +231,63 @@ internal class FeedSettlementsTests : InMemoryTestBase
         await FeedAsync();
 
         Assert.That(await HeldAsync(bankId), Is.EqualTo(100));
+    }
+
+    [Test, Description("The builders already ate as a Force this Round, so a Settlement completed in it with an empty bank starves nobody.")]
+    public async Task ShouldNotStarveASettlementWhenItCompletedThisRoundAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 0, completedOnTurnId: _CURRENT_ROUND_TURN_ID, people: [Civilians(healthy: 100)]);
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (100, 0) }));
+    }
+
+    [Test, Description("Growth is the second phase of a meal that a Settlement completed this Round does not have, so its bank is untouched and nobody is born.")]
+    public async Task ShouldNotFeedOrGrowASettlementWhenItCompletedThisRoundAsync()
+    {
+        int bankId = await AddVillageAsync(_VILLAGE_ID, berries: 1_000, completedOnTurnId: _CURRENT_ROUND_TURN_ID, people: [Civilians(healthy: 100)]);
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 100 + SettlementGrowthCalculator.FOOD_PER_NEW_PERSON);
+
+        await FeedAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await HeldAsync(bankId), Is.EqualTo(1_000));
+            Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (100, 0) }));
+        }
+    }
+
+    [Test, Description("Only the completion Round's meal is skipped, so a Settlement completed the Round before eats and grows as normal.")]
+    public async Task ShouldFeedAndGrowASettlementWhenItCompletedThePreviousRoundAsync()
+    {
+        int bankId = await AddVillageAsync(_VILLAGE_ID, berries: 1_000, completedOnTurnId: _PREVIOUS_ROUND_TURN_ID, people: [Civilians(healthy: 100)]);
+        await AddProductionAsync(_VILLAGE_ID, _berriesAssetId, produced: 100 + SettlementGrowthCalculator.FOOD_PER_NEW_PERSON);
+
+        await FeedAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await HeldAsync(bankId), Is.EqualTo(900));
+            Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (101, 0) }));
+        }
+    }
+
+    [Test, Description("A new Settlement skips only its own meal, so its bank still feeds an older Settlement on the same network.")]
+    public async Task ShouldStillFeedTheNetworkWhenOneOfItsSettlementsCompletedThisRoundAsync()
+    {
+        Guid network = Guid.NewGuid();
+        await AddVillageAsync(_VILLAGE_ID, berries: 0, networkKey: network, people: [Civilians(healthy: 40)]);
+        int newBankId = await AddVillageAsync(_SECOND_VILLAGE_ID, berries: 50, networkKey: network, completedOnTurnId: _CURRENT_ROUND_TURN_ID, people: [Civilians(healthy: 30)]);
+
+        await FeedAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await HeldAsync(newBankId), Is.EqualTo(10));
+            Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (40, 0) }));
+            Assert.That(await ReadPeopleAsync(_SECOND_VILLAGE_ID), Is.EqualTo(new[] { (30, 0) }));
+        }
     }
 
     [Test, Description("A Settlement fed in full grows by what its own harvest left over this Round, and growth spends none of the bank.")]
@@ -517,13 +581,19 @@ internal class FeedSettlementsTests : InMemoryTestBase
 
     private Task<int> AddVillageAsync(int settlementId, long berries, params PopulationSegment[] people)
     {
-        return AddVillageAsync(settlementId, berries, networkKey: null, removedOnTurnId: null, people);
+        return AddVillageAsync(settlementId, berries, networkKey: null, people: people);
     }
 
     /// <summary>
     /// Writes a finished village with its Structure and bank, holding the given berries and people, and returns the bank's id.
     /// </summary>
-    private async Task<int> AddVillageAsync(int settlementId, long berries, Guid? networkKey = null, int? removedOnTurnId = null, params PopulationSegment[] people)
+    private async Task<int> AddVillageAsync(
+        int settlementId,
+        long berries,
+        Guid? networkKey = null,
+        int? removedOnTurnId = null,
+        int completedOnTurnId = _PREVIOUS_ROUND_TURN_ID,
+        params PopulationSegment[] people)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -538,7 +608,7 @@ internal class FeedSettlementsTests : InMemoryTestBase
             SlotType = TileSlotType.Primary,
             OwnedByPlayerId = _PLAYER_ID,
             CreatedOnTurnId = 1,
-            CompletedOnTurnId = 2,
+            CompletedOnTurnId = completedOnTurnId,
             RemovedOnTurnId = removedOnTurnId
         });
 
