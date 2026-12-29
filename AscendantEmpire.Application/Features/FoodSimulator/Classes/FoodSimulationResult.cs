@@ -31,6 +31,11 @@ internal enum FoodSimulationOutcome
 internal sealed record FoodSimulationResult(FoodSimulationOutcome Outcome, int? VillageFinishedOnRound, IReadOnlyList<FoodSimulationRound> Rounds);
 
 /// <summary>
+/// One scenario played with the game's current values and with a trial's.
+/// </summary>
+internal sealed record FoodSimulationComparison(FoodSimulationResult Current, FoodSimulationResult Trial);
+
+/// <summary>
 /// One Round of a food simulation, with the people and the food as they stand at its end.
 /// </summary>
 /// <remarks>

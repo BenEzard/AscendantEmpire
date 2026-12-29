@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.FoodSimulator.Classes;
 using AscendantEmpire.Application.Features.Game.Services;
+using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Maps.Depletion.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
@@ -108,8 +109,20 @@ internal sealed class FoodSimulationValuesReader(
                 ScaledAmount.FromRaw(settler.Power),
                 ScaledAmount.FromRaw(settler.CampaignMovementPoints),
                 BuildDiet(settler.FoodSupplySetId, settler.FoodQuantity, rationCostsBySetId)),
-            VillageBuildPoints = ScaledAmount.FromRaw(villageBuildPoints!.Value)
+            VillageBuildPoints = ScaledAmount.FromRaw(villageBuildPoints!.Value),
+            YieldModifiersByTechnologyId = await ReadTechnologyYieldModifiersAsync(context, cancelToken)
         });
+    }
+
+    private static async Task<IReadOnlyDictionary<int, IReadOnlyList<YieldModifier>>> ReadTechnologyYieldModifiersAsync(AscendantEmpireContext context, CancellationToken cancelToken)
+    {
+        var grants = await context.TechnologyYieldModifierGrants
+            .Select(grant => new { grant.TechnologyId, Modifier = new YieldModifier(grant.Resource, grant.BiomeTypeId, grant.FlatValue, grant.PercentValue) })
+            .ToListAsync(cancelToken);
+
+        return grants
+            .GroupBy(grant => grant.TechnologyId)
+            .ToDictionary(group => group.Key, IReadOnlyList<YieldModifier> (group) => [.. group.Select(grant => grant.Modifier)]);
     }
 
     /// <summary>

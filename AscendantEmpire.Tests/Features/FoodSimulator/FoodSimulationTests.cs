@@ -1,11 +1,13 @@
 using AscendantEmpire.Application.Features.FoodSimulator.Classes;
 using AscendantEmpire.Application.Features.FoodSimulator.Services;
+using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
+using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
@@ -26,12 +28,120 @@ internal class FoodSimulationTests
     private const int _FORAGE_ASSET_ID = 1;
     private const int _BERRIES_ASSET_ID = 2;
     private const int _BERRIES_TYPE_ID = 10;
+    private const int _FISH_ASSET_ID = 3;
+    private const int _TECHNOLOGY_ID = 50;
     private const int _TROOPS = 100;
 
     /// <summary>More Forage than a hundred people eat in any run here.</summary>
     private static readonly ScaledAmount _AMPLE_FORAGE = ScaledAmount.FromWhole(10_000);
 
     private static int MinimumToFound => SettlementTierRules.For(SettlementTier.Village)!.MinimumTroops;
+
+    /// <summary>One change to each trial value and each kind of modifier, all of which <see cref="BuildTrialScenario"/> has a use for.</summary>
+    private static IEnumerable<TestCaseData> EveryTrialValue()
+    {
+        const int MODIFIER_ROUND = 8;
+        var half = new Dictionary<Ration, int> { [Ration.Half] = 100 };
+
+        (string Name, FoodSimulationTrial Trial)[] trials =
+        [
+            ("Biome yield", ChangeGrassland(new FoodSimulationBiomeTrial { BaseValues = new Dictionary<TileResource, ScaledAmount> { [TileResource.Forage] = ScaledAmount.FromWhole(300) } })),
+            ("Regeneration Percent", ChangeGrassland(new FoodSimulationBiomeTrial { RegenerationPercent = 1m })),
+            ("Labour requirement", ChangeGrassland(new FoodSimulationBiomeTrial { LabourRequirement = 90 })),
+            ("MapResource yield", ChangeBerries(new FoodSimulationMapResourceTrial { AmountPerUnitByAssetId = new Dictionary<int, ScaledAmount> { [_BERRIES_ASSET_ID] = ScaledAmount.FromWhole(2) } })),
+            ("MapResource ceiling", ChangeBerries(new FoodSimulationMapResourceTrial { Habitats = [new(BiomeType.Grassland, Geography: null) { MaximumQuantity = ScaledAmount.FromWhole(500) }] })),
+            ("MapResource growth", ChangeBerries(new FoodSimulationMapResourceTrial { Habitats = [new(BiomeType.Grassland, Geography: null) { GrowthPercentage = 0.5m }] })),
+            ("Village build points", new FoodSimulationTrial { VillageBuildPoints = ScaledAmount.FromWhole(_TROOPS * 2) }),
+            ("Food per new person", new FoodSimulationTrial { FoodPerNewPerson = 1_000 }),
+            ("Growth cap", new FoodSimulationTrial { GrowthRatePerThousand = 200 }),
+            ("Starvation severity", new FoodSimulationTrial { StarvationSeverityPerThousand = 1_000 }),
+            ("Ration productivity", new FoodSimulationTrial { ProductivityPerThousand = half }),
+            ("Ration fertility", new FoodSimulationTrial { FertilityPerThousand = half }),
+            ("River percentage", new FoodSimulationTrial { RiverPercentPerEdge = ScaledPercent.FromWholePercent(50) }),
+            ("Medium river Fish", new FoodSimulationTrial { MediumRiverFish = ScaledAmount.FromWhole(60) }),
+            ("Large river Fish", new FoodSimulationTrial { LargeRiverFish = ScaledAmount.FromWhole(60) }),
+            ("Take rate", new FoodSimulationTrial { StripRates = new Dictionary<ExtractionMethod, ScaledPercent> { [ExtractionMethod.Gather] = ScaledPercent.FromWholePercent(1) } }),
+            ("Village healing", new FoodSimulationTrial { VillageHealingRate = 1m }),
+            ("Wild healing", new FoodSimulationTrial { WildHealingRate = 1m }),
+            ("Golden age length", new FoodSimulationTrial { GoldenAgeLengthInRounds = 2 }),
+            ("Golden age growth cap", new FoodSimulationTrial { GoldenAgeGrowthRatePerThousand = 200 }),
+            ("Golden age newcomers", new FoodSimulationTrial { GoldenAgeNewcomersPerRound = 0 }),
+            ("Yield modifier", new FoodSimulationTrial { Modifiers = new() { Yields = [new(MODIFIER_ROUND, new YieldModifier(TileResource.Forage, BiomeType.Grassland, FlatValue: 0, PercentValue: 500))] } }),
+            ("Labour modifier", new FoodSimulationTrial { Modifiers = new() { Labour = [new(MODIFIER_ROUND, new LabourModifier(Biome: null, FlatValue: 0, PercentValue: -500))] } }),
+            ("Extraction modifier", new FoodSimulationTrial { Modifiers = new() { Extraction = [new(MODIFIER_ROUND, new ExtractionModifier(ExtractionMethod.Gather, FlatValue: 0, PercentValue: 500))] } })
+        ];
+
+        return trials.Select(entry => new TestCaseData(entry.Trial).SetArgDisplayNames(entry.Name));
+    }
+
+    [TestCaseSource(nameof(EveryTrialValue)), Description("Every trial value reaches the trial run and leaves the current one alone; one the simulation forgot to pass on would silently do nothing.")]
+    public void ShouldChangeOnlyTheTrialRun(FoodSimulationTrial trial)
+    {
+        FoodSimulationValues values = BuildTrialValues();
+        FoodSimulationResult untouched = FoodSimulation.Run(BuildTrialScenario(), values);
+
+        FoodSimulationComparison comparison = FoodSimulation.Compare(BuildTrialScenario(), values, trial);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(comparison.Current.Rounds, Is.EqualTo(untouched.Rounds));
+            Assert.That(comparison.Trial.Rounds, Is.Not.EqualTo(untouched.Rounds));
+        }
+    }
+
+    [Test, Description("With nothing overridden the two sides are the same, scheduled technology included, because a real technology is part of the game as it stands.")]
+    public void ShouldGiveTheSameResultOnBothSidesWithoutOverrides()
+    {
+        FoodSimulationScenario scenario = BuildTrialScenario() with { Technologies = [new FoodSimulationTechnology(_TECHNOLOGY_ID, FromRound: 9)] };
+
+        FoodSimulationComparison comparison = FoodSimulation.Compare(scenario, BuildTrialValues(), new FoodSimulationTrial());
+
+        Assert.That(comparison.Trial.Rounds, Is.EqualTo(comparison.Current.Rounds));
+    }
+
+    [Test, Description("A technology's bonus counts from the harvest of the Round it is scheduled for, and changes nothing before it.")]
+    public void ShouldApplyATechnologyFromItsRoundAndNotBefore()
+    {
+        const int FROM_ROUND = 9;
+
+        FoodSimulationValues values = BuildTrialValues();
+        FoodSimulationScenario scenario = BuildTrialScenario();
+
+        FoodSimulationResult without = FoodSimulation.Run(scenario, values);
+        FoodSimulationResult with = FoodSimulation.Run(scenario with { Technologies = [new FoodSimulationTechnology(_TECHNOLOGY_ID, FROM_ROUND)] }, values);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(with.Rounds.Take(FROM_ROUND - 1), Is.EqualTo(without.Rounds.Take(FROM_ROUND - 1)));
+            Assert.That(with.Rounds[FROM_ROUND - 1].FoodProduced, Is.GreaterThan(without.Rounds[FROM_ROUND - 1].FoodProduced));
+        }
+    }
+
+    [Test, Description("A technology that would change nothing, and a trial value the game could not hold, are refused rather than giving a misleading comparison.")]
+    public void ShouldRefuseATechnologyOrTrialThatCannotBePlayed()
+    {
+        FoodSimulationValues values = BuildTrialValues();
+        FoodSimulationScenario scenario = BuildTrialScenario();
+        FoodSimulationTechnology technology = new(_TECHNOLOGY_ID, FromRound: 2);
+
+        (FoodSimulationScenario Scenario, FoodSimulationTrial Trial)[] refused =
+        [
+            (scenario with { Technologies = [new FoodSimulationTechnology(999, FromRound: 2)] }, new FoodSimulationTrial()),
+            (scenario with { Technologies = [technology, technology with { FromRound = 3 }] }, new FoodSimulationTrial()),
+            (scenario, new FoodSimulationTrial { FoodPerNewPerson = 0 }),
+            (scenario, new FoodSimulationTrial { StripRates = new Dictionary<ExtractionMethod, ScaledPercent> { [ExtractionMethod.Mine] = ScaledPercent.FromWholePercent(10) } }),
+            (scenario, new FoodSimulationTrial { Biomes = new Dictionary<BiomeType, FoodSimulationBiomeTrial> { [BiomeType.Tundra] = new() } }),
+            (scenario, new FoodSimulationTrial { Modifiers = new() { Yields = [new(2, new YieldModifier(TileResource.Hunt, BiomeType.Grassland, FlatValue: 0, PercentValue: 200))] } })
+        ];
+
+        using (Assert.EnterMultipleScope())
+        {
+            foreach ((FoodSimulationScenario refusedScenario, FoodSimulationTrial trial) in refused)
+            {
+                Assert.That(() => FoodSimulation.Compare(refusedScenario, values, trial), Throws.ArgumentException);
+            }
+        }
+    }
 
     [Test, Description("A Settler below the village minimum on its founding Turn ends the run there, keeping the Rounds it had already played.")]
     public void ShouldEndTheRunWhenTheSettlerIsTooSmallToFound()
@@ -223,6 +333,58 @@ internal class FoodSimulationTests
             SurroundingTiles = [],
             Rounds = 10
         };
+    }
+
+    /// <summary>
+    /// A Settler that goes a little hungry on the way to a riverbank with berries, so it arrives with injured, and builds long enough for regrowth to matter, then a village on half rations that outlives its golden age.
+    /// </summary>
+    private static FoodSimulationScenario BuildTrialScenario()
+    {
+        return BuildScenario() with
+        {
+            StartingForage = ScaledAmount.Zero,
+            FoundOnRound = 3,
+            MovesUntilFounding = true,
+            CivilianRation = Ration.Half,
+            Rounds = 25,
+            FoundingTile = new FoodSimulationTile(BiomeType.Grassland)
+            {
+                Rivers = new TileRivers { North = RiverWidth.Medium, South = RiverWidth.Large },
+                Patches = [new FoodSimulationPatch(_BERRIES_TYPE_ID) { Quantity = ScaledAmount.FromWhole(600) }]
+            },
+            SurroundingTiles = [.. Enumerable.Repeat(new FoodSimulationTile(BiomeType.Grassland), 3)]
+        };
+    }
+
+    private static FoodSimulationValues BuildTrialValues()
+    {
+        FoodSimulationValues values = BuildValues(grasslandForage: 90, villageBuildPoints: _TROOPS * 4);
+
+        var diet = new FoodSimulationDiet(
+            ScaledAmount.FromWhole(1),
+            new[] { _FORAGE_ASSET_ID, _BERRIES_ASSET_ID, _FISH_ASSET_ID }.ToDictionary(assetId => assetId, _ => ScaledAmount.Scale));
+
+        return values with
+        {
+            CivilianDiet = diet,
+            Settler = values.Settler with { Diet = diet },
+            SustenanceAssetIds = new Dictionary<SustenanceResource, int> { [SustenanceResource.Forage] = _FORAGE_ASSET_ID, [SustenanceResource.Fish] = _FISH_ASSET_ID },
+            StorageClassIdByBankableAssetId = new Dictionary<int, int> { [_FORAGE_ASSET_ID] = 1, [_BERRIES_ASSET_ID] = 1, [_FISH_ASSET_ID] = 1 },
+            YieldModifiersByTechnologyId = new Dictionary<int, IReadOnlyList<YieldModifier>>
+            {
+                [_TECHNOLOGY_ID] = [new YieldModifier(TileResource.Forage, BiomeType.Grassland, FlatValue: 0, PercentValue: 200)]
+            }
+        };
+    }
+
+    private static FoodSimulationTrial ChangeGrassland(FoodSimulationBiomeTrial change)
+    {
+        return new FoodSimulationTrial { Biomes = new Dictionary<BiomeType, FoodSimulationBiomeTrial> { [BiomeType.Grassland] = change } };
+    }
+
+    private static FoodSimulationTrial ChangeBerries(FoodSimulationMapResourceTrial change)
+    {
+        return new FoodSimulationTrial { MapResourceTypes = new Dictionary<int, FoodSimulationMapResourceTrial> { [_BERRIES_TYPE_ID] = change } };
     }
 
     private static FoodSimulationValues BuildValues(int grasslandForage = 500, int villageBuildPoints = _TROOPS * 2)

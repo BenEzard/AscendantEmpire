@@ -54,14 +54,19 @@ internal static class SettlementGrowthCalculator
     /// <param name="surplus">This Round's food produced less this Round's meal, in rations.</param>
     /// <param name="eligibleHealthy">The healthy people of every group that can grow.</param>
     /// <param name="growthRatePerThousand">The growth cap, which a <see cref="GoldenAge"/> raises.</param>
-    public static int CalculateNewPeople(ScaledAmount surplus, int eligibleHealthy, int growthRatePerThousand = MAX_GROWTH_RATE_PER_THOUSAND)
+    /// <param name="foodPerNewPerson">The surplus rations that buy one new person.</param>
+    public static int CalculateNewPeople(
+        ScaledAmount surplus,
+        int eligibleHealthy,
+        int growthRatePerThousand = MAX_GROWTH_RATE_PER_THOUSAND,
+        long foodPerNewPerson = FOOD_PER_NEW_PERSON)
     {
         if (surplus <= ScaledAmount.Zero || eligibleHealthy <= 0)
         {
             return 0;
         }
 
-        long affordable = surplus.RawValue / ScaledAmount.FromWhole(FOOD_PER_NEW_PERSON).RawValue;
+        long affordable = surplus.RawValue / ScaledAmount.FromWhole(foodPerNewPerson).RawValue;
         long cap = Math.Max(1, eligibleHealthy * (long)growthRatePerThousand / _PER_THOUSAND);
 
         return (int)Math.Min(affordable, cap);
@@ -72,9 +77,10 @@ internal static class SettlementGrowthCalculator
     /// </summary>
     /// <remarks>Children cut away are simply not born; the surplus was never spent, so nothing is refunded.</remarks>
     /// <returns>The children of each group, in the order given.</returns>
-    public static int[] ApplyFertility(IReadOnlyList<int> shares, IReadOnlyList<Ration> rations)
+    /// <param name="values">What each ration does, or <see langword="null"/> for the game's own figures.</param>
+    public static int[] ApplyFertility(IReadOnlyList<int> shares, IReadOnlyList<Ration> rations, RationEffectValues? values = null)
     {
-        return [.. shares.Select((share, index) => (int)((long)share * RationEffects.FertilityPerThousand(rations[index]) / RationEffects.PER_THOUSAND))];
+        return [.. shares.Select((share, index) => (int)((long)share * RationEffects.FertilityPerThousand(rations[index], values) / RationEffects.PER_THOUSAND))];
     }
 
     /// <summary>

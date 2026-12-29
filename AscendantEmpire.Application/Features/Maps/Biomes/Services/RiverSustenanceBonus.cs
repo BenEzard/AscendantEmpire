@@ -1,3 +1,4 @@
+using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Enums.Maps;
@@ -22,21 +23,6 @@ namespace AscendantEmpire.Application.Features.Maps.Biomes.Services;
 internal static class RiverSustenanceBonus
 {
     /// <summary>
-    /// The percentage each river edge adds to Forage, Hunt and Fodder, whatever the river's width.
-    /// </summary>
-    private static readonly ScaledPercent _PERCENT_BONUS_PER_EDGE = ScaledPercent.FromWholePercent(20);
-
-    /// <summary>
-    /// The flat Fish a single Medium river edge adds.
-    /// </summary>
-    private static readonly ScaledAmount _MEDIUM_RIVER_FISH = ScaledAmount.FromWhole(15);
-
-    /// <summary>
-    /// The flat Fish a single Large river edge adds.
-    /// </summary>
-    private static readonly ScaledAmount _LARGE_RIVER_FISH = ScaledAmount.FromWhole(30);
-
-    /// <summary>
     /// Adds whatever the tile's rivers are worth to one of its sustenance values.
     /// </summary>
     /// <remarks>
@@ -52,8 +38,9 @@ internal static class RiverSustenanceBonus
     /// <param name="value">The value to adjust - a Player's effective value, or a biome's regeneration base. <see langword="null"/> when the biome has no such resource.</param>
     /// <param name="resource">Which resource <paramref name="value"/> belongs to.</param>
     /// <param name="rivers">The tile's four edges, or <see langword="null"/> when they are not known, which is read as no rivers.</param>
+    /// <param name="bonus">What each edge is worth, or <see langword="null"/> for the game's own figures.</param>
     /// <returns>The adjusted value, or <see langword="null"/> where there is nothing to adjust and no Fish to add.</returns>
-    internal static ScaledAmount? Apply(ScaledAmount? value, SustenanceResource resource, TileRivers? rivers, bool isWater)
+    internal static ScaledAmount? Apply(ScaledAmount? value, SustenanceResource resource, TileRivers? rivers, bool isWater, RiverBonusValues? bonus = null)
     {
         // A water tile fishes its own biome, and nothing a river does changes that.
         if (isWater || rivers is null || rivers.HasAny == false)
@@ -61,10 +48,12 @@ internal static class RiverSustenanceBonus
             return value;
         }
 
+        bonus ??= RiverBonusValues.Default;
+
         ScaledAmount? adjustedValue = resource switch
         {
-            SustenanceResource.Forage or SustenanceResource.Hunt or SustenanceResource.Fodder => AddEdgePercentage(value, rivers),
-            SustenanceResource.Fish => AddEdgeFish(value, rivers),
+            SustenanceResource.Forage or SustenanceResource.Hunt or SustenanceResource.Fodder => AddEdgePercentage(value, rivers, bonus),
+            SustenanceResource.Fish => AddEdgeFish(value, rivers, bonus),
 
             // A resource outside the enum is nothing this can speak for.
             _ => value
@@ -92,7 +81,7 @@ internal static class RiverSustenanceBonus
     /// <summary>
     /// Adds the percentage every river edge is worth, summed rather than compounded across the edges.
     /// </summary>
-    private static ScaledAmount? AddEdgePercentage(ScaledAmount? value, TileRivers rivers)
+    private static ScaledAmount? AddEdgePercentage(ScaledAmount? value, TileRivers rivers, RiverBonusValues bonus)
     {
         // A biome with no Hunt is not given Hunt by a river, and the same holds for Forage and Fodder.
         if (value is null)
@@ -103,7 +92,7 @@ internal static class RiverSustenanceBonus
         int edgeCount = CountRiverEdges(rivers);
 
         // Summed into one percentage and applied once, so two edges are +40% rather than 1.2 x 1.2.
-        ScaledPercent totalPercent = ScaledPercent.FromRaw(_PERCENT_BONUS_PER_EDGE.RawValue * edgeCount);
+        ScaledPercent totalPercent = ScaledPercent.FromRaw(bonus.PercentPerEdge.RawValue * edgeCount);
 
         return value.Value.AddBonus(totalPercent);
     }
@@ -111,9 +100,9 @@ internal static class RiverSustenanceBonus
     /// <summary>
     /// Adds the flat Fish every river edge is worth, giving a dry tile a Fish value where it had none.
     /// </summary>
-    private static ScaledAmount? AddEdgeFish(ScaledAmount? value, TileRivers rivers)
+    private static ScaledAmount? AddEdgeFish(ScaledAmount? value, TileRivers rivers, RiverBonusValues bonus)
     {
-        ScaledAmount fishBonus = GetEdgeFish(rivers.North) + GetEdgeFish(rivers.East) + GetEdgeFish(rivers.South) + GetEdgeFish(rivers.West);
+        ScaledAmount fishBonus = GetEdgeFish(rivers.North, bonus) + GetEdgeFish(rivers.East, bonus) + GetEdgeFish(rivers.South, bonus) + GetEdgeFish(rivers.West, bonus);
 
         if (fishBonus == ScaledAmount.Zero)
         {
@@ -127,12 +116,12 @@ internal static class RiverSustenanceBonus
     /// <summary>
     /// The flat Fish one edge is worth, by the width of the river on it.
     /// </summary>
-    private static ScaledAmount GetEdgeFish(RiverWidth width)
+    private static ScaledAmount GetEdgeFish(RiverWidth width, RiverBonusValues bonus)
     {
         return width switch
         {
-            RiverWidth.Medium => _MEDIUM_RIVER_FISH,
-            RiverWidth.Large => _LARGE_RIVER_FISH,
+            RiverWidth.Medium => bonus.MediumRiverFish,
+            RiverWidth.Large => bonus.LargeRiverFish,
             _ => ScaledAmount.Zero
         };
     }

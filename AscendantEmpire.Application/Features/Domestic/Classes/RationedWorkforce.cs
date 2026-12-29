@@ -13,9 +13,10 @@ internal static class RationedWorkforce
     /// <remarks>
     /// Rounded once over the Settlement rather than per group, so small groups on a short ration still add up to whole workers.
     /// </remarks>
-    public static int Calculate(IEnumerable<(int Healthy, Ration Ration)> groups)
+    /// <param name="values">What each ration does, or <see langword="null"/> for the game's own figures.</param>
+    public static int Calculate(IEnumerable<(int Healthy, Ration Ration)> groups, RationEffectValues? values = null)
     {
-        long perThousand = groups.Sum(group => (long)group.Healthy * RationEffects.ProductivityPerThousand(group.Ration));
+        long perThousand = groups.Sum(group => (long)group.Healthy * RationEffects.ProductivityPerThousand(group.Ration, values));
 
         return (int)(perThousand / RationEffects.PER_THOUSAND);
     }

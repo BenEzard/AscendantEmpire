@@ -51,6 +51,7 @@ internal static class TileFoodSources
     /// </param>
     /// <param name="mapResourceStocks">The MapResource instances standing on the tile, as the caller read them.</param>
     /// <param name="rivers">The tile's four river edges, or <see langword="null"/> when they are not known, which is read as no rivers.</param>
+    /// <param name="riverBonus">What each river edge is worth, or <see langword="null"/> for the game's own figures.</param>
     /// <returns>
     /// One entry per source. A biome resource the tile does not have at all (a null effective value) is left out - unlike a stripped one, which is offered
     /// at 0, because it is still a thing the tile grows.
@@ -63,7 +64,8 @@ internal static class TileFoodSources
         IReadOnlyDictionary<SustenanceResource, int> sustenanceAssetIds,
         IReadOnlyDictionary<int, long> amountPerUnitByAssetId,
         IReadOnlyCollection<TileMapResourceStock> mapResourceStocks,
-        TileRivers? rivers = null)
+        TileRivers? rivers = null,
+        RiverBonusValues? riverBonus = null)
     {
         var sources = new List<FoodSource>();
 
@@ -76,7 +78,7 @@ internal static class TileFoodSources
             }
 
             // The rivers are applied to the Player's effective value, before anything taken is removed: a river raises what the tile holds, not what is left of it.
-            ScaledAmount? effectiveValue = RiverSustenanceBonus.Apply(values.GetValue(biome, resource), resource, rivers, isWater);
+            ScaledAmount? effectiveValue = RiverSustenanceBonus.Apply(values.GetValue(biome, resource), resource, rivers, isWater, riverBonus);
 
             ScaledAmount? availableValue = YieldValueCalculator.CalculateAvailableValue(effectiveValue, DepletionTaken.GetTaken(depletion, resource));
 

@@ -8,7 +8,7 @@ namespace AscendantEmpire.Application.Features.Domestic.Classes;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Productivity and fertility are lookup tables rather than formulas, per thousand so the arithmetic stays integer. Both are starting values to tune; a full
+/// Productivity and fertility are lookup tables (<see cref="RationEffectValues"/>) rather than formulas, per thousand so the arithmetic stays integer. Both are starting values to tune; a full
 /// ration leaves everything as it was before rations existed. See <c>docs/superpowers/specs/2026-12-22-rations-design.md</c>.
 /// </para>
 /// <para>
@@ -24,33 +24,24 @@ internal static class RationEffects
     /// <summary>
     /// How much of a full day's work one healthy person on this ration does, per thousand.
     /// </summary>
-    public static int ProductivityPerThousand(Ration ration)
+    /// <param name="values">The table to read, or <see langword="null"/> for the game's own.</param>
+    public static int ProductivityPerThousand(Ration ration, RationEffectValues? values = null)
     {
-        return ration switch
-        {
-            Ration.Quarter => 400,
-            Ration.Half => 700,
-            Ration.ThreeQuarters => 900,
-            Ration.Full => 1_000,
-            Ration.Generous => 1_050,
-            _ => throw new ArgumentOutOfRangeException(nameof(ration), ration, "Not a ration.")
-        };
+        return Read((values ?? RationEffectValues.Default).ProductivityPerThousand, ration);
     }
 
     /// <summary>
     /// The share of its children a group on this ration has, per thousand.
     /// </summary>
-    public static int FertilityPerThousand(Ration ration)
+    /// <inheritdoc cref="ProductivityPerThousand" path="/param"/>
+    public static int FertilityPerThousand(Ration ration, RationEffectValues? values = null)
     {
-        return ration switch
-        {
-            Ration.Quarter => 0,
-            Ration.Half => 250,
-            Ration.ThreeQuarters => 600,
-            Ration.Full => 1_000,
-            Ration.Generous => 1_000,
-            _ => throw new ArgumentOutOfRangeException(nameof(ration), ration, "Not a ration.")
-        };
+        return Read((values ?? RationEffectValues.Default).FertilityPerThousand, ration);
+    }
+
+    private static int Read(IReadOnlyDictionary<Ration, int> table, Ration ration)
+    {
+        return table.TryGetValue(ration, out int perThousand) ? perThousand : throw new ArgumentOutOfRangeException(nameof(ration), ration, "Not a ration.");
     }
 
     /// <summary>

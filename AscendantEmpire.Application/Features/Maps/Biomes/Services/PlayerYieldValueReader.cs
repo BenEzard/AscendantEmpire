@@ -32,41 +32,24 @@ internal sealed class PlayerYieldValueReader : IPlayerYieldValueReader
             })
             .ToListAsync(cancelToken);
 
-        // One total per resource and biome, summed across every source granting it. A null biome is the "every biome" total, which counts towards each biome.
-        Dictionary<(TileResource Resource, BiomeType? Biome), ModifierTotals> totals = await context.PlayerYieldModifiers
+        // Summed in the database, one total per resource and biome across every source granting it.
+        List<YieldModifier> totals = await context.PlayerYieldModifiers
             .Where(modifier => modifier.PlayerId == playerId)
             .GroupBy(modifier => new { modifier.Resource, modifier.BiomeTypeId })
-            .Select(group => new
-            {
+            .Select(group => new YieldModifier(
                 group.Key.Resource,
                 group.Key.BiomeTypeId,
-                FlatValue = group.Sum(modifier => modifier.FlatValue),
-                PercentValue = group.Sum(modifier => modifier.PercentValue)
-            })
-            .ToDictionaryAsync(group => (group.Resource, group.BiomeTypeId), group => new ModifierTotals(group.FlatValue, group.PercentValue), cancelToken);
+                group.Sum(modifier => modifier.FlatValue),
+                group.Sum(modifier => modifier.PercentValue)))
+            .ToListAsync(cancelToken);
 
-        Dictionary<(BiomeType Biome, TileResource Resource), ScaledAmount?> values = biomes
+        Dictionary<(BiomeType Biome, TileResource Resource), ScaledAmount?> baseValues = biomes
             .SelectMany(_ => _TILE_RESOURCES, (biome, resource) => (Biome: biome, Resource: resource))
-            .ToDictionary(pair => (pair.Biome.BiomeType, pair.Resource), pair => CalculateValue(pair.Biome, pair.Resource, totals));
+            .ToDictionary(
+                pair => (pair.Biome.BiomeType, pair.Resource),
+                pair => pair.Biome.GetBaseValue(pair.Resource) is long baseRawValue ? ScaledAmount.FromRaw(baseRawValue) : (ScaledAmount?)null);
 
-        return new PlayerYieldValues(playerId, values);
-    }
-
-    /// <summary>
-    /// One biome's effective yield of one resource: its base with the biome's own modifier totals and the every-biome totals applied.
-    /// </summary>
-    private static ScaledAmount? CalculateValue(BiomeBaseValues biome, TileResource resource, Dictionary<(TileResource Resource, BiomeType? Biome), ModifierTotals> totals)
-    {
-        ModifierTotals biomeTotals = totals.GetValueOrDefault((resource, biome.BiomeType));
-        ModifierTotals everyBiomeTotals = totals.GetValueOrDefault((resource, null));
-
-        long? baseRawValue = biome.GetBaseValue(resource);
-        ScaledAmount? baseValue = baseRawValue is null ? null : ScaledAmount.FromRaw(baseRawValue.Value);
-
-        long flatRawTotal = checked(biomeTotals.FlatValue + everyBiomeTotals.FlatValue);
-        long percentRawTotal = checked(biomeTotals.PercentValue + everyBiomeTotals.PercentValue);
-
-        return YieldValueCalculator.CalculateEffectiveValue(baseValue, ScaledAmount.FromRaw(flatRawTotal), ScaledPercent.FromRaw(percentRawTotal));
+        return PlayerYieldValues.FromModifiers(playerId, baseValues, totals);
     }
 
     /// <summary>
@@ -101,9 +84,4 @@ internal sealed class PlayerYieldValueReader : IPlayerYieldValueReader
             };
         }
     }
-
-    /// <summary>
-    /// The summed flat and percent parts of the modifiers for one resource and biome, each stored scaled; zero where there are none.
-    /// </summary>
-    private readonly record struct ModifierTotals(long FlatValue, long PercentValue);
 }

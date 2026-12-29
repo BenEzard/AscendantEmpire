@@ -1,3 +1,4 @@
+using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Enums.Maps;
 
@@ -15,6 +16,31 @@ internal sealed class PlayerYieldValues(int playerId, IReadOnlyDictionary<(Biome
     /// The Player these values belong to.
     /// </summary>
     public int PlayerId { get; } = playerId;
+
+    /// <summary>
+    /// The yields once every modifier for a resource, in its biome or in every biome, is summed and applied to the base.
+    /// </summary>
+    /// <param name="baseValues">Each biome's base yield of each resource, <see langword="null"/> where the biome does not have it.</param>
+    public static PlayerYieldValues FromModifiers(
+        int playerId,
+        IReadOnlyDictionary<(BiomeType Biome, TileResource Resource), ScaledAmount?> baseValues,
+        IReadOnlyCollection<YieldModifier> modifiers)
+    {
+        return new PlayerYieldValues(playerId, baseValues.ToDictionary(
+            entry => entry.Key,
+            entry =>
+            {
+                YieldModifier[] applicable =
+                [
+                    .. modifiers.Where(modifier => modifier.Resource == entry.Key.Resource && (modifier.Biome is null || modifier.Biome == entry.Key.Biome))
+                ];
+
+                return YieldValueCalculator.CalculateEffectiveValue(
+                    entry.Value,
+                    ScaledAmount.FromRaw(applicable.Sum(modifier => modifier.FlatValue)),
+                    ScaledPercent.FromRaw(applicable.Sum(modifier => modifier.PercentValue)));
+            }));
+    }
 
     /// <summary>
     /// The Player's yield of one resource in one biome.

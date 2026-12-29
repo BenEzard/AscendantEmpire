@@ -29,7 +29,7 @@ internal static class StarvationCasualtyCalculator
     /// food - that is the whole mechanic - and the tile toolbar's support forecast is only worth reading if a Player can turn "this tile will not feed me"
     /// into "and here is what it will cost me". The chance belongs in <see cref="_MIN_DEAD_SHARE_PER_THOUSAND"/>, on who dies rather than on how many suffer.
     /// </remarks>
-    private const long _STARVATION_SEVERITY_PER_THOUSAND = 340;
+    internal const long STARVATION_SEVERITY_PER_THOUSAND = 340;
 
     /// <summary>The least of a Turn's casualties that die rather than being wounded, per thousand.</summary>
     private const int _MIN_DEAD_SHARE_PER_THOUSAND = 100;
@@ -81,7 +81,7 @@ internal static class StarvationCasualtyCalculator
     {
         ArgumentNullException.ThrowIfNull(random);
 
-        int casualties = CountCasualties(troops, need, shortfall);
+        int casualties = CountCasualties(troops, need, shortfall, STARVATION_SEVERITY_PER_THOUSAND);
 
         if (casualties == 0)
         {
@@ -97,12 +97,18 @@ internal static class StarvationCasualtyCalculator
     /// </summary>
     /// <inheritdoc cref="Calculate(int, ScaledAmount, ScaledAmount, Random)" path="/param[@name='troops' or @name='need' or @name='shortfall']"/>
     /// <param name="deadSharePerThousand">The share of the casualties that die, such as <see cref="AVERAGE_DEAD_SHARE_PER_THOUSAND"/>.</param>
-    public static StarvationCasualties Calculate(int troops, ScaledAmount need, ScaledAmount shortfall, int deadSharePerThousand)
+    /// <param name="severityPerThousand">The share lost in a Turn with no food at all.</param>
+    public static StarvationCasualties Calculate(
+        int troops,
+        ScaledAmount need,
+        ScaledAmount shortfall,
+        int deadSharePerThousand,
+        long severityPerThousand = STARVATION_SEVERITY_PER_THOUSAND)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(deadSharePerThousand);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(deadSharePerThousand, _PER_THOUSAND);
 
-        return Split(CountCasualties(troops, need, shortfall), deadSharePerThousand);
+        return Split(CountCasualties(troops, need, shortfall, severityPerThousand), deadSharePerThousand);
     }
 
     private static StarvationCasualties Split(int casualties, int deadSharePerThousand)
@@ -115,7 +121,7 @@ internal static class StarvationCasualtyCalculator
     /// <summary>
     /// How many are lost, dead and wounded together.
     /// </summary>
-    private static int CountCasualties(int troops, ScaledAmount need, ScaledAmount shortfall)
+    private static int CountCasualties(int troops, ScaledAmount need, ScaledAmount shortfall, long severityPerThousand)
     {
         if (troops <= 0 || need.RawValue <= 0 || shortfall.RawValue <= 0)
         {
@@ -128,7 +134,7 @@ internal static class StarvationCasualtyCalculator
 
         // Int128 throughout the multiply: troops in the millions against a shortfall in thousandths overflows a long well before the division brings it back
         // down to a casualty count.
-        Int128 lostExactly = (Int128)troops * shortfallRaw * _STARVATION_SEVERITY_PER_THOUSAND;
+        Int128 lostExactly = (Int128)troops * shortfallRaw * severityPerThousand;
         Int128 divisor = (Int128)need.RawValue * _PER_THOUSAND;
 
         // Integer division truncates towards zero, and neither side is ever negative here, so this is the floor.

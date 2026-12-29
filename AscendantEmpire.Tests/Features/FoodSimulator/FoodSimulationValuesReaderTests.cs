@@ -3,6 +3,7 @@ using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.FoodSimulator.Classes;
 using AscendantEmpire.Application.Features.FoodSimulator.Services;
 using AscendantEmpire.Application.Features.Game.Services;
+using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Maps.Depletion.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
@@ -11,11 +12,13 @@ using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.Structures;
+using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Structures;
+using AscendantEmpire.Domain.Enums.Technologies;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
@@ -89,6 +92,41 @@ internal class FoodSimulationValuesReaderTests : InMemoryTestBase
         FoodSimulationValues values = await ReadAsync();
 
         Assert.That(values.StorageClassIdByBankableAssetId, Is.EquivalentTo(new Dictionary<int, int> { [_FORAGE_ASSET_ID] = _STORAGE_CLASS_ID }));
+    }
+
+    [Test, Description("A technology's yield bonuses are its real grants from the live catalogue, and one that grants none is left out so a scenario cannot schedule it.")]
+    public async Task ShouldReadTheYieldBonusesEachTechnologyGrantsAsync()
+    {
+        await SeedCatalogueAsync();
+
+        var grassland = new Technology
+        {
+            Code = "Grassland",
+            DisplayName = "Grassland",
+            IconPath = string.Empty,
+            Era = TechnologyEra.Stone,
+            SortOrder = 1,
+            YieldModifierGrants =
+            [
+                new TechnologyYieldModifierGrant { Resource = TileResource.Forage, BiomeTypeId = BiomeType.Grassland, PercentValue = 170 },
+                new TechnologyYieldModifierGrant { Resource = TileResource.Wood, FlatValue = 3_000 }
+            ]
+        };
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.Technologies.AddRange(grassland, new Technology { Code = "Pottery", DisplayName = "Pottery", IconPath = string.Empty, Era = TechnologyEra.Stone, SortOrder = 2 });
+            await context.SaveChangesAsync();
+        }
+
+        FoodSimulationValues values = await ReadAsync();
+
+        Assert.That(values.YieldModifiersByTechnologyId.Keys, Is.EqualTo(new[] { grassland.Id }));
+        Assert.That(values.YieldModifiersByTechnologyId[grassland.Id], Is.EquivalentTo(new[]
+        {
+            new YieldModifier(TileResource.Forage, BiomeType.Grassland, FlatValue: 0, PercentValue: 170),
+            new YieldModifier(TileResource.Wood, Biome: null, FlatValue: 3_000, PercentValue: 0)
+        }));
     }
 
     [Test, Description("An unseeded database is refused naming everything missing at once, rather than failing part-way through a simulation.")]

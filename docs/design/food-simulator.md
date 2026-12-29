@@ -1,13 +1,14 @@
 # Food simulator
 
-The food simulator plays out one Settler and the village it founds, Round by Round, without playing the game. It answers balancing questions such as "how much Forage must a Settler start with to survive founding on a desert?" by running the game's own calculators over a scenario. It has no API or page: it is called in code, through `FoodSimulation.Run(scenario, values)`.
+The food simulator plays out one Settler and the village it founds, Round by Round, without playing the game. It answers balancing questions such as "how much Forage must a Settler start with to survive founding on a desert?" by running the game's own calculators over a scenario. It has no API or page: it is called in code, through `FoodSimulation.Run(scenario, values)` for one run or `FoodSimulation.Compare(scenario, values, trial)` to try a change against the game as it stands.
 
 ## The parts
 
 | Part | What it does |
 | --- | --- |
-| [FoodSimulationScenario](../../AscendantEmpire.Application/Features/FoodSimulator/Classes/FoodSimulationScenario.cs) | What to play: the Settler, the land, when it founds, the rations and how many Rounds. |
-| [FoodSimulationValues](../../AscendantEmpire.Application/Features/FoodSimulator/Classes/FoodSimulationValues.cs) | The catalogue figures to play it with: Biomes, MapResource types, diets, the Settler design and the village's build points. Plain values, so a caller can change one and run the scenario again. |
+| [FoodSimulationScenario](../../AscendantEmpire.Application/Features/FoodSimulator/Classes/FoodSimulationScenario.cs) | What to play: the Settler, the land, when it founds, the rations, the technologies that arrive and how many Rounds. |
+| [FoodSimulationValues](../../AscendantEmpire.Application/Features/FoodSimulator/Classes/FoodSimulationValues.cs) | The figures to play it with. From the catalogue: Biomes, MapResource types, diets, the Settler design, the village's build points and the yield bonuses each technology grants. From code: [FoodSimulationRules](../../AscendantEmpire.Application/Features/FoodSimulator/Classes/FoodSimulationRules.cs), which start at the calculators' own constants. |
+| [FoodSimulationTrial](../../AscendantEmpire.Application/Features/FoodSimulator/Classes/FoodSimulationTrial.cs) | The changes to try out. Anything left unset keeps the game's current value. |
 | [FoodSimulationValuesReader](../../AscendantEmpire.Application/Features/FoodSimulator/Services/FoodSimulationValuesReader.cs) | Loads those figures from the live catalogue rather than the seed classes, so edits made in the Entity Setup Tool count. If the catalogue is incomplete it names everything missing. |
 | [FoodSimulation](../../AscendantEmpire.Application/Features/FoodSimulator/Services/FoodSimulation.cs) | Plays the scenario. Pure: it never touches the database, and the same inputs always give the same result. |
 | [FoodSimulationResult](../../AscendantEmpire.Application/Features/FoodSimulator/Classes/FoodSimulationResult.cs) | How the run ended, the Round the village finished, and a row for each Round. |
@@ -41,10 +42,42 @@ The village counts as the Player's first, so it has a golden age. A scenario can
 | `ConstructionAbandoned` | The Settler became too weak to finish within the game's limit, so it gave up. |
 | `Starved` | Nobody was left. |
 
+## Trying out a change
+
+`Compare` plays the same scenario twice, on the values it is given and on a copy with the trial's changes made, and returns both results. The values it is given are not altered, and nothing is saved to the catalogue.
+
+A trial can change:
+
+| Value | Set for |
+| --- | --- |
+| Base yields, Regeneration Percent and labour requirement | Each Biome |
+| Amount per unit | Each Asset a MapResource type yields |
+| Maximum quantity and growth | Each habitat of a MapResource type, named by the Biome and Geography the catalogue gives it. What a patch starts with is part of the scenario instead. |
+| Village build points | The village |
+| Food per new person and the growth cap | Every village |
+| Starvation severity | The Settler and the village alike |
+| Productivity and fertility | Each ration |
+| The percentage per river edge, and the Fish from a Medium and a Large edge | Every river |
+| Take rate | Each extraction method a village works patches by |
+| Healing rate | The village, and separately the Settler on unowned land |
+| Golden age length, growth cap and newcomers | The village's golden age |
+
+A figure the game could not play with is refused, such as no food per new person or a Biome the values do not hold.
+
+### Technology and modifiers
+
+A scenario names the technologies that arrive and the Round each one counts from. Their yield bonuses are the technology's real grants. They count in both runs of a comparison, because a real technology is part of the game as it stands. A technology that grants no yield bonus is refused, because it would change nothing here.
+
+A trial can also carry modifiers entered by hand, for bonuses no technology grants yet: yield by resource and Biome, labour requirement by Biome, and take rate by extraction method. Leaving out the Biome or method applies one to all of them. They count only in the trial's run.
+
+A bonus that arrives in a Round counts from that Round's harvest. The game discovers a technology at the end of a Turn, after `Gathering`, so this is the Round after its discovery. Round 1 means the Player starts with it. Bonuses combine as the game combines them, through the same code its readers use: percentages are summed and applied to the base, then flat amounts are added.
+
+Research itself is not simulated, and a technology's prerequisites are not checked.
+
 ## What it leaves out
 
 - **Anything rolled for.** Starvation kills the average share of its casualties, where the game rolls a share each time. Patches never spread or reseed, so an exhausted patch stays empty.
-- **Technology.** Yields, labour and extraction rates are those of a Player with no research. MapResource yields that need research are not harvested.
+- **What technology does beyond bonuses.** Only yield bonuses are read from a technology. MapResource yields that need research are not harvested, even when the technology that opens them is scheduled.
 - **Discovery.** Every patch in the scenario counts as already discovered.
 - **Everything else that moves food or people:** combat, trade, camps, further Settlements, and buildings beyond the storage a new village has.
 
@@ -59,6 +92,7 @@ The simulator calls the same calculators as the game and holds no formulas of it
 | A village that is always fed, with a river, patches and a full storehouse | Everything, every Round, including the finishing Round with no meal, the first and last golden age Rounds and the Rounds after. |
 | A Settler that goes a little hungry, then founds | Everything, every Round, including the Settler healing and then the village. It never takes more than three casualties in a Round, because at that number nobody dies whatever the game rolls. |
 | A Settler with almost nothing to eat | Food eaten and total casualties only, because the game rolls how many of them die. |
+| A village that gains a technology, then labour and take-rate modifiers, part-way through | Everything, every Round, including the first harvest each bonus counts in. |
 
 Surplus and spare workers are not compared, because the game does not store them. A village going hungry is not compared either.
 

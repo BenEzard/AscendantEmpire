@@ -51,9 +51,20 @@ internal sealed record FoodSimulationScenario
 
     public Ration CivilianRation { get; init; } = Ration.Full;
 
+    /// <summary>The technologies the Player discovers along the way. Their prerequisites are not checked.</summary>
+    public IReadOnlyList<FoodSimulationTechnology> Technologies { get; init; } = [];
+
     /// <summary>The number of Rounds to run, unless the Settler or its village comes to an end first.</summary>
     public required int Rounds { get; init; }
 }
+
+/// <summary>
+/// One technology and the first Round its bonuses count in, from that Round's harvest.
+/// </summary>
+/// <remarks>
+/// The game discovers a technology at the end of a Turn, so this is the Round after its discovery. Round 1 is a technology held from the start.
+/// </remarks>
+internal sealed record FoodSimulationTechnology(int TechnologyId, int FromRound);
 
 /// <summary>
 /// One tile of a simulated village's territory.

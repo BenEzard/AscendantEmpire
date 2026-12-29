@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Enums.Maps;
 
 namespace AscendantEmpire.Application.Features.Maps.Biomes.Classes;
@@ -10,6 +11,24 @@ namespace AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 internal sealed class PlayerLabourRequirements(int playerId, IReadOnlyDictionary<BiomeType, int> requirements)
 {
     public int PlayerId { get; } = playerId;
+
+    /// <summary>
+    /// The requirements once every modifier for a biome, or for every biome, is summed and applied to the base.
+    /// </summary>
+    public static PlayerLabourRequirements FromModifiers(int playerId, IReadOnlyDictionary<BiomeType, int> baseRequirements, IReadOnlyCollection<LabourModifier> modifiers)
+    {
+        return new PlayerLabourRequirements(playerId, baseRequirements.ToDictionary(
+            entry => entry.Key,
+            entry =>
+            {
+                LabourModifier[] applicable = [.. modifiers.Where(modifier => modifier.Biome is null || modifier.Biome == entry.Key)];
+
+                return LabourRequirementCalculator.CalculateRequirement(
+                    entry.Value,
+                    ScaledAmount.FromRaw(applicable.Sum(modifier => modifier.FlatValue)),
+                    ScaledPercent.FromRaw(applicable.Sum(modifier => modifier.PercentValue)));
+            }));
+    }
 
     /// <summary>
     /// The workers the Player needs to fully work a tile of the biome, never below <see cref="LabourRequirementCalculator.MINIMUM_REQUIREMENT"/>.

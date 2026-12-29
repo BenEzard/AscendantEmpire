@@ -26,10 +26,10 @@ internal static class GoldenAge
     /// <remarks>
     /// Its first Round is the one after completion, because a Settlement has no meal in the Round it is completed.
     /// </remarks>
-    public static bool IsRunning(int villageCompletedOnRound, int roundNumber)
+    public static bool IsRunning(int villageCompletedOnRound, int roundNumber, int lengthInRounds = LENGTH_IN_ROUNDS)
     {
         int roundsSinceCompletion = roundNumber - villageCompletedOnRound;
 
-        return roundsSinceCompletion >= 1 && roundsSinceCompletion <= LENGTH_IN_ROUNDS;
+        return roundsSinceCompletion >= 1 && roundsSinceCompletion <= lengthInRounds;
     }
 }

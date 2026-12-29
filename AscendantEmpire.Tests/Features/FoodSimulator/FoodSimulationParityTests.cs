@@ -5,8 +5,11 @@ using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.FoodSimulator.Classes;
 using AscendantEmpire.Application.Features.FoodSimulator.Services;
 using AscendantEmpire.Application.Features.Game.Services;
+using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Features.Maps.Depletion.Services;
+using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Settlements.Classes;
+using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndRound;
@@ -20,6 +23,7 @@ using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Structures;
+using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
@@ -27,8 +31,10 @@ using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Modifiers;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
+using AscendantEmpire.Domain.Enums.Technologies;
 using AscendantEmpire.Domain.Enums.Turns;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 using AscendantEmpire.Tests.Features.Maps.MapResources;
@@ -83,6 +89,7 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
     private int _villageStructureId;
     private int _berriesTypeId;
     private int _timberTypeId;
+    private int _technologyId;
     private IReadOnlyDictionary<SustenanceResource, int> _sustenanceAssetIds = null!;
     private FoodSimulationValues _values = null!;
 
@@ -193,6 +200,102 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("A technology and labour and take-rate modifiers that arrive part-way match the game, which first uses what it gains at the end of a Turn in the next Round's harvest.")]
+    public async Task ShouldMatchTheGameWhenBonusesArrivePartWayAsync()
+    {
+        const int TECHNOLOGY_ROUND = 6;
+        const int MODIFIER_ROUND = 8;
+
+        FoodSimulationScenario scenario = BuildScenario(rounds: 10) with { Technologies = [new FoodSimulationTechnology(_technologyId, TECHNOLOGY_ROUND)] };
+
+        FoodSimulationValues values = _values with
+        {
+            Modifiers = new FoodSimulationModifierSchedule
+            {
+                Labour = [new(MODIFIER_ROUND, new LabourModifier(BiomeType.Grassland, FlatValue: 0, PercentValue: -400))],
+                Extraction = [new(MODIFIER_ROUND, new ExtractionModifier(ExtractionMethod.Gather, FlatValue: 0, PercentValue: 500))]
+            }
+        };
+
+        FoodSimulationResult simulated = FoodSimulation.Run(scenario, values);
+        FoodSimulationResult withoutModifiers = FoodSimulation.Run(scenario, _values);
+        FoodSimulationResult withoutTechnology = FoodSimulation.Run(scenario with { Technologies = [] }, _values);
+
+        IReadOnlyList<FoodSimulationRound> played = await PlayAsync(scenario, afterTurnAsync: async roundNumber =>
+        {
+            if (roundNumber == TECHNOLOGY_ROUND - 1)
+            {
+                await DiscoverTechnologyAsync(roundNumber);
+            }
+
+            if (roundNumber == MODIFIER_ROUND - 1)
+            {
+                await GrantModifiersAsync();
+            }
+        });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(RoundOf(simulated, TECHNOLOGY_ROUND).FoodProduced, Is.GreaterThan(RoundOf(withoutTechnology, TECHNOLOGY_ROUND).FoodProduced));
+            Assert.That(RoundOf(simulated, MODIFIER_ROUND).FoodProduced, Is.GreaterThan(RoundOf(withoutModifiers, MODIFIER_ROUND).FoodProduced));
+        }
+
+        Assert.That(played, Is.EqualTo(simulated.Rounds.Select(ToComparable)));
+    }
+
+    /// <summary>
+    /// Discovers the technology as <c>ApplyResearch</c> does, through the service that turns its grants into the Player's modifiers.
+    /// </summary>
+    private async Task DiscoverTechnologyAsync(int roundNumber)
+    {
+        await using AsyncServiceScope scope = _services.CreateAsyncScope();
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerTechnologies.Add(new PlayerTechnology
+        {
+            GameId = _gameId,
+            PlayerId = _playerId,
+            TechnologyId = _technologyId,
+            Status = TechnologyStatus.Discovered,
+            DirectedRequired = 1,
+            DiscoveredOnRound = roundNumber,
+            DiscoveryMethod = TechnologyDiscoveryMethod.DirectedResearch
+        });
+
+        await scope.ServiceProvider.GetRequiredService<IPlayerTechnologyYieldModifierService>().ReconcileAsync(context, _gameId, _playerId, CancellationToken.None);
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Writes the labour and take-rate rows directly, since nothing in the game grants them yet.
+    /// </summary>
+    private async Task GrantModifiersAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerLabourModifiers.Add(new PlayerLabourModifier
+        {
+            GameId = _gameId,
+            PlayerId = _playerId,
+            SourceType = ModifierSourceType.Technology,
+            SourceId = _technologyId,
+            BiomeTypeId = BiomeType.Grassland,
+            PercentValue = -400
+        });
+
+        context.PlayerExtractionModifiers.Add(new PlayerExtractionModifier
+        {
+            GameId = _gameId,
+            PlayerId = _playerId,
+            SourceType = ModifierSourceType.Technology,
+            SourceId = _technologyId,
+            ExtractionMethod = ExtractionMethod.Gather,
+            PercentValue = 500
+        });
+
+        await context.SaveChangesAsync();
+    }
+
     /// <summary>
     /// A Settler founding at once on a riverbank with berries, amid a mix of land and water with a second patch of berries and one of timber.
     /// </summary>
@@ -237,7 +340,8 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
     /// <summary>
     /// Plays the scenario through the real steps and reads each Round back out of the database.
     /// </summary>
-    private async Task<IReadOnlyList<FoodSimulationRound>> PlayAsync(FoodSimulationScenario scenario)
+    /// <param name="afterTurnAsync">Run with the Round's number where <c>ApplyResearch</c> would be, after the Turn's other steps.</param>
+    private async Task<IReadOnlyList<FoodSimulationRound>> PlayAsync(FoodSimulationScenario scenario, Func<int, Task>? afterTurnAsync = null)
     {
         int settlerId = await SeedWorldAsync(scenario);
         var rounds = new List<FoodSimulationRound>();
@@ -259,6 +363,12 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
             Standing afterGathering = await ReadStandingAsync();
 
             await RunStepsAsync(TurnPipelineType.EndCampaignTurn, [typeof(BuildingStructure)], roundNumber, playerTurnId);
+
+            if (afterTurnAsync is not null)
+            {
+                await afterTurnAsync(roundNumber);
+            }
+
             await CloseTurnAsync(playerTurnId);
 
             Standing beforeRoundEnd = await ReadStandingAsync();
@@ -689,6 +799,23 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
             FoodQuantity = 1_000
         });
 
+        var technology = new Technology
+        {
+            Code = "TestForaging",
+            DisplayName = "Test Foraging",
+            IconPath = "test.png",
+            Era = TechnologyEra.Stone,
+            SortOrder = 1,
+            DirectedRequired = 1,
+            YieldModifierGrants =
+            [
+                new TechnologyYieldModifierGrant { Resource = TileResource.Forage, BiomeTypeId = BiomeType.Grassland, PercentValue = 200 },
+                new TechnologyYieldModifierGrant { Resource = TileResource.Hunt, FlatValue = 5_000 }
+            ]
+        };
+
+        context.Technologies.Add(technology);
+
         // Nothing spreads or reseeds, since the simulation leaves out what the game rolls for.
         var berries = new MapResourceType
         {
@@ -712,6 +839,7 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
 
         _timberTypeId = await MapResourceTestSeed.SeedTimberAsync(context, BiomeType.Forest);
         _berriesTypeId = berries.Id;
+        _technologyId = technology.Id;
         _settlerTemplateId = template.Id;
         _villageStructureId = village.Id;
     }

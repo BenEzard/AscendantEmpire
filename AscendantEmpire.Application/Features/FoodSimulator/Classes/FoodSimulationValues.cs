@@ -1,3 +1,4 @@
+using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Enums.MapResources;
@@ -6,7 +7,7 @@ using AscendantEmpire.Domain.Enums.Maps;
 namespace AscendantEmpire.Application.Features.FoodSimulator.Classes;
 
 /// <summary>
-/// The catalogue figures a food simulation runs on.
+/// The catalogue figures and game rules a food simulation runs on.
 /// </summary>
 /// <remarks>
 /// Kept apart from the scenario so the same scenario can be run against the live catalogue and against an altered copy of it.
@@ -35,6 +36,14 @@ internal sealed record FoodSimulationValues
 
     /// <summary>The work a village takes to build.</summary>
     public required ScaledAmount VillageBuildPoints { get; init; }
+
+    /// <summary>The yield bonuses each technology grants, by its id. A technology that grants none is absent.</summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<YieldModifier>> YieldModifiersByTechnologyId { get; init; } = new Dictionary<int, IReadOnlyList<YieldModifier>>();
+
+    public FoodSimulationRules Rules { get; init; } = new();
+
+    /// <summary>Hand-entered modifiers, which only a trial has.</summary>
+    public FoodSimulationModifierSchedule Modifiers { get; init; } = new();
 }
 
 /// <summary>

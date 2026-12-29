@@ -50,9 +50,21 @@ internal static class FoodSimulation
     private static readonly SustenanceResource[] _SUSTENANCE_RESOURCES = Enum.GetValues<SustenanceResource>();
 
     /// <summary>
-    /// Runs a scenario against a set of catalogue figures.
+    /// Runs a scenario twice, on the values given and on the same values with a trial's changes made to them.
     /// </summary>
-    /// <exception cref="ArgumentException">The scenario cannot be played, or names a Biome or MapResource the values do not hold.</exception>
+    /// <remarks>
+    /// The scenario's technologies count in both runs. The trial's hand-entered modifiers count only in its own.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The scenario cannot be played, or the trial holds a change that cannot be made.</exception>
+    public static FoodSimulationComparison Compare(FoodSimulationScenario scenario, FoodSimulationValues values, FoodSimulationTrial trial)
+    {
+        return new FoodSimulationComparison(Current: Run(scenario, values), Trial: Run(scenario, FoodSimulationTrialApplier.Apply(values, trial)));
+    }
+
+    /// <summary>
+    /// Runs a scenario against a set of figures.
+    /// </summary>
+    /// <exception cref="ArgumentException">The scenario cannot be played, or names a Biome, MapResource or technology the values do not hold.</exception>
     public static FoodSimulationResult Run(FoodSimulationScenario scenario, FoodSimulationValues values)
     {
         ArgumentNullException.ThrowIfNull(scenario);
@@ -99,6 +111,8 @@ internal static class FoodSimulation
     {
         int roundNumber = round.RoundNumber;
 
+        state.ApplyArrivals(roundNumber);
+
         if (state.IsVillageFinished)
         {
             HarvestTerritory(state, ref round);
@@ -127,7 +141,7 @@ internal static class FoodSimulation
             {
                 if (wentShort == false)
                 {
-                    round = round with { Healed = Heal(state, NaturalHealing.GetForceHealingRate(_PLAYER_ID, tileOwnerPlayerId: null, isInOwnSettlement: false)) };
+                    round = round with { Healed = Heal(state, state.Values.Rules.WildHealingRate) };
                 }
 
                 RegenerateFoundingTile(state, roundNumber);
@@ -156,7 +170,7 @@ internal static class FoodSimulation
             tile => SettlementTileHarvestCalculator.MeasureFullYield(tile.Biome, tile.IsWater, tile.Rivers, ReadSettlementPatches(tile, values), state.HarvestValues));
 
         WorkAllocation allocation = SettlementTileHarvestCalculator.AllocateWorkers(
-            RationedWorkforce.Calculate([(state.Healthy, state.Scenario.CivilianRation)]),
+            RationedWorkforce.Calculate([(state.Healthy, state.Scenario.CivilianRation)], values.Rules.Rations),
             _FOUNDING_TILE_ID,
             state.Tiles.Select(tile => tile.Id).ToHashSet(),
             state.ExpansionOrder,
@@ -211,7 +225,8 @@ internal static class FoodSimulation
             state.Values.SustenanceAssetIds,
             diet.RationCostByAssetId,
             [.. patches.SelectMany(patch => patch.ReadFoodStocks())],
-            isTravelling ? null : tile.Rivers);
+            isTravelling ? null : tile.Rivers,
+            state.Values.Rules.Rivers);
 
         FoodExtraction extraction = FoodExtractionCalculator.Extract(need, sources);
 
@@ -301,7 +316,7 @@ internal static class FoodSimulation
         {
             ScaledAmount? biomeValue = biome.BaseValues.TryGetValue((TileResource)resource, out ScaledAmount value) ? value : null;
 
-            if (RiverSustenanceBonus.Apply(biomeValue, resource, tile.Rivers, tile.IsWater) is not ScaledAmount baseValue)
+            if (RiverSustenanceBonus.Apply(biomeValue, resource, tile.Rivers, tile.IsWater, state.Values.Rules.Rivers) is not ScaledAmount baseValue)
             {
                 continue;
             }
@@ -343,14 +358,16 @@ internal static class FoodSimulation
             return;
         }
 
-        bool isGoldenAge = state.Scenario.HasGoldenAge && GoldenAge.IsRunning(state.VillageFinishedOnRound!.Value, round.RoundNumber);
-        int growthRatePerThousand = isGoldenAge ? GoldenAge.GROWTH_RATE_PER_THOUSAND : SettlementGrowthCalculator.MAX_GROWTH_RATE_PER_THOUSAND;
-        int births = SettlementGrowthCalculator.ApplyFertility([SettlementGrowthCalculator.CalculateNewPeople(surplus, state.Healthy, growthRatePerThousand)], [ration])[0];
+        FoodSimulationRules rules = state.Values.Rules;
+        bool isGoldenAge = state.Scenario.HasGoldenAge && GoldenAge.IsRunning(state.VillageFinishedOnRound!.Value, round.RoundNumber, rules.GoldenAgeLengthInRounds);
+        int growthRatePerThousand = isGoldenAge ? rules.GoldenAgeGrowthRatePerThousand : rules.GrowthRatePerThousand;
+        int newPeople = SettlementGrowthCalculator.CalculateNewPeople(surplus, state.Healthy, growthRatePerThousand, rules.FoodPerNewPerson);
+        int births = SettlementGrowthCalculator.ApplyFertility([newPeople], [ration], rules.Rations)[0];
 
         state.Healthy += births;
 
-        int healed = Heal(state, NaturalHealing.OWN_SETTLEMENT_RATE);
-        int joined = isGoldenAge ? GoldenAge.NEWCOMERS_PER_ROUND : 0;
+        int healed = Heal(state, rules.VillageHealingRate);
+        int joined = isGoldenAge ? rules.GoldenAgeNewcomersPerRound : 0;
 
         state.Healthy += joined;
 
@@ -365,7 +382,12 @@ internal static class FoodSimulation
     {
         int peopleBefore = state.People;
 
-        StarvationCasualties casualties = StarvationCasualtyCalculator.Calculate(peopleBefore, need, shortfall, StarvationCasualtyCalculator.AVERAGE_DEAD_SHARE_PER_THOUSAND);
+        StarvationCasualties casualties = StarvationCasualtyCalculator.Calculate(
+            peopleBefore,
+            need,
+            shortfall,
+            StarvationCasualtyCalculator.AVERAGE_DEAD_SHARE_PER_THOUSAND,
+            state.Values.Rules.StarvationSeverityPerThousand);
 
         (state.Healthy, state.Injured) = StarvationCasualtyCalculator.Apply(state.Healthy, state.Injured, casualties);
 
@@ -477,6 +499,17 @@ internal static class FoodSimulation
         {
             throw new ArgumentException("A village must be founded on land.", nameof(scenario));
         }
+
+        // Refused rather than played, since a technology that changes nothing here would look like one that does not help.
+        if (scenario.Technologies.FirstOrDefault(technology => values.YieldModifiersByTechnologyId.ContainsKey(technology.TechnologyId) == false) is FoodSimulationTechnology withoutBonus)
+        {
+            throw new ArgumentException($"Technology Id {withoutBonus.TechnologyId} does not exist or grants no yield bonus.", nameof(scenario));
+        }
+
+        if (scenario.Technologies.Any(technology => technology.FromRound <= 0) || scenario.Technologies.DistinctBy(technology => technology.TechnologyId).Count() < scenario.Technologies.Count)
+        {
+            throw new ArgumentException("Each technology must arrive once, in Round 1 or later.", nameof(scenario));
+        }
     }
 
     /// <summary>
@@ -508,12 +541,33 @@ internal static class FoodSimulation
             ];
 
             PatchesById = Tiles.SelectMany(tile => tile.Patches).ToDictionary(patch => patch.Id);
-            HarvestValues = BuildHarvestValues(values);
+
+            _yieldArrivals =
+            [
+                .. scenario.Technologies.SelectMany(
+                    technology => values.YieldModifiersByTechnologyId[technology.TechnologyId],
+                    (technology, modifier) => new FoodSimulationArrival<YieldModifier>(technology.FromRound, modifier)),
+                .. values.Modifiers.Yields
+            ];
+
+            _arrivalRounds =
+            [
+                .. _yieldArrivals.Select(arrival => arrival.FromRound),
+                .. values.Modifiers.Labour.Select(arrival => arrival.FromRound),
+                .. values.Modifiers.Extraction.Select(arrival => arrival.FromRound)
+            ];
+
+            HarvestValues = BuildHarvestValues(roundNumber: 1);
         }
+
+        private readonly IReadOnlyList<FoodSimulationArrival<YieldModifier>> _yieldArrivals;
+        private readonly HashSet<int> _arrivalRounds;
 
         public FoodSimulationScenario Scenario { get; }
         public FoodSimulationValues Values { get; }
-        public SettlementHarvestValues HarvestValues { get; }
+
+        /// <summary>The Player's yields, labour and strip rates, with everything that has arrived so far.</summary>
+        public SettlementHarvestValues HarvestValues { get; private set; }
 
         public int Healthy { get; set; }
         public int Injured { get; set; }
@@ -535,27 +589,37 @@ internal static class FoodSimulation
         public bool IsVillageFinished => VillageFinishedOnRound is not null;
 
         /// <summary>
-        /// The figures as a Player with no technology has them.
+        /// Brings in whatever arrives in this Round, before its harvest.
         /// </summary>
-        private static SettlementHarvestValues BuildHarvestValues(FoodSimulationValues values)
+        public void ApplyArrivals(int roundNumber)
         {
-            Dictionary<(BiomeType Biome, TileResource Resource), ScaledAmount?> yields = values.Biomes
+            if (_arrivalRounds.Contains(roundNumber))
+            {
+                HarvestValues = BuildHarvestValues(roundNumber);
+            }
+        }
+
+        private SettlementHarvestValues BuildHarvestValues(int roundNumber)
+        {
+            Dictionary<(BiomeType Biome, TileResource Resource), ScaledAmount?> baseYields = Values.Biomes
                 .SelectMany(biome => biome.Value.BaseValues, (biome, baseValue) => (Biome: biome.Key, Resource: baseValue.Key, BaseValue: baseValue.Value))
-                .ToDictionary(entry => (entry.Biome, entry.Resource), entry => YieldValueCalculator.CalculateEffectiveValue(entry.BaseValue, ScaledAmount.Zero, ScaledPercent.Zero));
+                .ToDictionary(entry => (entry.Biome, entry.Resource), entry => (ScaledAmount?)entry.BaseValue);
 
-            Dictionary<BiomeType, int> requirements = values.Biomes
-                .ToDictionary(biome => biome.Key, biome => LabourRequirementCalculator.CalculateRequirement(biome.Value.LabourRequirement, ScaledAmount.Zero, ScaledPercent.Zero));
-
-            var stripRates = ExtractionRateCalculator.BASE_STRIP_RATES
-                .ToDictionary(rate => rate.Key, rate => ExtractionRateCalculator.CalculateStripRate(rate.Value, ScaledPercent.Zero, ScaledPercent.Zero));
+            Dictionary<BiomeType, int> baseRequirements = Values.Biomes.ToDictionary(biome => biome.Key, biome => biome.Value.LabourRequirement);
 
             return new SettlementHarvestValues(
-                new PlayerYieldValues(_PLAYER_ID, yields),
-                new PlayerLabourRequirements(_PLAYER_ID, requirements),
-                new PlayerExtractionRates(_PLAYER_ID, stripRates),
-                values.SustenanceAssetIds,
-                values.MaterialAssetIds,
-                values.CivilianDiet.RationCostByAssetId);
+                PlayerYieldValues.FromModifiers(_PLAYER_ID, baseYields, ReadArrived(_yieldArrivals, roundNumber)),
+                PlayerLabourRequirements.FromModifiers(_PLAYER_ID, baseRequirements, ReadArrived(Values.Modifiers.Labour, roundNumber)),
+                PlayerExtractionRates.FromModifiers(_PLAYER_ID, Values.Rules.StripRates, ReadArrived(Values.Modifiers.Extraction, roundNumber)),
+                Values.SustenanceAssetIds,
+                Values.MaterialAssetIds,
+                Values.CivilianDiet.RationCostByAssetId,
+                Values.Rules.Rivers);
+        }
+
+        private static List<TModifier> ReadArrived<TModifier>(IReadOnlyList<FoodSimulationArrival<TModifier>> arrivals, int roundNumber)
+        {
+            return [.. arrivals.Where(arrival => arrival.FromRound <= roundNumber).Select(arrival => arrival.Modifier)];
         }
     }
 

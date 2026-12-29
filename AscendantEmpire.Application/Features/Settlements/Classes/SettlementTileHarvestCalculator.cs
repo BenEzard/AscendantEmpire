@@ -14,13 +14,15 @@ namespace AscendantEmpire.Application.Features.Settlements.Classes;
 /// What a Settlement's owner gets from its territory: their yields, the workers each biome takes, their strip rates, and how each Asset is priced.
 /// </summary>
 /// <param name="RationCostByAssetId">What one ration of the people's Food set costs in each of its Assets, which ranks tiles by food.</param>
+/// <param name="RiverBonus">What each river edge is worth, or <see langword="null"/> for the game's own figures.</param>
 internal sealed record SettlementHarvestValues(
     PlayerYieldValues Yields,
     PlayerLabourRequirements Labour,
     PlayerExtractionRates Rates,
     IReadOnlyDictionary<SustenanceResource, int> SustenanceAssetIds,
     IReadOnlyDictionary<MaterialResource, int> MaterialAssetIds,
-    IReadOnlyDictionary<int, long> RationCostByAssetId);
+    IReadOnlyDictionary<int, long> RationCostByAssetId,
+    RiverBonusValues? RiverBonus = null);
 
 /// <summary>
 /// One workable tile fully worked: the workers it takes, its owner's full yield of each Asset, the scores auto-selection ranks it by, and the patches on it.
@@ -78,7 +80,7 @@ internal static class SettlementTileHarvestCalculator
                 continue;
             }
 
-            ScaledAmount? yieldValue = RiverSustenanceBonus.Apply(values.Yields.GetValue(biome, resource), resource, rivers, isWater);
+            ScaledAmount? yieldValue = RiverSustenanceBonus.Apply(values.Yields.GetValue(biome, resource), resource, rivers, isWater, values.RiverBonus);
 
             if (yieldValue is null || yieldValue.Value <= ScaledAmount.Zero)
             {
