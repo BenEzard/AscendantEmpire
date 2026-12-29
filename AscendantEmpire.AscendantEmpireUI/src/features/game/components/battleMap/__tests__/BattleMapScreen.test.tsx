@@ -28,9 +28,21 @@ vi.mock("@/features/game/api/playerBattleMapApi", () => ({
   stepBattleForce: vi.fn(),
 }));
 vi.mock("@/features/game/components/splitForce/SplitSelectedForceDialog", () => ({
-  default: ({ units, battlePieces }: SplitSelectedForceDialogProps) =>
+  default: ({ units, battlePieces, ground, onClose, onSplitOnMap }: SplitSelectedForceDialogProps) =>
     units?.length ? (
-      <div role="dialog">{battlePieces?.map(({ unitInstanceId, size, battleGroupNumber }) => `${unitInstanceId}:${size}:${battleGroupNumber}`).join(" ")}</div>
+      <div role="dialog">
+        {battlePieces?.map(({ unitInstanceId, size, battleGroupNumber }) => `${unitInstanceId}:${size}:${battleGroupNumber}`).join(" ")}
+        {ground && (
+          <button
+            type="button"
+            onClick={() => {
+              onSplitOnMap?.([3]);
+              onClose();
+            }}>
+            {`Units ${units.map((unit) => unit.id).join(", ")} at ${ground.origin.x}, ${ground.origin.y}`}
+          </button>
+        )}
+      </div>
     ) : null,
 }));
 vi.mock("@/hooks/useBattleMapBiomes", () => ({
@@ -54,12 +66,26 @@ const STEPS_OF_LONE_UNIT: BattleMapGroupSteps[] = [
   {
     battleUnitIds: [1],
     steps: [
-      { x: 1, y: 2, cost: 1.5, isBlocked: false, refusals: [] },
-      { x: 0, y: 3, cost: null, isBlocked: false, refusals: ["Settler #1: Too little movement."] },
-      { x: 2, y: 2, cost: null, isBlocked: true, refusals: ["Another force is already on that tile."] },
+      { x: 1, y: 2, cost: 1.5, isBlocked: false, refusals: [], entryRefusals: [] },
+      { x: 0, y: 3, cost: null, isBlocked: false, refusals: ["Settler #1: Too little movement."], entryRefusals: [] },
+      { x: 2, y: 2, cost: null, isBlocked: true, refusals: ["Another force is already on that tile."], entryRefusals: [] },
     ],
+    actions: [],
   },
 ];
+
+/** Units 2 and 3 of the Command together on (4, 3), offered a split. */
+const splittableCommand = (disabledReasons: string[] = []) =>
+  playerBattleMap({
+    units: [ownUnit(1, null, 1), ownUnit(2, 9, 4), ownUnit(3, 9, 4)],
+    groupSteps: [
+      {
+        battleUnitIds: [2, 3],
+        steps: [],
+        actions: [{ actionType: "SplitForce", label: "Split Force", displayOrder: 1000, isEnabled: disabledReasons.length === 0, disabledReasons }],
+      },
+    ],
+  });
 
 let queryClient: QueryClient;
 
@@ -698,6 +724,42 @@ describe("BattleMapScreen", () => {
     await act(async () => {});
 
     expect(stepBattleForceMock).not.toHaveBeenCalled();
+  });
+
+  it("offers the selected Force's actions, but not while checking vision", async () => {
+    getPlayerBattleMapMock.mockResolvedValue(splittableCommand());
+    const { update } = renderScreen({ initialUnitId: 2 });
+
+    expect(await screen.findByRole("button", { name: "Split Force" })).toBeEnabled();
+
+    update({ isCheckingVision: true });
+    expect(screen.queryByLabelText("Context action toolbar")).not.toBeInTheDocument();
+
+    update({ isCheckingVision: false });
+    fireEvent.click(screen.getByRole("button", { name: LONE_UNIT }));
+    expect(screen.queryByLabelText("Context action toolbar")).not.toBeInTheDocument();
+  });
+
+  it("says why an action cannot be taken", async () => {
+    getPlayerBattleMapMock.mockResolvedValue(splittableCommand(["You can only split a force during your own battle turn."]));
+    renderScreen({ initialUnitId: 2 });
+
+    expect(await screen.findByRole("button", { name: /^Split Force . You can only split a force during your own battle turn\.$/ })).toBeDisabled();
+  });
+
+  it("splits the selected group, and keeps the part that stayed selected", async () => {
+    getPlayerBattleMapMock.mockResolvedValue(splittableCommand());
+    renderScreen({ initialUnitId: 2 });
+    fireEvent.click(await screen.findByRole("button", { name: "Split Force" }));
+
+    // The map is fetched again before the dialog is told that the split happened.
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [{ ...ownUnit(2, 9, 5), battleGroupNumber: 1 }, ownUnit(3, 9, 4)] }));
+    await act(() => queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX }));
+    fireEvent.click(await screen.findByRole("button", { name: "Units 2, 3 at 5, 3" }));
+
+    const selected = within(screen.getByRole("group", { name: "Selected force" })).getAllByRole("img");
+    expect(selected.map((unit) => unit.getAttribute("aria-label"))).toEqual(["Settler: 3 troops, 4.5 / 6 movement points"]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("shows no deployment panel once every Force is on the map", async () => {

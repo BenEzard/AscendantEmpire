@@ -9,7 +9,6 @@ using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
-using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Maps;
 
 using Microsoft.EntityFrameworkCore;
@@ -137,14 +136,15 @@ internal class StepBattleForceHandler(
             return Refuse(request, ["Your battle turn is not open, so the force was not moved."]);
         }
 
-        BattleMapTerrain? terrain = await ReadTerrainAsync(context, battle, cancelToken);
+        ServiceResult<BattleMapTerrain> terrainResult = await terrainReader.GetForBattleAsync(context, battle, cancelToken);
 
-        if (terrain is null)
+        if (terrainResult.HasSucceeded == false)
         {
             return Refuse(request, ["The ground could not be read, so the force was not moved."]);
         }
 
-        List<BattleUnit> members = await GetGroupAsync(context, piece, cancelToken);
+        BattleMapTerrain terrain = terrainResult.SuccessValue!;
+        List<BattleUnit> members = await BattleGroupQuery.GetGroupAsync(context, piece, cancelToken);
         Dictionary<int, BattleMovementProfile> profilesByTemplateId = await BattleGroupStepRules.ReadProfilesAsync(context, members, cancelToken);
         BattleGroupStepOutcome outcome = BattleGroupStepRules.Evaluate(members, profilesByTemplateId, BattleGroupStepRules.GetStep(terrain, fromX: origin.XCoord, fromY: origin.YCoord, toX: x, toY: y));
 
@@ -186,47 +186,6 @@ internal class StepBattleForceHandler(
             request.PlayerId, piece.Id, request.Direction, x, y, battle.Id);
 
         return SuccessNoContent();
-    }
-
-    /// <returns>The ground of the Battle's map, or null when it cannot be read.</returns>
-    private async Task<BattleMapTerrain?> ReadTerrainAsync(AscendantEmpireContext context, Battle battle, CancellationToken cancelToken)
-    {
-        var campaignTile = await context.CampaignMaps
-            .Where(tile => tile.CampaignMapId == battle.CampaignMapTileId)
-            .Select(tile => new { tile.XCoord, tile.YCoord })
-            .SingleOrDefaultAsync(cancelToken);
-
-        if (campaignTile is null)
-        {
-            logger.LogError("Campaign Map Tile Id {CampaignMapTileId} of Battle Id {BattleId} was not found, so its terrain could not be read.", battle.CampaignMapTileId, battle.Id);
-
-            return null;
-        }
-
-        ServiceResult<BattleMapTerrain> terrainResult = await terrainReader.GetAsync(context, battle.GameId, campaignTile.XCoord, campaignTile.YCoord, cancelToken);
-
-        if (terrainResult.HasSucceeded == false)
-        {
-            logger.LogError("The terrain of Battle Id {BattleId} could not be read: {Reasons}", battle.Id, string.Join("; ", terrainResult.Errors));
-
-            return null;
-        }
-
-        return terrainResult.SuccessValue;
-    }
-
-    /// <summary>Everything with troops left that stands with the piece as one Force, the piece included.</summary>
-    private static Task<List<BattleUnit>> GetGroupAsync(AscendantEmpireContext context, BattleUnit piece, CancellationToken cancelToken)
-    {
-        UnitInstance unit = piece.UnitInstance;
-
-        return context.BattleUnits
-            .Include(member => member.UnitInstance)
-            .Where(member => member.BattleId == piece.BattleId && member.BattleGroupNumber == piece.BattleGroupNumber && member.BattleMapTileId == piece.BattleMapTileId)
-            .Where(member => unit.CommandId == null ? member.UnitInstanceId == unit.Id : member.UnitInstance.CommandId == unit.CommandId)
-            .Where(member => member.HealthyCount + member.InjuredCount > 0)
-            .OrderBy(member => member.Id)
-            .ToListAsync(cancelToken);
     }
 
     private ServiceResultBase Refuse(StepBattleForceRequest request, string[] errors)

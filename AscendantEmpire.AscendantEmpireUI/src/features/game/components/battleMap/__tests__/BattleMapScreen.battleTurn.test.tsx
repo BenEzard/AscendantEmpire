@@ -92,7 +92,7 @@ describe("BattleMapScreen battle turn", () => {
 
   it("notifies the player of what is left to do in the battle only during their own turn, and selects the Unit clicked", async () => {
     getPlayerBattleMapMock.mockResolvedValue(
-      playerBattleMap({ battleId: BATTLE_ID, groupSteps: [{ battleUnitIds: [1], steps: [{ x: 1, y: 2, cost: 1, isBlocked: false, refusals: [] }] }] }),
+      playerBattleMap({ battleId: BATTLE_ID, groupSteps: [{ battleUnitIds: [1], steps: [{ x: 1, y: 2, cost: 1, isBlocked: false, refusals: [], entryRefusals: [] }], actions: [] }] }),
     );
     renderScreen();
 

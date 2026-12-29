@@ -4,6 +4,7 @@ import { describeSplit } from "@/features/game/hooks/useSplitForce";
 import SplitForceDialog from "./SplitForceDialog";
 import SplitFormationsDialog, { type FieldedUnit } from "./SplitFormationsDialog";
 import type { BattlePiece } from "./splitFormationsModel";
+import type { SplitGround } from "./splitLocations";
 import { useDivisibleUnits } from "./useDivisibleUnits";
 
 export interface SplitSelectedForceDialogProps {
@@ -11,11 +12,15 @@ export interface SplitSelectedForceDialogProps {
   units: readonly FieldedUnit[] | null;
   /** Given when a Force is being divided for its battle. See `SplitFormationsDialog`. */
   battlePieces?: readonly BattlePiece[];
+  /** Given when the Force is already on the battle map. See `SplitFormationsDialog`. */
+  ground?: SplitGround;
   gameId: number | undefined;
   playerId: number | undefined;
   onClose: () => void;
   /** Called once the split has happened, with a message to tell the player so. */
   onSplit?: (message: string) => void;
+  /** Called once a split on the battle map has happened, with the battle ids of the part that stayed. */
+  onSplitOnMap?: (stayingBattleUnitIds: number[]) => void;
 }
 
 /** Opens the dialog that suits the Force: a row of groups for an unled unit by itself, and a tree of formations for anything else. */
@@ -26,10 +31,12 @@ export default function SplitSelectedForceDialog({ units, ...props }: SplitSelec
 function OpenSplitDialog({
   units,
   battlePieces,
+  ground,
   gameId,
   playerId,
   onClose,
   onSplit,
+  onSplitOnMap,
 }: SplitSelectedForceDialogProps & { units: readonly FieldedUnit[] }) {
   const { divisibleUnits, isLoading } = useDivisibleUnits(gameId, playerId, units);
 
@@ -61,10 +68,12 @@ function OpenSplitDialog({
     <SplitFormationsDialog
       units={divisibleUnits}
       battlePieces={battlePieces}
+      ground={ground}
       gameId={gameId}
       playerId={playerId}
       onClose={onClose}
       onSplit={onSplit}
+      onSplitOnMap={onSplitOnMap}
     />
   );
 }

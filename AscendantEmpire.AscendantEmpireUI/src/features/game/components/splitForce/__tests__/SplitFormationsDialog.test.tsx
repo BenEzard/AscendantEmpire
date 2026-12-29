@@ -8,11 +8,12 @@ import { templateSummary } from "@/features/settlements/components/forces/__test
 
 import SplitFormationsDialog, { type DivisibleUnit } from "../SplitFormationsDialog";
 import type { BattlePiece } from "../splitFormationsModel";
+import type { SplitGround } from "../splitLocations";
 import { fieldUnit } from "./splitFormationsFixtures";
 
-const { splitFormations, setBattleGroups } = vi.hoisted(() => ({ splitFormations: vi.fn(), setBattleGroups: vi.fn() }));
+const { splitFormations, setBattleGroups, splitBattleForce } = vi.hoisted(() => ({ splitFormations: vi.fn(), setBattleGroups: vi.fn(), splitBattleForce: vi.fn() }));
 
-vi.mock("@/features/game/api/playerBattleMapApi", () => ({ setBattleGroups }));
+vi.mock("@/features/game/api/playerBattleMapApi", () => ({ setBattleGroups, splitBattleForce }));
 vi.mock("@/features/game/api/splitForceApi", () => ({ splitFormations, splitForce: vi.fn(), getSplitForceOptions: vi.fn() }));
 
 const [INFANTRY_TEMPLATE] = toUnlockedUnitTemplates([templateSummary(10, "Infantry")]);
@@ -269,6 +270,196 @@ describe("SplitFormationsDialog", () => {
           },
         ]),
       );
+    });
+  });
+
+  it.each<[string, BattlePiece[] | undefined]>([
+    ["on the campaign map", undefined],
+    ["before deployment", [{ unitInstanceId: 1, size: 50, battleGroupNumber: null }]],
+  ])("shows no split locations %s", (_, battlePieces) => {
+    renderDialog([PLATOON], battlePieces);
+
+    expect(screen.queryByRole("group", { name: "Available split locations" })).not.toBeInTheDocument();
+  });
+
+  describe("on the battle map", () => {
+    const BOG = "Settler #2: Cannot enter bog.";
+    const LOCATIONS = ["North-West", "North", "North-East", "West", "Current", "East", "South-West", "South", "South-East"];
+    const INFANTRY_501: DivisibleUnit = { ...PLATOON, unit: fieldUnit({ id: 501 }) };
+    const SETTLER_502: DivisibleUnit = { ...SETTLER_UNIT, unit: fieldUnit({ id: 502 }) };
+    const INFANTRY_503: DivisibleUnit = { ...PLATOON, unit: fieldUnit({ id: 503 }) };
+
+    /** Stands at (4, 3), with everything open but East, which is closed to 502. */
+    const GROUND: SplitGround = {
+      origin: { x: 4, y: 3 },
+      steps: LOCATIONS.flatMap((name, index) => {
+        const entryRefusals = name === "East" ? [{ battleUnitId: 502, reason: BOG }] : [];
+
+        return name === "Current" ? [] : [{ x: 3 + (index % 3), y: 2 + Math.floor(index / 3), cost: null, isBlocked: false, refusals: [], entryRefusals }];
+      }),
+      tiles: [],
+      biomes: [],
+    };
+
+    function renderOnMap(units: readonly DivisibleUnit[] = [INFANTRY_501, SETTLER_502]) {
+      const onClose = vi.fn();
+      const onSplitOnMap = vi.fn();
+
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <SplitFormationsDialog units={units} ground={GROUND} gameId={1} playerId={1} onClose={onClose} onSplitOnMap={onSplitOnMap} />
+        </QueryClientProvider>,
+      );
+
+      return { user: userEvent.setup(), onClose, onSplitOnMap };
+    }
+
+    const location = (name: string) => screen.getByRole("group", { name });
+    const splitButton = () => screen.getByRole("button", { name: /^Split/ });
+
+    /** Drags a Force's label out of its tree or tile, dropping it only where a browser would. */
+    function place(label: string, target: string, source: HTMLElement = location(label)) {
+      const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
+      const handle = within(source).getByText(label);
+
+      fireEvent.dragStart(handle, { dataTransfer });
+
+      if (!fireEvent.dragOver(location(target), { dataTransfer })) {
+        fireEvent.drop(location(target), { dataTransfer });
+      }
+
+      fireEvent.dragEnd(handle, { dataTransfer });
+    }
+
+    beforeEach(() => {
+      splitBattleForce.mockReset();
+      splitBattleForce.mockResolvedValue(undefined);
+    });
+
+    it("moves units whole", () => {
+      renderOnMap();
+
+      expect(within(trees()[0]).getAllByRole("button", { name: /^Cut out/ })).toHaveLength(2);
+    });
+
+    it("shows the nine tiles by name, in reading order", () => {
+      renderOnMap();
+
+      const tiles = within(location("Available split locations")).getAllByRole("group");
+
+      expect(tiles.map((tile) => tile.getAttribute("aria-label"))).toEqual(LOCATIONS);
+    });
+
+    it("splits once every part has been dragged onto a tile", async () => {
+      const { user, onClose, onSplitOnMap } = renderOnMap();
+
+      await user.click(cutLine(trees()[0], "Settler"));
+      place("Force 1", "North");
+      expect(splitButton()).toBeDisabled();
+
+      place("Force 2", "Current");
+      await user.click(splitButton());
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+      expect(splitBattleForce).toHaveBeenCalledWith([
+        { battleUnitIds: [501], direction: "North" },
+        { battleUnitIds: [502], direction: null },
+      ]);
+      expect(onSplitOnMap).toHaveBeenCalledWith([502]);
+    });
+
+    it("does not split until one part is on the current tile", async () => {
+      const { user } = renderOnMap();
+
+      await user.click(cutLine(trees()[0], "Settler"));
+      place("Force 1", "North");
+      place("Force 2", "South");
+
+      expect(splitButton()).toBeDisabled();
+    });
+
+    it("takes no part on a tile closed to it, and says why", async () => {
+      const { user } = renderOnMap();
+      await user.click(cutLine(trees()[0], "Settler"));
+
+      fireEvent.dragStart(within(location("Force 2")).getByText("Force 2"), { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
+      expect(location("East")).toHaveAttribute("aria-disabled", "true");
+      fireEvent.mouseOver(within(location("East")).getByTitle("Unexplored"));
+      expect(screen.getByRole("tooltip")).toHaveTextContent(BOG);
+
+      place("Force 2", "East");
+      expect(within(location("East")).queryByText("Force 2")).not.toBeInTheDocument();
+
+      place("Force 1", "East");
+      expect(within(location("East")).getByText("Force 1")).toBeInTheDocument();
+    });
+
+    it("puts a part in the place of the one already on the tile", async () => {
+      const { user } = renderOnMap();
+      await user.click(cutLine(trees()[0], "Settler"));
+
+      place("Force 1", "North");
+      place("Force 2", "North");
+
+      expect(within(location("North")).getByText("Force 2")).toBeInTheDocument();
+      expect(within(location("North")).queryByText("Force 1")).not.toBeInTheDocument();
+    });
+
+    it("moves a part from one tile to another", () => {
+      renderOnMap();
+
+      place("Force 1", "North");
+      place("Force 1", "South", location("North"));
+
+      expect(within(location("North")).queryByText("Force 1")).not.toBeInTheDocument();
+      expect(within(location("South")).getByText("Force 1")).toBeInTheDocument();
+    });
+
+    it("takes a part off its tile when a unit that cannot enter it joins", async () => {
+      const { user } = renderOnMap([INFANTRY_503, SETTLER_502, INFANTRY_501]);
+      await user.click(cutLine(trees()[0], "Infantry Platoon"));
+      place("Force 2", "East");
+      expect(within(location("East")).getByText("Force 2")).toBeInTheDocument();
+
+      drag(trees()[0], "Settler", trees()[1]);
+
+      expect(within(location("East")).queryByText("Force 2")).not.toBeInTheDocument();
+    });
+
+    it("frees a tile when the part on it is joined to another", async () => {
+      const { user } = renderOnMap();
+      await user.click(cutLine(trees()[0], "Settler"));
+      place("Force 1", "Current");
+      place("Force 2", "North");
+
+      await user.click(screen.getByRole("button", { name: "Join force 1 and force 2" }));
+
+      expect(within(location("Current")).getByText("Force 1")).toBeInTheDocument();
+      expect(within(location("North")).queryByText(/^Force/)).not.toBeInTheDocument();
+    });
+
+    it("cuts out no more than nine parts", async () => {
+      const { user } = renderOnMap(Array.from({ length: 10 }, (_, index) => ({ ...SETTLER_UNIT, unit: fieldUnit({ id: 601 + index }) })));
+
+      for (let cuts = 0; cuts < 9; cuts++) {
+        await user.click(cutLine(trees()[0], "Settler"));
+      }
+
+      expect(trees()).toHaveLength(9);
+      expect(screen.getByText("Nine is the most forces this can be split into, one for each tile.")).toBeInTheDocument();
+    });
+
+    it("stays open and says why when the split is refused", async () => {
+      splitBattleForce.mockRejectedValue(new Error("Another force is already on that tile."));
+      const { user, onClose } = renderOnMap();
+
+      await user.click(cutLine(trees()[0], "Settler"));
+      place("Force 1", "Current");
+      place("Force 2", "North");
+      await user.click(splitButton());
+
+      expect(await screen.findByText("Another force is already on that tile.")).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
     });
   });
 });

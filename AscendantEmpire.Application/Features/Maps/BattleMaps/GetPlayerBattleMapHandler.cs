@@ -1,6 +1,8 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.ForceOrders.BattleActions;
+using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
@@ -11,6 +13,7 @@ using AscendantEmpire.Application.Options;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerBattleMap;
 using AscendantEmpire.Domain.Entities.Battles;
+using AscendantEmpire.Domain.Enums.Battle;
 using AscendantEmpire.Domain.Enums.Maps;
 
 using Microsoft.EntityFrameworkCore;
@@ -85,6 +88,8 @@ internal sealed class GetPlayerBattleMapHandler(
             .Select(queue => queue.BattleId)
             .SingleOrDefaultAsync(cancelToken);
 
+        bool isOwnTurn = battleId is int openBattleId && await BattleTurnQueueQuery.IsTakingTurnAsync(context, request.GameId, request.PlayerId, openBattleId, cancelToken);
+
         List<UndeployedUnit> undeployedUnits = await context.BattleUnits
             .Where(unit => battleId != null && unit.BattleId == battleId && unit.UnitInstance.PlayerId == request.PlayerId)
             .Where(unit => unit.BattleMapTileId == null && unit.HealthyCount + unit.InjuredCount > 0)
@@ -120,13 +125,13 @@ internal sealed class GetPlayerBattleMapHandler(
                     .Select(unit => ToEnemy(unit.Details))]
             })],
             Units = [.. units.Where(unit => unit.Details.OwnerPlayerId == request.PlayerId).Select(unit => unit.Details)],
-            GroupSteps = await GetGroupStepsAsync(context, request.PlayerId, terrain, units, watchedByObserver, exploredTileIds, cancelToken),
+            GroupSteps = await GetGroupStepsAsync(context, request.PlayerId, terrain, units, watchedByObserver, exploredTileIds, isOwnTurn, cancelToken),
             UndeployedUnits = undeployedUnits
         });
     }
 
     /// <summary>
-    /// Judges the explored tiles around each of the Player's groups, by the same rules as the step itself.
+    /// Judges the explored tiles around each of the Player's groups, and the actions they could take, by the same rules as the orders themselves.
     /// </summary>
     /// <remarks>
     /// A Force on one of them counts only if this group's own Force sees it, so that an enemy the map is not showing is not given away.
@@ -138,6 +143,7 @@ internal sealed class GetPlayerBattleMapHandler(
         List<UnitOnMap> units,
         Dictionary<ForceKey, HashSet<int>> watchedByObserver,
         HashSet<int> exploredTileIds,
+        bool isOwnTurn,
         CancellationToken cancelToken)
     {
         List<UnitOnMap> ownUnits = [.. units.Where(unit => unit.Details.OwnerPlayerId == playerId)];
@@ -175,19 +181,21 @@ internal sealed class GetPlayerBattleMapHandler(
 
                 if (!BattleGroupStepRules.IsInsideBorder(terrain.Grid.Size, x, y))
                 {
-                    steps.Add(new BattleMapStep { X = x, Y = y, IsBlocked = true, Refusals = [BattleGroupStepRules.OUTSIDE_BATTLEFIELD_MESSAGE] });
+                    steps.Add(ClosedToAll(members, x, y, BattleGroupStepRules.OUTSIDE_BATTLEFIELD_MESSAGE));
 
                     continue;
                 }
 
                 if (occupied.Contains(position))
                 {
-                    steps.Add(new BattleMapStep { X = x, Y = y, IsBlocked = true, Refusals = [BattleGroupStepRules.OCCUPIED_MESSAGE] });
+                    steps.Add(ClosedToAll(members, x, y, BattleGroupStepRules.OCCUPIED_MESSAGE));
 
                     continue;
                 }
 
-                BattleGroupStepOutcome outcome = BattleGroupStepRules.Evaluate(members, profilesByTemplateId, BattleGroupStepRules.GetStep(terrain, fromX: origin.X, fromY: origin.Y, toX: x, toY: y));
+                BattleStep step = BattleGroupStepRules.GetStep(terrain, fromX: origin.X, fromY: origin.Y, toX: x, toY: y);
+                BattleGroupStepOutcome outcome = BattleGroupStepRules.Evaluate(members, profilesByTemplateId, step);
+                BattleGroupStepOutcome splitOutcome = BattleGroupStepRules.Evaluate(members, profilesByTemplateId, step, surcharge: ScaledAmount.FromRaw(BattleSplitRules.COST_RAW));
 
                 foreach (BattleGroupStepRefusal fault in outcome.Refusals.Where(refusal => refusal.IsRuleFault))
                 {
@@ -200,11 +208,17 @@ internal sealed class GetPlayerBattleMapHandler(
                     Y = y,
                     Cost = outcome.Refusals.Count == 0 ? outcome.CostsByBattleUnitId.Values.Max().ToDecimal() : null,
                     IsBlocked = outcome.Refusals.Any(refusal => !refusal.IsShortOfMovement),
-                    Refusals = [.. outcome.Refusals.Select(refusal => refusal.Message)]
+                    Refusals = [.. outcome.Refusals.Select(refusal => refusal.Message)],
+                    EntryRefusals = [.. splitOutcome.Refusals.Select(refusal => new BattleMapEntryRefusal { BattleUnitId = refusal.BattleUnitId, Reason = refusal.Message })]
                 });
             }
 
-            groupSteps.Add(new BattleMapGroupSteps { BattleUnitIds = [.. members.Select(member => member.Id)], Steps = steps });
+            groupSteps.Add(new BattleMapGroupSteps
+            {
+                BattleUnitIds = [.. members.Select(member => member.Id)],
+                Steps = steps,
+                Actions = GetActions(members, profilesByTemplateId, isOwnTurn, hasOpenTile: steps.Exists(step => step.EntryRefusals.Count < members.Length))
+            });
         }
 
         // Once per Unit, because the same fault usually repeats on all eight tiles.
@@ -214,6 +228,40 @@ internal sealed class GetPlayerBattleMapHandler(
         }
 
         return groupSteps;
+    }
+
+    private static BattleMapStep ClosedToAll(BattleUnit[] members, int x, int y, string reason)
+    {
+        return new BattleMapStep
+        {
+            X = x,
+            Y = y,
+            IsBlocked = true,
+            Refusals = [reason],
+            EntryRefusals = [.. members.Select(member => new BattleMapEntryRefusal { BattleUnitId = member.Id, Reason = reason })]
+        };
+    }
+
+    private static BattleMapAction[] GetActions(BattleUnit[] members, Dictionary<int, BattleMovementProfile> profilesByTemplateId, bool isOwnTurn, bool hasOpenTile)
+    {
+        ForceActionAvailability? split = BattleSplitRules.Evaluate(BattleGroupStepRules.DescribeForSplit(members, profilesByTemplateId), isOwnTurn, hasOpenTile);
+
+        if (split is null)
+        {
+            return [];
+        }
+
+        return
+        [
+            new BattleMapAction
+            {
+                ActionType = BattleActionType.SplitForce,
+                Label = "Split Force",
+                DisplayOrder = (int)BattleActionType.SplitForce,
+                IsEnabled = split.IsEnabled,
+                DisabledReasons = split.DisabledReasons
+            }
+        ];
     }
 
     /// <summary>

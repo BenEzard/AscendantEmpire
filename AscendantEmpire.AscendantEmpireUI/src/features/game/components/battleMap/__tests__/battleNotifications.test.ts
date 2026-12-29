@@ -2,8 +2,8 @@ import type { BattleMapStep } from "@/features/game/api/playerBattleMapApi";
 import { buildBattleNotificationGroups } from "../battleNotifications";
 import { ownUnit, playerBattleMap, undeployedUnit } from "./battleMapFixtures";
 
-const OPEN_STEP: BattleMapStep = { x: 1, y: 2, cost: 1, isBlocked: false, refusals: [] };
-const REFUSED_STEP: BattleMapStep = { x: 2, y: 2, cost: null, isBlocked: true, refusals: ["Occupied."] };
+const OPEN_STEP: BattleMapStep = { x: 1, y: 2, cost: 1, isBlocked: false, refusals: [], entryRefusals: [] };
+const REFUSED_STEP: BattleMapStep = { x: 2, y: 2, cost: null, isBlocked: true, refusals: ["Occupied."], entryRefusals: [] };
 const UNIT_NAMES = new Map([[4, "Settler"]]);
 
 describe("buildBattleNotificationGroups", () => {
@@ -11,8 +11,8 @@ describe("buildBattleNotificationGroups", () => {
     const map = playerBattleMap({
       units: [ownUnit(1, null, 1), ownUnit(2, 9, 4), { ...ownUnit(3, 9, 5), battleMovementRemaining: 2 }],
       groupSteps: [
-        { battleUnitIds: [1], steps: [REFUSED_STEP] },
-        { battleUnitIds: [2, 3], steps: [REFUSED_STEP, OPEN_STEP] },
+        { battleUnitIds: [1], steps: [REFUSED_STEP], actions: [] },
+        { battleUnitIds: [2, 3], steps: [REFUSED_STEP, OPEN_STEP], actions: [] },
       ],
     });
 

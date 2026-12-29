@@ -491,7 +491,7 @@ shows the derived value read-only. Removing the column is tracked as **UD-53**.
 
 A deployed Force moves one tile at a time, through `POST /force-orders/battle-step` (`StepBattleForceHandler`). The request names any `BattleUnit` of the Force and one of the eight directions, and everything with troops left in that group moves with it. The Player steps the selected Force with the **numpad** or by **holding** one of the eight tiles around it, as on the campaign map.
 
-Each Unit in the group pays its own [cost](#tile-cost) from its own pool, in the same save as the move and its history. A Force can keep stepping until one of its Units cannot afford another step.
+Each Unit in the group pays its own [cost](#tile-cost) from its own pool, in the same save as the move and its history. A Force can keep stepping until one of its Units cannot afford another step. [Splitting a deployed Force](../battlefield-maps.md#dividing-a-command-or-a-unit) also spends battle movement: 1 from every Unit in the group, on top of the cost of the step for those that move.
 
 A step is refused, and nothing changes, when:
 
@@ -605,17 +605,18 @@ A half point does not buy half a move: on open ground, 6.5 is six tiles with 0.5
 The battle map read (`GetPlayerBattleMapHandler`) carries battle movement for the Player's own Units only, never an enemy's. The campaign map carries none. Figures are decimal in the response.
 
 - Each Unit on the map has `BattleMovementRemaining` and `BattleMovementPoints`, its allowance.
-- `GroupSteps` has one entry for each group on the map, with the ids of its Units and a step for each explored tile around it. Unexplored tiles are left out.
+- `GroupSteps` has one entry for each group on the map, with the ids of its Units, a step for each explored tile around it, and the actions its toolbar offers. Unexplored tiles are left out.
 
 | Step field | Type | Meaning |
 |---|---|---|
 | `Cost` | `decimal?` | The most any Unit of the group would pay, or `null` when the step would be refused |
 | `IsBlocked` | `bool` | The tile cannot be entered: closed ground, a slope or cliff, a blocked diagonal, outside the red border, or another Force. One Unit that cannot enter is enough. It is `false` when the group only lacks the movement |
 | `Refusals` | `string[]` | Why the step would be refused, in the words the step itself uses |
+| `EntryRefusals` | list | Which Units cannot be split off onto the tile, and why. This includes lacking the movement for the step and the split together |
 
 `BattleGroupStepRules` judges both these tiles and the step itself, so the two agree on ground and cost. Steps are sent whether or not it is the Player's battle turn. An enemy blocks a tile only when the group's own Force sees it, even if another of the Player's Forces does, because the map does not show it while this one is selected. Trying to step there is still refused.
 
-The client works out no costs. `BattleMapScreen` shows the selected group in `BattleForceToolbar`, puts a dashed red border on each blocked tile, and describes the tile the group stands on in `BattleTileToolbar`, or a neighbouring one once it is clicked, without a request. These are separate from the campaign map's toolbars, which they resemble.
+The client works out no costs. `BattleMapScreen` shows the selected group in `BattleForceToolbar`, with its actions above ([Force context action toolbar](force-context-action-toolbar.md)), puts a dashed red border on each blocked tile, and describes the tile the group stands on in `BattleTileToolbar`, or a neighbouring one once it is clicked, without a request. These are separate from the campaign map's toolbars, which they resemble.
 
 ### Open questions
 

@@ -9,4 +9,5 @@ public record BattleMapStep : IBattleMapStep
     public decimal? Cost { get; init; }
     public bool IsBlocked { get; init; }
     public required IReadOnlyCollection<string> Refusals { get; init; }
+    public required IReadOnlyCollection<IBattleMapEntryRefusal> EntryRefusals { get; init; }
 }

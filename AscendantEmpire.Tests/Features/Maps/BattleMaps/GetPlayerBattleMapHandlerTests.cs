@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.ForceOrders.BattleActions;
 using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.BattleMaps;
@@ -14,11 +15,13 @@ using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
 using AscendantEmpire.Domain.Entities.Turns;
+using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Battle;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Turns;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 using AscendantEmpire.FrontendContracts.CampaignMaps.GetPlayerBattleMap;
 
 using Microsoft.EntityFrameworkCore;
@@ -346,6 +349,9 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
             Assert.That(WatchedBy(view.Observers.Single()), Does.Not.Contain((5, 9)));
             Assert.That(view.Observers.Single().Enemies, Is.Empty);
             Assert.That(view.GroupSteps.Single().Steps.Single(step => step is { X: 5, Y: 9 }).Refusals, Does.Not.Contain(BattleGroupStepRules.OCCUPIED_MESSAGE));
+            Assert.That(
+                view.GroupSteps.Single().Steps.Single(step => step is { X: 5, Y: 9 }).EntryRefusals.Select(refusal => refusal.Reason),
+                Does.Not.Contain(BattleGroupStepRules.OCCUPIED_MESSAGE));
         }
     }
 
@@ -398,6 +404,98 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         PlayerBattleMapView view = await ReadAsync();
 
         Assert.That(view.GroupSteps.Single().Steps.Single(step => step is { X: 5, Y: 9 }).Cost, Is.EqualTo(2m));
+    }
+
+    [Test, Description("A closed tile says which Units it is closed to, so that a split can send the others there.")]
+    public async Task ShouldSayWhichUnitsCannotEnterATileAsync()
+    {
+        int commandId = await AddCommandAsync();
+        int footUnitId = await AddUnitAsync(_playerId, x: 4, y: 9, commandId);
+        int mountedUnitId = await AddUnitAsync(_playerId, x: 4, y: 9, commandId);
+        await SetBattleMovementAsync(footUnitId, remainingRaw: 6_000, allowanceRaw: 6_000);
+        await SetBattleMovementAsync(mountedUnitId, remainingRaw: 6_000, allowanceRaw: 6_000);
+        await MountUnitAsync(mountedUnitId);
+        await SetGroundAsync(x: 5, y: 9, BattleMapBiomeType.Bog);
+
+        PlayerBattleMapView view = await ReadAsync();
+        IBattleMapStep bog = view.GroupSteps.Single().Steps.Single(step => step is { X: 5, Y: 9 });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(bog.IsBlocked, Is.True);
+            Assert.That(bog.EntryRefusals.Select(refusal => refusal.BattleUnitId), Is.EqualTo(new[] { await BattleUnitIdAsync(mountedUnitId) }));
+            Assert.That(bog.EntryRefusals.Single().Reason, Does.EndWith(": Cannot enter bog."));
+        }
+    }
+
+    [Test, Description("A tile can be open to a step but closed to a split, because the split costs 1 more.")]
+    public async Task ShouldCloseATileToASplitTheUnitCannotAffordAsync()
+    {
+        int unitId = await AddUnitAsync(_playerId, x: 4, y: 9);
+        await SetBattleMovementAsync(unitId, remainingRaw: 1_500, allowanceRaw: 6_000);
+
+        PlayerBattleMapView view = await ReadAsync();
+        IBattleMapStep step = view.GroupSteps.Single().Steps.Single(step => step is { X: 5, Y: 9 });
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(step.Refusals, Is.Empty);
+            Assert.That(step.EntryRefusals.Single().Reason, Does.EndWith("Need: 2, Have: 1.5"));
+        }
+    }
+
+    [Test, Description("A tile another Force stands on, or outside the red border, is closed to every Unit of the group.")]
+    public async Task ShouldCloseAnOccupiedTileToTheWholeGroupAsync()
+    {
+        int commandId = await AddCommandAsync();
+        int[] unitIds = [await AddUnitAsync(_playerId, x: 2, y: 9, commandId), await AddUnitAsync(_playerId, x: 2, y: 9, commandId)];
+        int[] battleUnitIds = [await BattleUnitIdAsync(unitIds[0]), await BattleUnitIdAsync(unitIds[1])];
+        await AddUnitAsync(_enemyPlayerId, x: 3, y: 9);
+
+        PlayerBattleMapView view = await ReadAsync();
+        IReadOnlyCollection<IBattleMapStep> steps = view.GroupSteps.Single().Steps;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                steps.Single(step => step is { X: 3, Y: 9 }).EntryRefusals.Select(refusal => (refusal.BattleUnitId, refusal.Reason)),
+                Is.EqualTo(battleUnitIds.Select(id => (id, BattleGroupStepRules.OCCUPIED_MESSAGE))));
+            Assert.That(
+                steps.Single(step => step is { X: 1, Y: 9 }).EntryRefusals.Select(refusal => (refusal.BattleUnitId, refusal.Reason)),
+                Is.EqualTo(battleUnitIds.Select(id => (id, BattleGroupStepRules.OUTSIDE_BATTLEFIELD_MESSAGE))));
+        }
+    }
+
+    [TestCase(TurnQueueParticipantStatus.TakingTurn, true, Description = "In its own battle turn a Command with movement left can be split.")]
+    [TestCase(TurnQueueParticipantStatus.Pending, false, Description = "Outside its own battle turn a Command can see Split, but not use it.")]
+    public async Task ShouldOfferSplitToADeployedCommandAsync(TurnQueueParticipantStatus status, bool isEnabled)
+    {
+        int commandId = await AddCommandAsync();
+        int firstUnitId = await AddUnitAsync(_playerId, x: 4, y: 9, commandId);
+        int secondUnitId = await AddUnitAsync(_playerId, x: 4, y: 9, commandId);
+        await SetBattleMovementAsync(firstUnitId, remainingRaw: 2_000, allowanceRaw: 6_000);
+        await SetBattleMovementAsync(secondUnitId, remainingRaw: 2_000, allowanceRaw: 6_000);
+        await AddLaneAsync(_playerId, isCompleted: false, status);
+
+        PlayerBattleMapView view = await ReadAsync();
+        IBattleMapAction action = view.GroupSteps.Single().Actions.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((action.ActionType, action.Label, action.DisplayOrder), Is.EqualTo((BattleActionType.SplitForce, "Split Force", 1000)));
+            Assert.That(action.IsEnabled, Is.EqualTo(isEnabled));
+            Assert.That(action.DisabledReasons, Is.EqualTo(isEnabled ? Array.Empty<string>() : [BattleSplitRules.NOT_YOUR_TURN_MESSAGE]));
+        }
+    }
+
+    [Test, Description("A lone Unit has no actions yet.")]
+    public async Task ShouldOfferNoActionsToALoneUnitAsync()
+    {
+        await AddUnitAsync(_playerId, x: 4, y: 9);
+
+        PlayerBattleMapView view = await ReadAsync();
+
+        Assert.That(view.GroupSteps.Single().Actions, Is.Empty);
     }
 
     [Test, Description("A battle map has no spotting roll: an enemy in sight is shown even if the Player never spotted it on the campaign map.")]
@@ -636,6 +734,34 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         await context.CompiledUnitTemplates.Where(compiled => compiled.UnitTemplateId == _settlerTemplateId).ExecuteUpdateAsync(set => set.SetProperty(compiled => compiled.BattlefieldMovementPoints, allowanceRaw));
     }
 
+    /// <summary>Gives the Unit a template of its own, which moves as a mounted one does.</summary>
+    private async Task MountUnitAsync(int unitId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int bodyId = await context.UnitTemplates.Where(template => template.Id == _settlerTemplateId).Select(template => template.BodyComponentId).SingleAsync();
+        UnitInstance unit = await context.UnitInstances.SingleAsync(unit => unit.Id == unitId);
+
+        unit.UnitTemplate = new UnitTemplate
+        {
+            DisplayName = "Horseman",
+            MapImagePath = "unit.png",
+            BodyComponentId = bodyId,
+            Compiled = new CompiledUnitTemplate
+            {
+                DisplayName = "Horseman",
+                MapImagePath = "unit.png",
+                BodyComponentId = bodyId,
+                MovementDomain = DomainType.Land,
+                MovementClass = MovementClass.Mounted,
+                BattlefieldMovementPoints = 6_000,
+                TotalSight = _SIGHT_OF_ONE
+            }
+        };
+
+        await context.SaveChangesAsync();
+    }
+
     private async Task SetGroundAsync(int x, int y, BattleMapBiomeType ground)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -701,7 +827,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
     }
 
     /// <summary>Gives the Battle its lane, with one Player in it.</summary>
-    private async Task AddLaneAsync(int fightingPlayerId, bool isCompleted)
+    private async Task AddLaneAsync(int fightingPlayerId, bool isCompleted, TurnQueueParticipantStatus status = TurnQueueParticipantStatus.Pending)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -713,7 +839,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
             CurrentRoundNumber = 1,
             IsCompleted = isCompleted,
             RowVersion = [],
-            TurnQueueParticipants = [new TurnQueueParticipant { PlayerId = fightingPlayerId, TurnOrder = 1, IsActiveInLane = true, RowVersion = [] }]
+            TurnQueueParticipants = [new TurnQueueParticipant { PlayerId = fightingPlayerId, TurnOrder = 1, IsActiveInLane = true, Status = status, RowVersion = [] }]
         });
 
         await context.SaveChangesAsync();

@@ -2,7 +2,7 @@ import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { FaPlus } from "react-icons/fa6";
 
 import { Alert, Button, Modal, dialogTitle } from "@/components/ui";
-import { useSetBattleGroupsMutation } from "@/features/game/hooks/usePlayerBattleMap";
+import { useSetBattleGroupsMutation, useSplitBattleForceMutation } from "@/features/game/hooks/usePlayerBattleMap";
 import { useSplitFormationsMutation } from "@/features/game/hooks/useSplitForce";
 import type { ObservedForceTile } from "@/features/map/components/TileTypes";
 import FormationTree from "@/features/settlements/components/forces/FormationTree";
@@ -31,6 +31,8 @@ import {
   type Division,
   type ResultingForce,
 } from "./splitFormationsModel";
+import SplitLocationsPanel, { ForceHandle } from "./SplitLocationsPanel";
+import { MAXIMUM_SPLIT_FORCES, keepOpenPlacements, placeForce, unitIdsOf, type Placements, type SplitGround, type SplitLocation } from "./splitLocations";
 
 /** What the dialog needs to know of a unit, on either map. */
 export type FieldedUnit = Pick<ObservedForceTile, "id" | "unitTemplateId" | "healthyTroops" | "injuredTroops" | "initialStrength">;
@@ -47,22 +49,39 @@ export interface SplitFormationsDialogProps {
   units: readonly DivisibleUnit[];
   /** What is waiting to be deployed, as it is divided now. When given, the Force is divided for its battle only: it is free, keeps unled units whole, and can be undone. */
   battlePieces?: readonly BattlePiece[];
+  /** Given when the Force is already on the battle map. Each unit's `id` is then its id in the battle, and units are only moved whole. */
+  ground?: SplitGround;
   gameId: number | undefined;
   playerId: number | undefined;
   onClose: () => void;
   /** Called once the split has happened, with a message to tell the player so. */
   onSplit?: (message: string) => void;
+  /** Called once a split on the battle map has happened, with the battle ids of the part that stayed. */
+  onSplitOnMap?: (stayingBattleUnitIds: number[]) => void;
 }
 
 const DIALOG_WIDTH_PX = 1400;
+const NO_PLACEMENTS: Placements = new Map();
 
 /** Divides a Command, or a commissioned unit, by cutting its tree of formations into several. Nothing is sent until the player confirms. */
-export default function SplitFormationsDialog({ units, battlePieces, gameId, playerId, onClose, onSplit }: SplitFormationsDialogProps) {
+export default function SplitFormationsDialog({
+  units,
+  battlePieces,
+  ground,
+  gameId,
+  playerId,
+  onClose,
+  onSplit,
+  onSplitOnMap,
+}: SplitFormationsDialogProps) {
   const [initialDivision] = useState(() => createInitialDivision(units, battlePieces));
   const [division, setDivision] = useState(initialDivision);
   const [collapseByForceId, setCollapseByForceId] = useState<ReadonlyMap<number, CollapseState>>(new Map());
   const [dragged, setDragged] = useState<{ pieceId: number; size: number } | null>(null);
   const [dragOverForceId, setDragOverForceId] = useState<number | null>(null);
+  /** The tile each Force has been dragged onto, on the battle map. */
+  const [chosenPlacements, setChosenPlacements] = useState(NO_PLACEMENTS);
+  const [draggedForceId, setDraggedForceId] = useState<number | null>(null);
   const treesRef = useRef<HTMLDivElement>(null);
 
   const troopsByPieceId = useMemo(() => pieceTroops(division), [division]);
@@ -72,17 +91,27 @@ export default function SplitFormationsDialog({ units, battlePieces, gameId, pla
     onClose();
   });
   const battleGroupsMutation = useSetBattleGroupsMutation(onClose);
+  const mapSplitMutation = useSplitBattleForceMutation();
 
   const isForBattle = battlePieces != null;
-  const { isPending: isLocked, error: refusal, reset: clearRefusal } = isForBattle ? battleGroupsMutation : splitMutation;
+  const { isPending: isLocked, error: refusal, reset: clearRefusal } = ground != null ? mapSplitMutation : isForBattle ? battleGroupsMutation : splitMutation;
 
   const { forces } = division;
+  // Checked on every render, because the map can be fetched again while the dialog is open.
+  const placements = ground == null ? NO_PLACEMENTS : keepOpenPlacements(chosenPlacements, forces, ground);
+  const stayingForce = forces.find((force) => placements.get(force.id) === "Current");
+  const isUnplaced = ground != null && (placements.size < forces.length || stayingForce == null);
   const hasNothingToSend = isForBattle ? division === initialDivision : forces.length < 2;
   const emptyPiece = forces.flatMap((force) => force.pieces).find((piece) => troopsByPieceId.get(piece.id)?.troops === 0);
   const emptiedUnit = units.find(({ unit }) => unit.id === emptyPiece?.unitInstanceId);
 
   function change(next: Division) {
     setDivision(next);
+
+    if (ground != null) {
+      setChosenPlacements(keepOpenPlacements(placements, next.forces, ground));
+    }
+
     // The refusal was about the division as it was sent.
     clearRefusal();
     // The button just pressed may be gone, and focus would fall out of the dialog with it.
@@ -92,6 +121,20 @@ export default function SplitFormationsDialog({ units, battlePieces, gameId, pla
   function endDrag() {
     setDragged(null);
     setDragOverForceId(null);
+    setDraggedForceId(null);
+  }
+
+  function cut(pieceId: number, size: number) {
+    if (ground == null || forces.length < MAXIMUM_SPLIT_FORCES) {
+      change(cutOut(division, pieceId, size));
+    }
+  }
+
+  function placeDraggedForce(location: SplitLocation) {
+    if (draggedForceId != null) {
+      setChosenPlacements(placeForce(placements, draggedForceId, location));
+      clearRefusal();
+    }
   }
 
   /** Escape, the backdrop and the close button all come through here, and closing mid-split would hide a refusal. */
@@ -102,7 +145,24 @@ export default function SplitFormationsDialog({ units, battlePieces, gameId, pla
   }
 
   function submit() {
-    if (isForBattle) {
+    if (ground != null) {
+      if (stayingForce == null) {
+        return;
+      }
+
+      const parts = forces.map((force) => {
+        const location = placements.get(force.id);
+
+        return { battleUnitIds: unitIdsOf(force), direction: location == null || location === "Current" ? null : location };
+      });
+
+      mapSplitMutation.mutate(parts, {
+        onSuccess: () => {
+          onSplitOnMap?.(unitIdsOf(stayingForce));
+          onClose();
+        },
+      });
+    } else if (isForBattle) {
       battleGroupsMutation.mutate(toBattleGroups(division));
     } else {
       splitMutation.mutate({ unitInstanceIds: units.map(({ unit }) => unit.id), groups: toSplitGroups(division) });
@@ -122,11 +182,11 @@ export default function SplitFormationsDialog({ units, battlePieces, gameId, pla
   function renderTree(force: ResultingForce, label: string): ReactNode {
     const hierarchyForces = toHierarchyForces(force);
     const root = hierarchyForces.length === 1 ? buildForceNode(hierarchyForces[0]) : buildCommandTree(hierarchyForces);
-    const unledIds = new Set(hierarchyForces.filter(({ organisation }) => organisation.kind === "unled").map(({ id }) => id));
+    const wholeIds = new Set(hierarchyForces.filter(({ organisation }) => ground != null || organisation.kind === "unled").map(({ id }) => id));
 
     return (
       <FormationTree
-        root={isForBattle ? withWholeUnits(root, unledIds) : root}
+        root={isForBattle || ground != null ? withWholeUnits(root, wholeIds) : root}
         // A unit by itself keeps the path it would have in a Command, so its branches stay as they were.
         rootPath={root.forceId == null ? COMMAND_PATH : childPath(COMMAND_PATH, root, 0)}
         label={`${label} formations`}
@@ -136,7 +196,7 @@ export default function SplitFormationsDialog({ units, battlePieces, gameId, pla
           isLocked
             ? undefined
             : {
-                onCut: (pieceId, size) => change(cutOut(division, pieceId, size)),
+                onCut: cut,
                 onDragStart: (pieceId, size) => setDragged({ pieceId, size }),
                 onDragEnd: endDrag,
               }
@@ -157,7 +217,7 @@ export default function SplitFormationsDialog({ units, battlePieces, gameId, pla
           <Button variant="outline-secondary" onClick={onClose} disabled={isLocked}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={submit} disabled={hasNothingToSend || emptyPiece != null || isLocked}>
+          <Button variant="primary" onClick={submit} disabled={hasNothingToSend || isUnplaced || emptyPiece != null || isLocked}>
             {isLocked ? "Splitting…" : forces.length > 1 ? `Split into ${forces.length} forces` : isForBattle && !hasNothingToSend ? "Keep together" : "Split"}
           </Button>
         </div>
@@ -168,13 +228,19 @@ export default function SplitFormationsDialog({ units, battlePieces, gameId, pla
             Click the line above a unit or formation to cut it out, drag one onto another force to move it there, or press a plus to join two forces.
           </div>
           <div>
-            {isForBattle
-              ? "This is free, lasts only for this battle, and can be changed until a force is deployed."
-              : "Splitting the force will use all movement points for this turn."}
+            {ground != null
+              ? "Drag every force onto a tile below. One has to stay on the current tile. Splitting costs every unit 1 movement point, on top of the normal cost of reaching its tile, and lasts only for this battle."
+              : isForBattle
+                ? "This is free, lasts only for this battle, and can be changed until a force is deployed."
+                : "Splitting the force will use all movement points for this turn."}
           </div>
         </div>
 
-        <div ref={treesRef} tabIndex={-1} className="flex items-stretch overflow-auto outline-none" style={{ maxHeight: "min(640px, calc(100vh - 18rem))" }}>
+        <div
+          ref={treesRef}
+          tabIndex={-1}
+          className="flex items-stretch overflow-auto outline-none"
+          style={{ maxHeight: `min(640px, calc(100vh - ${ground != null ? "28rem" : "18rem"}))` }}>
           {forces.map((force, index) => {
             const label = `Force ${index + 1}`;
             const previous = forces[index - 1];
@@ -215,6 +281,11 @@ export default function SplitFormationsDialog({ units, battlePieces, gameId, pla
 
                     endDrag();
                   }}>
+                  {ground != null ? (
+                    <div className="mb-2 flex justify-center">
+                      <ForceHandle label={label} isLocked={isLocked} onDragStart={() => setDraggedForceId(force.id)} onDragEnd={endDrag} />
+                    </div>
+                  ) : null}
                   {renderTree(force, label)}
                 </div>
               </Fragment>
@@ -222,6 +293,22 @@ export default function SplitFormationsDialog({ units, battlePieces, gameId, pla
           })}
         </div>
 
+        {ground != null ? (
+          <SplitLocationsPanel
+            forces={forces}
+            placements={placements}
+            ground={ground}
+            draggedForceId={draggedForceId}
+            isLocked={isLocked}
+            onDragStart={setDraggedForceId}
+            onDragEnd={endDrag}
+            onDrop={placeDraggedForce}
+          />
+        ) : null}
+
+        {ground != null && forces.length >= MAXIMUM_SPLIT_FORCES ? (
+          <Alert variant="warning">Nine is the most forces this can be split into, one for each tile.</Alert>
+        ) : null}
         {emptiedUnit != null ? <Alert variant="warning">Too few of {emptiedUnit.template.displayName}'s troops are left to divide it that way.</Alert> : null}
         {refusal != null ? <Alert variant="danger">{refusal.message}</Alert> : null}
       </div>

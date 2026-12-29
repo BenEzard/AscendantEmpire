@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
+using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Enums.Maps;
 
 using Microsoft.EntityFrameworkCore;
@@ -75,5 +76,33 @@ internal sealed class BattleMapTerrainReader(ILogger<BattleMapTerrainReader> log
             map.Id,
             Tiles: [.. rows.Select((row, position) => new BattleMapTerrainTile(row.Id, row.XCoord, row.YCoord, row.BiomeTypeId, row.BattleMapBiomeTypeId, row.AltitudeLevel, trees[position]))],
             Grid: new BattleSightGrid(size, Altitudes: [.. rows.Select(row => row.AltitudeLevel)], trees)));
+    }
+
+    /// <inheritdoc />
+    public async Task<ServiceResult<BattleMapTerrain>> GetForBattleAsync(AscendantEmpireContext context, Battle battle, CancellationToken cancelToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(battle);
+
+        var campaignTile = await context.CampaignMaps
+            .Where(tile => tile.CampaignMapId == battle.CampaignMapTileId)
+            .Select(tile => new { tile.XCoord, tile.YCoord })
+            .SingleOrDefaultAsync(cancelToken);
+
+        if (campaignTile is null)
+        {
+            logger.LogError("Campaign Map Tile Id {CampaignMapTileId} of Battle Id {BattleId} was not found, so its terrain could not be read.", battle.CampaignMapTileId, battle.Id);
+
+            return ServiceResult<BattleMapTerrain>.NotFound(BattleMapTerrain.NOT_FOUND_MESSAGE);
+        }
+
+        ServiceResult<BattleMapTerrain> terrainResult = await GetAsync(context, battle.GameId, campaignTile.XCoord, campaignTile.YCoord, cancelToken);
+
+        if (terrainResult.HasSucceeded == false)
+        {
+            logger.LogError("The terrain of Battle Id {BattleId} could not be read: {Reasons}", battle.Id, string.Join("; ", terrainResult.Errors));
+        }
+
+        return terrainResult;
     }
 }

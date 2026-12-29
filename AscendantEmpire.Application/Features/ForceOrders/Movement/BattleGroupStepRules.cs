@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.ForceOrders.BattleActions;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
@@ -83,7 +84,12 @@ internal static class BattleGroupStepRules
     /// Asks the battle movement rules what the step costs each Unit, and names every Unit that cannot take it.
     /// </summary>
     /// <param name="members">The group, with each <see cref="BattleUnit.UnitInstance"/> loaded.</param>
-    internal static BattleGroupStepOutcome Evaluate(IEnumerable<BattleUnit> members, IReadOnlyDictionary<int, BattleMovementProfile> profilesByTemplateId, BattleStep step)
+    /// <param name="surcharge">What each Unit pays on top of the step itself.</param>
+    internal static BattleGroupStepOutcome Evaluate(
+        IEnumerable<BattleUnit> members,
+        IReadOnlyDictionary<int, BattleMovementProfile> profilesByTemplateId,
+        BattleStep step,
+        ScaledAmount surcharge = default)
     {
         Dictionary<int, ScaledAmount> costsByBattleUnitId = [];
         List<BattleGroupStepRefusal> refusals = [];
@@ -105,7 +111,7 @@ internal static class BattleGroupStepRules
                 Allowance: ScaledAmount.FromRaw(profile.AllowanceRaw),
                 Remaining: ScaledAmount.FromRaw(member.BattleMovementRemaining));
 
-            BattleStepOutcome outcome = BattleMovementRules.EvaluateStep(mover, step);
+            BattleStepOutcome outcome = BattleMovementRules.EvaluateStep(mover, step, surcharge);
 
             if (outcome.IsAllowed)
             {
@@ -119,5 +125,18 @@ internal static class BattleGroupStepRules
         }
 
         return new BattleGroupStepOutcome(costsByBattleUnitId, refusals);
+    }
+
+    /// <summary>
+    /// The group as the split rules see it, each Unit named as a refused step would name it.
+    /// </summary>
+    internal static BattleSplitMember[] DescribeForSplit(IEnumerable<BattleUnit> members, IReadOnlyDictionary<int, BattleMovementProfile> profilesByTemplateId)
+    {
+        return
+        [
+            .. members.Select(member => new BattleSplitMember(
+                StepForceHandler.DescribeUnit(member.UnitInstance, profilesByTemplateId.GetValueOrDefault(member.UnitInstance.UnitTemplateId)?.TemplateName ?? "Unit"),
+                member.BattleMovementRemaining))
+        ];
     }
 }

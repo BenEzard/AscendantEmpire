@@ -49,6 +49,26 @@ export interface BattleMapStep extends BattleMapPosition {
   isBlocked: boolean;
   /** Why the step would be refused. Empty when it would not be. */
   refusals: string[];
+  /** Which Units of the group cannot be split off onto the tile, and why. A split costs more than the step alone. */
+  entryRefusals: BattleMapEntryRefusal[];
+}
+
+export interface BattleMapEntryRefusal {
+  battleUnitId: number;
+  reason: string;
+}
+
+/** The API's `BattleActionType`, by member name. */
+export type BattleActionType = "SplitForce";
+
+/** An action the server offers for a group on the battle map. */
+export interface BattleMapAction {
+  actionType: BattleActionType;
+  label: string;
+  displayOrder: number;
+  isEnabled: boolean;
+  /** Every reason the action is unavailable. Empty when it can be taken. */
+  disabledReasons: string[];
 }
 
 export interface BattleMapGroupSteps {
@@ -56,6 +76,7 @@ export interface BattleMapGroupSteps {
   battleUnitIds: number[];
   /** The explored tiles around the group. */
   steps: BattleMapStep[];
+  actions: BattleMapAction[];
 }
 
 /** One of the player's Units, or a piece of a divided one, that is in the battle but not on the map yet. Its size and troops are the piece's own. */
@@ -161,6 +182,19 @@ export interface BattleStep {
 /** Step a group onto a neighbouring tile of the battle map. */
 export async function stepBattleForce(step: BattleStep): Promise<void> {
   await http.post("/force-orders/battle-step", step);
+}
+
+/** One part of a group being split on the battle map. */
+export interface BattleSplitPart {
+  /** The ids of its Units or pieces in this battle. */
+  battleUnitIds: number[];
+  /** The neighbouring tile it goes to, or null for the one part that stays. */
+  direction: MoveDirection | null;
+}
+
+/** Split a group on the battle map onto the tiles around it. */
+export async function splitBattleForce(parts: BattleSplitPart[]): Promise<void> {
+  await http.post("/force-orders/battle-split", { parts });
 }
 
 /** What a Unit of the given Sight would see from a battle tile. Served only in Development. */

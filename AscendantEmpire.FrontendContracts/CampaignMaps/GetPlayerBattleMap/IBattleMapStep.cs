@@ -16,4 +16,7 @@ public interface IBattleMapStep
 
     /// <summary>Why the step would be refused, in the words the step itself uses. Empty when it would not be.</summary>
     IReadOnlyCollection<string> Refusals { get; }
+
+    /// <summary>Which Units of the group cannot be split off onto the tile, and why. A split costs more than the step alone.</summary>
+    IReadOnlyCollection<IBattleMapEntryRefusal> EntryRefusals { get; }
 }

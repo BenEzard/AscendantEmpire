@@ -3,7 +3,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { FaArrowLeft } from "react-icons/fa6";
 import { Alert, Button, Spinner, inputClass } from "@/components/ui";
 import type { MoveDirection } from "@/features/game/api/forceMovementApi";
-import type { BattleDeploymentArea, BattleMapPosition,BattleMapUnit, UndeployedUnit } from "@/features/game/api/playerBattleMapApi";
+import type {
+  BattleActionType,
+  BattleDeploymentArea,
+  BattleMapPosition,
+  BattleMapUnit,
+  OwnBattleMapUnit,
+  UndeployedUnit,
+} from "@/features/game/api/playerBattleMapApi";
+import ContextActionToolbar from "@/features/game/components/ContextActionToolbar";
 import type { DivisibleUnit } from "@/features/game/components/splitForce/SplitFormationsDialog";
 import SplitSelectedForceDialog from "@/features/game/components/splitForce/SplitSelectedForceDialog";
 import { useDivisibleUnits } from "@/features/game/components/splitForce/useDivisibleUnits";
@@ -20,6 +28,7 @@ import { useBattleMapBiomesQuery } from "@/hooks/useBattleMapBiomes";
 import type { ToastVariant } from "@/hooks/useToast";
 import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import { apiErrorMessages } from "@/util/apiErrors";
+import { getBattleActionIcon } from "./battleActionRegistry";
 import BattleForceToolbar from "./BattleForceToolbar";
 import BattleMapGrid, { type BattleMapGridUnit } from "./BattleMapGrid";
 import BattleTileToolbar from "./BattleTileToolbar";
@@ -101,6 +110,8 @@ export default function BattleMapScreen({
   const [sight, setSight] = useState("1");
   const [visionTile, setVisionTile] = useState<BattleMapPosition | null>(null);
   const [splittingForceKey, setSplittingForceKey] = useState<string | null>(null);
+  /** The group on the map being split, kept as it was when the dialog opened so that fetching the map again does not change it. */
+  const [splittingUnits, setSplittingUnits] = useState<readonly OwnBattleMapUnit[] | null>(null);
   /** Everything in the deployment panel entry being dragged. */
   const [draggedUnits, setDraggedUnits] = useState<readonly UndeployedUnit[] | null>(null);
   /** The deployment area last asked for, as a new object each time so that asking again scrolls again. */
@@ -158,7 +169,12 @@ export default function BattleMapScreen({
     setInspectedTile(null);
   }
 
-  const steps = useMemo(() => map?.groupSteps.find((group) => selectedUnitId != null && group.battleUnitIds.includes(selectedUnitId))?.steps, [map, selectedUnitId]);
+  if (splittingUnits != null && !selectedUnit) {
+    setSplittingUnits(null);
+  }
+
+  const selectedGroup = useMemo(() => map?.groupSteps.find((group) => selectedUnitId != null && group.battleUnitIds.includes(selectedUnitId)), [map, selectedUnitId]);
+  const steps = selectedGroup?.steps;
   const blockedTiles = useMemo(() => (isCheckingVision ? undefined : steps?.filter((step) => step.isBlocked)), [isCheckingVision, steps]);
 
   /** Describes a tile beside the selected Force. Returns false for any other tile. */
@@ -251,7 +267,7 @@ export default function BattleMapScreen({
   };
 
   useNumpadMovement({
-    enabled: !isCheckingVision && !isCovered && splittingForceKey == null,
+    enabled: !isCheckingVision && !isCovered && splittingForceKey == null && splittingUnits == null,
     isMapHidden: false,
     selectedForceCount: selectedUnit ? 1 : 0,
     onStep: stepSelected,
@@ -317,6 +333,23 @@ export default function BattleMapScreen({
       }
     },
   };
+
+  const selectedUnits = ownUnits?.filter((unit) => selection?.selectedUnitIds.has(unit.id)) ?? [];
+
+  const takeAction = (actionType: BattleActionType) => {
+    if (actionType === "SplitForce") {
+      setSplittingUnits(selectedUnits);
+    }
+  };
+
+  // Not while a step is under way, because the Force is about to be somewhere else.
+  const contextActions = (isCheckingVision ? [] : (selectedGroup?.actions ?? [])).map((action) => ({
+    ...action,
+    key: action.actionType,
+    icon: getBattleActionIcon(action.actionType),
+    isEnabled: action.isEnabled && !isStepping,
+    onClick: () => takeAction(action.actionType),
+  }));
 
   // The Force's own tile, until one beside it is clicked.
   const shownPosition = isCheckingVision ? null : (inspectedTile ?? selectedUnit);
@@ -435,10 +468,11 @@ export default function BattleMapScreen({
 
       {selection && selectedUnit && (
         <div className="command-dock">
+          <ContextActionToolbar visible={contextActions.length > 0} actions={contextActions} />
           <div className="command-dock__row">
             <BattleTileToolbar tile={shownTile} groundName={shownGroundName} step={steps?.find((step) => step.x === shownTile?.x && step.y === shownTile.y)} />
             <BattleForceToolbar
-              units={ownUnits?.filter((unit) => selection.selectedUnitIds.has(unit.id)) ?? []}
+              units={selectedUnits}
               unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
               unitNameByUnitTemplateId={unitNameByUnitTemplateId}
             />
@@ -453,6 +487,20 @@ export default function BattleMapScreen({
         playerId={playerId}
         onClose={() => setSplittingForceKey(null)}
       />
+
+      {map && selectedUnit && splittingUnits && (
+        <SplitSelectedForceDialog
+          units={splittingUnits}
+          ground={{ origin: selectedUnit, steps: steps ?? [], tiles: map.tiles, biomes: biomes ?? NO_BIOMES }}
+          gameId={gameId}
+          playerId={playerId}
+          onClose={() => setSplittingUnits(null)}
+          onSplitOnMap={([stayingUnitId]) => {
+            setClickedUnitId(stayingUnitId);
+            setInspectedTile(null);
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
+using AscendantEmpire.Domain.Entities.Battles;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
 
@@ -17,4 +18,9 @@ internal interface IBattleMapTerrainReader
     /// The battle map of the campaign tile at the given coordinates. Not found when there is none, or it is not finished.
     /// </summary>
     Task<ServiceResult<BattleMapTerrain>> GetAsync(AscendantEmpireContext context, int gameId, int x, int y, CancellationToken cancelToken = default);
+
+    /// <summary>
+    /// The battle map a Battle is fought on. A Battle always has one, so failing to read it is logged as an error.
+    /// </summary>
+    Task<ServiceResult<BattleMapTerrain>> GetForBattleAsync(AscendantEmpireContext context, Battle battle, CancellationToken cancelToken = default);
 }

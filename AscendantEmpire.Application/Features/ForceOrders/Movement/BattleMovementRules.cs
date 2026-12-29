@@ -128,9 +128,10 @@ internal static partial class BattleMovementRules
     /// <remarks>
     /// Closed ground is reported ahead of a lack of movement, so a Player is never told to wait for a step that would still be refused.
     /// </remarks>
+    /// <param name="surcharge">What the Unit pays on top of the step itself.</param>
     /// <returns>What the Unit pays from its own movement, or why the step is refused.</returns>
     /// <exception cref="ArgumentException">The step is diagonal and the tiles beside it are missing.</exception>
-    internal static BattleStepOutcome EvaluateStep(BattleMover unit, BattleStep step)
+    internal static BattleStepOutcome EvaluateStep(BattleMover unit, BattleStep step, ScaledAmount surcharge = default)
     {
         ArgumentNullException.ThrowIfNull(unit);
         ArgumentNullException.ThrowIfNull(step);
@@ -165,7 +166,7 @@ internal static partial class BattleMovementRules
             return BattleStepOutcome.Refuse("Cannot squeeze between two tiles that are both closed.");
         }
 
-        return Charge(unit, entry.Cost.Value);
+        return Charge(unit, entry.Cost.Value + surcharge);
     }
 
     /// <summary>

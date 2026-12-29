@@ -8,6 +8,7 @@ using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.BackendContracts.ForceOrders.SplitBattleForce;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
@@ -120,6 +121,56 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("A split sent twice happens once, so nobody pays for it twice.")]
+    public async Task ShouldRefuseTheSameSplitSentTwiceAsync()
+    {
+        int[] unitIds = [.. _pieces.Select(piece => piece.UnitInstanceId)];
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            int campaignTileId = await context.Battles.Where(battle => battle.GameId == _gameId).Select(battle => battle.CampaignMapTileId).SingleAsync();
+            Command command = new() { GameId = _gameId, OwnerPlayerId = _playerId, CampaignMapTileId = campaignTileId };
+            context.Commands.Add(command);
+            await context.SaveChangesAsync();
+
+            await context.UnitInstances.Where(unit => unitIds.Contains(unit.Id)).ExecuteUpdateAsync(set => set.SetProperty(unit => unit.CommandId, (int?)command.Id));
+        }
+
+        ServiceResultBase deployed = await new DeployForceHandler(NullLogger<DeployForceHandler>.Instance, DbFactory)
+            .Handle(new DeployForceRequest(_gameId, _playerId, [_pieces[0].Id, _pieces[1].Id], X: 2, Y: 5), CancellationToken.None);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await context.BattleUnits.ExecuteUpdateAsync(set => set.SetProperty(piece => piece.BattleMovementRemaining, 6_000));
+        }
+
+        ServiceResultBase? first = null;
+        var factory = new RacingDbContextFactory(DbFactory, async () => first = await SplitAsync(DbFactory));
+
+        ServiceResultBase second = await SplitAsync(factory);
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(deployed.HasSucceeded, Is.True, () => string.Join("; ", deployed.Errors));
+            Assert.That(first?.HasSucceeded, Is.True, () => string.Join("; ", first!.Errors));
+            Assert.That(second.Errors, Is.EqualTo(new[] { "The battle has changed since you gave this order, so the force was not split. Try again." }));
+            Assert.That(await verify.BattleUnits.Select(piece => piece.BattleMovementRemaining).ToArrayAsync(), Is.EquivalentTo(new[] { 5_000L, 4_000L }));
+            Assert.That(await verify.BattleMovementHistory.CountAsync(), Is.EqualTo(1));
+        }
+    }
+
+    /// <summary>Leaves the first piece where it is, and sends the second East.</summary>
+    private Task<ServiceResultBase> SplitAsync(IDbContextFactory<AscendantEmpireContext> factory)
+    {
+        BattleSplitPart[] parts = [new() { BattleUnitIds = [_pieces[0].Id] }, new() { BattleUnitIds = [_pieces[1].Id], Direction = MoveDirection.East }];
+        (BattleMapTerrainReader terrainReader, BattleWitnessReader witnessReader, BattleMovementWriter movementWriter) = BuildMovementServices(factory);
+
+        return new SplitBattleForceHandler(NullLogger<SplitBattleForceHandler>.Instance, factory, terrainReader, witnessReader, movementWriter)
+            .Handle(new SplitBattleForceRequest(_gameId, _playerId, parts), CancellationToken.None);
+    }
+
     private Task<ServiceResultBase> DeployAsync(BattleUnit piece, IDbContextFactory<AscendantEmpireContext> factory)
     {
         return new DeployForceHandler(NullLogger<DeployForceHandler>.Instance, factory).Handle(new DeployForceRequest(_gameId, _playerId, [piece.Id], X: 2, Y: 5), CancellationToken.None);
@@ -127,15 +178,22 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
 
     private Task<ServiceResultBase> StepAsync(BattleUnit piece, MoveDirection direction, IDbContextFactory<AscendantEmpireContext> factory)
     {
+        (BattleMapTerrainReader terrainReader, BattleWitnessReader witnessReader, BattleMovementWriter movementWriter) = BuildMovementServices(factory);
+
+        return new StepBattleForceHandler(NullLogger<StepBattleForceHandler>.Instance, factory, terrainReader, witnessReader, movementWriter)
+            .Handle(new StepBattleForceRequest(_gameId, _playerId, piece.Id, direction), CancellationToken.None);
+    }
+
+    private static (BattleMapTerrainReader TerrainReader, BattleWitnessReader WitnessReader, BattleMovementWriter MovementWriter) BuildMovementServices(IDbContextFactory<AscendantEmpireContext> factory)
+    {
         BattleMapTerrainReader terrainReader = new(
             NullLogger<BattleMapTerrainReader>.Instance,
             new BattleMapTreeReader(NullLogger<BattleMapTreeReader>.Instance, new MapResourceRegenerationReader()));
 
-        BattleWitnessReader witnessReader = new(new SoloCoalitionResolver(), TestGameSettings.Create());
-        BattleMovementWriter movementWriter = new(NullLogger<BattleMovementWriter>.Instance, new PlayerTurnService(NullLogger<PlayerTurnService>.Instance, factory));
-
-        return new StepBattleForceHandler(NullLogger<StepBattleForceHandler>.Instance, factory, terrainReader, witnessReader, movementWriter)
-            .Handle(new StepBattleForceRequest(_gameId, _playerId, piece.Id, direction), CancellationToken.None);
+        return (
+            terrainReader,
+            new BattleWitnessReader(new SoloCoalitionResolver(), TestGameSettings.Create()),
+            new BattleMovementWriter(NullLogger<BattleMovementWriter>.Instance, new PlayerTurnService(NullLogger<PlayerTurnService>.Instance, factory)));
     }
 
     /// <summary>Starts a Battle on its Player's turn, with two lone Units waiting in the west.</summary>

@@ -203,9 +203,17 @@ A Player can divide a Command, or a single unit, into groups before deploying it
 - A Command can be cut between its units, and a commissioned unit between its formations. A formation can share a group with other units of its Command. An unled unit, or one whose size does not fit its tiers, only moves whole.
 - Troops and wounded are shared out by size, as in a campaign split. A piece left with no troops is refused.
 - The Split icon, at the top of each Command or lone unit with something to divide, opens the campaign map's split dialog on the groups as they are now, with each unled unit as a single card.
-- It is free, needs no turn and can be changed until a group is deployed. A deployed piece keeps its troops and group. What is still waiting can be divided again, but cannot join a group that is already on the map.
+- It is free, needs no turn and can be changed until a group is deployed. A deployed piece keeps its troops, and changes group only by being split on the map. What is still waiting can be divided again, but cannot join a group that is already on the map.
 - No cargo moves, and Carrying Capacity is not checked.
 - `PUT /force-orders/battle-groups` (`SetBattleGroupsHandler`) takes the pieces of each group, each a unit id and a size, which together must be everything the Force has undeployed. The first group takes the null number where it is free, and one group puts the Force back together. The undeployed `BattleUnit` rows are replaced in one save, and no `ForceOrder` is recorded.
+
+A deployed Command, or one of its groups, can be split again on the battle map, with the Split action in the toolbar of the selected Force:
+
+- It is cut only between its `BattleUnit`s, never inside one, and only during the Player's own battle turn.
+- Exactly one part stays where it is. Each other part goes to a neighbouring tile of its own, so nine parts are the most. The tiles are judged as for a [step](units/unit-movement.md#stepping-a-force-on-the-battle-map--built), but only for the units in that part, so ground closed to horses is still open to a part on foot.
+- Every unit in the group pays 1 battle movement, including those that stay. A unit that moves also pays what its [step](units/unit-movement.md#stepping-a-force-on-the-battle-map--built) would normally cost, and cannot go to a tile when it lacks the movement for both. As with a step, a unit with its full allowance can always go one tile, for everything it has.
+- The split dialog shows the nine tiles in its "Available split locations" panel, and every part has to be dragged onto one. A tile closed to a part takes no drop and says why.
+- `POST /force-orders/battle-split` (`SplitBattleForceHandler`) takes the `BattleUnit` ids of each part and the direction it goes, which is null for the part that stays. Together the parts must be the whole group. A part that moves is recorded as a step and takes the lowest group number that nothing else in the Command has. If anything is refused, nothing changes.
 
 ### Battle flow
 

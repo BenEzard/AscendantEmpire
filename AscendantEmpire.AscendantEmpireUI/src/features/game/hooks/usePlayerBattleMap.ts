@@ -5,11 +5,13 @@ import {
   getPlayerBattleMap,
   getPlayerBattleMapTiles,
   setBattleGroups,
+  splitBattleForce,
   stepBattleForce,
   type BattleGroup,
   type BattleMapPosition,
   type BattleMapVision,
   type BattleMapVisionParams,
+  type BattleSplitPart,
   type BattleStep,
   type Deployment,
   type PlayerBattleMap,
@@ -62,6 +64,16 @@ export function useStepBattleForceMutation(onError: (error: Error) => void) {
   return useMutation<void, Error, BattleStep>({
     mutationFn: (step) => stepBattleForce(step),
     onError,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX }),
+  });
+}
+
+/** Splits a Force on the battle map. Pending until the map has been fetched again, whether or not it was refused. */
+export function useSplitBattleForceMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation<void, Error, BattleSplitPart[]>({
+    mutationFn: (parts) => splitBattleForce(parts),
     onSettled: () => queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX }),
   });
 }
