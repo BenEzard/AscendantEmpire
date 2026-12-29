@@ -1,15 +1,21 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
+using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Turns;
+using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Turns;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 using AscendantEmpire.Tests.Features.Maps.BattleMaps;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+
+using NSubstitute;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
 
@@ -85,6 +91,44 @@ internal class StepBattleForceHandlerTests : InMemoryTestBase
         BattleUnit[] pieces = await context.BattleUnits.OrderBy(piece => piece.Id).ToArrayAsync();
 
         Assert.That(pieces.Select(piece => (piece.BattleMapTileId, piece.BattleMovementRemaining)), Is.EqualTo(new[] { (TileId(8, 7), 0L), (TileId(11, 10), 6_000L) }));
+    }
+
+    // TODO COMM-12: Remove this along with the preview.
+    [Test, Description("The log says what each step would have cost or why it would be refused, while the step itself still goes ahead for free.")]
+    public async Task ShouldLogWhatTheStepWouldHaveCostAsync()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.CampaignMaps.Add(BattleMapTestData.NewCampaignTile(_GAME_ID, _CAMPAIGN_TILE_ID, x: 1, y: 1));
+            context.UnitTemplates.Add(new UnitTemplate { Id = 1, DisplayName = "Spearman", MapImagePath = "unit.png", BodyComponentId = 1 });
+            context.CompiledUnitTemplates.Add(new CompiledUnitTemplate
+            {
+                UnitTemplateId = 1,
+                DisplayName = "Spearman",
+                MapImagePath = "unit.png",
+                BodyComponentId = 1,
+                MovementClass = MovementClass.Foot,
+                BattlefieldMovementPoints = 6_000,
+                Capabilities = [new CompiledUnitTemplateCapability { TagCode = CapabilityTagCodes.ROCK_CLIMBER, DisplayName = "Rock Climber" }]
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await AddPiecesAsync(BuildPiece(1, TileId(6, 7), movement: 6_000));
+        CapturingLogger<StepBattleForceHandler> logger = new();
+
+        await StepAsync(501, MoveDirection.East, logger: logger);
+        await StepAsync(501, MoveDirection.East, logger: logger);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(logger.Entries.Select(entry => entry.Message).Where(message => message.StartsWith("Step cost preview")), Is.EqualTo(new[]
+            {
+                "Step cost preview: Battle Unit Id 501 stepping East onto Grassland would pay 6 of 6.",
+                "Step cost preview: Battle Unit Id 501 stepping East onto Grassland would be refused: Cannot descend this cliff without abseiling training."
+            }));
+            Assert.That(await ReadTilesAsync(), Is.EqualTo(new[] { (501, TileId(8, 7)) }));
+        }
     }
 
     [Test, Description("A group moves as one Force, leaving the Command's other groups, those still waiting and the wiped out where they are.")]
@@ -202,9 +246,15 @@ internal class StepBattleForceHandlerTests : InMemoryTestBase
         await context.SaveChangesAsync();
     }
 
-    private Task<ServiceResultBase> StepAsync(int battleUnitId, MoveDirection direction, int playerId = _PLAYER_ID)
+    private Task<ServiceResultBase> StepAsync(int battleUnitId, MoveDirection direction, int playerId = _PLAYER_ID, ILogger<StepBattleForceHandler>? logger = null)
     {
-        return new StepBattleForceHandler(NullLogger<StepBattleForceHandler>.Instance, DbFactory).Handle(new StepBattleForceRequest(_GAME_ID, playerId, battleUnitId, direction), CancellationToken.None);
+        IBattleMapTreeReader treeReader = Substitute.For<IBattleMapTreeReader>();
+        treeReader.GetTreesAsync(default!, default, default, default!, default!, default)
+            .ReturnsForAnyArgs(ServiceResult<IReadOnlyList<bool>>.Succeed(new bool[_MAP_SIZE * _MAP_SIZE]));
+
+        BattleMapTerrainReader terrainReader = new(NullLogger<BattleMapTerrainReader>.Instance, treeReader);
+
+        return new StepBattleForceHandler(logger ?? NullLogger<StepBattleForceHandler>.Instance, DbFactory, terrainReader).Handle(new StepBattleForceRequest(_GAME_ID, playerId, battleUnitId, direction), CancellationToken.None);
     }
 
     private async Task<(int Id, int? TileId)[]> ReadTilesAsync()

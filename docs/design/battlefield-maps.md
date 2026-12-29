@@ -68,7 +68,7 @@ Trees stand on Forest, Jungle and Woodland battle tiles in proportion to the tim
 
 ### Altitude
 
-Altitude is the average altitude of the tile, from -2 (deep water) through 0 (ground) to 5 (peak). The difference between adjacent battle tiles sets the incline steepness: 1 is moderate, 2 is steep, and 3 or more is a cliff. Steepness affects movement — see [unit-movement.md](units/unit-movement.md#terrain).
+Altitude is the average altitude of the tile, from -2 (deep water) through 0 (ground) to 5 (peak). The difference between adjacent battle tiles sets the incline steepness: 1 is moderate, 2 is steep, and 3 or more is a cliff. For movement, rivers and the sea count as height 0, while a lake on high ground keeps its own height. Each level climbed costs extra, and some slopes and cliffs are closed to some Units. Those rules exist, but steps don't use them until COMM-12 — see [unit-movement.md](units/unit-movement.md#terrain).
 
 Even a **plain** is generated with small tree outcrops, rocks, or other features to make battle more
 interesting. Coastal waters may have reefs, sandbanks, tiny islands, or occasional shipwrecks.

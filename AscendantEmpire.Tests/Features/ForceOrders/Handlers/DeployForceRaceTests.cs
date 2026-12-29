@@ -3,6 +3,8 @@ using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
@@ -121,7 +123,12 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
 
     private Task<ServiceResultBase> StepAsync(BattleUnit piece, MoveDirection direction, IDbContextFactory<AscendantEmpireContext> factory)
     {
-        return new StepBattleForceHandler(NullLogger<StepBattleForceHandler>.Instance, factory).Handle(new StepBattleForceRequest(_gameId, _playerId, piece.Id, direction), CancellationToken.None);
+        BattleMapTerrainReader terrainReader = new(
+            NullLogger<BattleMapTerrainReader>.Instance,
+            new BattleMapTreeReader(NullLogger<BattleMapTreeReader>.Instance, new MapResourceRegenerationReader()));
+
+        return new StepBattleForceHandler(NullLogger<StepBattleForceHandler>.Instance, factory, terrainReader)
+            .Handle(new StepBattleForceRequest(_gameId, _playerId, piece.Id, direction), CancellationToken.None);
     }
 
     /// <summary>Starts a Battle on its Player's turn, with two lone Units waiting in the west.</summary>

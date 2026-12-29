@@ -3,7 +3,10 @@ using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.ForceOrders.Movement;
+using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
+using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Application.MapGeneration;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
@@ -48,7 +51,10 @@ internal class StepBattleForceRequestValidator : Validator<StepBattleForceReques
 /// It neither checks nor spends battle movement, ignores the ground, and records no history. All of that is COMM-12. See "Stepping a Force on the battle map" in
 /// <c>docs/design/units/unit-movement.md</c>.
 /// </remarks>
-internal class StepBattleForceHandler(ILogger<StepBattleForceHandler> logger, IDbContextFactory<AscendantEmpireContext> dbFactory) : IRequestHandler<StepBattleForceRequest, ServiceResultBase>
+internal class StepBattleForceHandler(
+    ILogger<StepBattleForceHandler> logger,
+    IDbContextFactory<AscendantEmpireContext> dbFactory,
+    IBattleMapTerrainReader terrainReader) : IRequestHandler<StepBattleForceRequest, ServiceResultBase>
 {
     public async Task<ServiceResultBase> Handle(StepBattleForceRequest request, CancellationToken cancelToken)
     {
@@ -121,7 +127,9 @@ internal class StepBattleForceHandler(ILogger<StepBattleForceHandler> logger, ID
             return Refuse(request, ["Another force is already on that tile."]);
         }
 
-        foreach (BattleUnit member in await GetGroupAsync(context, piece, cancelToken))
+        List<BattleUnit> members = await GetGroupAsync(context, piece, cancelToken);
+
+        foreach (BattleUnit member in members)
         {
             member.BattleMapTileId = tileId;
         }
@@ -140,7 +148,75 @@ internal class StepBattleForceHandler(ILogger<StepBattleForceHandler> logger, ID
         logger.LogInformation("Player Id {PlayerId} stepped the group of Battle Unit Id {BattleUnitId} {Direction} to ({X}, {Y}) in Battle Id {BattleId}.",
             request.PlayerId, piece.Id, request.Direction, x, y, battle.Id);
 
+        await LogStepCostPreviewAsync(context, request, battle, origin, x, y, [.. members.Select(member => member.Id)], cancelToken);
+
         return SuccessNoContent();
+    }
+
+    /// <summary>
+    /// Logs what the battle movement rules would have made of a step that was just taken for free.
+    /// </summary>
+    // TODO COMM-12: Remove this once a step spends its cost.
+    private async Task LogStepCostPreviewAsync(AscendantEmpireContext context, StepBattleForceRequest request, Battle battle, BattleMap origin, int x, int y, int[] battleUnitIds, CancellationToken cancelToken)
+    {
+        var campaignTile = await context.CampaignMaps
+            .Where(tile => tile.CampaignMapId == battle.CampaignMapTileId)
+            .Select(tile => new { tile.XCoord, tile.YCoord })
+            .SingleOrDefaultAsync(cancelToken);
+
+        if (campaignTile is null)
+        {
+            return;
+        }
+
+        ServiceResult<BattleMapTerrain> terrainResult = await terrainReader.GetAsync(context, request.GameId, campaignTile.XCoord, campaignTile.YCoord, cancelToken);
+
+        if (terrainResult.HasSucceeded == false)
+        {
+            logger.LogWarning("Step cost preview: the terrain of Battle Id {BattleId} could not be read: {Reasons}", battle.Id, string.Join("; ", terrainResult.Errors));
+            return;
+        }
+
+        BattleMapTerrain terrain = terrainResult.SuccessValue!;
+        BattleMapTerrainTile TileAt(int tileX, int tileY) => terrain.Tiles[(tileY * terrain.Grid.Size) + tileX];
+        BattleStep step = new(TileAt(origin.XCoord, origin.YCoord), TileAt(x, y), Beside: (TileAt(x, origin.YCoord), TileAt(origin.XCoord, y)));
+
+        var units = await context.BattleUnits
+            .Where(member => battleUnitIds.Contains(member.Id))
+            .OrderBy(member => member.Id)
+            .Select(member => new
+            {
+                member.Id,
+                member.BattleMovementRemaining,
+                member.UnitInstance.UnitTemplate.Compiled!.MovementDomain,
+                member.UnitInstance.UnitTemplate.Compiled.MovementClass,
+                member.UnitInstance.UnitTemplate.Compiled.BattlefieldMovementPoints,
+                TagCodes = member.UnitInstance.UnitTemplate.Compiled.Capabilities.Select(capability => capability.TagCode).ToList(),
+            })
+            .ToListAsync(cancelToken);
+
+        foreach (var unit in units)
+        {
+            BattleMover mover = new(
+                unit.MovementDomain,
+                unit.MovementClass,
+                unit.TagCodes,
+                Allowance: ScaledAmount.FromRaw(unit.BattlefieldMovementPoints),
+                Remaining: ScaledAmount.FromRaw(unit.BattleMovementRemaining));
+
+            BattleStepOutcome outcome = BattleMovementRules.EvaluateStep(mover, step);
+
+            if (outcome.IsAllowed)
+            {
+                logger.LogInformation("Step cost preview: Battle Unit Id {BattleUnitId} stepping {Direction} onto {Ground} would pay {Cost} of {Remaining}.",
+                    unit.Id, request.Direction, step.Target.BattleMapBiomeTypeId, outcome.Cost.Value.ToDecimal(), mover.Remaining.ToDecimal());
+            }
+            else
+            {
+                logger.LogInformation("Step cost preview: Battle Unit Id {BattleUnitId} stepping {Direction} onto {Ground} would be refused: {Reason}",
+                    unit.Id, request.Direction, step.Target.BattleMapBiomeTypeId, outcome.Refusal.Reason);
+            }
+        }
     }
 
     private static bool IsInsideBorder(int mapSize, int x, int y)

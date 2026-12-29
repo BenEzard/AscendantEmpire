@@ -502,12 +502,49 @@ A step is refused when:
 
 Each step also updates the `Battle` row, so a step and a deployment, or two steps, sent at the same moment cannot put two Forces on one tile. The step itself explores nothing: the client reads the battle map again after each one, and that read explores what the Force now sees. It sends no second step until the read is back.
 
-### Tile cost — design
+### Tile cost
 
-Battle-map movement will cost a **flat 1 MP per tile** (COMM-12). When a player ends their campaign turn, `BattleRemainingMovementCheck` lists their Forces with `BattleMovementRemaining >= ScaledAmount.Scale`, but only in Battles where it is currently their battle turn, since those are the only Forces they could still move. As nothing is spent yet, it lists Forces that have already moved.
+`BattleMovementRules.EvaluateStep` prices a step for one Unit, or refuses it with a reason the Player can read. It holds every number below. **The rules are built, but no step uses them until COMM-12.**
 
-A half tile does not buy half a move: 6.5 spends as six tiles with 0.5 stranded. The fraction is precision in the
-stat, and starts to matter only if fractional terrain costs arrive.
+```
+cost = ground multiplier + levels climbed
+```
+
+- The ground multiplier comes from the tile being entered. Level, open ground costs 1.
+- Where slow ground also has a tree, only the higher of the two counts. If either is closed to the Unit, so is the tile.
+- Each level climbed costs 1 more. Going down costs nothing extra.
+- A diagonal step costs the same as a straight one.
+
+**Ground** depends on the body's movement class. ✕ means the ground is closed.
+
+| Ground | Foot | Mounted | Wheeled |
+|---|---|---|---|
+| Any plain land biome | 1 | 1 | 1 |
+| Salt Flat, Oasis, Tall Grass, Clearing, Stream | 1 | 1 | 1 |
+| Wadi | 1 | 1 | 1.5 |
+| Beach | 1 | 1.5 | 2 |
+| Scrub | 1 | 1.5 | 1.5 |
+| Rocky Shore | 1.5 | 2 | ✕ |
+| Dune Sea | 1.5 | 1.5 | 3 |
+| Deep Snow | 2 | 2 | 3 |
+| Marsh, Salt Marsh, Bog | 2 | ✕ | ✕ |
+| Thicket | 2 | 3 | ✕ |
+| Mangrove, Crevasse Field | 3 | ✕ | ✕ |
+| A tree | 1.5 | 2 | ✕ |
+
+**Rivers and lakes** depend on the Unit's tags, whatever its movement class. A `drownable` Unit counts as having no `water-borne` tag, but `amphibious` still works.
+
+| Ground | No tag | `water-borne` | `amphibious` |
+|---|---|---|---|
+| Ford | 2 | 2 | 1 |
+| Medium river, lake | ✕ | 3 | 1 |
+| Major river | ✕ | ✕ | 1 |
+
+**Affording a step.** A Unit needs the whole cost, with one exception: while it still has its full allowance it can always take one step onto ground it can enter, paying everything it has. A Unit with an allowance of 0 cannot move.
+
+When a player ends their campaign turn, `BattleRemainingMovementCheck` lists their Forces with `BattleMovementRemaining >= ScaledAmount.Scale`, but only in Battles where it is currently their battle turn, since those are the only Forces they could still move. As nothing is spent yet, it lists Forces that have already moved.
+
+A half point does not buy half a move: on open ground, 6.5 is six tiles with 0.5 left over. It counts on ground with a fractional cost, such as woods at 1.5.
 
 ### Rounds
 
@@ -515,14 +552,19 @@ stat, and starts to matter only if fractional terrain costs arrive.
 
 ### Terrain
 
+These are also in `BattleMovementRules`: **built, but no step uses them until COMM-12.**
+
+- **Only Land Units** can move. Any other domain is refused.
+- **Closed to every Land Unit**, whatever its tags: the sea (Coastal, Ocean, Shallows and Reef), Void and Unknown.
+- **Height.** Rivers and the sea count as height 0, so going from a river to a bank at height 1 is a climb of 1. A lake on high ground keeps its own height.
+- **Slopes.** Wheeled Units cannot go up or down 2 levels at once. Foot and Mounted can.
+- **Cliffs** are 3 levels or more. Going up needs `rock-climber` and going down needs `abseiler`. Wheeled Units can do neither, even with the tag.
+- **Waterfalls** are cliffs where either tile is a Stream. Nobody can climb or descend one.
+- **Diagonals** are refused when both tiles beside the step are closed to the Unit by their ground or height. Forces standing there and what those tiles would cost make no difference.
+
 **Design.**
 
 - Campaign-map movement bonuses and penalties also apply on the battle map.
-- **Ascending** (land Units): +25% movement points for a moderate incline, +50% for a steep incline.
-  **Descending** a steep incline: +25%.
-- Harsh inclines may be impassable for some Units — sheer inclines are impossible for men, harder still for
-  horses, and impossible for chariots.
-- Forests and similar features impose movement penalties.
 - Passive fortifications (palisades, walls, moats, tank traps, horse sticks) block or slow movement, and roads
   speed it up. See [battlefield-maps.md](../battlefield-maps.md#fortifications).
 
@@ -555,4 +597,3 @@ Nothing yet. No screen shows battle movement, so neither the campaign map nor th
 ### Open questions
 
 - Can a Unit attack **and** move in the same round? See [open-questions.md](../open-questions.md#combat-domains-and-unit-capabilities).
-- Do fractional terrain costs arrive on the battle map, and does a half tile then buy half a move?
