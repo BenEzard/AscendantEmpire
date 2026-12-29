@@ -52,9 +52,7 @@ Companion to:
 
 Three axes, and the phases below are ordered so each one leaves the game playable:
 
-1. **Across turns** — state that persists and advances. Movement replenishment is **done** (`TM-3`, delivered as
-   `F-14`); supply is still a `TODO` in `CheckUnitSupply` and healing a `TODO` in `HealTroops`. This was the
-   cheapest gap and the most visible: every Force in the selection toolbar used to render greyed out.
+1. **Across turns** — state that persists and advances. Movement replenishment is **done** (`TM-3`, delivered as `F-14`), and so is healing without medical supplies (`F-78`); supply is still a `TODO` in `CheckUnitSupply`. This was the cheapest gap and the most visible: every Force in the selection toolbar used to render greyed out.
 2. **On the map** — what a Force *is* to the tile it stands on. An unled Force splits (`TM-4`); Commands move as one Force but cannot form in the field or disband, nothing merges, there is no stance, no facing, no entrenchment, no supply marker.
 3. **For the player** — the management layer. No officer exists as an entity, so a Command has no commander and
    none of its rank-derived limits are enforceable. There is no roster, no upkeep view, no history.
@@ -131,7 +129,7 @@ the carry the first run just granted.
 This was **TM-3**, and it unblocks the split action, the context toolbar's enabled states and the selection
 toolbar's ordering all at once.
 
-`HealTroops` (end of round) stays a stub until Phase 7 gives it medical supply to read.
+`HealTroops` (end of round) heals slightly without medical supplies; Phase 7 gives it medical supply to read.
 
 ### Endpoints
 

@@ -140,8 +140,30 @@ internal class FeedSettlementsTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(await HeldAsync(bankId), Is.EqualTo(60));
-            Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (30, 10) }));
+            Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (31, 9) }), "Nobody is lost, and one of the sick recovers.");
         }
+    }
+
+    [Test, Description("Each group of a fed Settlement recovers its own share of its sick, rounded up so a small group is never stuck sick.")]
+    public async Task ShouldHealTheSickOfEachGroupWhenFedInFullAsync()
+    {
+        PopulationSegment slaves = Slaves(healthy: 10);
+        slaves.SickCount = 1;
+        await AddVillageAsync(_VILLAGE_ID, berries: 200, Civilians(healthy: 50, sick: 100), slaves);
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EquivalentTo(new[] { (55, 95), (11, 0) }));
+    }
+
+    [Test, Description("A Settlement short of its meal by any amount heals nobody, even where the shortfall is too small to cost anyone.")]
+    public async Task ShouldNotHealTheSickWhenTheSettlementWentShortAsync()
+    {
+        await AddVillageAsync(_VILLAGE_ID, berries: 999, Civilians(healthy: 900, sick: 100));
+
+        await FeedAsync();
+
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (900, 100) }));
     }
 
     [Test, Description("The network covers what the own bank cannot, so a Settlement starves only when neither has the food.")]
@@ -441,7 +463,7 @@ internal class FeedSettlementsTests : InMemoryTestBase
 
         await FeedAsync();
 
-        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (0, 50) }));
+        Assert.That(await ReadPeopleAsync(_VILLAGE_ID), Is.EqualTo(new[] { (3, 47) }), "Some recover, but nobody is born.");
     }
 
     [Test, Description("A group on a short ration eats that share of its meal, and being fed its ration in full it goes short of nothing.")]

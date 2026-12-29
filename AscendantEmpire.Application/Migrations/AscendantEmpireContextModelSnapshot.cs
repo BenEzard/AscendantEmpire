@@ -5725,6 +5725,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("PopulationAssetId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("StarvedOnRound")
+                        .HasColumnType("int");
+
                     b.Property<int>("UnitTemplateId")
                         .HasColumnType("int");
 

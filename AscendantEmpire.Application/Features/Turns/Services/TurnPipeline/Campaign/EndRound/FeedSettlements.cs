@@ -20,7 +20,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 
 /// <summary>
 /// Feeds every Settlement's people at the end of the Round, out of its own bank and then its network, and starves them only for what neither could cover; then
-/// grows every Settlement fed in full by what its own harvest left over.
+/// grows every Settlement fed in full by what its own harvest left over, and recovers some of its sick.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -117,17 +117,41 @@ internal class FeedSettlements(
 
         int born = await GrowAsync(db, context.GameId, context.CurrentRoundNumber, fedInFull, rationCostByAssetId);
 
+        // After growth, so people who recover this Round only count towards it from the next.
+        int healed = HealSick(fedInFull);
+
         await db.SaveChangesAsync();
 
         logger.LogInformation(
-            "Fed {SettlementCount} Settlement(s) in Game Id {GameId} at the end of Round {RoundNumber}; {HungryCount} went short, and {Born} people were born.",
+            "Fed {SettlementCount} Settlement(s) in Game Id {GameId} at the end of Round {RoundNumber}; {HungryCount} went short, {Born} people were born and {Healed} recovered.",
             meals.Count,
             context.GameId,
             context.CurrentRoundNumber,
             hungry.Count,
-            born);
+            born,
+            healed);
 
         return string.Empty;
+    }
+
+    /// <summary>
+    /// Recovers some of the sick in every group of the Settlements fed in full, and returns how many recovered. Stages, never saves.
+    /// </summary>
+    private static int HealSick(IReadOnlyList<SettlementMeal> fedInFull)
+    {
+        int totalHealed = 0;
+
+        foreach (PopulationSegment group in fedInFull.SelectMany(meal => meal.Groups))
+        {
+            int healed = NaturalHealing.CalculateHealed(group.SickCount, NaturalHealing.OWN_SETTLEMENT_RATE);
+
+            group.SickCount -= healed;
+            group.HealthyCount += healed;
+
+            totalHealed += healed;
+        }
+
+        return totalHealed;
     }
 
     /// <summary>

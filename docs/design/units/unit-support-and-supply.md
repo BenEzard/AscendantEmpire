@@ -127,3 +127,20 @@ See [campaign-map/tile-yield.md](../campaign-map/tile-yield.md) for the full til
   set rather than fixed — see **Supply sets** above.
 - When a unit contains wounded, medical supplies aid quicker restoration of health.
 - Without medical supplies, casualty rates from battles are higher and restoration is much slower.
+- Nothing supplies medicine yet, so every Force heals at the rates below whatever it carries.
+
+### Healing without medical supplies
+
+At the end of every Campaign Round (`HealTroops`) a share of each Force's **injured** recover, by where it stands. Only the best rate that fits applies, and the number is rounded **up**, so anywhere that heals at all heals at least one. The rates are in `NaturalHealing`, starting values to tune.
+
+| Where the Force stands | Share of the injured healed |
+| --- | --- |
+| On the tile of its owner's own finished settlement, camps included | 5% |
+| On any other tile its owner owns | 2.5% |
+| On unowned land | 1% |
+| On another player's tile | none |
+
+- The tile's **owner** decides, not whoever occupies it, and an ally's tile counts as any other player's.
+- A Force that went short of food this round, by any amount, does not heal. A Force eats at the end of its owner's turn, so the shortfall is kept on it as `StarvedOnRound` until the round ends. A Force fed a short ration in full has gone short of nothing, and heals.
+- A Force in a battle does not heal.
+- A settlement's sick recover too — see [Healing](../settlements.md#healing).

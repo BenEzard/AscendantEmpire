@@ -95,7 +95,7 @@ public class TurnPipelineExecutionOrderTests
 
     private IPipelineProcess[] EndCampaignRoundProcesses() =>
         [
-            new HealTroops(),
+            new HealTroops(NullLogger<HealTroops>.Instance),
             new RegenerateTileSustenance(
                 Substitute.For<IBiomeRegenerationValueReader>(),
                 Substitute.For<ISightDataReader>(),

@@ -111,6 +111,23 @@ internal class StarvationUnderfedForceResolverTests : InMemoryTestBase
         {
             Assert.That(force.HealthyCount, Is.EqualTo(500));
             Assert.That(force.InjuredCount, Is.EqualTo(20));
+            Assert.That(force.StarvedOnRound, Is.Null);
+        }
+    }
+
+    [Test, Description("A shortfall too small to cost casualties still marks the Force as having starved this Round, because any shortfall stops it healing.")]
+    public async Task ShouldMarkTheRoundAForceWentShortInAsync()
+    {
+        await AddForceAsync(unitInstanceId: 1, healthyCount: 1_000, injuredCount: 0);
+
+        var barelyShort = new ForceFeedingResult(1, _TILE_ID, ScaledAmount.FromWhole(1_000), ScaledAmount.FromWhole(999), ScaledAmount.FromWhole(1));
+
+        UnitInstance force = await ResolveAndReloadAsync(unitInstanceId: 1, barelyShort);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(force.HealthyCount, Is.EqualTo(1_000), "The fixture needs a shortfall that costs nobody.");
+            Assert.That(force.StarvedOnRound, Is.EqualTo(_ROUND_NUMBER));
         }
     }
 

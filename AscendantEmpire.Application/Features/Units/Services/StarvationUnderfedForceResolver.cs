@@ -92,6 +92,8 @@ internal class StarvationUnderfedForceResolver(
                 continue;
             }
 
+            force.StarvedOnRound = roundNumber;
+
             int troopsBefore = force.HealthyCount + force.InjuredCount;
 
             // The Force's own stream for this Round. Derived rather than drawn from a shared sequence, so a re-run of the pipeline repeats these casualties

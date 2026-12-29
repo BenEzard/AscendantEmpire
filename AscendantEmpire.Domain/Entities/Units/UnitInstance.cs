@@ -84,6 +84,15 @@ public class UnitInstance
     public int HealthyCount { get; set; }
 
     /// <summary>
+    /// The last Campaign Round this Unit went short of food in, or null when it never has.
+    /// </summary>
+    /// <remarks>
+    /// Units eat at the end of their owner's Turn but heal at the end of the Round, so this is how healing knows to pass over one that went hungry.
+    /// Set on any shortfall, including one too small to cost casualties.
+    /// </remarks>
+    public int? StarvedOnRound { get; set; }
+
+    /// <summary>
     /// The people asset - Civilians, Slaves, Interned or P.o.W. - this Unit's individuals are drawn from.
     /// </summary>
     /// <remarks>

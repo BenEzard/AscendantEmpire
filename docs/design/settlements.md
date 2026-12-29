@@ -393,6 +393,10 @@ Straight after the meal, in the same process, every settlement **fed in full** g
 
 In the worked example above, the village's surplus of 175 rations would buy 17 people, but the cap allows 3, so the village grows to 103. The arithmetic is `SettlementGrowthCalculator`.
 
+### Healing
+
+After growth, in the same process, every settlement **fed in full** heals 5% of the sick in each of its groups, rounded up per group, so a group with any sick always recovers at least one. It is the rate a Force heals at in its own settlement — see [Healing without medical supplies](units/unit-support-and-supply.md#healing-without-medical-supplies). Those who recover count as healthy towards growth from the next round. A settlement that went short by any amount heals nobody, and neither does one completed this round, since it has no meal.
+
 ### Rations
 
 A player sets, on the Domestic Advisor's Edicts page, the share of its food requirement each group is fed: their Forces, their Civilians, and each subjugated status and nationality they hold. A ration belongs to the holder — the bank's player — and covers every round's row of that status and nationality. No setting means a full ration. Rations are stored in `PlayerPopulationRation` and, for Forces, `PlayerEdicts`.
