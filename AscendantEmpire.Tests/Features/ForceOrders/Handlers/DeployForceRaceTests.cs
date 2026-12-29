@@ -1,10 +1,13 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Battles.Services;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
+using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
@@ -89,9 +92,10 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(steppedAway.HasSucceeded, Is.True);
+            Assert.That(steppedAway.HasSucceeded, Is.True, () => string.Join("; ", steppedAway.Errors));
             Assert.That(deployed?.HasSucceeded, Is.True);
-            Assert.That(steppedBack.HasSucceeded, Is.False);
+            Assert.That(steppedBack.Errors, Is.EqualTo(new[] { "The battle has changed since you gave this order, so the force was not moved. Try again." }));
+            Assert.That(await verify.BattleMovementHistory.CountAsync(), Is.EqualTo(1), "Only the step that was made is recorded.");
             Assert.That(tileIds, Is.EqualTo(new int?[] { _FIRST_TILE_ID + (5 * _SIZE) + 3, _FIRST_TILE_ID + (5 * _SIZE) + 2 }));
         }
     }
@@ -127,7 +131,10 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
             NullLogger<BattleMapTerrainReader>.Instance,
             new BattleMapTreeReader(NullLogger<BattleMapTreeReader>.Instance, new MapResourceRegenerationReader()));
 
-        return new StepBattleForceHandler(NullLogger<StepBattleForceHandler>.Instance, factory, terrainReader)
+        BattleWitnessReader witnessReader = new(new SoloCoalitionResolver(), TestGameSettings.Create());
+        BattleMovementWriter movementWriter = new(NullLogger<BattleMovementWriter>.Instance, new PlayerTurnService(NullLogger<PlayerTurnService>.Instance, factory));
+
+        return new StepBattleForceHandler(NullLogger<StepBattleForceHandler>.Instance, factory, terrainReader, witnessReader, movementWriter)
             .Handle(new StepBattleForceRequest(_gameId, _playerId, piece.Id, direction), CancellationToken.None);
     }
 
@@ -147,7 +154,7 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
         await context.SaveChangesAsync();
 
         context.BattleMap.AddRange(BattleMapTestData.NewBattleTiles(index.Id, _FIRST_TILE_ID, _SIZE));
-        context.TurnQueues.Add(new TurnQueue
+        TurnQueue queue = new()
         {
             GameId = _gameId,
             QueueType = TurnQueueType.Battle,
@@ -155,7 +162,9 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
             CurrentRoundNumber = 1,
             RowVersion = [],
             TurnQueueParticipants = [new TurnQueueParticipant { PlayerId = _playerId, TurnOrder = 1, IsActiveInLane = true, Status = TurnQueueParticipantStatus.TakingTurn, RowVersion = [] }]
-        });
+        };
+
+        context.PlayerTurns.Add(new PlayerTurn { TurnQueue = queue, PlayerId = _playerId, RoundNumber = 1, StartedAt = DateTimeOffset.UtcNow });
 
         _pieces =
         [
@@ -164,6 +173,7 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
                 BattleId = battle.Id,
                 Size = 50,
                 HealthyCount = 50,
+                BattleMovementRemaining = 6_000,
                 UnitInstance = new UnitInstance
                 {
                     GameId = _gameId,

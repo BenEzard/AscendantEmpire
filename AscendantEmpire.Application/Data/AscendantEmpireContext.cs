@@ -41,6 +41,16 @@ public class AscendantEmpireContext : DbContext
     /// The raw combat feed: one append-only row per engagement commencing, gaining or losing a side, or concluding during a Turn. Written only through <c>IBattleLifecycleWriter</c>.
     /// </summary>
     public DbSet<BattleHistory> BattleHistory { get; set; }
+
+    /// <summary>
+    /// The steps taken on battle maps: one append-only row per Unit per step. Written only through <c>IBattleMovementWriter</c>.
+    /// </summary>
+    public DbSet<BattleMovementHistory> BattleMovementHistory { get; set; }
+
+    /// <summary>
+    /// Which Players saw each of those steps.
+    /// </summary>
+    public DbSet<BattleMovementWitness> BattleMovementWitnesses { get; set; }
     #endregion
 
     #region Battle Map Schema
@@ -1344,6 +1354,84 @@ public class AscendantEmpireContext : DbContext
         });
 
         #endregion
+
+        modelBuilder.Entity<BattleMovementHistory>(entity =>
+        {
+            entity.ToTable("BattleMovementHistory", schema);
+
+            entity.HasKey(e => e.Id);
+
+            entity.HasOne<GameIndex>()
+                .WithMany()
+                .HasForeignKey(e => e.GameId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_BattleMovementHistory_GameIndex_GameId");
+
+            entity.HasOne<Battle>()
+                .WithMany()
+                .HasForeignKey(e => e.BattleId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_BattleMovementHistory_Battle_BattleId");
+
+            entity.HasOne<Player>()
+                .WithMany()
+                .HasForeignKey(e => e.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_BattleMovementHistory_Player_PlayerId");
+
+            entity.HasOne<UnitTemplate>()
+                .WithMany()
+                .HasForeignKey(e => e.UnitTemplateId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_BattleMovementHistory_UnitTemplate_UnitTemplateId");
+
+            entity.HasOne<BattleMap>()
+                .WithMany()
+                .HasForeignKey(e => e.FromBattleMapTileId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_BattleMovementHistory_BattleMap_FromBattleMapTileId");
+
+            entity.HasOne<BattleMap>()
+                .WithMany()
+                .HasForeignKey(e => e.ToBattleMapTileId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_BattleMovementHistory_BattleMap_ToBattleMapTileId");
+
+            entity.HasOne<PlayerTurn>()
+                .WithMany()
+                .HasForeignKey(e => e.PlayerTurnId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_BattleMovementHistory_PlayerTurn_PlayerTurnId");
+
+            // One Battle's steps in the order they were taken.
+            entity.HasIndex(e => new { e.BattleId, e.PlayerTurnId, e.TurnSequence })
+                .HasDatabaseName("IX_BattleMovementHistory_Battle_Turn_Sequence");
+        });
+
+        modelBuilder.Entity<BattleMovementWitness>(entity =>
+        {
+            entity.ToTable("BattleMovementWitness", schema, table => table.HasCheckConstraint("CK_BattleMovementWitness_SawEitherEnd", "[SawFrom] = 1 OR [SawTo] = 1"));
+
+            entity.HasKey(e => new { e.PlayerTurnId, e.TurnSequence, e.PlayerId });
+
+            entity.HasOne<PlayerTurn>()
+                .WithMany()
+                .HasForeignKey(e => e.PlayerTurnId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_BattleMovementWitness_PlayerTurn_PlayerTurnId");
+
+            entity.HasOne<Player>()
+                .WithMany()
+                .HasForeignKey(e => e.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_BattleMovementWitness_Player_PlayerId");
+
+            entity.HasOne<GameIndex>()
+                .WithMany()
+                .HasForeignKey(e => e.GameId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_BattleMovementWitness_GameIndex_GameId");
+        });
 
         #region BattleMapIndex
         modelBuilder.Entity<BattleMapIndex>(entity =>

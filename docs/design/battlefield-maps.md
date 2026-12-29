@@ -48,13 +48,13 @@ This makes fortifications impactful as enemies approach — especially on the co
 ships). At the corners are 2×2 voids that cannot be entered (tiles A, C, G, I).
 
 - Units placed within a boundary (from tiles B, D, F, H) **can attack into tile E**.
-- The **assaulting** empire can kill units and destroy fortifications in the boundary area.
+- The **assaulting** empire can kill units and destroy fortifications in the boundary area, but only from inside tile E: nobody can cross the red border.
 
 If the attacker enters from the south, the opposite (north) side has a **safe-zone line**, and a unit
 that reaches it is added to a **safe list**. Who may move where within the boundaries, and what being safe
 means, is in [unit-movement.md](units/unit-movement.md#boundaries-and-the-safe-zone).
 
-The boundary is generated and is part of the battle map's size, but its movement rules, including the corner voids, are not enforced yet. A river on the campaign map runs along the line between the boundary and tile E. How it is drawn is in [Rivers](../campaign-and-battle-maps.md#rivers).
+The boundary is generated and is part of the battle map's size, and a step across the red border is refused. Nothing can be placed in the boundary yet, so its other rules are not built. A river on the campaign map runs along the line between the boundary and tile E. How it is drawn is in [Rivers](../campaign-and-battle-maps.md#rivers).
 
 ### Geography type
 
@@ -68,7 +68,7 @@ Trees stand on Forest, Jungle and Woodland battle tiles in proportion to the tim
 
 ### Altitude
 
-Altitude is the average altitude of the tile, from -2 (deep water) through 0 (ground) to 5 (peak). The difference between adjacent battle tiles sets the incline steepness: 1 is moderate, 2 is steep, and 3 or more is a cliff. For movement, rivers and the sea count as height 0, while a lake on high ground keeps its own height. Each level climbed costs extra, and some slopes and cliffs are closed to some Units. Those rules exist, but steps don't use them until COMM-12 — see [unit-movement.md](units/unit-movement.md#terrain).
+Altitude is the average altitude of the tile, from -2 (deep water) through 0 (ground) to 5 (peak). The difference between adjacent battle tiles sets the incline steepness: 1 is moderate, 2 is steep, and 3 or more is a cliff. For movement, rivers and the sea count as height 0, while a lake on high ground keeps its own height. Each level climbed costs extra, and some slopes and cliffs are closed to some Units — see [unit-movement.md](units/unit-movement.md#terrain).
 
 Even a **plain** is generated with small tree outcrops, rocks, or other features to make battle more
 interesting. Coastal waters may have reefs, sandbanks, tiny islands, or occasional shipwrecks.
@@ -210,10 +210,8 @@ A Player can divide a Command, or a single unit, into groups before deploying it
 
 The battle is divided into **rounds**, executed in real time:
 
-- A round is where a player moves all their units. Players alternate, **starting with the
-  defender**, moving one unit at a time. A concealed Force springing a trap takes the first turn
-  instead — see [Ambush and recon battles](#ambush-and-recon-battles).
-- How often a unit moves in a round, and when its movement is restored, is in
+- In each round every player takes one battle turn, in which they move any of their units. The **attacker** normally goes first ([turn-structure.md](turn-structure.md#battle-turns)), but a concealed Force springing a trap takes the first turn instead — see [Ambush and recon battles](#ambush-and-recon-battles).
+- How far a unit moves in a round, and when its movement is restored, is in
   [unit-movement.md](units/unit-movement.md#rounds).
 - A battle lasts at most **X rounds** (suggested: 2× the turns it takes the slowest unit to cross
   the map). At round `X − 3`, the **defender is given perfect vision** of all enemy units.

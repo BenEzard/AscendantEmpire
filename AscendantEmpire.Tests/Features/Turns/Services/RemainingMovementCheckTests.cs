@@ -209,14 +209,63 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
         Assert.That(actions, Is.Empty);
     }
 
-    /// <summary>Adds a Battle with the Unit deployed in it.</summary>
-    private async Task AddBattleAsync(TurnQueueParticipantStatus status, int unitId, long battleMovementRemaining)
+    [TestCase(500, 500, true, Description = "A full allowance below 1 still buys one step.")]
+    [TestCase(3_000, 1_000, true, Description = "One point buys a step onto open ground.")]
+    [TestCase(3_000, 500, false, Description = "Less than 1 left of a bigger allowance buys nothing.")]
+    [TestCase(500, 200, false, Description = "An allowance below 1 that is partly spent buys nothing.")]
+    [TestCase(0, 0, false, Description = "An allowance of 0 never moves, although none of it has been spent.")]
+    public async Task ShouldListABattleForceOnlyWhileItCanStep(long allowance, long remaining, bool isListed)
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.CompiledUnitTemplates.Attach(new CompiledUnitTemplate { UnitTemplateId = _TEMPLATE_ID, DisplayName = "Settler", MapImagePath = "settler.png", BodyComponentId = 1 }).Entity.BattlefieldMovementPoints = allowance;
+            await context.SaveChangesAsync();
+        }
+
+        await AddForceAsync(8);
+        await AddBattleAsync(TurnQueueParticipantStatus.TakingTurn, unitId: 8, battleMovementRemaining: remaining);
+
+        IReadOnlyList<PossibleAction> actions = await new BattleRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);
+
+        Assert.That(actions, Has.Count.EqualTo(isListed ? 1 : 0));
+    }
+
+    [Test, Description("A group with a spent Unit is left off, because it can step only while all of its Units can, but the Command's other groups are not held back.")]
+    public async Task ShouldLeaveOffABattleGroupWithASpentUnit()
+    {
+        await AddForceAsync(7, commandId: 40);
+        await AddForceAsync(8, commandId: 40);
+        await AddForceAsync(9, commandId: 40);
+        await AddBattleAsync(TurnQueueParticipantStatus.TakingTurn, BuildBattleUnit(7, 3_000), BuildBattleUnit(8, 0), BuildBattleUnit(9, 3_000, groupNumber: 1));
+
+        IReadOnlyList<PossibleAction> actions = await new BattleRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);
+
+        Assert.That(actions.Select(action => action.Id), Is.EqualTo(new[] { 9 }));
+    }
+
+    private static BattleUnit BuildBattleUnit(int unitId, long battleMovementRemaining, int? groupNumber = null)
+    {
+        return new BattleUnit { UnitInstanceId = unitId, BattleGroupNumber = groupNumber, BattleMapTileId = 900, Size = 100, HealthyCount = 100, BattleMovementRemaining = battleMovementRemaining };
+    }
+
+    private Task AddBattleAsync(TurnQueueParticipantStatus status, int unitId, long battleMovementRemaining)
+    {
+        return AddBattleAsync(status, BuildBattleUnit(unitId, battleMovementRemaining));
+    }
+
+    /// <summary>Adds a Battle with the Units deployed in it.</summary>
+    private async Task AddBattleAsync(TurnQueueParticipantStatus status, params BattleUnit[] battleUnits)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         Battle battle = new() { GameId = _GAME_ID, CampaignMapTileId = _TILE_ID, RowVersion = [] };
 
-        context.BattleUnits.Add(new BattleUnit { Battle = battle, UnitInstanceId = unitId, BattleMapTileId = 900, Size = 100, HealthyCount = 100, BattleMovementRemaining = battleMovementRemaining });
+        foreach (BattleUnit battleUnit in battleUnits)
+        {
+            battleUnit.Battle = battle;
+        }
+
+        context.BattleUnits.AddRange(battleUnits);
 
         context.TurnQueues.Add(new TurnQueue
         {

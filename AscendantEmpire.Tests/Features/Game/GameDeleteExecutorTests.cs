@@ -229,6 +229,26 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Battle moves and who saw them go with their game, and before the battles, battle map tiles, turns and players they name.")]
+    public async Task ShouldRemoveTheGamesBattleMovementHistoryWhenItIsDeletedAsync()
+    {
+        int gameId = await SetupGameAsync("Doomed");
+
+        await SeedPlayerBattleMapAsync(gameId);
+        await SeedBattleMovementHistoryAsync(gameId);
+
+        Processing job = await ExecuteDeleteAsync(gameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
+            Assert.That(await context.BattleMovementHistory.AnyAsync(), Is.False);
+            Assert.That(await context.BattleMovementWitnesses.AnyAsync(), Is.False);
+        }
+    }
+
     [Test, Description("Research history goes with its game, and before the player turns it names - the ordering whose absence failed real deletes on the ResearchHistory foreign key.")]
     public async Task ShouldRemoveTheGamesResearchHistoryWhenItIsDeletedAsync()
     {
@@ -1272,6 +1292,52 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
                 PlayerTurnId = turn.Id,
                 TurnSequence = 3
             });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Records one step that the other player saw, on the battle map and in the Turn that <see cref="SeedPlayerBattleMapAsync"/> added.
+    /// </summary>
+    private async Task SeedBattleMovementHistoryAsync(int gameId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        PlayerBattleMap view = await context.PlayerBattleMaps.SingleAsync(v => v.GameId == gameId);
+        int witnessId = await context.Players.Where(p => p.GameId == gameId && p.Id != view.PlayerId).Select(p => p.Id).FirstAsync();
+        int campaignTileId = await context.BattleMapIndex.Where(i => i.Id == view.BattleMapIndexId).Select(i => i.CampaignMapId).SingleAsync();
+        UnitInstance unit = await context.UnitInstances.FirstAsync(u => u.GameId == gameId && u.PlayerId == view.PlayerId);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        Battle battle = new()
+        {
+            GameId = gameId,
+            CampaignMapTileId = campaignTileId,
+            CommencedAtRoundNumber = 1,
+            OriginalTileStatus = TileOwnershipStatus.Unclaimed,
+            CreatedAt = now,
+            UpdatedAt = now,
+            RowVersion = []
+        };
+
+        context.Battles.Add(battle);
+        await context.SaveChangesAsync();
+
+        context.BattleMovementHistory.Add(new BattleMovementHistory
+        {
+            GameId = gameId,
+            BattleId = battle.Id,
+            BattleUnitId = 1,
+            UnitInstanceId = unit.Id,
+            PlayerId = view.PlayerId,
+            UnitTemplateId = unit.UnitTemplateId,
+            FromBattleMapTileId = view.BattleMapId,
+            ToBattleMapTileId = view.BattleMapId,
+            PlayerTurnId = view.FirstSeenOnTurnId!.Value,
+            TurnSequence = 1
+        });
+
+        context.BattleMovementWitnesses.Add(new BattleMovementWitness { GameId = gameId, PlayerTurnId = view.FirstSeenOnTurnId!.Value, TurnSequence = 1, PlayerId = witnessId, SawTo = true });
 
         await context.SaveChangesAsync();
     }

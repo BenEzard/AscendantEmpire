@@ -80,11 +80,13 @@ public static class ApplicationStartup
         services.AddScoped<IForceLifecycleWriter, ForceLifecycleWriter>();
         services.AddScoped<IStructureLifecycleWriter, StructureLifecycleWriter>();
         services.AddScoped<IBattleLifecycleWriter, BattleLifecycleWriter>();
+        services.AddScoped<IBattleMovementWriter, BattleMovementWriter>();
         services.AddScoped<IBattleEngagementService, BattleEngagementService>();
         services.AddScoped<IBattleEntryDirectionReader, BattleEntryDirectionReader>();
         services.AddScoped<IPlayerBattleMapService, PlayerBattleMapService>();
         services.AddScoped<IBattleMapTreeReader, BattleMapTreeReader>();
         services.AddScoped<IBattleMapTerrainReader, BattleMapTerrainReader>();
+        services.AddScoped<IBattleWitnessReader, BattleWitnessReader>();
 
         // Campaign map vision, rivers, ownership and territory.
         services.AddScoped<ISightDataReader, SightDataReader>();

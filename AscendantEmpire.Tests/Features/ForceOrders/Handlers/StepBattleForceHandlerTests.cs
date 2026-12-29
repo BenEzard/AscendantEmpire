@@ -1,7 +1,11 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Battles.Services;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
@@ -22,10 +26,11 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Tests.Features.ForceOrders.Handlers;
 
 /// <summary>
-/// Tests for <see cref="StepBattleForceHandler"/>: who moves together, and what is refused.
+/// Tests for <see cref="StepBattleForceHandler"/>: who moves together, what they pay, what is refused, and what is recorded.
 /// </summary>
 /// <remarks>
-/// In-memory. A <see cref="BattleUnit"/> has its Unit's id plus 500, so that the two cannot be confused. The ground is a cliff between every pair of columns.
+/// In-memory. A <see cref="BattleUnit"/> has its Unit's id plus 500, so that the two cannot be confused. The ground is level grassland unless a test changes it. The sequence allocator is
+/// substituted, since allocation is raw SQL. What each kind of ground costs is covered by <see cref="Movement.BattleMovementRulesTests"/>.
 /// </remarks>
 [TestFixture]
 internal class StepBattleForceHandlerTests : InMemoryTestBase
@@ -38,18 +43,46 @@ internal class StepBattleForceHandlerTests : InMemoryTestBase
     private const int _CAMPAIGN_TILE_ID = 112;
     private const int _MAP_SIZE = 20;
     private const int _FIRST_TILE_ID = 1_000;
+    private const int _SPEARMAN_ID = 1;
+    private const int _HORSEMAN_ID = 2;
+    private const int _UNCLASSED_ID = 3;
+    private const int _PLAYER_TURN_ID = 70;
+    private const int _TURN_SEQUENCE = 9;
+    private const long _FULL_MOVEMENT = 6_000;
+
+    private IBattleMapTreeReader _treeReader = null!;
+    private IPlayerTurnService _playerTurnService = null!;
+    private ICoalitionResolver _coalitionResolver = null!;
 
     [SetUp]
     public async Task SetUpBattleAsync()
     {
+        _treeReader = Substitute.For<IBattleMapTreeReader>();
+        _treeReader.GetTreesAsync(default!, default, default, default!, default!, default)
+            .ReturnsForAnyArgs(ServiceResult<IReadOnlyList<bool>>.Succeed(new bool[_MAP_SIZE * _MAP_SIZE]));
+
+        _playerTurnService = Substitute.For<IPlayerTurnService>();
+        _playerTurnService.AllocateSequenceAsync(Arg.Any<AscendantEmpireContext>(), _PLAYER_TURN_ID, 1, Arg.Any<CancellationToken>())
+            .Returns(ServiceResult<TurnSequenceBlock>.Succeed(new TurnSequenceBlock(_TURN_SEQUENCE, _TURN_SEQUENCE)));
+
+        _coalitionResolver = Substitute.For<ICoalitionResolver>();
+        _coalitionResolver.ResolveAsync(default!, default, default).ReturnsForAnyArgs(SoloCoalitions.From([_PLAYER_ID, _OTHER_PLAYER_ID]));
+
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        AddTemplate(context, _SPEARMAN_ID, "Spearman", MovementClass.Foot);
+        AddTemplate(context, _HORSEMAN_ID, "Horseman", MovementClass.Mounted);
+        AddTemplate(context, _UNCLASSED_ID, "Unclassed", movementClass: null);
+        context.CampaignMaps.Add(BattleMapTestData.NewCampaignTile(_GAME_ID, _CAMPAIGN_TILE_ID, x: 1, y: 1));
+        context.PlayerTurns.Add(new PlayerTurn { Id = _PLAYER_TURN_ID, TurnQueueId = 1, PlayerId = _PLAYER_ID, RoundNumber = 1 });
 
         context.GameIndex.Add(BattleMapTestData.NewGame(_GAME_ID, _MAP_SIZE));
         context.BattleMapIndex.Add(BattleMapTestData.NewIndex(1, _CAMPAIGN_TILE_ID, _FIRST_TILE_ID));
-        context.BattleMap.AddRange(BattleMapTestData.NewBattleTiles(1, _FIRST_TILE_ID, _MAP_SIZE, position => position % 2 == 0 ? -2 : 5));
+        context.BattleMap.AddRange(BattleMapTestData.NewBattleTiles(1, _FIRST_TILE_ID, _MAP_SIZE));
         context.Battles.Add(new Battle { Id = _BATTLE_ID, GameId = _GAME_ID, CampaignMapTileId = _CAMPAIGN_TILE_ID });
         context.TurnQueues.Add(new TurnQueue
         {
+            Id = 1,
             GameId = _GAME_ID,
             QueueType = TurnQueueType.Battle,
             BattleId = _BATTLE_ID,
@@ -79,56 +112,132 @@ internal class StepBattleForceHandlerTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("Movement is unrestrained for now, so a Force with none left still moves and one with some keeps it.")]
-    public async Task ShouldNeitherNeedNorSpendMovementAsync()
+    [Test, Description("Units that step together each pay their own cost, which differs here because scrub slows horses.")]
+    public async Task ShouldChargeEachUnitItsOwnCostAsync()
     {
-        await AddPiecesAsync(BuildPiece(1, TileId(7, 7), movement: 0), BuildPiece(2, TileId(10, 10), movement: 6_000));
+        await SetGroundAsync(TileId(8, 7), BattleMapBiomeType.Scrub);
+        await AddPiecesAsync(BuildPiece(1, TileId(7, 7), _COMMAND_ID), BuildPiece(2, TileId(7, 7), _COMMAND_ID, templateId: _HORSEMAN_ID));
 
         await StepAsync(501, MoveDirection.East);
-        await StepAsync(502, MoveDirection.East);
 
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        BattleUnit[] pieces = await context.BattleUnits.OrderBy(piece => piece.Id).ToArrayAsync();
-
-        Assert.That(pieces.Select(piece => (piece.BattleMapTileId, piece.BattleMovementRemaining)), Is.EqualTo(new[] { (TileId(8, 7), 0L), (TileId(11, 10), 6_000L) }));
+        Assert.That(await ReadMovementAsync(), Is.EqualTo(new[] { 5_000L, 4_500L }));
     }
 
-    // TODO COMM-12: Remove this along with the preview.
-    [Test, Description("The log says what each step would have cost or why it would be refused, while the step itself still goes ahead for free.")]
-    public async Task ShouldLogWhatTheStepWouldHaveCostAsync()
+    [Test, Description("One Unit that cannot enter the ground holds back its whole group, and the reason names it alone.")]
+    public async Task ShouldRefuseTheWholeGroupWhenOneUnitCannotStepAsync()
     {
-        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
-        {
-            context.CampaignMaps.Add(BattleMapTestData.NewCampaignTile(_GAME_ID, _CAMPAIGN_TILE_ID, x: 1, y: 1));
-            context.UnitTemplates.Add(new UnitTemplate { Id = 1, DisplayName = "Spearman", MapImagePath = "unit.png", BodyComponentId = 1 });
-            context.CompiledUnitTemplates.Add(new CompiledUnitTemplate
-            {
-                UnitTemplateId = 1,
-                DisplayName = "Spearman",
-                MapImagePath = "unit.png",
-                BodyComponentId = 1,
-                MovementClass = MovementClass.Foot,
-                BattlefieldMovementPoints = 6_000,
-                Capabilities = [new CompiledUnitTemplateCapability { TagCode = CapabilityTagCodes.ROCK_CLIMBER, DisplayName = "Rock Climber" }]
-            });
-            await context.SaveChangesAsync();
-        }
+        await SetGroundAsync(TileId(8, 7), BattleMapBiomeType.Bog);
+        await AddPiecesAsync(BuildPiece(1, TileId(7, 7), _COMMAND_ID), BuildPiece(2, TileId(7, 7), _COMMAND_ID, templateId: _HORSEMAN_ID));
 
-        await AddPiecesAsync(BuildPiece(1, TileId(6, 7), movement: 6_000));
+        ServiceResultBase result = await StepAsync(501, MoveDirection.East);
+
+        Assert.That(result.Errors, Is.EqualTo(new[] { "Horseman #2: Cannot enter bog." }));
+        await AssertNothingChangedAsync(TileId(7, 7), TileId(7, 7));
+    }
+
+    [Test, Description("An unnamed lone Unit goes by its template, so the Player can tell what was refused.")]
+    public async Task ShouldNameALoneUnitByItsTemplateWhenRefusedAsync()
+    {
+        await SetGroundAsync(TileId(8, 7), BattleMapBiomeType.Bog);
+        await AddPiecesAsync(BuildPiece(1, TileId(7, 7), templateId: _HORSEMAN_ID));
+
+        ServiceResultBase result = await StepAsync(501, MoveDirection.East);
+
+        Assert.That(result.Errors, Is.EqualTo(new[] { "Horseman #1: Cannot enter bog." }));
+    }
+
+    [Test, Description("Without the ground there is no telling whether the step is allowed, so it is refused rather than let through.")]
+    public async Task ShouldRefuseWhenTheTerrainCannotBeReadAsync()
+    {
+        _treeReader.GetTreesAsync(default!, default, default, default!, default!, default).ReturnsForAnyArgs(ServiceResult<IReadOnlyList<bool>>.Fail("No trees."));
+        await AddPiecesAsync(BuildPiece(1, TileId(7, 7)));
+
+        ServiceResultBase result = await StepAsync(501, MoveDirection.East);
+
+        Assert.That(result.Errors, Is.EqualTo(new[] { "The ground could not be read, so the force was not moved." }));
+        await AssertNothingChangedAsync(TileId(7, 7));
+    }
+
+    [Test, Description("A step the rules have no answer for is a bug, so it is logged as an error as well as refused.")]
+    public async Task ShouldLogARuleFaultAsAnErrorAsync()
+    {
+        await AddPiecesAsync(BuildPiece(1, TileId(7, 7), templateId: _UNCLASSED_ID));
         CapturingLogger<StepBattleForceHandler> logger = new();
 
         await StepAsync(501, MoveDirection.East, logger: logger);
-        await StepAsync(501, MoveDirection.East, logger: logger);
+
+        Assert.That(logger.Entries.Count(entry => entry.Level == LogLevel.Error), Is.EqualTo(1));
+        await AssertNothingChangedAsync(TileId(7, 7));
+    }
+
+    [Test, Description("A step that cannot be given its place in the Turn is not made, because it would be missing from the history.")]
+    public async Task ShouldRefuseAStepThatCannotBeRecordedAsync()
+    {
+        _playerTurnService.AllocateSequenceAsync(default!, default, default, default).ReturnsForAnyArgs(ServiceResult<TurnSequenceBlock>.Fail("The Turn has ended."));
+        await AddPiecesAsync(BuildPiece(1, TileId(7, 7)));
+
+        ServiceResultBase result = await StepAsync(501, MoveDirection.East);
+
+        Assert.That(result.HasSucceeded, Is.False);
+        await AssertNothingChangedAsync(TileId(7, 7));
+    }
+
+    [Test, Description("Each Unit has its own history row, sharing the step's sequence and stamped with the battle lane's Turn.")]
+    public async Task ShouldRecordTheStepForEachUnitAsync()
+    {
+        await AddPiecesAsync(BuildPiece(1, TileId(7, 7), _COMMAND_ID), BuildPiece(2, TileId(7, 7), _COMMAND_ID, templateId: _HORSEMAN_ID));
+
+        await StepAsync(501, MoveDirection.East);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        List<BattleMovementHistory> rows = await context.BattleMovementHistory.OrderBy(row => row.BattleUnitId).ToListAsync();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(logger.Entries.Select(entry => entry.Message).Where(message => message.StartsWith("Step cost preview")), Is.EqualTo(new[]
-            {
-                "Step cost preview: Battle Unit Id 501 stepping East onto Grassland would pay 6 of 6.",
-                "Step cost preview: Battle Unit Id 501 stepping East onto Grassland would be refused: Cannot descend this cliff without abseiling training."
-            }));
-            Assert.That(await ReadTilesAsync(), Is.EqualTo(new[] { (501, TileId(8, 7)) }));
+            Assert.That(rows.Select(row => (row.BattleUnitId, row.UnitInstanceId, row.UnitTemplateId)), Is.EqualTo(new[] { (501, 1, _SPEARMAN_ID), (502, 2, _HORSEMAN_ID) }));
+            Assert.That(rows.Select(row => (row.GameId, row.BattleId, row.CommandId, row.PlayerId)), Is.All.EqualTo((_GAME_ID, _BATTLE_ID, (int?)_COMMAND_ID, _PLAYER_ID)));
+            Assert.That(rows.Select(row => ((int?)row.FromBattleMapTileId, (int?)row.ToBattleMapTileId)), Is.All.EqualTo((TileId(7, 7), TileId(8, 7))));
+            Assert.That(rows.Select(row => (row.PlayerTurnId, row.TurnSequence)), Is.All.EqualTo((_PLAYER_TURN_ID, _TURN_SEQUENCE)));
         }
+    }
+
+    [TestCase(8, 7, true, true, Description = "An enemy beside the step sees both ends of it.")]
+    [TestCase(12, 7, false, true, Description = "An enemy three tiles from where the step ends sees only that end.")]
+    [TestCase(5, 7, true, false, Description = "An enemy three tiles from where the step began sees only that end.")]
+    public async Task ShouldRecordOnceWhatAnEnemySawOfACommandsStepAsync(int enemyX, int enemyY, bool sawFrom, bool sawTo)
+    {
+        // Every Unit sees three tiles.
+        await AddPiecesAsync(BuildPiece(1, TileId(8, 8), _COMMAND_ID), BuildPiece(2, TileId(8, 8), _COMMAND_ID), BuildPiece(3, TileId(enemyX, enemyY), playerId: _OTHER_PLAYER_ID));
+
+        await StepAsync(501, MoveDirection.East);
+
+        Assert.That(await ReadWitnessesAsync(), Is.EqualTo(new[] { (_PLAYER_TURN_ID, _TURN_SEQUENCE, _OTHER_PLAYER_ID, sawFrom, sawTo) }));
+    }
+
+    [Test, Description("A step is no secret kept from its own side, and an enemy out of range, wiped out or not yet deployed sees nothing.")]
+    public async Task ShouldRecordNoWitnessWhenNoEnemyCanSeeAsync()
+    {
+        await AddPiecesAsync(
+            BuildPiece(1, TileId(7, 7)),
+            BuildPiece(2, TileId(7, 9)),
+            BuildPiece(3, TileId(15, 15), playerId: _OTHER_PLAYER_ID),
+            BuildPiece(4, TileId(8, 8), playerId: _OTHER_PLAYER_ID, healthy: 0),
+            BuildPiece(5, null, playerId: _OTHER_PLAYER_ID));
+
+        await StepAsync(501, MoveDirection.East);
+
+        Assert.That(await ReadWitnessesAsync(), Is.Empty);
+    }
+
+    [Test, Description("As on the campaign map, what one member of a coalition sees is recorded for all of them, and the acting Player's allies are left out.")]
+    public async Task ShouldShareWhatACoalitionSawAsync()
+    {
+        _coalitionResolver.ResolveAsync(default!, default, default).ReturnsForAnyArgs([new VisionCoalition(1, [_PLAYER_ID, 4]), new VisionCoalition(2, [_OTHER_PLAYER_ID, 3])]);
+        await AddPiecesAsync(BuildPiece(1, TileId(7, 7)), BuildPiece(2, TileId(8, 8), playerId: _OTHER_PLAYER_ID), BuildPiece(3, TileId(6, 6), playerId: 4));
+
+        await StepAsync(501, MoveDirection.East);
+
+        Assert.That((await ReadWitnessesAsync()).Select(witness => witness.PlayerId), Is.EqualTo(new[] { _OTHER_PLAYER_ID, 3 }));
     }
 
     [Test, Description("A group moves as one Force, leaving the Command's other groups, those still waiting and the wiped out where they are.")]
@@ -150,7 +259,7 @@ internal class StepBattleForceHandlerTests : InMemoryTestBase
     public async Task ShouldMoveOnePieceOfALoneUnitAsync()
     {
         BattleUnit first = BuildPiece(1, TileId(7, 7));
-        await AddPiecesAsync(first, new BattleUnit { Id = 599, BattleId = _BATTLE_ID, UnitInstance = first.UnitInstance, BattleGroupNumber = 1, BattleMapTileId = TileId(7, 9), Size = 20, HealthyCount = 20 });
+        await AddPiecesAsync(first, new BattleUnit { Id = 599, BattleId = _BATTLE_ID, UnitInstance = first.UnitInstance, BattleGroupNumber = 1, BattleMapTileId = TileId(7, 9), Size = 20, HealthyCount = 20, BattleMovementRemaining = _FULL_MOVEMENT });
 
         await StepAsync(599, MoveDirection.East);
 
@@ -213,7 +322,22 @@ internal class StepBattleForceHandlerTests : InMemoryTestBase
 
     private static int? TileId(int x, int y) => _FIRST_TILE_ID + (y * _MAP_SIZE) + x;
 
-    private static BattleUnit BuildPiece(int unitId, int? tileId, int? commandId = null, int? groupNumber = null, int playerId = _PLAYER_ID, int healthy = 50, long movement = 0)
+    private static void AddTemplate(AscendantEmpireContext context, int id, string name, MovementClass? movementClass)
+    {
+        context.UnitTemplates.Add(new UnitTemplate { Id = id, DisplayName = name, MapImagePath = "unit.png", BodyComponentId = 1 });
+        context.CompiledUnitTemplates.Add(new CompiledUnitTemplate
+        {
+            UnitTemplateId = id,
+            DisplayName = name,
+            MapImagePath = "unit.png",
+            BodyComponentId = 1,
+            MovementClass = movementClass,
+            BattlefieldMovementPoints = _FULL_MOVEMENT,
+            TotalSight = 1_000
+        });
+    }
+
+    private static BattleUnit BuildPiece(int unitId, int? tileId, int? commandId = null, int? groupNumber = null, int playerId = _PLAYER_ID, int healthy = 50, int templateId = _SPEARMAN_ID)
     {
         return new BattleUnit
         {
@@ -223,7 +347,7 @@ internal class StepBattleForceHandlerTests : InMemoryTestBase
             BattleMapTileId = tileId,
             Size = 50,
             HealthyCount = healthy,
-            BattleMovementRemaining = movement,
+            BattleMovementRemaining = _FULL_MOVEMENT,
             UnitInstance = new UnitInstance
             {
                 Id = unitId,
@@ -231,7 +355,7 @@ internal class StepBattleForceHandlerTests : InMemoryTestBase
                 PlayerId = playerId,
                 CommandId = commandId,
                 BattleId = _BATTLE_ID,
-                UnitTemplateId = 1,
+                UnitTemplateId = templateId,
                 InitialStrength = 50,
                 HealthyCount = healthy
             }
@@ -248,13 +372,50 @@ internal class StepBattleForceHandlerTests : InMemoryTestBase
 
     private Task<ServiceResultBase> StepAsync(int battleUnitId, MoveDirection direction, int playerId = _PLAYER_ID, ILogger<StepBattleForceHandler>? logger = null)
     {
-        IBattleMapTreeReader treeReader = Substitute.For<IBattleMapTreeReader>();
-        treeReader.GetTreesAsync(default!, default, default, default!, default!, default)
-            .ReturnsForAnyArgs(ServiceResult<IReadOnlyList<bool>>.Succeed(new bool[_MAP_SIZE * _MAP_SIZE]));
+        StepBattleForceHandler handler = new(
+            logger ?? NullLogger<StepBattleForceHandler>.Instance,
+            DbFactory,
+            new BattleMapTerrainReader(NullLogger<BattleMapTerrainReader>.Instance, _treeReader),
+            new BattleWitnessReader(_coalitionResolver, TestGameSettings.Create()),
+            new BattleMovementWriter(NullLogger<BattleMovementWriter>.Instance, _playerTurnService));
 
-        BattleMapTerrainReader terrainReader = new(NullLogger<BattleMapTerrainReader>.Instance, treeReader);
+        return handler.Handle(new StepBattleForceRequest(_GAME_ID, playerId, battleUnitId, direction), CancellationToken.None);
+    }
 
-        return new StepBattleForceHandler(logger ?? NullLogger<StepBattleForceHandler>.Instance, DbFactory, terrainReader).Handle(new StepBattleForceRequest(_GAME_ID, playerId, battleUnitId, direction), CancellationToken.None);
+    private async Task SetGroundAsync(int? tileId, BattleMapBiomeType ground)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        (await context.BattleMap.SingleAsync(tile => tile.Id == tileId)).BattleMapBiomeTypeId = ground;
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>Checks that every piece is where it was with all of its movement, and that nothing was recorded.</summary>
+    private async Task AssertNothingChangedAsync(params int?[] tileIds)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await ReadTilesAsync()).Select(piece => piece.TileId), Is.EqualTo(tileIds));
+            Assert.That(await ReadMovementAsync(), Is.All.EqualTo(_FULL_MOVEMENT));
+            Assert.That(await context.BattleMovementHistory.AnyAsync(), Is.False);
+            Assert.That(await context.BattleMovementWitnesses.AnyAsync(), Is.False);
+        }
+    }
+
+    private async Task<long[]> ReadMovementAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.BattleUnits.OrderBy(piece => piece.Id).Select(piece => piece.BattleMovementRemaining).ToArrayAsync();
+    }
+
+    private async Task<(int PlayerTurnId, int TurnSequence, int PlayerId, bool SawFrom, bool SawTo)[]> ReadWitnessesAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return [.. (await context.BattleMovementWitnesses.OrderBy(row => row.PlayerId).ToListAsync()).Select(row => (row.PlayerTurnId, row.TurnSequence, row.PlayerId, row.SawFrom, row.SawTo))];
     }
 
     private async Task<(int Id, int? TileId)[]> ReadTilesAsync()

@@ -705,16 +705,11 @@ internal class StepForceHandler(
     }
 
     /// <summary>
-    /// Names one Unit for a player-facing message. An unnamed Unit in a Command goes by its template, because the client shows only the Command.
+    /// Names one Unit for a player-facing message. An unnamed Unit goes by its template.
     /// </summary>
-    private static string DescribeUnit(UnitInstance unit, string templateName)
+    internal static string DescribeUnit(UnitInstance unit, string templateName)
     {
-        if (string.IsNullOrWhiteSpace(unit.Name) == false)
-        {
-            return unit.Name;
-        }
-
-        return unit.CommandId is null ? $"Force #{unit.Id}" : $"{templateName} #{unit.Id}";
+        return string.IsNullOrWhiteSpace(unit.Name) ? $"{templateName} #{unit.Id}" : unit.Name;
     }
 
     /// <summary>

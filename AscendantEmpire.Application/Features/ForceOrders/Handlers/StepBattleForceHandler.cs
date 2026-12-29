@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Battles.Services;
 using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
@@ -12,6 +13,7 @@ using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -48,14 +50,19 @@ internal class StepBattleForceRequestValidator : Validator<StepBattleForceReques
 /// Moves one group a single tile across the battle map.
 /// </summary>
 /// <remarks>
-/// It neither checks nor spends battle movement, ignores the ground, and records no history. All of that is COMM-12. See "Stepping a Force on the battle map" in
+/// Each Unit pays its own cost, and the move, the payment and the history are one save. If any Unit cannot take the step, none does. See "Stepping a Force on the battle map" in
 /// <c>docs/design/units/unit-movement.md</c>.
 /// </remarks>
 internal class StepBattleForceHandler(
     ILogger<StepBattleForceHandler> logger,
     IDbContextFactory<AscendantEmpireContext> dbFactory,
-    IBattleMapTerrainReader terrainReader) : IRequestHandler<StepBattleForceRequest, ServiceResultBase>
+    IBattleMapTerrainReader terrainReader,
+    IBattleWitnessReader witnessReader,
+    IBattleMovementWriter movementWriter) : IRequestHandler<StepBattleForceRequest, ServiceResultBase>
 {
+    /// <summary>What a Unit's template says about how it moves on a battle map.</summary>
+    private sealed record MovementProfile(string TemplateName, DomainType Domain, MovementClass? MovementClass, long AllowanceRaw, List<string> TagCodes);
+
     public async Task<ServiceResultBase> Handle(StepBattleForceRequest request, CancellationToken cancelToken)
     {
         ValidationResult validationResult = new StepBattleForceRequestValidator().Validate(request);
@@ -127,11 +134,44 @@ internal class StepBattleForceHandler(
             return Refuse(request, ["Another force is already on that tile."]);
         }
 
+        int? playerTurnId = await BattleTurnQueueQuery.GetOpenTurnIdAsync(context, request.GameId, request.PlayerId, battle.Id, cancelToken);
+
+        if (playerTurnId is null)
+        {
+            logger.LogError("Player Id {PlayerId} is taking their turn in Battle Id {BattleId}, but has no open Player Turn to record a step against.", request.PlayerId, battle.Id);
+
+            return Refuse(request, ["Your battle turn is not open, so the force was not moved."]);
+        }
+
+        BattleMapTerrain? terrain = await ReadTerrainAsync(context, battle, cancelToken);
+
+        if (terrain is null)
+        {
+            return Refuse(request, ["The ground could not be read, so the force was not moved."]);
+        }
+
         List<BattleUnit> members = await GetGroupAsync(context, piece, cancelToken);
+        BattleMapTerrainTile TileAt(int tileX, int tileY) => terrain.Tiles[(tileY * terrain.Grid.Size) + tileX];
+        BattleStep step = new(TileAt(origin.XCoord, origin.YCoord), TileAt(x, y), Beside: (TileAt(x, origin.YCoord), TileAt(origin.XCoord, y)));
+
+        (Dictionary<int, ScaledAmount> costsByBattleUnitId, List<string> refusals) = await PriceStepAsync(context, members, step, cancelToken);
+
+        if (refusals.Count > 0)
+        {
+            return Refuse(request, [.. refusals]);
+        }
+
+        IReadOnlyList<BattleStepWitness> witnesses = await witnessReader.GetWitnessesAsync(context, request.GameId, battle.Id, request.PlayerId, terrain, fromTileId: origin.Id, toTileId: tileId, cancelToken);
+        ServiceResultBase stepResult = await movementWriter.StepAsync(context, members, tileId, playerTurnId.Value, witnesses, cancelToken);
+
+        if (stepResult.HasSucceeded == false)
+        {
+            return Refuse(request, [.. stepResult.Errors]);
+        }
 
         foreach (BattleUnit member in members)
         {
-            member.BattleMapTileId = tileId;
+            member.BattleMovementRemaining -= costsByBattleUnitId[member.Id].RawValue;
         }
 
         battle.UpdatedAt = DateTimeOffset.UtcNow;
@@ -148,16 +188,11 @@ internal class StepBattleForceHandler(
         logger.LogInformation("Player Id {PlayerId} stepped the group of Battle Unit Id {BattleUnitId} {Direction} to ({X}, {Y}) in Battle Id {BattleId}.",
             request.PlayerId, piece.Id, request.Direction, x, y, battle.Id);
 
-        await LogStepCostPreviewAsync(context, request, battle, origin, x, y, [.. members.Select(member => member.Id)], cancelToken);
-
         return SuccessNoContent();
     }
 
-    /// <summary>
-    /// Logs what the battle movement rules would have made of a step that was just taken for free.
-    /// </summary>
-    // TODO COMM-12: Remove this once a step spends its cost.
-    private async Task LogStepCostPreviewAsync(AscendantEmpireContext context, StepBattleForceRequest request, Battle battle, BattleMap origin, int x, int y, int[] battleUnitIds, CancellationToken cancelToken)
+    /// <returns>The ground of the Battle's map, or null when it cannot be read.</returns>
+    private async Task<BattleMapTerrain?> ReadTerrainAsync(AscendantEmpireContext context, Battle battle, CancellationToken cancelToken)
     {
         var campaignTile = await context.CampaignMaps
             .Where(tile => tile.CampaignMapId == battle.CampaignMapTileId)
@@ -166,57 +201,89 @@ internal class StepBattleForceHandler(
 
         if (campaignTile is null)
         {
-            return;
+            logger.LogError("Campaign Map Tile Id {CampaignMapTileId} of Battle Id {BattleId} was not found, so its terrain could not be read.", battle.CampaignMapTileId, battle.Id);
+
+            return null;
         }
 
-        ServiceResult<BattleMapTerrain> terrainResult = await terrainReader.GetAsync(context, request.GameId, campaignTile.XCoord, campaignTile.YCoord, cancelToken);
+        ServiceResult<BattleMapTerrain> terrainResult = await terrainReader.GetAsync(context, battle.GameId, campaignTile.XCoord, campaignTile.YCoord, cancelToken);
 
         if (terrainResult.HasSucceeded == false)
         {
-            logger.LogWarning("Step cost preview: the terrain of Battle Id {BattleId} could not be read: {Reasons}", battle.Id, string.Join("; ", terrainResult.Errors));
-            return;
+            logger.LogError("The terrain of Battle Id {BattleId} could not be read: {Reasons}", battle.Id, string.Join("; ", terrainResult.Errors));
+
+            return null;
         }
 
-        BattleMapTerrain terrain = terrainResult.SuccessValue!;
-        BattleMapTerrainTile TileAt(int tileX, int tileY) => terrain.Tiles[(tileY * terrain.Grid.Size) + tileX];
-        BattleStep step = new(TileAt(origin.XCoord, origin.YCoord), TileAt(x, y), Beside: (TileAt(x, origin.YCoord), TileAt(origin.XCoord, y)));
+        return terrainResult.SuccessValue;
+    }
 
-        var units = await context.BattleUnits
-            .Where(member => battleUnitIds.Contains(member.Id))
-            .OrderBy(member => member.Id)
-            .Select(member => new
+    /// <summary>
+    /// Asks the battle movement rules what the step costs each Unit, and names every Unit that cannot take it.
+    /// </summary>
+    private async Task<(Dictionary<int, ScaledAmount> CostsByBattleUnitId, List<string> Refusals)> PriceStepAsync(
+        AscendantEmpireContext context,
+        List<BattleUnit> members,
+        BattleStep step,
+        CancellationToken cancelToken)
+    {
+        int[] templateIds = [.. members.Select(member => member.UnitInstance.UnitTemplateId).Distinct()];
+
+        // Scalars only: the in-memory provider cannot read back the snapshot's damage profiles.
+        Dictionary<int, MovementProfile> profilesByTemplateId = await context.CompiledUnitTemplates
+            .Where(compiled => templateIds.Contains(compiled.UnitTemplateId))
+            .Select(compiled => new
             {
-                member.Id,
-                member.BattleMovementRemaining,
-                member.UnitInstance.UnitTemplate.Compiled!.MovementDomain,
-                member.UnitInstance.UnitTemplate.Compiled.MovementClass,
-                member.UnitInstance.UnitTemplate.Compiled.BattlefieldMovementPoints,
-                TagCodes = member.UnitInstance.UnitTemplate.Compiled.Capabilities.Select(capability => capability.TagCode).ToList(),
+                compiled.UnitTemplateId,
+                compiled.DisplayName,
+                compiled.MovementDomain,
+                compiled.MovementClass,
+                compiled.BattlefieldMovementPoints,
+                TagCodes = compiled.Capabilities.Select(capability => capability.TagCode).ToList()
             })
-            .ToListAsync(cancelToken);
+            .ToDictionaryAsync(
+                compiled => compiled.UnitTemplateId,
+                compiled => new MovementProfile(compiled.DisplayName, compiled.MovementDomain, compiled.MovementClass, compiled.BattlefieldMovementPoints, compiled.TagCodes),
+                cancelToken);
 
-        foreach (var unit in units)
+        Dictionary<int, ScaledAmount> costsByBattleUnitId = [];
+        List<string> refusals = [];
+
+        foreach (BattleUnit member in members)
         {
+            if (!profilesByTemplateId.TryGetValue(member.UnitInstance.UnitTemplateId, out MovementProfile? profile))
+            {
+                logger.LogError("Battle Unit Id {BattleUnitId} has no compiled snapshot for Unit Template Id {UnitTemplateId}, so it cannot step.", member.Id, member.UnitInstance.UnitTemplateId);
+                refusals.Add($"{StepForceHandler.DescribeUnit(member.UnitInstance, templateName: "Unit")}: How it moves is unknown.");
+
+                continue;
+            }
+
             BattleMover mover = new(
-                unit.MovementDomain,
-                unit.MovementClass,
-                unit.TagCodes,
-                Allowance: ScaledAmount.FromRaw(unit.BattlefieldMovementPoints),
-                Remaining: ScaledAmount.FromRaw(unit.BattleMovementRemaining));
+                profile.Domain,
+                profile.MovementClass,
+                profile.TagCodes,
+                Allowance: ScaledAmount.FromRaw(profile.AllowanceRaw),
+                Remaining: ScaledAmount.FromRaw(member.BattleMovementRemaining));
 
             BattleStepOutcome outcome = BattleMovementRules.EvaluateStep(mover, step);
 
             if (outcome.IsAllowed)
             {
-                logger.LogInformation("Step cost preview: Battle Unit Id {BattleUnitId} stepping {Direction} onto {Ground} would pay {Cost} of {Remaining}.",
-                    unit.Id, request.Direction, step.Target.BattleMapBiomeTypeId, outcome.Cost.Value.ToDecimal(), mover.Remaining.ToDecimal());
+                costsByBattleUnitId[member.Id] = outcome.Cost.Value;
+
+                continue;
             }
-            else
+
+            if (outcome.Refusal.IsRuleFault)
             {
-                logger.LogInformation("Step cost preview: Battle Unit Id {BattleUnitId} stepping {Direction} onto {Ground} would be refused: {Reason}",
-                    unit.Id, request.Direction, step.Target.BattleMapBiomeTypeId, outcome.Refusal.Reason);
+                logger.LogError("The battle movement rules could not judge a step by Battle Unit Id {BattleUnitId}: {Reason}", member.Id, outcome.Refusal.Reason);
             }
+
+            refusals.Add($"{StepForceHandler.DescribeUnit(member.UnitInstance, profile.TemplateName)}: {outcome.Refusal.Reason}");
         }
+
+        return (costsByBattleUnitId, refusals);
     }
 
     private static bool IsInsideBorder(int mapSize, int x, int y)
@@ -233,9 +300,11 @@ internal class StepBattleForceHandler(
         UnitInstance unit = piece.UnitInstance;
 
         return context.BattleUnits
+            .Include(member => member.UnitInstance)
             .Where(member => member.BattleId == piece.BattleId && member.BattleGroupNumber == piece.BattleGroupNumber && member.BattleMapTileId == piece.BattleMapTileId)
             .Where(member => unit.CommandId == null ? member.UnitInstanceId == unit.Id : member.UnitInstance.CommandId == unit.CommandId)
             .Where(member => member.HealthyCount + member.InjuredCount > 0)
+            .OrderBy(member => member.Id)
             .ToListAsync(cancelToken);
     }
 

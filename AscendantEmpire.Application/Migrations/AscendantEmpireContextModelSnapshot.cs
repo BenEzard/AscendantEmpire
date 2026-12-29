@@ -768,6 +768,99 @@ namespace AscendantEmpire.Application.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleMovementHistory", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("BattleId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BattleUnitId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CommandId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FromBattleMapTileId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerTurnId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ToBattleMapTileId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TurnSequence")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UnitInstanceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UnitTemplateId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FromBattleMapTileId");
+
+                    b.HasIndex("GameId");
+
+                    b.HasIndex("PlayerId");
+
+                    b.HasIndex("PlayerTurnId");
+
+                    b.HasIndex("ToBattleMapTileId");
+
+                    b.HasIndex("UnitTemplateId");
+
+                    b.HasIndex("BattleId", "PlayerTurnId", "TurnSequence")
+                        .HasDatabaseName("IX_BattleMovementHistory_Battle_Turn_Sequence");
+
+                    b.ToTable("BattleMovementHistory", "battle");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleMovementWitness", b =>
+                {
+                    b.Property<int>("PlayerTurnId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TurnSequence")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("SawFrom")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("SawTo")
+                        .HasColumnType("bit");
+
+                    b.HasKey("PlayerTurnId", "TurnSequence", "PlayerId");
+
+                    b.HasIndex("GameId");
+
+                    b.HasIndex("PlayerId");
+
+                    b.ToTable("BattleMovementWitness", "battle", t =>
+                        {
+                            t.HasCheckConstraint("CK_BattleMovementWitness_SawEitherEnd", "[SawFrom] = 1 OR [SawTo] = 1");
+                        });
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleParticipant", b =>
                 {
                     b.Property<int>("BattleId")
@@ -6055,6 +6148,82 @@ namespace AscendantEmpire.Application.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("FK_BattleHistory_PlayerTurn_PlayerTurnId");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleMovementHistory", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Battles.Battle", null)
+                        .WithMany()
+                        .HasForeignKey("BattleId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_Battle_BattleId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMap", null)
+                        .WithMany()
+                        .HasForeignKey("FromBattleMapTileId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_BattleMap_FromBattleMapTileId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_Player_PlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Turns.PlayerTurn", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerTurnId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_PlayerTurn_PlayerTurnId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMap", null)
+                        .WithMany()
+                        .HasForeignKey("ToBattleMapTileId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_BattleMap_ToBattleMapTileId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.UnitDesigns.UnitTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("UnitTemplateId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_UnitTemplate_UnitTemplateId");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleMovementWitness", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementWitness_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementWitness_Player_PlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Turns.PlayerTurn", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerTurnId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementWitness_PlayerTurn_PlayerTurnId");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleParticipant", b =>

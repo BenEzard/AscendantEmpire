@@ -483,7 +483,7 @@ shows the derived value read-only. Removing the column is tracked as **UD-53**.
 
 ### The pool — built
 
-`ReplenishBattleMovement` fills `BattleUnit.BattleMovementRemaining` as each battle round opens, round 1 included. It covers every `BattleUnit` of that Battle with troops left, deployed or not and whoever owns it, and nothing carries over. **Nothing spends it yet** (COMM-12).
+`ReplenishBattleMovement` fills `BattleUnit.BattleMovementRemaining` as each battle round opens, round 1 included. It covers every `BattleUnit` of that Battle with troops left, deployed or not and whoever owns it, and nothing carries over. Each step on the battle map spends from it, and it never goes below 0: unlike on the campaign map, there is no debt.
 
 `Battle.MovementReplenishedOnRound` makes the restore happen once per round. It is held on the Battle, not the Unit, because battle round numbers restart with each Battle.
 
@@ -491,20 +491,29 @@ shows the derived value read-only. Removing the column is tracked as **UD-53**.
 
 A deployed Force moves one tile at a time, through `POST /force-orders/battle-step` (`StepBattleForceHandler`). The request names any `BattleUnit` of the Force and one of the eight directions, and everything with troops left in that group moves with it. The Player steps the selected Force with the **numpad** or by **holding** one of the eight tiles around it, as on the campaign map.
 
-**Movement is unrestrained for now**, for testing: a step neither needs nor spends movement, water, cliffs and trees don't block it, and no history is recorded. COMM-12 adds the cost and the history.
+Each Unit in the group pays its own [cost](#tile-cost) from its own pool, in the same save as the move and its history. A Force can keep stepping until one of its Units cannot afford another step.
 
-A step is refused when:
+A step is refused, and nothing changes, when:
 
 - the Force belongs to another player, is not deployed or has no troops left;
-- it is not the Player's own battle turn;
+- it is not the Player's own battle turn, or that turn has no open `PlayerTurn` row to record the step against;
 - it would leave the area inside the red border;
-- another Force with troops left is on the tile, whoever owns it. This gives away an enemy the Player has not seen.
+- another Force with troops left is on the tile, whoever owns it. This gives away an enemy the Player has not seen;
+- the ground cannot be read;
+- any Unit in the group cannot enter the tile or cannot afford it. The reason names every such Unit.
+
+**History.** `IBattleMovementWriter` is the only writer of two append-only tables, which are deleted with the Game:
+
+- `battle.BattleMovementHistory` has a row for each Unit that stepped: the Battle, the `BattleUnit`, its Unit, Command, owner and template, the tiles it left and entered, and the battle lane's `PlayerTurn`. The rows of one step share a `TurnSequence`.
+- `battle.BattleMovementWitness` has one row per step for each other Player who saw it, however many Units stepped, so a Command is reported once. It says whether they saw the tile the step left, the one it entered, or both.
+
+Who saw a step is worked out as it is made, from where the other Players' Forces stand. As on the campaign map, the acting Player's coalition is left out, and what one member of another coalition sees is recorded for all of its members. Unlike there, no spotting is needed: an enemy is seen on any tile a Unit watches, as on the live battle map ([Vision: fog of war](unit-mechanics.md#vision-fog-of-war)). No screen shows the history yet (COMM-19).
 
 Each step also updates the `Battle` row, so a step and a deployment, or two steps, sent at the same moment cannot put two Forces on one tile. The step itself explores nothing: the client reads the battle map again after each one, and that read explores what the Force now sees. It sends no second step until the read is back.
 
 ### Tile cost
 
-`BattleMovementRules.EvaluateStep` prices a step for one Unit, or refuses it with a reason the Player can read. It holds every number below. **The rules are built, but no step uses them until COMM-12.**
+**Built.** `BattleMovementRules.EvaluateStep` prices a step for one Unit, or refuses it with a reason the Player can read. It holds every number below.
 
 ```
 cost = ground multiplier + levels climbed
@@ -542,17 +551,19 @@ cost = ground multiplier + levels climbed
 
 **Affording a step.** A Unit needs the whole cost, with one exception: while it still has its full allowance it can always take one step onto ground it can enter, paying everything it has. A Unit with an allowance of 0 cannot move.
 
-When a player ends their campaign turn, `BattleRemainingMovementCheck` lists their Forces with `BattleMovementRemaining >= ScaledAmount.Scale`, but only in Battles where it is currently their battle turn, since those are the only Forces they could still move. As nothing is spent yet, it lists Forces that have already moved.
+`BattleForceMovementQuery` lists the Forces a player could still move, for the prompts on ending a campaign turn and on ending a battle turn. It covers only Battles where it is currently their battle turn. A Unit can still move when it has at least 1 movement, or its full allowance if that is less, but never when its allowance is 0. A group is left out when any of its Units cannot move, because the whole group is then stuck. The query does not look at the ground, so a listed Force may still have nowhere it can go.
 
 A half point does not buy half a move: on open ground, 6.5 is six tiles with 0.5 left over. It counts on ground with a fractional cost, such as woods at 1.5.
 
 ### Rounds
 
-**Design**, except the restore. A battle is divided into rounds. In a round, players alternate moving one Unit at a time, starting with the defender. A Unit can be moved **once per round**, or can **pass** — and passing can increase its strength. When a round opens, every Unit's movement points are restored (**built**, see [The pool](#the-pool--built)). See [battlefield-maps.md](../battlefield-maps.md#battle-flow) for round limits and objectives.
+**Built.** A battle is divided into rounds, and each player has one battle turn in each, normally starting with the attacker. During it they can move any of their Forces in any order, each as often as its movement allows. When a round opens, every Unit's movement points are restored (see [The pool](#the-pool--built)).
+
+**Design.** A Unit can **pass** instead of moving, which can increase its strength. See [battlefield-maps.md](../battlefield-maps.md#battle-flow) for round limits and objectives.
 
 ### Terrain
 
-These are also in `BattleMovementRules`: **built, but no step uses them until COMM-12.**
+**Built**, also in `BattleMovementRules`:
 
 - **Only Land Units** can move. Any other domain is refused.
 - **Closed to every Land Unit**, whatever its tags: the sea (Coastal, Ocean, Shallows and Reef), Void and Unknown.
@@ -573,9 +584,8 @@ These are also in `BattleMovementRules`: **built, but no step uses them until CO
 **Design.** A battlefield map carries a two-tile boundary on each side, taken from the neighbouring campaign tiles
 (see [battlefield-maps.md](../battlefield-maps.md#tile-boundaries-sourced-from-neighbouring-tiles)).
 
+- Nobody can cross the red border between the central tile and the boundary, attacker or defender (**built**, in `StepBattleForceHandler`). Leaving the battlefield will need a retreat, which is not built.
 - Units placed within a boundary can attack into the central tile but may move only **within their boundary**.
-- Defenders within the central tile **cannot move out** of it.
-- The **assaulting** empire *can* move into the boundary area.
 - The 2×2 corner voids cannot be entered.
 - A Unit that reaches the **safe-zone line** on the side opposite its entry has safely crossed the campaign tile.
   Once safe it cannot attack or be attacked, unless it re-enters from that side.

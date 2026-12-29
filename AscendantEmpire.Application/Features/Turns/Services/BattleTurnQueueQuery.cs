@@ -34,4 +34,19 @@ internal static class BattleTurnQueueQuery
             .SelectMany(queue => queue.TurnQueueParticipants)
             .AnyAsync(participant => participant.PlayerId == playerId && participant.IsActiveInLane && participant.Status == TurnQueueParticipantStatus.TakingTurn, cancelToken);
     }
+
+    /// <summary>
+    /// The Player's open Turn in the Battle, or null when they have none.
+    /// </summary>
+    public static Task<int?> GetOpenTurnIdAsync(AscendantEmpireContext context, int gameId, int playerId, int battleId, CancellationToken cancelToken)
+    {
+        IQueryable<int> queueIds = OpenForPlayer(context, gameId, playerId)
+            .Where(queue => queue.BattleId == battleId)
+            .Select(queue => queue.Id);
+
+        return context.PlayerTurns
+            .Where(turn => queueIds.Contains(turn.TurnQueueId) && turn.PlayerId == playerId && turn.EndedAt == null)
+            .Select(turn => (int?)turn.Id)
+            .SingleOrDefaultAsync(cancelToken);
+    }
 }

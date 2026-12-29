@@ -67,6 +67,7 @@ internal sealed class GameDeleteExecutor(
         "[units].[MovementHistory]",
         "[structure].[StructureHistory]",
         "[battle].[BattleHistory]",
+        "[battle].[BattleMovementHistory]",
         "[technology].[ResearchHistory]",
         "[technology].[PlayerResearchModifier]",
         "[units].[ForceOrderParticipants]",
@@ -244,6 +245,15 @@ internal sealed class GameDeleteExecutor(
             // Battle history, the third raw feed, names battles, players, tiles and player turns, so it goes at the same point as the other two - and before the battles especially, since its
             // BattleId is a real foreign key. It carries its own GameId, so needs no scoping through the battle.
             ("battle history", () => purge.BattleHistory
+                .Where(h => h.GameId == gameId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
+            // Between them, these name battles, battle map tiles, players, templates and player turns, so they go before all of those.
+            ("battle movement witnesses", () => purge.BattleMovementWitnesses
+                .Where(w => w.GameId == gameId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
+            ("battle movement history", () => purge.BattleMovementHistory
                 .Where(h => h.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),
 
