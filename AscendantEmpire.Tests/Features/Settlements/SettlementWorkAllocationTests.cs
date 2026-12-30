@@ -94,22 +94,45 @@ internal class SettlementWorkAllocationTests
         }
     }
 
-    [Test, Description("Pins the auto-selection ranking: the most food first, then the most materials, then the lowest tile id.")]
-    public void ShouldRankByFoodThenMaterialsThenTileId()
+    [Test, Description("Pins that tiles rank by exact yield per worker: a tile's size alone never ranks it, equal ratios fall to the lower id, and one thousandth more or less decides.")]
+    public void ShouldRankByExactYieldPerWorker([Values] bool isFood, [Values(1, 3, 7, 1_000_000)] int scale)
+    {
+        const long YIELD_RAW = 50_001;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(RankAgainstScaled(scaledTileId: 2, extraRaw: 0), Is.EqualTo(new[] { 1, 2 }));
+            Assert.That(RankAgainstScaled(scaledTileId: 0, extraRaw: 0), Is.EqualTo(new[] { 0, 1 }));
+            Assert.That(RankAgainstScaled(scaledTileId: 2, extraRaw: 1), Is.EqualTo(new[] { 2, 1 }));
+            Assert.That(RankAgainstScaled(scaledTileId: 0, extraRaw: -1), Is.EqualTo(new[] { 1, 0 }));
+        }
+
+        int[] RankAgainstScaled(int scaledTileId, long extraRaw)
+        {
+            CandidateTile[] candidates = [Build(1, _REQUIREMENT, YIELD_RAW), Build(scaledTileId, _REQUIREMENT * scale, (YIELD_RAW * scale) + extraRaw)];
+
+            return [.. SettlementWorkAllocation.RankCandidates(candidates).Select(candidate => candidate.CampaignMapId)];
+        }
+
+        CandidateTile Build(int tileId, int requirement, long yieldRaw)
+        {
+            ScaledAmount yieldAmount = ScaledAmount.FromRaw(yieldRaw);
+
+            return new CandidateTile(tileId, requirement, isFood ? yieldAmount : ScaledAmount.Zero, isFood ? ScaledAmount.Zero : yieldAmount);
+        }
+    }
+
+    [Test, Description("Pins that materials only break a tie on food: the least extra food per worker outranks any amount of materials.")]
+    public void ShouldRankFoodAboveAnyMaterials([Values(0, 1, 1_000_000)] int materials)
     {
         CandidateTile[] candidates =
         [
-            Candidate(5, food: 10, materials: 0),
-            Candidate(4, food: 10, materials: 8),
-            Candidate(3, food: 20, materials: 0),
-            Candidate(2, food: 10, materials: 8),
+            new(1, _REQUIREMENT, ScaledAmount.FromRaw(10_000), ScaledAmount.FromWhole(materials)),
+            new(2, _REQUIREMENT, ScaledAmount.FromRaw(10_001), ScaledAmount.Zero),
         ];
 
-        IReadOnlyList<CandidateTile> ranked = SettlementWorkAllocation.RankCandidates(candidates);
-
-        Assert.That(ranked.Select(candidate => candidate.CampaignMapId), Is.EqualTo(new[] { 3, 2, 4, 5 }));
+        Assert.That(SettlementWorkAllocation.RankCandidates(candidates).Select(candidate => candidate.CampaignMapId), Is.EqualTo(new[] { 2, 1 }));
     }
 
-    private static CandidateTile Candidate(int tileId, int food, int materials = 0) =>
-        new(tileId, _REQUIREMENT, ScaledAmount.FromWhole(food), ScaledAmount.FromWhole(materials));
+    private static CandidateTile Candidate(int tileId, int food) => new(tileId, _REQUIREMENT, ScaledAmount.FromWhole(food), ScaledAmount.Zero);
 }

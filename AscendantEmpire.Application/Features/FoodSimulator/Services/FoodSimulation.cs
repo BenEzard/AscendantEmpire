@@ -167,6 +167,9 @@ internal static class FoodSimulation
     /// <summary>
     /// <c>HarvestSettlementTerritory</c>: places the village's workers, banks what they bring in, and strips the patches they worked.
     /// </summary>
+    /// <remarks>
+    /// Nobody chooses tiles here, and the game picks its own afresh every Round, so there is no expansion order to carry forward.
+    /// </remarks>
     private static void HarvestTerritory(State state, ref FoodSimulationRound round)
     {
         FoodSimulationValues values = state.Values;
@@ -179,18 +182,8 @@ internal static class FoodSimulation
             RationedWorkforce.Calculate([(state.Healthy, state.Scenario.CivilianRation)], values.Rules.Rations),
             _FOUNDING_TILE_ID,
             state.Tiles.Select(tile => tile.Id).ToHashSet(),
-            state.ExpansionOrder,
+            stored: [],
             harvestByTileId);
-
-        // A tile the workers spill onto keeps its place in the order from then on.
-        state.ExpansionOrder =
-        [
-            .. allocation.Tiles.Select((tile, index) => new ExpansionTileRow(
-                tile.CampaignMapId,
-                index + 1,
-                tile.Status,
-                index == 0 ? SettlementTileSelection.Player : SettlementTileSelection.Auto))
-        ];
 
         round = round with { SpareWorkers = allocation.SpareWorkers, TilesWorked = allocation.Tiles.Count(tile => tile.Workers > 0) };
 
@@ -625,7 +618,6 @@ internal static class FoodSimulation
         public IReadOnlyList<SimulatedTile> Tiles { get; }
         public SimulatedTile FoundingTile => Tiles[0];
         public IReadOnlyDictionary<int, SimulatedPatch> PatchesById { get; }
-        public IReadOnlyList<ExpansionTileRow> ExpansionOrder { get; set; } = [];
 
         public long BuildPointsRaw { get; set; }
         public int? VillageFinishedOnRound { get; set; }

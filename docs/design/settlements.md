@@ -248,18 +248,18 @@ The player chooses which of a settlement's territory tiles are worked, and in wh
 **Each row records who chose the tile**, as its `Selection`:
 
 - **Player** — chosen by the player. Worked first, in the player's order, and never moved by the game.
-- **Auto** — chosen by the game. Worked after the player's tiles.
+- **Auto** — chosen by the game. Worked after the player's tiles, and chosen again every round.
 - **Excluded** — never worked, even if workers are left spare. It has no order number.
 
 A territory tile with no row is the game's to pick.
 
 **The settlement's own tile is always 1, and always Player.** It is written as 1 when construction finishes, in the same transaction as the territory, and the read puts it first whether or not its row exists. It cannot be excluded.
 
-**The `PUT` takes two lists of coordinates**: the player's tiles after the own tile, in order, and the Excluded tiles. It refuses the whole save if either list names the own tile, a tile outside the territory, a tile off the map or a tile twice, or if a tile is in both. A tile named in neither is left to the game: an Auto tile stays Auto, a Player tile becomes Auto after those, and an Excluded tile loses its row, so the next harvest picks it only on merit.
+**The `PUT` takes two lists of coordinates**: the player's tiles after the own tile, in order, and the Excluded tiles. It refuses the whole save if either list names the own tile, a tile outside the territory, a tile off the map or a tile twice, or if a tile is in both. A tile named in neither is left to the game: an Auto tile stays Auto, a Player tile becomes Auto after those, and an Excluded tile loses its row. That lasts until the next harvest, which picks all of them only on merit.
 
 **On the page**, clicking a tile selects it and changes nothing else. A bar beside the grid shows and sets its selection: **Work this tile**, **Let the game choose** or **Don't use**. The player's tiles carry their numbers, Auto tiles a dashed ring and Excluded tiles a cross.
 
-**The order is where the workers go.** The harvest fills the numbered tiles in order, each up to its labour requirement, and appends Auto tiles when it has workers left — see "Labour" below.
+**The order is where the workers go.** The harvest fills the settlement's own tile and the Player tiles in order, each up to its labour requirement, then picks Auto tiles afresh when it has workers left — see "Labour" below.
 
 **Each numbered tile carries a status**, written by every harvest from the workers it placed there: **Planned** with none, **Partially Harvested** with fewer than the tile's requirement, **Harvested** with the whole requirement. A new pick is Planned until the next harvest; a tile keeps its status wherever it is moved in the order. The status is shown, not read: what a tile yields follows its workers.
 
@@ -351,9 +351,11 @@ With an example berry patch at its ceiling of 1,000 when first worked, and growt
 | Forest | 50 |
 | Jungle | 60 |
 
-**Workers fill tiles in expansion order**, own tile first, then the player's tiles, then the Auto ones, each up to its requirement before the next gets any. A tile with `W` workers yields `MIN(1, W ÷ requirement)` of its full yield, of every resource it offers: one crew works the whole tile. An occupied or Disputed tile keeps its place in the order but takes nobody, and its workers pass on.
+**Workers fill tiles in expansion order**, own tile first, then the player's tiles, then the Auto ones, each up to its requirement before the next gets any. A tile with `W` workers yields `MIN(1, W ÷ requirement)` of its full yield, of every resource it offers: one crew works the whole tile. An occupied or Disputed Player tile keeps its place in the order but takes nobody, and its workers pass on. The game never picks such a tile as Auto.
 
-**Auto-selection.** Workers left over once every numbered tile is full go to the best unnumbered tile of the territory that is not Excluded, then the next best, until they are placed or the territory runs out. Best is the most food, priced in rations through the people's Food set, then the most materials, then the lowest tile id. A tile's patches count at their fully staffed strip take this round: food the people eat as rations, anything else as materials. A tile picked this way is written to `SettlementExpansionTiles` as Auto, after every tile already numbered, and keeps its place from then on. Workers still left over after that are spare: each harvest writes their number to `Settlement.SpareWorkers`, and the Territory page says so when an Excluded tile could have employed them.
+**Auto-selection.** Workers left over once the own tile and every Player tile are full go to the best other tile of the territory that is not Excluded, then the next best, until they are placed or the territory runs out. Best is the most food per worker, priced in rations through the people's Food set, then the most materials per worker, then the lowest tile id. Per worker means the tile's full yield divided by its requirement, compared exactly, so rounding never makes a tie. A tile's patches count at their fully staffed strip take this round: food the people eat as rations, anything else as materials.
+
+**Auto tiles are picked again every round.** Last round's picks get no preference, so workers move when a technology improves another tile or a patch runs out. A partly used patch does not hold its workers; a player who wants it finished can make the tile theirs. The picks are written to `SettlementExpansionTiles` as Auto, numbered after the player's tiles, and replace every earlier Auto row, so a tile not picked again loses its row. Player and Excluded rows are never moved. Workers still left over after that are spare: each harvest writes their number to `Settlement.SpareWorkers`, and the Territory page says so when an Excluded tile could have employed them.
 
 The allocator is `SettlementWorkAllocation`; `SettlementHarvestCalculator` applies the staffed fraction.
 

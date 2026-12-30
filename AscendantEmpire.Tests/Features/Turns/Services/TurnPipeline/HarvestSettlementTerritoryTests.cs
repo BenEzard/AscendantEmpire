@@ -492,12 +492,12 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("Pins that leftover workers pick the tile with the most food in rations, food beating materials and the lower tile id, so the Coastal tile is picked before the Grassland.")]
-    public async Task ShouldPickTheTileWithTheMostFoodWhenWorkersAreLeftOverAsync()
+    [Test, Description("Pins that leftover workers rank tiles by food per worker, not in total: Coastal and Desert both give 100 rations, and the Desert needs fewer workers.")]
+    public async Task ShouldPickTheTileWithTheMostFoodPerWorkerWhenWorkersAreLeftOverAsync()
     {
-        // Forage and Fish are eaten, Hunt is not: the second Grassland offers 40 rations, the Coastal and the Desert 100 each, and the tie goes to the lower id.
+        // Forage and Fish are eaten, Hunt is not.
         await SeedDietAsync(SustenanceResource.Forage, SustenanceResource.Fish);
-        await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT + _COASTAL_REQUIREMENT));
+        await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT + _DESERT_REQUIREMENT));
 
         await _process.ProcessAsync(StartRoundContext());
 
@@ -505,11 +505,66 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(rows.Keys, Is.EquivalentTo(new[] { _VILLAGE_TILE_ID, _VILLAGE_WATER_TILE_ID }));
-            Assert.That(rows[_VILLAGE_WATER_TILE_ID].ExpansionOrder, Is.EqualTo(2));
-            Assert.That(rows[_VILLAGE_WATER_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.Harvested));
-            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Fish), Is.EqualTo(ScaledAmount.FromWhole(100)));
+            Assert.That(rows.Keys, Is.EquivalentTo(new[] { _VILLAGE_TILE_ID, _VILLAGE_DESERT_TILE_ID }));
+            Assert.That(rows[_VILLAGE_DESERT_TILE_ID].ExpansionOrder, Is.EqualTo(2));
+            Assert.That(rows[_VILLAGE_DESERT_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.Harvested));
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.EqualTo(ScaledAmount.FromWhole(40 + 100)));
         }
+    }
+
+    [Test, Description("Pins that Auto rows are picked afresh: whatever was Auto before, a harvest leaves the rows it would with none, and Player and Excluded tiles as they were.")]
+    public async Task ShouldPickAutoTilesAfreshWhateverWasAutoBeforeAsync(
+        [Values] SettlementTileSelection? second,
+        [Values] SettlementTileSelection? water,
+        [Values] SettlementTileSelection? desert)
+    {
+        (int TileId, SettlementTileSelection? Selection)[] before = [(_VILLAGE_SECOND_TILE_ID, second), (_VILLAGE_WATER_TILE_ID, water), (_VILLAGE_DESERT_TILE_ID, desert)];
+
+        await SeedDietAsync(SustenanceResource.Forage, SustenanceResource.Fish);
+        await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT + _COASTAL_REQUIREMENT));
+
+        await SetExpansionOrderAsync([_VILLAGE_TILE_ID, .. TilesOf(SettlementTileSelection.Player), .. TilesOf(SettlementTileSelection.Auto), .. TilesOf(SettlementTileSelection.Excluded)]);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            foreach (SettlementExpansionTile row in await context.SettlementExpansionTiles.Where(row => row.CampaignMapId != _VILLAGE_TILE_ID).ToListAsync())
+            {
+                row.Selection = before.Single(tile => tile.TileId == row.CampaignMapId).Selection!.Value;
+                row.ExpansionOrder = row.Selection == SettlementTileSelection.Excluded ? null : row.ExpansionOrder;
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Dictionary<int, SettlementExpansionTile> rows = await ReadExpansionRowsAsync(_VILLAGE_ID);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.SettlementExpansionTiles.RemoveRange(await context.SettlementExpansionTiles.Where(row => row.Selection == SettlementTileSelection.Auto).ToListAsync());
+            await context.SaveChangesAsync();
+        }
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Dictionary<int, SettlementExpansionTile> rowsWithNoneBefore = await ReadExpansionRowsAsync(_VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rows.Values.Select(Describe), Is.EquivalentTo(rowsWithNoneBefore.Values.Select(Describe)));
+            Assert.That(OrderedTiles(SettlementTileSelection.Player), Is.EqualTo(new[] { _VILLAGE_TILE_ID }.Concat(TilesOf(SettlementTileSelection.Player))));
+            Assert.That(OrderedTiles(SettlementTileSelection.Excluded), Is.EquivalentTo(TilesOf(SettlementTileSelection.Excluded)));
+        }
+
+        // Highest id first, so a stored order never happens to match the tie-break.
+        IEnumerable<int> TilesOf(SettlementTileSelection selection) => before.Where(tile => tile.Selection == selection).Select(tile => tile.TileId).OrderDescending();
+
+        IEnumerable<int> OrderedTiles(SettlementTileSelection selection) =>
+            rows.Values.Where(row => row.Selection == selection).OrderBy(row => row.ExpansionOrder).Select(row => row.CampaignMapId);
+
+        static (int, int?, SettlementExpansionStatus, SettlementTileSelection) Describe(SettlementExpansionTile row) =>
+            (row.CampaignMapId, row.ExpansionOrder, row.Status, row.Selection);
     }
 
     [TestCase(_VILLAGE_SECOND_TILE_ID, _GRASSLAND_REQUIREMENT, Description = "Pins that excluding a tile leaves spare exactly the workers it would have taken: a Grassland.")]

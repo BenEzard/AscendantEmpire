@@ -59,7 +59,7 @@ internal static class ExpansionOrderRules
     /// <para>A tile already stored keeps its status wherever it moves to; a new or excluded one is planned.</para>
     /// <para>
     /// A stored tile named in neither list is left to the game. One the game chose stays, one the player chose becomes the game's after those, and an Excluded one is
-    /// dropped for the harvest to pick on merit.
+    /// dropped. The next harvest picks the game's tiles again on merit, so all of them last only until then.
     /// </para>
     /// </remarks>
     public static ServiceResult<IReadOnlyList<ExpansionTileRow>> Replace(

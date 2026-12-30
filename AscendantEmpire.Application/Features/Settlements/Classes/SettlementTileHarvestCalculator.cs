@@ -190,8 +190,11 @@ internal static class SettlementTileHarvestCalculator
     }
 
     /// <summary>
-    /// Places one Settlement's workers: along its expansion order as it reads against the territory, then on the best unnumbered workable tiles, never on an Excluded one.
+    /// Places one Settlement's workers: on its own tile, then the player's tiles still in the territory in order, then the best of the rest, never on an Excluded one.
     /// </summary>
+    /// <remarks>
+    /// Stored Auto tiles count for nothing: they compete again with every other tile, so the picks follow what the land gives this Round.
+    /// </remarks>
     /// <param name="stored">The expansion order as stored.</param>
     /// <param name="harvestByTileId">Every tile that can be worked this Round, fully worked.</param>
     public static WorkAllocation AllocateWorkers(
@@ -203,8 +206,8 @@ internal static class SettlementTileHarvestCalculator
     {
         ArgumentNullException.ThrowIfNull(harvestByTileId);
 
-        IReadOnlyList<ExpansionTileRow> rows = ExpansionOrderRules.Read(ownTileId, stored, territoryIds);
-        IEnumerable<ExpansionTileRow> order = rows.Where(row => row.Selection != SettlementTileSelection.Excluded);
+        ExpansionTileRow[] playerSettled = [.. ExpansionOrderRules.Read(ownTileId, stored, territoryIds).Where(row => row.Selection != SettlementTileSelection.Auto)];
+        IEnumerable<ExpansionTileRow> order = playerSettled.Where(row => row.Selection == SettlementTileSelection.Player);
 
         // A tile that cannot be worked keeps its place but needs nobody, so its requirement is never read.
         LabourTile[] labourTiles =
@@ -215,10 +218,10 @@ internal static class SettlementTileHarvestCalculator
         ];
 
         // Excluded tiles too, so they are never candidates.
-        HashSet<int> listedIds = [.. rows.Select(row => row.CampaignMapId)];
+        HashSet<int> playerSettledIds = [.. playerSettled.Select(row => row.CampaignMapId)];
 
         IReadOnlyList<CandidateTile> candidates = SettlementWorkAllocation.RankCandidates(harvestByTileId
-            .Where(entry => listedIds.Contains(entry.Key) == false)
+            .Where(entry => playerSettledIds.Contains(entry.Key) == false)
             .Select(entry => new CandidateTile(entry.Key, entry.Value.Requirement, entry.Value.FoodRations, entry.Value.Materials)));
 
         return SettlementWorkAllocation.Allocate(workforce, labourTiles, candidates);

@@ -40,9 +40,9 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </para>
 /// <para>
 /// <b>Labour.</b> The workers are the Settlement's healthy people of every status, each group weighted by the productivity of the ration its holder feeds it
-/// (<see cref="RationedWorkforce"/>). They fill tiles in expansion order up to each tile's labour requirement
-/// (<see cref="IPlayerLabourRequirementReader"/>), and any left over append the best unnumbered tiles to the order (<see cref="SettlementWorkAllocation"/>). Each
-/// tile's expansion row is written back with the status its staffing earns, and an appended tile gets an Auto row of its own. Excluded tiles are never worked.
+/// (<see cref="RationedWorkforce"/>). They fill the player's tiles in order up to each tile's labour requirement
+/// (<see cref="IPlayerLabourRequirementReader"/>), and any left over go to the best of the other tiles (<see cref="SettlementWorkAllocation"/>), picked again every
+/// Round. Each tile's expansion row is written back with the status its staffing earns, and the picks replace the last Round's Auto rows. Excluded tiles are never worked.
 /// </para>
 /// <para>
 /// <b>Territory is managed land</b> (<see cref="ManagedLand"/>): a tile gives its owner's yield, river included for food, times the share of its requirement that
@@ -142,7 +142,7 @@ internal class HarvestSettlementTerritory(
                 tile.Geography.IsWater))
             .ToListAsync();
 
-        // Tracked, because the harvest writes each tile's status back and appends its auto-picks.
+        // Tracked, because the harvest writes each tile's status back and replaces its auto-picks.
         Dictionary<int, List<SettlementExpansionTile>> expansionRowsBySettlementId = (await db.SettlementExpansionTiles
             .Where(row => settlementIds.Contains(row.SettlementId))
             .ToListAsync())
@@ -231,7 +231,7 @@ internal class HarvestSettlementTerritory(
                 [.. expansionRows.Select(row => new ExpansionTileRow(row.CampaignMapId, row.ExpansionOrder, row.Status, row.Selection))],
                 harvestByTileId);
 
-            WriteExpansionStatuses(db, settlement.Id, allocation, expansionRows);
+            WriteExpansionRows(db, settlement.Id, allocation, expansionRows);
             settlement.Entity.SpareWorkers = allocation.SpareWorkers;
 
             (IReadOnlyDictionary<int, ScaledAmount> takenByAssetId, IReadOnlyList<SettlementPatchTake> patchTakes) =
@@ -293,7 +293,7 @@ internal class HarvestSettlementTerritory(
 
             logger.LogInformation(
                 "Settlement Id {SettlementId} of Player Id {PlayerId} (workforce {Workforce}, spare {SpareWorkers}) worked {WorkedTileCount} territory tile(s), "
-                    + "{AutoSelectedCount} newly picked, in Game Id {GameId}, Round {RoundNumber}: {Harvested}. Wasted for want of storage: {Wasted}.",
+                    + "{AutoSelectedCount} auto-picked, in Game Id {GameId}, Round {RoundNumber}: {Harvested}. Wasted for want of storage: {Wasted}.",
                 settlement.Id,
                 settlement.OwnerPlayerId,
                 workforce,
@@ -354,16 +354,22 @@ internal class HarvestSettlementTerritory(
     }
 
     /// <summary>
-    /// Writes each staffed tile's status onto its expansion row, adding the row where there is none: the own tile of a Settlement completed before the order
-    /// existed, or a tile the allocator appended, which is written as Auto.
+    /// Writes each staffed tile's status onto its expansion row and replaces the Auto rows with this Round's picks. The own tile of a Settlement completed before the
+    /// order existed gets its row here.
     /// </summary>
     /// <remarks>
-    /// Rows are never renumbered here: an appended tile goes after the highest number stored, and the read closes up any gap a lost tile left.
+    /// Rows are never renumbered, which could collide on the unique order index. Every Auto row is deleted and each pick inserted after the highest number the player's
+    /// tiles hold; EF deletes before it inserts, so a pick can reuse a tile or a number within the one save. The read closes up any gap a lost tile left.
     /// </remarks>
-    private static void WriteExpansionStatuses(AscendantEmpireContext db, int settlementId, WorkAllocation allocation, List<SettlementExpansionTile> expansionRows)
+    private static void WriteExpansionRows(AscendantEmpireContext db, int settlementId, WorkAllocation allocation, List<SettlementExpansionTile> expansionRows)
     {
-        Dictionary<int, SettlementExpansionTile> rowByTileId = expansionRows.ToDictionary(row => row.CampaignMapId);
-        int nextOrder = Math.Max(1, expansionRows.Max(row => row.ExpansionOrder) ?? 1) + 1;
+        db.SettlementExpansionTiles.RemoveRange(expansionRows.Where(row => row.Selection == SettlementTileSelection.Auto));
+
+        Dictionary<int, SettlementExpansionTile> rowByTileId = expansionRows
+            .Where(row => row.Selection != SettlementTileSelection.Auto)
+            .ToDictionary(row => row.CampaignMapId);
+
+        int nextOrder = Math.Max(1, rowByTileId.Values.Max(row => row.ExpansionOrder) ?? 1) + 1;
 
         for (int index = 0; index < allocation.Tiles.Count; index++)
         {
@@ -379,17 +385,14 @@ internal class HarvestSettlementTerritory(
             // The read always puts the own tile first.
             int expansionOrder = index == 0 && staffed.IsAutoSelected == false ? 1 : nextOrder++;
 
-            var added = new SettlementExpansionTile
+            db.SettlementExpansionTiles.Add(new SettlementExpansionTile
             {
                 SettlementId = settlementId,
                 CampaignMapId = staffed.CampaignMapId,
                 ExpansionOrder = expansionOrder,
                 Status = staffed.Status,
                 Selection = staffed.IsAutoSelected ? SettlementTileSelection.Auto : SettlementTileSelection.Player
-            };
-
-            db.SettlementExpansionTiles.Add(added);
-            expansionRows.Add(added);
+            });
         }
     }
 

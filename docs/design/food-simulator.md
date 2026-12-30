@@ -107,7 +107,7 @@ A scenario always begins with a Settler, never with a finished village. The Sett
 
 One Player takes one Turn a Round, and the steps run in the turn pipeline's order:
 
-1. `HarvestSettlementTerritory`: the village's workers take their places and bank what they bring in.
+1. `HarvestSettlementTerritory`: the village's workers take their places and bank what they bring in. Beyond the village's own tile, the game picks every tile, afresh each Round.
 2. The Settler moves, if it is travelling.
 3. `Gathering`: the Settler eats off its tile, then from what it carries, and starves for whatever is still missing.
 4. `BuildingStructure`: a Turn's work on the village.
@@ -182,7 +182,7 @@ The simulator calls the same calculators as the game and holds no formulas of it
 | A village that is always fed, with a river, patches and a full storehouse | Everything, every Round, including the finishing Round with no meal, the first and last golden age Rounds and the Rounds after. |
 | A Settler that goes a little hungry, then founds | Everything, every Round, including the Settler healing and then the village. It never takes more than three casualties in a Round, because at that number nobody dies whatever the game rolls. |
 | A Settler with almost nothing to eat | Food eaten and total casualties only, because the game rolls how many of them die. |
-| A village that gains a technology, then labour and take-rate modifiers, part-way through | Everything, every Round, including the first harvest each bonus counts in. |
+| A village that gains a technology, then labour and take-rate modifiers, part-way through | Everything, every Round, including the first harvest each bonus counts in. The bonuses make the village drop one of its Auto tiles and reorder others. |
 
 Surplus and spare workers are not compared, because the game does not store them. A village going hungry is not compared either.
 

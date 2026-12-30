@@ -527,7 +527,7 @@ Pure and database-free apart from the readers, so the rules are tested on their 
 | [HarvestSettlementTerritory.cs](../../../AscendantEmpire.Application/Features/Turns/Services/TurnPipeline/Campaign/StartRound/HarvestSettlementTerritory.cs) | Start of round: harvests every Settlement's managed territory into its bank. |
 | [SettlementTileHarvestCalculator.cs](../../../AscendantEmpire.Application/Features/Settlements/Classes/SettlementTileHarvestCalculator.cs) | What a Settlement's tiles would yield fully worked, who works them, and what that brings in. Pure, and shared with the [food simulator](../food-simulator.md). |
 | [SettlementHarvestCalculator.cs](../../../AscendantEmpire.Application/Features/Settlements/Classes/SettlementHarvestCalculator.cs) | `yield × MIN(1, workers ÷ requirement)` per tile and resource. Pure. |
-| [SettlementWorkAllocation.cs](../../../AscendantEmpire.Application/Features/Settlements/Classes/SettlementWorkAllocation.cs) | Places a Settlement's workers along its expansion order, then on the best unnumbered tiles. Pure. |
+| [SettlementWorkAllocation.cs](../../../AscendantEmpire.Application/Features/Settlements/Classes/SettlementWorkAllocation.cs) | Places a Settlement's workers on its own tile and the player's in order, then on the best other tiles by food per worker. Pure. |
 | [PlayerLabourRequirementReader.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/PlayerLabourRequirementReader.cs) | A Player's labour requirement per biome: `LabourRequirement` with their `PlayerLabourModifier` rows applied. |
 
 ### Application — the turn pipeline

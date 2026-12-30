@@ -204,15 +204,16 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
     public async Task ShouldMatchTheGameWhenBonusesArrivePartWayAsync()
     {
         const int TECHNOLOGY_ROUND = 6;
-        const int MODIFIER_ROUND = 8;
+        const int MODIFIER_ROUND = 7;
 
-        FoodSimulationScenario scenario = BuildScenario(rounds: 10) with { Technologies = [new FoodSimulationTechnology(_technologyId, TECHNOLOGY_ROUND)] };
+        // Few enough people that, once the labour modifier lifts Grassland above the Coastal tile, the Grassland takes them all.
+        FoodSimulationScenario scenario = BuildScenario(rounds: 10) with { StartingTroops = 85, Technologies = [new FoodSimulationTechnology(_technologyId, TECHNOLOGY_ROUND)] };
 
         FoodSimulationValues values = _values with
         {
             Modifiers = new FoodSimulationModifierSchedule
             {
-                Labour = [new(MODIFIER_ROUND, new LabourModifier(BiomeType.Grassland, FlatValue: 0, PercentValue: -400))],
+                Labour = [new(MODIFIER_ROUND, new LabourModifier(BiomeType.Grassland, FlatValue: 0, PercentValue: -200))],
                 Extraction = [new(MODIFIER_ROUND, new ExtractionModifier(ExtractionMethod.Gather, FlatValue: 0, PercentValue: 500))]
             }
         };
@@ -221,8 +222,12 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
         FoodSimulationResult withoutModifiers = FoodSimulation.Run(scenario, _values);
         FoodSimulationResult withoutTechnology = FoodSimulation.Run(scenario with { Technologies = [] }, _values);
 
+        var autoTilesByRound = new List<int[]>();
+
         IReadOnlyList<FoodSimulationRound> played = await PlayAsync(scenario, afterTurnAsync: async roundNumber =>
         {
+            autoTilesByRound.Add(await ReadAutoTilesAsync());
+
             if (roundNumber == TECHNOLOGY_ROUND - 1)
             {
                 await DiscoverTechnologyAsync(roundNumber);
@@ -238,9 +243,28 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
         {
             Assert.That(RoundOf(simulated, TECHNOLOGY_ROUND).FoodProduced, Is.GreaterThan(RoundOf(withoutTechnology, TECHNOLOGY_ROUND).FoodProduced));
             Assert.That(RoundOf(simulated, MODIFIER_ROUND).FoodProduced, Is.GreaterThan(RoundOf(withoutModifiers, MODIFIER_ROUND).FoodProduced));
+
+            // Both reuse tiles and numbers under the unique indexes, which only a real database enforces.
+            (int[] Before, int[] After)[] harvests = [.. autoTilesByRound.Zip(autoTilesByRound.Skip(1))];
+            string picks = string.Join(" | ", autoTilesByRound.Select(tiles => string.Join(",", tiles)));
+
+            Assert.That(harvests.Any(harvest => harvest.Before.Except(harvest.After).Any()), Is.True, $"No Auto tile was dropped: {picks}");
+            Assert.That(harvests.Any(harvest => harvest.Before.Intersect(harvest.After).SequenceEqual(harvest.After.Intersect(harvest.Before)) == false), Is.True, $"No Auto tile changed places: {picks}");
         }
 
         Assert.That(played, Is.EqualTo(simulated.Rounds.Select(ToComparable)));
+    }
+
+    /// <summary>The tiles the game chose, in the order they are worked.</summary>
+    private async Task<int[]> ReadAutoTilesAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.SettlementExpansionTiles
+            .Where(tile => tile.Selection == SettlementTileSelection.Auto)
+            .OrderBy(tile => tile.ExpansionOrder)
+            .Select(tile => tile.CampaignMapId)
+            .ToArrayAsync();
     }
 
     /// <summary>
@@ -280,7 +304,7 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
             SourceType = ModifierSourceType.Technology,
             SourceId = _technologyId,
             BiomeTypeId = BiomeType.Grassland,
-            PercentValue = -400
+            PercentValue = -200
         });
 
         context.PlayerExtractionModifiers.Add(new PlayerExtractionModifier
