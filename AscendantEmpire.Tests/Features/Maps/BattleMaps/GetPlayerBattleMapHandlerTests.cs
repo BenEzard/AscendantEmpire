@@ -378,7 +378,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
 
             Assert.That(StepTo(2, 10).IsBlocked, Is.False);
             Assert.That(StepTo(2, 10).Cost, Is.Null);
-            Assert.That(StepTo(2, 10).Refusals.Single(), Does.EndWith(": Insufficient movement points remain. Need: 2, Have: 1.5"));
+            Assert.That(StepTo(2, 10).Refusals, Is.EqualTo(new[] { BattleGroupStepRules.INSUFFICIENT_MOVEMENT_MESSAGE }));
 
             Assert.That(StepTo(2, 8).IsBlocked, Is.True);
             Assert.That(StepTo(2, 8).Refusals.Single(), Does.EndWith(": Cannot enter the sea."));

@@ -500,7 +500,7 @@ A step is refused, and nothing changes, when:
 - it would leave the area inside the red border;
 - another Force with troops left is on the tile, whoever owns it. This gives away an enemy the Player has not seen;
 - the ground cannot be read;
-- any Unit in the group cannot enter the tile or cannot afford it. The reason names every such Unit.
+- any Unit in the group cannot enter the tile or cannot afford it. The reason names every Unit that cannot enter. However many Units have too little movement left, the Player is told once, for the whole Force: "This force has insufficient movement points remaining."
 
 **History.** `IBattleMovementWriter` is the only writer of two append-only tables, which are deleted with the Game:
 

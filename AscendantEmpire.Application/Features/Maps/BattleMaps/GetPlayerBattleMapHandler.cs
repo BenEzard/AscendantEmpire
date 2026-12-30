@@ -208,7 +208,7 @@ internal sealed class GetPlayerBattleMapHandler(
                     Y = y,
                     Cost = outcome.Refusals.Count == 0 ? outcome.CostsByBattleUnitId.Values.Max().ToDecimal() : null,
                     IsBlocked = outcome.Refusals.Any(refusal => !refusal.IsShortOfMovement),
-                    Refusals = [.. outcome.Refusals.Select(refusal => refusal.Message)],
+                    Refusals = outcome.DescribeForForce(),
                     EntryRefusals = [.. splitOutcome.Refusals.Select(refusal => new BattleMapEntryRefusal { BattleUnitId = refusal.BattleUnitId, Reason = refusal.Message })]
                 });
             }

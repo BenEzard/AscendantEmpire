@@ -313,7 +313,7 @@ internal static partial class BattleMovementRules
 
         return unit.Remaining >= unit.Allowance
             ? BattleStepOutcome.Allow(unit.Remaining)
-            : BattleStepOutcome.RefuseForMovement($"Insufficient movement points remain. Need: {cost}, Have: {unit.Remaining}");
+            : BattleStepOutcome.RefuseForRemaining(cost, unit.Remaining);
     }
 
     /// <summary>

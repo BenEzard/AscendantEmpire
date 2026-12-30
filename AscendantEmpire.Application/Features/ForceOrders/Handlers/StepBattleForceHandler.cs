@@ -155,7 +155,7 @@ internal class StepBattleForceHandler(
 
         if (outcome.Refusals.Count > 0)
         {
-            return Refuse(request, [.. outcome.Refusals.Select(refusal => refusal.Message)]);
+            return Refuse(request, outcome.DescribeForForce());
         }
 
         IReadOnlyList<BattleStepWitness> witnesses = await witnessReader.GetWitnessesAsync(context, request.GameId, battle.Id, request.PlayerId, terrain, fromTileId: origin.Id, toTileId: tileId, cancelToken);

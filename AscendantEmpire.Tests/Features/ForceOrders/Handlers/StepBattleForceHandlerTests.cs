@@ -135,6 +135,34 @@ internal class StepBattleForceHandlerTests : InMemoryTestBase
         await AssertNothingChangedAsync(TileId(7, 7), TileId(7, 7));
     }
 
+    [Test, Description("A Command moves as one Force, so running out of movement is said once, while a reason that is one Unit's own still names it.")]
+    public async Task ShouldReportALackOfMovementOnceForTheWholeForceAsync()
+    {
+        await SetGroundAsync(TileId(8, 7), BattleMapBiomeType.Bog);
+        BattleUnit[] pieces =
+        [
+            BuildPiece(1, TileId(7, 7), _COMMAND_ID),
+            BuildPiece(2, TileId(7, 7), _COMMAND_ID),
+            BuildPiece(3, TileId(7, 7), _COMMAND_ID, templateId: _HORSEMAN_ID)
+        ];
+
+        foreach (BattleUnit piece in pieces)
+        {
+            piece.BattleMovementRemaining = 0;
+        }
+
+        await AddPiecesAsync(pieces);
+
+        ServiceResultBase openGround = await StepAsync(501, MoveDirection.West);
+        ServiceResultBase bog = await StepAsync(501, MoveDirection.East);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(openGround.Errors, Is.EqualTo(new[] { "This force has insufficient movement points remaining." }));
+            Assert.That(bog.Errors, Is.EquivalentTo(new[] { "This force has insufficient movement points remaining.", "Horseman #3: Cannot enter bog." }));
+        }
+    }
+
     [Test, Description("An unnamed lone Unit goes by its template, so the Player can tell what was refused.")]
     public async Task ShouldNameALoneUnitByItsTemplateWhenRefusedAsync()
     {

@@ -28,6 +28,9 @@ internal sealed record BattleStepOutcome
     /// <summary>Whether the Unit could enter the tile, but has not the movement for it.</summary>
     public bool IsShortOfMovement { get; private init; }
 
+    /// <summary>Whether too little of the Unit's movement is left, as opposed to it having none to begin with.</summary>
+    public bool HasInsufficientRemaining { get; private init; }
+
     public static BattleStepOutcome Allow(ScaledAmount cost)
     {
         return new BattleStepOutcome(cost, refusal: null);
@@ -46,6 +49,14 @@ internal sealed record BattleStepOutcome
     public static BattleStepOutcome RefuseForMovement(string reason)
     {
         return Refuse(reason) with { IsShortOfMovement = true };
+    }
+
+    /// <summary>
+    /// Refuses a step that costs more than the Unit has left.
+    /// </summary>
+    public static BattleStepOutcome RefuseForRemaining(ScaledAmount cost, ScaledAmount remaining)
+    {
+        return RefuseForMovement($"Insufficient movement points remain. Need: {cost}, Have: {remaining}") with { HasInsufficientRemaining = true };
     }
 
     /// <summary>

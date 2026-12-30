@@ -21,12 +21,21 @@ internal sealed record BattleMovementProfile(string TemplateName, DomainType Dom
 /// One Unit's reason for holding its group back.
 /// </summary>
 /// <param name="Message">The player-facing explanation, which names the Unit.</param>
-internal sealed record BattleGroupStepRefusal(int BattleUnitId, string Message, bool IsRuleFault, bool IsShortOfMovement);
+internal sealed record BattleGroupStepRefusal(int BattleUnitId, string Message, bool IsRuleFault, bool IsShortOfMovement, bool HasInsufficientRemaining);
 
 /// <summary>
 /// The answer to a step by a whole group. It can be taken only when nothing is refused.
 /// </summary>
-internal sealed record BattleGroupStepOutcome(IReadOnlyDictionary<int, ScaledAmount> CostsByBattleUnitId, IReadOnlyList<BattleGroupStepRefusal> Refusals);
+internal sealed record BattleGroupStepOutcome(IReadOnlyDictionary<int, ScaledAmount> CostsByBattleUnitId, IReadOnlyList<BattleGroupStepRefusal> Refusals)
+{
+    /// <summary>
+    /// Why the group cannot step as one Force. Units with too little movement left share a single message, and any other reason names its Unit.
+    /// </summary>
+    internal string[] DescribeForForce()
+    {
+        return [.. Refusals.Select(refusal => refusal.HasInsufficientRemaining ? BattleGroupStepRules.INSUFFICIENT_MOVEMENT_MESSAGE : refusal.Message).Distinct()];
+    }
+}
 
 /// <summary>
 /// Judges a step by a whole group, for both the step itself and what the battle map shows beforehand, so that the two always agree.
@@ -35,6 +44,7 @@ internal static class BattleGroupStepRules
 {
     internal const string OUTSIDE_BATTLEFIELD_MESSAGE = "Forces cannot move outside of the battlefield unless a retreat has been declared.";
     internal const string OCCUPIED_MESSAGE = "Another force is already on that tile.";
+    internal const string INSUFFICIENT_MOVEMENT_MESSAGE = "This force has insufficient movement points remaining.";
 
     /// <summary>
     /// Whether a tile is inside the red border.
@@ -99,7 +109,7 @@ internal static class BattleGroupStepRules
             if (!profilesByTemplateId.TryGetValue(member.UnitInstance.UnitTemplateId, out BattleMovementProfile? profile))
             {
                 string unknownMessage = $"{StepForceHandler.DescribeUnit(member.UnitInstance, templateName: "Unit")}: How it moves is unknown.";
-                refusals.Add(new BattleGroupStepRefusal(member.Id, unknownMessage, IsRuleFault: true, IsShortOfMovement: false));
+                refusals.Add(new BattleGroupStepRefusal(member.Id, unknownMessage, IsRuleFault: true, IsShortOfMovement: false, HasInsufficientRemaining: false));
 
                 continue;
             }
@@ -121,7 +131,7 @@ internal static class BattleGroupStepRules
             }
 
             string message = $"{StepForceHandler.DescribeUnit(member.UnitInstance, profile.TemplateName)}: {outcome.Refusal.Reason}";
-            refusals.Add(new BattleGroupStepRefusal(member.Id, message, outcome.Refusal.IsRuleFault, outcome.IsShortOfMovement));
+            refusals.Add(new BattleGroupStepRefusal(member.Id, message, outcome.Refusal.IsRuleFault, outcome.IsShortOfMovement, outcome.HasInsufficientRemaining));
         }
 
         return new BattleGroupStepOutcome(costsByBattleUnitId, refusals);
