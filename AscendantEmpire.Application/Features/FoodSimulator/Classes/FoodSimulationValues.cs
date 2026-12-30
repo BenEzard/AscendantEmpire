@@ -66,7 +66,11 @@ internal sealed record FoodSimulationDiet(ScaledAmount RationsPerPerson, IReadOn
 /// <summary>
 /// The Settler template's figures.
 /// </summary>
-internal sealed record FoodSimulationSettler(ScaledAmount Power, ScaledAmount CampaignMovementPoints, FoodSimulationDiet Diet);
+internal sealed record FoodSimulationSettler(ScaledAmount Power, ScaledAmount CampaignMovementPoints, FoodSimulationDiet Diet)
+{
+    /// <summary>The troops a Settler starts a Game with, or <see langword="null"/> where the catalogue sets none. The scenario decides how many are simulated.</summary>
+    public int? SpawnSize { get; init; }
+}
 
 /// <summary>
 /// One renewable MapResource type.

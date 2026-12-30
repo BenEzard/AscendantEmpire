@@ -9,6 +9,7 @@ using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Enums.Assets;
+using AscendantEmpire.Domain.Enums.FoodSimulator;
 using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Settlements;
@@ -204,7 +205,7 @@ internal class FoodSimulationTests
     [Test, Description("A Settler with nothing to eat starves to the last troop, and the run stops on the Round it does.")]
     public void ShouldEndTheRunWhenEverybodyStarves()
     {
-        FoodSimulationScenario scenario = BuildScenario() with { StartingForage = ScaledAmount.Zero, FoundOnRound = 500, Rounds = 499 };
+        FoodSimulationScenario scenario = BuildScenario() with { StartingForage = ScaledAmount.Zero, FoundOnRound = 21, Rounds = 20 };
 
         FoodSimulationResult result = FoodSimulation.Run(scenario, BuildValues(grasslandForage: 0));
 
@@ -309,11 +310,13 @@ internal class FoodSimulationTests
         FoodSimulationScenario onWater = BuildScenario() with { FoundingTile = new FoodSimulationTile(BiomeType.Ocean) };
         FoodSimulationScenario unknownBiome = BuildScenario() with { FoundingTile = new FoodSimulationTile(BiomeType.Tundra) };
         FoodSimulationScenario unknownPatch = BuildScenario() with { FoundingTile = new FoodSimulationTile(BiomeType.Grassland) { Patches = [new FoodSimulationPatch(999)] } };
+        FoodSimulationScenario misplacedPatch = BuildScenario() with { SurroundingTiles = [new FoodSimulationTile(BiomeType.Ocean) { Patches = [new FoodSimulationPatch(_BERRIES_TYPE_ID)] }] };
         FoodSimulationScenario noMovement = BuildScenario() with { MovementLeftWhenFounding = ScaledPercent.Zero };
+        FoodSimulationScenario tooLong = BuildScenario() with { Rounds = FoodSimulation.MAX_ROUNDS + 1 };
 
         using (Assert.EnterMultipleScope())
         {
-            foreach (FoodSimulationScenario scenario in new[] { onWater, unknownBiome, unknownPatch, noMovement })
+            foreach (FoodSimulationScenario scenario in new[] { onWater, unknownBiome, unknownPatch, misplacedPatch, noMovement, tooLong })
             {
                 Assert.That(() => FoodSimulation.Run(scenario, values), Throws.ArgumentException);
             }
@@ -338,7 +341,7 @@ internal class FoodSimulationTests
     /// <summary>
     /// A Settler that goes a little hungry on the way to a riverbank with berries, so it arrives with injured, and builds long enough for regrowth to matter, then a village on half rations that outlives its golden age.
     /// </summary>
-    private static FoodSimulationScenario BuildTrialScenario()
+    internal static FoodSimulationScenario BuildTrialScenario()
     {
         return BuildScenario() with
         {
@@ -356,7 +359,7 @@ internal class FoodSimulationTests
         };
     }
 
-    private static FoodSimulationValues BuildTrialValues()
+    internal static FoodSimulationValues BuildTrialValues()
     {
         FoodSimulationValues values = BuildValues(grasslandForage: 90, villageBuildPoints: _TROOPS * 4);
 

@@ -1,6 +1,33 @@
 # Food simulator
 
-The food simulator plays out one Settler and the village it founds, Round by Round, without playing the game. It answers balancing questions such as "how much Forage must a Settler start with to survive founding on a desert?" by running the game's own calculators over a scenario. It has no API or page: it is called in code, through `FoodSimulation.Run(scenario, values)` for one run or `FoodSimulation.Compare(scenario, values, trial)` to try a change against the game as it stands.
+The food simulator plays out one Settler and the village it founds, Round by Round, without playing the game. It answers balancing questions such as "how much Forage must a Settler start with to survive founding on a desert?" by running the game's own calculators over a scenario. It is used from the Food Resource Simulator page in the Entity Setup Tool. In code, `FoodSimulation.Run(scenario, values)` plays one run and `FoodSimulation.Compare(scenario, values, trial)` tries a change against the game as it stands.
+
+## Using the page
+
+Open the Entity Setup Tool and press Food Resource Simulator in the toolbar's Testing group. The toolbar stays in reach, so a Biome can be edited or the database seeded with the simulator open, and it picks up the new figures. Set the scenario up on the left, press Run, and the current and trial results appear side by side on the right. Changing anything afterwards marks the results as out of date until Run is pressed again.
+
+| Tab | What it holds |
+| --- | --- |
+| Scenario | The Settler, when it founds, both rations, the golden age, the Rounds to play, and the nine tiles of land with the village in the middle. Select a tile to change its Biome, Geography, rivers and patches. A river belongs to an edge, so it is set on both tiles that share it. |
+| Trial values | Every value a trial can change, starting at the game's own. A changed one is highlighted and can be reset, alone, by section or all at once. Only the Biomes and MapResources in the scenario are listed, along with any already changed. |
+| Technology | The technologies that arrive, which count in both runs, and the modifiers entered by hand, which count only in the trial's. |
+
+The Settler starts at the size the catalogue gives it, with no Forage, as in a Game at the default Starting Resources level.
+
+The results give a headline for each run, charts of population and food held, and a table of every figure for every Round, with the trial's highlighted where they differ.
+
+Trial values are never saved. The page names where a lasting change to each one is made: the Biome Manager, the MapResource Type Manager in the Map Editor, the seed or the code. A change made in either manager has to be copied to the seed too, or the next Database > Seed overwrites it.
+
+### The API
+
+Both endpoints need the `EntitySetupTool` permission, and both only read.
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /food-simulator/values` | The figures the game plays with now, the technologies a scenario can schedule, the Settler's spawn size and the most Rounds a scenario can run for. |
+| `POST /food-simulator/comparison` | Plays a scenario on the current values and on a trial's, and returns both results. |
+
+They exchange plain amounts and percentages (25 is 25%), which [FoodSimulatorMapper](../../AscendantEmpire.Application/Features/FoodSimulator/Services/FoodSimulatorMapper.cs) converts to and from the game's scaled figures. Neither the API nor the page holds a food formula or a rule about what can be played: the simulation refuses what it cannot play, and its message comes back as a 400 for the page to show.
 
 ## The parts
 
@@ -31,6 +58,8 @@ One Player takes one Turn a Round, and the steps run in the turn pipeline's orde
 The village has no meal on the Round it finishes, as in the game.
 
 The village counts as the Player's first, so it has a golden age. A scenario can turn that off to compare the two.
+
+A scenario the game could not play is refused, such as a village founded on water or a patch on terrain its MapResource type has no habitat for. So is one longer than `FoodSimulation.MAX_ROUNDS`, which is 50.
 
 ### How a run ends
 

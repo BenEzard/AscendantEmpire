@@ -17,6 +17,7 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Enums.Assets;
+using AscendantEmpire.Domain.Enums.FoodSimulator;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Settlements;
 
@@ -37,6 +38,11 @@ namespace AscendantEmpire.Application.Features.FoodSimulator.Services;
 /// </remarks>
 internal static class FoodSimulation
 {
+    /// <summary>
+    /// The most Rounds one run can last.
+    /// </summary>
+    internal const int MAX_ROUNDS = 50;
+
     /// <summary>
     /// Stands in for the Player, whose identity decides nothing here.
     /// </summary>
@@ -475,41 +481,69 @@ internal static class FoodSimulation
     {
         if (scenario.StartingTroops <= 0 || scenario.Rounds <= 0 || scenario.FoundOnRound <= 0 || scenario.StartingForage < ScaledAmount.Zero)
         {
-            throw new ArgumentException("The starting troops, the Rounds and the founding Round must be above 0, and the starting Forage cannot be negative.", nameof(scenario));
+            throw new ArgumentException("The starting troops, the Rounds and the founding Round must be above 0, and the starting Forage cannot be negative.");
+        }
+
+        if (scenario.Rounds > MAX_ROUNDS)
+        {
+            throw new ArgumentException($"A simulation can run for at most {MAX_ROUNDS} Rounds.");
         }
 
         if (scenario.MovementLeftWhenFounding.RawValue <= 0 || scenario.MovementLeftWhenFounding.RawValue > ScaledPercent.Scale)
         {
-            throw new ArgumentException("A Settler needs some of its movement left to found a village, and cannot have more than all of it.", nameof(scenario));
+            throw new ArgumentException("A Settler needs some of its movement left to found a village, and cannot have more than all of it.");
         }
 
         FoodSimulationTile[] tiles = [scenario.FoundingTile, .. scenario.SurroundingTiles];
 
         if (tiles.FirstOrDefault(tile => values.Biomes.ContainsKey(tile.Biome) == false) is FoodSimulationTile unknownBiome)
         {
-            throw new ArgumentException($"The values hold no Biome {unknownBiome.Biome}.", nameof(scenario));
+            throw new ArgumentException($"The values hold no Biome {unknownBiome.Biome}.");
         }
 
-        if (tiles.SelectMany(tile => tile.Patches).FirstOrDefault(patch => values.MapResourceTypes.ContainsKey(patch.MapResourceTypeId) == false) is FoodSimulationPatch unknownPatch)
+        foreach (FoodSimulationTile tile in tiles)
         {
-            throw new ArgumentException($"The values hold no renewable MapResource type Id {unknownPatch.MapResourceTypeId}.", nameof(scenario));
+            foreach (FoodSimulationPatch patch in tile.Patches)
+            {
+                if (values.MapResourceTypes.TryGetValue(patch.MapResourceTypeId, out FoodSimulationMapResourceType? type) == false)
+                {
+                    throw new ArgumentException($"The values hold no renewable MapResource type Id {patch.MapResourceTypeId}.");
+                }
+
+                if (FindHabitat(type, tile) is null)
+                {
+                    throw new ArgumentException($"{type.Code} cannot exist on a tile of {tile.Biome} and Geography {tile.Geography}.");
+                }
+            }
         }
 
         if (CampaignTileTerrain.IsWater(values.Biomes[scenario.FoundingTile.Biome].IsWater, values.WaterGeographies.Contains(scenario.FoundingTile.Geography)))
         {
-            throw new ArgumentException("A village must be founded on land.", nameof(scenario));
+            throw new ArgumentException("A village must be founded on land.");
         }
 
         // Refused rather than played, since a technology that changes nothing here would look like one that does not help.
         if (scenario.Technologies.FirstOrDefault(technology => values.YieldModifiersByTechnologyId.ContainsKey(technology.TechnologyId) == false) is FoodSimulationTechnology withoutBonus)
         {
-            throw new ArgumentException($"Technology Id {withoutBonus.TechnologyId} does not exist or grants no yield bonus.", nameof(scenario));
+            throw new ArgumentException($"Technology Id {withoutBonus.TechnologyId} does not exist or grants no yield bonus.");
         }
 
         if (scenario.Technologies.Any(technology => technology.FromRound <= 0) || scenario.Technologies.DistinctBy(technology => technology.TechnologyId).Count() < scenario.Technologies.Count)
         {
-            throw new ArgumentException("Each technology must arrive once, in Round 1 or later.", nameof(scenario));
+            throw new ArgumentException("Each technology must arrive once, in Round 1 or later.");
         }
+    }
+
+    private static RenewableHabitat? FindHabitat(FoodSimulationMapResourceType type, FoodSimulationTile tile)
+    {
+        return MapResourceRegenerationRules.FindHabitat(
+            new Dictionary<int, Dictionary<HabitatScope, RenewableHabitat>>
+            {
+                [type.Id] = type.Habitats.ToDictionary(habitat => new HabitatScope(habitat.BiomeTypeId, habitat.CampaignMapGeographyTypeId))
+            },
+            type.Id,
+            tile.Biome,
+            tile.Geography);
     }
 
     /// <summary>
@@ -630,15 +664,8 @@ internal static class FoodSimulation
     /// </summary>
     private sealed class SimulatedPatch(int id, FoodSimulationPatch patch, FoodSimulationMapResourceType type, FoodSimulationTile tile)
     {
-        /// <summary>Null where the type does not belong on the tile, which leaves the patch unworked and unable to regrow.</summary>
-        private readonly RenewableHabitat? _habitat = MapResourceRegenerationRules.FindHabitat(
-            new Dictionary<int, Dictionary<HabitatScope, RenewableHabitat>>
-            {
-                [type.Id] = type.Habitats.ToDictionary(habitat => new HabitatScope(habitat.BiomeTypeId, habitat.CampaignMapGeographyTypeId))
-            },
-            type.Id,
-            tile.Biome,
-            tile.Geography);
+        /// <summary>Never null, since <see cref="Validate"/> refuses a patch that does not belong on its tile.</summary>
+        private readonly RenewableHabitat _habitat = FindHabitat(type, tile)!;
 
         private long? _quantityRaw = type.IsDistribution ? null : patch.Quantity.RawValue;
 
@@ -669,7 +696,7 @@ internal static class FoodSimulation
 
         public SettlementPatch? ToSettlementPatch(IReadOnlyDictionary<int, int> storageClassIdByBankableAssetId)
         {
-            if (_habitat is null || ExtractionRateCalculator.BASE_STRIP_RATES.ContainsKey(type.ExtractionMethod) == false)
+            if (ExtractionRateCalculator.BASE_STRIP_RATES.ContainsKey(type.ExtractionMethod) == false)
             {
                 return null;
             }
@@ -719,11 +746,6 @@ internal static class FoodSimulation
 
         public void Grow()
         {
-            if (_habitat is null)
-            {
-                return;
-            }
-
             var instance = new MapResourceRegenerationInstance { MapResourceInstanceId = Id, MapResourceTypeId = type.Id, Quantity = _quantityRaw, InstanceAmounts = _amounts };
             RegenerationCandidateType step = MapResourceRegenerationRules.Classify(instance, _habitat);
 

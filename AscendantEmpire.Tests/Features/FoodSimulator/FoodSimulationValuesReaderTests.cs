@@ -61,6 +61,7 @@ internal class FoodSimulationValuesReaderTests : InMemoryTestBase
             Assert.That(grassland.BaseValues, Is.EquivalentTo(new Dictionary<TileResource, ScaledAmount> { [TileResource.Forage] = ScaledAmount.FromWhole(77) }));
             Assert.That(values.VillageBuildPoints, Is.EqualTo(ScaledAmount.FromWhole(432)));
             Assert.That((values.Settler.Power.RawValue, values.Settler.CampaignMovementPoints.RawValue, values.Settler.Diet.RationsPerPerson.RawValue), Is.EqualTo((1_100, 2_200, 1_300)));
+            Assert.That(values.Settler.SpawnSize, Is.EqualTo(87));
             Assert.That(values.CivilianDiet.RationsPerPerson.RawValue, Is.EqualTo(1_400));
             Assert.That(values.CivilianDiet.RationCostByAssetId, Is.EquivalentTo(new Dictionary<int, long> { [_FORAGE_ASSET_ID] = 1_500 }));
         }
@@ -204,7 +205,8 @@ internal class FoodSimulationValuesReaderTests : InMemoryTestBase
                 Power = 1_100,
                 CampaignMovementPoints = 2_200,
                 FoodSupplySetId = _FOOD_SET_ID,
-                FoodQuantity = 1_300
+                FoodQuantity = 1_300,
+                OrganisationTag = new Tag { Code = "settlers", DisplayName = "Settlers", TagType = TagType.MilitaryOrganisationalGroup, UnledDefaultSize = 87 }
             }
         });
 

@@ -3,7 +3,8 @@
 // permission by its entry point — and is intentionally separate from the game-side `unitdesign`
 // feature. The real functionality will be filled in later.
 import { useEffect, useMemo, useState } from "react";
-import { FaBoxesStacked, FaDatabase, FaMountain, FaPlus, FaSitemap, FaTags, FaTree } from "react-icons/fa6";
+import { useQueryClient } from "@tanstack/react-query";
+import { FaBoxesStacked, FaDatabase, FaMountain, FaPlus, FaSitemap, FaTags, FaTree, FaWheatAwn } from "react-icons/fa6";
 import { HiArrowPath, HiMagnifyingGlass, HiXMark } from "react-icons/hi2";
 import { GiGearHammer } from "react-icons/gi";
 
@@ -14,6 +15,7 @@ import { DOMAIN_TYPE_LABELS } from "@/components/game/domainLabels";
 import { useAccountMenu } from "@/features/auth/hooks/useAccountMenu";
 
 import { useDatabaseSeed } from "../hooks/useDatabaseSeed";
+import { foodSimulatorValuesKey } from "../hooks/useFoodSimulatorValues";
 import { useSeedTargets } from "../hooks/useSeedTargets";
 
 import { createComponent, getComponent, updateComponent } from "@/features/unitdesign/api/componentsApi";
@@ -31,6 +33,7 @@ import TagSetupDialog from "./TagSetupDialog";
 import TagTypeSetupDialog from "./TagTypeSetupDialog";
 import SeedSelectionDialog from "./SeedSelectionDialog";
 import SupplySetManagerDialog from "./SupplySetManagerDialog";
+import FoodSimulatorViewer from "./foodsimulator/FoodSimulatorViewer";
 import TechnologyTreeViewer from "./technologytree/TechnologyTreeViewer";
 import UnitDesigner from "@/features/unitdesign/UnitDesigner";
 
@@ -78,6 +81,9 @@ export default function EntitySetupTool() {
   // Controls the full-screen Technology Tree overlay opened by the Technology group. Read-only, and read from
   // the catalogue rather than from any game, so it needs no game/player token either.
   const [showTechnologyTree, setShowTechnologyTree] = useState(false);
+
+  const [showFoodSimulator, setShowFoodSimulator] = useState(false);
+  const queryClient = useQueryClient();
 
   // Controls the target-selection dialog opened by the Database group's "Seed" button.
   const [showSeedConfirm, setShowSeedConfirm] = useState(false);
@@ -430,6 +436,20 @@ export default function EntitySetupTool() {
         ],
       },
       {
+        caption: "Testing",
+        buttons: [
+          {
+            key: "food-simulator",
+            icon: <FaWheatAwn />,
+            tooltip: "Food Resource Simulator",
+            onClick: () => {
+              setSearchKind(null);
+              setShowFoodSimulator(true);
+            },
+          },
+        ],
+      },
+      {
         caption: "Database",
         buttons: [
           {
@@ -451,11 +471,7 @@ export default function EntitySetupTool() {
   // Map the seed phase onto the two dialogs: the ProgressOperationDialog shows progress (active) and the
   // success alert (done); the copyable ExportDialog shows the full server error text (error).
   const seedProgressStatus: "active" | "done" | null =
-    seed.seedPhase.phase === "starting" || seed.seedPhase.phase === "polling"
-      ? "active"
-      : seed.seedPhase.phase === "done"
-        ? "done"
-        : null;
+    seed.seedPhase.phase === "starting" || seed.seedPhase.phase === "polling" ? "active" : seed.seedPhase.phase === "done" ? "done" : null;
   const seedErrorMessage = seed.seedPhase.phase === "error" ? seed.seedPhase.message : null;
 
   return (
@@ -532,10 +548,19 @@ export default function EntitySetupTool() {
             ]}
           />
         </div>
-      ) : (
+      ) : showFoodSimulator ? null : (
         <div className="flex flex-1 flex-col items-center justify-center gap-2">
           <h1 className="text-2xl font-semibold">Entity Setup Tool</h1>
           <p className="text-sm text-slate-400">Developer tool — stub. Functionality coming soon.</p>
+        </div>
+      )}
+
+      {/* Hidden rather than unmounted behind a search table, so the scenario is still there when the table closes. */}
+      {showFoodSimulator && (
+        <div className={searchKind === null ? "relative flex-1" : "hidden"}>
+          <div className="absolute inset-0">
+            <FoodSimulatorViewer onClose={() => setShowFoodSimulator(false)} />
+          </div>
         </div>
       )}
 
@@ -576,11 +601,26 @@ export default function EntitySetupTool() {
         error={tagTypeError}
       />
 
-      <SupplySetManagerDialog open={showSupplySetManager} onCancel={() => setShowSupplySetManager(false)} onSaveSuccess={setSupplySetSuccessMessage} />
+      <SupplySetManagerDialog
+        open={showSupplySetManager}
+        onCancel={() => setShowSupplySetManager(false)}
+        onSaveSuccess={setSupplySetSuccessMessage}
+      />
 
-      <BiomeManagerDialog open={showBiomeManager} onCancel={() => setShowBiomeManager(false)} onSaveSuccess={setBiomeSuccessMessage} />
+      <BiomeManagerDialog
+        open={showBiomeManager}
+        onCancel={() => setShowBiomeManager(false)}
+        onSaveSuccess={(message) => {
+          setBiomeSuccessMessage(message);
+          void queryClient.invalidateQueries({ queryKey: foodSimulatorValuesKey });
+        }}
+      />
 
-      <GeographyManagerDialog open={showGeographyManager} onCancel={() => setShowGeographyManager(false)} onSaveSuccess={setGeographySuccessMessage} />
+      <GeographyManagerDialog
+        open={showGeographyManager}
+        onCancel={() => setShowGeographyManager(false)}
+        onSaveSuccess={setGeographySuccessMessage}
+      />
 
       {/* Full-screen Unit Designer overlay. developerMode routes Save to the dev tool's catalogue endpoints
           (POST/PUT /global-unit-templates), which need no game/player token, and reveals the
@@ -626,7 +666,11 @@ export default function EntitySetupTool() {
         progressPercent={seed.progressPercent}
         status={seedProgressStatus ?? "active"}
         successMessage="Database seeded successfully."
-        onClose={seed.resetSeed}
+        onClose={() => {
+          seed.resetSeed();
+          // A seed can rewrite any catalogue the open simulator reads.
+          void queryClient.invalidateQueries();
+        }}
       />
 
       {/* Seed failure: full server error text in a dialog the user can copy. */}
@@ -638,9 +682,19 @@ export default function EntitySetupTool() {
       />
 
       <ToastViewport>
-        <Toast open={componentSuccessMessage !== null} message={componentSuccessMessage} variant="success" onClose={() => setComponentSuccessMessage(null)} />
+        <Toast
+          open={componentSuccessMessage !== null}
+          message={componentSuccessMessage}
+          variant="success"
+          onClose={() => setComponentSuccessMessage(null)}
+        />
         <Toast open={tagSuccessMessage !== null} message={tagSuccessMessage} variant="success" onClose={() => setTagSuccessMessage(null)} />
-        <Toast open={tagTypeSuccessMessage !== null} message={tagTypeSuccessMessage} variant="success" onClose={() => setTagTypeSuccessMessage(null)} />
+        <Toast
+          open={tagTypeSuccessMessage !== null}
+          message={tagTypeSuccessMessage}
+          variant="success"
+          onClose={() => setTagTypeSuccessMessage(null)}
+        />
         <Toast open={biomeSuccessMessage !== null} message={biomeSuccessMessage} variant="success" onClose={() => setBiomeSuccessMessage(null)} />
 
         <Toast
@@ -649,8 +703,18 @@ export default function EntitySetupTool() {
           variant="success"
           onClose={() => setSupplySetSuccessMessage(null)}
         />
-        <Toast open={geographySuccessMessage !== null} message={geographySuccessMessage} variant="success" onClose={() => setGeographySuccessMessage(null)} />
-        <Toast open={templateSuccessMessage !== null} message={templateSuccessMessage} variant="success" onClose={() => setTemplateSuccessMessage(null)} />
+        <Toast
+          open={geographySuccessMessage !== null}
+          message={geographySuccessMessage}
+          variant="success"
+          onClose={() => setGeographySuccessMessage(null)}
+        />
+        <Toast
+          open={templateSuccessMessage !== null}
+          message={templateSuccessMessage}
+          variant="success"
+          onClose={() => setTemplateSuccessMessage(null)}
+        />
         <Toast open={templateErrorMessage !== null} message={templateErrorMessage} variant="danger" onClose={() => setTemplateErrorMessage(null)} />
       </ToastViewport>
     </div>

@@ -40,7 +40,8 @@ internal sealed class FoodSimulationValuesReader(
                 template.Compiled!.Power,
                 template.Compiled.CampaignMovementPoints,
                 template.Compiled.FoodSupplySetId,
-                template.Compiled.FoodQuantity
+                template.Compiled.FoodQuantity,
+                SpawnSize = template.Compiled.OrganisationTag != null ? template.Compiled.OrganisationTag.UnledDefaultSize : null
             })
             .FirstOrDefaultAsync(cancelToken);
 
@@ -108,7 +109,7 @@ internal sealed class FoodSimulationValuesReader(
             Settler = new FoodSimulationSettler(
                 ScaledAmount.FromRaw(settler.Power),
                 ScaledAmount.FromRaw(settler.CampaignMovementPoints),
-                BuildDiet(settler.FoodSupplySetId, settler.FoodQuantity, rationCostsBySetId)),
+                BuildDiet(settler.FoodSupplySetId, settler.FoodQuantity, rationCostsBySetId)) { SpawnSize = settler.SpawnSize },
             VillageBuildPoints = ScaledAmount.FromRaw(villageBuildPoints!.Value),
             YieldModifiersByTechnologyId = await ReadTechnologyYieldModifiersAsync(context, cancelToken)
         });
