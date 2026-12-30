@@ -71,11 +71,16 @@ internal static class SettlementPatchHarvestCalculator
     }
 
     /// <summary>
-    /// Shares a take across a Distribution's Assets in proportion to their current amounts, each share floored to whole units.
+    /// Shares a take across a Distribution's Assets in proportion to their current amounts, each share floored to whole units unless the take clears the patch.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// What the floors drop stays on the tile rather than being handed out, so a rare Asset is only taken once its share reaches a whole unit. See "Extraction" under
     /// Distribution in <c>docs/design/campaign-map/map-resources.md</c>.
+    /// </para>
+    /// <para>
+    /// A take of everything the patch holds includes the fractions, since a patch left with any would regrow and never go dormant.
+    /// </para>
     /// </remarks>
     /// <returns>The raw amount taken of each Asset that gives any, which the instance is charged in full.</returns>
     public static IReadOnlyDictionary<int, long> SplitDistributionTake(IReadOnlyCollection<DistributedQuantity> amounts, long takeRaw)
@@ -89,12 +94,16 @@ internal static class SettlementPatchHarvestCalculator
             return new Dictionary<int, long>();
         }
 
-        long cappedTake = Math.Min(takeRaw, total);
+        if (takeRaw >= total)
+        {
+            return amounts.Where(amount => amount.Amount > 0).ToDictionary(amount => amount.AssetId, amount => amount.Amount);
+        }
+
         var takenByAssetId = new Dictionary<int, long>();
 
         foreach (DistributedQuantity amount in amounts.Where(amount => amount.Amount > 0))
         {
-            long share = (long)((Int128)cappedTake * amount.Amount / total);
+            long share = (long)((Int128)takeRaw * amount.Amount / total);
             long taken = Math.Min(amount.Amount, ScaledAmount.FromRaw(share).FloorToWhole().RawValue);
 
             if (taken > 0)

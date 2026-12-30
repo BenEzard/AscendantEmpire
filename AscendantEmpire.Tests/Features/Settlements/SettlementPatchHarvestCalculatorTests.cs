@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
+using AscendantEmpire.Domain.Enums.MapResources;
 
 namespace AscendantEmpire.Tests.Features.Settlements;
 
@@ -36,6 +37,30 @@ internal class SettlementPatchHarvestCalculatorTests
         }
 
         Assert.That(rounds, Is.EqualTo(5));
+    }
+
+    [Test, Description("Pins that a forest felled by a full crew every Round empties completely, whatever its size, growth or mix of woods, since only an empty patch goes dormant.")]
+    public void ShouldEmptyAFelledForestWhateverItsMix(
+        [Values(3_000_000L, 9_000_000L, 16_000_000L)] long firstWorkedRaw,
+        [Values(0.02, 0.03, 0.04)] double growth,
+        [Values("100", "85,13,2", "70,12,9,8,1")] string woodPercentages)
+    {
+        const int MAX_ROUNDS = 300;
+        ScaledPercent fellRate = ExtractionRateCalculator.BASE_STRIP_RATES[ExtractionMethod.Fell];
+        IReadOnlyCollection<DistributedQuantity> woods =
+            [.. woodPercentages.Split(',').Select((percentage, index) => new DistributedQuantity { AssetId = index + 1, Amount = firstWorkedRaw * int.Parse(percentage) / 100 })];
+
+        for (int round = 0; round < MAX_ROUNDS && woods.Sum(wood => wood.Amount) > 0; round++)
+        {
+            long take = SettlementPatchHarvestCalculator.CalculateTakeRaw(
+                woods.Sum(wood => wood.Amount), firstWorkedRaw, (decimal)growth, fellRate, _REQUIREMENT, _REQUIREMENT, PatchTakeMode.Strip);
+            IReadOnlyDictionary<int, long> felled = SettlementPatchHarvestCalculator.SplitDistributionTake(woods, take);
+
+            woods = [.. woods.Select(wood => wood with { Amount = wood.Amount - felled.GetValueOrDefault(wood.AssetId) })];
+            woods = MapResourceRegenerationRules.GrowDistribution(woods, maximumQuantity: 26_000_000, (decimal)growth);
+        }
+
+        Assert.That(woods.Sum(wood => wood.Amount), Is.Zero, $"Left standing after {MAX_ROUNDS} Rounds: {string.Join(", ", woods.Select(wood => wood.Amount))}");
     }
 
     [Test, Description("Pins that a fully staffed patch in strip mode gives its regrowth plus the strip rate's share of what it held when first worked: 100 + 200.")]

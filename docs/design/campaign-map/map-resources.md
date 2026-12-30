@@ -320,7 +320,7 @@ An Asset at `0` gets no share, so once a wood type is gone from a tile it does n
 
 ### Extraction
 
-Extraction takes from every Asset **in proportion to their current amounts**, and each amount taken is **floored to a whole number** (no fractions; what the floor drops is left on the tile). A Settlement felling the Timber on its territory is the only extractor of a Distribution — see [Harvested by a Settlement](#harvested-by-a-settlement).
+Extraction takes from every Asset **in proportion to their current amounts**, and each amount taken is **floored to a whole number** (no fractions; what the floor drops is left on the tile). The exception is a take that covers everything the instance holds, which takes every Asset in full, fractions included: a fraction left behind would regrow each round, and the instance would never be exhausted. A Settlement felling the Timber on its territory is the only extractor of a Distribution — see [Harvested by a Settlement](#harvested-by-a-settlement).
 
 Taking 200 from scenario 1 (oak 200, generic 10,000, cedar 30, total 10,230):
 
@@ -414,7 +414,7 @@ A Distribution has no single quantity to estimate — its amounts are per Asset 
 
 Every one of a Distribution's Assets is scaled by the **same** multiplier, because `EstimationFuzzyFactor` is per instance and `Error` is per seed, Player and instance. So the figures are fuzzed but the **shares are true**: a Player who sees a trace of ebony beside a mass of generic is seeing the real proportion.
 
-An Asset whose estimate is too small to read as a figure is **not drawn at all**, rather than shown as `~0`. A sub-unit Asset is not actionable in either direction: extraction takes from each Asset in proportion and floors each take to a whole number, so a trace yields nothing until one extraction is large enough for its share to reach 1, and growth is shared in proportion to current amounts, so its share never improves. The accepted cost is that a forest holding a trace of a rare wood cannot be told from one holding none.
+An Asset whose estimate is too small to read as a figure is **not drawn at all**, rather than shown as `~0`. A sub-unit Asset is not actionable in either direction: extraction takes from each Asset in proportion and floors each take to a whole number, so a trace yields nothing until one extraction is large enough for its share to reach 1 or clears the tile, and growth is shared in proportion to current amounts, so its share never improves. The accepted cost is that a forest holding a trace of a rare wood cannot be told from one holding none.
 
 Off live sight a Distribution carries no amounts, so it falls back to a single item for itself — its own icon, or its name for a type the Biome already says, such as Timber. The same fallback covers a patch whose every Asset is a trace. The number of items on the toolbar's MapResource line is therefore not the number of MapResources on the tile.
 
