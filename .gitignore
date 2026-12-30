@@ -367,6 +367,9 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 
+# Claude Code personal settings, which can hold passwords
+.claude/settings.local.json
+
 # Superpowers skill workspaces - plans, ledgers, review packages
 .superpowers/
 docs/superpowers/

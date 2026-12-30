@@ -29,6 +29,67 @@ Both endpoints need the `FoodSimulator` permission, and both only read. An accou
 
 They exchange plain amounts and percentages (25 is 25%), which [FoodSimulatorMapper](../../AscendantEmpire.Application/Features/FoodSimulator/Services/FoodSimulatorMapper.cs) converts to and from the game's scaled figures. Neither the API nor the page holds a food formula or a rule about what can be played: the simulation refuses what it cannot play, and its message comes back as a 400 for the page to show.
 
+## Instructions for Claude
+
+Use the API to answer a balancing question with figures from the live catalogue. Run it rather than working the answer out from the code.
+
+### Before running
+
+1. The API has to be running at `https://localhost:7242`. If it is not, ask Ben to start it.
+2. Sign in as `api-access`, an account that holds only `FoodSimulator`. Its password is not in this repository: read it from the `ASCENDANT_API_PASSWORD` environment variable, and ask Ben if that is not set. Never write the password or a token into a file in the repository.
+3. Agree what counts as a good result if the question leaves it open, such as "survives 30 Rounds with nobody lost".
+
+### Running a comparison
+
+Run these in Git Bash from the scratchpad directory, with the scenario in `request.json`. An access token lasts two hours, so one sign-in covers many runs. Sign out when finished.
+
+```bash
+API=https://localhost:7242
+TOKEN=$(curl -sk -X POST $API/auth/login -H "Content-Type: application/json" -d "{\"username\":\"api-access\",\"password\":\"$ASCENDANT_API_PASSWORD\"}" | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
+
+curl -sk $API/food-simulator/values -H "Authorization: Bearer $TOKEN" -o values.json
+curl -sk -X POST $API/food-simulator/comparison -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data-binary @request.json -o result.json
+
+curl -sk -X POST $API/auth/logout -H "Authorization: Bearer $TOKEN"
+```
+
+This `request.json` asks whether faster regrowth on Grassland saves a Settler that starts with no Forage:
+
+```json
+{
+  "scenario": {
+    "startingTroops": 100,
+    "startingForage": 0,
+    "foundingTile": { "biome": "Grassland" },
+    "surroundingTiles": [
+      { "biome": "Grassland" }, { "biome": "Grassland" }, { "biome": "Grassland" }, { "biome": "Grassland" },
+      { "biome": "Grassland" }, { "biome": "Grassland" }, { "biome": "Grassland" }, { "biome": "Grassland" }
+    ],
+    "rounds": 30
+  },
+  "trial": {
+    "biomes": [{ "biomeType": "Grassland", "regenerationPercent": 85 }]
+  }
+}
+```
+
+[CompareFoodSimulationDto](../../AscendantEmpire.BackendContracts/FoodSimulator/CompareFoodSimulation/CompareFoodSimulationDto.cs) and [FoodSimulationTrialDto](../../AscendantEmpire.BackendContracts/FoodSimulator/CompareFoodSimulation/FoodSimulationTrialDto.cs) list every field and its default. Leave `trial` out to play the current values alone: both results come back the same.
+
+### Getting it right
+
+- **Start from `values.json`.** It has the current figures, the Settler's size (`settlerSpawnSize`), the Round cap, and the Ids that MapResource types, Assets and technologies are named by. Ids differ between databases, so never reuse one from an earlier session.
+- **Send all eight surrounding tiles,** row by row from the north-west and leaving out the founding tile. Fewer are accepted, but the village then has less land than it would in the game.
+- **Set a river on both tiles that share its edge.** The page does this for you, but the API does not check it.
+- **Change one thing at a time** when looking for a cause. A trial can change several, but the result will not say which one mattered.
+- **Use a trial for a change to the game and the scenario for a change of circumstances.** Starting Forage, land and technologies belong to the scenario, so comparing two of them takes two requests.
+- **A 400 explains itself.** Its `errors` say what the simulation refused.
+
+### Reporting the result
+
+- Give the outcome, the Round the village finished, the lowest population and the population at the end, for the current values and the trial's.
+- Say which scenario was played, and repeat anything from "What it leaves out" that could change the answer. Starvation uses average casualties, so a real game can go better or worse.
+- Name where a lasting change would be made, and do not make it unless asked. The database can differ from the seed, so say so if a figure in `values.json` does not match it.
+
 ## The parts
 
 | Part | What it does |
