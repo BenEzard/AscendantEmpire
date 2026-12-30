@@ -2261,6 +2261,45 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerReportPathTile", "game");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSeenMapResource", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CampaignMapId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MapResourceTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Slot")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampaignMapId");
+
+                    b.HasIndex("GameId")
+                        .HasDatabaseName("IX_PlayerSeenMapResource_GameId");
+
+                    b.HasIndex("MapResourceTypeId");
+
+                    b.HasIndex("PlayerId", "CampaignMapId", "Slot")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlayerSeenMapResource_Player_Tile_Slot");
+
+                    b.ToTable("PlayerSeenMapResource", "game");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSpottedForce", b =>
                 {
                     b.Property<long>("Id")
@@ -7087,6 +7126,37 @@ namespace AscendantEmpire.Application.Migrations
                         .HasConstraintName("FK_PlayerReportPathTile_PlayerReport_PlayerReportId");
 
                     b.Navigation("PlayerReport");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSeenMapResource", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.CampaignMap", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignMapId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerSeenMapResource_CampaignMap_CampaignMapId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerSeenMapResource_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.MapResources.MapResourceType", null)
+                        .WithMany()
+                        .HasForeignKey("MapResourceTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerSeenMapResource_MapResourceType_MapResourceTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerSeenMapResource_Player_PlayerId");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSpottedForce", b =>

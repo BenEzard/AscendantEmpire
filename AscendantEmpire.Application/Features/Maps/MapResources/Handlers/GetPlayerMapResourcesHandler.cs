@@ -5,7 +5,9 @@ using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
+using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.MapResources.GetPlayerMapResources;
+using AscendantEmpire.Domain.Entities.Games;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -29,24 +31,19 @@ internal class GetPlayerMapResourcesRequestValidator : Validator<GetPlayerMapRes
 }
 
 /// <summary>
-/// The MapResources one Player has discovered, for drawing on the campaign map, with a quantity for the ones they can see right now.
+/// The MapResources one Player's campaign map shows: live, with a quantity, on the tiles they watch, and as they last saw them everywhere else.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Three gates deciding different things. <b>Seen</b> decides whether the tile exists for this Player at all: ground they have never laid eyes on is drawn as
-/// solid fog, and nothing on it may be disclosed. <b>Discovered</b> is stored, in <c>PlayerKnownMapResource</c>, and decides whether a resource on a seen tile
-/// is reported: once a Player has found an instance it stays on their map wherever they go. <b>Observed</b> is derived live from their Observers' vision and
-/// never stored, the same as sustenance and the support indicator, and decides only whether a quantity comes with it — a quantity moves as anyone extracts
-/// from the tile, so giving one for an unwatched tile would leak what other Players have been doing there.
+/// On a tile in live sight the Player is told what they have discovered there, less anything exhausted, and their memory of the tile in
+/// <see cref="PlayerSeenMapResource"/> is brought into line with it. This read is what refreshes that memory, as <c>GetPlayerTileAssetsHandler</c> does for piles.
 /// </para>
 /// <para>
-/// Being seen has to be asked separately because discovery does not imply it: <c>PlayerMapResourceDiscoveryService</c> seeds a row for every instance of a
-/// default-discoverable type at setup, so without this gate a new Game would report every berry patch on the map to a Player who has not left their start
-/// tile. See <see cref="ReadKnownAsync"/> for why it is not the explored stamp alone.
+/// Every other tile answers from memory alone, with no quantity. So a MapResource exhausted, regrown, spread or deleted out of sight changes nothing on the
+/// Player's map until they look again, and leaks nothing of what other Players have been doing there.
 /// </para>
 /// <para>
-/// An unobserved entry is therefore the icon and nothing more. See "What a discovered MapResource shows" in
-/// <c>docs/design/campaign-map/map-resources.md</c>.
+/// See "What a discovered MapResource shows" in <c>docs/design/campaign-map/map-resources.md</c>.
 /// </para>
 /// <para>
 /// Quantities are estimates, never the truth. See <see cref="MapResourceEstimationRules"/> and "Estimated quantity" in the same document.
@@ -104,46 +101,43 @@ internal class GetPlayerMapResourcesHandler(
             .Select(game => game.GenerationSeed)
             .SingleAsync(cancelToken);
 
-        List<KnownInstance> known = await ReadKnownAsync(context, request, observedTileIds, cancelToken);
+        List<KnownInstance> live = await ReadLiveAsync(context, request, observedTileIds, cancelToken);
+        List<PlayerSeenMapResource> remembered = await ReadRememberedAsync(context, request, observedTileIds, cancelToken);
 
-        // Only a watched Distribution has amounts to disclose, so the read is narrowed before it is made rather than filtered after.
-        KnownInstance[] distributionsInSight = [.. known.Where(instance => instance.IsDistribution && observedTileIds.Contains(instance.CampaignMapId))];
+        await RefreshMemoryAsync(context, request, observedTileIds, live, cancelToken);
+
+        KnownInstance[] distributionsInSight = [.. live.Where(instance => instance.IsDistribution)];
 
         AssetAmountRead assetAmounts = await ReadAssetAmountsAsync(context, request, gameSeed, distributionsInSight, cancelToken);
 
-        PlayerMapResourceEntry[] entries = [.. known
-            .Select(instance => new
-            {
-                Instance = instance,
-                Coord = geometry.GetCoord(instance.CampaignMapId),
-                IsObserved = observedTileIds.Contains(instance.CampaignMapId)
-            })
-            .OrderBy(row => row.Coord.Y)
-            .ThenBy(row => row.Coord.X)
-            .ThenBy(row => row.Instance.Slot)
-            .Select(row => new PlayerMapResourceEntry
-            {
-                X = row.Coord.X,
-                Y = row.Coord.Y,
-                Slot = row.Instance.Slot,
-                MapResourceTypeId = row.Instance.MapResourceTypeId,
-                IsObserved = row.IsObserved,
-                EstimatedQuantity = row.IsObserved ? EstimateFor(gameSeed, request.PlayerId, row.Instance) : null,
-                AssetAmounts = assetAmounts.ByInstance.TryGetValue(row.Instance.InstanceId, out List<PlayerMapResourceAssetAmount>? amounts) ? amounts : []
-            })];
+        PlayerMapResourceEntry[] entries = [.. live
+            .Select(instance => ToEntry(
+                geometry.GetCoord(instance.CampaignMapId),
+                instance.Slot,
+                instance.MapResourceTypeId,
+                isObserved: true,
+                EstimateFor(gameSeed, request.PlayerId, instance),
+                assetAmounts.ByInstance.GetValueOrDefault(instance.InstanceId, [])))
+            .Concat(remembered.Select(seen => ToEntry(
+                geometry.GetCoord(seen.CampaignMapId),
+                seen.Slot,
+                seen.MapResourceTypeId,
+                isObserved: false,
+                estimatedQuantity: null,
+                assetAmounts: [])))
+            .OrderBy(entry => entry.Y)
+            .ThenBy(entry => entry.X)
+            .ThenBy(entry => entry.Slot)];
 
-        // Built from the instances just read rather than from the catalogue, so the lookup holds exactly the types the entries name and cannot disclose one
-        // the Player has discovered nothing of.
-        PlayerMapResourceType[] types = [.. known
-            .DistinctBy(instance => instance.MapResourceTypeId)
-            .OrderBy(instance => instance.MapResourceTypeId)
-            .Select(instance => new PlayerMapResourceType
-            {
-                Id = instance.MapResourceTypeId,
-                Code = instance.Code,
-                DisplayName = instance.DisplayName,
-                IconPath = instance.IconPath
-            })];
+        // Only the types the entries name, so the lookup cannot disclose one the Player has discovered nothing of.
+        int[] typeIds = [.. entries.Select(entry => entry.MapResourceTypeId).Distinct()];
+
+        PlayerMapResourceType[] types = await context.MapResourceTypes
+            .AsNoTracking()
+            .Where(type => typeIds.Contains(type.Id))
+            .OrderBy(type => type.Id)
+            .Select(type => new PlayerMapResourceType { Id = type.Id, Code = type.Code, DisplayName = type.DisplayName, IconPath = type.IconPath })
+            .ToArrayAsync(cancelToken);
 
         return ServiceResult<PlayerMapResources>.Succeed(new PlayerMapResources
         {
@@ -154,27 +148,50 @@ internal class GetPlayerMapResourcesHandler(
     }
 
     /// <summary>
-    /// Every instance the Player has discovered on ground they have seen, with the type values a tile needs to draw it.
+    /// Every instance the Player has discovered on the tiles they are watching, less the exhausted ones.
     /// </summary>
     /// <remarks>
-    /// Not narrowed by whether a tile is watched <i>now</i>: a discovered MapResource stays on the Player's map wherever they are, and it is only its quantity
-    /// that waits on an Observer. It <i>is</i> narrowed by whether they have ever seen the tile, which is a different question — a Player cannot be told what
-    /// sits on ground they have never been to, and discovery is seeded map-wide at setup, so nothing else would stop a new Game disclosing the whole map's
-    /// resources.
-    /// <para>
-    /// Seen means stamped as explored <b>or</b> in sight at this moment, which is how <c>GetPlayerCampaignMapHandler</c> decides the same thing. The two have
-    /// to agree, and the stamp alone does not answer it: <c>FirstSeenOnTurnId</c> is written by the map read itself, so on a Player's first read of a new Game
-    /// their start tiles are in plain sight with the stamp not yet written, and a berry patch beside their start position would be withheld from the tile
-    /// drawing it.
-    /// </para>
+    /// A Distribution is exhausted once every one of its Assets is at 0. A stratified instance never reads as exhausted, since its layers have to be surveyed.
     /// <para>
     /// Query syntax for the joins: neither a discovery row nor an instance carries a navigation to what it names, so these are genuine joins between tables
-    /// rather than projections through mapped relationships. The same join is written the same way in <c>MapResourceInstantiationService</c>. Exploration
-    /// comes in as a subquery instead of a fourth join, so a Player's tile rows cannot multiply the instances they match.
+    /// rather than projections through mapped relationships. The same join is written the same way in <c>MapResourceInstantiationService</c>.
     /// </para>
     /// </remarks>
-    /// <param name="observedTileIds">The world-map tile ids the Player's Observers can see right now, which count as seen whatever the stamp says.</param>
-    private static async Task<List<KnownInstance>> ReadKnownAsync(
+    private static async Task<List<KnownInstance>> ReadLiveAsync(
+        AscendantEmpireContext context,
+        GetPlayerMapResourcesRequest request,
+        IReadOnlyCollection<int> observedTileIds,
+        CancellationToken cancelToken)
+    {
+        return await (
+            from known in context.PlayerKnownMapResources.AsNoTracking()
+            join instance in context.MapResourceInstances on known.MapResourceInstanceId equals instance.Id
+            join type in context.MapResourceTypes on instance.MapResourceTypeId equals type.Id
+            where known.GameId == request.GameId
+                && known.PlayerId == request.PlayerId
+                && observedTileIds.Contains(instance.CampaignMapId)
+                && (instance.Quantity == null || instance.Quantity > 0)
+                && (type.IsDistribution == false
+                    || context.MapResourceInstanceAmounts.Any(amount => amount.MapResourceInstanceId == instance.Id && amount.Amount > 0))
+            select new KnownInstance(
+                instance.Id,
+                instance.CampaignMapId,
+                instance.Slot,
+                instance.Quantity,
+                instance.EstimationFuzzyFactor,
+                type.Id,
+                type.IsStratified,
+                type.IsDistribution))
+            .ToListAsync(cancelToken);
+    }
+
+    /// <summary>
+    /// What the Player remembers on explored ground they are not watching.
+    /// </summary>
+    /// <remarks>
+    /// Narrowed to explored ground because hiding a Player's map clears the explored stamp and leaves these rows, and fog must disclose nothing.
+    /// </remarks>
+    private static async Task<List<PlayerSeenMapResource>> ReadRememberedAsync(
         AscendantEmpireContext context,
         GetPlayerMapResourcesRequest request,
         IReadOnlyCollection<int> observedTileIds,
@@ -186,26 +203,82 @@ internal class GetPlayerMapResourcesHandler(
                 && playerTile.FirstSeenOnTurnId != null)
             .Select(playerTile => playerTile.CampaignMapId);
 
-        return await (
-            from known in context.PlayerKnownMapResources.AsNoTracking()
-            join instance in context.MapResourceInstances on known.MapResourceInstanceId equals instance.Id
-            join type in context.MapResourceTypes on instance.MapResourceTypeId equals type.Id
-            where known.GameId == request.GameId
-                && known.PlayerId == request.PlayerId
-                && (exploredTileIds.Contains(instance.CampaignMapId) || observedTileIds.Contains(instance.CampaignMapId))
-            select new KnownInstance(
-                instance.Id,
-                instance.CampaignMapId,
-                instance.Slot,
-                instance.Quantity,
-                instance.EstimationFuzzyFactor,
-                type.Id,
-                type.Code,
-                type.DisplayName,
-                type.IconPath,
-                type.IsStratified,
-                type.IsDistribution))
+        return await context.PlayerSeenMapResources
+            .AsNoTracking()
+            .Where(seen => seen.GameId == request.GameId && seen.PlayerId == request.PlayerId)
+            .Where(seen => observedTileIds.Contains(seen.CampaignMapId) == false && exploredTileIds.Contains(seen.CampaignMapId))
             .ToListAsync(cancelToken);
+    }
+
+    /// <summary>
+    /// Brings the Player's memory of every tile in sight into line with what is there now, forgetting whatever has gone.
+    /// </summary>
+    /// <remarks>
+    /// Diffed rather than replaced, so a refetch that changes nothing writes nothing. A clash with another read of the same map is logged rather than failed:
+    /// the answer does not depend on the write, and the next read of a tile in sight makes it good.
+    /// </remarks>
+    private async Task RefreshMemoryAsync(
+        AscendantEmpireContext context,
+        GetPlayerMapResourcesRequest request,
+        IReadOnlyCollection<int> observedTileIds,
+        IReadOnlyCollection<KnownInstance> live,
+        CancellationToken cancelToken)
+    {
+        Dictionary<(int CampaignMapId, byte Slot), PlayerSeenMapResource> rememberedInSight = await context.PlayerSeenMapResources
+            .Where(seen => seen.GameId == request.GameId && seen.PlayerId == request.PlayerId)
+            .Where(seen => observedTileIds.Contains(seen.CampaignMapId))
+            .ToDictionaryAsync(seen => (seen.CampaignMapId, seen.Slot), cancelToken);
+
+        foreach (KnownInstance instance in live)
+        {
+            if (rememberedInSight.Remove((instance.CampaignMapId, instance.Slot), out PlayerSeenMapResource? seen))
+            {
+                seen.MapResourceTypeId = instance.MapResourceTypeId;
+
+                continue;
+            }
+
+            context.PlayerSeenMapResources.Add(new PlayerSeenMapResource
+            {
+                GameId = request.GameId,
+                PlayerId = request.PlayerId,
+                CampaignMapId = instance.CampaignMapId,
+                Slot = instance.Slot,
+                MapResourceTypeId = instance.MapResourceTypeId
+            });
+        }
+
+        // Whatever is left was remembered on a tile in sight and is no longer there.
+        context.PlayerSeenMapResources.RemoveRange(rememberedInSight.Values);
+
+        try
+        {
+            await context.SaveChangesAsync(cancelToken);
+        }
+        catch (DbUpdateException exception)
+        {
+            logger.LogWarning(exception, "Could not update Player Id {PlayerId}'s memory of the MapResources they can see in Game Id {GameId}.", request.PlayerId, request.GameId);
+        }
+    }
+
+    private static PlayerMapResourceEntry ToEntry(
+        Coord coord,
+        byte slot,
+        int mapResourceTypeId,
+        bool isObserved,
+        decimal? estimatedQuantity,
+        IReadOnlyCollection<PlayerMapResourceAssetAmount> assetAmounts)
+    {
+        return new PlayerMapResourceEntry
+        {
+            X = coord.X,
+            Y = coord.Y,
+            Slot = slot,
+            MapResourceTypeId = mapResourceTypeId,
+            IsObserved = isObserved,
+            EstimatedQuantity = estimatedQuantity,
+            AssetAmounts = assetAmounts
+        };
     }
 
     /// <summary>
@@ -222,7 +295,7 @@ internal class GetPlayerMapResourcesHandler(
     /// <c>docs/design/campaign-map/map-resources.md</c>.
     /// </para>
     /// <para>
-    /// Query syntax for the join, as in <see cref="ReadKnownAsync"/> and for the same reason: an amount carries no navigation to the Asset it names, so this
+    /// Query syntax for the join, as in <see cref="ReadLiveAsync"/> and for the same reason: an amount carries no navigation to the Asset it names, so this
     /// is a genuine join between tables rather than a projection through a mapped relationship.
     /// </para>
     /// </remarks>
@@ -353,7 +426,7 @@ internal class GetPlayerMapResourcesHandler(
         IReadOnlyCollection<PlayerMapResourceAsset> Assets);
 
     /// <summary>
-    /// One instance a Player has discovered, flattened with the type values the response's lookup needs.
+    /// One discovered instance on a tile in sight, flattened with the type flags that say where its quantity lives.
     /// </summary>
     private sealed record KnownInstance(
         int InstanceId,
@@ -362,9 +435,6 @@ internal class GetPlayerMapResourcesHandler(
         long? Quantity,
         decimal? EstimationFuzzyFactor,
         int MapResourceTypeId,
-        string Code,
-        string DisplayName,
-        string? IconPath,
         bool IsStratified,
         bool IsDistribution);
 }

@@ -86,7 +86,8 @@ in the same unit, so the parts add up: "Forage (400) + Hunt (12) + Berries (~359
 - A **MapResource patch counts towards it**, but only one the Player has **discovered**, and then at
   their own estimate of its size. The feed itself ignores discovery — a Force camped on berries eats
   them whether or not anyone surveyed them — but a figure that counted an undiscovered patch would
-  tell the Player food is there before they find it.
+  tell the Player food is there before they find it. An exhausted patch is left out of the breakdown,
+  as it is from the map.
 - Any number drawn from an estimate carries a **tilde**: the figure under a patch's icon, the patch's
   part of the breakdown, and the total itself as soon as a patch is any part of it. The Player's own
   biome values are not estimates and carry none. The tilde is for the eye; a screen reader is told

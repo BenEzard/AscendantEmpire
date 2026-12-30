@@ -503,6 +503,7 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             Assert.That(await context.MapResourceInstanceAmounts.AnyAsync(a => a.GameId == doomedGameId), Is.False);
             Assert.That(await context.MapResourceInstanceLayers.AnyAsync(l => l.GameId == doomedGameId), Is.False);
             Assert.That(await context.PlayerKnownMapResources.AnyAsync(k => k.GameId == doomedGameId), Is.False);
+            Assert.That(await context.PlayerSeenMapResources.AnyAsync(s => s.GameId == doomedGameId), Is.False);
             Assert.That(await context.PlayerMapResourceTypeKnowledge.AnyAsync(k => k.GameId == doomedGameId), Is.False);
             Assert.That(await context.PlayerMapResourceModifiers.AnyAsync(m => m.GameId == doomedGameId), Is.False);
             Assert.That(await context.PlayerMapResourceSwitches.AnyAsync(s => s.GameId == doomedGameId), Is.False);
@@ -1763,6 +1764,7 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         context.MapResourceInstanceAmounts.Add(new MapResourceInstanceAmount { MapResourceInstanceId = wood.Id, AssetId = catalogue.AssetId, GameId = gameId, Amount = 10_000_000 });
         context.MapResourceInstanceLayers.Add(new MapResourceInstanceLayer { MapResourceInstanceId = coal.Id, LayerNumber = 1, GameId = gameId, AssetId = catalogue.AssetId, Quantity = 2_000_000, EstimationFuzzyFactor = 0.15m });
         context.PlayerKnownMapResources.Add(new PlayerKnownMapResource { GameId = gameId, PlayerId = playerId, MapResourceInstanceId = berry.Id, DiscoveredOnRound = 1 });
+        context.PlayerSeenMapResources.Add(new PlayerSeenMapResource { GameId = gameId, PlayerId = playerId, CampaignMapId = tileIds[0], Slot = 1, MapResourceTypeId = catalogue.BerryTypeId });
         context.PlayerMapResourceTypeKnowledge.Add(new PlayerMapResourceTypeKnowledge { PlayerId = playerId, MapResourceTypeId = catalogue.BerryTypeId, GameId = gameId, FirstSeenOnRound = 1 });
 
         context.PlayerMapResourceModifiers.Add(new PlayerMapResourceModifier

@@ -258,7 +258,7 @@ An exhausted renewable instance (`Quantity` of `0`) is not removed straight away
 - The round an instance is found at `0` only marks it dormant (`DormantSinceRound`). It first rolls the following round.
 - If a roll succeeds, the instance comes back at `GrowthPercentage × MaximumQuantity` and grows as
   normal.
-- If it fails for `SurvivalRounds` rounds, the instance is **deleted permanently**, with every Player's discovery of it.
+- If it fails for `SurvivalRounds` rounds, the instance is **deleted permanently**, with every Player's discovery of it. A Player who last saw it standing keeps it on their map until they see the tile again (see [What a discovered MapResource shows](#what-a-discovered-mapresource-shows)).
 - A Distribution never reseeds: every one of its Assets is at `0`, so there is nothing for a reseed to be shared between. It is dormant until it is deleted.
 - At `SurvivalRounds` of `0` the instance is deleted the moment it is exhausted. It has no dormant
   round, so it is never rolled and `ReseedLikelihood` never applies — though a renewable
@@ -384,19 +384,21 @@ Many MapResources are not automatically visible and must be **discovered**.
 
 ### What a discovered MapResource shows
 
-Discovery and observation decide different things, so a discovered MapResource is drawn in one of
-two states depending on whether the Player can see its tile right now:
+What a Player's map shows on a tile depends on whether one of their Observers can see it at the moment of the read:
 
-- **The MapResource itself is drawn once discovered**, on every later view of the tile, whether or
-  not the Player is watching it. What they found is a fact about the map they have learned, and a
-  berry patch does not stop existing because they marched away from it.
-- **Its estimated quantity is shown only while the tile is observed** — within one of that Player's
-  Observers' vision at the moment of the read. A quantity moves as anyone extracts from the
-  MapResource or as it grows back, so reporting one for an unwatched tile would disclose what other
-  Players have been doing there.
+- **A tile in live sight shows what is there now**: every MapResource the Player has discovered on it, each with its estimated quantity. An exhausted one (`Quantity` of `0`, or a Distribution with every Asset at `0`) is not shown at all: no image, no name in the hover title or tile toolbar, and no part of the food breakdown.
+- **A tile out of sight shows what the Player last saw there**, with no quantity. Nothing that happens to a MapResource out of sight changes their map, since that would disclose what other Players have been doing.
 
-A Player who finds a berry patch and moves on therefore keeps the patch on their map with no number
-against it, until something of theirs can see the tile again.
+| What happens | Tile in sight | Tile out of sight |
+| --- | --- | --- |
+| Emptied, whether or not it has gone dormant yet | Disappears at the next read | Stays until the tile is next seen |
+| Comes back, by reseeding or by a neighbour spreading into it | Reappears | Stays hidden until the tile is next seen |
+| Deleted permanently | Already gone | Stays until the tile is next seen |
+| Created by spread | Appears | Stays hidden until the tile is next seen, though it is already discovered |
+
+A Player who finds a berry patch and moves on therefore keeps the patch on their map with no number against it, until something of theirs can see the tile again.
+
+The memory is `game.PlayerSeenMapResource`, one row per Player, tile and slot. `GET /campaign-map/player/map-resources` refreshes it for every tile in sight each time it is read. It names the tile and type rather than the instance, so it outlives an instance deleted out of sight.
 
 Every quantity shown for a MapResource is an estimate, so it is drawn with a **tilde** — `~1.2k`
 under its icon, `Berries (~1.2k)` in a tooltip or the tile's hover title. The tilde is for the eye;
@@ -526,6 +528,7 @@ with an optional starting quantity and optional pinned scenario.
 | `MapResourceInstanceLayer` | A stratified instance's layers: Asset (null when empty), quantity, fuzzy factor. |
 | `PlayerMapResourceTypeKnowledge` | The Round a Player first saw a MapResourceType, and the Round they researched it. |
 | `PlayerKnownMapResource` | The instances a Player has discovered, and the deepest layer they have surveyed. |
+| `PlayerSeenMapResource` | The MapResources a Player last saw, per tile and slot, which is what their map shows out of sight. |
 | `PlayerMapResourceModifier` | [Player modifiers](#player-modifiers). |
 | `PlayerMapResourceSwitch` | [Switches](#switches). |
 

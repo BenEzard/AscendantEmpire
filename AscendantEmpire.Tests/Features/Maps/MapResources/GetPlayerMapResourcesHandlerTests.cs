@@ -13,6 +13,7 @@ using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Maps;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
@@ -176,10 +177,11 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("A discovered resource outside live sight is still reported, because what the Player found stays on their map once they move on.")]
-    public async Task ShouldStillReportADiscoveredResourceOnAnUnwatchedTileAsync()
+    [Test, Description("A resource the Player has seen is still reported once they look away, because what they last saw stays on their map.")]
+    public async Task ShouldStillReportASeenResourceOnAnUnwatchedTileAsync()
     {
         await PlaceAndDiscoverAsync(_berryTypeId, _UNSEEN_X, _UNSEEN_Y, _PLAYER_ID);
+        await SeeThenLookAwayAsync();
 
         ServiceResult<PlayerMapResources> result = await HandleAsync();
 
@@ -197,6 +199,7 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
     public async Task ShouldReportNoQuantityForAnUnwatchedResourceAsync()
     {
         await PlaceAndDiscoverAsync(_berryTypeId, _UNSEEN_X, _UNSEEN_Y, _PLAYER_ID);
+        await SeeThenLookAwayAsync();
 
         ServiceResult<PlayerMapResources> result = await HandleAsync();
 
@@ -213,11 +216,12 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
         Assert.That(result.SuccessValue!.Resources.Single().IsObserved, Is.True);
     }
 
-    [Test, Description("A Player whose Observers can see nothing still gets what they have discovered, just without quantities.")]
-    public async Task ShouldReportDiscoveriesWhenThePlayerSeesNothingAsync()
+    [Test, Description("A Player whose Observers can see nothing still gets what they remember, just without quantities.")]
+    public async Task ShouldReportWhatIsRememberedWhenThePlayerSeesNothingAsync()
     {
-        SetSeenTiles();
         await PlaceAndDiscoverAsync(_berryTypeId, _SEEN_X, _SEEN_Y, _PLAYER_ID);
+        await HandleAsync();
+        SetSeenTiles();
 
         ServiceResult<PlayerMapResources> result = await HandleAsync();
 
@@ -265,14 +269,113 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("Exploring a tile is enough to be told what was discovered on it, without anything of the Player's still watching it.")]
-    public async Task ShouldReportADiscoveryOnAnExploredButUnwatchedTileAsync()
+    [Test, Description("A patch that spread onto explored ground out of sight is withheld until the Player looks, since nothing of theirs saw it arrive.")]
+    public async Task ShouldOmitADiscoveryNotYetSeenOnExploredGroundAsync()
     {
         await PlaceAndDiscoverAsync(_berryTypeId, _UNSEEN_X, _UNSEEN_Y, _PLAYER_ID);
 
         ServiceResult<PlayerMapResources> result = await HandleAsync();
 
-        Assert.That(result.SuccessValue!.Resources, Has.Count.EqualTo(1));
+        Assert.That(result.SuccessValue!.Resources, Is.Empty);
+    }
+
+    [Test, Description("What a Player remembers is withheld once their map is hidden, so ground returned to fog discloses nothing.")]
+    public async Task ShouldOmitARememberedResourceWhenTheTileIsNoLongerExploredAsync()
+    {
+        await PlaceAndDiscoverAsync(_berryTypeId, _UNSEEN_X, _UNSEEN_Y, _PLAYER_ID, isExplored: false);
+        await SeeThenLookAwayAsync();
+
+        ServiceResult<PlayerMapResources> result = await HandleAsync();
+
+        Assert.That(result.SuccessValue!.Resources, Is.Empty);
+    }
+
+    [Test, Description("A patch emptied in sight leaves the map at once and stays gone when the Player looks away, so a dormant patch never lingers as an icon.")]
+    public async Task ShouldForgetAResourceExhaustedInSightAsync()
+    {
+        int instanceId = await PlaceAndDiscoverAsync(_berryTypeId, _SEEN_X, _SEEN_Y, _PLAYER_ID);
+        await HandleAsync();
+        await SetQuantityAsync(instanceId, 0);
+
+        ServiceResult<PlayerMapResources> inSight = await HandleAsync();
+        SetSeenTiles();
+        ServiceResult<PlayerMapResources> outOfSight = await HandleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(inSight.SuccessValue!.Resources, Is.Empty);
+            Assert.That(inSight.SuccessValue.Types, Is.Empty);
+            Assert.That(outOfSight.SuccessValue!.Resources, Is.Empty);
+        }
+    }
+
+    [Test, Description("A patch emptied out of sight stays on the map until the Player looks again, so it does not leak what others have been doing there.")]
+    public async Task ShouldKeepAResourceExhaustedOutOfSightUntilItIsSeenAsync()
+    {
+        int instanceId = await PlaceAndDiscoverAsync(_berryTypeId, _UNSEEN_X, _UNSEEN_Y, _PLAYER_ID);
+        await SeeThenLookAwayAsync();
+        await SetQuantityAsync(instanceId, 0);
+
+        ServiceResult<PlayerMapResources> outOfSight = await HandleAsync();
+        SetSeenTiles(BuildSeenTile(_UNSEEN_X, _UNSEEN_Y));
+        ServiceResult<PlayerMapResources> inSight = await HandleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outOfSight.SuccessValue!.Resources, Has.Count.EqualTo(1));
+            Assert.That(inSight.SuccessValue!.Resources, Is.Empty);
+        }
+    }
+
+    [Test, Description("A patch that regrows out of sight stays off the map until the Player looks again, so its return is only learned by seeing it.")]
+    public async Task ShouldKeepARegrownResourceHiddenUntilItIsSeenAsync()
+    {
+        int instanceId = await PlaceAndDiscoverAsync(_berryTypeId, _UNSEEN_X, _UNSEEN_Y, _PLAYER_ID, quantity: 0);
+        await SeeThenLookAwayAsync();
+        await SetQuantityAsync(instanceId, _TRUE_QUANTITY);
+
+        ServiceResult<PlayerMapResources> outOfSight = await HandleAsync();
+        SetSeenTiles(BuildSeenTile(_UNSEEN_X, _UNSEEN_Y));
+        ServiceResult<PlayerMapResources> inSight = await HandleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outOfSight.SuccessValue!.Resources, Is.Empty);
+            Assert.That(inSight.SuccessValue!.Resources, Has.Count.EqualTo(1));
+        }
+    }
+
+    [Test, Description("A patch deleted for good out of sight stays on the map until the Player looks again, though its instance and discovery are gone.")]
+    public async Task ShouldKeepADeletedResourceUntilItsTileIsSeenAsync()
+    {
+        int instanceId = await PlaceAndDiscoverAsync(_berryTypeId, _UNSEEN_X, _UNSEEN_Y, _PLAYER_ID);
+        await SeeThenLookAwayAsync();
+        await DeleteInstanceAsync(instanceId);
+
+        ServiceResult<PlayerMapResources> outOfSight = await HandleAsync();
+        SetSeenTiles(BuildSeenTile(_UNSEEN_X, _UNSEEN_Y));
+        ServiceResult<PlayerMapResources> inSight = await HandleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(outOfSight.SuccessValue!.Resources, Has.Count.EqualTo(1));
+            Assert.That(outOfSight.SuccessValue.Types.Select(type => type.Id), Is.EqualTo(new[] { _berryTypeId }), "A remembered entry still needs its name and icon.");
+            Assert.That(inSight.SuccessValue!.Resources, Is.Empty);
+        }
+    }
+
+    [Test, Description("A slot that changed hands out of sight shows its new type once seen and remembers that one, rather than clashing with the old memory.")]
+    public async Task ShouldRememberTheNewTypeWhenASlotChangesHandsAsync()
+    {
+        int berryId = await PlaceAndDiscoverAsync(_berryTypeId, _UNSEEN_X, _UNSEEN_Y, _PLAYER_ID);
+        await SeeThenLookAwayAsync();
+        await DeleteInstanceAsync(berryId);
+        await PlaceAndDiscoverAsync(_coalTypeId, _UNSEEN_X, _UNSEEN_Y, _PLAYER_ID, quantity: null, addPlayerTile: false);
+        await SeeThenLookAwayAsync();
+
+        ServiceResult<PlayerMapResources> result = await HandleAsync();
+
+        Assert.That(result.SuccessValue!.Resources.Select(entry => entry.MapResourceTypeId), Is.EqualTo(new[] { _coalTypeId }));
     }
 
     [Test, Description("Another Player's discovery is not the caller's, so one Player finding a seam tells the others nothing.")]
@@ -315,6 +418,7 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
     {
         await PlaceAndDiscoverAsync(_berryTypeId, _SEEN_X, _SEEN_Y, _PLAYER_ID);
         await PlaceAndDiscoverAsync(_berryTypeId, _UNSEEN_X, _UNSEEN_Y, _PLAYER_ID);
+        await SeeThenLookAwayAsync();
 
         ServiceResult<PlayerMapResources> result = await HandleAsync();
 
@@ -442,6 +546,18 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
         Assert.That(result.SuccessValue!.Resources.Single().AssetAmounts.Select(amount => amount.AssetId), Is.EqualTo(new[] { _oakAssetId }));
     }
 
+    [Test, Description("A Distribution with every Asset at zero is exhausted, so a fully felled forest is no longer named as holding timber.")]
+    public async Task ShouldOmitADistributionWithNoAssetLeftAsync()
+    {
+        int instanceId = await PlaceAndDiscoverAsync(_timberTypeId, _SEEN_X, _SEEN_Y, _PLAYER_ID, quantity: null);
+        await AddAssetAmountAsync(instanceId, _oakAssetId, 0);
+        await AddAssetAmountAsync(instanceId, _cedarAssetId, 0);
+
+        ServiceResult<PlayerMapResources> result = await HandleAsync();
+
+        Assert.That(result.SuccessValue!.Resources, Is.Empty);
+    }
+
     [Test, Description("Every Asset in one Distribution is scaled by the same multiplier, so the shares the Player reads are the true shares even though the figures are not.")]
     public async Task ShouldScaleEveryAssetByOneMultiplierAsync()
     {
@@ -478,6 +594,7 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
     {
         int instanceId = await PlaceAndDiscoverAsync(_timberTypeId, _UNSEEN_X, _UNSEEN_Y, _PLAYER_ID, quantity: null);
         await AddAssetAmountAsync(instanceId, _oakAssetId, _OAK_AMOUNT);
+        await SeeThenLookAwayAsync();
 
         ServiceResult<PlayerMapResources> result = await HandleAsync();
 
@@ -527,6 +644,39 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
     private async Task<ServiceResult<PlayerMapResources>> HandleAsync()
     {
         return await _handler.Handle(new GetPlayerMapResourcesRequest(_GAME_ID, _PLAYER_ID), CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Reads the map once with the usually unseen tile in sight, then puts it out of sight again, leaving the Player's memory of it behind.
+    /// </summary>
+    private async Task SeeThenLookAwayAsync()
+    {
+        SetSeenTiles(BuildSeenTile(_UNSEEN_X, _UNSEEN_Y));
+        await HandleAsync();
+        SetSeenTiles(BuildSeenTile(_SEEN_X, _SEEN_Y));
+    }
+
+    private async Task SetQuantityAsync(int instanceId, long quantity)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        MapResourceInstance instance = await context.MapResourceInstances.SingleAsync(row => row.Id == instanceId);
+        instance.Quantity = quantity;
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Removes an instance and every discovery of it, as the end of a Round does once it has died for good.
+    /// </summary>
+    private async Task DeleteInstanceAsync(int instanceId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerKnownMapResources.RemoveRange(context.PlayerKnownMapResources.Where(known => known.MapResourceInstanceId == instanceId));
+        context.MapResourceInstances.RemoveRange(context.MapResourceInstances.Where(instance => instance.Id == instanceId));
+
+        await context.SaveChangesAsync();
     }
 
     /// <summary>
@@ -611,6 +761,7 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
     /// Explored by default because that is the ordinary state of a tile a Player has found something on. Pass <see langword="false"/> to reproduce what game
     /// setup actually leaves behind: discovery is seeded map-wide, so a Player starts out knowing of instances on ground they have never visited.
     /// </remarks>
+    /// <param name="addPlayerTile">False for a second instance on a tile that already has the Player's map row, whose key would clash.</param>
     /// <returns>The instance's id.</returns>
     private async Task<int> PlaceAndDiscoverAsync(
         int mapResourceTypeId,
@@ -619,7 +770,8 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
         int playerId,
         long? quantity = _TRUE_QUANTITY,
         decimal? fuzzyFactor = _FUZZY_FACTOR,
-        bool isExplored = true)
+        bool isExplored = true,
+        bool addPlayerTile = true)
     {
         int instanceId = await PlaceInstanceAsync(mapResourceTypeId, x, y, quantity, fuzzyFactor);
 
@@ -635,7 +787,10 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
 
         await context.SaveChangesAsync();
 
-        await AddPlayerTileAsync(x, y, playerId, isExplored);
+        if (addPlayerTile)
+        {
+            await AddPlayerTileAsync(x, y, playerId, isExplored);
+        }
 
         return instanceId;
     }

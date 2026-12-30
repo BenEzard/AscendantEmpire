@@ -468,9 +468,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   // What the player could feed on at the inspected tile. Asked for per tile on selection and cached, rather than loaded for the whole map — see the hook.
   const { data: inspectedTileSustenance } = useTileSustenanceQuery(gameId, playerId, inspectedTileCoords, tilesEnabled && isInspectedTileObserved);
 
-  // The MapResources the player has discovered, grouped by tile once per read so both the grid and the toolbar are a lookup. Not narrowed by sight, unlike
-  // the last-known markers further down: what the player found stays on their map wherever they go, and it is only the quantity beside it that waits on an
-  // observer.
+  // The MapResources on the player's map, grouped by tile once per read so both the grid and the toolbar are a lookup. Not narrowed by sight, unlike the
+  // last-known markers further down: the server already sends what the player last saw on a tile out of sight.
   const mapResourcesByTileKey = useMemo(() => groupMapResourcesByTile(playerMapResources ?? []), [playerMapResources]);
 
   // One stable array per tile per read, so a memoised tile re-renders only when its piles do.

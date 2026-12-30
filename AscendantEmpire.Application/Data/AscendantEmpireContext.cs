@@ -220,6 +220,11 @@ public class AscendantEmpireContext : DbContext
     public DbSet<PlayerKnownMapResource> PlayerKnownMapResources { get; set; }
 
     /// <summary>
+    /// Each Player's snapshot of the MapResources they last saw, per tile and slot.
+    /// </summary>
+    public DbSet<PlayerSeenMapResource> PlayerSeenMapResources { get; set; }
+
+    /// <summary>
     /// Piles of Assets dropped loose on campaign tiles, one row per tile and Asset.
     /// </summary>
     public DbSet<TileAsset> TileAssets { get; set; }
@@ -2739,6 +2744,47 @@ public class AscendantEmpireContext : DbContext
         });
 
         #endregion
+
+        // A Player's snapshot of the MapResources on a tile, brought up to date whenever they see it live.
+        modelBuilder.Entity<PlayerSeenMapResource>(entity =>
+        {
+            entity.ToTable("PlayerSeenMapResource", schema);
+
+            entity.HasKey(e => e.Id);
+
+            entity.HasOne<GameIndex>()
+                .WithMany()
+                .HasForeignKey(e => e.GameId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerSeenMapResource_GameIndex_GameId");
+
+            entity.HasOne<Player>()
+                .WithMany()
+                .HasForeignKey(e => e.PlayerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerSeenMapResource_Player_PlayerId");
+
+            entity.HasOne<CampaignMap>()
+                .WithMany()
+                .HasForeignKey(e => e.CampaignMapId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerSeenMapResource_CampaignMap_CampaignMapId");
+
+            entity.HasOne<MapResourceType>()
+                .WithMany()
+                .HasForeignKey(e => e.MapResourceTypeId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerSeenMapResource_MapResourceType_MapResourceTypeId");
+
+            // One remembered MapResource per slot on a tile. The Player comes first because it is also the read's lookup: everything a Player remembers.
+            entity.HasIndex(e => new { e.PlayerId, e.CampaignMapId, e.Slot })
+                .IsUnique()
+                .HasDatabaseName("UX_PlayerSeenMapResource_Player_Tile_Slot");
+
+            // The game delete's filter.
+            entity.HasIndex(e => e.GameId)
+                .HasDatabaseName("IX_PlayerSeenMapResource_GameId");
+        });
 
         // A pile of one Asset dropped loose on a tile. Whole units only, so nothing can be left on a tile too small to show or pick up.
         modelBuilder.Entity<TileAsset>(entity =>

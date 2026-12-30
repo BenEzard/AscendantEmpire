@@ -446,6 +446,21 @@ internal class GetTileSustenanceHandlerTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("An exhausted patch is not named in the breakdown, which would otherwise list a patch the map no longer shows.")]
+    public async Task ShouldOmitAnExhaustedMapResourceFromTheBreakdownAsync()
+    {
+        await AddForceAsync(troops: 10);
+        await AddDiscoveredPatchAsync(quantity: 0, fuzzyFactor: 0m);
+
+        ServiceResult<TileSustenance> result = await HandleAsync(_SEEN_X, _SEEN_Y);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.FoodSources.Select(source => source.Label), Has.None.EqualTo("Berries"));
+            Assert.That(result.SuccessValue.IsTotalEstimated, Is.False);
+        }
+    }
+
     [Test, Description("A patch the Player has not discovered is no part of the total, which would otherwise tell them food is there before they find it.")]
     public async Task ShouldExcludeAnUndiscoveredMapResourceAsync()
     {

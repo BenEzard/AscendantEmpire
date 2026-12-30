@@ -1,11 +1,10 @@
 namespace AscendantEmpire.BackendContracts.MapResources.GetPlayerMapResources;
 
 /// <summary>
-/// Every MapResource the calling Player has discovered, with a quantity for those they can see right now.
+/// Every MapResource on the calling Player's map: live, with a quantity, where they can see right now, and as they last saw it everywhere else.
 /// </summary>
 /// <remarks>
-/// Fetched for the whole map rather than per tile, so drawing the map is a lookup. Discovery decides what is in here; observation decides only which entries
-/// carry a quantity. See "What a discovered MapResource shows" in <c>docs/design/campaign-map/map-resources.md</c>.
+/// Fetched for the whole map rather than per tile, so drawing the map is a lookup. See "What a discovered MapResource shows" in <c>docs/design/campaign-map/map-resources.md</c>.
 /// <para>
 /// An entry names its type and its Assets by id and nothing more; what they are called and what to draw for them is in <see cref="Types"/> and
 /// <see cref="Assets"/> beside it. A type repeats across every tile that holds it, and a forest's woods across every wooded tile in sight, so naming them

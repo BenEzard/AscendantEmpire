@@ -137,8 +137,11 @@ internal sealed class TileFoodDisclosureReader(
     /// Every patch on the tile the Player has discovered, with what their estimate of it amounts to in each Asset it yields.
     /// </summary>
     /// <remarks>
+    /// An exhausted patch is left out, as it is from the map, so the breakdown does not name a patch the tile no longer shows.
+    /// <para>
     /// Query syntax for the joins: none of discovery, instance, type and yield carries a navigation to the next, so these are genuine joins between tables
     /// rather than projections through mapped relationships. The same join is written the same way in <c>GetPlayerMapResourcesHandler</c>.
+    /// </para>
     /// </remarks>
     private static async Task<IReadOnlyList<EstimatedPatch>> ReadKnownPatchesAsync(
         AscendantEmpireContext context,
@@ -155,6 +158,7 @@ internal sealed class TileFoodDisclosureReader(
             where known.GameId == gameId
                 && known.PlayerId == playerId
                 && instance.CampaignMapId == tileId
+                && (instance.Quantity == null || instance.Quantity > 0)
             select new
             {
                 InstanceId = instance.Id,

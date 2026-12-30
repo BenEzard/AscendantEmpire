@@ -48,8 +48,8 @@ export interface PlayerMapResource {
   /**
    * Whether one of the player's observers can see the tile right now.
    *
-   * The resource is reported either way, because the player has discovered it and what they found stays on their map. This says only whether a quantity
-   * could have come with it, so a marker with no number is not mistaken for an empty patch.
+   * When false this is what the player last saw on the tile, which may be out of date, and no quantity comes with it. An emptied patch is never sent for a
+   * tile in sight.
    */
   isObserved: boolean;
 

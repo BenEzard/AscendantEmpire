@@ -27,8 +27,7 @@ public record PlayerMapResourceEntry
     /// Whether one of the Player's Observers can see the tile at this moment.
     /// </summary>
     /// <remarks>
-    /// The MapResource is reported either way, because the Player has discovered it. This says only whether <see cref="EstimatedQuantity"/> could come with
-    /// it, which is what lets a client draw "seen, but no number given" differently from "watched, and this is how much".
+    /// When false the entry is what the Player last saw on the tile, which may be out of date, and no <see cref="EstimatedQuantity"/> comes with it.
     /// </remarks>
     public required bool IsObserved { get; init; }
 

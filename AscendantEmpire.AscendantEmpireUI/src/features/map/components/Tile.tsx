@@ -52,8 +52,8 @@ export interface TileProps {
    * The MapResources the player has discovered on this tile, in slot order. Drawn in the tile's bottom-right corner, exactly as the map editor's tile draws
    * its placements, so a berry patch looks the same in both.
    *
-   * Not gated on sight, unlike the forces and structures above: what the player found is a fact about the map they have learned, and a patch does not stop
-   * existing because they marched away from it. Only its quantity waits on an observer, and that absence is already in the marker.
+   * Not gated on sight here, unlike the forces and structures above: for a tile out of sight the server already sends what the player last saw there,
+   * without a quantity.
    *
    * Should keep one identity for an unchanged tile, like `knownForces`, or every memoised tile re-renders.
    */

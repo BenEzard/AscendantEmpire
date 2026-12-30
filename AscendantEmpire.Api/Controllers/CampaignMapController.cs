@@ -264,12 +264,12 @@ public class CampaignMapController : ControllerBase
     }
 
     /// <summary>
-    /// Get the MapResources the Player has discovered on the Campaign Map.
+    /// Get the MapResources on the Player's Campaign Map.
     /// </summary>
     /// <remarks>
     /// Fetched once for the whole map so drawing a tile is a lookup. An instance the Player has not discovered is never included, nor is one on a tile they
-    /// have never explored; one they have found on ground they have been to stays included wherever they are, but carries an <c>estimatedQuantity</c> only
-    /// while the tile is observed, which <c>isObserved</c> reports. Quantities are this Player's own estimate, never the true amount on the tile.
+    /// have never explored, nor an exhausted one on a tile in sight. A tile out of sight, where <c>isObserved</c> is false, carries what the Player last saw
+    /// there, with no <c>estimatedQuantity</c>. Quantities are this Player's own estimate, never the true amount on the tile.
     /// <para>
     /// An entry names its type and its Assets by id; <c>types</c> and <c>assets</c> beside it say what each is called and what to draw for it, once each
     /// rather than once per tile.

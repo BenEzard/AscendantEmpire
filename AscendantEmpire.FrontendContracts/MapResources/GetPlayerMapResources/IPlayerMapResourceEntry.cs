@@ -23,8 +23,7 @@ public interface IPlayerMapResourceEntry
     /// Whether one of the Player's Observers can see the tile right now.
     /// </summary>
     /// <remarks>
-    /// The MapResource is sent either way, because the Player has discovered it and it stays on their map. This says only whether a quantity could come with
-    /// it, so a tile can draw the icon alone without implying the patch is empty.
+    /// When false the entry is what the Player last saw on the tile, which may be out of date, and no quantity comes with it.
     /// </remarks>
     bool IsObserved { get; }
 

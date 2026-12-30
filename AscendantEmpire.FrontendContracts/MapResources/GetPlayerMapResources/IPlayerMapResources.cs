@@ -1,7 +1,7 @@
 namespace AscendantEmpire.FrontendContracts.MapResources.GetPlayerMapResources;
 
 /// <summary>
-/// Every MapResource the calling Player has discovered, with a quantity for those they can see right now.
+/// Every MapResource on the calling Player's map: live, with a quantity, where they can see right now, and as they last saw it everywhere else.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -9,9 +9,8 @@ namespace AscendantEmpire.FrontendContracts.MapResources.GetPlayerMapResources;
 /// </para>
 /// <para>
 /// A resource the Player has not discovered is never included, and neither is one on ground they have never explored — an unexplored tile discloses nothing
-/// at all. One they have found on ground they have been to stays included wherever they go, because what they found is a fact about the map they have learned
-/// — but it carries a quantity only while the tile is observed, since a quantity changes as it is extracted and would otherwise leak what other Players have
-/// been doing there. <c>IsObserved</c> says which it is.
+/// at all. An exhausted one is left out of a tile in sight. A tile out of sight carries what the Player last saw there, without a quantity, whatever has
+/// happened since, so it does not leak what other Players have been doing. <c>IsObserved</c> says which it is.
 /// </para>
 /// <para>
 /// An entry names its type and its Assets by id alone; their names and icons are in <c>Types</c> and <c>Assets</c> beside it. A type repeats across every
