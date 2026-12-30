@@ -12,7 +12,7 @@ Open the Entity Setup Tool and press Food Resource Simulator in the toolbar's Te
 | Trial values | Every value a trial can change, starting at the game's own. A changed one is highlighted and can be reset, alone, by section or all at once. Only the Biomes and MapResources in the scenario are listed, along with any already changed. |
 | Technology | The technologies that arrive, which count in both runs, and the modifiers entered by hand, which count only in the trial's. |
 
-The Settler starts at the size the catalogue gives it, with no Forage, as in a Game at the default Starting Resources level.
+The Settler starts at the size the catalogue gives it, carrying three times that in Forage, as in a Game at High, the Starting Resources level the New Game dialog opens on.
 
 The results give a headline for each run, charts of population and food held, and a table of every figure for every Round, with the trial's highlighted where they differ.
 

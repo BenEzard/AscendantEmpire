@@ -83,7 +83,7 @@ A meat shared by animals of different sizes sits in the tier of its **largest** 
 
 Every meat must be granted by something. A meat nothing grants is one the Player never unlocks, so a hunted herd would yield an Asset they cannot see.
 
-Small Game Hunting also grants **Eggs** and **Feathers**. Eggs are not a meat of their own animal but sit beside Poultry in the Meat category and the human-food supply set. No MapResource yields them: they are produce (see [Not part of seeding](#not-part-of-seeding)).
+Small Game Hunting also grants **Eggs** and **Feathers**, and raises the tile's own Hunt by 50% in every biome. Eggs are not a meat of their own animal but sit beside Poultry in the Meat category and the human-food supply set. No MapResource yields them: they are produce (see [Not part of seeding](#not-part-of-seeding)).
 
 ## Yields
 

@@ -335,16 +335,16 @@ Without Rule 2, the round after Advanced left would end at `Taken` 84 and Defaul
 
 ## Worked example: Grassland
 
-An untouched Grassland tile (Forage 40, Hunt 70, Fodder 100, Wood, Stone and Bone 4 each) with no river, a Player with no modifiers, and a Settlement of 100, so the civilian cap does not bind:
+An untouched Grassland tile (Forage 40, Hunt 10, Fodder 100, Wood, Stone and Bone 4 each) with no river, a Player with no modifiers, and a Settlement of 100, so the civilian cap does not bind:
 
 | | Tile toolbar shows | Available to a Force | A Settlement harvests per round |
 | --- | --- | --- | --- |
 | Forage | 40 | 40 | 40 |
-| Hunt | 70 | 70 | 70 |
+| Hunt | 10 | 10 | 10 |
 | Fodder | 100 | — | 100 |
 | Wood, Stone, Bone | 4 each | — | 4 each |
 
-A Settlement of 30 takes 30 of each food instead. The tile is managed, so it shows the same figures next round. The Player's own Forces standing on it eat from the Settlement's bank rather than the tile.
+A Settlement of 30 has three quarters of the 40 workers the tile needs, so it takes three quarters of each instead: Forage 30 and Hunt 7.5. The tile is managed, so it shows the same figures next round. The Player's own Forces standing on it eat from the Settlement's bank rather than the tile.
 
 ## What the Player is shown
 

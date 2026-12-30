@@ -974,6 +974,14 @@ internal static class TechnologySeedData
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.POULTRY },
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.EGGS },
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.FEATHERS }
+                ],
+                YieldModifierGrants =
+                [
+                    new UpsertTechnologyYieldModifierGrantDto
+                    {
+                        Resource = TileResource.Hunt,
+                        PercentValue = 50
+                    }
                 ]
             },
             new UpsertTechnologyDto

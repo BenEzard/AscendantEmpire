@@ -357,17 +357,17 @@ Through `IAssetBankCreditService`, as a credit arriving at the settlement, which
 
 ### A worked example
 
-A village of 100 healthy people on nine grassland tiles — Forage 40, Hunt 70, Wood, Stone and Bone 4 each, 40 workers to work one fully — whose owner has no modifiers, with one unit of any food feeding one person for a round. The first two tiles in the order take 40 workers each and the third the last 20; the other six are Planned.
+A village of 100 healthy people on nine grassland tiles — Forage 40, Hunt 10, Wood, Stone and Bone 4 each, 40 workers to work one fully — whose owner has no modifiers, with one unit of any food feeding one person for a round. The first two tiles in the order take 40 workers each and the third the last 20; the other six are Planned.
 
 | | Tiles 1 and 2 (40 workers) | Tile 3 (20 workers) | In all |
 | --- | --- | --- | --- |
 | Forage harvested | 40 each | 20 | 100 |
-| Hunt harvested | 70 each | 35 | 175 |
+| Hunt harvested | 10 each | 5 | 25 |
 | Food the population eats | | | 100 |
-| **Food left over** | | | **175** |
+| **Food left over** | | | **25** |
 | Wood, Stone and Bone harvested | 4 each | 2 each | 10 each |
 
-The tile toolbar shows the full Forage 40, Hunt 70 on each of those tiles; the third is Partially Harvested and gives half of it.
+The tile toolbar shows the full Forage 40, Hunt 10 on each of those tiles; the third is Partially Harvested and gives half of it.
 
 ### Own Forces on territory
 

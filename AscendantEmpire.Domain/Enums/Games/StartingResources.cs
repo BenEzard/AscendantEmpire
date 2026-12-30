@@ -21,9 +21,9 @@ public enum StartingResources
     /// <summary>Forage equal to the Settler's own size.</summary>
     Low = 1,
 
-    /// <summary>Forage equal to three times the Settler's size.</summary>
+    /// <summary>Forage equal to twice the Settler's size.</summary>
     Medium = 2,
 
-    /// <summary>Forage equal to six times the Settler's size.</summary>
+    /// <summary>Forage equal to three times the Settler's size, which is all it can carry.</summary>
     High = 3
 }

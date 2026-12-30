@@ -96,7 +96,7 @@ Beside the apple sit **Fodder**, then **Wood, Stone and Bone** as a group of the
 
 | Figure | Managed land | Wild land |
 | --- | --- | --- |
-| Apple | Managed land: Forage (40) + Hunt (70) (per round) | Wild land: Forage (40) + Hunt (70) (remaining) |
+| Apple | Managed land: Forage (40) + Hunt (10) (per round) | Wild land: Forage (40) + Hunt (10) (remaining) |
 | Fodder | Managed land: Fodder 100 (per round) | Wild land: Fodder 100 (remaining) |
 | Wood, Stone, Bone | Managed land: Wood 4 (per round) | Wild land: Wood 4 (if managed) |
 

@@ -29,6 +29,9 @@ import TrialValuesPanel from "./TrialValuesPanel";
 
 const DEFAULT_ROUNDS = 30;
 
+/** What High gives, the level the New Game dialog opens on. */
+const STARTING_FORAGE_PER_SETTLER = 3;
+
 type TabKey = "scenario" | "trial" | "technology";
 
 /** The Food Resource Simulator: plays one scenario on the game's current values and on a trial's, without saving anything. */
@@ -134,8 +137,7 @@ function Workspace({ values, biomes, geographies, mapResourceTypes, technologyCa
     rounds: Math.min(DEFAULT_ROUNDS, values.maxRounds),
     // Zero where the catalogue sets no size, which the simulation refuses until one is entered.
     startingTroops: values.settlerSpawnSize ?? 0,
-    // What the default Starting Resources level, None, gives.
-    startingForage: 0,
+    startingForage: (values.settlerSpawnSize ?? 0) * STARTING_FORAGE_PER_SETTLER,
     foundOnRound: 1,
     movesUntilFounding: false,
     movementLeftWhenFoundingPercent: 100,

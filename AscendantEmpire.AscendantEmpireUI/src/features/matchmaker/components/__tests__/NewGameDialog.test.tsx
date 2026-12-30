@@ -178,7 +178,7 @@ describe("the commit gate", () => {
       numberOfPlayers: 2,
       battleMapSize: 51,
       generationSeed: undefined,
-      startingResources: "None",
+      startingResources: "High",
     });
   });
 
@@ -199,37 +199,36 @@ describe("the commit gate", () => {
       numberOfPlayers: 2,
       battleMapSize: 51,
       generationSeed: 1234,
-      startingResources: "None",
+      startingResources: "High",
     });
     expect(onCreateSuccess).toHaveBeenCalledWith('Game "Ascendant" created successfully.');
   });
 });
 
 describe("the starting resources control", () => {
-  it("opens on none, so a game is bare unless the player asks for a head start", async () => {
+  it("opens on High, so a Settler can look for a site without starving unless the player asks for less", async () => {
     renderDialog();
     await settingsLoaded();
 
     // Found without changing pages, which is what pins it to the General page.
-    expect(startingResourcesSlider().value).toBe("0");
-    expect(startingResourcesSlider()).toHaveAttribute("aria-valuetext", "None");
+    expect(startingResourcesSlider()).toHaveAttribute("aria-valuetext", "High");
   });
 
-  it("offers every level the API defines, in the order they escalate, naming each as the knob reaches it", async () => {
+  it("offers every level but None, in the order they escalate, naming each as the knob reaches it", async () => {
     renderDialog();
     await settingsLoaded();
 
     const slider = startingResourcesSlider();
     expect(slider).toHaveAttribute("min", "0");
-    expect(slider).toHaveAttribute("max", "3");
+    expect(slider).toHaveAttribute("max", "2");
 
     const named: string[] = [];
-    for (const position of ["0", "1", "2", "3"]) {
+    for (const position of ["0", "1", "2"]) {
       fireEvent.change(slider, { target: { value: position } });
       named.push(screen.getByText(/^(None|Low|Medium|High)$/).textContent ?? "");
     }
 
-    expect(named).toEqual(["None", "Low", "Medium", "High"]);
+    expect(named).toEqual(["Low", "Medium", "High"]);
   });
 
   it("sends the level the player picked", async () => {
@@ -238,12 +237,12 @@ describe("the starting resources control", () => {
     await settingsLoaded();
 
     await completeTheForm(user);
-    fireEvent.change(startingResourcesSlider(), { target: { value: "3" } });
+    fireEvent.change(startingResourcesSlider(), { target: { value: "0" } });
     await user.click(createButton());
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
 
-    expect(http.post).toHaveBeenCalledWith("/games/setup", expect.objectContaining({ startingResources: "High" }));
+    expect(http.post).toHaveBeenCalledWith("/games/setup", expect.objectContaining({ startingResources: "Low" }));
   });
 });
 

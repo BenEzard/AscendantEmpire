@@ -15,11 +15,13 @@ export interface NewGameDialogProps {
 
 type SectionKey = "general" | "map";
 
-/** The StartingResources member names, which is how the API serialises the enum. */
-type StartingResources = "None" | "Low" | "Medium" | "High";
+/** The StartingResources member names, which is how the API serialises the enum. The API's None is left out because it is not offered here. */
+type StartingResources = "Low" | "Medium" | "High";
 
 /** In the order they escalate, which is the order the slider runs from left to right. */
-const STARTING_RESOURCES_LEVELS: readonly StartingResources[] = ["None", "Low", "Medium", "High"];
+const STARTING_RESOURCES_LEVELS: readonly StartingResources[] = ["Low", "Medium", "High"];
+
+const DEFAULT_STARTING_RESOURCES: StartingResources = "High";
 
 interface SetupGameRequest {
   mapId: number;
@@ -79,7 +81,7 @@ export default function NewGameDialog({ show, onClose, onCreateSuccess }: NewGam
   const [numberOfPlayers, setNumberOfPlayers] = useState<number | null>(null);
   const [battleMapSize, setBattleMapSize] = useState<number | null>(null);
   const [generationSeed, setGenerationSeed] = useState("");
-  const [startingResources, setStartingResources] = useState<StartingResources>("None");
+  const [startingResources, setStartingResources] = useState<StartingResources>(DEFAULT_STARTING_RESOURCES);
   const [mapFilter, setMapFilter] = useState("");
   const [selectedMapId, setSelectedMapId] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -96,7 +98,7 @@ export default function NewGameDialog({ show, onClose, onCreateSuccess }: NewGam
       setNumberOfPlayers(null);
       setBattleMapSize(null);
       setGenerationSeed("");
-      setStartingResources("None");
+      setStartingResources(DEFAULT_STARTING_RESOURCES);
       setMapFilter("");
       setSelectedMapId(null);
       setErrorMessage(null);
