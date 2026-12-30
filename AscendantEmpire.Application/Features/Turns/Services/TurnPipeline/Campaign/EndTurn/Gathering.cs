@@ -1,3 +1,4 @@
+using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
@@ -9,6 +10,8 @@ using AscendantEmpire.Application.Features.Domestic.Classes;
 using AscendantEmpire.Application.Features.Domestic.Services;
 using AscendantEmpire.Application.Features.Maps.Depletion.Classes;
 using AscendantEmpire.Application.Features.Maps.Depletion.Services;
+using AscendantEmpire.Application.Features.Technologies.Classes;
+using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
@@ -57,6 +60,10 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// A tile fed on is marked with <see cref="CampaignMapDepletion.FedOnRound"/> whether or not there was anything left to take: the marker records presence, not food.
 /// </para>
 /// <para>
+/// Forage taken from a tile earns the Player <c>Extraction.Foraging</c> experience. Banks, loads, patches, Hunt and Fish earn none, so neither does a Force on its
+/// own Settlement territory. See <c>docs/design/experience-points.md</c>.
+/// </para>
+/// <para>
 /// Forces in a Battle do not feed. That also delivers "only one side feeds from a tile": opposing Forces can only share a tile by being in a Battle on it.
 /// </para>
 /// </remarks>
@@ -71,8 +78,14 @@ internal class Gathering(
     IUnderfedForceResolver underfedForceResolver,
     ISightDataReader sightDataReader,
     ICampaignRiverReader campaignRiverReader,
+    IExperienceAllocator experienceAllocator,
     ILogger<Gathering> logger) : IEndCampaignTurnProcess
 {
+    /// <summary>
+    /// How much Forage the Player's Forces take between them for each point of foraging experience.
+    /// </summary>
+    internal const int FORAGE_PER_EXPERIENCE_POINT = 10;
+
     public string ItemName => "Gathering";
 
     public int ExecutionOrder => (int)EndCampaignTurnProcessOrder.Gathering;
@@ -208,6 +221,7 @@ internal class Gathering(
         var consumptions = new List<TileFoodConsumption>();
         ScaledAmount totalFed = totalFromBanks;
         ScaledAmount totalShortfall = ScaledAmount.Zero;
+        ScaledAmount totalForageTaken = ScaledAmount.Zero;
 
         foreach (var forcesOnTile in feedingForces.GroupBy(f => f.CampaignMapTileId).OrderBy(g => g.Key))
         {
@@ -276,6 +290,11 @@ internal class Gathering(
                 foreach ((FoodSourceKey key, ScaledAmount taken) in extraction.Taken)
                 {
                     takenOnTile[key] = takenOnTile.GetValueOrDefault(key) + taken;
+
+                    if (key.Resource == SustenanceResource.Forage)
+                    {
+                        totalForageTaken += taken;
+                    }
                 }
 
                 // A tile's shortfall falls on its Forces in proportion to what each of them needed, which is their individuals where their designs agree.
@@ -300,6 +319,8 @@ internal class Gathering(
 
         // Spent before saving, so the tile's loss and the consequences of going hungry land in the same save.
         await foodConsumptionService.ConsumeAsync(db, context.GameId, consumptions);
+
+        await AccrueForagingExperienceAsync(db, context, playerId, totalForageTaken);
 
         // Only once the tile or the banks have given what they can does a Force eat its own load, which is its last meal before it starts to starve.
         Dictionary<int, int> foodSetIdByForceId = feedingForces.ToDictionary(force => force.UnitInstanceId, force => force.FoodSupplySetId);
@@ -350,6 +371,46 @@ internal class Gathering(
             totalShortfall.ToDecimal());
 
         return string.Empty;
+    }
+
+    /// <summary>
+    /// Stages the foraging experience the Player's Forces earned by living off the land this Turn.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Takes the Turn's whole Forage, so it is rounded down once rather than once per Force. Nothing is saved here: the accrual commits in the caller's save, with
+    /// the depletion that earned it.
+    /// </para>
+    /// <para>
+    /// A refused accrual is logged rather than failing the Turn. It means the experience catalogue is not seeded, and that must not stop a Player's Forces eating.
+    /// </para>
+    /// </remarks>
+    private async Task AccrueForagingExperienceAsync(AscendantEmpireContext db, TurnPipelineContextData context, int playerId, ScaledAmount forageTaken)
+    {
+        int points = checked((int)(forageTaken.ToWholeRoundedDown() / FORAGE_PER_EXPERIENCE_POINT));
+
+        if (points == 0)
+        {
+            return;
+        }
+
+        ServiceResultBase accrual = await experienceAllocator.AccrueAsync(
+            db,
+            context.GameId,
+            playerId,
+            new Dictionary<string, int> { [ExperienceTypeCodes.EXTRACTION_FORAGING] = points },
+            CancellationToken.None);
+
+        if (accrual.HasSucceeded == false)
+        {
+            logger.LogWarning(
+                "{Points} point(s) of foraging experience earned by Player Id {PlayerId} in Game Id {GameId} during Round {RoundNumber} were refused: {Errors}",
+                points,
+                playerId,
+                context.GameId,
+                context.CurrentRoundNumber,
+                string.Join("; ", accrual.Errors));
+        }
     }
 
     /// <summary>

@@ -28,6 +28,11 @@ public static class ExperienceTypeCodes
     /// </summary>
     public const string DIPLOMACY = "Diplomacy";
 
+    /// <summary>
+    /// Earned by a Force living off the Forage of the tile it stands on.
+    /// </summary>
+    public const string EXTRACTION_FORAGING = "Extraction.Foraging";
+
     private const string _BIOME_PREFIX = "Biome.";
 
     /// <summary>

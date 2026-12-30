@@ -12,6 +12,7 @@ using AscendantEmpire.Application.Features.Maps.Depletion.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Settlements.Services;
+using AscendantEmpire.Application.Features.Technologies.Classes;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartRound;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
@@ -21,6 +22,7 @@ using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.Settlements;
+using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.MapResources;
@@ -743,6 +745,33 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         await _process.ProcessAsync(StartRoundContext());
 
         Assert.That(CreditedTo(_VILLAGE_ID, MaterialResource.Wood), Is.EqualTo(ScaledAmount.FromWhole(2 * 400)));
+    }
+
+    [Test, Description("A Settlement's harvest teaches no foraging, because a village would otherwise earn it every Round without the Player doing anything.")]
+    public async Task ShouldEarnNoExperienceForTheForageHarvestedAsync()
+    {
+        await using (AscendantEmpireContext seedContext = await DbFactory.CreateDbContextAsync())
+        {
+            seedContext.ExperienceTypes.Add(new ExperienceType
+            {
+                Code = ExperienceTypeCodes.EXTRACTION_FORAGING,
+                DisplayName = "Foraging",
+                IconPath = "/experience/foraging.png",
+                SortOrder = 10
+            });
+
+            await seedContext.SaveChangesAsync();
+        }
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, SustenanceResource.Forage), Is.GreaterThan(ScaledAmount.Zero));
+            Assert.That(await context.PendingExperienceAccruals.AnyAsync(), Is.False);
+        }
     }
 
     private async Task OccupyAsync(int tileId)

@@ -53,13 +53,14 @@ internal class ExperienceTypeCodesTests
         [
             ExperienceTypeCodes.EXPLORATION,
             ExperienceTypeCodes.DIPLOMACY,
+            ExperienceTypeCodes.EXTRACTION_FORAGING,
             .. Enum.GetValues<BiomeType>().Select(ExperienceTypeCodes.ForBiome).OfType<string>()
         ];
 
         Assert.That(
             producible.Where(code => seededCodes.Contains(code) == false),
             Is.Empty,
-            "A BiomeType added without a matching seed row silently costs every Player the whole Turn's biome experience.");
+            "A code without a matching seed row silently costs every Player the experience it was named for.");
     }
 
     #endregion

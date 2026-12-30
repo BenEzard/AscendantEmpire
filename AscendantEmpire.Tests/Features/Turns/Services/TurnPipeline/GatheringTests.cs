@@ -5,6 +5,8 @@ using AscendantEmpire.Application.Features.Domestic.Services;
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Technologies.Classes;
+using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndTurn;
 using AscendantEmpire.Application.Features.Units.Classes;
@@ -14,6 +16,7 @@ using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
+using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.MapResources;
@@ -58,6 +61,7 @@ internal class GatheringTests : InMemoryTestBase
     private const int _OCEAN_TILE_ID = 103;
     private const int _CURRENT_ROUND_NUMBER = 4;
     private const int _PLAYER_TURN_ID = 77;
+    private const long _RAW_FORAGE_PER_POINT = Gathering.FORAGE_PER_EXPERIENCE_POINT * ScaledAmount.Scale;
 
     /// <summary>
     /// A one-row map whose world ids are the tile ids: <c>X + 101</c>, matching the tiles seeded below.
@@ -164,6 +168,7 @@ internal class GatheringTests : InMemoryTestBase
             _underfedForceResolver,
             sightDataReader,
             new CampaignRiverReader(),
+            new ExperienceAllocator(NullLogger<ExperienceAllocator>.Instance),
             NullLogger<Gathering>.Instance);
     }
 
@@ -730,7 +735,141 @@ internal class GatheringTests : InMemoryTestBase
         Assert.That(depletion.ForageTaken, Is.EqualTo(66_667));
     }
 
+    [Test, Description("Living off the land teaches foraging in proportion to the Forage taken, and a part-earned point is not paid.")]
+    public async Task ShouldEarnForagingExperienceForTheForageTakenFromTheTileAsync()
+    {
+        await AddForagingExperienceTypeAsync();
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 100);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        CampaignMapDepletion depletion = await ReloadDepletionAsync(_GRASSLAND_TILE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await ForagingPointsAsync(), Is.EqualTo(depletion.ForageTaken / _RAW_FORAGE_PER_POINT));
+            Assert.That(depletion.ForageTaken % _RAW_FORAGE_PER_POINT, Is.Not.Zero, "The take must leave a remainder for the rounding to drop.");
+        }
+    }
+
+    [Test, Description("The Player's whole take is rounded once, so Forces too small to earn a point apart still earn one between them.")]
+    public async Task ShouldTotalTheForageAcrossForcesBeforeRoundingAsync()
+    {
+        await AddForagingExperienceTypeAsync();
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: Gathering.FORAGE_PER_EXPERIENCE_POINT);
+        await AddForceAsync(unitInstanceId: 2, _OTHER_GRASSLAND_TILE_ID, troops: Gathering.FORAGE_PER_EXPERIENCE_POINT);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        CampaignMapDepletion first = await ReloadDepletionAsync(_GRASSLAND_TILE_ID);
+        CampaignMapDepletion second = await ReloadDepletionAsync(_OTHER_GRASSLAND_TILE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first.ForageTaken, Is.LessThan(_RAW_FORAGE_PER_POINT));
+            Assert.That(second.ForageTaken, Is.LessThan(_RAW_FORAGE_PER_POINT));
+            Assert.That(await ForagingPointsAsync(), Is.EqualTo(1));
+        }
+    }
+
+    [Test, Description("Only the tile's own Forage teaches foraging, so a Force fed wholly by Hunt, a berry patch and its own load earns nothing.")]
+    public async Task ShouldEarnNothingForHuntPatchesOrCargoAsync()
+    {
+        const int CARRIED = 5_000;
+        int berriesAssetId = _design.AssetIdsByCode[FoodDesignSeed.BERRIES_ASSET_CODE];
+
+        await AddForagingExperienceTypeAsync();
+        await AddDepletionAsync(_GRASSLAND_TILE_ID, forageTaken: 400_000, huntTaken: 0, fedOnRound: 1);
+        int patchId = await AddBerryPatchAsync(_GRASSLAND_TILE_ID, quantity: 50);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 500);
+        await AddUnitBankAsync(unitInstanceId: 1, new Dictionary<int, long> { [berriesAssetId] = CARRIED });
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        CampaignMapDepletion depletion = await ReloadDepletionAsync(_GRASSLAND_TILE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(depletion.HuntTaken, Is.Positive);
+            Assert.That(await PatchQuantityAsync(patchId), Is.Zero);
+            Assert.That(await CarriedQuantityAsync(unitInstanceId: 1, berriesAssetId), Is.LessThan(ScaledAmount.FromWhole(CARRIED).RawValue));
+            Assert.That(await ForagingPointsAsync(), Is.Null);
+        }
+    }
+
+    [Test, Description("Fishing is not foraging, so a Force feeding at sea earns nothing.")]
+    public async Task ShouldEarnNothingForFishAsync()
+    {
+        await AddForagingExperienceTypeAsync();
+        await AddForceAsync(unitInstanceId: 1, _OCEAN_TILE_ID, troops: 100);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        Assert.That(await ForagingPointsAsync(), Is.Null);
+    }
+
+    [Test, Description("A Force in the Player's own Settlement territory is not living off the land, so only the one on unowned ground earns anything.")]
+    public async Task ShouldEarnOnlyForTheForceOutsideTheOwnSettlementTerritoryAsync()
+    {
+        int berriesAssetId = _design.AssetIdsByCode[FoodDesignSeed.BERRIES_ASSET_CODE];
+
+        await AddForagingExperienceTypeAsync();
+        await SetOwnershipAsync(_GRASSLAND_TILE_ID, _PLAYER_ID, ownedBySettlementId: 50, occupiedByPlayerId: null);
+        await AddSettlementBankAsync(settlementId: 50, Guid.NewGuid(), berriesAssetId, quantity: 50);
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 300);
+        await AddForceAsync(unitInstanceId: 2, _OTHER_GRASSLAND_TILE_ID, troops: 100);
+
+        await _process.ProcessAsync(EndTurnContext());
+
+        CampaignMapDepletion unowned = await ReloadDepletionAsync(_OTHER_GRASSLAND_TILE_ID);
+
+        Assert.That(await ForagingPointsAsync(), Is.EqualTo(unowned.ForageTaken / _RAW_FORAGE_PER_POINT));
+    }
+
+    [Test, Description("A database whose experience catalogue was never seeded must not stop a Player ending their Turn, so the Force feeds and the points are dropped.")]
+    public async Task ShouldStillFeedTheForceWhenTheExperienceIsRefusedAsync()
+    {
+        await AddForceAsync(unitInstanceId: 1, _GRASSLAND_TILE_ID, troops: 100);
+
+        string error = await _process.ProcessAsync(EndTurnContext());
+
+        CampaignMapDepletion depletion = await ReloadDepletionAsync(_GRASSLAND_TILE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error, Is.Empty);
+            Assert.That(depletion.ForageTaken, Is.Positive);
+            Assert.That(SingleResolvedResult().Shortfall, Is.EqualTo(ScaledAmount.Zero));
+        }
+    }
+
     #region Helpers
+
+    private async Task AddForagingExperienceTypeAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.ExperienceTypes.Add(new ExperienceType
+        {
+            Code = ExperienceTypeCodes.EXTRACTION_FORAGING,
+            DisplayName = "Foraging",
+            IconPath = "/experience/foraging.png",
+            SortOrder = 10
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>The foraging points the acting Player has waiting, or null where none were accrued.</summary>
+    private async Task<int?> ForagingPointsAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.PendingExperienceAccruals
+            .Where(row => row.PlayerId == _PLAYER_ID && row.ExperienceType.Code == ExperienceTypeCodes.EXTRACTION_FORAGING)
+            .Select(row => (int?)row.Points)
+            .SingleOrDefaultAsync();
+    }
 
     /// <summary>
     /// Puts a river of the given width on the tile's own East edge, which is the one edge of it the tile's own row owns outright.

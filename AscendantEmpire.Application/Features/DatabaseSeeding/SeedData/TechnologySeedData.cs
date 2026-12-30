@@ -225,8 +225,16 @@ internal static class TechnologySeedData
                 DisplayName = "Intensive Gathering",
                 Description = "Bonus: Foraging",
                 Era = TechnologyEra.Stone,
-                ExperienceRequired = 2,
-                ExperienceTypeCodes = ["Extraction.Foraging"]
+                ExperienceRequired = 10,
+                ExperienceTypeCodes = ["Extraction.Foraging"],
+                YieldModifierGrants =
+                [
+                    new UpsertTechnologyYieldModifierGrantDto
+                    {
+                        Resource = TileResource.Forage,
+                        PercentValue = 20
+                    }
+                ]
             },
             new UpsertTechnologyDto
             {

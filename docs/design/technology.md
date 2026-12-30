@@ -85,9 +85,8 @@ Producing systems earn them by doing their own work:
 - A Force moving onto a jungle tile earns Jungle experience; a settlement founded on arid ground earns
   Arid experience.
 - A unit uncovering terrain no one has seen earns Exploration.
-- A settlement or camp extracting from a tile earns the matching extraction type — foraging, hunting,
-  mining, woodcutting — **in proportion to how much was taken**, so a rich seam teaches more than a poor
-  one.
+- A Force living off the Forage of a tile earns Foraging **in proportion to how much was taken**. A settlement's harvest earns none, and neither does a Force in the territory of one of its Player's own settlements. The rate is in [experience-points.md](experience-points.md#the-grant-rules).
+- A settlement or camp extracting from a tile earns the matching extraction type — hunting, mining, woodcutting — **in proportion to how much was taken**, so a rich seam teaches more than a poor one.
 - A production process turning one Asset into another earns the matching refining type.
 - Producing equipment or units earns the matching manufacture type; keeping animals earns husbandry.
 

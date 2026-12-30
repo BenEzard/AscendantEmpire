@@ -4,7 +4,7 @@ How experience reaches a Player's technologies: who earns it, where it is held, 
 
 ## Intent
 
-The experience bucket of the three-bucket research model has grant rules covering exploration, movement, settling and first contact, and one distributor that every future producer shares.
+The experience bucket of the three-bucket research model has grant rules covering exploration, movement, settling, first contact and foraging, and one distributor that every future producer shares.
 
 The rules are deliberately mundane. The point of the slice is not the rules — it is that `PendingExperienceAccrual` has a writer and a reader, so that extraction, refining, manufacture and husbandry have somewhere to plug into when they land.
 
@@ -18,6 +18,7 @@ The rules are deliberately mundane. The point of the slice is not the rules — 
 | Settling | `Biome.<Name>` | 10 | A Structure that a Settlement hangs off reaches 100%. |
 | Making contact | `Diplomacy` | 2 per identity item (18 today) | The Player introduces themselves to a people they had not met. Once for each people. |
 | Being contacted | `Diplomacy` | 1 per identity item (9 today) | Another Player introduces themselves to this one. Once for each people. |
+| Living off the land | `Extraction.Foraging` | 1 per 10 Forage | The Player's Forces eat a tile's own Forage at the end of the Turn. Totalled across all of them, then rounded down once. |
 
 ## Goals
 
@@ -118,6 +119,14 @@ Both run after `BuildingStructure` and `EvaluateForceOnHostileTerrain`, which is
 
 `FirstContactService` accrues both Players' shares in the same save that stamps their relationship, so an introduction pays once or not at all. The points come from the length of `FirstContactRewards.IDENTITY_ITEMS`, so adding something to learn raises both shares. **A refused accrual refuses the introduction**, unlike at the map read: the stamp is the only record that the experience is owed, and the Player can make contact again once the catalogue is seeded.
 
+### Foraging, when Forces feed
+
+`Gathering` adds up the Forage every one of the Player's Forces took from its tile and accrues it once. Hunt, Fish, MapResource patches, a Force's own load and food from a Settlement's bank earn nothing. A Settlement's harvest earns nothing either, because a village would otherwise earn it every Round without the Player doing anything. A Force in the territory of one of the Player's own Settlements eats from the bank and leaves the tile alone, so it earns nothing.
+
+**The accrual is staged before `Gathering` saves**, so it commits with the tile's depletion. The whole end of Turn runs in one transaction behind a claim on the Turn, so a run that fails keeps neither and a finished one cannot run again. `Gathering` runs before `ApplyResearch`, so the points are distributed the same Turn.
+
+**A refused accrual does not stop the feed.** It is logged and the points are dropped, for the same reason as at the map read.
+
 ### The distributor
 
 `ApplyResearch` drains `PendingExperienceAccrual` for the Player, before it spends directed points:
@@ -171,3 +180,4 @@ These are settled, as the reading above rather than as decisions taken in conver
 | The drain, the discoveries and both history rows | `.../TurnPipeline/Campaign/EndTurn/ApplyResearch.cs` |
 | The exploration grants | `Features/Maps/CampaignMaps/Handlers/GetPlayerCampaignMapHandler.cs` |
 | The first contact grants | `Features/Diplomacy/Services/FirstContactService.cs` |
+| The foraging grant | `.../TurnPipeline/Campaign/EndTurn/Gathering.cs` |

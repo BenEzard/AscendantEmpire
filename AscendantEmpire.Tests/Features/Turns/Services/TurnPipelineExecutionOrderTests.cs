@@ -63,6 +63,7 @@ public class TurnPipelineExecutionOrderTests
             Substitute.For<IUnderfedForceResolver>(),
             Substitute.For<ISightDataReader>(),
             Substitute.For<ICampaignRiverReader>(),
+            Substitute.For<IExperienceAllocator>(),
             NullLogger<Gathering>.Instance),
         new BuildingStructure(
             Substitute.For<IStructureLifecycleWriter>(),
