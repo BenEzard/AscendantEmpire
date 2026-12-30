@@ -20,7 +20,7 @@ namespace AscendantEmpire.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("[controller]")]
-[Authorize(Policy = nameof(PermissionType.EntitySetupTool))]
+[Authorize(Policy = nameof(PermissionType.FoodSimulator))]
 public class FoodSimulatorController : ControllerBase
 {
     /// <summary>

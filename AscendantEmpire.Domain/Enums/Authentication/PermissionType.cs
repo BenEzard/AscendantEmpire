@@ -36,4 +36,10 @@ public enum PermissionType
     /// panel is a much smaller thing to hand out than being able to destroy a game other people are playing.
     /// </remarks>
     DeleteGame = 6,
+
+    /// <summary>Run the Food Resource Simulator, which only reads.</summary>
+    /// <remarks>
+    /// Separate from <see cref="EntitySetupTool"/> so an account can run simulations without being able to edit the catalogues or seed the database.
+    /// </remarks>
+    FoodSimulator = 7,
 }

@@ -85,9 +85,11 @@ public sealed class EndpointAuthorizationTests
         ["DELETE /games"] = PermissionType.DeleteGame,
         ["DELETE /map-gallery/{id}"] = PermissionType.DeleteGame,
 
+        // The food simulator only reads, so it can be granted without the Entity Setup Tool's writes.
+        ["GET /food-simulator/values"] = PermissionType.FoodSimulator,
+        ["POST /food-simulator/comparison"] = PermissionType.FoodSimulator,
+
         // Entity setup tool: everything that writes to the shared catalogues, plus the dev-only actions.
-        ["GET /food-simulator/values"] = PermissionType.EntitySetupTool,
-        ["POST /food-simulator/comparison"] = PermissionType.EntitySetupTool,
         ["GET /system/seed/targets"] = PermissionType.EntitySetupTool,
         ["POST /system/seed"] = PermissionType.EntitySetupTool,
         ["POST /unit-design-catalogue/bulk"] = PermissionType.EntitySetupTool,

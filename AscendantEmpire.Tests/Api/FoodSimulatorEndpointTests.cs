@@ -78,7 +78,7 @@ public sealed class FoodSimulatorEndpointTests
 
     private async Task<HttpResponseMessage> PostAsync(string biome, long startingForage, object trial)
     {
-        using HttpClient client = _factory.CreateClientWithPermissions(PermissionType.EntitySetupTool);
+        using HttpClient client = _factory.CreateClientWithPermissions(PermissionType.FoodSimulator);
 
         object scenario = new
         {

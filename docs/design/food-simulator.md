@@ -4,7 +4,7 @@ The food simulator plays out one Settler and the village it founds, Round by Rou
 
 ## Using the page
 
-Open the Entity Setup Tool and press Food Resource Simulator in the toolbar's Testing group. The toolbar stays in reach, so a Biome can be edited or the database seeded with the simulator open, and it picks up the new figures. Set the scenario up on the left, press Run, and the current and trial results appear side by side on the right. Changing anything afterwards marks the results as out of date until Run is pressed again.
+Open the Entity Setup Tool and press Food Resource Simulator in the toolbar's Testing group. The page needs the `EntitySetupTool` permission, and the button appears only for an account that also holds `FoodSimulator`. The toolbar stays in reach, so a Biome can be edited or the database seeded with the simulator open, and it picks up the new figures. Set the scenario up on the left, press Run, and the current and trial results appear side by side on the right. Changing anything afterwards marks the results as out of date until Run is pressed again.
 
 | Tab | What it holds |
 | --- | --- |
@@ -20,7 +20,7 @@ Trial values are never saved. The page names where a lasting change to each one 
 
 ### The API
 
-Both endpoints need the `EntitySetupTool` permission, and both only read.
+Both endpoints need the `FoodSimulator` permission, and both only read. An account holding that permission alone can run simulations through the API without being able to edit a catalogue or seed the database.
 
 | Endpoint | What it does |
 | --- | --- |

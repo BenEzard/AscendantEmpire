@@ -8,6 +8,7 @@ import { FaBoxesStacked, FaDatabase, FaMountain, FaPlus, FaSitemap, FaTags, FaTr
 import { HiArrowPath, HiMagnifyingGlass, HiXMark } from "react-icons/hi2";
 import { GiGearHammer } from "react-icons/gi";
 
+import { hasPermission } from "@/api/authToken";
 import ToolBar from "@/components/ui/toolbar/Toolbar";
 import type { ToolBarGroup } from "@/components/ui/toolbar/Toolbar";
 import { ExportDialog, HamburgerMenu, ProgressOperationDialog, SearchTable, Toast, ToastViewport } from "@/components/ui";
@@ -83,6 +84,7 @@ export default function EntitySetupTool() {
   const [showTechnologyTree, setShowTechnologyTree] = useState(false);
 
   const [showFoodSimulator, setShowFoodSimulator] = useState(false);
+  const canRunFoodSimulator = useMemo(() => hasPermission("FoodSimulator"), []);
   const queryClient = useQueryClient();
 
   // Controls the target-selection dialog opened by the Database group's "Seed" button.
@@ -435,20 +437,24 @@ export default function EntitySetupTool() {
           },
         ],
       },
-      {
-        caption: "Testing",
-        buttons: [
-          {
-            key: "food-simulator",
-            icon: <FaWheatAwn />,
-            tooltip: "Food Resource Simulator",
-            onClick: () => {
-              setSearchKind(null);
-              setShowFoodSimulator(true);
+      ...(canRunFoodSimulator
+        ? [
+            {
+              caption: "Testing",
+              buttons: [
+                {
+                  key: "food-simulator",
+                  icon: <FaWheatAwn />,
+                  tooltip: "Food Resource Simulator",
+                  onClick: () => {
+                    setSearchKind(null);
+                    setShowFoodSimulator(true);
+                  },
+                },
+              ],
             },
-          },
-        ],
-      },
+          ]
+        : []),
       {
         caption: "Database",
         buttons: [
@@ -465,7 +471,7 @@ export default function EntitySetupTool() {
       },
     ],
     // recompiling and seed.isActive each drive a button's disabled state, so the groups rebuild when they flip.
-    [recompiling, seed.isActive, accountHeader, accountGroup],
+    [recompiling, seed.isActive, accountHeader, accountGroup, canRunFoodSimulator],
   );
 
   // Map the seed phase onto the two dialogs: the ProgressOperationDialog shows progress (active) and the
