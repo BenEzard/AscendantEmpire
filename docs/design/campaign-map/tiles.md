@@ -178,7 +178,7 @@ with the same biome values** (set by the map).
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Unexplored | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
 | Arid | 100 | 70 | 0 | 50 | 50% | 1 | 1 | 1 | 0 | 1 |
-| Coastal | 10 | 20 | 300 | 0 | 50% | 1 | 0 | 0 | 0 | 1 |
+| Coastal | 0 | 0 | 10 | 0 | 25% | 10 | 0 | 0 | 0 | 1 |
 | Desert | 50 | 40 | 0 | 0 | 25% | 1 | 0 | 1 | 0 | 1.5 |
 | Forest | 300 | 150 | 0 | 100 | 80% | 1 | 20 | 1 | 100 | 2 |
 | Grassland | 400 | 100 | 0 | 1000 | 50% | 1 | 1 | 1 | 0 | 1 |
@@ -186,12 +186,14 @@ with the same biome values** (set by the map).
 | Jungle | 350 | 150 | 0 | 0 | 100% | 1 | 30 | 1 | 100 | 3 |
 | Lake | 100 | 70 | 0 | 0 | 50% | 1 | 0 | 0 | 0 | 1 |
 | Mangrove | 100 | 70 | 0 | 0 | 50% | 1 | 10 | 1 | 0 | 1.5 |
-| Ocean | 0 | 70 | 0 | 50 | 50% | 0 | 0 | 0 | 0 | 1 |
+| Ocean | 0 | 0 | 0 | 0 | 25% | 2 | 0 | 0 | 0 | 1 |
 | Tundra | 100 | 70 | 0 | 10 | 50% | 1 | 1 | 1 | 0 | 1 |
 | Void | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
 | Woodland | 300 | 100 | 0 | 100 | 75% | 1 | 20 | 1 | 0 | 1 |
 
 (Hunt, Wood, and Stone above are *generic* resource types.)
+
+Coastal and Ocean Fish start low because technology opens them: see [Fishing the sea](tile-yield.md#fishing-the-sea).
 
 **Sustenance values** (Forage, Hunt, Fish, Fodder) can be depleted and renewed. The longer a unit stays on a tile — and the more individuals in it — the lower its forage gets. Depleted sustenance renews by the biome's **Regeneration Percent**: the share of each sustenance `Base` that regrows every round (the same percentage applies to all sustenance values on the tile). Only wild land depletes; how depletion and renewal are calculated is in [Tile yield](tile-yield.md).
 

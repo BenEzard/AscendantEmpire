@@ -363,7 +363,7 @@ The allocator is `SettlementWorkAllocation`; `SettlementHarvestCalculator` appli
 
 - **The owner is the Structure's owner** — `StructureInstance.OwnedByPlayerId`, which is where a settlement's ownership lives and what a conquest moves. A captured settlement therefore harvests against its new owner's values from the round after it changes hands, which in practice means its materials at the new owner's yield.
 - **Rounding goes against the settlement**, in thousandths, the same way the tile's own arithmetic rounds against the tile.
-- **Water in a territory harvests normally.** A tile is harvested for whatever its biome has a base value for, so an owned coastal tile gives its Fish and no rule is needed to tell land from water.
+- **Water in a territory harvests normally.** A tile is harvested for whatever its biome has a base value for, so an owned coastal tile gives its Fish and no rule is needed to tell land from water. How much Fish depends on the owner's technologies, and an ocean tile gives none before Outrigger Canoe: see [Fishing the sea](campaign-map/tile-yield.md#fishing-the-sea).
 
 ### Where it lands
 

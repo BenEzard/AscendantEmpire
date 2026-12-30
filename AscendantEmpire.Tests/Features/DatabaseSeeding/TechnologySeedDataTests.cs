@@ -2,7 +2,9 @@ using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.BackendContracts.Assets;
+using AscendantEmpire.BackendContracts.Biomes;
 using AscendantEmpire.BackendContracts.Technologies;
+using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.System;
 using AscendantEmpire.Domain.Enums.Technologies;
 
@@ -225,6 +227,83 @@ internal class TechnologySeedDataTests
         string?[] descriptions = [.. _technologies.Where(technology => technology.Requirements.Count > 0).Select(technology => technology.Description)];
 
         Assert.That(descriptions, Is.Not.Empty.And.None.Null);
+    }
+
+    [Test, Description("No grant gives only a percentage to a biome whose base is 0, because a percentage scales the base alone and the technology would silently do nothing.")]
+    public void ShouldNeverGrantOnlyAPercentageOfAZeroBase()
+    {
+        (BiomeType Biome, TileResource Resource)[] zeroBases = GetZeroBases();
+
+        string[] ineffectiveCodes = [.. _technologies
+            .Where(technology => technology.YieldModifierGrants.Any(grant =>
+                grant.FlatValue == 0 && grant.BiomeTypeId is BiomeType biome && zeroBases.Contains((biome, grant.Resource))))
+            .Select(technology => technology.Code)];
+
+        Assert.That(ineffectiveCodes, Is.Empty, $"Technologies granting a percentage of nothing: {string.Join(", ", ineffectiveCodes)}");
+    }
+
+    [Test, Description("A yield that starts at 0 is opened by one technology, which every other technology raising it needs first, so no bonus is a way round the gate.")]
+    public void ShouldOpenEachZeroBaseThroughASingleTechnology()
+    {
+        // Mandatory edges only: an optional prerequisite can be skipped, so it does not hold a gate shut.
+        ILookup<string, string> mandatoryPrerequisites = _technologies
+            .SelectMany(technology => technology.Prerequisites, (technology, prerequisite) => (technology.Code, Prerequisite: prerequisite))
+            .Where(edge => edge.Prerequisite.PrerequisiteKind == TechnologyPrerequisiteKind.Mandatory)
+            .ToLookup(edge => edge.Code, edge => edge.Prerequisite.PrerequisiteTechnologyCode);
+
+        string[][] openersByYield = [.. GetZeroBases()
+            .Select(zeroBase => _technologies
+                .Where(technology => technology.YieldModifierGrants.Any(grant =>
+                    grant.FlatValue > 0 && grant.Resource == zeroBase.Resource && (grant.BiomeTypeId is null || grant.BiomeTypeId == zeroBase.Biome)))
+                .Select(technology => technology.Code)
+                .ToArray())
+            .Where(raisers => raisers.Length > 0)
+            .Select(raisers => raisers.Where(code => !GetAncestors(code, mandatoryPrerequisites).Overlaps(raisers)).ToArray())];
+
+        Assert.That(openersByYield, Is.Not.Empty.And.All.Length.EqualTo(1));
+    }
+
+    private static HashSet<string> GetAncestors(string code, ILookup<string, string> prerequisitesByCode)
+    {
+        HashSet<string> ancestors = [];
+        Queue<string> pending = new(prerequisitesByCode[code]);
+
+        while (pending.TryDequeue(out string? ancestor))
+        {
+            if (ancestors.Add(ancestor))
+            {
+                foreach (string prerequisite in prerequisitesByCode[ancestor])
+                {
+                    pending.Enqueue(prerequisite);
+                }
+            }
+        }
+
+        return ancestors;
+    }
+
+    private static (BiomeType Biome, TileResource Resource)[] GetZeroBases()
+    {
+        return [.. BiomeSeedData.Build()
+            .SelectMany(_ => Enum.GetValues<TileResource>(), (biome, resource) => (Biome: biome, Resource: resource))
+            .Where(pair => GetBaseValue(pair.Biome, pair.Resource) == 0)
+            .Select(pair => (pair.Biome.BiomeType, pair.Resource))];
+    }
+
+    private static int? GetBaseValue(AddOrUpdateCampaignMapBiomeDto biome, TileResource resource)
+    {
+        return resource switch
+        {
+            TileResource.Forage => biome.BaseForageValue,
+            TileResource.Hunt => biome.BaseHuntValue,
+            TileResource.Fish => biome.BaseFishValue,
+            TileResource.RiverFish => biome.BaseRiverFishValue,
+            TileResource.Fodder => biome.BaseFodderValue,
+            TileResource.Wood => biome.BaseWoodValue,
+            TileResource.Stone => biome.BaseStoneValue,
+            TileResource.Bone => biome.BaseBoneValue,
+            _ => throw new ArgumentOutOfRangeException(nameof(resource), resource, "Not a tile resource.")
+        };
     }
 
     [Test, Description("The seed step runs after the biomes and geographies its requirements name, or a fresh database would reject the catalogue.")]

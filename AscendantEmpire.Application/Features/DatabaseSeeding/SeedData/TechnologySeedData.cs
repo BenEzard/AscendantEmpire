@@ -1483,6 +1483,15 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "WoodTools" }
+                ],
+                YieldModifierGrants =
+                [
+                    new UpsertTechnologyYieldModifierGrantDto
+                    {
+                        Resource = TileResource.Fish,
+                        BiomeTypeId = BiomeType.Coastal,
+                        FlatValue = 30
+                    }
                 ]
             },
             new UpsertTechnologyDto
@@ -1707,7 +1716,8 @@ internal static class TechnologySeedData
                 DirectedRequired = 2,
                 Prerequisites =
                 [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HabitatFamiliarisation" }
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "HabitatFamiliarisation" },
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "OutriggerCanoe" }
                 ],
                 YieldModifierGrants =
                 [
@@ -1715,7 +1725,7 @@ internal static class TechnologySeedData
                     {
                         Resource = TileResource.Fish,
                         BiomeTypeId = BiomeType.Ocean,
-                        PercentValue = 20
+                        FlatValue = 16
                     }
                 ]
             },
@@ -2339,6 +2349,12 @@ internal static class TechnologySeedData
                     {
                         Resource = TileResource.RiverFish,
                         PercentValue = 20
+                    },
+                    new UpsertTechnologyYieldModifierGrantDto
+                    {
+                        Resource = TileResource.Fish,
+                        BiomeTypeId = BiomeType.Coastal,
+                        FlatValue = 5
                     }
                 ]
             },
@@ -3000,13 +3016,22 @@ internal static class TechnologySeedData
             {
                 Code = "Canoe",
                 DisplayName = "Canoe",
-                Description = "Fishing bonus in coastal tiles",
+                Description = "",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Adzes" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Rafts" }
+                ],
+                YieldModifierGrants =
+                [
+                    new UpsertTechnologyYieldModifierGrantDto
+                    {
+                        Resource = TileResource.Fish,
+                        BiomeTypeId = BiomeType.Coastal,
+                        FlatValue = 5
+                    }
                 ]
             },
             new UpsertTechnologyDto
@@ -3290,7 +3315,7 @@ internal static class TechnologySeedData
                     {
                         Resource = TileResource.Fish,
                         BiomeTypeId = BiomeType.Coastal,
-                        PercentValue = 20
+                        FlatValue = 10
                     }
                 ]
             },
@@ -3364,12 +3389,28 @@ internal static class TechnologySeedData
             {
                 Code = "OutriggerCanoe",
                 DisplayName = "Outrigger Canoe",
-                Description = "Bonus: Fishing on coastal tiles",
+                Description = "",
                 Era = TechnologyEra.Stone,
                 DirectedRequired = 2,
                 Prerequisites =
                 [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Canoe" }
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Canoe" },
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Fishing" }
+                ],
+                YieldModifierGrants =
+                [
+                    new UpsertTechnologyYieldModifierGrantDto
+                    {
+                        Resource = TileResource.Fish,
+                        BiomeTypeId = BiomeType.Coastal,
+                        FlatValue = 10
+                    },
+                    new UpsertTechnologyYieldModifierGrantDto
+                    {
+                        Resource = TileResource.Fish,
+                        BiomeTypeId = BiomeType.Ocean,
+                        FlatValue = 80
+                    }
                 ]
             },
             new UpsertTechnologyDto

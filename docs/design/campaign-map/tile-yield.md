@@ -110,6 +110,23 @@ A **water** tile gains nothing. It already fishes its own biome, and a river mou
 
 River fish is ordinary yield once it is there: a Settlement harvests it, Forces eat it, on wild land it is counted in the tile's shared `Taken`, and it regrows against the river-raised base — so a riverbank gives back what was taken from it like anywhere else. That base uses the biome's own River Fish, whatever modifiers the Players on it hold.
 
+### Fishing the sea
+
+A Coastal tile has a Fish base of 10 and an Ocean tile a base of `0`. Technologies raise both with flat modifiers, since a percentage of so small a base would be worth little or nothing:
+
+| Technology | Coastal | Ocean |
+| --- | --- | --- |
+| Fishing | +30 | - |
+| Rafts | +5 | - |
+| Canoe | +5 | - |
+| Outrigger Canoe | +10 | +80 |
+| Coastal Familiarity | +10 | - |
+| Ocean Familiarity | - | +16 |
+
+Outrigger Canoe is what opens the Ocean. It needs Fishing, and Ocean Familiarity needs it, so nobody fishes the Ocean without both. Rafts and Canoe do not need Fishing, so a Player can hold their Coastal bonuses first.
+
+A Force at sea eats the same Fish, so without Outrigger Canoe it finds none on an Ocean tile and relies on what it carries. On wild water, regrowth uses the biome's base: a fished Coastal tile regrows 2.5 a round, while a fished Ocean tile regrows nothing and refills once it is left alone for a round.
+
 ### Farming bonuses
 
 Terrain improvements and equipment will add yield:

@@ -57,7 +57,7 @@ internal static class BiomeSeedData
                 IsPaintableOnCampaignMap = true,
                 MapEditorHtmlColor = "#0c92eb",
                 CanBeElevated = false,
-                BaseFishValue = 100,
+                BaseFishValue = 10,
                 BaseBoneValue = 10,
             },
             new AddOrUpdateCampaignMapBiomeDto
@@ -73,7 +73,8 @@ internal static class BiomeSeedData
                 IsPaintableOnCampaignMap = true,
                 MapEditorHtmlColor = "#063ea9",
                 CanBeElevated = false,
-                BaseFishValue = 200,
+                // 0, not null: technologies open the ocean, and no modifier can raise a null base.
+                BaseFishValue = 0,
                 BaseBoneValue = 2,
             },
             new AddOrUpdateCampaignMapBiomeDto
