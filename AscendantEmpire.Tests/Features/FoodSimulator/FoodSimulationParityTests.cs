@@ -60,7 +60,7 @@ namespace AscendantEmpire.Tests.Features.FoodSimulator;
 /// cannot quietly stop a scenario covering what it is here to cover.
 /// </para>
 /// <para>
-/// On SQL Server because the steps need raw SQL, transactions and <c>ExecuteDelete</c>. Surplus and spare workers are not compared, since the game stores neither.
+/// On SQL Server because the steps need raw SQL, transactions and <c>ExecuteDelete</c>. Surplus is not compared, since the game does not store it.
 /// </para>
 /// </remarks>
 [TestFixture]
@@ -123,10 +123,10 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
         await _services.DisposeAsync();
     }
 
-    [Test, Description("A village that is always fed matches the game every Round: the finishing Round with no meal, its first and last golden age Rounds and those after, its patches, river and full storehouse.")]
+    [Test, Description("A village that is always fed matches the game every Round: the finishing Round with no meal, its first and last golden age Rounds and those after, its patches, river, full storehouse and spare workers.")]
     public async Task ShouldMatchTheGameForAnAlwaysFedVillageAsync()
     {
-        FoodSimulationScenario scenario = BuildScenario(rounds: 16) with { StartingForage = ScaledAmount.FromWhole(49_900) };
+        FoodSimulationScenario scenario = BuildScenario(rounds: 16) with { StartingTroops = 300, StartingForage = ScaledAmount.FromWhole(49_900) };
 
         FoodSimulationResult simulated = FoodSimulation.Run(scenario, _values);
         IReadOnlyList<FoodSimulationRound> played = await PlayAsync(scenario);
@@ -142,6 +142,7 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
             Assert.That(RoundOf(simulated, finishedOnRound + GoldenAge.LENGTH_IN_ROUNDS).Joined, Is.GreaterThan(0));
             Assert.That(RoundOf(simulated, finishedOnRound + GoldenAge.LENGTH_IN_ROUNDS + 1).Joined, Is.Zero);
             Assert.That(simulated.Rounds.Any(round => round.FoodWasted > ScaledAmount.Zero), Is.True);
+            Assert.That(simulated.Rounds.Any(round => round.SpareWorkers > 0), Is.True);
             Assert.That(simulated.Rounds.Sum(round => round.Births), Is.GreaterThan(0));
             Assert.That(simulated.Rounds.Sum(round => round.Deaths), Is.Zero);
         }
@@ -358,7 +359,7 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
 
     private static FoodSimulationRound ToComparable(FoodSimulationRound round)
     {
-        return round with { Surplus = null, SpareWorkers = 0 };
+        return round with { Surplus = null };
     }
 
     /// <summary>
@@ -420,7 +421,7 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
 
             Standing atEnd = await ReadStandingAsync();
             (int births, int joined) = await ReadArrivalsAsync(roundNumber);
-            (ScaledAmount produced, ScaledAmount wasted, int tilesWorked) = await ReadHarvestAsync(roundNumber);
+            (ScaledAmount produced, ScaledAmount wasted, int tilesWorked, long spareWorkers) = await ReadHarvestAsync(roundNumber);
 
             rounds.Add(new FoodSimulationRound
             {
@@ -436,6 +437,7 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
                 FoodWasted = wasted,
                 FoodHeld = atEnd.FoodHeld,
                 TilesWorked = tilesWorked,
+                SpareWorkers = spareWorkers,
                 BuildProgress = beforeRoundEnd.BuildProgress
             });
         }
@@ -509,7 +511,7 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
         return (change?.Births ?? 0, change?.Arrivals ?? 0);
     }
 
-    private async Task<(ScaledAmount Produced, ScaledAmount Wasted, int TilesWorked)> ReadHarvestAsync(int roundNumber)
+    private async Task<(ScaledAmount Produced, ScaledAmount Wasted, int TilesWorked, long SpareWorkers)> ReadHarvestAsync(int roundNumber)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -518,10 +520,13 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
         // Finishing the village writes its own tile as harvested before anything has been, so without a harvest the rows say nothing.
         int tilesWorked = production.Count == 0 ? 0 : await context.SettlementExpansionTiles.CountAsync(tile => tile.Status != SettlementExpansionStatus.Planned);
 
+        long spareWorkers = await context.Settlements.Select(settlement => settlement.SpareWorkers).SingleOrDefaultAsync();
+
         return (
             PriceInRations(production.ToDictionary(row => row.AssetId, row => row.ProducedQuantity)),
             PriceInRations(production.ToDictionary(row => row.AssetId, row => row.LostQuantity)),
-            tilesWorked);
+            tilesWorked,
+            spareWorkers);
     }
 
     private ScaledAmount PriceInRations(Dictionary<int, long> amountsRaw)
