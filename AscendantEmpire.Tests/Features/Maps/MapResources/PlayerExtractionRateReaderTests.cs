@@ -31,10 +31,10 @@ internal class PlayerExtractionRateReaderTests : InMemoryTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(rates.GetStripRate(ExtractionMethod.Gather), Is.EqualTo(ScaledPercent.FromWholePercent(20)));
-            Assert.That(rates.GetStripRate(ExtractionMethod.Hunt), Is.EqualTo(ScaledPercent.FromWholePercent(20)));
-            Assert.That(rates.GetStripRate(ExtractionMethod.Fell), Is.EqualTo(ScaledPercent.FromWholePercent(10)));
-            Assert.That(rates.GetStripRate(ExtractionMethod.Fish), Is.EqualTo(ScaledPercent.FromWholePercent(20)));
+            foreach ((ExtractionMethod method, ScaledPercent baseRate) in ExtractionRateCalculator.BASE_STRIP_RATES)
+            {
+                Assert.That(rates.GetStripRate(method), Is.EqualTo(baseRate), $"{method}");
+            }
         }
     }
 
@@ -47,7 +47,7 @@ internal class PlayerExtractionRateReaderTests : InMemoryTestBase
         Assert.That(rates.GetStripRate(method), Is.Null);
     }
 
-    [Test, Description("A method's modifier and an every-method modifier add up: Fell +50% and +2 points everywhere give Fell 17% and Gather 22%.")]
+    [Test, Description("A method's modifier and an every-method modifier add up: Fell +50% and +2 points everywhere give Fell 5% and Gather 14%.")]
     public async Task ShouldAddTheEveryMethodModifierToEachMethodsOwnAsync()
     {
         await AddModifierAsync(_PLAYER_ID, sourceId: 10, ExtractionMethod.Fell, percent: 50, flatPoints: 0);
@@ -57,8 +57,8 @@ internal class PlayerExtractionRateReaderTests : InMemoryTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(rates.GetStripRate(ExtractionMethod.Fell), Is.EqualTo(ScaledPercent.FromWholePercent(17)));
-            Assert.That(rates.GetStripRate(ExtractionMethod.Gather), Is.EqualTo(ScaledPercent.FromWholePercent(22)));
+            Assert.That(rates.GetStripRate(ExtractionMethod.Fell), Is.EqualTo(ScaledPercent.FromWholePercent(5)));
+            Assert.That(rates.GetStripRate(ExtractionMethod.Gather), Is.EqualTo(ScaledPercent.FromWholePercent(14)));
         }
     }
 
@@ -69,7 +69,7 @@ internal class PlayerExtractionRateReaderTests : InMemoryTestBase
 
         PlayerExtractionRates rates = await ReadAsync(_PLAYER_ID);
 
-        Assert.That(rates.GetStripRate(ExtractionMethod.Fell), Is.EqualTo(ScaledPercent.FromWholePercent(10)));
+        Assert.That(rates.GetStripRate(ExtractionMethod.Fell), Is.EqualTo(ExtractionRateCalculator.BASE_STRIP_RATES[ExtractionMethod.Fell]));
     }
 
     private async Task<PlayerExtractionRates> ReadAsync(int playerId)

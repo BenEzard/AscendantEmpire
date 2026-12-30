@@ -286,7 +286,7 @@ internal class FoodSimulationTests
         {
             FoundingTile = new FoodSimulationTile(BiomeType.Grassland) { Patches = [new FoodSimulationPatch(_BERRIES_TYPE_ID) { Quantity = ScaledAmount.FromWhole(400) }] },
             HasGoldenAge = false,
-            Rounds = 12
+            Rounds = 20
         };
 
         FoodSimulationResult result = FoodSimulation.Run(scenario, BuildValues(grasslandForage: 200));

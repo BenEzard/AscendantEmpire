@@ -18,15 +18,15 @@ internal static class ExtractionRateCalculator
     /// Settlement.
     /// </summary>
     /// <remarks>
-    /// Set so that a fully staffed tile empties a berry patch in about 5 Rounds. Fell is lower so a forest outlasts it. Mine and Capture are absent: a seam needs a mine, and taking animals alive has rules of
-    /// its own.
+    /// Gathering is an early windfall, hunting and fishing last for the medium term, and a forest is a long-term feature of the land. Mine and Capture are absent: a
+    /// seam needs a mine, and taking animals alive has rules of its own.
     /// </remarks>
     public static readonly IReadOnlyDictionary<ExtractionMethod, ScaledPercent> BASE_STRIP_RATES = new Dictionary<ExtractionMethod, ScaledPercent>
     {
-        [ExtractionMethod.Gather] = ScaledPercent.FromWholePercent(20),
-        [ExtractionMethod.Hunt] = ScaledPercent.FromWholePercent(20),
-        [ExtractionMethod.Fell] = ScaledPercent.FromWholePercent(10),
-        [ExtractionMethod.Fish] = ScaledPercent.FromWholePercent(20)
+        [ExtractionMethod.Gather] = ScaledPercent.FromWholePercent(12),
+        [ExtractionMethod.Hunt] = ScaledPercent.FromPercent(4.5m),
+        [ExtractionMethod.Fell] = ScaledPercent.FromWholePercent(2),
+        [ExtractionMethod.Fish] = ScaledPercent.FromPercent(4.5m)
     };
 
     /// <param name="flatTotal">The sum of every applicable modifier's flat part, in percentage points.</param>

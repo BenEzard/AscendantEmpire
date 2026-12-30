@@ -314,7 +314,7 @@ A MapResource patch standing on a worked tile is harvested with it. Unlike the b
 
 **Two take modes.** A patch's **regrowth** is what it would grow this round at its current quantity, `MAX(MINIMUM_GROWTH, quantity × GrowthPercentage)`, counted even at its ceiling where regeneration grows nothing. Then:
 
-- **Strip:** `MIN(quantity, (regrowth + stripRate × FirstWorkedQuantity) × MIN(1, workers ÷ requirement))`. The patch runs down over several rounds, roughly `1 ÷ stripRate` of them whatever its size, then goes dormant and may die under the ordinary dormancy and reseed rules. This is the early game.
+- **Strip:** `MIN(quantity, (regrowth + stripRate × FirstWorkedQuantity) × MIN(1, workers ÷ requirement))`. On a fully staffed tile the patch runs down over a number of rounds that depends on its strip rate and growth rather than its size, then goes dormant and may die under the ordinary dormancy and reseed rules. This is the early game.
 - **Sustainable:** `MIN(quantity, regrowth × MIN(1, workers ÷ requirement))`. The patch holds steady. This is managed land, unlocked by technology.
 
 **`FirstWorkedQuantity`** is what the patch held when a settlement first worked it, a Distribution's being its total. It is recorded on the instance by the first harvest whose credit goes through, and stays fixed while the patch is worked: a neighbour spreading into the patch makes it last longer rather than strip faster, and a new owner inherits it. It is cleared when the patch is exhausted, so one that reseeds or is revived starts afresh.
@@ -325,8 +325,13 @@ The growth is that of the habitat covering the tile, without the owner's `Player
 
 | Method | Base strip rate | Rounds to empty a fully staffed patch |
 | --- | --- | --- |
-| Gather, Hunt, Fish | 20% of `FirstWorkedQuantity` | About 5, or 4 for a fast grower such as game birds, since the regrowth is taken too |
-| Fell | 10% of `FirstWorkedQuantity` | About 10 |
+| Gather | 12% of `FirstWorkedQuantity` | 7 to 8 |
+| Hunt, Fish | 4.5% of `FirstWorkedQuantity` | About 20, or 14 for a fast grower such as game birds, since the regrowth is taken too |
+| Fell | 2% of `FirstWorkedQuantity` | Nearly 50 |
+
+Berries are an early windfall, most of which arrives within a first village's golden age. Hunting and fishing carry it for the medium term, and a forest is a long-term feature of the land.
+
+**A short crew makes a patch last much longer.** It takes only its staffed share of the regrowth, while the patch regrows in full, so below a certain staffing the patch never runs out. A few workers can live off a herd that a full crew would hunt out.
 
 A rate rather than a per-worker amount, because patches worked the same way differ in size by orders of magnitude. It is a share of what the patch first held rather than of its ceiling, because most patches start well below their ceiling and a share of that would empty a small one in a round or two.
 
@@ -334,7 +339,7 @@ A rate rather than a per-worker amount, because patches worked the same way diff
 
 **Forces on the same patch.** No rule of its own. The harvest runs at the start of the round, so a Force taking or feeding from the patch during the round gets what is left, and a Force that strips it lowers what regrows for the settlement next round.
 
-With an example berry patch at its ceiling of 1,000 when first worked, and growth of 10%, stripping at 20% on a fully worked tile takes 300, 277, 254, 232 and then the last 94: exhausted in the fifth round.
+With an example berry patch at its ceiling of 1,000 when first worked, and growth of 10%, stripping at 12% on a fully worked tile takes 220, 206, 192, 178, 164, 150, 137 and then the last 35: exhausted in the eighth round.
 
 ### Labour
 

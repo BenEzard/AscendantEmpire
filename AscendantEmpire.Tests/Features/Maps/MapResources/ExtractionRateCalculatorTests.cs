@@ -7,7 +7,7 @@ namespace AscendantEmpire.Tests.Features.Maps.MapResources;
 /// Tests for <see cref="ExtractionRateCalculator"/>: the strip rate a Player works a kind of MapResource at, from its base and the Player's summed modifiers.
 /// </summary>
 /// <remarks>
-/// No database - the calculator is pure. The base is Gather's 20%.
+/// No database - the calculator is pure. The base is an example of 20%.
 /// </remarks>
 [TestFixture]
 internal class ExtractionRateCalculatorTests

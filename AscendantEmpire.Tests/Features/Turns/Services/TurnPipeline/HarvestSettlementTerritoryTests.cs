@@ -138,7 +138,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             NullLogger<HarvestSettlementTerritory>.Instance);
     }
 
-    [Test, Description("Pins the strip take on a fully worked tile: a berry patch first worked at 1,000 (growth 10%) gives 100 regrowth + 20% of that, banked and recorded, and drops to 700.")]
+    [Test, Description("Pins the strip take on a fully worked tile: a berry patch first worked at 1,000 (growth 10%) gives 100 regrowth + 12% of that, banked and recorded, and drops to 780.")]
     public async Task ShouldBankTheStripTakeOfAPatchOnAWorkedTileAsync()
     {
         (int instanceId, int berriesAssetId) = await AddBerryPatchAsync(_VILLAGE_TILE_ID, quantityWhole: 1_000);
@@ -150,13 +150,13 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(300)));
-            Assert.That(production.ProducedQuantity, Is.EqualTo(ScaledAmount.FromWhole(300).RawValue));
-            Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(700).RawValue));
+            Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(220)));
+            Assert.That(production.ProducedQuantity, Is.EqualTo(ScaledAmount.FromWhole(220).RawValue));
+            Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(780).RawValue));
         }
     }
 
-    [Test, Description("Pins that the first harvest records what the patch held and later ones keep it, so the second strips 20% of 1,000 again rather than of the 700 left.")]
+    [Test, Description("Pins that the first harvest records what the patch held and later ones keep it, so the second strips 12% of 1,000 again rather than of the 780 left.")]
     public async Task ShouldStripAShareOfWhatThePatchFirstHeldInEveryLaterRoundAsync()
     {
         (int instanceId, int berriesAssetId) = await AddBerryPatchAsync(_VILLAGE_TILE_ID, quantityWhole: 1_000);
@@ -164,10 +164,10 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         await _process.ProcessAsync(StartRoundContext());
         await _process.ProcessAsync(StartRoundContext());
 
-        // 300 the first Round, then 70 regrowth + 200.
+        // 220 the first Round, then 78 regrowth + 120.
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(570)));
+            Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(418)));
             Assert.That(await ReadFirstWorkedQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(1_000).RawValue));
         }
     }
@@ -187,7 +187,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("Pins that a half-staffed tile takes half its patch's strip take, since one crew works the tile and its patches together: 20 of 40 workers take 150.")]
+    [Test, Description("Pins that a half-staffed tile takes half its patch's strip take, since one crew works the tile and its patches together: 20 of 40 workers take 110.")]
     public async Task ShouldTakeTheStaffedShareOfAPatchOnAPartlyWorkedTileAsync()
     {
         await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: 20));
@@ -197,8 +197,8 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(150)));
-            Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(850).RawValue));
+            Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(110)));
+            Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(890).RawValue));
         }
     }
 
@@ -227,18 +227,18 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         Dictionary<int, long> amounts = await ReadAmountsAsync(instanceId);
 
-        // A take of 500.05 regrowth + 10% of the 10,001 first held: oak's share is 0.15 and stays; the log's is 1,500.
+        // A take of 500.05 regrowth + 2% of the 10,001 first held: oak's share is 0.07 and stays; the log's is 700.
         using (Assert.EnterMultipleScope())
         {
             Assert.That(CreditedTo(_VILLAGE_ID, oakAssetId), Is.EqualTo(ScaledAmount.Zero));
-            Assert.That(CreditedTo(_VILLAGE_ID, logAssetId), Is.EqualTo(ScaledAmount.FromWhole(1_500)));
+            Assert.That(CreditedTo(_VILLAGE_ID, logAssetId), Is.EqualTo(ScaledAmount.FromWhole(700)));
             Assert.That(amounts[oakAssetId], Is.EqualTo(ScaledAmount.FromWhole(1).RawValue));
-            Assert.That(amounts[logAssetId], Is.EqualTo(ScaledAmount.FromWhole(10_000 - 1_500).RawValue));
+            Assert.That(amounts[logAssetId], Is.EqualTo(ScaledAmount.FromWhole(10_000 - 700).RawValue));
             Assert.That(await ReadFirstWorkedQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(10_001).RawValue));
         }
     }
 
-    [Test, Description("Pins that tools speed the stripping: a +100% Fell modifier doubles Timber's 10% strip rate, so 500 regrowth + 2,000 is felled rather than 500 + 1,000.")]
+    [Test, Description("Pins that tools speed the stripping: a +100% Fell modifier doubles Timber's 2% strip rate, so 500 regrowth + 400 is felled rather than 500 + 200.")]
     public async Task ShouldStripFasterWithAnExtractionModifierAsync()
     {
         int logAssetId = await AddPatchAssetAsync("Test.Log");
@@ -247,7 +247,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         await _process.ProcessAsync(StartRoundContext());
 
-        Assert.That(CreditedTo(_VILLAGE_ID, logAssetId), Is.EqualTo(ScaledAmount.FromWhole(2_500)));
+        Assert.That(CreditedTo(_VILLAGE_ID, logAssetId), Is.EqualTo(ScaledAmount.FromWhole(900)));
     }
 
     [Test, Description("Pins that a Settlement that could not bank its harvest leaves its patches as they were, since nothing it stripped reached the stores.")]
@@ -267,7 +267,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("Pins that auto-selection counts a patch: with no diet, ranking is by materials, and a berry patch's 300 outweighs the second Grassland's 80, so the Desert is picked.")]
+    [Test, Description("Pins that auto-selection counts a patch: with no diet, ranking is by materials, and a berry patch's 220 outweighs the second Grassland's 80, so the Desert is picked.")]
     public async Task ShouldPickTheTileWhosePatchMakesItWorthMoreAsync()
     {
         await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT + _DESERT_REQUIREMENT));
@@ -291,9 +291,9 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(CreditedTo(_VILLAGE_ID, meatAssetId), Is.EqualTo(ScaledAmount.FromWhole(300)));
+            Assert.That(CreditedTo(_VILLAGE_ID, meatAssetId), Is.EqualTo(ScaledAmount.FromWhole(145)));
             Assert.That(CreditedTo(_VILLAGE_ID, hidesAssetId), Is.EqualTo(ScaledAmount.Zero));
-            Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(700).RawValue));
+            Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(855).RawValue));
         }
     }
 
