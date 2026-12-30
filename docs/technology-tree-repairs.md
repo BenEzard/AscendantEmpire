@@ -132,11 +132,21 @@ duplicating it, and never removes one added by hand.
 
 One consequence of that worth knowing: a technology's child collections — prerequisites, requirements, costs, grants, yield modifier grants, officer rank grants and experience sources — are **replaced wholesale** by the upsert, not merged. Omitting a collection clears it.
 
-## Clearing the catalogue for a full reseed
+## Removing a technology
 
-Because the seed never deletes, a technology **removed** from `TechnologySeedData.cs` stays in the
-database, still drawn by the tree viewer, until it is deleted by hand. Re-running the seed will not take
-it out. The same goes for a code that was renamed: the old row remains alongside the new one.
+Because the seed never deletes, a technology **removed** from `TechnologySeedData.cs` stays in the database, still drawn by the tree viewer, until it is deleted by hand. The same goes for a code that was renamed: the old row remains alongside the new one.
+
+The leftover row also keeps its sort order. Unless it was last in its era, the next seed gives that position to another technology and fails on `UX_Technology_Era_SortOrder`. Delete the row first, in the database you are seeding, then seed:
+
+```sql
+EXEC technology.DeleteTechnology @Code = 'SkinCanoe';
+```
+
+This removes the technology from every Player who has discovered or is researching it, in every game, and leaves all other research alone. It throws if no technology has that code.
+
+The procedure is created by a migration and names each table that references `technology.Technology`. A new table with a foreign key to it needs a migration that updates the procedure with the full `CREATE OR ALTER PROCEDURE`, or deleting a technology that table references will fail.
+
+## Clearing the catalogue for a full reseed
 
 Every foreign key into `technology.Technology` is `NoAction`, so the catalogue cannot be deleted while
 anything references it and the order below matters. Run it against the database you are reseeding:
