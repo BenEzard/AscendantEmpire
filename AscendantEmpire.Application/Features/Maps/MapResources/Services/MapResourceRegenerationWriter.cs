@@ -111,12 +111,14 @@ internal sealed class MapResourceRegenerationWriter : IMapResourceRegenerationWr
             {
                 Id = update.MapResourceInstanceId,
                 Quantity = update.Quantity,
+                FirstWorkedQuantity = update.FirstWorkedQuantity,
                 SpreadLimit = update.SpreadLimit,
                 DormantSinceRound = update.DormantSinceRound
             };
 
             context.MapResourceInstances.Attach(stub);
             context.Entry(stub).Property(instance => instance.Quantity).IsModified = true;
+            context.Entry(stub).Property(instance => instance.FirstWorkedQuantity).IsModified = true;
             context.Entry(stub).Property(instance => instance.SpreadLimit).IsModified = true;
             context.Entry(stub).Property(instance => instance.DormantSinceRound).IsModified = true;
         }

@@ -27,7 +27,7 @@ internal sealed record FoodSimulationRules
 
     public RiverBonusValues Rivers { get; init; } = RiverBonusValues.Default;
 
-    /// <summary>The share of a patch's ceiling stripped each Round, for each method a village works.</summary>
+    /// <summary>The share of what a patch held when first worked that is stripped each Round, for each method a village works.</summary>
     public IReadOnlyDictionary<ExtractionMethod, ScaledPercent> StripRates { get; init; } = ExtractionRateCalculator.BASE_STRIP_RATES;
 
     /// <summary>The share of the village's sick who recover each Round.</summary>

@@ -669,6 +669,9 @@ internal static class FoodSimulation
 
         private long? _quantityRaw = type.IsDistribution ? null : patch.Quantity.RawValue;
 
+        /// <summary>What it held when the village first worked it. Never cleared, since an exhausted patch stays empty here.</summary>
+        private long? _firstWorkedQuantityRaw;
+
         private IReadOnlyCollection<DistributedQuantity> _amounts = type.IsDistribution
             ? [.. patch.AmountByAssetId.Select(entry => new DistributedQuantity { AssetId = entry.Key, Amount = entry.Value.RawValue })]
             : [];
@@ -728,12 +731,14 @@ internal static class FoodSimulation
                 quantityRaw,
                 amounts,
                 yields,
-                _habitat.MaximumQuantity,
+                _firstWorkedQuantityRaw ?? quantityRaw,
                 _habitat.GrowthPercentage);
         }
 
         public void Charge(SettlementPatchTake take)
         {
+            _firstWorkedQuantityRaw ??= take.Patch.FirstWorkedQuantityRaw;
+
             if (_quantityRaw is long quantityRaw)
             {
                 _quantityRaw = Math.Max(0, quantityRaw - take.ChargeRaw);

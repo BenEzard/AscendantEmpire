@@ -17,6 +17,7 @@ internal sealed record MapResourceRegenerationInstance
     public BiomeType BiomeTypeId { get; init; }
     public CampaignMapGeographyType CampaignMapGeographyTypeId { get; init; }
     public long? Quantity { get; init; }
+    public long? FirstWorkedQuantity { get; init; }
     public int? SpreadLimit { get; init; }
     public int? DormantSinceRound { get; init; }
     public int SurvivalRounds { get; init; }

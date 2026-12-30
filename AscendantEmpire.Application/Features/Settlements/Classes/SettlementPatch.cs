@@ -19,7 +19,7 @@ internal readonly record struct PatchTile(int CampaignMapId, BiomeType BiomeType
 /// <param name="QuantityRaw">What the patch holds, raw; a Distribution's total across its <paramref name="Amounts"/>.</param>
 /// <param name="Amounts">A Distribution's Assets and their amounts; empty for any other kind.</param>
 /// <param name="Yields">The yields the owner receives, already filtered by their switches; empty for a Distribution, which gives all its Assets.</param>
-/// <param name="MaximumQuantityRaw">The ceiling of the habitat covering the patch's tile.</param>
+/// <param name="FirstWorkedQuantityRaw">What the patch held when a Settlement first worked it, raw, which is what it holds now where none has yet.</param>
 /// <param name="GrowthPercentage">The growth of the habitat covering the patch's tile, as a fraction.</param>
 internal sealed record SettlementPatch(
     int MapResourceInstanceId,
@@ -30,7 +30,7 @@ internal sealed record SettlementPatch(
     long QuantityRaw,
     IReadOnlyCollection<DistributedQuantity> Amounts,
     IReadOnlyCollection<SettlementPatchYield> Yields,
-    long MaximumQuantityRaw,
+    long FirstWorkedQuantityRaw,
     decimal GrowthPercentage);
 
 /// <summary>

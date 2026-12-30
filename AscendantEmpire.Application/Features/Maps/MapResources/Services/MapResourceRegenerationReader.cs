@@ -48,6 +48,7 @@ internal sealed class MapResourceRegenerationReader : IMapResourceRegenerationRe
                 BiomeTypeId = tile.BiomeTypeId,
                 CampaignMapGeographyTypeId = tile.CampaignMapGeographyTypeId,
                 Quantity = instance.Quantity,
+                FirstWorkedQuantity = instance.FirstWorkedQuantity,
                 SpreadLimit = instance.SpreadLimit,
                 DormantSinceRound = instance.DormantSinceRound,
                 // Required on a renewable type, so a null is a broken catalogue and should throw rather than default to a rule.

@@ -148,7 +148,7 @@ A trial can change:
 | Starvation severity | The Settler and the village alike |
 | Productivity and fertility | Each ration |
 | The percentage per river edge, and the Fish from a Medium and a Large edge | Every river |
-| Take rate | Each extraction method a village works patches by |
+| Take rate, a share of what a patch held when the village first worked it | Each extraction method a village works patches by |
 | Healing rate | The village, and separately the Settler on unowned land |
 | Golden age length, growth cap and newcomers | The village's golden age |
 

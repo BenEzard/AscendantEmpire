@@ -137,6 +137,7 @@ internal static class MapResourceRegenerationRules
         {
             MapResourceRegenerationCandidate revived = GetCandidate(candidatesById, revival.MapResourceInstanceId);
             revived.Quantity = revival.Quantity;
+            revived.FirstWorkedQuantity = null;
             revived.SpreadLimit = revival.SpreadLimit;
             revived.DormantSinceRound = null;
             revived.IsRevivedBySpread = true;
@@ -207,6 +208,7 @@ internal static class MapResourceRegenerationRules
         {
             case RegrowthOutcome.GoesDormant:
                 candidate.DormantSinceRound = currentRoundNumber;
+                candidate.FirstWorkedQuantity = null;
                 break;
 
             case RegrowthOutcome.Reseeds:
@@ -247,12 +249,16 @@ internal static class MapResourceRegenerationRules
                 continue;
             }
 
-            if (candidate.Quantity != asRead.Quantity || candidate.SpreadLimit != asRead.SpreadLimit || candidate.DormantSinceRound != asRead.DormantSinceRound)
+            if (candidate.Quantity != asRead.Quantity
+                || candidate.FirstWorkedQuantity != asRead.FirstWorkedQuantity
+                || candidate.SpreadLimit != asRead.SpreadLimit
+                || candidate.DormantSinceRound != asRead.DormantSinceRound)
             {
                 instanceUpdates.Add(new RegenerationInstanceUpdate
                 {
                     MapResourceInstanceId = asRead.MapResourceInstanceId,
                     Quantity = candidate.Quantity,
+                    FirstWorkedQuantity = candidate.FirstWorkedQuantity,
                     SpreadLimit = candidate.SpreadLimit,
                     DormantSinceRound = candidate.DormantSinceRound
                 });

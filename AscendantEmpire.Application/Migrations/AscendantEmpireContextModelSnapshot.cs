@@ -1223,6 +1223,9 @@ namespace AscendantEmpire.Application.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<long?>("FirstWorkedQuantity")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("GameId")
                         .HasColumnType("int");
 
@@ -1260,6 +1263,8 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.ToTable("MapResourceInstance", "game", t =>
                         {
+                            t.HasCheckConstraint("CK_MapResourceInstance_FirstWorkedQuantityPositive", "[FirstWorkedQuantity] IS NULL OR [FirstWorkedQuantity] > 0");
+
                             t.HasCheckConstraint("CK_MapResourceInstance_QuantityNonNegative", "[Quantity] IS NULL OR [Quantity] >= 0");
 
                             t.HasCheckConstraint("CK_MapResourceInstance_Slot", "[Slot] BETWEEN 1 AND 2");

@@ -62,6 +62,7 @@ internal sealed class MapResourceRegenerationCandidate(MapResourceRegenerationIn
     public RegenerationCandidateType RegenerationType { get; } = regenerationType;
 
     public long? Quantity { get; set; } = instance.Quantity;
+    public long? FirstWorkedQuantity { get; set; } = instance.FirstWorkedQuantity;
     public int? SpreadLimit { get; set; } = instance.SpreadLimit;
     public int? DormantSinceRound { get; set; } = instance.DormantSinceRound;
 
@@ -115,6 +116,7 @@ internal sealed record RegenerationInstanceUpdate
 {
     public int MapResourceInstanceId { get; init; }
     public long? Quantity { get; init; }
+    public long? FirstWorkedQuantity { get; init; }
     public int? SpreadLimit { get; init; }
     public int? DormantSinceRound { get; init; }
 }

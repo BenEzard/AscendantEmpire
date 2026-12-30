@@ -302,25 +302,27 @@ A MapResource patch standing on a worked tile is harvested with it. Unlike the b
 
 **Two take modes.** A patch's **regrowth** is what it would grow this round at its current quantity, `MAX(MINIMUM_GROWTH, quantity × GrowthPercentage)`, counted even at its ceiling where regeneration grows nothing. Then:
 
-- **Strip:** `MIN(quantity, (regrowth + stripRate × MaximumQuantity) × MIN(1, workers ÷ requirement))`. The patch runs down over several rounds, roughly `1 ÷ stripRate` of them from full, then goes dormant and may die under the ordinary dormancy and reseed rules. This is the early game.
+- **Strip:** `MIN(quantity, (regrowth + stripRate × FirstWorkedQuantity) × MIN(1, workers ÷ requirement))`. The patch runs down over several rounds, roughly `1 ÷ stripRate` of them whatever its size, then goes dormant and may die under the ordinary dormancy and reseed rules. This is the early game.
 - **Sustainable:** `MIN(quantity, regrowth × MIN(1, workers ÷ requirement))`. The patch holds steady. This is managed land, unlocked by technology.
 
-The ceiling and growth are the habitat's covering the tile, without the owner's `PlayerMapResourceModifier`. **Every settlement strips today.** The mode is meant to be a settlement setting with a Player-wide default, which is still to be built; both rules exist in `SettlementPatchHarvestCalculator`.
+**`FirstWorkedQuantity`** is what the patch held when a settlement first worked it, a Distribution's being its total. It is recorded on the instance by the first harvest whose credit goes through, and stays fixed while the patch is worked: a neighbour spreading into the patch makes it last longer rather than strip faster, and a new owner inherits it. It is cleared when the patch is exhausted, so one that reseeds or is revived starts afresh.
 
-**The strip rate** is per extraction method, raised by tools: `Base + Base × ΣPercent + ΣFlat`, floored at 0, from the owner's `PlayerExtractionModifier` rows. A modifier names one method, or none for every method; its flat part is in percentage points. Nothing grants extraction modifiers yet. The bases are placeholders to tune:
+The growth is that of the habitat covering the tile, without the owner's `PlayerMapResourceModifier`. **Every settlement strips today.** The mode is meant to be a settlement setting with a Player-wide default, which is still to be built; both rules exist in `SettlementPatchHarvestCalculator`.
 
-| Method | Base strip rate |
-| --- | --- |
-| Gather, Hunt, Fish | 20% of the ceiling |
-| Fell | 10% of the ceiling |
+**The strip rate** is per extraction method, raised by tools: `Base + Base × ΣPercent + ΣFlat`, floored at 0, from the owner's `PlayerExtractionModifier` rows. A modifier names one method, or none for every method; its flat part is in percentage points. Nothing grants extraction modifiers yet. The bases:
 
-A rate rather than a per-worker amount, because patches worked the same way differ in size by orders of magnitude: a share of the ceiling empties a berry patch and a forest in the same number of rounds.
+| Method | Base strip rate | Rounds to empty a fully staffed patch |
+| --- | --- | --- |
+| Gather, Hunt, Fish | 20% of `FirstWorkedQuantity` | About 5, or 4 for a fast grower such as game birds, since the regrowth is taken too |
+| Fell | 10% of `FirstWorkedQuantity` | About 10 |
+
+A rate rather than a per-worker amount, because patches worked the same way differ in size by orders of magnitude. It is a share of what the patch first held rather than of its ceiling, because most patches start well below their ceiling and a share of that would empty a small one in a round or two.
 
 **What it gives.** A single-quantity patch gives `take × amountPerUnit` of each yield switched on, and is charged the whole take: a yield switched off is extracted and lost. A Distribution's take is shared across its Assets in proportion to their amounts, each share floored to whole units, and it is charged only what the floors give, so a rare wood is only felled once its share reaches a whole unit ([Extraction](campaign-map/map-resources.md#extraction)). The Assets are banked and recorded with the tile's yield, and the patch is charged only once the settlement's credit goes through.
 
 **Forces on the same patch.** No rule of its own. The harvest runs at the start of the round, so a Force taking or feeding from the patch during the round gets what is left, and a Force that strips it lowers what regrows for the settlement next round.
 
-With an example berry patch of ceiling 1,000 and growth 10% on a fully worked tile, stripping at 20% from full takes 300, 277, 254, 232 and then the last 94: exhausted in the fifth round.
+With an example berry patch at its ceiling of 1,000 when first worked, and growth of 10%, stripping at 20% on a fully worked tile takes 300, 277, 254, 232 and then the last 94: exhausted in the fifth round.
 
 ### Labour
 

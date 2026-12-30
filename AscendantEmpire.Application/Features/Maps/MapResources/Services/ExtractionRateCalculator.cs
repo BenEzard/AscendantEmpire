@@ -4,8 +4,8 @@ using AscendantEmpire.Domain.Enums.MapResources;
 namespace AscendantEmpire.Application.Features.Maps.MapResources.Services;
 
 /// <summary>
-/// The one formula that turns an extraction method's base strip rate and a Player's summed extraction modifiers into the share of a patch's ceiling that Player's
-/// Settlements strip each Round.
+/// The one formula that turns an extraction method's base strip rate and a Player's summed extraction modifiers into the share of what a patch held when first
+/// worked that the Player's Settlements strip each Round.
 /// </summary>
 /// <remarks>
 /// <c>Base + Base × ΣPercent + ΣFlat</c>, the same shape as <see cref="Biomes.Services.LabourRequirementCalculator"/>, floored at 0. See
@@ -14,10 +14,11 @@ namespace AscendantEmpire.Application.Features.Maps.MapResources.Services;
 internal static class ExtractionRateCalculator
 {
     /// <summary>
-    /// Each method a Settlement works, at its share of the ceiling stripped per Round with no modifiers. A method absent here is never worked by a Settlement.
+    /// Each method a Settlement works, at its share of the first worked quantity stripped per Round with no modifiers. A method absent here is never worked by a
+    /// Settlement.
     /// </summary>
     /// <remarks>
-    /// Placeholders to tune. Fell is lower so a forest outlasts a berry patch. Mine and Capture are absent: a seam needs a mine, and taking animals alive has rules of
+    /// Set so that a fully staffed tile empties a berry patch in about 5 Rounds. Fell is lower so a forest outlasts it. Mine and Capture are absent: a seam needs a mine, and taking animals alive has rules of
     /// its own.
     /// </remarks>
     public static readonly IReadOnlyDictionary<ExtractionMethod, ScaledPercent> BASE_STRIP_RATES = new Dictionary<ExtractionMethod, ScaledPercent>

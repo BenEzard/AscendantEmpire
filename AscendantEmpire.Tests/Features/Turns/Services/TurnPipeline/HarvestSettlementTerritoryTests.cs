@@ -138,7 +138,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             NullLogger<HarvestSettlementTerritory>.Instance);
     }
 
-    [Test, Description("Pins the strip take on a fully worked tile: a full berry patch (ceiling 1,000, growth 10%) gives 100 regrowth + 20% of its ceiling, banked and recorded, and drops to 700.")]
+    [Test, Description("Pins the strip take on a fully worked tile: a berry patch first worked at 1,000 (growth 10%) gives 100 regrowth + 20% of that, banked and recorded, and drops to 700.")]
     public async Task ShouldBankTheStripTakeOfAPatchOnAWorkedTileAsync()
     {
         (int instanceId, int berriesAssetId) = await AddBerryPatchAsync(_VILLAGE_TILE_ID, quantityWhole: 1_000);
@@ -153,6 +153,22 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(300)));
             Assert.That(production.ProducedQuantity, Is.EqualTo(ScaledAmount.FromWhole(300).RawValue));
             Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(700).RawValue));
+        }
+    }
+
+    [Test, Description("Pins that the first harvest records what the patch held and later ones keep it, so the second strips 20% of 1,000 again rather than of the 700 left.")]
+    public async Task ShouldStripAShareOfWhatThePatchFirstHeldInEveryLaterRoundAsync()
+    {
+        (int instanceId, int berriesAssetId) = await AddBerryPatchAsync(_VILLAGE_TILE_ID, quantityWhole: 1_000);
+
+        await _process.ProcessAsync(StartRoundContext());
+        await _process.ProcessAsync(StartRoundContext());
+
+        // 300 the first Round, then 70 regrowth + 200.
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(570)));
+            Assert.That(await ReadFirstWorkedQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(1_000).RawValue));
         }
     }
 
@@ -189,7 +205,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
     [Test, Description("Pins that a patch holding less than its take gives what it holds and lands on 0, never below, ready for regeneration to class it dormant.")]
     public async Task ShouldTakeWhatIsLeftAndEmptyAPatchHoldingLessThanItsTakeAsync()
     {
-        (int instanceId, int berriesAssetId) = await AddBerryPatchAsync(_VILLAGE_TILE_ID, quantityWhole: 50);
+        (int instanceId, int berriesAssetId) = await AddBerryPatchAsync(_VILLAGE_TILE_ID, quantityWhole: 50, firstWorkedWhole: 1_000);
 
         await _process.ProcessAsync(StartRoundContext());
 
@@ -211,17 +227,18 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         Dictionary<int, long> amounts = await ReadAmountsAsync(instanceId);
 
-        // A take of 500.05 regrowth + 10% of a 20,000 ceiling: oak's share is 0.25 and stays; the log's is 2,499.8, floored to 2,499.
+        // A take of 500.05 regrowth + 10% of the 10,001 first held: oak's share is 0.15 and stays; the log's is 1,500.
         using (Assert.EnterMultipleScope())
         {
             Assert.That(CreditedTo(_VILLAGE_ID, oakAssetId), Is.EqualTo(ScaledAmount.Zero));
-            Assert.That(CreditedTo(_VILLAGE_ID, logAssetId), Is.EqualTo(ScaledAmount.FromWhole(2_499)));
+            Assert.That(CreditedTo(_VILLAGE_ID, logAssetId), Is.EqualTo(ScaledAmount.FromWhole(1_500)));
             Assert.That(amounts[oakAssetId], Is.EqualTo(ScaledAmount.FromWhole(1).RawValue));
-            Assert.That(amounts[logAssetId], Is.EqualTo(ScaledAmount.FromWhole(10_000 - 2_499).RawValue));
+            Assert.That(amounts[logAssetId], Is.EqualTo(ScaledAmount.FromWhole(10_000 - 1_500).RawValue));
+            Assert.That(await ReadFirstWorkedQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(10_001).RawValue));
         }
     }
 
-    [Test, Description("Pins that tools speed the stripping: a +100% Fell modifier doubles Timber's 10% strip rate, so 500 regrowth + 4,000 is felled rather than 500 + 2,000.")]
+    [Test, Description("Pins that tools speed the stripping: a +100% Fell modifier doubles Timber's 10% strip rate, so 500 regrowth + 2,000 is felled rather than 500 + 1,000.")]
     public async Task ShouldStripFasterWithAnExtractionModifierAsync()
     {
         int logAssetId = await AddPatchAssetAsync("Test.Log");
@@ -230,7 +247,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         await _process.ProcessAsync(StartRoundContext());
 
-        Assert.That(CreditedTo(_VILLAGE_ID, logAssetId), Is.EqualTo(ScaledAmount.FromWhole(4_500)));
+        Assert.That(CreditedTo(_VILLAGE_ID, logAssetId), Is.EqualTo(ScaledAmount.FromWhole(2_500)));
     }
 
     [Test, Description("Pins that a Settlement that could not bank its harvest leaves its patches as they were, since nothing it stripped reached the stores.")]
@@ -243,7 +260,11 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
 
         await _process.ProcessAsync(StartRoundContext());
 
-        Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(1_000).RawValue));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(1_000).RawValue));
+            Assert.That(await ReadFirstWorkedQuantityAsync(instanceId), Is.Null);
+        }
     }
 
     [Test, Description("Pins that auto-selection counts a patch: with no diet, ranking is by materials, and a berry patch's 300 outweighs the second Grassland's 80, so the Desert is picked.")]
@@ -894,10 +915,17 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
     /// <summary>
     /// A discovered berry patch on the tile: one berry per unit, a ceiling of 1,000 and 10% growth.
     /// </summary>
-    private async Task<(int InstanceId, int BerriesAssetId)> AddBerryPatchAsync(int tileId, int quantityWhole)
+    private async Task<(int InstanceId, int BerriesAssetId)> AddBerryPatchAsync(int tileId, int quantityWhole, int? firstWorkedWhole = null)
     {
         int berriesAssetId = await AddPatchAssetAsync("Test.Berries");
         int instanceId = await AddPatchAsync(tileId, "berries", ExtractionMethod.Gather, quantityWhole, (berriesAssetId, true));
+
+        if (firstWorkedWhole is int firstWorked)
+        {
+            await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+            (await context.MapResourceInstances.SingleAsync(instance => instance.Id == instanceId)).FirstWorkedQuantity = ScaledAmount.FromWhole(firstWorked).RawValue;
+            await context.SaveChangesAsync();
+        }
 
         return (instanceId, berriesAssetId);
     }
@@ -1004,6 +1032,13 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         });
 
         await context.SaveChangesAsync();
+    }
+
+    private async Task<long?> ReadFirstWorkedQuantityAsync(int instanceId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.MapResourceInstances.Where(instance => instance.Id == instanceId).Select(instance => instance.FirstWorkedQuantity).SingleAsync();
     }
 
     private async Task<long?> ReadQuantityAsync(int instanceId)

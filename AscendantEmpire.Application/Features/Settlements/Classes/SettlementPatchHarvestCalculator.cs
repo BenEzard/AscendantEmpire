@@ -10,7 +10,7 @@ namespace AscendantEmpire.Application.Features.Settlements.Classes;
 internal enum PatchTakeMode
 {
     /// <summary>
-    /// The early game: the regrowth plus a share of the ceiling, so a patch runs down over several Rounds and exhausts.
+    /// The early game: the regrowth plus a share of what the patch held when first worked, so it runs down over several Rounds and exhausts.
     /// </summary>
     Strip = 1,
 
@@ -25,9 +25,9 @@ internal enum PatchTakeMode
 /// </summary>
 /// <remarks>
 /// <para>
-/// Strip takes <c>regrowth + stripRate × ceiling</c>, sustainable takes the regrowth alone, and either is scaled by the tile's staffed fraction and capped at what
-/// the patch holds. The regrowth is what the patch would grow at its current quantity, counted even at its ceiling where regeneration grows nothing, so a full
-/// patch is not penalised. See <c>docs/superpowers/specs/2026-12-21-settlement-map-resource-harvest-design.md</c>.
+/// Strip takes <c>regrowth + stripRate × firstWorkedQuantity</c>, sustainable takes the regrowth alone, and either is scaled by the tile's staffed fraction and
+/// capped at what the patch holds. The regrowth is what the patch would grow at its current quantity, counted even at its ceiling where regeneration grows nothing,
+/// so a full patch is not penalised. See "MapResources on the territory" in <c>docs/design/settlements.md</c>.
 /// </para>
 /// <para>
 /// Every figure is raw fixed-point: quantities by <see cref="ScaledAmount.Scale"/>, the strip rate by <see cref="ScaledPercent.Scale"/>.
@@ -36,14 +36,14 @@ internal enum PatchTakeMode
 internal static class SettlementPatchHarvestCalculator
 {
     /// <param name="quantityRaw">What the patch holds; a Distribution's total.</param>
-    /// <param name="maximumQuantityRaw">The ceiling of the habitat covering the patch's tile.</param>
+    /// <param name="firstWorkedQuantityRaw">What the patch held when a Settlement first worked it, which the strip rate is a share of.</param>
     /// <param name="growthPercentage">The habitat's growth, as a fraction.</param>
     /// <param name="workers">The workers on the tile, from <see cref="SettlementWorkAllocation"/>.</param>
     /// <param name="requirement">The workers needed to work the tile fully, at least 1.</param>
     /// <returns>Units of the patch to take, never negative and never more than it holds.</returns>
     public static long CalculateTakeRaw(
         long quantityRaw,
-        long maximumQuantityRaw,
+        long firstWorkedQuantityRaw,
         decimal growthPercentage,
         ScaledPercent stripRate,
         long workers,
@@ -59,7 +59,7 @@ internal static class SettlementPatchHarvestCalculator
 
         if (mode == PatchTakeMode.Strip && stripRate.RawValue > 0)
         {
-            take += (Int128)maximumQuantityRaw * stripRate.RawValue / ScaledPercent.Scale;
+            take += (Int128)firstWorkedQuantityRaw * stripRate.RawValue / ScaledPercent.Scale;
         }
 
         if (workers < requirement)

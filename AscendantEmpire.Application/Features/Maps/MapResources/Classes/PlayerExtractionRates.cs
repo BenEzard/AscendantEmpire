@@ -31,7 +31,7 @@ internal sealed class PlayerExtractionRates(int playerId, IReadOnlyDictionary<Ex
     }
 
     /// <summary>
-    /// The share of a patch's ceiling the Player's Settlements strip each Round, or <see langword="null"/> for a method no Settlement works.
+    /// The share of what a patch held when first worked that the Player's Settlements strip each Round, or <see langword="null"/> for a method no Settlement works.
     /// </summary>
     public ScaledPercent? GetStripRate(ExtractionMethod method)
     {

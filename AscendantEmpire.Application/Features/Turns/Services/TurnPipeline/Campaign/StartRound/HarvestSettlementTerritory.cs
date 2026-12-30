@@ -50,8 +50,8 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </para>
 /// <para>
 /// <b>Patches are a stock.</b> A renewable MapResource on a worked tile, discovered and workable by the owner (<see cref="ISettlementPatchReader"/>), gives its regrowth
-/// plus the owner's strip rate for its extraction method times its ceiling, at the tile's staffed fraction (<see cref="SettlementPatchHarvestCalculator"/>). That is
-/// banked with the tile's yield and taken off the patch, only once the Settlement's credit goes through.
+/// plus the owner's strip rate for its extraction method times what it held when first worked, at the tile's staffed fraction
+/// (<see cref="SettlementPatchHarvestCalculator"/>). That is banked with the tile's yield and taken off the patch, only once the Settlement's credit goes through.
 /// </para>
 /// <para>
 /// Each Settlement's credit goes over on its own, so one Settlement with no bank does not stop the rest of the Game harvesting.
@@ -390,7 +390,7 @@ internal class HarvestSettlementTerritory(
     }
 
     /// <summary>
-    /// Takes what a Settlement harvested off the patches it worked.
+    /// Takes what a Settlement harvested off the patches it worked, and records what each held where this is the first time it has been worked.
     /// </summary>
     /// <remarks>
     /// Floored at 0 against the row as it stands, so a patch charged twice in one Round cannot go negative. A patch run to 0 is left for regeneration to class as
@@ -418,6 +418,13 @@ internal class HarvestSettlementTerritory(
 
         foreach (SettlementPatchTake take in patchTakes)
         {
+            MapResourceInstance? instance = instanceById.GetValueOrDefault(take.Patch.MapResourceInstanceId);
+
+            if (instance is not null)
+            {
+                instance.FirstWorkedQuantity ??= take.Patch.FirstWorkedQuantityRaw;
+            }
+
             if (take.Patch.IsDistribution)
             {
                 foreach ((int assetId, long amountRaw) in take.AssetsRawByAssetId)
@@ -431,7 +438,7 @@ internal class HarvestSettlementTerritory(
                 continue;
             }
 
-            if (instanceById.TryGetValue(take.Patch.MapResourceInstanceId, out MapResourceInstance? instance) && instance.Quantity is long quantity)
+            if (instance?.Quantity is long quantity)
             {
                 instance.Quantity = Math.Max(0, quantity - take.ChargeRaw);
             }

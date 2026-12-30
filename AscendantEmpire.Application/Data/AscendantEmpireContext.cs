@@ -2539,6 +2539,10 @@ public class AscendantEmpireContext : DbContext
                     "[Quantity] IS NULL OR [Quantity] >= 0");
 
                 table.HasCheckConstraint(
+                    "CK_MapResourceInstance_FirstWorkedQuantityPositive",
+                    "[FirstWorkedQuantity] IS NULL OR [FirstWorkedQuantity] > 0");
+
+                table.HasCheckConstraint(
                     "CK_MapResourceInstance_SpreadLimitNonNegative",
                     "[SpreadLimit] IS NULL OR [SpreadLimit] >= 0");
             });

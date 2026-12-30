@@ -12,6 +12,7 @@ using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Modifiers;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AscendantEmpire.Tests.Features.Settlements;
@@ -57,7 +58,7 @@ internal class SettlementPatchReaderTests : InMemoryTestBase
         _hidesAssetId = await AddAssetAsync(context, "RawMaterials.RawMaterials.Hides");
     }
 
-    [Test, Description("The ordinary case: a discovered renewable patch comes back with its quantity, its yield and the ceiling and growth of the habitat covering its tile.")]
+    [Test, Description("The ordinary case: a discovered renewable patch comes back with its quantity, its yield and the growth of the habitat covering its tile.")]
     public async Task ShouldReturnADiscoveredRenewablePatchWithItsHabitatAsync()
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -73,7 +74,7 @@ internal class SettlementPatchReaderTests : InMemoryTestBase
             Assert.That(patch.ExtractionMethod, Is.EqualTo(ExtractionMethod.Gather));
             Assert.That(patch.IsDistribution, Is.False);
             Assert.That(patch.QuantityRaw, Is.EqualTo(600_000));
-            Assert.That(patch.MaximumQuantityRaw, Is.EqualTo(_CEILING));
+            Assert.That(patch.FirstWorkedQuantityRaw, Is.EqualTo(600_000), "Nobody has worked it yet, so it is what it holds now.");
             Assert.That(patch.GrowthPercentage, Is.EqualTo(_GROWTH));
             Assert.That(patch.Yields, Is.EqualTo(new[] { new SettlementPatchYield(_berriesAssetId, _ONE_PER_UNIT) }).AsCollection);
         }
@@ -275,7 +276,20 @@ internal class SettlementPatchReaderTests : InMemoryTestBase
         IReadOnlyDictionary<int, IReadOnlyList<SettlementPatch>> byTile =
             await _reader.GetPatchesAsync(context, _GAME_ID, _PLAYER_ID, [new PatchTile(_TILE_ID, BiomeType.Grassland, CampaignMapGeographyType.Hilly)]);
 
-        Assert.That(byTile[_TILE_ID].Single().MaximumQuantityRaw, Is.EqualTo(3_000_000));
+        Assert.That(byTile[_TILE_ID].Single().GrowthPercentage, Is.EqualTo(0.2m));
+    }
+
+    [Test, Description("A patch already worked keeps the quantity recorded then, whoever owns it now, so its strip does not shrink as it runs down.")]
+    public async Task ShouldKeepTheFirstWorkedQuantityWhenThePatchHasBeenWorkedBeforeAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int typeId = await AddTypeAsync(context, "berries", [(_berriesAssetId, _ONE_PER_UNIT, true)]);
+        int instanceId = await AddDiscoveredInstanceAsync(context, typeId, quantityWhole: 600);
+        (await context.MapResourceInstances.SingleAsync(instance => instance.Id == instanceId)).FirstWorkedQuantity = 900_000;
+        await context.SaveChangesAsync();
+
+        Assert.That((await ReadTileAsync(context)).Single().FirstWorkedQuantityRaw, Is.EqualTo(900_000));
     }
 
     [Test, Description("Only the tiles asked about, in the Game asked about, are read, so one Settlement's harvest never draws on another's land.")]

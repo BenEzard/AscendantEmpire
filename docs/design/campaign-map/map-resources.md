@@ -76,7 +76,7 @@ Three things do. A Force **feeds** from a food patch it is standing on at the en
 
 ## Harvested by a Settlement
 
-A Settlement working a territory tile takes from the renewable patches on it as part of its harvest, through the same gates as taking a patch into cargo (discovery, research and yield switches), and Distributions included. A patch gives its **regrowth** — what it would grow this round at its current quantity — plus, while the Settlement is **stripping**, a share of its habitat's `MaximumQuantity` set by the owner's strip rate for the type's extraction method, all at the tile's staffed fraction and capped at what the patch holds. A stripped patch runs down over several rounds and then goes dormant under [Exhaustion and survival](#exhaustion-and-survival); a **sustainable** take is the regrowth alone and holds the patch steady. Every Settlement strips until the setting that switches it exists. The rules, the rates and the `PlayerExtractionModifier` that tools raise them through are in [settlements.md](../settlements.md#mapresources-on-the-territory).
+A Settlement working a territory tile takes from the renewable patches on it as part of its harvest, through the same gates as taking a patch into cargo (discovery, research and yield switches), and Distributions included. A patch gives its **regrowth** — what it would grow this round at its current quantity — plus, while the Settlement is **stripping**, a share of what it held when a Settlement first worked it (`FirstWorkedQuantity`, cleared when the patch is exhausted) set by the owner's strip rate for the type's extraction method, all at the tile's staffed fraction and capped at what the patch holds. A stripped patch runs down over several rounds and then goes dormant under [Exhaustion and survival](#exhaustion-and-survival); a **sustainable** take is the regrowth alone and holds the patch steady. Every Settlement strips until the setting that switches it exists. The rules, the rates and the `PlayerExtractionModifier` that tools raise them through are in [settlements.md](../settlements.md#mapresources-on-the-territory).
 
 ## Feeding from a patch
 
@@ -523,7 +523,7 @@ with an optional starting quantity and optional pinned scenario.
 
 | Table | Holds |
 | --- | --- |
-| `MapResourceInstance` | An instance on a tile: its slot (1 or 2), `Quantity`, `SpreadLimit`, the Round it went dormant, and its `EstimationFuzzyFactor`. |
+| `MapResourceInstance` | An instance on a tile: its slot (1 or 2), `Quantity`, `FirstWorkedQuantity`, `SpreadLimit`, the Round it went dormant, and its `EstimationFuzzyFactor`. |
 | `MapResourceInstanceAmount` | A Distribution instance's own amount of each Asset. |
 | `MapResourceInstanceLayer` | A stratified instance's layers: Asset (null when empty), quantity, fuzzy factor. |
 | `PlayerMapResourceTypeKnowledge` | The Round a Player first saw a MapResourceType, and the Round they researched it. |
@@ -644,10 +644,10 @@ the same tile's second slot, so tile 48813 is full.
 
 **`game.MapResourceInstance`** — what game creation creates from those placements:
 
-| Id | GameId | CampaignMapId | TypeId | Slot | Quantity | SpreadLimit | DormantSinceRound | EstimationFuzzyFactor | ScenarioId | CreatedOnRound |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 70114 | 93 | 120488 (4/5) | 7 | 1 | `NULL` | `NULL` | `NULL` | 0.082 | 301 | 0 |
-| 70115 | 93 | 120489 (5/5) | 7 | 1 | `NULL` | `NULL` | `NULL` | 0.114 | 302 | 0 |
+| Id | GameId | CampaignMapId | TypeId | Slot | Quantity | FirstWorkedQuantity | SpreadLimit | DormantSinceRound | EstimationFuzzyFactor | ScenarioId | CreatedOnRound |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 70114 | 93 | 120488 (4/5) | 7 | 1 | `NULL` | `NULL` | `NULL` | `NULL` | 0.082 | 301 | 0 |
+| 70115 | 93 | 120489 (5/5) | 7 | 1 | `NULL` | `NULL` | `NULL` | `NULL` | 0.114 | 302 | 0 |
 
 Two adjacent Forest tiles from one placement each, rolled onto **different scenarios** — one mixed
 oak, one an ebony stand. `Quantity` is null because the amounts are in child rows, `SpreadLimit` is

@@ -160,7 +160,7 @@ internal static class SettlementTileHarvestCalculator
 
         long takeRaw = SettlementPatchHarvestCalculator.CalculateTakeRaw(
             patch.QuantityRaw,
-            patch.MaximumQuantityRaw,
+            patch.FirstWorkedQuantityRaw,
             patch.GrowthPercentage,
             stripRate.Value,
             workers,

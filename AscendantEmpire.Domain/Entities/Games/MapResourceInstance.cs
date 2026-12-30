@@ -80,6 +80,15 @@ public class MapResourceInstance
     public long? Quantity { get; set; }
 
     /// <summary>
+    /// What the instance held when a Settlement first worked it, scaled as <see cref="Quantity"/> is, or <see langword="null"/> while none has since it was last exhausted.
+    /// </summary>
+    /// <remarks>
+    /// A Distribution's is its total. The Settlement strips a share of this each Round, so a patch of any size lasts about as long. It passes to a new owner with the
+    /// tile, and is cleared when the instance is exhausted.
+    /// </remarks>
+    public long? FirstWorkedQuantity { get; set; }
+
+    /// <summary>
     /// How many more spreads the instance can make, or <see langword="null"/> for a type that never spreads.
     /// </summary>
     /// <remarks>

@@ -48,6 +48,7 @@ internal sealed class SettlementPatchReader(IMapResourceRegenerationReader regen
                 row.Instance.MapResourceTypeId,
                 row.Instance.Slot,
                 row.Instance.Quantity,
+                row.Instance.FirstWorkedQuantity,
                 row.Type.IsDistribution,
                 row.Type.ExtractionMethod,
                 row.Type.RequiresResearchToExtract
@@ -100,7 +101,7 @@ internal sealed class SettlementPatchReader(IMapResourceRegenerationReader regen
 
             PatchTile tile = tileById[instance.CampaignMapId];
 
-            // A tile repainted out of its type's habitat: regeneration skips it too, so there is no ceiling to measure a take against.
+            // A tile repainted out of its type's habitat: regeneration skips it too, so there is no growth to measure a take against.
             RenewableHabitat? habitat = MapResourceRegenerationRules.FindHabitat(habitatsByType, instance.MapResourceTypeId, tile.BiomeTypeId, tile.GeographyTypeId);
 
             if (habitat is null)
@@ -154,7 +155,7 @@ internal sealed class SettlementPatchReader(IMapResourceRegenerationReader regen
                 quantity,
                 amounts,
                 yields,
-                habitat.MaximumQuantity,
+                instance.FirstWorkedQuantity ?? quantity,
                 habitat.GrowthPercentage));
         }
 

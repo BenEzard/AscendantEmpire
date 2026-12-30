@@ -42,7 +42,7 @@ public interface IFoodSimulatorValues
     decimal MediumRiverFish { get; }
     decimal LargeRiverFish { get; }
 
-    /// <summary>The share of a patch's maximum taken each Round, for each method a village works.</summary>
+    /// <summary>The share of what a patch held when first worked that is taken each Round, for each method a village works.</summary>
     IReadOnlyCollection<IFoodSimulatorTakeRate> TakeRates { get; }
 
     decimal VillageHealingPercent { get; }

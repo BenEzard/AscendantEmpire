@@ -191,6 +191,38 @@ internal sealed class MapResourceRegenerationRulesTests
         Assert.That(MapResourceRegenerationRules.DecideRegrowth(candidate, _SEED, currentRoundNumber: _DORMANT_SINCE_ROUND + 1), Is.EqualTo(RegrowthOutcome.StaysDormant));
     }
 
+    [Test, Description("An exhausted instance forgets what it held when first worked, so one that comes back is stripped by its own size, not its old one.")]
+    public void ShouldClearTheFirstWorkedQuantityWhenItGoesDormant()
+    {
+        MapResourceRegenerationCandidate candidate = Candidate(Instance(quantity: 0) with { FirstWorkedQuantity = 5_000_000 }, BerryHabitat(), RegenerationCandidateType.Revive);
+
+        MapResourceRegenerationRules.ApplyRegrowth(candidate, _SEED, _DORMANT_SINCE_ROUND);
+
+        Assert.That(MapResourceRegenerationRules.BuildPlan([candidate], new MapResourceSpreadPlan()).InstanceUpdates.Single().FirstWorkedQuantity, Is.Null);
+    }
+
+    [Test, Description("An instance exhausted and revived by a spread in the same Round never goes dormant, so the revival has to clear what it first held.")]
+    public void ShouldClearTheFirstWorkedQuantityWhenASpreadRevivesIt()
+    {
+        MapResourceRegenerationCandidate target = Candidate(Instance(quantity: 0) with { FirstWorkedQuantity = 5_000_000 }, BerryHabitat(), RegenerationCandidateType.Revive);
+
+        MapResourceRegenerationRules.ApplySpreadPlan(
+            ById(target),
+            new MapResourceSpreadPlan { Revivals = [new SpreadRevival { MapResourceInstanceId = target.Instance.MapResourceInstanceId, Quantity = 1_000_000, SpreadLimit = 2 }] });
+
+        Assert.That(target.FirstWorkedQuantity, Is.Null);
+    }
+
+    [Test, Description("Growth writes the whole row, so it must carry the first worked quantity through rather than blank it.")]
+    public void ShouldKeepTheFirstWorkedQuantityWhenThePatchGrows()
+    {
+        MapResourceRegenerationCandidate candidate = Candidate(Instance(quantity: 2_000_000) with { FirstWorkedQuantity = 5_000_000 }, BerryHabitat(), RegenerationCandidateType.Grow);
+
+        MapResourceRegenerationRules.ApplyGrowth(candidate);
+
+        Assert.That(MapResourceRegenerationRules.BuildPlan([candidate], new MapResourceSpreadPlan()).InstanceUpdates.Single().FirstWorkedQuantity, Is.EqualTo(5_000_000));
+    }
+
     [Test, Description("A reseeded instance comes back at its growth share of its ceiling, and is no longer dormant.")]
     public void ShouldRestoreTheQuantityAndClearDormancyWhenItReseeds()
     {
