@@ -2848,17 +2848,6 @@ internal static class TechnologySeedData
             },
             new UpsertTechnologyDto
             {
-                Code = "SkinCanoe",
-                DisplayName = "Skin Canoe",
-                Era = TechnologyEra.Stone,
-                DirectedRequired = 2,
-                Prerequisites =
-                [
-                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Rafts" }
-                ]
-            },
-            new UpsertTechnologyDto
-            {
                 Code = "Sling",
                 DisplayName = "Sling",
                 Description = "Weapon: Sling, Specialist: Slinger",
