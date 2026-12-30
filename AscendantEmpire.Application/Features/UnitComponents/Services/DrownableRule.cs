@@ -19,7 +19,7 @@ internal static class DrownableRule
     /// <summary>
     /// The tags that let a Unit swim, and so can be lost to a heavy load. A new swimming tag only has to be added here.
     /// </summary>
-    private static readonly HashSet<string> _swimmingTagCodes = new(UnitComponentReconciler.CODE_COMPARER) { CapabilityTagCodes.WATER_BORNE };
+    private static readonly HashSet<string> _swimmingTagCodes = new(UnitComponentReconciler.CODE_COMPARER) { CapabilityTagCodes.WATER_BORNE, CapabilityTagCodes.CAN_LEARN_SWIMMING };
 
     /// <summary>
     /// How many times over its carried weight a body's Power has to be for it to swim.

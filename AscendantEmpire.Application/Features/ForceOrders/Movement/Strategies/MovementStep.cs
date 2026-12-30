@@ -23,4 +23,7 @@ internal sealed record MovementStep
 
     /// <summary>The rivers the step crosses and runs alongside.</summary>
     public required RiverStepEffect Rivers { get; init; }
+
+    /// <summary>What the Unit taking the step is capable of, including what its Player has learned.</summary>
+    public IReadOnlyCollection<string> UnitTagCodes { get; init; } = [];
 }

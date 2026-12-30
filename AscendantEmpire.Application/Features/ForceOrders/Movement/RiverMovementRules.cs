@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Features.ForceOrders.Movement.Strategies;
+using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Maps;
 
 namespace AscendantEmpire.Application.Features.ForceOrders.Movement;
@@ -104,13 +105,14 @@ internal static class RiverMovementRules
     /// </summary>
     /// <remarks>
     /// A step can both cross a river and run along another, such as crossing a tributary beside a main river, and then both apply. A Large crossing adds
-    /// nothing here, because the Land strategy refuses it before any cost is asked for.
+    /// nothing here, because the Land strategy only lets an amphibious Unit make one, and those cross for free.
     /// </remarks>
     internal static decimal GetLandStepCost(MovementStep step)
     {
         ArgumentNullException.ThrowIfNull(step);
 
-        decimal crossingCost = step.Rivers.Crossed == RiverWidth.Medium ? MEDIUM_RIVER_CROSSING_COST : 0m;
+        bool paysToCross = step.Rivers.Crossed == RiverWidth.Medium && !SwimmingRules.HasTag(step.UnitTagCodes, CapabilityTagCodes.AMPHIBIOUS);
+        decimal crossingCost = paysToCross ? MEDIUM_RIVER_CROSSING_COST : 0m;
 
         decimal alongReduction = step.Rivers.Along switch
         {

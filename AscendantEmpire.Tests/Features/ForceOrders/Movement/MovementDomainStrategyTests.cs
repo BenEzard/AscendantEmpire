@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.ForceOrders.Movement.Strategies;
+using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Maps;
 
 namespace AscendantEmpire.Tests.Features.ForceOrders.Movement;
@@ -121,36 +122,63 @@ internal class MovementDomainStrategyTests
     }
 
     /// <summary>A step onto the given tile with the given rivers, from dry land, straight on.</summary>
-    private static MovementStep Step(MovementTargetTile target, RiverWidth crossed = RiverWidth.None, RiverWidth along = RiverWidth.None)
+    private static MovementStep Step(MovementTargetTile target, RiverWidth crossed = RiverWidth.None, RiverWidth along = RiverWidth.None, params string[] unitTagCodes)
     {
         return new MovementStep
         {
             Target = target,
             OriginIsWater = false,
             IsDiagonal = false,
-            Rivers = new RiverStepEffect(crossed, along, RiverWidth.None)
+            Rivers = new RiverStepEffect(crossed, along, RiverWidth.None),
+            UnitTagCodes = unitTagCodes
         };
     }
 
-    [Test, Description("A Land Force can cross a Medium river but nothing carries it over a Large one until bridges or fords exist.")]
-    public void ShouldRefuseALandForceALargeRiverCrossing()
+    [Test, Description("A swimmer crosses a Medium river at a cost and an amphibious Unit any river for free, while a heavy load stops neither on the campaign map.")]
+    public void ShouldCrossRiversByTag([Values] RiverWidth crossed, [Values] bool isWaterBorne, [Values] bool isAmphibious, [Values] bool isDrownable)
+    {
+        List<string> tagCodes = [];
+
+        if (isWaterBorne)
+        {
+            tagCodes.Add(CapabilityTagCodes.WATER_BORNE);
+        }
+
+        if (isAmphibious)
+        {
+            tagCodes.Add(CapabilityTagCodes.AMPHIBIOUS);
+        }
+
+        if (isDrownable)
+        {
+            tagCodes.Add(CapabilityTagCodes.DROWNABLE);
+        }
+
+        var strategy = new LandMovementStrategy();
+        MovementStep step = Step(LandTile(), crossed, unitTagCodes: [.. tagCodes]);
+        bool canCross = crossed == RiverWidth.None || isAmphibious || (crossed == RiverWidth.Medium && isWaterBorne);
+
+        Assert.That(strategy.GetStepRefusal(step), canCross ? Is.Null : Is.Not.Null);
+
+        if (canCross)
+        {
+            decimal crossingCost = crossed == RiverWidth.None || isAmphibious ? 0m : RiverMovementRules.MEDIUM_RIVER_CROSSING_COST;
+            Assert.That(strategy.GetStepCost(step), Is.EqualTo(LandTile().MovementCost + crossingCost));
+        }
+    }
+
+    [Test, Description("The Player is told what stops the crossing: the width, a skill not yet learned, or a body that cannot swim at all.")]
+    public void ShouldSayWhyALandForceCannotCross()
     {
         var strategy = new LandMovementStrategy();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(strategy.GetStepRefusal(Step(LandTile(), crossed: RiverWidth.Medium)), Is.Null);
-            Assert.That(strategy.GetStepRefusal(Step(LandTile(), crossed: RiverWidth.Large)), Is.EqualTo("Cannot cross a large river."));
-            Assert.That(strategy.GetStepRefusal(Step(WaterTile())), Is.EqualTo("Cannot enter water."), "The tile rule still comes first.");
+            Assert.That(strategy.GetStepRefusal(Step(LandTile(), crossed: RiverWidth.Medium)), Is.EqualTo("Cannot swim across a medium river."));
+            Assert.That(strategy.GetStepRefusal(Step(LandTile(), crossed: RiverWidth.Medium, unitTagCodes: CapabilityTagCodes.CAN_LEARN_SWIMMING)), Is.EqualTo(SwimmingRules.NOT_LEARNED_MESSAGE));
+            Assert.That(strategy.GetStepRefusal(Step(LandTile(), crossed: RiverWidth.Large, unitTagCodes: CapabilityTagCodes.CAN_LEARN_SWIMMING)), Is.EqualTo("Cannot cross a large river."));
+            Assert.That(strategy.GetStepRefusal(Step(WaterTile(), unitTagCodes: CapabilityTagCodes.AMPHIBIOUS)), Is.EqualTo("Cannot enter water."), "The tile rule still comes first.");
         }
-    }
-
-    [Test, Description("Land Forces are the ones rivers slow and speed, so their step cost is the tile's cost adjusted for the rivers.")]
-    public void ShouldPriceALandStepWithItsRivers()
-    {
-        var strategy = new LandMovementStrategy();
-
-        Assert.That(strategy.GetStepCost(Step(LandTile(), crossed: RiverWidth.Medium)), Is.EqualTo(1m + RiverMovementRules.MEDIUM_RIVER_CROSSING_COST));
     }
 
     [Test, Description("Rivers are no obstacle to flight or orbit: a Large crossing is neither refused nor charged, and a run along one is no cheaper.")]

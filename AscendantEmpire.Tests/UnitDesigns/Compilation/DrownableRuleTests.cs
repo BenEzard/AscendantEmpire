@@ -21,9 +21,11 @@ internal class DrownableRuleTests
     [TestCase(6_000, true, Description = "A settler's camping materials are far too heavy to swim with.")]
     public void ShouldDrownASwimmerOnlyOverAQuarterOfItsPower(long carriedWeight, bool expected)
     {
-        bool isDrownable = DrownableRule.IsDrownable([CapabilityTagCodes.WATER_BORNE], bodyPowerRaw: _HUMAN_BODY_POWER, carriedWeightRaw: carriedWeight);
+        string[] swimmingTagCodes = [CapabilityTagCodes.WATER_BORNE, CapabilityTagCodes.CAN_LEARN_SWIMMING];
 
-        Assert.That(isDrownable, Is.EqualTo(expected));
+        IEnumerable<bool> results = swimmingTagCodes.Select(tagCode => DrownableRule.IsDrownable([tagCode], bodyPowerRaw: _HUMAN_BODY_POWER, carriedWeightRaw: carriedWeight));
+
+        Assert.That(results, Is.All.EqualTo(expected));
     }
 
     [Test, Description("A Unit that cannot swim is never drownable however much it carries, and amphibious is not a swimming tag.")]

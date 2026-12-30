@@ -36,7 +36,7 @@ internal interface IMovementDomainStrategy
     /// <remarks>
     /// <para>
     /// The step handler asks this; the fog-of-war read asks <see cref="GetEntryRefusal"/>. They differ only where a step's shape matters, which today
-    /// means rivers: a Land Force cannot cross a Large river, and a ship can leave the sea to sail up one. Impassable tiles are refused before either
+    /// means rivers: a Land Force needs the right tag to cross one, and a ship can leave the sea to sail up one. Impassable tiles are refused before either
     /// is consulted.
     /// </para>
     /// </remarks>

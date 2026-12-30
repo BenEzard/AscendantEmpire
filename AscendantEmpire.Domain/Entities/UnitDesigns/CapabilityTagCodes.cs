@@ -46,13 +46,19 @@ public static class CapabilityTagCodes
     public const string CONSPICUOUS = "conspicuous";
 
     /// <summary>
-    /// Lets a Unit swim Medium rivers and lakes, slowly, unless it is <see cref="DROWNABLE"/>.
+    /// Lets a Unit swim Medium rivers and lakes, slowly. One that is <see cref="DROWNABLE"/> cannot do so on a battle map.
     /// </summary>
-    /// <remarks>Carried by bodies, the human among them. Does not open coastal water or ocean.</remarks>
+    /// <remarks>Meant for bodies that swim naturally. Does not open coastal water or ocean.</remarks>
     public const string WATER_BORNE = "water-borne";
 
     /// <summary>
-    /// Lets a Unit cross any river or lake at no extra cost, whatever it carries.
+    /// Makes a Unit count as <see cref="WATER_BORNE"/> once its Player has discovered Swimming.
+    /// </summary>
+    /// <remarks>Carried by the human body.</remarks>
+    public const string CAN_LEARN_SWIMMING = "can-learn-swimming";
+
+    /// <summary>
+    /// Lets a Unit cross any river at no extra cost, whatever it carries, and lakes on a battle map.
     /// </summary>
     /// <remarks>Meant for bodies. Does not open coastal water or ocean.</remarks>
     public const string AMPHIBIOUS = "amphibious";

@@ -57,10 +57,16 @@ internal static class BattleGroupStepRules
         return x >= first && x <= last && y >= first && y <= last;
     }
 
+    /// <param name="playerId">The Player who owns every one of the Units, whose discoveries decide what they have learned.</param>
     /// <returns>How each template moves. One without a compiled snapshot is left out.</returns>
-    internal static async Task<Dictionary<int, BattleMovementProfile>> ReadProfilesAsync(AscendantEmpireContext context, IEnumerable<BattleUnit> units, CancellationToken cancelToken)
+    internal static async Task<Dictionary<int, BattleMovementProfile>> ReadProfilesAsync(
+        AscendantEmpireContext context,
+        int playerId,
+        IEnumerable<BattleUnit> units,
+        CancellationToken cancelToken)
     {
         int[] templateIds = [.. units.Select(unit => unit.UnitInstance.UnitTemplateId).Distinct()];
+        bool hasDiscoveredSwimming = await SwimmingRules.HasDiscoveredSwimmingAsync(context, playerId, cancelToken);
 
         // Scalars only: the in-memory provider cannot read back the snapshot's damage profiles.
         return await context.CompiledUnitTemplates
@@ -76,7 +82,12 @@ internal static class BattleGroupStepRules
             })
             .ToDictionaryAsync(
                 compiled => compiled.UnitTemplateId,
-                compiled => new BattleMovementProfile(compiled.DisplayName, compiled.MovementDomain, compiled.MovementClass, compiled.BattlefieldMovementPoints, compiled.TagCodes),
+                compiled => new BattleMovementProfile(
+                    compiled.DisplayName,
+                    compiled.MovementDomain,
+                    compiled.MovementClass,
+                    compiled.BattlefieldMovementPoints,
+                    SwimmingRules.AddLearnedTags(compiled.TagCodes, hasDiscoveredSwimming)),
                 cancelToken);
     }
 

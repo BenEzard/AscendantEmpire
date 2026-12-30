@@ -122,7 +122,7 @@ internal class SplitBattleForceHandler(
             return Refuse(request, [_CHANGED_MESSAGE]);
         }
 
-        Dictionary<int, BattleMovementProfile> profilesByTemplateId = await BattleGroupStepRules.ReadProfilesAsync(context, members, cancelToken);
+        Dictionary<int, BattleMovementProfile> profilesByTemplateId = await BattleGroupStepRules.ReadProfilesAsync(context, request.PlayerId, members, cancelToken);
         bool isOwnTurn = await BattleTurnQueueQuery.IsTakingTurnAsync(context, request.GameId, request.PlayerId, battle.Id, cancelToken);
 
         // Each part's own tile is judged below, so whether any tile is open does not matter here.

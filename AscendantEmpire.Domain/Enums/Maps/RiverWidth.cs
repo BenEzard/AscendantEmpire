@@ -23,9 +23,9 @@ public enum RiverWidth : byte
     /// <summary>No river along this edge.</summary>
     None = 0,
 
-    /// <summary>A river a Land Force can cross, at a cost.</summary>
+    /// <summary>A river a Land Force that can swim can cross, at a cost.</summary>
     Medium = 1,
 
-    /// <summary>A river no Land Force can cross until bridges or fords exist, and which Water Forces can sail up.</summary>
+    /// <summary>A river only an amphibious Land Force can cross, and which Water Forces can sail up.</summary>
     Large = 2,
 }

@@ -155,7 +155,7 @@ internal sealed class GetPlayerBattleMapHandler(
             .Where(unit => ownUnitIds.Contains(unit.Id))
             .ToDictionaryAsync(unit => unit.Id, cancelToken);
 
-        Dictionary<int, BattleMovementProfile> profilesByTemplateId = await BattleGroupStepRules.ReadProfilesAsync(context, battleUnitsById.Values, cancelToken);
+        Dictionary<int, BattleMovementProfile> profilesByTemplateId = await BattleGroupStepRules.ReadProfilesAsync(context, playerId, battleUnitsById.Values, cancelToken);
         List<BattleMapGroupSteps> groupSteps = [];
         Dictionary<int, string> faultsByBattleUnitId = [];
 

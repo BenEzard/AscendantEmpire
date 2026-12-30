@@ -4,6 +4,7 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Battles.Services;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
+using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.ForceOrders.Movement.Strategies;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
@@ -24,6 +25,7 @@ using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Technologies;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -1222,6 +1224,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
     public async Task ShouldChargeALandForceToCrossAMediumRiverAsync()
     {
         await GivenALandForceAsync();
+        await SwimmingTestData.AddTagAsync(DbFactory, _TEMPLATE_ID, CapabilityTagCodes.WATER_BORNE);
         await SetRiversAsync(_START_X, _START_Y, east: RiverWidth.Medium);
 
         ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
@@ -1237,7 +1240,21 @@ internal class StepForceHandlerTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("Nothing carries a Land Force over a Large river yet, so the step is refused and costs and records nothing.")]
+    [Test, Description("A Unit that can learn to swim crosses only once its own Player has finished discovering Swimming, not while it is in progress or another Player's.")]
+    public async Task ShouldLetAForceSwimOnlyOnceItsPlayerHasDiscoveredSwimmingAsync([Values] TechnologyStatus status, [Values(_PLAYER_ID, _OTHER_PLAYER_ID)] int technologyPlayerId)
+    {
+        await GivenALandForceAsync();
+        await SwimmingTestData.AddTagAsync(DbFactory, _TEMPLATE_ID, CapabilityTagCodes.CAN_LEARN_SWIMMING);
+        await SwimmingTestData.AddSwimmingTechnologyAsync(DbFactory, _GAME_ID, technologyPlayerId, status);
+        await SetRiversAsync(_START_X, _START_Y, east: RiverWidth.Medium);
+
+        ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
+
+        bool canSwim = status == TechnologyStatus.Discovered && technologyPlayerId == _PLAYER_ID;
+        Assert.That(result.Errors, Is.EqualTo(canSwim ? [] : new[] { SwimmingRules.NOT_LEARNED_MESSAGE }));
+    }
+
+    [Test, Description("Only an amphibious Unit crosses a Large river, so the step is refused and costs and records nothing.")]
     public async Task ShouldRefuseALandForceALargeRiverCrossingAsync()
     {
         await GivenALandForceAsync();
@@ -1282,6 +1299,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
         // A 0.2 allowance holding 0.1. Flat grassland alone would hold it five turns; with a Medium crossing the 2.0 step holds it ten, past the limit of six.
         await CompileTemplateAsync(campaignMovementPoints: 200);
         await AddForceAsync(campaignMovementRemaining: 100);
+        await SwimmingTestData.AddTagAsync(DbFactory, _TEMPLATE_ID, CapabilityTagCodes.WATER_BORNE);
         await SetRiversAsync(_START_X, _START_Y, east: RiverWidth.Medium);
 
         ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);

@@ -90,9 +90,9 @@ The class is authored on the body's Properties page in the Entity Setup Tool, wh
 
 ### Movement tags
 
-Movement tags say which rivers, lakes and cliffs a Unit can cross on a battle map. The seeded human is `water-borne`, and the Rock Climbing and Abseiling Training components carry `rock-climber` and `abseiler`. The technology `TerrainMasteryHilly` grants both components. The human body has one Training slot, so a design takes one or the other.
+Movement tags say which rivers, lakes and cliffs a Unit can cross. The seeded human is `can-learn-swimming`, and the Rock Climbing and Abseiling Training components carry `rock-climber` and `abseiler`. The technology `TerrainMasteryHilly` grants both components. The human body has one Training slot, so a design takes one or the other.
 
-A swimmer that carries too much compiles with a `drownable` capability, which is worked out rather than authored. What each tag means, and the drownable rule, are in [tags-and-modifiers.md](tags-and-modifiers.md#movement-tags). Nothing reads any of them yet.
+A swimmer that carries too much compiles with a `drownable` capability, which is worked out rather than authored. What each tag means, and the drownable rule, are in [tags-and-modifiers.md](tags-and-modifiers.md#movement-tags).
 
 ### Tags and supersession
 

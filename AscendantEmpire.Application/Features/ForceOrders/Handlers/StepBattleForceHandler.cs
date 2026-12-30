@@ -145,7 +145,7 @@ internal class StepBattleForceHandler(
 
         BattleMapTerrain terrain = terrainResult.SuccessValue!;
         List<BattleUnit> members = await BattleGroupQuery.GetGroupAsync(context, piece, cancelToken);
-        Dictionary<int, BattleMovementProfile> profilesByTemplateId = await BattleGroupStepRules.ReadProfilesAsync(context, members, cancelToken);
+        Dictionary<int, BattleMovementProfile> profilesByTemplateId = await BattleGroupStepRules.ReadProfilesAsync(context, request.PlayerId, members, cancelToken);
         BattleGroupStepOutcome outcome = BattleGroupStepRules.Evaluate(members, profilesByTemplateId, BattleGroupStepRules.GetStep(terrain, fromX: origin.XCoord, fromY: origin.YCoord, toX: x, toY: y));
 
         foreach (BattleGroupStepRefusal fault in outcome.Refusals.Where(refusal => refusal.IsRuleFault))

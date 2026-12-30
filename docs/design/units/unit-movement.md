@@ -125,7 +125,7 @@ geography validator holds the two in step, but nothing reads the cost to answer 
 
 | Domain | May enter | Notes |
 |---|---|---|
-| Land | Dry ground only | Water is refused outright; crossing needs a ford, bridge or transport, none of which exist. A step may not cross a Large river. |
+| Land | Dry ground only | Water is refused outright; crossing needs a ford, bridge or transport, none of which exist. Crossing a river takes the right tag (see [Rivers](#rivers--built)). |
 | Water | Water only | As a step, may also sail up a Large river onto bank tiles (see [Rivers](#rivers--built)). Beaching onto an ordinary coast will be a landing action, not a move. |
 | BelowWater | Water only | Same as Water, rivers included. Shallow water and depth are undesigned. |
 
@@ -182,12 +182,15 @@ South and East edges (`SouthRiver`, `EastRiver`), so each edge is stored once; s
 
 | Domain | Crossing Medium | Crossing Large | Along |
 |---|---|---|---|
-| Land | +1 (`MEDIUM_RIVER_CROSSING_COST`) | **Refused**: "Cannot cross a large river." | −0.25 (Medium), −0.5 (Large) |
+| Land, cannot swim | **Refused** | **Refused** | −0.25 (Medium), −0.5 (Large) |
+| Land, can swim | +1 (`MEDIUM_RIVER_CROSSING_COST`) | **Refused** | As above |
+| Land, `amphibious` | no extra cost | no extra cost | As above |
 | Water, BelowWater | no effect | no effect | May sail up a Large river (below) |
 | Air, NearEarthOrbit | ignored | ignored | ignored |
 
-A Land step costs `max(MINIMUM_STEP_COST, tile cost + crossing − along)`, with `MINIMUM_STEP_COST` at 0.25. A step can
-both cross a tributary and run along a main river; both apply. The constants are on `RiverMovementRules`.
+**Who can swim.** A Unit can swim when it is `water-borne`, or when it is `can-learn-swimming` and its Player has discovered the Swimming technology. `SwimmingRules` decides this for both maps, live on every step, so a discovery reaches Units already in the field. A `drownable` swimmer, one carrying too much, still crosses on the campaign map but cannot swim on a [battle map](#tile-cost). See [movement tags](../unit-design/tags-and-modifiers.md#movement-tags).
+
+A Land step costs `max(MINIMUM_STEP_COST, tile cost + crossing − along)`, with `MINIMUM_STEP_COST` at 0.25. A step can both cross a tributary and run along a main river; both apply. The constants are on `RiverMovementRules`.
 
 **Sailing up Large rivers.** A **bank tile** is a land tile with a Large river on one of its edges. A ship may stand on
 one, reached and left by these steps only (`RiverMovementRules.GetSailingRefusal`):
@@ -200,10 +203,7 @@ one, reached and left by these steps only (`RiverMovementRules.GetSailingRefusal
 A step onto a bank tile costs a flat `RIVER_SAILING_COST` (0.5), ignoring the land's terrain. Steps onto water pay
 the water tile's cost.
 
-**Not built:** bridges, fords and ferries, which will make a Large river crossable for Land Forces. Rivers are
-authored in the map editor (ME-44), drawn on the campaign map (CM-53) and generated (ME-45) in later tasks; until
-then a river exists only where the columns are set directly. Rivers cut supply (see
-[unit-support-and-supply.md](unit-support-and-supply.md#supply-chains)), which waits on the supply system.
+**Not built:** bridges and ferries, which will make a Large river crossable for other Land Forces, and any penalty for crossing while `drownable`. Rivers cut supply (see [unit-support-and-supply.md](unit-support-and-supply.md#supply-chains)), which waits on the supply system.
 
 ### The entry gate — built
 
@@ -541,12 +541,12 @@ cost = ground multiplier + levels climbed
 | Mangrove, Crevasse Field | 3 | ✕ | ✕ |
 | A tree | 1.5 | 2 | ✕ |
 
-**Rivers and lakes** depend on the Unit's tags, whatever its movement class. A `drownable` Unit counts as having no `water-borne` tag, but `amphibious` still works.
+**Rivers and lakes** depend on the Unit's tags, whatever its movement class. Who can swim is the same as on the [campaign map](#rivers--built), except that a `drownable` Unit cannot. `amphibious` works whatever the load.
 
-| Ground | No tag | `water-borne` | `amphibious` |
+| Ground | Cannot swim | Can swim | `amphibious` |
 |---|---|---|---|
-| Ford | 2 | 2 | 1 |
-| Medium river, lake | ✕ | 3 | 1 |
+| Ford | 1 | 1 | 1 |
+| Medium river, lake | ✕ | 2 | 1 |
 | Major river | ✕ | ✕ | 1 |
 
 **Affording a step.** A Unit needs the whole cost, with one exception: while it still has its full allowance it can always take one step onto ground it can enter, paying everything it has. A Unit with an allowance of 0 cannot move.

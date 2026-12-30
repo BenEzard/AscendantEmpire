@@ -53,7 +53,14 @@ internal static class TagSeedData
             {
                 Code = CapabilityTagCodes.WATER_BORNE,
                 DisplayName = "Water-borne",
-                Description = "Can swim Medium rivers and lakes slowly, unless too heavily loaded.",
+                Description = "Can swim Medium rivers and lakes slowly. Too heavy a load stops it on a battle map.",
+                TagType = TagType.Movement,
+            },
+            new TagDto
+            {
+                Code = CapabilityTagCodes.CAN_LEARN_SWIMMING,
+                DisplayName = "Can Learn Swimming",
+                Description = "Becomes water-borne once its player has discovered Swimming.",
                 TagType = TagType.Movement,
             },
             new TagDto

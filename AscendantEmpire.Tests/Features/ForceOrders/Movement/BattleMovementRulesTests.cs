@@ -132,9 +132,9 @@ internal class BattleMovementRulesTests
         });
     }
 
-    [TestCase(BattleMapBiomeType.Ford, 2, 2, 1)]
-    [TestCase(BattleMapBiomeType.MediumRiver, null, 3, 1)]
-    [TestCase(BattleMapBiomeType.WaterBody, null, 3, 1)]
+    [TestCase(BattleMapBiomeType.Ford, 1, 1, 1)]
+    [TestCase(BattleMapBiomeType.MediumRiver, null, 2, 1)]
+    [TestCase(BattleMapBiomeType.WaterBody, null, 2, 1)]
     [TestCase(BattleMapBiomeType.MajorRiver, null, null, 1)]
     [Description("Rivers and lakes ask what tags a Unit has and never its movement class, so every class gets the same answer.")]
     public void ShouldChargeForRiversAndLakesByTag(BattleMapBiomeType water, double? noTag, double? waterBorne, double? amphibious)
@@ -160,7 +160,7 @@ internal class BattleMovementRulesTests
         {
             AssertRefused(StepStraight(drownable, Tile(), Tile(BattleMapBiomeType.MediumRiver, altitude: -1)), "Carrying too much to swim.");
             AssertRefused(StepStraight(drownable, Tile(), Tile(BattleMapBiomeType.WaterBody)), "Carrying too much to swim.");
-            AssertCost(StepStraight(drownable, Tile(), Tile(BattleMapBiomeType.Ford, altitude: -1)), 2);
+            AssertCost(StepStraight(drownable, Tile(), Tile(BattleMapBiomeType.Ford, altitude: -1)), 1);
         });
     }
 
@@ -179,6 +179,7 @@ internal class BattleMovementRulesTests
         {
             AssertRefused(StepStraight(Unit(), Tile(), Tile(BattleMapBiomeType.MediumRiver, altitude: -1)), "Cannot swim across a medium river.");
             AssertRefused(StepStraight(Unit(), Tile(), Tile(BattleMapBiomeType.WaterBody)), "Cannot swim across a lake.");
+            AssertRefused(StepStraight(Unit(tags: [CapabilityTagCodes.CAN_LEARN_SWIMMING]), Tile(), Tile(BattleMapBiomeType.WaterBody)), SwimmingRules.NOT_LEARNED_MESSAGE);
             AssertRefused(StepStraight(Unit(), Tile(), Tile(BattleMapBiomeType.MajorRiver, altitude: -2)), "Cannot cross a major river without a ford.");
         });
     }
@@ -229,7 +230,7 @@ internal class BattleMovementRulesTests
 
         Assert.Multiple(() =>
         {
-            AssertCost(StepStraight(swimmer, Tile(altitude: 4), Tile(BattleMapBiomeType.WaterBody, altitude: 4)), 3);
+            AssertCost(StepStraight(swimmer, Tile(altitude: 4), Tile(BattleMapBiomeType.WaterBody, altitude: 4)), 2);
             AssertCost(StepStraight(swimmer, Tile(BattleMapBiomeType.WaterBody, altitude: 4), Tile(altitude: 4)), 1);
         });
     }

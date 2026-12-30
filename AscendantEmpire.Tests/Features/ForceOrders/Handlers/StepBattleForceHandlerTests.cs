@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Battles.Services;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
+using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
@@ -11,6 +12,7 @@ using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Technologies;
 using AscendantEmpire.Domain.Enums.Turns;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 using AscendantEmpire.Tests.Features.Maps.BattleMaps;
@@ -133,6 +135,20 @@ internal class StepBattleForceHandlerTests : InMemoryTestBase
 
         Assert.That(result.Errors, Is.EqualTo(new[] { "Horseman #2: Cannot enter bog." }));
         await AssertNothingChangedAsync(TileId(7, 7), TileId(7, 7));
+    }
+
+    [Test, Description("A Unit that can learn to swim enters a river only once its own Player has finished discovering Swimming, as on the campaign map.")]
+    public async Task ShouldLetAForceSwimOnlyOnceItsPlayerHasDiscoveredSwimmingAsync([Values] TechnologyStatus status, [Values(_PLAYER_ID, _OTHER_PLAYER_ID)] int technologyPlayerId)
+    {
+        await SwimmingTestData.AddTagAsync(DbFactory, _SPEARMAN_ID, CapabilityTagCodes.CAN_LEARN_SWIMMING);
+        await SwimmingTestData.AddSwimmingTechnologyAsync(DbFactory, _GAME_ID, technologyPlayerId, status);
+        await SetGroundAsync(TileId(8, 7), BattleMapBiomeType.MediumRiver);
+        await AddPiecesAsync(BuildPiece(1, TileId(7, 7)));
+
+        ServiceResultBase result = await StepAsync(501, MoveDirection.East);
+
+        bool canSwim = status == TechnologyStatus.Discovered && technologyPlayerId == _PLAYER_ID;
+        Assert.That(result.Errors, Is.EqualTo(canSwim ? [] : new[] { $"Spearman #1: {SwimmingRules.NOT_LEARNED_MESSAGE}" }));
     }
 
     [Test, Description("A Command moves as one Force, so running out of movement is said once, while a reason that is one Unit's own still names it.")]

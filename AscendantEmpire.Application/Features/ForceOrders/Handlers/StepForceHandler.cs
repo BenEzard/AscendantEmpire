@@ -123,7 +123,7 @@ internal class StepForceHandler(
         // ValidateForce has already established that the Force exists; the null-forgiving operator only tells the compiler so.
         List<UnitInstance> units = force!.Command is null ? [force] : [.. force.Command.Units.OrderBy(unit => unit.Id)];
 
-        IReadOnlyDictionary<int, ForceMovementProfile> profilesByTemplateId = await GetMovementProfilesAsync(context, [.. units.Select(unit => unit.UnitTemplateId)], cancelToken);
+        IReadOnlyDictionary<int, ForceMovementProfile> profilesByTemplateId = await GetMovementProfilesAsync(context, request.PlayerId, [.. units.Select(unit => unit.UnitTemplateId)], cancelToken);
 
         UnitInstance? uncompiledUnit = units.Find(unit => profilesByTemplateId.ContainsKey(unit.UnitTemplateId) == false);
 
@@ -503,7 +503,10 @@ internal class StepForceHandler(
     /// <returns><see langword="null"/> when the Unit may take the step; otherwise the reason it may not.</returns>
     private string? GetEntryRefusal(SteppingUnit steppingUnit, MovementStep step)
     {
-        MovementEntryRefusal? refusal = MovementStepRules.GetStepRefusal(movementDomainStrategies, steppingUnit.Profile.MovementDomain, step);
+        MovementEntryRefusal? refusal = MovementStepRules.GetStepRefusal(
+            movementDomainStrategies,
+            steppingUnit.Profile.MovementDomain,
+            step with { UnitTagCodes = steppingUnit.Profile.TagCodes });
 
         if (refusal is null)
         {
@@ -530,7 +533,10 @@ internal class StepForceHandler(
     /// <remarks>The stranding check and the payment both ask here, so the guard can never be weighing a different price from the one charged.</remarks>
     private decimal GetStepCost(SteppingUnit steppingUnit, MovementStep step)
     {
-        return MovementStepRules.GetStepCost(movementDomainStrategies, steppingUnit.Profile.MovementDomain, step);
+        return MovementStepRules.GetStepCost(
+            movementDomainStrategies,
+            steppingUnit.Profile.MovementDomain,
+            step with { UnitTagCodes = steppingUnit.Profile.TagCodes });
     }
 
     /// <summary>
@@ -681,14 +687,31 @@ internal class StepForceHandler(
     /// </remarks>
     private static async Task<IReadOnlyDictionary<int, ForceMovementProfile>> GetMovementProfilesAsync(
         AscendantEmpireContext context,
+        int playerId,
         IReadOnlyCollection<int> unitTemplateIds,
         CancellationToken cancelToken)
     {
+        bool hasDiscoveredSwimming = await SwimmingRules.HasDiscoveredSwimmingAsync(context, playerId, cancelToken);
+
         return await context.CompiledUnitTemplates
             .AsNoTracking()
             .Where(compiled => unitTemplateIds.Contains(compiled.UnitTemplateId))
-            .Select(compiled => new { compiled.UnitTemplateId, Profile = new ForceMovementProfile(compiled.MovementDomain, compiled.CampaignMovementPoints, compiled.DisplayName) })
-            .ToDictionaryAsync(row => row.UnitTemplateId, row => row.Profile, cancelToken);
+            .Select(compiled => new
+            {
+                compiled.UnitTemplateId,
+                compiled.MovementDomain,
+                compiled.CampaignMovementPoints,
+                compiled.DisplayName,
+                TagCodes = compiled.Capabilities.Select(capability => capability.TagCode).ToList()
+            })
+            .ToDictionaryAsync(
+                row => row.UnitTemplateId,
+                row => new ForceMovementProfile(
+                    row.MovementDomain,
+                    row.CampaignMovementPoints,
+                    row.DisplayName,
+                    SwimmingRules.AddLearnedTags(row.TagCodes, hasDiscoveredSwimming)),
+                cancelToken);
     }
 
     /// <summary>
@@ -724,5 +747,6 @@ internal class StepForceHandler(
     /// <param name="MovementDomain">Which terrain it can cross, and so which movement strategy judges its steps.</param>
     /// <param name="CampaignMovementPoints">Its full allowance for a turn, raw on the Scale 1,000 convention.</param>
     /// <param name="TemplateName">The template's display name.</param>
-    private sealed record ForceMovementProfile(DomainType MovementDomain, long CampaignMovementPoints, string TemplateName);
+    /// <param name="TagCodes">Its compiled capabilities, plus what its Player has learned.</param>
+    private sealed record ForceMovementProfile(DomainType MovementDomain, long CampaignMovementPoints, string TemplateName, IReadOnlyCollection<string> TagCodes);
 }

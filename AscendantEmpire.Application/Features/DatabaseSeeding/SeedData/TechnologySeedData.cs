@@ -1,4 +1,5 @@
-﻿using AscendantEmpire.BackendContracts.Technologies;
+﻿using AscendantEmpire.Application.Features.ForceOrders.Movement;
+using AscendantEmpire.BackendContracts.Technologies;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Technologies;
 
@@ -1011,7 +1012,7 @@ internal static class TechnologySeedData
             },
             new UpsertTechnologyDto
             {
-                Code = "Swimming",
+                Code = SwimmingRules.TECHNOLOGY_CODE,
                 DisplayName = "Swimming",
                 Description = "(with river/ocean) Bonus: Cross River action",
                 Era = TechnologyEra.Stone,

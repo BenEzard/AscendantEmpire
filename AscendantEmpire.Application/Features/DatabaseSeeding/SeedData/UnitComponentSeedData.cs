@@ -98,7 +98,7 @@ internal static class UnitComponentSeedData
             Sight = 1_000,
             Detection = 1_000,
             CarryingCapacity = BASE_CARRYING_CAPACITY_PER_INDIVIDUAL,
-            TagCodes = ["infantry", CapabilityTagCodes.WATER_BORNE],
+            TagCodes = ["infantry", CapabilityTagCodes.CAN_LEARN_SWIMMING],
 
             // Stated here rather than left to the designer because the bulk upsert reconciles requirements to exactly the payload: a seed that named none
             // would delete the body's food need every time this target was re-run, and nothing would say so.

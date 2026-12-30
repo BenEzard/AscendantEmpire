@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
-using AscendantEmpire.Application.Features.UnitComponents.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Maps;
@@ -67,9 +66,9 @@ internal static partial class BattleMovementRules
 
     private static readonly IReadOnlyDictionary<BattleMapBiomeType, WaterCosts> _WATER_COSTS = new Dictionary<BattleMapBiomeType, WaterCosts>
     {
-        [BattleMapBiomeType.Ford] = new(Untagged: 2m, WaterBorne: 2m, Amphibious: 1m),
-        [BattleMapBiomeType.MediumRiver] = new(Untagged: null, WaterBorne: 3m, Amphibious: 1m),
-        [BattleMapBiomeType.WaterBody] = new(Untagged: null, WaterBorne: 3m, Amphibious: 1m),
+        [BattleMapBiomeType.Ford] = new(Untagged: 1m, WaterBorne: 1m, Amphibious: 1m),
+        [BattleMapBiomeType.MediumRiver] = new(Untagged: null, WaterBorne: 2m, Amphibious: 1m),
+        [BattleMapBiomeType.WaterBody] = new(Untagged: null, WaterBorne: 2m, Amphibious: 1m),
         [BattleMapBiomeType.MajorRiver] = new(Untagged: null, WaterBorne: null, Amphibious: 1m),
     };
 
@@ -261,7 +260,12 @@ internal static partial class BattleMovementRules
         }
 
         // Only a load can have stopped a swimmer here, because the water itself can be swum.
-        return HasTag(unit, CapabilityTagCodes.WATER_BORNE) ? "Carrying too much to swim." : $"Cannot swim across a {Describe(water)}.";
+        if (HasTag(unit, CapabilityTagCodes.WATER_BORNE))
+        {
+            return "Carrying too much to swim.";
+        }
+
+        return HasTag(unit, CapabilityTagCodes.CAN_LEARN_SWIMMING) ? SwimmingRules.NOT_LEARNED_MESSAGE : $"Cannot swim across a {Describe(water)}.";
     }
 
     /// <param name="levelsClimbed">How far up the step goes, negative when it goes down.</param>
@@ -331,7 +335,7 @@ internal static partial class BattleMovementRules
 
     private static bool HasTag(BattleMover unit, string tagCode)
     {
-        return unit.TagCodes.Contains(tagCode, UnitComponentReconciler.CODE_COMPARER);
+        return SwimmingRules.HasTag(unit.TagCodes, tagCode);
     }
 
     /// <summary>The ground's name as it reads in the middle of a sentence.</summary>
