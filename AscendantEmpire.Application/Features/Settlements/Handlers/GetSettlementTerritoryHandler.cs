@@ -298,7 +298,7 @@ internal class GetSettlementTerritoryHandler(
 
     private static decimal? GetFood(PlayerYieldValues values, BiomeType biome, SustenanceResource resource, CampaignMapDepletion? depletion, TileRivers? rivers, bool isWater)
     {
-        ScaledAmount? effectiveValue = RiverSustenanceBonus.Apply(values.GetValue(biome, resource), resource, rivers, isWater);
+        ScaledAmount? effectiveValue = RiverSustenanceBonus.Apply(values.GetValue(biome, resource), values.GetValue(biome, TileResource.RiverFish), resource, rivers, isWater);
 
         return YieldValueCalculator.CalculateAvailableValue(effectiveValue, DepletionTaken.GetTaken(depletion, resource))?.ToDecimal();
     }

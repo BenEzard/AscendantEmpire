@@ -20,10 +20,12 @@ internal class RiverSustenanceBonusTests
     /// </summary>
     private static readonly TileRivers _NO_RIVERS = TileRivers.None;
 
+    private static readonly ScaledAmount _RIVER_FISH = ScaledAmount.FromWhole(23);
+
     [Test, Description("A single Medium edge adds 20% to Hunt, so 200 becomes 240.")]
     public void ShouldAddTwentyPercentToHuntForOneEdge()
     {
-        ScaledAmount? hunt = RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(200), SustenanceResource.Hunt, Rivers(north: RiverWidth.Medium), isWater: false);
+        ScaledAmount? hunt = RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(200), _RIVER_FISH, SustenanceResource.Hunt, Rivers(north: RiverWidth.Medium), isWater: false);
 
         Assert.That(hunt, Is.EqualTo(ScaledAmount.FromWhole(240)));
     }
@@ -33,6 +35,7 @@ internal class RiverSustenanceBonusTests
     {
         ScaledAmount? fodder = RiverSustenanceBonus.Apply(
             ScaledAmount.FromWhole(200),
+            _RIVER_FISH,
             SustenanceResource.Fodder,
             Rivers(north: RiverWidth.Medium, east: RiverWidth.Large),
             isWater: false);
@@ -43,39 +46,48 @@ internal class RiverSustenanceBonusTests
     [Test, Description("The percentage ignores the river's width: a Large edge is worth the same 20% to Hunt as a Medium one.")]
     public void ShouldIgnoreTheWidthForThePercentage()
     {
-        ScaledAmount? medium = RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(100), SustenanceResource.Hunt, Rivers(north: RiverWidth.Medium), isWater: false);
-        ScaledAmount? large = RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(100), SustenanceResource.Hunt, Rivers(north: RiverWidth.Large), isWater: false);
+        ScaledAmount? medium = RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(100), _RIVER_FISH, SustenanceResource.Hunt, Rivers(north: RiverWidth.Medium), isWater: false);
+        ScaledAmount? large = RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(100), _RIVER_FISH, SustenanceResource.Hunt, Rivers(north: RiverWidth.Large), isWater: false);
 
         Assert.That(medium, Is.EqualTo(large));
     }
 
-    [TestCase(RiverWidth.Medium, 15, Description = "A Medium edge is worth 15 Fish.")]
-    [TestCase(RiverWidth.Large, 30, Description = "A Large edge is worth 30 Fish.")]
-    public void ShouldAddTheFlatFishForOneEdge(RiverWidth width, int expectedFish)
+    [TestCase(RiverWidth.Medium, 23, Description = "A Medium edge adds the river Fish it is given.")]
+    [TestCase(RiverWidth.Large, 46, Description = "A Large edge adds double the river Fish it is given.")]
+    public void ShouldAddTheRiverFishForOneEdge(RiverWidth width, int expectedFish)
     {
-        ScaledAmount? fish = RiverSustenanceBonus.Apply(value: null, SustenanceResource.Fish, Rivers(south: width), isWater: false);
+        ScaledAmount? fish = RiverSustenanceBonus.Apply(value: null, _RIVER_FISH, SustenanceResource.Fish, Rivers(south: width), isWater: false);
 
         Assert.That(fish, Is.EqualTo(ScaledAmount.FromWhole(expectedFish)));
     }
 
-    [Test, Description("The Fish of every edge adds up by width: one Medium and one Large edge give 15 + 30 = 45.")]
+    [Test, Description("The Fish of every edge adds up by width: one Medium and one Large edge give 23 + 46 = 69.")]
     public void ShouldAddTheFishOfEveryEdgeTogether()
     {
         ScaledAmount? fish = RiverSustenanceBonus.Apply(
             value: null,
+            _RIVER_FISH,
             SustenanceResource.Fish,
             Rivers(north: RiverWidth.Medium, west: RiverWidth.Large),
             isWater: false);
 
-        Assert.That(fish, Is.EqualTo(ScaledAmount.FromWhole(45)));
+        Assert.That(fish, Is.EqualTo(ScaledAmount.FromWhole(69)));
+    }
+
+    [Test, Description("A biome with no river Fish gets none from a river, rather than a default amount or a Fish value of 0.")]
+    public void ShouldAddNoFishWhenTheBiomeHasNoRiverFish()
+    {
+        ScaledAmount? fish = RiverSustenanceBonus.Apply(value: null, riverFish: null, SustenanceResource.Fish, Rivers(north: RiverWidth.Large), isWater: false);
+
+        Assert.That(fish, Is.Null);
     }
 
     [Test, Description("A biome that already has Fish keeps it and gains the river's on top, rather than being replaced by it.")]
     public void ShouldAddTheRiverFishOnTopOfABiomesOwn()
     {
-        ScaledAmount? fish = RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(100), SustenanceResource.Fish, Rivers(east: RiverWidth.Large), isWater: false);
+        ScaledAmount? fish = RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(100), _RIVER_FISH, SustenanceResource.Fish, Rivers(east: RiverWidth.Large), isWater: false);
 
-        Assert.That(fish, Is.EqualTo(ScaledAmount.FromWhole(130)));
+        Assert.That(fish, Is.EqualTo(ScaledAmount.FromWhole(146)));
     }
 
     [Test, Description("A river does not create the percentage resources the biome lacks: a null Forage, Hunt or Fodder stays null however many edges there are.")]
@@ -85,16 +97,16 @@ internal class RiverSustenanceBonusTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(RiverSustenanceBonus.Apply(value: null, SustenanceResource.Forage, rivers, isWater: false), Is.Null);
-            Assert.That(RiverSustenanceBonus.Apply(value: null, SustenanceResource.Hunt, rivers, isWater: false), Is.Null);
-            Assert.That(RiverSustenanceBonus.Apply(value: null, SustenanceResource.Fodder, rivers, isWater: false), Is.Null);
+            Assert.That(RiverSustenanceBonus.Apply(value: null, _RIVER_FISH, SustenanceResource.Forage, rivers, isWater: false), Is.Null);
+            Assert.That(RiverSustenanceBonus.Apply(value: null, _RIVER_FISH, SustenanceResource.Hunt, rivers, isWater: false), Is.Null);
+            Assert.That(RiverSustenanceBonus.Apply(value: null, _RIVER_FISH, SustenanceResource.Fodder, rivers, isWater: false), Is.Null);
         }
     }
 
     [Test, Description("Forage takes the same 20% an edge gives Hunt and Fodder, so 400 becomes 480 on a one-river bank.")]
     public void ShouldAddTwentyPercentToForageForOneEdge()
     {
-        ScaledAmount? forage = RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(400), SustenanceResource.Forage, Rivers(north: RiverWidth.Large), isWater: false);
+        ScaledAmount? forage = RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(400), _RIVER_FISH, SustenanceResource.Forage, Rivers(north: RiverWidth.Large), isWater: false);
 
         Assert.That(forage, Is.EqualTo(ScaledAmount.FromWhole(480)));
     }
@@ -106,8 +118,8 @@ internal class RiverSustenanceBonusTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(300), SustenanceResource.Fish, rivers, isWater: true), Is.EqualTo(ScaledAmount.FromWhole(300)));
-            Assert.That(RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(200), SustenanceResource.Hunt, rivers, isWater: true), Is.EqualTo(ScaledAmount.FromWhole(200)));
+            Assert.That(RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(300), _RIVER_FISH, SustenanceResource.Fish, rivers, isWater: true), Is.EqualTo(ScaledAmount.FromWhole(300)));
+            Assert.That(RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(200), _RIVER_FISH, SustenanceResource.Hunt, rivers, isWater: true), Is.EqualTo(ScaledAmount.FromWhole(200)));
         }
     }
 
@@ -116,25 +128,29 @@ internal class RiverSustenanceBonusTests
     {
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(RiverSustenanceBonus.Apply(value: null, SustenanceResource.Fish, _NO_RIVERS, isWater: false), Is.Null);
-            Assert.That(RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(200), SustenanceResource.Hunt, _NO_RIVERS, isWater: false), Is.EqualTo(ScaledAmount.FromWhole(200)));
+            Assert.That(RiverSustenanceBonus.Apply(value: null, _RIVER_FISH, SustenanceResource.Fish, _NO_RIVERS, isWater: false), Is.Null);
+            Assert.That(RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(200), _RIVER_FISH, SustenanceResource.Hunt, _NO_RIVERS, isWater: false), Is.EqualTo(ScaledAmount.FromWhole(200)));
         }
     }
 
     [Test, Description("Rivers that are not known - a null, as the callers pass when a map's geometry could not be read - are read as no rivers.")]
     public void ShouldTreatUnknownRiversAsNone()
     {
-        ScaledAmount? hunt = RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(200), SustenanceResource.Hunt, rivers: null, isWater: false);
+        ScaledAmount? hunt = RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(200), _RIVER_FISH, SustenanceResource.Hunt, rivers: null, isWater: false);
 
         Assert.That(hunt, Is.EqualTo(ScaledAmount.FromWhole(200)));
     }
 
     [Test, Description("The raw overload the regrowth readers use gives the same answer as the scaled one, so a riverbank regrows against what it holds.")]
-    public void ShouldApplyTheSameRuleToARawBaseValue()
+    public void ShouldApplyTheSameRuleToRawBaseValues()
     {
-        ScaledAmount? fromRaw = RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(200).RawValue, SustenanceResource.Hunt, Rivers(north: RiverWidth.Medium), isWater: false);
+        TileRivers rivers = Rivers(north: RiverWidth.Medium);
 
-        Assert.That(fromRaw, Is.EqualTo(ScaledAmount.FromWhole(240)));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(RiverSustenanceBonus.Apply(ScaledAmount.FromWhole(200).RawValue, _RIVER_FISH.RawValue, SustenanceResource.Hunt, rivers, isWater: false), Is.EqualTo(ScaledAmount.FromWhole(240)));
+            Assert.That(RiverSustenanceBonus.Apply(rawValue: null, _RIVER_FISH.RawValue, SustenanceResource.Fish, rivers, isWater: false), Is.EqualTo(_RIVER_FISH));
+        }
     }
 
     /// <summary>

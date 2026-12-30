@@ -859,6 +859,7 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
             BaseForageValue = forage * ScaledAmount.Scale,
             BaseHuntValue = hunt * ScaledAmount.Scale,
             BaseFishValue = fish * ScaledAmount.Scale,
+            BaseRiverFishValue = biomeType == BiomeType.Coastal ? null : 15 * ScaledAmount.Scale,
             BaseFodderValue = fodder * ScaledAmount.Scale,
             BaseWoodValue = wood * ScaledAmount.Scale
         };

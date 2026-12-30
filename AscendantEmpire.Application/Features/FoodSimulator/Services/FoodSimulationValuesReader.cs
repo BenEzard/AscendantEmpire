@@ -143,6 +143,7 @@ internal sealed class FoodSimulationValuesReader(
             (TileResource.Forage, biome.BaseForageValue),
             (TileResource.Hunt, biome.BaseHuntValue),
             (TileResource.Fish, biome.BaseFishValue),
+            (TileResource.RiverFish, biome.BaseRiverFishValue),
             (TileResource.Fodder, biome.BaseFodderValue),
             (TileResource.Wood, biome.BaseWoodValue),
             (TileResource.Stone, biome.BaseStoneValue),

@@ -268,6 +268,7 @@ public class GameSqlServerTestBase : SqlServerTestBase
             biome.BaseForageValue = seeded.BaseForageValue;
             biome.BaseHuntValue = seeded.BaseHuntValue;
             biome.BaseFishValue = seeded.BaseFishValue;
+            biome.BaseRiverFishValue = seeded.BaseRiverFishValue;
             biome.BaseFodderValue = seeded.BaseFodderValue;
             biome.BaseWoodValue = seeded.BaseWoodValue;
             biome.BaseStoneValue = seeded.BaseStoneValue;

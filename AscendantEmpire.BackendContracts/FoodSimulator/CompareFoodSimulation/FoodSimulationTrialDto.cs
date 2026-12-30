@@ -17,8 +17,6 @@ public record FoodSimulationTrialDto
     public decimal? StarvationSeverityPercent { get; init; }
     public IReadOnlyCollection<FoodSimulationRationTrialDto> Rations { get; init; } = [];
     public decimal? RiverPercentPerEdge { get; init; }
-    public decimal? MediumRiverFish { get; init; }
-    public decimal? LargeRiverFish { get; init; }
     public IReadOnlyCollection<FoodSimulationTakeRateTrialDto> TakeRates { get; init; } = [];
     public decimal? VillageHealingPercent { get; init; }
     public decimal? WildHealingPercent { get; init; }

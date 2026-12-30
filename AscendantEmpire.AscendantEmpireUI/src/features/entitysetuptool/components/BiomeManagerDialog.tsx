@@ -375,6 +375,16 @@ function BiomeManagerDialog({ open, onCancel, onSaveSuccess }: BiomeManagerProps
                 />
 
                 <BiomeResource
+                  label="Base River Fish (Medium edge)"
+                  biome={selectedBiome}
+                  field="baseRiverFishValue"
+                  disabled={!selectedBiome || mustBeTraversablePaintableLand}
+                  placeholder="specify..."
+                  disabledPlaceholder="n/a"
+                  onChange={handleBiomeFieldChange}
+                />
+
+                <BiomeResource
                   label="Base Fodder"
                   biome={selectedBiome}
                   field="baseFodderValue"

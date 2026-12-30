@@ -270,7 +270,7 @@ internal static class TileSupportForecaster
         foreach (SustenanceResource resource in _SUSTENANCE_RESOURCES)
         {
             // The base a riverbank regrows against is the biome's plus whatever its rivers add, so Fish a river put on dry land comes back like anything else.
-            ScaledAmount? baseValue = RiverSustenanceBonus.Apply(regeneration.GetBaseValue(resource), resource, rivers, isWater);
+            ScaledAmount? baseValue = RiverSustenanceBonus.Apply(regeneration.GetBaseValue(resource), regeneration.BaseRiverFishValue, resource, rivers, isWater);
 
             if (baseValue is null)
             {

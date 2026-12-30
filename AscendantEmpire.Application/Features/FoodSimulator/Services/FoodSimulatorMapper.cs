@@ -60,8 +60,6 @@ internal static class FoodSimulatorMapper
                 FertilityPercent = rules.Rations.FertilityPerThousand[entry.Key] / _PER_THOUSAND_PER_PERCENT
             })],
             RiverPercentPerEdge = rules.Rivers.PercentPerEdge.ToPercent(),
-            MediumRiverFish = rules.Rivers.MediumRiverFish.ToDecimal(),
-            LargeRiverFish = rules.Rivers.LargeRiverFish.ToDecimal(),
             TakeRates = [.. rules.StripRates.Select(entry => new FoodSimulatorTakeRate(entry.Key, entry.Value.ToPercent()))],
             VillageHealingPercent = rules.VillageHealingRate * _PERCENT,
             WildHealingPercent = rules.WildHealingRate * _PERCENT,
@@ -121,8 +119,6 @@ internal static class FoodSimulatorMapper
             ProductivityPerThousand = trial.Rations.Where(ration => ration.ProductivityPercent is not null).ToDictionary(ration => ration.Ration, ration => ToPerThousand(ration.ProductivityPercent)!.Value),
             FertilityPerThousand = trial.Rations.Where(ration => ration.FertilityPercent is not null).ToDictionary(ration => ration.Ration, ration => ToPerThousand(ration.FertilityPercent)!.Value),
             RiverPercentPerEdge = trial.RiverPercentPerEdge is decimal riverPercent ? ScaledPercent.FromPercent(riverPercent) : null,
-            MediumRiverFish = ToAmount(trial.MediumRiverFish),
-            LargeRiverFish = ToAmount(trial.LargeRiverFish),
             StripRates = trial.TakeRates.ToDictionary(rate => rate.Method, rate => ScaledPercent.FromPercent(rate.Percent)),
             VillageHealingRate = trial.VillageHealingPercent / _PERCENT,
             WildHealingRate = trial.WildHealingPercent / _PERCENT,

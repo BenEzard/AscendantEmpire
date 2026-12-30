@@ -48,8 +48,6 @@ const VALUES: FoodSimulatorValues = {
   starvationSeverityPercent: 30,
   rations: [{ ration: "Full", productivityPercent: 100, fertilityPercent: 100 }],
   riverPercentPerEdge: 10,
-  mediumRiverFish: 20,
-  largeRiverFish: 40,
   takeRates: [{ method: "Gather", percent: 10 }],
   villageHealingPercent: 10,
   wildHealingPercent: 5,

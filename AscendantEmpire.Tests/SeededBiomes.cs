@@ -49,6 +49,7 @@ internal static class SeededBiomes
             BaseForageValue = ToRaw(seeded.BaseForageValue),
             BaseHuntValue = ToRaw(seeded.BaseHuntValue),
             BaseFishValue = ToRaw(seeded.BaseFishValue),
+            BaseRiverFishValue = ToRaw(seeded.BaseRiverFishValue),
             BaseFodderValue = ToRaw(seeded.BaseFodderValue),
             BaseBoneValue = ToRaw(seeded.BaseBoneValue),
             BaseWoodValue = ToRaw(seeded.BaseWoodValue),

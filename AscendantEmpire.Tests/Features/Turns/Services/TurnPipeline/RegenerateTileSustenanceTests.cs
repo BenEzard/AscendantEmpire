@@ -80,6 +80,7 @@ internal class RegenerateTileSustenanceTests : InMemoryTestBase
                 BaseForageValue = ScaledAmount.FromWhole(400).RawValue,
                 BaseHuntValue = ScaledAmount.FromWhole(200).RawValue,
                 BaseFishValue = null,
+                BaseRiverFishValue = ScaledAmount.FromWhole(15).RawValue,
                 BaseFodderValue = ScaledAmount.FromWhole(1_000).RawValue
             };
 

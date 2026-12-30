@@ -69,6 +69,7 @@ internal class AddCampaignMapBiomesHandler(
             BaseForageValue = ScaledResourceValue.ToRaw(biome.BaseForageValue),
             BaseHuntValue = ScaledResourceValue.ToRaw(biome.BaseHuntValue),
             BaseFishValue = ScaledResourceValue.ToRaw(biome.BaseFishValue),
+            BaseRiverFishValue = ScaledResourceValue.ToRaw(biome.BaseRiverFishValue),
             BaseFodderValue = ScaledResourceValue.ToRaw(biome.BaseFodderValue),
             BaseBoneValue = ScaledResourceValue.ToRaw(biome.BaseBoneValue),
             BaseWoodValue = ScaledResourceValue.ToRaw(biome.BaseWoodValue),

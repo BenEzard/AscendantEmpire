@@ -1,6 +1,7 @@
 import { Alert, Button, inputClass } from "@/components/ui";
 import type { BiomeType } from "@/types/map/Biome";
 import type { ExtractionMethod } from "@/types/map/MapResource";
+import { TILE_RESOURCE_LABELS } from "@/util/tileResourceLabels";
 import type { FoodSimulationScenario, FoodSimulatorValues } from "../../api/foodSimulatorApi";
 import type { CatalogueTechnology, TileResource } from "../../api/technologyApi";
 import type { ModifierKind, TrialModifier } from "../../tools/foodSimulatorModifiers";
@@ -153,7 +154,7 @@ export default function TechnologySchedulePanel({
                       onChange={(event) => changeModifier(modifier.id, { resource: event.target.value as TileResource })}>
                       {resources.map((resource) => (
                         <option key={resource} value={resource}>
-                          {resource}
+                          {TILE_RESOURCE_LABELS[resource]}
                         </option>
                       ))}
                     </select>

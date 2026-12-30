@@ -2332,6 +2332,14 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "EarlyConstruction" }
+                ],
+                YieldModifierGrants =
+                [
+                    new UpsertTechnologyYieldModifierGrantDto
+                    {
+                        Resource = TileResource.RiverFish,
+                        PercentValue = 20
+                    }
                 ]
             },
             new UpsertTechnologyDto

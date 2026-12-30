@@ -2812,6 +2812,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<long?>("BaseHuntValue")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("BaseRiverFishValue")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("BaseStoneValue")
                         .HasColumnType("bigint");
 

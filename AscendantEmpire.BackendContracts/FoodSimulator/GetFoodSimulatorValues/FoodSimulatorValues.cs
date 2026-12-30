@@ -19,8 +19,6 @@ public record FoodSimulatorValues : IFoodSimulatorValues
     public required decimal StarvationSeverityPercent { get; init; }
     public required IReadOnlyCollection<IFoodSimulatorRation> Rations { get; init; }
     public required decimal RiverPercentPerEdge { get; init; }
-    public required decimal MediumRiverFish { get; init; }
-    public required decimal LargeRiverFish { get; init; }
     public required IReadOnlyCollection<IFoodSimulatorTakeRate> TakeRates { get; init; }
     public required decimal VillageHealingPercent { get; init; }
     public required decimal WildHealingPercent { get; init; }

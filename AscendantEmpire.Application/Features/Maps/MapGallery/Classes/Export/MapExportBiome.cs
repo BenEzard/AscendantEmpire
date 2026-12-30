@@ -21,6 +21,10 @@ public class MapExportBiome
     public int? BaseForageValue { get; init; }
     public int? BaseHuntValue { get; init; }
     public int? BaseFishValue { get; init; }
+
+    /// <summary>Null for a water biome, and for any biome in an archive exported before the field existed.</summary>
+    public int? BaseRiverFishValue { get; init; }
+
     public int? BaseFodderValue { get; init; }
     public int? BaseBoneValue { get; init; }
     public int? BaseWoodValue { get; init; }

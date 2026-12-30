@@ -107,6 +107,11 @@ public class CampaignBiome
     public long? BaseFishValue { get; set; }
 
     /// <summary>
+    /// The Fish one Medium river edge adds to a tile of this Biome, stored scaled by ScaledAmount.Scale (1,000). A Large edge adds double, and a water Biome has none.
+    /// </summary>
+    public long? BaseRiverFishValue { get; set; }
+
+    /// <summary>
     /// Base value of the Fodder asset in this Biome, stored scaled by ScaledAmount.Scale (1,000)
     /// </summary>
     public long? BaseFodderValue { get; set; }

@@ -71,6 +71,11 @@ public class DTCampaignMapBiome : ICampaignMapBiome
     public int? BaseFishValue { get; set; }
 
     /// <summary>
+    /// The Fish one Medium river edge adds to a tile of this Biome. A Large edge adds double.
+    /// </summary>
+    public int? BaseRiverFishValue { get; set; }
+
+    /// <summary>
     /// Base value of the Fodder resource in this Biome
     /// </summary>
     public int? BaseFodderValue { get; set; }

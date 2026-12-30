@@ -147,7 +147,7 @@ internal class RegenerateTileSustenance(
             {
                 // What the tile holds when full: the biome's base, plus whatever its rivers add. A riverbank regrows the Fish a river put on it, which the biome alone
                 // would never give back.
-                ScaledAmount? baseValue = RiverSustenanceBonus.Apply(biome.GetBaseValue(resource), resource, rivers, isWater);
+                ScaledAmount? baseValue = RiverSustenanceBonus.Apply(biome.GetBaseValue(resource), biome.BaseRiverFishValue, resource, rivers, isWater);
 
                 if (baseValue is null)
                 {

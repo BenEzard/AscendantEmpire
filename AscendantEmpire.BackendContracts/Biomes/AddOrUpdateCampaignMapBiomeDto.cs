@@ -62,6 +62,9 @@ public record class AddOrUpdateCampaignMapBiomeDto : IAddOrUpdateCampaignMapBiom
     public int? BaseFishValue { get; init; }
 
     /// <inheritdoc />
+    public int? BaseRiverFishValue { get; init; }
+
+    /// <inheritdoc />
     public int? BaseFodderValue { get; init; }
     #endregion
 

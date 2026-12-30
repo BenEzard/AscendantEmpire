@@ -38,6 +38,7 @@ internal class TileFoodSourcesTests
         [(BiomeType.Grassland, TileResource.Forage)] = ScaledAmount.FromWhole(400),
         [(BiomeType.Grassland, TileResource.Hunt)] = ScaledAmount.FromWhole(200),
         [(BiomeType.Grassland, TileResource.Fish)] = null,
+        [(BiomeType.Grassland, TileResource.RiverFish)] = ScaledAmount.FromWhole(15),
         [(BiomeType.Grassland, TileResource.Fodder)] = ScaledAmount.FromWhole(1_000),
         [(BiomeType.Ocean, TileResource.Forage)] = null,
         [(BiomeType.Ocean, TileResource.Hunt)] = null,

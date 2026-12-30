@@ -1,6 +1,7 @@
 import { DOMAIN_TYPE_LABELS } from "@/components/game/domainLabels";
-import type { TechnologyGrantEffect, TechnologyGrantTargetType } from "@/features/entitysetuptool/api/technologyApi";
+import type { TechnologyGrantEffect, TechnologyGrantTargetType, TileResource } from "@/features/entitysetuptool/api/technologyApi";
 import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
+import { TILE_RESOURCE_LABELS } from "./tileResourceLabels";
 
 // What a technology grants, said in words, and the square that stands for it.
 //
@@ -32,9 +33,9 @@ export interface TargetGrantLike {
   grantEffect: TechnologyGrantEffect;
 }
 
-/** What a yield modifier grant has to carry. The resource and biome are named rather than typed, since only their words are used. */
+/** What a yield modifier grant has to carry. The biome is named rather than typed, since only its word is used. */
 export interface YieldModifierGrantLike {
-  resource: string;
+  resource: TileResource;
   biomeTypeId: string | null;
   flatValue: number;
   percentValue: number;
@@ -150,12 +151,13 @@ export function describeYieldModifierGrant(grant: YieldModifierGrantLike): strin
   // The biome's enum member name, which is what the server sends and what the biome catalogue happens to name it. Resolving it through the biome read would
   // cost this module its purity for a difference that does not exist today.
   const where = grant.biomeTypeId === null ? "every biome" : grant.biomeTypeId;
+  const resource = TILE_RESOURCE_LABELS[grant.resource];
 
   if (parts.length === 0) {
-    return `${grant.resource} in ${where} — ${NO_VALUE}`;
+    return `${resource} in ${where} — ${NO_VALUE}`;
   }
 
-  return `${grant.resource} ${parts.join(" and ")} in ${where}`;
+  return `${resource} ${parts.join(" and ")} in ${where}`;
 }
 
 /** Which rank level on which domain's ladder a technology unlocks. Never a rank title, which a Player can rename. */

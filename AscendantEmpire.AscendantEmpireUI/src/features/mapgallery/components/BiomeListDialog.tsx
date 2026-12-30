@@ -13,11 +13,12 @@ interface BiomeListDialogProps {
 /** The biome fields holding a plain numeric value, which is all the resource columns ever read. */
 type NumericBiomeField = { [K in keyof Biome]: Biome[K] extends number | null ? K : never }[keyof Biome];
 
-/** The seven resource yields, in the order the table lays them out after the Regeneration Percent column. */
+/** The resource yields, in the order the table lays them out after the Regeneration Percent column. */
 const RESOURCE_COLUMNS: ReadonlyArray<{ header: string; field: NumericBiomeField }> = [
   { header: "Forage", field: "baseForageValue" },
   { header: "Hunt", field: "baseHuntValue" },
   { header: "Fish", field: "baseFishValue" },
+  { header: "River Fish", field: "baseRiverFishValue" },
   { header: "Fodder", field: "baseFodderValue" },
   { header: "Bone", field: "baseBoneValue" },
   { header: "Wood", field: "baseWoodValue" },

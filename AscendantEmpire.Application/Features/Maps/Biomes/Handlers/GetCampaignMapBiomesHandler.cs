@@ -41,6 +41,7 @@ internal class GetCampaignMapBiomesHandler(
                 BaseForageValue = ScaledResourceValue.ToWhole(b.BaseForageValue),
                 BaseHuntValue = ScaledResourceValue.ToWhole(b.BaseHuntValue),
                 BaseFishValue = ScaledResourceValue.ToWhole(b.BaseFishValue),
+                BaseRiverFishValue = ScaledResourceValue.ToWhole(b.BaseRiverFishValue),
                 BaseFodderValue = ScaledResourceValue.ToWhole(b.BaseFodderValue),
                 BaseBoneValue = ScaledResourceValue.ToWhole(b.BaseBoneValue),
                 BaseWoodValue = ScaledResourceValue.ToWhole(b.BaseWoodValue),

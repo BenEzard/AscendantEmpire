@@ -28,6 +28,7 @@ function biome(biomeType: BiomeType, name: string, isWater: boolean): Biome {
     baseForageValue: null,
     baseHuntValue: null,
     baseFishValue: null,
+    baseRiverFishValue: null,
     baseFodderValue: null,
     baseBoneValue: null,
     baseWoodValue: null,

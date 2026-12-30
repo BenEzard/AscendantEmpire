@@ -17,7 +17,7 @@ internal sealed class PlayerYieldValueReader : IPlayerYieldValueReader
 
     public async Task<PlayerYieldValues> GetValuesAsync(AscendantEmpireContext context, int playerId, CancellationToken cancelToken = default)
     {
-        // Only the seven yield columns are needed off each biome. A projection, so nothing is tracked.
+        // Only the yield columns are needed off each biome. A projection, so nothing is tracked.
         List<BiomeBaseValues> biomes = await context.CampaignBiomes
             .Select(biome => new BiomeBaseValues
             {
@@ -25,6 +25,7 @@ internal sealed class PlayerYieldValueReader : IPlayerYieldValueReader
                 BaseForageValue = biome.BaseForageValue,
                 BaseHuntValue = biome.BaseHuntValue,
                 BaseFishValue = biome.BaseFishValue,
+                BaseRiverFishValue = biome.BaseRiverFishValue,
                 BaseFodderValue = biome.BaseFodderValue,
                 BaseWoodValue = biome.BaseWoodValue,
                 BaseStoneValue = biome.BaseStoneValue,
@@ -53,7 +54,7 @@ internal sealed class PlayerYieldValueReader : IPlayerYieldValueReader
     }
 
     /// <summary>
-    /// A biome's seven base yields, each stored scaled by <c>ScaledAmount.Scale</c>, or <see langword="null"/> where the biome does not have that resource.
+    /// A biome's base yields, each stored scaled by <c>ScaledAmount.Scale</c>, or <see langword="null"/> where the biome does not have that resource.
     /// </summary>
     private sealed class BiomeBaseValues
     {
@@ -61,6 +62,7 @@ internal sealed class PlayerYieldValueReader : IPlayerYieldValueReader
         public long? BaseForageValue { get; init; }
         public long? BaseHuntValue { get; init; }
         public long? BaseFishValue { get; init; }
+        public long? BaseRiverFishValue { get; init; }
         public long? BaseFodderValue { get; init; }
         public long? BaseWoodValue { get; init; }
         public long? BaseStoneValue { get; init; }
@@ -76,6 +78,7 @@ internal sealed class PlayerYieldValueReader : IPlayerYieldValueReader
                 TileResource.Forage => BaseForageValue,
                 TileResource.Hunt => BaseHuntValue,
                 TileResource.Fish => BaseFishValue,
+                TileResource.RiverFish => BaseRiverFishValue,
                 TileResource.Fodder => BaseFodderValue,
                 TileResource.Wood => BaseWoodValue,
                 TileResource.Stone => BaseStoneValue,

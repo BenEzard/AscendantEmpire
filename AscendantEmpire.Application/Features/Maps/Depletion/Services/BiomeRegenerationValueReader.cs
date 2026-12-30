@@ -11,7 +11,7 @@ internal sealed class BiomeRegenerationValueReader : IBiomeRegenerationValueRead
 {
     public async Task<Dictionary<BiomeType, BiomeRegenerationValues>> GetValuesAsync(AscendantEmpireContext context, CancellationToken cancelToken = default)
     {
-        // A projection, so nothing is tracked: only the Percent and the four sustenance columns are needed off each biome.
+        // A projection, so nothing is tracked: only the Percent and the sustenance columns are needed off each biome.
         return await context.CampaignBiomes
             .Select(biome => new BiomeRegenerationValues
             {
@@ -20,6 +20,7 @@ internal sealed class BiomeRegenerationValueReader : IBiomeRegenerationValueRead
                 BaseForageValue = biome.BaseForageValue,
                 BaseHuntValue = biome.BaseHuntValue,
                 BaseFishValue = biome.BaseFishValue,
+                BaseRiverFishValue = biome.BaseRiverFishValue,
                 BaseFodderValue = biome.BaseFodderValue
             })
             .ToDictionaryAsync(biome => biome.BiomeType, cancelToken);

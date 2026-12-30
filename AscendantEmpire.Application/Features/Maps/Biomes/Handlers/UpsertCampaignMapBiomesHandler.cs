@@ -52,6 +52,7 @@ internal class UpsertCampaignMapBiomesHandler(
                 BaseForageValue = b.BaseForageValue,
                 BaseHuntValue = b.BaseHuntValue,
                 BaseFishValue = b.BaseFishValue,
+                BaseRiverFishValue = b.BaseRiverFishValue,
                 BaseFodderValue = b.BaseFodderValue,
                 BaseBoneValue = b.BaseBoneValue,
                 BaseWoodValue = b.BaseWoodValue,
@@ -88,6 +89,7 @@ internal class UpsertCampaignMapBiomesHandler(
             existingBiome.BaseForageValue = ScaledResourceValue.ToRaw(updatedValues.BaseForageValue);
             existingBiome.BaseHuntValue = ScaledResourceValue.ToRaw(updatedValues.BaseHuntValue);
             existingBiome.BaseFishValue = ScaledResourceValue.ToRaw(updatedValues.BaseFishValue);
+            existingBiome.BaseRiverFishValue = ScaledResourceValue.ToRaw(updatedValues.BaseRiverFishValue);
             existingBiome.BaseFodderValue = ScaledResourceValue.ToRaw(updatedValues.BaseFodderValue);
             existingBiome.BaseBoneValue = ScaledResourceValue.ToRaw(updatedValues.BaseBoneValue);
             existingBiome.BaseWoodValue = ScaledResourceValue.ToRaw(updatedValues.BaseWoodValue);

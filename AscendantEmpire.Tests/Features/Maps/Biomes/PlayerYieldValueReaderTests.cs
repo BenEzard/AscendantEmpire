@@ -90,6 +90,18 @@ internal class PlayerYieldValueReaderTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("River Fish has modifiers of its own: +20% takes 23 to 27.6, while a modifier on plain Fish does not touch it.")]
+    public async Task ShouldRaiseRiverFishByItsOwnModifiersOnlyAsync()
+    {
+        await SeedModifiersAsync(
+            BuildModifier(_PLAYER_ID, _FIRST_SOURCE_ID, TileResource.RiverFish, biome: null, flatWhole: 0, percentWhole: 20),
+            BuildModifier(_PLAYER_ID, _SECOND_SOURCE_ID, TileResource.Fish, biome: null, flatWhole: 0, percentWhole: 50));
+
+        PlayerYieldValues values = await ReadValuesAsync(_PLAYER_ID);
+
+        Assert.That(values.GetValue(BiomeType.Grassland, TileResource.RiverFish), Is.EqualTo(ScaledAmount.FromDecimal(27.6m)));
+    }
+
     [Test, Description("A modifier with no biome applies to every biome, which is what lets one tech advance raise a resource empire-wide in a single row.")]
     public async Task ShouldApplyAnAllBiomesModifierToEveryBiomeAsync()
     {
@@ -185,7 +197,7 @@ internal class PlayerYieldValueReaderTests : InMemoryTestBase
     }
 
     /// <summary>
-    /// A biome with the given values, in whole numbers, and no Fish.
+    /// A biome with the given values, in whole numbers, 23 river Fish and no Fish of its own.
     /// </summary>
     private static CampaignBiome BuildBiome(BiomeType biomeType, string name, int forage, int hunt, int fodder, int wood, int stone, int? bone)
     {
@@ -199,6 +211,7 @@ internal class PlayerYieldValueReaderTests : InMemoryTestBase
             BaseForageValue = ScaledAmount.FromWhole(forage).RawValue,
             BaseHuntValue = ScaledAmount.FromWhole(hunt).RawValue,
             BaseFishValue = null,
+            BaseRiverFishValue = ScaledAmount.FromWhole(23).RawValue,
             BaseFodderValue = ScaledAmount.FromWhole(fodder).RawValue,
             BaseWoodValue = ScaledAmount.FromWhole(wood).RawValue,
             BaseStoneValue = ScaledAmount.FromWhole(stone).RawValue,

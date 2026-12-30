@@ -25,7 +25,9 @@ The purpose of depletion on wild land:
 
 ## The seven resources
 
-A tile yields seven resources (`TileResource`): four foods (`SustenanceResource`) and three materials (`MaterialResource`). Each biome sets a base for each — see the Biome section of [tiles.md](tiles.md#biome).
+A tile yields seven resources: four foods (`SustenanceResource`) and three materials (`MaterialResource`). Each biome sets a base for each — see the Biome section of [tiles.md](tiles.md#biome).
+
+`TileResource` holds those seven and `RiverFish`, which is not a resource of its own: it is how much Fish a river adds to a tile of the biome, and is never harvested, eaten or banked under that name — see [Rivers](#rivers). It sits there so that a biome can set it and a yield modifier can raise it.
 
 ### The foods are Assets
 
@@ -87,15 +89,26 @@ Per river edge of a land tile:
 | Forage | +20%, whatever the river's width |
 | Hunt | +20%, whatever the river's width |
 | Fodder | +20%, whatever the river's width |
-| Fish | +15 flat for a Medium river, +30 flat for a Large one |
+| Fish | The biome's River Fish, flat, for a Medium river; double it for a Large one |
 
-A tile counts **all four** of its edges, not only the two its row owns, so both tiles either side of an edge are paid for it. The bonuses stack per edge and the percentages sum rather than compound, so a tile with one Medium and one Large river on its edges gains +40% Forage, Hunt and Fodder and +45 Fish.
+River Fish is set per biome (`BaseRiverFishValue`), so the same river is worth more in one biome than another:
+
+| Biome | Medium edge | Large edge |
+| --- | --- | --- |
+| Ice | 8 | 16 |
+| Tundra | 11 | 22 |
+| Desert, Arid, Grassland, Forest, Woodland | 15 | 30 |
+| Jungle | 23 | 46 |
+
+A tile counts **all four** of its edges, not only the two its row owns, so both tiles either side of an edge are paid for it. The bonuses stack per edge and the percentages sum rather than compound, so a Grassland tile with one Medium and one Large river on its edges gains +40% Forage, Hunt and Fodder and +45 Fish.
 
 Fish is the one case that gives a tile a resource its biome does not have: a dry land biome has no Fish base at all, and the river's flat amount creates one. The percentages do not work that way — a biome with no Hunt is not given Hunt by a river.
 
+A Player's Fish modifiers do not raise river Fish. They apply to the biome's base, which a land biome does not have, and the river's flat amount is added afterwards. What raises it is a modifier on `RiverFish`, applied to the biome's River Fish by the same formula as any other yield. Rafts grants +20% in every biome, so a Medium river in Jungle gives its holder 27.6 Fish rather than 23. A river gives its Fish to every Player, with or without a technology.
+
 A **water** tile gains nothing. It already fishes its own biome, and a river mouth does not make the sea richer.
 
-River fish is ordinary yield once it is there: a Settlement harvests it, Forces eat it, on wild land it is counted in the tile's shared `Taken`, and it regrows against the river-raised base — so a riverbank gives back what was taken from it like anywhere else.
+River fish is ordinary yield once it is there: a Settlement harvests it, Forces eat it, on wild land it is counted in the tile's shared `Taken`, and it regrows against the river-raised base — so a riverbank gives back what was taken from it like anywhere else. That base uses the biome's own River Fish, whatever modifiers the Players on it hold.
 
 ### Farming bonuses
 
@@ -401,6 +414,7 @@ Every amount — base values, flat modifiers, `Taken` — is stored as a `bigint
 | `BaseForageValue` | `bigint`, nullable | Base Forage yield. Null means the biome does not have the resource at all, which no modifier can change. |
 | `BaseHuntValue` | `bigint`, nullable | Base Hunt yield. Null as above. |
 | `BaseFishValue` | `bigint`, nullable | Base Fish yield. Null as above. |
+| `BaseRiverFishValue` | `bigint`, nullable | The Fish one Medium river edge adds to a tile of the biome; a Large edge adds double. Null means rivers add no Fish. A water biome must leave it null. |
 | `BaseFodderValue` | `bigint`, nullable | Base Fodder yield — for animals, and nothing eats it yet. Null as above. |
 | `BaseBoneValue`, `BaseWoodValue`, `BaseStoneValue` | `bigint`, nullable | The material yields — see [Material yields](#material-yields). Null as above. |
 | `RegenerationPercent` | `decimal(18,3)`, nullable | The share of each food base that regrows on wild land at the end of every round, as a fraction. The same share for all four foods. |
@@ -416,7 +430,7 @@ Every amount — base values, flat modifiers, `Taken` — is stored as a `bigint
 | `PlayerId` | `int` | The Player whose yield is modified. |
 | `SourceType` | `int` (`ModifierSourceType`: Technology, Specialist, Department) | What kind of thing granted the modifier, so every row it granted can be removed together when it is lost. |
 | `SourceId` | `int` | The particular Technology, Specialist or Department. Not a foreign key: it points at a different table per source type. Technology grants modifiers; Specialists and Departments are not modelled. |
-| `Resource` | `int` (`TileResource`) | Which of Forage, Hunt, Fish, Fodder, Wood, Stone, Bone is modified. |
+| `Resource` | `int` (`TileResource`) | Which of Forage, Hunt, Fish, River Fish, Fodder, Wood, Stone, Bone is modified. |
 | `BiomeTypeId` | `int`, nullable (`BiomeType`) | The biome affected, or null for every biome. |
 | `FlatValue` | `bigint` | A flat amount added to the yield. Negative for a penalty; `0` when the modifier has no flat part. |
 | `PercentValue` | `bigint` | A percentage of the base added to the yield. Negative for a penalty; `0` when the modifier has no percentage part. |
@@ -459,9 +473,10 @@ One row per tile that has ever been fed on, created on the first feed and kept t
 | File | Role |
 | --- | --- |
 | [YieldValueCalculator.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/YieldValueCalculator.cs) | The one place the formula lives: `Yield = Base + Base × ΣPercent + ΣFlat`, with the summed percentage floored at −100% and the result floored at 0. Also `Available = MAX(0, Yield − Taken)`. Pure. |
-| [PlayerYieldValueReader.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/PlayerYieldValueReader.cs) | Reads every biome's seven bases and a Player's modifiers, and produces the Player's yield for each biome and resource. |
+| [PlayerYieldValueReader.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/PlayerYieldValueReader.cs) | Reads every biome's bases, River Fish included, and a Player's modifiers, and produces the Player's yield for each biome and resource. |
 | [PlayerYieldValues.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Classes/PlayerYieldValues.cs) | The result: a yield per (biome, resource), or null where the biome does not have the resource. |
-| [RiverSustenanceBonus.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/RiverSustenanceBonus.cs) | What a land tile's river edges add on top: +20% Forage, Hunt and Fodder per edge, and +15 or +30 flat Fish by width. Holds the three amounts as constants, and is the one place a null Fish becomes a number. Pure. |
+| [RiverSustenanceBonus.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Services/RiverSustenanceBonus.cs) | What a land tile's river edges add on top: +20% Forage, Hunt and Fodder per edge, and the River Fish it is given, doubled for a Large edge. The one place a null Fish becomes a number. Pure. |
+| [RiverBonusValues.cs](../../../AscendantEmpire.Application/Features/Maps/Biomes/Classes/RiverBonusValues.cs) | The percentage per river edge. `Default` holds the figure the game plays with; the food simulator can pass its own. |
 | [ICampaignRiverReader.cs](../../../AscendantEmpire.Application/Features/Maps/CampaignMaps/Services/ICampaignRiverReader.cs) | Reads a tile's four river edges off the world map, in one query however many tiles are asked about. Shared with the map read. |
 | [ManagedLand.cs](../../../AscendantEmpire.Application/Features/Maps/Depletion/Classes/ManagedLand.cs) | Whether a tile is managed, from its ownership and occupation columns, and whose Settlement territory it is to a Player. |
 | [CampaignTileTerrain.cs](../../../AscendantEmpire.Application/Features/Maps/CampaignMaps/Services/CampaignTileTerrain.cs) | Whether a tile is water, from its biome and its geography. |
@@ -474,7 +489,7 @@ One row per tile that has ever been fed on, created on the first feed and kept t
 | [CampaignBiome.cs](../../../AscendantEmpire.Domain/Entities/Maps/CampaignMaps/CampaignBiome.cs) | The biome row, including the base yields and `RegenerationPercent`. |
 | [PlayerYieldModifier.cs](../../../AscendantEmpire.Domain/Entities/Games/PlayerYieldModifier.cs) | One modifier row, with the reasoning for deriving the yield rather than storing it. |
 | [CampaignMapDepletion.cs](../../../AscendantEmpire.Domain/Entities/Games/CampaignMapDepletion.cs) | The depletion row. |
-| [TileResource.cs](../../../AscendantEmpire.Domain/Enums/Maps/TileResource.cs) | The seven tile yields. `SustenanceResource` (the foods) and `MaterialResource` (the materials) are its subsets, numbered to match so either casts to it. |
+| [TileResource.cs](../../../AscendantEmpire.Domain/Enums/Maps/TileResource.cs) | The seven tile yields, and `RiverFish`. `SustenanceResource` (the foods) and `MaterialResource` (the materials) are its subsets, numbered to match so either casts to it. |
 | [SustenanceResource.cs](../../../AscendantEmpire.Domain/Enums/Maps/SustenanceResource.cs) | Forage, Hunt, Fish, Fodder — the foods a tile offers to eat, and the subset depletion tracks. |
 | [ModifierSourceType.cs](../../../AscendantEmpire.Domain/Enums/Modifiers/ModifierSourceType.cs) | Technology / Specialist / Department. |
 | [TechnologyYieldModifierGrant.cs](../../../AscendantEmpire.Domain/Entities/Technologies/TechnologyYieldModifierGrant.cs) | The yield modifiers discovering a technology grants. |
@@ -593,9 +608,9 @@ The first two are on [BiomesController.cs](../../../AscendantEmpire.Api/Controll
 ### Reading a Player's yield
 
 1. A caller that needs a Player's yields — the end-of-turn feed, the tile toolbar, the support indicator, the Settlement harvest — asks `IPlayerYieldValueReader` once, on the same `DbContext`.
-2. It reads every biome's seven bases, and every modifier belonging to that Player. A Player holds few enough modifiers that they are summed in memory, which also keeps the "all biomes" rows (a null `BiomeTypeId`) simple: one row counts towards every biome.
+2. It reads every biome's bases, River Fish included, and every modifier belonging to that Player. A Player holds few enough modifiers that they are summed in memory, which also keeps the "all biomes" rows (a null `BiomeTypeId`) simple: one row counts towards every biome.
 3. Per (biome, resource) it sums the applicable `FlatValue` and `PercentValue` and calls `YieldValueCalculator.CalculateEffectiveValue`: a null base stays null; the summed percentage is floored at −100% and applies to the base alone; the result is floored at 0.
-4. For a food, the caller then adds the tile's own rivers through `RiverSustenanceBonus.Apply`, reading them with `ICampaignRiverReader`. That is per tile rather than per (biome, resource), so it happens at the call site and not in the reader, whose values are read once for the whole map. The percentage therefore applies to the Player's yield and compounds with their own modifiers, rather than summing into their total the way two modifiers do.
+4. For a food, the caller then adds the tile's own rivers through `RiverSustenanceBonus.Apply`, passing the Player's `RiverFish` value for the biome and reading the rivers with `ICampaignRiverReader`. That is per tile rather than per (biome, resource), so it happens at the call site and not in the reader, whose values are read once for the whole map. The percentage therefore applies to the Player's yield and compounds with their own modifiers, rather than summing into their total the way two modifiers do.
 5. Nothing is stored. Losing a source is just deleting its rows by (`SourceType`, `SourceId`), and the next read produces the new yield — there is no running total to unwind.
 
 ### Harvesting, at the start of the round (`HarvestSettlementTerritory`)
@@ -659,7 +674,7 @@ Technology is the one source that grants a modifier, so two Players differ on th
 | --- | --- | --- |
 | Biome base | No — global catalogue data | Built |
 | `PlayerYieldModifier` (flat and percentage) | Yes — per resource, per biome or every biome | Built; Technology writes rows |
-| River bonus | No — constants in `RiverSustenanceBonus` | Built |
+| River bonus | The Fish, yes — through `RiverFish` modifiers. The percentage, no — fixed in `RiverBonusValues.Default` | Built |
 | `Taken` | No — shared by every Player on the tile | Built |
 | Regrowth | No — biome base (plus river), on wild land only | Built |
 | What a Force draws | Designed: gathering bonuses reduce the draw | Not built |
@@ -677,7 +692,7 @@ Technology is the one source that grants a modifier, so two Players differ on th
 | Equipment chains and productivity rate | — | No schema. |
 | Labour modifier | The workers a tile needs, per biome or every biome | `PlayerLabourModifier` is read by the harvest; nothing grants rows yet. |
 
-Never per Player: biome bases, Regeneration Percent, the river amounts, and Oasis and Reef.
+Never per Player: biome bases, Regeneration Percent, the percentage a river edge adds, and Oasis and Reef.
 
 ### Interactions to know
 

@@ -653,7 +653,8 @@ internal class UpsertTechnologiesHandler(
                             biome.BaseFodderValue,
                             biome.BaseWoodValue,
                             biome.BaseStoneValue,
-                            biome.BaseBoneValue))
+                            biome.BaseBoneValue,
+                            biome.BaseRiverFishValue))
                         .ToListAsync(cancellationToken))
                     .SelectMany(BasePairsFor)],
             RequirementBiomes: requirementBiomes.Length == 0
@@ -683,7 +684,8 @@ internal class UpsertTechnologiesHandler(
             (TileResource.Fodder, biome.Fodder),
             (TileResource.Wood, biome.Wood),
             (TileResource.Stone, biome.Stone),
-            (TileResource.Bone, biome.Bone)
+            (TileResource.Bone, biome.Bone),
+            (TileResource.RiverFish, biome.RiverFish)
         ];
 
         return bases
@@ -692,9 +694,9 @@ internal class UpsertTechnologiesHandler(
     }
 
     /// <summary>
-    /// One biome's seven base yields, or <see langword="null"/> for each it does not have.
+    /// One biome's base yields, or <see langword="null"/> for each it does not have.
     /// </summary>
-    private sealed record BiomeBases(BiomeType BiomeTypeId, long? Forage, long? Hunt, long? Fish, long? Fodder, long? Wood, long? Stone, long? Bone);
+    private sealed record BiomeBases(BiomeType BiomeTypeId, long? Forage, long? Hunt, long? Fish, long? Fodder, long? Wood, long? Stone, long? Bone, long? RiverFish);
 
     private static IEnumerable<string> GrantCodesFor(TechnologyPlan[] plan, TechnologyGrantTargetType targetType)
     {

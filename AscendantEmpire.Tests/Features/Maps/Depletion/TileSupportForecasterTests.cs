@@ -28,6 +28,7 @@ internal class TileSupportForecasterTests
         [(BiomeType.Grassland, TileResource.Forage)] = ScaledAmount.FromWhole(400),
         [(BiomeType.Grassland, TileResource.Hunt)] = ScaledAmount.FromWhole(200),
         [(BiomeType.Grassland, TileResource.Fish)] = null,
+        [(BiomeType.Grassland, TileResource.RiverFish)] = ScaledAmount.FromWhole(15),
         [(BiomeType.Grassland, TileResource.Fodder)] = null,
         [(BiomeType.Ocean, TileResource.Forage)] = null,
         [(BiomeType.Ocean, TileResource.Hunt)] = null,
@@ -307,7 +308,8 @@ internal class TileSupportForecasterTests
             BiomeType = BiomeType.Grassland,
             RegenerationPercent = regenerationPercent,
             BaseForageValue = ScaledAmount.FromWhole(400).RawValue,
-            BaseHuntValue = ScaledAmount.FromWhole(200).RawValue
+            BaseHuntValue = ScaledAmount.FromWhole(200).RawValue,
+            BaseRiverFishValue = ScaledAmount.FromWhole(15).RawValue
         };
     }
 }

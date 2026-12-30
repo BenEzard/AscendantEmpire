@@ -140,14 +140,14 @@ A trial can change:
 
 | Value | Set for |
 | --- | --- |
-| Base yields, Regeneration Percent and labour requirement | Each Biome |
+| Base yields, including the River Fish of a Medium edge, Regeneration Percent and labour requirement | Each Biome |
 | Amount per unit | Each Asset a MapResource type yields |
 | Maximum quantity and growth | Each habitat of a MapResource type, named by the Biome and Geography the catalogue gives it. What a patch starts with is part of the scenario instead. |
 | Village build points | The village |
 | Food per new person and the growth cap | Every village |
 | Starvation severity | The Settler and the village alike |
 | Productivity and fertility | Each ration |
-| The percentage per river edge, and the Fish from a Medium and a Large edge | Every river |
+| The percentage per river edge | Every river |
 | Take rate, a share of what a patch held when the village first worked it | Each extraction method a village works patches by |
 | Healing rate | The village, and separately the Settler on unowned land |
 | Golden age length, growth cap and newcomers | The village's golden age |

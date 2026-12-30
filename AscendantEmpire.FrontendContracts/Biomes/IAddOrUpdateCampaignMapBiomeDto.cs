@@ -58,6 +58,12 @@ public interface IAddOrUpdateCampaignMapBiomeDto
     public int? BaseFishValue { get; }
 
     /// <summary>
+    /// The Fish one Medium river edge adds to a tile of this Biome. A Large edge adds double.
+    /// </summary>
+    /// <remarks>If value is null it can NEVER be increased/set</remarks>
+    public int? BaseRiverFishValue { get; }
+
+    /// <summary>
     /// Base value of the Fodder resource in this Biome
     /// </summary>
     /// <remarks>If value is null it can NEVER be increased/set</remarks>

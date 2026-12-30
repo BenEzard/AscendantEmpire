@@ -80,7 +80,8 @@ internal static class SettlementTileHarvestCalculator
                 continue;
             }
 
-            ScaledAmount? yieldValue = RiverSustenanceBonus.Apply(values.Yields.GetValue(biome, resource), resource, rivers, isWater, values.RiverBonus);
+            ScaledAmount? riverFish = values.Yields.GetValue(biome, TileResource.RiverFish);
+            ScaledAmount? yieldValue = RiverSustenanceBonus.Apply(values.Yields.GetValue(biome, resource), riverFish, resource, rivers, isWater, values.RiverBonus);
 
             if (yieldValue is null || yieldValue.Value <= ScaledAmount.Zero)
             {

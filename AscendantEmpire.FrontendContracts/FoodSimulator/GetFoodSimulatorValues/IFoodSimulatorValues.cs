@@ -39,8 +39,6 @@ public interface IFoodSimulatorValues
     IReadOnlyCollection<IFoodSimulatorRation> Rations { get; }
 
     decimal RiverPercentPerEdge { get; }
-    decimal MediumRiverFish { get; }
-    decimal LargeRiverFish { get; }
 
     /// <summary>The share of what a patch held when first worked that is taken each Round, for each method a village works.</summary>
     IReadOnlyCollection<IFoodSimulatorTakeRate> TakeRates { get; }

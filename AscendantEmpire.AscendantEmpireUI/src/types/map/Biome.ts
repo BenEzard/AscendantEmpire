@@ -35,6 +35,7 @@ export type Biome = {
   baseForageValue: number | null; // Base value of the Forage resource in this Biome
   baseHuntValue: number | null; // Base value of the Hunt resource in this Biome
   baseFishValue: number | null; // Base value of the Fish resource in this Biome
+  baseRiverFishValue: number | null; // The Fish one Medium river edge adds to a tile of this Biome; a Large edge adds double
   baseFodderValue: number | null; // Base value of the Fodder resource in this Biome
 
   // Passive Material Values

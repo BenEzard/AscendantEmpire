@@ -318,11 +318,13 @@ internal static class FoodSimulation
             return;
         }
 
+        ScaledAmount? riverFish = biome.BaseValues.TryGetValue(TileResource.RiverFish, out ScaledAmount riverValue) ? riverValue : null;
+
         foreach (SustenanceResource resource in _SUSTENANCE_RESOURCES)
         {
             ScaledAmount? biomeValue = biome.BaseValues.TryGetValue((TileResource)resource, out ScaledAmount value) ? value : null;
 
-            if (RiverSustenanceBonus.Apply(biomeValue, resource, tile.Rivers, tile.IsWater, state.Values.Rules.Rivers) is not ScaledAmount baseValue)
+            if (RiverSustenanceBonus.Apply(biomeValue, riverFish, resource, tile.Rivers, tile.IsWater, state.Values.Rules.Rivers) is not ScaledAmount baseValue)
             {
                 continue;
             }

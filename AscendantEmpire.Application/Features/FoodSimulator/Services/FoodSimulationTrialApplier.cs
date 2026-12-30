@@ -48,7 +48,8 @@ internal static class FoodSimulationTrialApplier
             LabourRequirement = trial.LabourRequirement ?? biome.LabourRequirement
         };
 
-        bool hasSustenance = Enum.GetValues<SustenanceResource>().Any(resource => altered.BaseValues.ContainsKey((TileResource)resource));
+        bool hasSustenance = altered.BaseValues.ContainsKey(TileResource.RiverFish)
+            || Enum.GetValues<SustenanceResource>().Any(resource => altered.BaseValues.ContainsKey((TileResource)resource));
 
         Require(trial.BaseValues.All(entry => Enum.IsDefined(entry.Key) && entry.Value >= ScaledAmount.Zero), $"{biomeType}: a yield cannot be negative.");
         Require(trial.RegenerationPercent is null or (> 0 and <= 1), $"{biomeType}: the Regeneration Percent must be above 0 and at most 1.");
@@ -104,10 +105,7 @@ internal static class FoodSimulationTrialApplier
             Rations = new RationEffectValues(
                 ProductivityPerThousand: Override(rules.Rations.ProductivityPerThousand, trial.ProductivityPerThousand),
                 FertilityPerThousand: Override(rules.Rations.FertilityPerThousand, trial.FertilityPerThousand)),
-            Rivers = new RiverBonusValues(
-                trial.RiverPercentPerEdge ?? rules.Rivers.PercentPerEdge,
-                MediumRiverFish: trial.MediumRiverFish ?? rules.Rivers.MediumRiverFish,
-                LargeRiverFish: trial.LargeRiverFish ?? rules.Rivers.LargeRiverFish),
+            Rivers = new RiverBonusValues(trial.RiverPercentPerEdge ?? rules.Rivers.PercentPerEdge),
             StripRates = Override(rules.StripRates, trial.StripRates),
             VillageHealingRate = trial.VillageHealingRate ?? rules.VillageHealingRate,
             WildHealingRate = trial.WildHealingRate ?? rules.WildHealingRate,
@@ -122,7 +120,7 @@ internal static class FoodSimulationTrialApplier
         Require(altered.GrowthRatePerThousand >= 0 && altered.GoldenAgeGrowthRatePerThousand >= 0, "A growth cap cannot be negative.");
         Require(altered.StarvationSeverityPerThousand is >= 0 and <= RationEffects.PER_THOUSAND, "Starvation severity must be from 0 to 1,000 per thousand.");
         Require(rationChanges.All(entry => Enum.IsDefined(entry.Key) && entry.Value >= 0), "A ration's productivity and fertility cannot be negative.");
-        Require(altered.Rivers.PercentPerEdge.RawValue >= 0 && altered.Rivers.MediumRiverFish >= ScaledAmount.Zero && altered.Rivers.LargeRiverFish >= ScaledAmount.Zero, "A river bonus cannot be negative.");
+        Require(altered.Rivers.PercentPerEdge.RawValue >= 0, "A river bonus cannot be negative.");
         Require(trial.StripRates.All(entry => rules.StripRates.ContainsKey(entry.Key) && entry.Value.RawValue >= 0), "A take rate cannot be negative, and must be for a method a village works.");
         Require(altered.VillageHealingRate is >= 0 and <= 1 && altered.WildHealingRate is >= 0 and <= 1, "A healing rate must be from 0 to 1.");
         Require(altered.GoldenAgeLengthInRounds >= 0 && altered.GoldenAgeNewcomersPerRound >= 0, "A golden age's length and newcomers cannot be negative.");

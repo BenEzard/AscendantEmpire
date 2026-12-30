@@ -108,7 +108,7 @@ The `PerlinNoiseV1` engine produces maps via `AddCampaignMapHandler` → `Perlin
 | Where they rise | A corner beside a Hilly or Mountainous tile, and never beside Desert or Ice, though a river may flow through them. |
 | Width | Medium, and Large once 12 or more river edges drain through it, so a river only widens towards the sea. |
 
-Rivers keep to corners with four tiles round them, so none runs along the outside of the map or across the seam of a wrapping one. Every generated network passes the Map Editor's river rules. The rivers come from the map's seed like the rest of the map.
+Rivers keep to corners with four tiles round them, so none runs along the outside of the map or across the seam of a wrapping one. Every generated network passes the Map Editor's river rules. The rivers come from the map's seed like the rest of the map. What a river adds to the yield of the land beside it is in [tile-yield.md](design/campaign-map/tile-yield.md#rivers).
 
 **PropertiesJson**: The master seed and all generation parameters are persisted in `CampaignMapGalleryIndex.PropertiesJson`. The battle map generator uses `seed` from this JSON as part of its [landscape seed](#seed).
 

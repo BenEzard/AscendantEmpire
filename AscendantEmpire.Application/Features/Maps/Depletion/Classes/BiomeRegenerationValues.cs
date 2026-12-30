@@ -4,7 +4,7 @@ using AscendantEmpire.Domain.Enums.Maps;
 namespace AscendantEmpire.Application.Features.Maps.Depletion.Classes;
 
 /// <summary>
-/// A biome's Regeneration Percent and four base sustenance values: what an unclaimed tile of the biome regrows against at the end of a Round.
+/// A biome's Regeneration Percent and base sustenance values: what an unclaimed tile of the biome regrows against at the end of a Round.
 /// </summary>
 /// <remarks>
 /// Each base value is stored scaled by <c>ScaledAmount.Scale</c>, or <see langword="null"/> where the biome does not have that resource. Read through
@@ -25,6 +25,11 @@ internal sealed class BiomeRegenerationValues
     public long? BaseHuntValue { get; init; }
 
     public long? BaseFishValue { get; init; }
+
+    /// <summary>
+    /// The Fish one Medium river edge adds, which regrows with the rest of the tile's Fish.
+    /// </summary>
+    public long? BaseRiverFishValue { get; init; }
 
     public long? BaseFodderValue { get; init; }
 

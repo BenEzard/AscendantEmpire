@@ -74,6 +74,7 @@ namespace AscendantEmpire.Api.Controllers
                         BaseForageValue = b.BaseForageValue,
                         BaseHuntValue = b.BaseHuntValue,
                         BaseFishValue = b.BaseFishValue,
+                        BaseRiverFishValue = b.BaseRiverFishValue,
                         BaseFodderValue = b.BaseFodderValue,
                         BaseBoneValue = b.BaseBoneValue,
                         BaseWoodValue = b.BaseWoodValue,

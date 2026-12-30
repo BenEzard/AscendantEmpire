@@ -47,6 +47,7 @@ internal class FoodSimulationTests
         (string Name, FoodSimulationTrial Trial)[] trials =
         [
             ("Biome yield", ChangeGrassland(new FoodSimulationBiomeTrial { BaseValues = new Dictionary<TileResource, ScaledAmount> { [TileResource.Forage] = ScaledAmount.FromWhole(300) } })),
+            ("River Fish", ChangeGrassland(new FoodSimulationBiomeTrial { BaseValues = new Dictionary<TileResource, ScaledAmount> { [TileResource.RiverFish] = ScaledAmount.FromWhole(60) } })),
             ("Regeneration Percent", ChangeGrassland(new FoodSimulationBiomeTrial { RegenerationPercent = 1m })),
             ("Labour requirement", ChangeGrassland(new FoodSimulationBiomeTrial { LabourRequirement = 90 })),
             ("MapResource yield", ChangeBerries(new FoodSimulationMapResourceTrial { AmountPerUnitByAssetId = new Dictionary<int, ScaledAmount> { [_BERRIES_ASSET_ID] = ScaledAmount.FromWhole(2) } })),
@@ -59,8 +60,6 @@ internal class FoodSimulationTests
             ("Ration productivity", new FoodSimulationTrial { ProductivityPerThousand = half }),
             ("Ration fertility", new FoodSimulationTrial { FertilityPerThousand = half }),
             ("River percentage", new FoodSimulationTrial { RiverPercentPerEdge = ScaledPercent.FromWholePercent(50) }),
-            ("Medium river Fish", new FoodSimulationTrial { MediumRiverFish = ScaledAmount.FromWhole(60) }),
-            ("Large river Fish", new FoodSimulationTrial { LargeRiverFish = ScaledAmount.FromWhole(60) }),
             ("Take rate", new FoodSimulationTrial { StripRates = new Dictionary<ExtractionMethod, ScaledPercent> { [ExtractionMethod.Gather] = ScaledPercent.FromWholePercent(1) } }),
             ("Village healing", new FoodSimulationTrial { VillageHealingRate = 1m }),
             ("Wild healing", new FoodSimulationTrial { WildHealingRate = 1m }),
@@ -402,7 +401,7 @@ internal class FoodSimulationTests
                     IsWater: false,
                     RegenerationPercent: 0.1m,
                     LabourRequirement: 40,
-                    new Dictionary<TileResource, ScaledAmount> { [TileResource.Forage] = ScaledAmount.FromWhole(grasslandForage) }),
+                    new Dictionary<TileResource, ScaledAmount> { [TileResource.Forage] = ScaledAmount.FromWhole(grasslandForage), [TileResource.RiverFish] = ScaledAmount.FromWhole(15) }),
                 [BiomeType.Ocean] = new(IsWater: true, RegenerationPercent: 0.1m, LabourRequirement: 40, new Dictionary<TileResource, ScaledAmount>())
             },
             WaterGeographies = new HashSet<CampaignMapGeographyType> { CampaignMapGeographyType.DeepWater },

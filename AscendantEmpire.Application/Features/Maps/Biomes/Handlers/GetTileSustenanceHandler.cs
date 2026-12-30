@@ -226,7 +226,7 @@ internal class GetTileSustenanceHandler(
         TileRivers? rivers,
         bool isWater)
     {
-        ScaledAmount? effectiveValue = RiverSustenanceBonus.Apply(values.GetValue(biome, resource), resource, rivers, isWater);
+        ScaledAmount? effectiveValue = RiverSustenanceBonus.Apply(values.GetValue(biome, resource), values.GetValue(biome, TileResource.RiverFish), resource, rivers, isWater);
 
         ScaledAmount? availableValue = YieldValueCalculator.CalculateAvailableValue(effectiveValue, DepletionTaken.GetTaken(depletion, resource));
 

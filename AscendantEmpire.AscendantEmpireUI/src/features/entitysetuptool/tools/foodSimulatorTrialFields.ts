@@ -1,3 +1,4 @@
+import { TILE_RESOURCE_LABELS } from "@/util/tileResourceLabels";
 import type { FoodSimulationTile, FoodSimulationTrial, FoodSimulatorValues, Ration } from "../api/foodSimulatorApi";
 import { findHabitat } from "./foodSimulatorLand";
 
@@ -63,7 +64,9 @@ function findOrAdd<T>(list: T[], matches: (item: T) => boolean, create: () => T)
 /** Every value a trial can change, in the order the page shows them. */
 export function buildTrialSections(values: FoodSimulatorValues, tiles: FoodSimulationTile[], names: TrialFieldNames): TrialSection[] {
   const biomeFields = values.biomes.flatMap((biome): TrialField[] => {
-    const common = { group: names.biome(biome.biomeType), isInScenario: tiles.some((tile) => tile.biome === biome.biomeType) };
+    const biomeTiles = tiles.filter((tile) => tile.biome === biome.biomeType);
+    const hasRiver = biomeTiles.some((tile) => Object.values(tile.rivers).some((width) => width !== "None"));
+    const common = { group: names.biome(biome.biomeType), isInScenario: biomeTiles.length > 0 };
     const key = `biome.${biome.biomeType}`;
     const change = (trial: FoodSimulationTrial) =>
       findOrAdd(
@@ -77,8 +80,9 @@ export function buildTrialSections(values: FoodSimulatorValues, tiles: FoodSimul
         ({ resource, amount }): TrialField => ({
           ...common,
           key: `${key}.${resource}`,
-          label: `Base ${resource}`,
+          label: `Base ${TILE_RESOURCE_LABELS[resource]}`,
           current: amount,
+          isInScenario: resource === "RiverFish" ? hasRiver : common.isInScenario,
           source: "Biome Manager",
           write: (trial, value) => change(trial).baseYields.push({ resource, amount: value }),
         }),
@@ -253,8 +257,6 @@ export function buildTrialSections(values: FoodSimulatorValues, tiles: FoodSimul
       isOpenAtFirst: false,
       fields: [
         plain("riverPercentPerEdge", "Bonus for each river edge", { unit: "%" }),
-        plain("mediumRiverFish", "Fish from a Medium edge"),
-        plain("largeRiverFish", "Fish from a Large edge"),
       ],
     },
     { key: "rations", title: "Rations", isOpenAtFirst: false, fields: rationFields },

@@ -51,8 +51,6 @@ export interface FoodSimulatorValues {
   starvationSeverityPercent: number;
   rations: { ration: Ration; productivityPercent: number; fertilityPercent: number }[];
   riverPercentPerEdge: number;
-  mediumRiverFish: number;
-  largeRiverFish: number;
   takeRates: { method: ExtractionMethod; percent: number }[];
   villageHealingPercent: number;
   wildHealingPercent: number;
@@ -106,8 +104,6 @@ export interface FoodSimulationTrial {
   starvationSeverityPercent?: number;
   rations: { ration: Ration; productivityPercent?: number; fertilityPercent?: number }[];
   riverPercentPerEdge?: number;
-  mediumRiverFish?: number;
-  largeRiverFish?: number;
   takeRates: { method: ExtractionMethod; percent: number }[];
   villageHealingPercent?: number;
   wildHealingPercent?: number;

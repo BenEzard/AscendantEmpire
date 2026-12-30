@@ -39,8 +39,8 @@ export type TechnologyGrantEffect = "Unlock" | "Obsolete";
  */
 export type TechnologyGrantTargetType = "Asset" | "AssetMetaCategory" | "UnitComponent" | "UnitTemplate" | "MapResourceType";
 
-/** Which tile yield a yield modifier raises or lowers: one of the renewable foods or one of the static materials. Mirrors the backend TileResource enum, sent as its member name. */
-export type TileResource = "Forage" | "Hunt" | "Fish" | "Fodder" | "Wood" | "Stone" | "Bone";
+/** Which tile yield a yield modifier raises or lowers: a renewable food, a static material, or the Fish a river adds. Mirrors the backend TileResource enum, sent as its member name. */
+export type TileResource = "Forage" | "Hunt" | "Fish" | "RiverFish" | "Fodder" | "Wood" | "Stone" | "Bone";
 
 /** One Asset, and how much of it, a technology costs to unlock. No rows at all means the technology is free. */
 export interface CatalogueAcquisitionCost {

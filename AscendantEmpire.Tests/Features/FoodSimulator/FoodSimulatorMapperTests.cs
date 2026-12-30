@@ -38,8 +38,6 @@ internal class FoodSimulatorMapperTests
             StarvationSeverityPercent = 33,
             Rations = [new FoodSimulationRationTrialDto { Ration = Ration.Half, ProductivityPercent = 65 }, new FoodSimulationRationTrialDto { Ration = Ration.Full, FertilityPercent = 95 }],
             RiverPercentPerEdge = 15,
-            MediumRiverFish = 16,
-            LargeRiverFish = 17,
             TakeRates = [new(ExtractionMethod.Fell, 18)],
             VillageHealingPercent = 19,
             WildHealingPercent = 21,
@@ -64,7 +62,7 @@ internal class FoodSimulatorMapperTests
             Assert.That((trial.GrowthRatePerThousand, trial.StarvationSeverityPerThousand), Is.EqualTo((45, 330L)));
             Assert.That(trial.ProductivityPerThousand, Is.EquivalentTo(new Dictionary<Ration, int> { [Ration.Half] = 650 }));
             Assert.That(trial.FertilityPerThousand, Is.EquivalentTo(new Dictionary<Ration, int> { [Ration.Full] = 950 }));
-            Assert.That((trial.RiverPercentPerEdge, trial.MediumRiverFish, trial.LargeRiverFish), Is.EqualTo((ScaledPercent.FromWholePercent(15), ScaledAmount.FromWhole(16), ScaledAmount.FromWhole(17))));
+            Assert.That(trial.RiverPercentPerEdge, Is.EqualTo(ScaledPercent.FromWholePercent(15)));
             Assert.That(trial.StripRates[ExtractionMethod.Fell], Is.EqualTo(ScaledPercent.FromWholePercent(18)));
             Assert.That((trial.VillageHealingRate, trial.WildHealingRate), Is.EqualTo((0.19m, 0.21m)));
             Assert.That((trial.GoldenAgeLengthInRounds, trial.GoldenAgeGrowthRatePerThousand, trial.GoldenAgeNewcomersPerRound), Is.EqualTo((22, 230, 24)));
@@ -112,8 +110,6 @@ internal class FoodSimulatorMapperTests
                 FertilityPercent = ration.FertilityPercent
             })],
             RiverPercentPerEdge = shown.RiverPercentPerEdge,
-            MediumRiverFish = shown.MediumRiverFish,
-            LargeRiverFish = shown.LargeRiverFish,
             TakeRates = [.. shown.TakeRates.Select(rate => new FoodSimulationTakeRateTrialDto(rate.Method, rate.Percent))],
             VillageHealingPercent = shown.VillageHealingPercent,
             WildHealingPercent = shown.WildHealingPercent,

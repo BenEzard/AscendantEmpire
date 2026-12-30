@@ -27,8 +27,6 @@ internal sealed record FoodSimulationTrial
     public IReadOnlyDictionary<Ration, int> FertilityPerThousand { get; init; } = new Dictionary<Ration, int>();
 
     public ScaledPercent? RiverPercentPerEdge { get; init; }
-    public ScaledAmount? MediumRiverFish { get; init; }
-    public ScaledAmount? LargeRiverFish { get; init; }
 
     public IReadOnlyDictionary<ExtractionMethod, ScaledPercent> StripRates { get; init; } = new Dictionary<ExtractionMethod, ScaledPercent>();
 

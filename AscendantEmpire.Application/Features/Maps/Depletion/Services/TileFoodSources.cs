@@ -78,7 +78,7 @@ internal static class TileFoodSources
             }
 
             // The rivers are applied to the Player's effective value, before anything taken is removed: a river raises what the tile holds, not what is left of it.
-            ScaledAmount? effectiveValue = RiverSustenanceBonus.Apply(values.GetValue(biome, resource), resource, rivers, isWater, riverBonus);
+            ScaledAmount? effectiveValue = RiverSustenanceBonus.Apply(values.GetValue(biome, resource), values.GetValue(biome, TileResource.RiverFish), resource, rivers, isWater, riverBonus);
 
             ScaledAmount? availableValue = YieldValueCalculator.CalculateAvailableValue(effectiveValue, DepletionTaken.GetTaken(depletion, resource));
 
