@@ -183,7 +183,14 @@ internal static class FoodSimulation
             harvestByTileId);
 
         // A tile the workers spill onto keeps its place in the order from then on.
-        state.ExpansionOrder = [.. allocation.Tiles.Select((tile, index) => new ExpansionTileRow(tile.CampaignMapId, index + 1, tile.Status))];
+        state.ExpansionOrder =
+        [
+            .. allocation.Tiles.Select((tile, index) => new ExpansionTileRow(
+                tile.CampaignMapId,
+                index + 1,
+                tile.Status,
+                index == 0 ? SettlementTileSelection.Player : SettlementTileSelection.Auto))
+        ];
 
         round = round with { SpareWorkers = allocation.SpareWorkers, TilesWorked = allocation.Tiles.Count(tile => tile.Workers > 0) };
 

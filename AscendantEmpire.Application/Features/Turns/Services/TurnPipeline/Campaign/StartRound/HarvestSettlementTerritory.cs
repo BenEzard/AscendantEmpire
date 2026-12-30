@@ -20,6 +20,7 @@ using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Settlements;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -41,7 +42,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// <b>Labour.</b> The workers are the Settlement's healthy people of every status, each group weighted by the productivity of the ration its holder feeds it
 /// (<see cref="RationedWorkforce"/>). They fill tiles in expansion order up to each tile's labour requirement
 /// (<see cref="IPlayerLabourRequirementReader"/>), and any left over append the best unnumbered tiles to the order (<see cref="SettlementWorkAllocation"/>). Each
-/// tile's expansion row is written back with the status its staffing earns, and an appended tile gets a row of its own, like a player's pick.
+/// tile's expansion row is written back with the status its staffing earns, and an appended tile gets an Auto row of its own. Excluded tiles are never worked.
 /// </para>
 /// <para>
 /// <b>Territory is managed land</b> (<see cref="ManagedLand"/>): a tile gives its owner's yield, river included for food, times the share of its requirement that
@@ -85,8 +86,8 @@ internal class HarvestSettlementTerritory(
 
         AscendantEmpireContext db = context.SharedDbContext;
 
-        // Scalars only. The owner is the Structure's owner, which is where a Settlement's ownership lives and what a conquest moves, and a Settlement whose
-        // Structure has been removed was razed along with its territory.
+        // The row is tracked for its spare workers. The owner is the Structure's owner, which is where a Settlement's ownership lives and what a conquest moves, and
+        // a Settlement whose Structure has been removed was razed along with its territory.
         var settlements = await db.Settlements
             .WhereComplete()
             .Where(settlement => settlement.GameId == context.GameId)
@@ -94,6 +95,7 @@ internal class HarvestSettlementTerritory(
             .Select(settlement => new
             {
                 settlement.Id,
+                Entity = settlement,
                 OwnerPlayerId = settlement.StructureInstance.OwnedByPlayerId,
                 OwnTileId = settlement.StructureInstance.CampaignMapTileId
             })
@@ -226,10 +228,11 @@ internal class HarvestSettlementTerritory(
                 workforce,
                 settlement.OwnTileId,
                 territoryIds,
-                [.. expansionRows.Select(row => new ExpansionTileRow(row.CampaignMapId, row.ExpansionOrder, row.Status))],
+                [.. expansionRows.Select(row => new ExpansionTileRow(row.CampaignMapId, row.ExpansionOrder, row.Status, row.Selection))],
                 harvestByTileId);
 
             WriteExpansionStatuses(db, settlement.Id, allocation, expansionRows);
+            settlement.Entity.SpareWorkers = allocation.SpareWorkers;
 
             (IReadOnlyDictionary<int, ScaledAmount> takenByAssetId, IReadOnlyList<SettlementPatchTake> patchTakes) =
                 SettlementTileHarvestCalculator.MeasureTake(allocation, harvestByTileId, values.Rates);
@@ -352,7 +355,7 @@ internal class HarvestSettlementTerritory(
 
     /// <summary>
     /// Writes each staffed tile's status onto its expansion row, adding the row where there is none: the own tile of a Settlement completed before the order
-    /// existed, or a tile the allocator appended.
+    /// existed, or a tile the allocator appended, which is written as Auto.
     /// </summary>
     /// <remarks>
     /// Rows are never renumbered here: an appended tile goes after the highest number stored, and the read closes up any gap a lost tile left.
@@ -360,7 +363,7 @@ internal class HarvestSettlementTerritory(
     private static void WriteExpansionStatuses(AscendantEmpireContext db, int settlementId, WorkAllocation allocation, List<SettlementExpansionTile> expansionRows)
     {
         Dictionary<int, SettlementExpansionTile> rowByTileId = expansionRows.ToDictionary(row => row.CampaignMapId);
-        int nextOrder = expansionRows.Count == 0 ? 2 : Math.Max(2, expansionRows.Max(row => row.ExpansionOrder) + 1);
+        int nextOrder = Math.Max(1, expansionRows.Max(row => row.ExpansionOrder) ?? 1) + 1;
 
         for (int index = 0; index < allocation.Tiles.Count; index++)
         {
@@ -381,7 +384,8 @@ internal class HarvestSettlementTerritory(
                 SettlementId = settlementId,
                 CampaignMapId = staffed.CampaignMapId,
                 ExpansionOrder = expansionOrder,
-                Status = staffed.Status
+                Status = staffed.Status,
+                Selection = staffed.IsAutoSelected ? SettlementTileSelection.Auto : SettlementTileSelection.Player
             };
 
             db.SettlementExpansionTiles.Add(added);

@@ -63,9 +63,9 @@ internal class GetSettlementExpansionOrderHandler(
 
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
-        int? settlementTileId = await SettlementExpansionOrderQueries.FindHeldSettlementTileAsync(context, request.GameId, request.PlayerId, request.SettlementId, cancelToken);
+        HeldSettlement? settlement = await SettlementExpansionOrderQueries.FindHeldSettlementAsync(context, request.GameId, request.PlayerId, request.SettlementId, cancelToken);
 
-        if (settlementTileId is null)
+        if (settlement is null)
         {
             logger.LogWarning("Settlement {SettlementId} is not a finished one Player {PlayerId} holds in Game {GameId}", request.SettlementId, request.PlayerId, request.GameId);
 
@@ -84,8 +84,8 @@ internal class GetSettlementExpansionOrderHandler(
         List<ExpansionTileRow> stored = await SettlementExpansionOrderQueries.GetStoredAsync(context, request.SettlementId, cancelToken);
         HashSet<int> territoryTileIds = await SettlementExpansionOrderQueries.GetTerritoryTileIdsAsync(context, request.GameId, request.SettlementId, cancelToken);
 
-        IReadOnlyList<ExpansionTileRow> order = ExpansionOrderRules.Read(settlementTileId.Value, stored, territoryTileIds);
+        IReadOnlyList<ExpansionTileRow> order = ExpansionOrderRules.Read(settlement.TileId, stored, territoryTileIds);
 
-        return ServiceResult<SettlementExpansionOrder>.Succeed(SettlementExpansionOrderQueries.ToContract(request.SettlementId, order, geometry));
+        return ServiceResult<SettlementExpansionOrder>.Succeed(SettlementExpansionOrderQueries.ToContract(request.SettlementId, settlement.SpareWorkers, order, geometry));
     }
 }

@@ -7,6 +7,7 @@ import type { SettlementTerritory, TerritoryTile } from "@/features/settlements/
 import type { Biome } from "@/types/map/Biome";
 
 import TerritoryGrid from "../TerritoryGrid";
+import type { ExpansionPick } from "../expansionOrder";
 
 const GRASSLAND = { biomeType: "Grassland", name: "Grassland", mapEditorHtmlColor: "#7cb342" } as Biome;
 
@@ -81,34 +82,42 @@ describe("TerritoryGrid", () => {
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
-  /** The ring is not the settlement's to number, and its own tile always holds 1, so only its other tiles report a click. */
-  it("reports clicks only on the settlement's territory tiles other than its own", async () => {
+  /** The ring is not the settlement's to choose, and its own tile always holds 1, so only its other tiles are buttons. A keyboard reaches them like any other. */
+  it("makes a button of only the settlement's territory tiles other than its own", async () => {
     const onTileClick = vi.fn();
     const tiles = [tile(0, 0), tile(1, 0), tile(2, 0, { isTerritory: false })];
     render(<TerritoryGrid territory={{ settlementId: 1, originX: 10, originY: 10, tiles }} biomes={[GRASSLAND]} geographies={[]} playerId={2} onTileClick={onTileClick} />);
 
-    await userEvent.click(tileAt("0,0"));
-    await userEvent.click(tileAt("1,0"));
-    await userEvent.click(tileAt("2,0"));
+    expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Tile 11, 10"]);
+
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
 
     expect(onTileClick.mock.calls.map(([clicked]) => `${clicked.x},${clicked.y}`)).toEqual(["11,10"]);
   });
 
-  it("draws a tile's number in its middle and its coordinates when asked", () => {
-    const tiles = [tile(0, 0), tile(1, 0)];
+  it("marks the player's tiles with a number, the game's with a ring and excluded ones with a cross, and gives coordinates when asked", () => {
+    const tiles = [tile(0, 0), tile(1, 0), tile(0, 1)];
+    const picks: ExpansionPick[] = [
+      { tileKey: "10,10", x: 10, y: 10, selection: "Player", number: 1, isOccupied: false, status: "Harvested" },
+      { tileKey: "11,10", x: 11, y: 10, selection: "Auto", number: null, isOccupied: false, status: "Harvested" },
+      { tileKey: "10,11", x: 10, y: 11, selection: "Excluded", number: null, isOccupied: false, status: "Planned" },
+    ];
     render(
       <TerritoryGrid
         territory={{ settlementId: 1, originX: 10, originY: 10, tiles }}
         biomes={[GRASSLAND]}
         geographies={[]}
         playerId={2}
-        tileNumberByTileKey={new Map([["10,10", 1]])}
+        pickByTileKey={new Map(picks.map((pick) => [pick.tileKey, pick]))}
         showCoordinates
       />,
     );
 
     expect(tileAt("0,0").querySelector("[data-testid='territory-tile-number']")?.textContent).toBe("1");
     expect(tileAt("1,0").querySelector("[data-testid='territory-tile-number']")).toBeNull();
+    expect(tileAt("1,0").querySelector("[data-testid='territory-tile-auto']")).not.toBeNull();
+    expect(tileAt("0,1").querySelector("[data-testid='territory-tile-excluded']")).not.toBeNull();
     expect(tileAt("1,0").querySelector("[data-testid='territory-tile-coordinates']")?.textContent).toBe("11, 10");
   });
 

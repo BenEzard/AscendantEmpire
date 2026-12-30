@@ -243,15 +243,27 @@ instead. The states, the transfer rules and the rebellion period are in
 
 ### Expansion order
 
-The player numbers a settlement's territory tiles in the order it is to expand into them, on the Settlement Manager's Territory page. The order is stored per settlement in `settlement.SettlementExpansionTiles`, one row per numbered tile, and is read and replaced through `GET` and `PUT /settlements/{id}/expansion-order`.
+The player chooses which of a settlement's territory tiles are worked, and in what order, on the Settlement Manager's Territory page. The order is stored per settlement in `settlement.SettlementExpansionTiles`, one row per tile, and is read and replaced through `GET` and `PUT /settlements/{id}/expansion-order`.
 
-**The settlement's own tile is always 1.** It is written as 1 when construction finishes, in the same transaction as the territory, and the read puts it first whether or not its row exists. The `PUT` takes only the coordinates of the tiles after it, and refuses the whole list if it names the own tile, a tile outside the territory, a tile off the map or a tile twice.
+**Each row records who chose the tile**, as its `Selection`:
 
-**The order is where the workers go.** The harvest fills the numbered tiles in order, each up to its labour requirement, and appends tiles of its own when it has workers left — see "Labour" below.
+- **Player** — chosen by the player. Worked first, in the player's order, and never moved by the game.
+- **Auto** — chosen by the game. Worked after the player's tiles.
+- **Excluded** — never worked, even if workers are left spare. It has no order number.
+
+A territory tile with no row is the game's to pick.
+
+**The settlement's own tile is always 1, and always Player.** It is written as 1 when construction finishes, in the same transaction as the territory, and the read puts it first whether or not its row exists. It cannot be excluded.
+
+**The `PUT` takes two lists of coordinates**: the player's tiles after the own tile, in order, and the Excluded tiles. It refuses the whole save if either list names the own tile, a tile outside the territory, a tile off the map or a tile twice, or if a tile is in both. A tile named in neither is left to the game: an Auto tile stays Auto, a Player tile becomes Auto after those, and an Excluded tile loses its row, so the next harvest picks it only on merit.
+
+**On the page**, clicking a tile selects it and changes nothing else. A bar beside the grid shows and sets its selection: **Work this tile**, **Let the game choose** or **Don't use**. The player's tiles carry their numbers, Auto tiles a dashed ring and Excluded tiles a cross.
+
+**The order is where the workers go.** The harvest fills the numbered tiles in order, each up to its labour requirement, and appends Auto tiles when it has workers left — see "Labour" below.
 
 **Each numbered tile carries a status**, written by every harvest from the workers it placed there: **Planned** with none, **Partially Harvested** with fewer than the tile's requirement, **Harvested** with the whole requirement. A new pick is Planned until the next harvest; a tile keeps its status wherever it is moved in the order. The status is shown, not read: what a tile yields follows its workers.
 
-**The order never implies ownership.** A numbered tile the settlement has since lost is left out when the order is read, and the numbers close up; the next save rewrites the list without it. A captured settlement keeps its order, which then belongs to whoever holds it.
+**The order never implies ownership.** A numbered tile the settlement has since lost is left out when the order is read, and the numbers close up; the next save rewrites the list without it. A captured settlement keeps its order, Excluded tiles included, which then belongs to whoever holds it.
 
 ## Harvest
 
@@ -339,9 +351,9 @@ With an example berry patch at its ceiling of 1,000 when first worked, and growt
 | Forest | 50 |
 | Jungle | 60 |
 
-**Workers fill tiles in expansion order**, own tile first, each up to its requirement before the next gets any. A tile with `W` workers yields `MIN(1, W ÷ requirement)` of its full yield, of every resource it offers: one crew works the whole tile. An occupied or Disputed tile keeps its place in the order but takes nobody, and its workers pass on.
+**Workers fill tiles in expansion order**, own tile first, then the player's tiles, then the Auto ones, each up to its requirement before the next gets any. A tile with `W` workers yields `MIN(1, W ÷ requirement)` of its full yield, of every resource it offers: one crew works the whole tile. An occupied or Disputed tile keeps its place in the order but takes nobody, and its workers pass on.
 
-**Auto-selection.** Workers left over once every numbered tile is full go to the best unnumbered tile of the territory, then the next best, until they are placed or the territory runs out. Best is the most food, priced in rations through the people's Food set, then the most materials, then the lowest tile id. A tile's patches count at their fully staffed strip take this round: food the people eat as rations, anything else as materials. A tile picked this way is written to `SettlementExpansionTiles` after the player's picks, like a pick of their own, so it shows on the Territory page and the player can reorder it. Workers still left over after that are spare.
+**Auto-selection.** Workers left over once every numbered tile is full go to the best unnumbered tile of the territory that is not Excluded, then the next best, until they are placed or the territory runs out. Best is the most food, priced in rations through the people's Food set, then the most materials, then the lowest tile id. A tile's patches count at their fully staffed strip take this round: food the people eat as rations, anything else as materials. A tile picked this way is written to `SettlementExpansionTiles` as Auto, after every tile already numbered, and keeps its place from then on. Workers still left over after that are spare: each harvest writes their number to `Settlement.SpareWorkers`, and the Territory page says so when an Excluded tile could have employed them.
 
 The allocator is `SettlementWorkAllocation`; `SettlementHarvestCalculator` applies the staffed fraction.
 

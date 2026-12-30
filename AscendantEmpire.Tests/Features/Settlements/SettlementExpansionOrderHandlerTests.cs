@@ -114,17 +114,26 @@ internal class SettlementExpansionOrderHandlerTests : InMemoryTestBase
         Assert.That((await GetAsync(_PLAYER_ID)).SuccessValue!.Tiles.Select(Describe), Is.EqualTo(result.SuccessValue.Tiles.Select(Describe)));
     }
 
-    [Test, Description("Saving a shorter order removes the tiles left out, so no stale row can return when the list is read again.")]
-    public async Task ShouldReplaceThePreviousOrderWhenSavedAgainAsync()
+    [Test, Description("Every kind of selection survives being stored: the save's answer and the next read agree on all of it, spare workers included.")]
+    public async Task ShouldReadBackExactlyWhatASaveReturnedAsync()
     {
         await SeedAsync();
-        await UpdateAsync(_PLAYER_ID, (3, 2), (1, 1), (3, 3));
+        await SetSpareWorkersAsync(12);
+        await UpdateAsync(_PLAYER_ID, (3, 2), (1, 1));
 
-        await UpdateAsync(_PLAYER_ID, (1, 1));
+        ExpansionTileCoord[] excluded = [new() { X = 3, Y = 3 }, new() { X = 1, Y = 2 }];
+        SettlementExpansionOrder saved = (await CreateUpdateHandler().Handle(
+            new UpdateSettlementExpansionOrderRequest(_GAME_ID, _PLAYER_ID, _SETTLEMENT_ID, [new ExpansionTileCoord { X = 1, Y = 1 }], excluded),
+            CancellationToken.None)).SuccessValue!;
 
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        SettlementExpansionOrder read = (await GetAsync(_PLAYER_ID)).SuccessValue!;
 
-        Assert.That(await context.SettlementExpansionTiles.CountAsync(), Is.EqualTo(2), "The own tile and the one pick.");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(saved.Tiles.Select(tile => tile.Selection).Distinct(), Is.EquivalentTo(Enum.GetValues<SettlementTileSelection>()), "The save must cover every selection.");
+            Assert.That(read.Tiles, Is.EqualTo(saved.Tiles));
+            Assert.That(new[] { saved.SpareWorkers, read.SpareWorkers }, Is.All.EqualTo(12));
+        }
     }
 
     [Test, Description("A refused list writes nothing, so a bad request can never leave the order half-replaced.")]
@@ -153,13 +162,15 @@ internal class SettlementExpansionOrderHandlerTests : InMemoryTestBase
         Assert.That(result.Errors, Has.Some.EqualTo($"Tile ({_MAP_SIZE}, 0) is not on the map."));
     }
 
-    [Test, Description("A missing list is refused, because an absent body is a broken client, not a request to clear the order.")]
-    public async Task ShouldRefuseAMissingListAsync()
+    [TestCase(true, false, Description = "A missing list of tiles is refused, because an absent body is a broken client, not a request to clear the order.")]
+    [TestCase(false, true, Description = "A missing list of excluded tiles is refused, so an out-of-date client cannot silently clear every exclusion.")]
+    public async Task ShouldRefuseAMissingListAsync(bool isTilesMissing, bool isExcludedMissing)
     {
         await SeedAsync();
 
         ServiceResult<SettlementExpansionOrder> result = await CreateUpdateHandler().Handle(
-            new UpdateSettlementExpansionOrderRequest(_GAME_ID, _PLAYER_ID, _SETTLEMENT_ID, null!), CancellationToken.None);
+            new UpdateSettlementExpansionOrderRequest(_GAME_ID, _PLAYER_ID, _SETTLEMENT_ID, isTilesMissing ? null! : [], isExcludedMissing ? null! : []),
+            CancellationToken.None);
 
         Assert.That(result.HasSucceeded, Is.False);
     }
@@ -191,7 +202,15 @@ internal class SettlementExpansionOrderHandlerTests : InMemoryTestBase
     {
         ExpansionTileCoord[] coords = [.. tiles.Select(tile => new ExpansionTileCoord { X = tile.X, Y = tile.Y })];
 
-        return CreateUpdateHandler().Handle(new UpdateSettlementExpansionOrderRequest(_GAME_ID, playerId, _SETTLEMENT_ID, coords), CancellationToken.None);
+        return CreateUpdateHandler().Handle(new UpdateSettlementExpansionOrderRequest(_GAME_ID, playerId, _SETTLEMENT_ID, coords, []), CancellationToken.None);
+    }
+
+    private async Task SetSpareWorkersAsync(long spareWorkers)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        (await context.Settlements.SingleAsync()).SpareWorkers = spareWorkers;
+        await context.SaveChangesAsync();
     }
 
     private static string Describe(ISettlementExpansionTile tile)

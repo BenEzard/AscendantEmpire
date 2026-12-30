@@ -3580,6 +3580,10 @@ public class AscendantEmpireContext : DbContext
                 .HasConversion<int>()
                 .IsRequired();
 
+            entity.Property(e => e.Selection)
+                .HasConversion<int>()
+                .IsRequired();
+
             entity.HasOne(e => e.Settlement)
                 .WithMany()
                 .HasForeignKey(e => e.SettlementId)
@@ -3597,8 +3601,10 @@ public class AscendantEmpireContext : DbContext
                 .IsUnique()
                 .HasDatabaseName("UX_SettlementExpansionTile_Settlement_Tile");
 
+            // Filtered, so a Settlement can hold any number of Excluded tiles, which have no number.
             entity.HasIndex(e => new { e.SettlementId, e.ExpansionOrder })
                 .IsUnique()
+                .HasFilter("[ExpansionOrder] IS NOT NULL")
                 .HasDatabaseName("UX_SettlementExpansionTile_Settlement_Order");
         });
 

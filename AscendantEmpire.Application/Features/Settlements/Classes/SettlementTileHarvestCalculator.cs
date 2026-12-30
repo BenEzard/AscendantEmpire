@@ -7,6 +7,7 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Settlements;
 
 namespace AscendantEmpire.Application.Features.Settlements.Classes;
 
@@ -189,7 +190,7 @@ internal static class SettlementTileHarvestCalculator
     }
 
     /// <summary>
-    /// Places one Settlement's workers: along its expansion order as it reads against the territory, then on the best unnumbered workable tiles.
+    /// Places one Settlement's workers: along its expansion order as it reads against the territory, then on the best unnumbered workable tiles, never on an Excluded one.
     /// </summary>
     /// <param name="stored">The expansion order as stored.</param>
     /// <param name="harvestByTileId">Every tile that can be worked this Round, fully worked.</param>
@@ -202,7 +203,8 @@ internal static class SettlementTileHarvestCalculator
     {
         ArgumentNullException.ThrowIfNull(harvestByTileId);
 
-        IReadOnlyList<ExpansionTileRow> order = ExpansionOrderRules.Read(ownTileId, stored, territoryIds);
+        IReadOnlyList<ExpansionTileRow> rows = ExpansionOrderRules.Read(ownTileId, stored, territoryIds);
+        IEnumerable<ExpansionTileRow> order = rows.Where(row => row.Selection != SettlementTileSelection.Excluded);
 
         // A tile that cannot be worked keeps its place but needs nobody, so its requirement is never read.
         LabourTile[] labourTiles =
@@ -212,10 +214,11 @@ internal static class SettlementTileHarvestCalculator
                 : new LabourTile(row.CampaignMapId, LabourRequirementCalculator.MINIMUM_REQUIREMENT, IsWorkable: false))
         ];
 
-        HashSet<int> orderedIds = [.. order.Select(row => row.CampaignMapId)];
+        // Excluded tiles too, so they are never candidates.
+        HashSet<int> listedIds = [.. rows.Select(row => row.CampaignMapId)];
 
         IReadOnlyList<CandidateTile> candidates = SettlementWorkAllocation.RankCandidates(harvestByTileId
-            .Where(entry => orderedIds.Contains(entry.Key) == false)
+            .Where(entry => listedIds.Contains(entry.Key) == false)
             .Select(entry => new CandidateTile(entry.Key, entry.Value.Requirement, entry.Value.FoodRations, entry.Value.Materials)));
 
         return SettlementWorkAllocation.Allocate(workforce, labourTiles, candidates);

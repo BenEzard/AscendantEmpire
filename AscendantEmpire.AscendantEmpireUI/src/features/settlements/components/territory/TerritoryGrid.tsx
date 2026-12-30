@@ -11,14 +11,14 @@ import ForceHealthBar from "@/features/map/components/ForceHealthBar";
 import { iconMap } from "@/features/map/components/mapEditorIcons";
 import type { PlayerMapResource } from "@/features/map/api/playerMapResourceApi";
 import { structureImageSrc } from "@/features/map/util/structureImages";
-import type { SettlementTerritory, TerritoryTile, TerritoryYields } from "@/features/settlements/api/settlementTerritoryApi";
+import type { SettlementTerritory, TerritoryTile } from "@/features/settlements/api/settlementTerritoryApi";
 import type { Biome } from "@/types/map/Biome";
 import type { Geography } from "@/types/map/Geography";
 import { pickTextColorOnBg } from "@/util/color";
-import { formatCompactAmount, formatEstimatedAmount } from "@/util/number";
 
-import { isPickableTile } from "./expansionOrder";
+import { isPickableTile, type ExpansionPick } from "./expansionOrder";
 import { layoutTerritory, territoryBoundaryStrokes, territoryRiverStrokes } from "./territoryLayout";
+import { describeTile } from "./tileDescription";
 
 export const TERRITORY_TILE_SIZE_PX = 88;
 
@@ -27,16 +27,6 @@ const UNEXPLORED_COLOUR = "#1e293b";
 
 /** The boundary's colour when the player's faction colour is not known. */
 const FALLBACK_BOUNDARY_COLOUR = "#facc15";
-
-const YIELD_LABELS: { key: keyof Omit<TerritoryYields, "isEstimated">; name: string }[] = [
-  { key: "forage", name: "Forage" },
-  { key: "hunt", name: "Hunt" },
-  { key: "fish", name: "Fish" },
-  { key: "fodder", name: "Fodder" },
-  { key: "wood", name: "Wood" },
-  { key: "stone", name: "Stone" },
-  { key: "bone", name: "Bone" },
-];
 
 export interface TerritoryGridProps {
   territory: SettlementTerritory;
@@ -61,22 +51,12 @@ export interface TerritoryGridProps {
   showTileTooltips?: boolean;
   /** Told the tile clicked. Set only when the grid should take clicks, and then only the settlement's territory takes them, bar the settlement's own tile. */
   onTileClick?: (tile: TerritoryTile) => void;
-  /** A number to draw in the middle of a tile, by the tile's `"x,y"`. */
-  tileNumberByTileKey?: ReadonlyMap<string, number>;
+  /** The tile to highlight, by its `"x,y"`. */
+  selectedTileKey?: string | null;
+  /** What to mark in the middle of a tile, by the tile's `"x,y"`: the player's number, a ring for one the game chose, or a cross for one never worked. */
+  pickByTileKey?: ReadonlyMap<string, ExpansionPick>;
   /** Whether each tile shows its world coordinates in its bottom-left corner. */
   showCoordinates?: boolean;
-}
-
-/** The yields a tile has, as one line of its hover text, tilded when they are estimated. Null when it has none. */
-function describeYields(yields: TerritoryYields): string | null {
-  const present = YIELD_LABELS.filter(({ key }) => yields[key] != null);
-  const format = yields.isEstimated ? formatEstimatedAmount : formatCompactAmount;
-
-  if (present.length === 0) {
-    return null;
-  }
-
-  return `Yields${yields.isEstimated ? " (estimated, out of sight)" : ""}: ${present.map(({ key, name }) => `${name} ${format(yields[key]!)}`).join(", ")}`;
 }
 
 /**
@@ -101,7 +81,8 @@ export default function TerritoryGrid({
   onTileHover,
   showTileTooltips = true,
   onTileClick,
-  tileNumberByTileKey,
+  selectedTileKey = null,
+  pickByTileKey,
   showCoordinates = false,
 }: TerritoryGridProps) {
   const layout = useMemo(() => layoutTerritory(territory.tiles), [territory.tiles]);
@@ -172,7 +153,8 @@ export default function TerritoryGrid({
           onHover={onTileHover}
           showTooltip={showTileTooltips}
           onClick={onTileClick != null && isPickableTile(tile) ? onTileClick : undefined}
-          number={tileNumberByTileKey?.get(`${tile.x},${tile.y}`)}
+          isSelected={selectedTileKey === `${tile.x},${tile.y}`}
+          pick={pickByTileKey?.get(`${tile.x},${tile.y}`)}
           showCoordinates={showCoordinates}
         />
         );
@@ -203,8 +185,38 @@ interface TerritoryTileBoxProps {
   onHover: ((tile: TerritoryTile | null) => void) | undefined;
   showTooltip: boolean;
   onClick: ((tile: TerritoryTile) => void) | undefined;
-  number: number | undefined;
+  isSelected: boolean;
+  pick: ExpansionPick | undefined;
   showCoordinates: boolean;
+}
+
+/** The mark in a tile's middle: a solid number, a dashed ring where the game chose it, or a cross where it is never worked. */
+function PickMark({ pick }: { pick: ExpansionPick }) {
+  const shape = "flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-base font-bold";
+
+  switch (pick.selection) {
+    case "Player":
+      return (
+        <span className={`${shape} bg-black/70 text-white`} data-testid="territory-tile-number">
+          {pick.number}
+        </span>
+      );
+    case "Auto":
+      return <span className={`${shape} border-2 border-dashed border-white bg-black/30`} data-testid="territory-tile-auto" />;
+    case "Excluded":
+      return (
+        <span className={`${shape} bg-black/70 text-red-400`} data-testid="territory-tile-excluded">
+          ✕
+        </span>
+      );
+  }
+}
+
+/** Names a tile's button for assistive tech, which cannot see the mark. */
+function tileButtonLabel(tile: TerritoryTile, pick: ExpansionPick | undefined): string {
+  const mark = pick == null ? "" : pick.selection === "Player" ? `, number ${pick.number}` : pick.selection === "Auto" ? ", Auto" : ", not used";
+
+  return `Tile ${tile.x}, ${tile.y}${mark}`;
 }
 
 function TerritoryTileBox({
@@ -226,7 +238,8 @@ function TerritoryTileBox({
   onHover,
   showTooltip,
   onClick,
-  number,
+  isSelected,
+  pick,
   showCoordinates,
 }: TerritoryTileBoxProps) {
   const background = tile.isExplored ? (biome?.mapEditorHtmlColor ?? UNEXPLORED_COLOUR) : UNEXPLORED_COLOUR;
@@ -241,30 +254,21 @@ function TerritoryTileBox({
 
   const drawnResources = (mapResources ?? []).filter((resource) => resource.iconPath != null).sort((a, b) => a.slot - b.slot);
 
-  const title = !tile.isExplored
-    ? "Unexplored"
-    : [
-        [biome?.name, geography?.name].filter(Boolean).join(", "),
-        !tile.isObserved && !tile.isTerritory ? "Out of sight" : null,
-        isRivals ? `Owned by ${holderName}` : null,
-        isOccupied ? "Occupied: not harvested" : null,
-        enemyForce != null ? "Enemy force" : null,
-        ...tile.structures.map((structure) => structure.settlementName ?? structure.structureCode),
-        rememberedCode != null ? `Last seen: ${rememberedCode}` : null,
-        (mapResources ?? []).length > 0
-          ? `MapResources: ${mapResources!.map((resource) => `${resource.displayName}${resource.estimatedQuantity != null ? ` (${formatEstimatedAmount(resource.estimatedQuantity)})` : ""}`).join(", ")}`
-          : null,
-        tile.yields != null ? describeYields(tile.yields) : null,
-      ]
-        .filter(Boolean)
-        .join("\n");
+  const title = describeTile({
+    tile,
+    biomeName: biome?.name,
+    geographyName: geography?.name,
+    mapResources: mapResources ?? [],
+    isOccupied,
+    hasEnemyForce: enemyForce != null,
+    rivalName: isRivals ? holderName : undefined,
+    rememberedStructureCode: rememberedCode,
+  }).join("\n");
 
   return (
     <div
-      className={`absolute overflow-hidden ${onClick != null ? "cursor-pointer" : ""}`}
+      className="absolute overflow-hidden"
       style={{ left, top, width: sizePx, height: sizePx, background, color: textColour }}
-      onClick={onClick != null ? () => onClick(tile) : undefined}
-      data-number={number}
       data-testid="territory-tile"
       data-offset={`${tile.offsetX},${tile.offsetY}`}
       data-territory={tile.isTerritory}
@@ -318,9 +322,9 @@ function TerritoryTileBox({
         </div>
       ) : null}
       </Tooltip>
-      {number != null ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" data-testid="territory-tile-number">
-          <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-black/70 px-1.5 text-base font-bold text-white">{number}</span>
+      {pick != null ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <PickMark pick={pick} />
         </div>
       ) : null}
       {showCoordinates ? (
@@ -334,6 +338,16 @@ function TerritoryTileBox({
         data-testid="territory-tile-outline"
         aria-hidden
       />
+      {/* Laid over the tile rather than wrapping it, since a button may not hold the tile's block content. */}
+      {onClick != null ? (
+        <button
+          type="button"
+          className={`absolute inset-0 z-[3] cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-300 ${isSelected ? "border-4 border-amber-300" : ""}`}
+          aria-label={tileButtonLabel(tile, pick)}
+          aria-pressed={isSelected}
+          onClick={() => onClick(tile)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -67,8 +67,12 @@ function expansionRows(): string[] {
     .map((row) => row.textContent ?? "");
 }
 
-function tileAt(offset: string): HTMLElement {
-  return screen.getAllByTestId("territory-tile").find((element) => element.dataset.offset === offset)!;
+async function selectTile(name: string) {
+  await userEvent.click(screen.getByRole("button", { name }));
+}
+
+async function choose(name: string) {
+  await userEvent.click(screen.getByRole("radio", { name }));
 }
 
 describe("TerritoryPage", () => {
@@ -77,9 +81,10 @@ describe("TerritoryPage", () => {
     updateOrderMock.mockReset();
     getOrderMock.mockResolvedValue({
       settlementId: 5,
+      spareWorkers: 0,
       tiles: [
-        { x: 10, y: 10, order: 1, status: "Harvested" },
-        { x: 10, y: 11, order: 2, status: "Planned" },
+        { x: 10, y: 10, order: 1, status: "Harvested", selection: "Player" },
+        { x: 10, y: 11, order: 2, status: "Planned", selection: "Player" },
       ],
     });
   });
@@ -109,47 +114,92 @@ describe("TerritoryPage", () => {
   it("leaves a lost tile out of the save, as it is left out of the table", async () => {
     getOrderMock.mockResolvedValue({
       settlementId: 5,
+      spareWorkers: 0,
       tiles: [
-        { x: 10, y: 10, order: 1, status: "Harvested" },
-        { x: 12, y: 12, order: 2, status: "Planned" },
-        { x: 10, y: 11, order: 3, status: "Planned" },
+        { x: 10, y: 10, order: 1, status: "Harvested", selection: "Player" },
+        { x: 12, y: 12, order: 2, status: "Planned", selection: "Player" },
+        { x: 10, y: 11, order: 3, status: "Planned", selection: "Player" },
       ],
     });
-    updateOrderMock.mockResolvedValue({ settlementId: 5, tiles: [] });
+    updateOrderMock.mockResolvedValue({ settlementId: 5, spareWorkers: 0, tiles: [] });
 
     renderPage();
     await openExpansionPlans();
     await waitFor(() => expect(expansionRows()).toHaveLength(2));
 
-    await userEvent.click(tileAt("1,0"));
+    await selectTile("Tile 11, 10");
+    await choose("Work this tile");
 
     await waitFor(() =>
-      expect(updateOrderMock).toHaveBeenCalledWith(5, [
-        { x: 10, y: 11 },
-        { x: 11, y: 10 },
-      ]),
+      expect(updateOrderMock).toHaveBeenCalledWith(5, {
+        tiles: [
+          { x: 10, y: 11 },
+          { x: 11, y: 10 },
+        ],
+        excludedTiles: [],
+      }),
     );
   });
 
-  /** Every click saves the whole list after the settlement's own tile, which always holds 1 and is never sent. */
-  it("saves the whole order, without the settlement tile, when a tile is clicked", async () => {
-    updateOrderMock.mockImplementation(async (_settlementId, tiles) => ({
+  /** Looking at a tile must be safe, so nothing is saved until a choice is made for it. */
+  it("shows a clicked tile's details and current choice without changing anything", async () => {
+    renderPage();
+    await openExpansionPlans();
+    await waitFor(() => expect(expansionRows()).toHaveLength(2));
+
+    await selectTile("Tile 10, 11, number 2");
+
+    expect(screen.getByRole("button", { name: "Tile 10, 11, number 2" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(screen.getByRole("region", { name: "Selected tile" })).getByRole("heading")).toHaveTextContent("Tile 10, 11");
+    expect(screen.getByRole("radio", { name: "Work this tile" })).toBeChecked();
+    expect(updateOrderMock).not.toHaveBeenCalled();
+  });
+
+  /** Every choice saves the whole plan after the settlement's own tile, which always holds 1 and is never sent. */
+  it("saves both lists, without the settlement tile, when a tile is excluded", async () => {
+    updateOrderMock.mockResolvedValue({
       settlementId: 5,
-      tiles: [{ x: 10, y: 10, order: 1, status: "Harvested" }, ...tiles.map((t, index) => ({ ...t, order: index + 2, status: "Planned" as const }))],
-    }));
+      spareWorkers: 0,
+      tiles: [
+        { x: 10, y: 10, order: 1, status: "Harvested", selection: "Player" },
+        { x: 10, y: 11, order: 2, status: "Planned", selection: "Player" },
+        { x: 11, y: 10, order: null, status: "Planned", selection: "Excluded" },
+      ],
+    });
 
     renderPage();
     await openExpansionPlans();
     await waitFor(() => expect(expansionRows()).toHaveLength(2));
 
-    await userEvent.click(tileAt("1,0"));
+    await selectTile("Tile 11, 10");
+    expect(screen.getByRole("radio", { name: "Let the game choose" })).toBeChecked();
+    await choose("Don't use");
 
-    await waitFor(() =>
-      expect(updateOrderMock).toHaveBeenCalledWith(5, [
-        { x: 10, y: 11 },
-        { x: 11, y: 10 },
-      ]),
-    );
-    await waitFor(() => expect(expansionRows()).toEqual(["10, 101Harvested", "10, 112Planned", "11, 103Planned"]));
+    await waitFor(() => expect(updateOrderMock).toHaveBeenCalledWith(5, { tiles: [{ x: 10, y: 11 }], excludedTiles: [{ x: 11, y: 10 }] }));
+    expect(await screen.findByRole("list", { name: "Not used" })).toHaveTextContent("11, 10");
+    expect(screen.getByRole("radio", { name: "Don't use" })).toBeChecked();
+  });
+
+  /** Spare workers alone may just mean the territory is full, which excluding nothing would not change. */
+  it.each([
+    { spareWorkers: 12, selection: "Excluded" as const, order: null, isShown: true },
+    { spareWorkers: 0, selection: "Excluded" as const, order: null, isShown: false },
+    { spareWorkers: 12, selection: "Player" as const, order: 2, isShown: false },
+    { spareWorkers: 12, selection: "Auto" as const, order: 2, isShown: false },
+  ])("explains spare workers only when there are some and a tile is excluded ($spareWorkers, $selection)", async ({ spareWorkers, selection, order, isShown }) => {
+    getOrderMock.mockResolvedValue({
+      settlementId: 5,
+      spareWorkers,
+      tiles: [
+        { x: 10, y: 10, order: 1, status: "Harvested", selection: "Player" },
+        { x: 10, y: 11, order, status: "Planned", selection },
+      ],
+    });
+
+    renderPage();
+    await openExpansionPlans();
+    await screen.findByRole("button", { name: /^Tile 10, 11, / });
+
+    expect(screen.queryByText(/Spare workers at the last harvest/) != null).toBe(isShown);
   });
 });

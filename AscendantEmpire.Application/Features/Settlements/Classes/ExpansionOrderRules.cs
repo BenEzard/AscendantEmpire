@@ -4,8 +4,12 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 
 namespace AscendantEmpire.Application.Features.Settlements.Classes;
 
-/// <summary>One numbered tile of a Settlement's expansion order.</summary>
-internal sealed record ExpansionTileRow(int CampaignMapId, int ExpansionOrder, SettlementExpansionStatus Status);
+/// <summary>One tile of a Settlement's expansion order. An Excluded tile has no number.</summary>
+internal sealed record ExpansionTileRow(
+    int CampaignMapId,
+    int? ExpansionOrder,
+    SettlementExpansionStatus Status,
+    SettlementTileSelection Selection = SettlementTileSelection.Player);
 
 /// <summary>One tile the player asked for, by world coordinate, with the tile id it resolves to, or <see langword="null"/> where it is off the map.</summary>
 internal readonly record struct ExpansionTileRequest(int X, int Y, int? CampaignMapId);
@@ -15,8 +19,11 @@ internal readonly record struct ExpansionTileRequest(int X, int Y, int? Campaign
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The Settlement's own tile is always 1.</b> It is written on completion, but a Settlement completed before the order existed has no row, so the read puts it
-/// first whatever is stored, as Harvested until a harvest writes its row.
+/// <b>The Settlement's own tile is always 1, and always the player's.</b> It is written on completion, but a Settlement completed before the order existed has no row, so
+/// the read puts it first whatever is stored, as Harvested until a harvest writes its row.
+/// </para>
+/// <para>
+/// <b>The player's tiles come first, then the game's.</b> Excluded tiles follow with no number.
 /// </para>
 /// <para>
 /// <b>Ownership is read, never implied.</b> A stored tile the Settlement no longer owns is left out and the numbers closed up, rather than every ownership write having to
@@ -26,38 +33,93 @@ internal readonly record struct ExpansionTileRequest(int X, int Y, int? Campaign
 internal static class ExpansionOrderRules
 {
     /// <summary>
-    /// The order as the player sees it: the Settlement's own tile as 1, then each stored tile still in its territory, renumbered from 2.
+    /// The order as the player sees it: the Settlement's own tile as 1, each stored tile still in its territory renumbered from 2, then the Excluded tiles.
     /// </summary>
     public static IReadOnlyList<ExpansionTileRow> Read(int settlementTileId, IReadOnlyCollection<ExpansionTileRow> stored, IReadOnlySet<int> territoryTileIds)
     {
         ArgumentNullException.ThrowIfNull(stored);
         ArgumentNullException.ThrowIfNull(territoryTileIds);
 
-        IEnumerable<ExpansionTileRow> picks = stored
-            .Where(row => row.CampaignMapId != settlementTileId && territoryTileIds.Contains(row.CampaignMapId))
-            .OrderBy(row => row.ExpansionOrder);
+        ExpansionTileRow[] held = [.. stored.Where(row => row.CampaignMapId != settlementTileId && territoryTileIds.Contains(row.CampaignMapId))];
 
-        return Number(settlementTileId, OwnTileStatus(settlementTileId, stored), picks.Select(row => (row.CampaignMapId, row.Status)));
+        IEnumerable<ExpansionTileRow> worked = held
+            .Where(row => row.Selection != SettlementTileSelection.Excluded)
+            .OrderBy(row => row.Selection)
+            .ThenBy(row => row.ExpansionOrder);
+
+        IEnumerable<ExpansionTileRow> excluded = held.Where(row => row.Selection == SettlementTileSelection.Excluded);
+
+        return Number(OwnTile(settlementTileId, stored), worked, excluded);
     }
 
     /// <summary>
-    /// The rows to store for the tiles the player asked for, in their order after the Settlement's own tile, or every reason the list is refused.
+    /// The rows to store for the player's tiles, in their order after the Settlement's own tile, and the tiles they excluded, or every reason the lists are refused.
     /// </summary>
-    /// <remarks>A tile already stored keeps its status wherever it moves to; a new one is planned.</remarks>
+    /// <remarks>
+    /// <para>A tile already stored keeps its status wherever it moves to; a new or excluded one is planned.</para>
+    /// <para>
+    /// A stored tile named in neither list is left to the game. One the game chose stays, one the player chose becomes the game's after those, and an Excluded one is
+    /// dropped for the harvest to pick on merit.
+    /// </para>
+    /// </remarks>
     public static ServiceResult<IReadOnlyList<ExpansionTileRow>> Replace(
         int settlementTileId,
         IReadOnlyList<ExpansionTileRequest> requested,
+        IReadOnlyList<ExpansionTileRequest> excluded,
         IReadOnlyCollection<ExpansionTileRow> stored,
         IReadOnlySet<int> territoryTileIds)
     {
         ArgumentNullException.ThrowIfNull(requested);
+        ArgumentNullException.ThrowIfNull(excluded);
         ArgumentNullException.ThrowIfNull(stored);
         ArgumentNullException.ThrowIfNull(territoryTileIds);
 
         var errors = new List<string>();
+
+        HashSet<int> requestedIds = CheckTiles(requested, settlementTileId, territoryTileIds, "is the settlement's own tile, which is always first.", errors);
+        HashSet<int> excludedIds = CheckTiles(excluded, settlementTileId, territoryTileIds, "is the settlement's own tile, which cannot be excluded.", errors);
+
+        errors.AddRange(excluded
+            .Where(tile => tile.CampaignMapId is int tileId && requestedIds.Contains(tileId))
+            .Select(tile => $"Tile ({tile.X}, {tile.Y}) cannot be both worked and excluded.")
+            .Distinct());
+
+        if (errors.Count > 0)
+        {
+            return ServiceResult<IReadOnlyList<ExpansionTileRow>>.Fail(errors);
+        }
+
+        Dictionary<int, SettlementExpansionStatus> statusByTileId = stored.ToDictionary(row => row.CampaignMapId, row => row.Status);
+
+        IEnumerable<ExpansionTileRow> playerRows = requested
+            .Select(tile => tile.CampaignMapId!.Value)
+            .Select(tileId => new ExpansionTileRow(tileId, null, statusByTileId.GetValueOrDefault(tileId, SettlementExpansionStatus.Planned)));
+
+        IEnumerable<ExpansionTileRow> autoRows = stored
+            .Where(row => row.Selection != SettlementTileSelection.Excluded && row.CampaignMapId != settlementTileId)
+            .Where(row => territoryTileIds.Contains(row.CampaignMapId))
+            .Where(row => requestedIds.Contains(row.CampaignMapId) == false && excludedIds.Contains(row.CampaignMapId) == false)
+            .OrderBy(row => row.Selection == SettlementTileSelection.Player)
+            .ThenBy(row => row.ExpansionOrder)
+            .Select(row => row with { Selection = SettlementTileSelection.Auto });
+
+        IEnumerable<ExpansionTileRow> excludedRows = excluded
+            .Select(tile => new ExpansionTileRow(tile.CampaignMapId!.Value, null, SettlementExpansionStatus.Planned, SettlementTileSelection.Excluded));
+
+        return ServiceResult<IReadOnlyList<ExpansionTileRow>>.Succeed(Number(OwnTile(settlementTileId, stored), playerRows.Concat(autoRows), excludedRows));
+    }
+
+    /// <summary>Adds every reason a tile of the list is refused to <paramref name="errors"/>, and returns the tiles that were not.</summary>
+    private static HashSet<int> CheckTiles(
+        IReadOnlyList<ExpansionTileRequest> tiles,
+        int settlementTileId,
+        IReadOnlySet<int> territoryTileIds,
+        string ownTileError,
+        List<string> errors)
+    {
         var seen = new HashSet<int>();
 
-        foreach (ExpansionTileRequest tile in requested)
+        foreach (ExpansionTileRequest tile in tiles)
         {
             if (tile.CampaignMapId is not int tileId)
             {
@@ -65,7 +127,7 @@ internal static class ExpansionOrderRules
             }
             else if (tileId == settlementTileId)
             {
-                errors.Add($"Tile ({tile.X}, {tile.Y}) is the settlement's own tile, which is always first.");
+                errors.Add($"Tile ({tile.X}, {tile.Y}) {ownTileError}");
             }
             else if (territoryTileIds.Contains(tileId) == false)
             {
@@ -77,37 +139,26 @@ internal static class ExpansionOrderRules
             }
         }
 
-        if (errors.Count > 0)
-        {
-            return ServiceResult<IReadOnlyList<ExpansionTileRow>>.Fail(errors);
-        }
-
-        Dictionary<int, SettlementExpansionStatus> statusByTileId = stored.ToDictionary(row => row.CampaignMapId, row => row.Status);
-
-        IEnumerable<(int, SettlementExpansionStatus)> picks = requested
-            .Select(tile => tile.CampaignMapId!.Value)
-            .Select(tileId => (tileId, statusByTileId.GetValueOrDefault(tileId, SettlementExpansionStatus.Planned)));
-
-        return ServiceResult<IReadOnlyList<ExpansionTileRow>>.Succeed(Number(settlementTileId, OwnTileStatus(settlementTileId, stored), picks));
+        return seen;
     }
 
     /// <summary>
-    /// The own tile's status as the last harvest staffed it, or Harvested where no row is stored yet, since a Settlement works its own tile first.
+    /// The own tile with the status the last harvest gave it, or Harvested where no row is stored yet, since a Settlement works its own tile first.
     /// </summary>
-    private static SettlementExpansionStatus OwnTileStatus(int settlementTileId, IReadOnlyCollection<ExpansionTileRow> stored)
+    private static ExpansionTileRow OwnTile(int settlementTileId, IReadOnlyCollection<ExpansionTileRow> stored)
     {
-        return stored.FirstOrDefault(row => row.CampaignMapId == settlementTileId)?.Status ?? SettlementExpansionStatus.Harvested;
+        SettlementExpansionStatus status = stored.FirstOrDefault(row => row.CampaignMapId == settlementTileId)?.Status ?? SettlementExpansionStatus.Harvested;
+
+        return new ExpansionTileRow(settlementTileId, 1, status);
     }
 
-    private static List<ExpansionTileRow> Number(
-        int settlementTileId,
-        SettlementExpansionStatus ownTileStatus,
-        IEnumerable<(int CampaignMapId, SettlementExpansionStatus Status)> picks)
+    private static List<ExpansionTileRow> Number(ExpansionTileRow ownTile, IEnumerable<ExpansionTileRow> worked, IEnumerable<ExpansionTileRow> excluded)
     {
         return
         [
-            new ExpansionTileRow(settlementTileId, 1, ownTileStatus),
-            .. picks.Select((pick, index) => new ExpansionTileRow(pick.CampaignMapId, index + 2, pick.Status)),
+            ownTile,
+            .. worked.Select((row, index) => row with { ExpansionOrder = index + 2 }),
+            .. excluded.OrderBy(row => row.CampaignMapId).Select(row => row with { ExpansionOrder = null }),
         ];
     }
 }

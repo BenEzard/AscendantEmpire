@@ -108,6 +108,9 @@ public class Settlement
     /// </remarks>
     public int? ParentSettlementId { get; set; }
 
+    /// <summary>The workers the last harvest found no tile for. Written by every harvest and only shown.</summary>
+    public long SpareWorkers { get; set; }
+
     [ForeignKey("GameId")]
     public GameIndex Game { get; set; } = null!;
 

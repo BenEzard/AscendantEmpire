@@ -8,6 +8,7 @@ public record SettlementExpansionTile : ISettlementExpansionTile
 {
     public int X { get; init; }
     public int Y { get; init; }
-    public int Order { get; init; }
+    public int? Order { get; init; }
     public SettlementExpansionStatus Status { get; init; }
+    public SettlementTileSelection Selection { get; init; }
 }

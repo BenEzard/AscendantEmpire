@@ -6,7 +6,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace AscendantEmpire.Domain.Entities.Settlements;
 
 /// <summary>
-/// One numbered tile of a Settlement's expansion order: the order the player wants it to expand into its territory.
+/// One tile of a Settlement's expansion order, numbered in the order it is worked, or excluded from being worked at all.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -26,8 +26,11 @@ public class SettlementExpansionTile
 
     public int CampaignMapId { get; set; }
 
-    /// <summary>Where the tile falls in the order, from 1. The Settlement's own tile is always 1.</summary>
-    public int ExpansionOrder { get; set; }
+    /// <summary>Where the tile falls in the order, from 1, or <see langword="null"/> for an Excluded tile. The Settlement's own tile is always 1.</summary>
+    public int? ExpansionOrder { get; set; }
+
+    /// <summary>Who chose the tile. The Settlement's own tile is always Player.</summary>
+    public SettlementTileSelection Selection { get; set; } = SettlementTileSelection.Player;
 
     public SettlementExpansionStatus Status { get; set; }
 

@@ -3662,6 +3662,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int?>("ParentSettlementId")
                         .HasColumnType("int");
 
+                    b.Property<long>("SpareWorkers")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("StructureInstanceId")
                         .HasColumnType("int");
 
@@ -3733,7 +3736,10 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("CampaignMapId")
                         .HasColumnType("int");
 
-                    b.Property<int>("ExpansionOrder")
+                    b.Property<int?>("ExpansionOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Selection")
                         .HasColumnType("int");
 
                     b.Property<int>("SettlementId")
@@ -3752,7 +3758,8 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.HasIndex("SettlementId", "ExpansionOrder")
                         .IsUnique()
-                        .HasDatabaseName("UX_SettlementExpansionTile_Settlement_Order");
+                        .HasDatabaseName("UX_SettlementExpansionTile_Settlement_Order")
+                        .HasFilter("[ExpansionOrder] IS NOT NULL");
 
                     b.ToTable("SettlementExpansionTiles", "settlement");
                 });

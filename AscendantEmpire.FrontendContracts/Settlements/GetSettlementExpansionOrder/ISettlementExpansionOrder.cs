@@ -8,6 +8,9 @@ public interface ISettlementExpansionOrder
 {
     int SettlementId { get; }
 
-    /// <summary>The numbered tiles, in order.</summary>
+    /// <summary>The workers the last harvest found no tile for.</summary>
+    long SpareWorkers { get; }
+
+    /// <summary>The numbered tiles in order, the player's before the game's, then the Excluded tiles.</summary>
     IReadOnlyCollection<ISettlementExpansionTile> Tiles { get; }
 }

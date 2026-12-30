@@ -55,7 +55,7 @@ internal static class SettlementWorkAllocation
 {
     /// <param name="workforce">The Settlement's effective labour. Nothing, or less, places nobody.</param>
     /// <param name="order">The expansion order as read, own tile first.</param>
-    /// <param name="candidates">The workable territory tiles not in the order, best first (<see cref="RankCandidates"/>).</param>
+    /// <param name="candidates">The workable territory tiles neither in the order nor Excluded, best first (<see cref="RankCandidates"/>).</param>
     public static WorkAllocation Allocate(long workforce, IReadOnlyList<LabourTile> order, IReadOnlyList<CandidateTile> candidates)
     {
         ArgumentNullException.ThrowIfNull(order);

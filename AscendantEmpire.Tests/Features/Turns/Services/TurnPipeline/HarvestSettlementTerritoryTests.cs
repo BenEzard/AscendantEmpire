@@ -512,7 +512,42 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("Pins that an auto-pick is written after the player's picks like a pick of their own, so it shows on the Territory page and can be reordered.")]
+    [TestCase(_VILLAGE_SECOND_TILE_ID, _GRASSLAND_REQUIREMENT, Description = "Pins that excluding a tile leaves spare exactly the workers it would have taken: a Grassland.")]
+    [TestCase(_VILLAGE_DESERT_TILE_ID, _DESERT_REQUIREMENT, Description = "Pins that excluding a tile leaves spare exactly the workers it would have taken: a Desert.")]
+    [TestCase(_VILLAGE_WATER_TILE_ID, _COASTAL_REQUIREMENT, Description = "Pins that excluding a tile leaves spare exactly the workers it would have taken: a Coastal tile.")]
+    public async Task ShouldLeaveAnExcludedTilesWorkersSpareAsync(int excludedTileId, int requirement)
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.SettlementExpansionTiles.Add(new SettlementExpansionTile
+            {
+                SettlementId = _VILLAGE_ID,
+                CampaignMapId = excludedTileId,
+                ExpansionOrder = null,
+                Status = SettlementExpansionStatus.Planned,
+                Selection = SettlementTileSelection.Excluded
+            });
+
+            await context.SaveChangesAsync();
+        }
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        Dictionary<int, SettlementExpansionTile> rows = await ReadExpansionRowsAsync(_VILLAGE_ID);
+
+        await using AscendantEmpireContext readContext = await DbFactory.CreateDbContextAsync();
+        Settlement village = await readContext.Settlements.SingleAsync(settlement => settlement.Id == _VILLAGE_ID);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rows[excludedTileId].Selection, Is.EqualTo(SettlementTileSelection.Excluded));
+            Assert.That(rows[excludedTileId].ExpansionOrder, Is.Null);
+            Assert.That(rows.Values.Where(row => row.Status == SettlementExpansionStatus.Planned).Select(row => row.CampaignMapId), Is.EqualTo(new[] { excludedTileId }));
+            Assert.That(village.SpareWorkers, Is.EqualTo(requirement), "130 workers fully work all four tiles, so only the excluded one's are left.");
+        }
+    }
+
+    [Test, Description("Pins that an auto-pick is written as Auto after the player's picks, so the page can tell the game's tiles from the player's.")]
     public async Task ShouldAppendTheAutoPickAfterThePlayersPicksAsync()
     {
         await SetVillagePeopleAsync(Civilians(_PLAYER_ID, healthy: _GRASSLAND_REQUIREMENT + _DESERT_REQUIREMENT + _GRASSLAND_REQUIREMENT));
@@ -525,6 +560,8 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         // With no Food set the ranking falls to materials, where the second Grassland's Wood and Stone lead.
         using (Assert.EnterMultipleScope())
         {
+            Assert.That(rows[_VILLAGE_SECOND_TILE_ID].Selection, Is.EqualTo(SettlementTileSelection.Auto));
+            Assert.That(rows[_VILLAGE_DESERT_TILE_ID].Selection, Is.EqualTo(SettlementTileSelection.Player));
             Assert.That(rows[_VILLAGE_SECOND_TILE_ID].ExpansionOrder, Is.EqualTo(3));
             Assert.That(rows[_VILLAGE_SECOND_TILE_ID].Status, Is.EqualTo(SettlementExpansionStatus.Harvested));
             Assert.That(rows.ContainsKey(_VILLAGE_WATER_TILE_ID), Is.False);

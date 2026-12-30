@@ -21,7 +21,8 @@ public record UpdateSettlementExpansionOrderRequest(
     int GameId,
     int PlayerId,
     int SettlementId,
-    IReadOnlyCollection<ExpansionTileCoord> Tiles
+    IReadOnlyCollection<ExpansionTileCoord> Tiles,
+    IReadOnlyCollection<ExpansionTileCoord> ExcludedTiles
 ) : IRequest<ServiceResult<SettlementExpansionOrder>>;
 
 internal class UpdateSettlementExpansionOrderRequestValidator : Validator<UpdateSettlementExpansionOrderRequest>
@@ -39,6 +40,9 @@ internal class UpdateSettlementExpansionOrderRequestValidator : Validator<Update
 
         RuleFor(x => x.Tiles)
             .NotNull().WithMessage("The list of tiles is required; send an empty one to keep only the settlement's own tile.");
+
+        RuleFor(x => x.ExcludedTiles)
+            .NotNull().WithMessage("The list of excluded tiles is required; send an empty one to exclude none.");
     }
 }
 
@@ -47,10 +51,10 @@ internal class UpdateSettlementExpansionOrderRequestValidator : Validator<Update
 /// </summary>
 /// <remarks>
 /// <para>
-/// The list is the tiles after the Settlement's own, which is always first. Only coordinates are taken: a tile already stored keeps its status wherever it moves, and a
-/// new one is planned - see <see cref="ExpansionOrderRules"/>.
+/// The lists are the player's tiles after the Settlement's own, which is always first, and the tiles never to be worked. Only coordinates are taken: a tile already
+/// stored keeps its status wherever it moves, a new one is planned, and one in neither list is left to the game - see <see cref="ExpansionOrderRules"/>.
 /// </para>
-/// <para>A list with any bad tile is refused whole, naming every one, and nothing is written.</para>
+/// <para>A save with any bad tile is refused whole, naming every one, and nothing is written.</para>
 /// </remarks>
 internal class UpdateSettlementExpansionOrderHandler(
     ILogger<UpdateSettlementExpansionOrderHandler> logger,
@@ -74,9 +78,9 @@ internal class UpdateSettlementExpansionOrderHandler(
 
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
-        int? settlementTileId = await SettlementExpansionOrderQueries.FindHeldSettlementTileAsync(context, request.GameId, request.PlayerId, request.SettlementId, cancelToken);
+        HeldSettlement? settlement = await SettlementExpansionOrderQueries.FindHeldSettlementAsync(context, request.GameId, request.PlayerId, request.SettlementId, cancelToken);
 
-        if (settlementTileId is null)
+        if (settlement is null)
         {
             logger.LogWarning("Settlement {SettlementId} is not a finished one Player {PlayerId} holds in Game {GameId}", request.SettlementId, request.PlayerId, request.GameId);
 
@@ -96,8 +100,9 @@ internal class UpdateSettlementExpansionOrderHandler(
         HashSet<int> territoryTileIds = await SettlementExpansionOrderQueries.GetTerritoryTileIdsAsync(context, request.GameId, request.SettlementId, cancelToken);
 
         ExpansionTileRequest[] requested = [.. request.Tiles.Select(tile => new ExpansionTileRequest(tile.X, tile.Y, ResolveTileId(geometry, tile)))];
+        ExpansionTileRequest[] excluded = [.. request.ExcludedTiles.Select(tile => new ExpansionTileRequest(tile.X, tile.Y, ResolveTileId(geometry, tile)))];
 
-        ServiceResult<IReadOnlyList<ExpansionTileRow>> replaced = ExpansionOrderRules.Replace(settlementTileId.Value, requested, stored, territoryTileIds);
+        ServiceResult<IReadOnlyList<ExpansionTileRow>> replaced = ExpansionOrderRules.Replace(settlement.TileId, requested, excluded, stored, territoryTileIds);
 
         if (replaced.HasSucceeded == false)
         {
@@ -114,7 +119,8 @@ internal class UpdateSettlementExpansionOrderHandler(
             SettlementId = request.SettlementId,
             CampaignMapId = row.CampaignMapId,
             ExpansionOrder = row.ExpansionOrder,
-            Status = row.Status
+            Status = row.Status,
+            Selection = row.Selection
         }));
 
         try
@@ -129,7 +135,7 @@ internal class UpdateSettlementExpansionOrderHandler(
             return ServiceResult<SettlementExpansionOrder>.Conflict("The expansion order was changed by another save at the same time. Reload it and try again.");
         }
 
-        return ServiceResult<SettlementExpansionOrder>.Succeed(SettlementExpansionOrderQueries.ToContract(request.SettlementId, replaced.SuccessValue!, geometry));
+        return ServiceResult<SettlementExpansionOrder>.Succeed(SettlementExpansionOrderQueries.ToContract(request.SettlementId, settlement.SpareWorkers, replaced.SuccessValue!, geometry));
     }
 
     /// <summary>The tile at a coordinate, or <see langword="null"/> where the coordinate is off the map.</summary>

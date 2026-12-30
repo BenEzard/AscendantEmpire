@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { getSettlementExpansionOrder, updateSettlementExpansionOrder, type SettlementExpansionOrder } from "@/features/settlements/api/settlementExpansionOrderApi";
+import { getSettlementExpansionOrder, updateSettlementExpansionOrder, type ExpansionOrderUpdate, type SettlementExpansionOrder } from "@/features/settlements/api/settlementExpansionOrderApi";
 import { settlementExpansionOrderKey, useSettlementExpansionOrderQuery, useUpdateSettlementExpansionOrder } from "../useSettlementExpansionOrder";
 
 vi.mock("@/features/settlements/api/settlementExpansionOrderApi", () => ({
@@ -19,12 +19,16 @@ const updateMock = vi.mocked(updateSettlementExpansionOrder);
 function anOrder(...picks: [number, number][]): SettlementExpansionOrder {
   return {
     settlementId: SETTLEMENT_ID,
+    spareWorkers: 0,
     tiles: [
-      { x: 2, y: 2, order: 1, status: "Harvested" },
-      ...picks.map(([x, y], index) => ({ x, y, order: index + 2, status: "Planned" as const })),
+      { x: 2, y: 2, order: 1, status: "Harvested", selection: "Player" },
+      ...picks.map(([x, y], index) => ({ x, y, order: index + 2, status: "Planned" as const, selection: "Player" as const })),
     ],
   };
 }
+
+const ONE_TILE: ExpansionOrderUpdate = { tiles: [{ x: 3, y: 2 }], excludedTiles: [{ x: 4, y: 4 }] };
+const TWO_TILES: ExpansionOrderUpdate = { tiles: [{ x: 3, y: 2 }, { x: 1, y: 1 }], excludedTiles: [] };
 
 describe("useUpdateSettlementExpansionOrder", () => {
   let queryClient: QueryClient;
@@ -50,8 +54,8 @@ describe("useUpdateSettlementExpansionOrder", () => {
     const { result } = renderHook(() => useUpdateSettlementExpansionOrder(GAME_ID, PLAYER_ID, SETTLEMENT_ID), { wrapper });
 
     act(() => {
-      result.current.save([{ x: 3, y: 2 }]);
-      result.current.save([{ x: 3, y: 2 }, { x: 1, y: 1 }]);
+      result.current.save(ONE_TILE);
+      result.current.save(TWO_TILES);
     });
 
     await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
@@ -78,8 +82,8 @@ describe("useUpdateSettlementExpansionOrder", () => {
     const { result } = renderHook(() => useUpdateSettlementExpansionOrder(GAME_ID, PLAYER_ID, SETTLEMENT_ID), { wrapper });
 
     act(() => {
-      result.current.save([{ x: 3, y: 2 }]);
-      result.current.save([{ x: 3, y: 2 }, { x: 1, y: 1 }]);
+      result.current.save(ONE_TILE);
+      result.current.save(TWO_TILES);
     });
 
     await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
@@ -106,7 +110,7 @@ describe("useUpdateSettlementExpansionOrder", () => {
     await waitFor(() => expect(result.current.query.data).toBeDefined());
 
     act(() => {
-      result.current.save.save([{ x: 3, y: 2 }]);
+      result.current.save.save(ONE_TILE);
     });
 
     await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
@@ -124,7 +128,7 @@ describe("useUpdateSettlementExpansionOrder", () => {
     });
 
     act(() => {
-      result.current.save([{ x: 3, y: 2 }]);
+      result.current.save(ONE_TILE);
     });
     await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
 
@@ -144,9 +148,9 @@ describe("useUpdateSettlementExpansionOrder", () => {
     const { result } = renderHook(() => useUpdateSettlementExpansionOrder(GAME_ID, PLAYER_ID, SETTLEMENT_ID), { wrapper });
 
     act(() => {
-      result.current.save([{ x: 3, y: 2 }]);
+      result.current.save(ONE_TILE);
     });
 
-    await waitFor(() => expect(updateMock).toHaveBeenCalledWith(SETTLEMENT_ID, [{ x: 3, y: 2 }]));
+    await waitFor(() => expect(updateMock).toHaveBeenCalledWith(SETTLEMENT_ID, ONE_TILE));
   });
 });

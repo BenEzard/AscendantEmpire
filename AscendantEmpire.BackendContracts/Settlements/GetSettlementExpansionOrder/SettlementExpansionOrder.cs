@@ -6,5 +6,6 @@ namespace AscendantEmpire.BackendContracts.Settlements.GetSettlementExpansionOrd
 public record SettlementExpansionOrder : ISettlementExpansionOrder
 {
     public int SettlementId { get; init; }
+    public long SpareWorkers { get; init; }
     public required IReadOnlyCollection<ISettlementExpansionTile> Tiles { get; init; }
 }

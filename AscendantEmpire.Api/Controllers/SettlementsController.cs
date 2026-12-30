@@ -131,10 +131,10 @@ public class SettlementsController : ControllerBase
     /// Get the order one of the calling Player's finished Settlements expands into its territory, for the Territory page's Expansion Plans.
     /// </summary>
     /// <remarks>
-    /// The Settlement's own tile is always first and Harvested. A tile the Settlement no longer owns is left out and the numbers closed up. The status is not yet read by
-    /// the harvest.
+    /// The Settlement's own tile is always first. The player's tiles come next, then the game's, then the Excluded tiles, which have no number. A tile the Settlement no
+    /// longer owns is left out and the numbers closed up.
     /// </remarks>
-    /// <response code="200">The numbered tiles, in order</response>
+    /// <response code="200">The numbered tiles in order, then the Excluded tiles</response>
     /// <response code="400">Validation error</response>
     /// <response code="403">The caller has not entered a game</response>
     /// <response code="404">Game not found, or no finished Settlement with this id that the Player holds</response>
@@ -164,8 +164,9 @@ public class SettlementsController : ControllerBase
     /// Replace the order one of the calling Player's finished Settlements expands into its territory, and return it as the read would.
     /// </summary>
     /// <remarks>
-    /// The body lists the tiles after the Settlement's own tile, by world coordinate; an empty list keeps only the own tile. A tile already in the order keeps its status
-    /// wherever it moves, and a new one is Planned. A list naming the own tile, a tile outside the territory, a tile off the map or a tile twice is refused whole.
+    /// The body lists the player's tiles after the Settlement's own tile, and the tiles never to be worked, by world coordinate. A tile already in the order keeps its status
+    /// wherever it moves, and a new one is Planned. A numbered tile in neither list becomes the game's, after the player's, and an Excluded one is cleared. A save naming
+    /// the own tile, a tile outside the territory, a tile off the map, a tile twice or a tile in both lists is refused whole.
     /// </remarks>
     /// <response code="200">The saved order</response>
     /// <response code="400">Validation error, naming every refused tile</response>
@@ -192,7 +193,7 @@ public class SettlementsController : ControllerBase
         }
 
         ServiceResult<SettlementExpansionOrder> response = await mediator.Send(
-            new UpdateSettlementExpansionOrderRequest(gameId, playerId, settlementId, body.Tiles!), cancelToken);
+            new UpdateSettlementExpansionOrderRequest(gameId, playerId, settlementId, body.Tiles!, body.ExcludedTiles!), cancelToken);
 
         return response.ToActionResult();
     }

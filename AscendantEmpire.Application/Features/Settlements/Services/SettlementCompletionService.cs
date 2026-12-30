@@ -290,7 +290,8 @@ internal sealed class SettlementCompletionService(
             SettlementId = ownTile.Id,
             CampaignMapId = ownTile.CampaignMapTileId,
             ExpansionOrder = 1,
-            Status = SettlementExpansionStatus.Harvested
+            Status = SettlementExpansionStatus.Harvested,
+            Selection = SettlementTileSelection.Player
         }));
     }
 
