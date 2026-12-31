@@ -180,7 +180,7 @@ export default function BattleMapScreen({
 
   const selectedGroup = useMemo(() => map?.groupSteps.find((group) => selectedUnitId != null && group.battleUnitIds.includes(selectedUnitId)), [map, selectedUnitId]);
   const steps = selectedGroup?.steps;
-  const blockedTiles = useMemo(() => (isCheckingVision ? undefined : steps?.filter((step) => step.isBlocked)), [isCheckingVision, steps]);
+  const blockedTiles = useMemo(() => (isCheckingVision ? undefined : steps?.filter((step) => step.isClosedByTerrain)), [isCheckingVision, steps]);
 
   /** Describes a tile beside the selected Force. Returns false for any other tile. */
   const inspectTile = useCallback(

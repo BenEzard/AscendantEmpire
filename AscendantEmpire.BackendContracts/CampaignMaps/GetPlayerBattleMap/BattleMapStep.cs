@@ -8,6 +8,7 @@ public record BattleMapStep : IBattleMapStep
     public int Y { get; init; }
     public decimal? Cost { get; init; }
     public bool IsBlocked { get; init; }
+    public bool IsClosedByTerrain { get; init; }
     public required IReadOnlyCollection<string> Refusals { get; init; }
     public required IReadOnlyCollection<IBattleMapEntryRefusal> EntryRefusals { get; init; }
 }

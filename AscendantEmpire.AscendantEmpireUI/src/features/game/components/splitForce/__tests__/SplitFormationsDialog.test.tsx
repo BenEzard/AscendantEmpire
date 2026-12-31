@@ -317,7 +317,7 @@ describe("SplitFormationsDialog", () => {
       steps: LOCATIONS.flatMap((name, index) => {
         const entryRefusals = name === "East" ? [{ battleUnitId: 502, reason: BOG }] : [];
 
-        return name === "Current" ? [] : [{ x: 3 + (index % 3), y: 2 + Math.floor(index / 3), cost: null, isBlocked: false, refusals: [], entryRefusals }];
+        return name === "Current" ? [] : [{ x: 3 + (index % 3), y: 2 + Math.floor(index / 3), cost: null, isBlocked: false, isClosedByTerrain: false, refusals: [], entryRefusals }];
       }),
       tiles: [],
       biomes: [],

@@ -205,12 +205,15 @@ internal sealed class GetPlayerBattleMapHandler(
                     faultsByBattleUnitId[fault.BattleUnitId] = fault.Message;
                 }
 
+                bool isClosedByTerrain = outcome.Refusals.Any(refusal => !refusal.IsShortOfMovement);
+
                 steps.Add(new BattleMapStep
                 {
                     X = x,
                     Y = y,
                     Cost = outcome.Refusals.Count == 0 ? outcome.CostsByBattleUnitId.Values.Max().ToDecimal() : null,
-                    IsBlocked = outcome.Refusals.Any(refusal => !refusal.IsShortOfMovement),
+                    IsBlocked = isClosedByTerrain,
+                    IsClosedByTerrain = isClosedByTerrain,
                     Refusals = outcome.DescribeForForce(),
                     EntryRefusals = [.. splitOutcome.Refusals.Select(refusal => new BattleMapEntryRefusal { BattleUnitId = refusal.BattleUnitId, Reason = refusal.Message })]
                 });

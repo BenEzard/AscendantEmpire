@@ -386,6 +386,8 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
             Assert.That(StepTo(3, 9).Refusals, Is.EqualTo(new[] { BattleGroupStepRules.OCCUPIED_MESSAGE }));
             Assert.That(StepTo(1, 9).IsBlocked, Is.True);
             Assert.That(StepTo(1, 9).Refusals, Is.EqualTo(new[] { BattleGroupStepRules.OUTSIDE_BATTLEFIELD_MESSAGE }));
+
+            Assert.That(group.Steps.Where(step => step.IsClosedByTerrain).Select(step => (step.X, step.Y)), Is.EqualTo(new[] { (2, 8) }), "Only the sea is closed by its terrain.");
         }
     }
 

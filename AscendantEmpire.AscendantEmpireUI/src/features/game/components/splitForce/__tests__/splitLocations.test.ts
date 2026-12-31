@@ -7,7 +7,7 @@ const BOG = "Horseman #2: Cannot enter bog.";
 
 /** Stands at (4, 3), with East the only tile explored. */
 function groundWithEast(entryRefusals: BattleMapEntryRefusal[], refusals: string[] = []): SplitGround {
-  return { origin: { x: 4, y: 3 }, steps: [{ x: 5, y: 3, cost: null, isBlocked: entryRefusals.length > 0, refusals, entryRefusals }], tiles: [], biomes: [] };
+  return { origin: { x: 4, y: 3 }, steps: [{ x: 5, y: 3, cost: null, isBlocked: entryRefusals.length > 0, isClosedByTerrain: entryRefusals.length > 0, refusals, entryRefusals }], tiles: [], biomes: [] };
 }
 
 function force(id: number, ...battleUnitIds: number[]): ResultingForce {

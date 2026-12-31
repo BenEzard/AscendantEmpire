@@ -76,7 +76,7 @@ export interface BattleMapGridProps {
   watchedTileKeys?: ReadonlySet<string>;
   units?: readonly BattleMapGridUnit[];
   selectedUnitIds?: ReadonlySet<number>;
-  /** Tiles the selected Force cannot enter. */
+  /** Tiles to border in red, as closed to the selected Force. */
   blockedTiles?: readonly { x: number; y: number }[];
   /** The Unit to scroll to when the grid first appears. */
   initialUnitId?: number | null;

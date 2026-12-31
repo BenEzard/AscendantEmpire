@@ -66,9 +66,10 @@ const STEPS_OF_LONE_UNIT: BattleMapGroupSteps[] = [
   {
     battleUnitIds: [1],
     steps: [
-      { x: 1, y: 2, cost: 1.5, isBlocked: false, refusals: [], entryRefusals: [] },
-      { x: 0, y: 3, cost: null, isBlocked: false, refusals: ["Settler #1: Too little movement."], entryRefusals: [] },
-      { x: 2, y: 2, cost: null, isBlocked: true, refusals: ["Another force is already on that tile."], entryRefusals: [] },
+      { x: 1, y: 2, cost: 1.5, isBlocked: false, isClosedByTerrain: false, refusals: [], entryRefusals: [] },
+      { x: 0, y: 3, cost: null, isBlocked: false, isClosedByTerrain: false, refusals: ["Settler #1: Too little movement."], entryRefusals: [] },
+      { x: 2, y: 2, cost: null, isBlocked: true, isClosedByTerrain: false, refusals: ["Another force is already on that tile."], entryRefusals: [] },
+      { x: 0, y: 2, cost: null, isBlocked: true, isClosedByTerrain: true, refusals: ["Settler #1: Cannot enter the sea."], entryRefusals: [] },
     ],
     actions: [],
   },
@@ -238,14 +239,14 @@ describe("BattleMapScreen", () => {
     expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("shows the selected Force with its movement, and borders only the tiles it cannot enter", async () => {
+  it("shows the selected Force with its movement, and borders only the tiles closed by their terrain", async () => {
     getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ groupSteps: STEPS_OF_LONE_UNIT }));
     renderScreen({ initialUnitId: 1 });
 
     const toolbar = await screen.findByRole("group", { name: "Selected force" });
 
     expect(within(toolbar).getByRole("button", { name: "Settler: 1 troops, 4.5 / 6 movement points" })).toBeInTheDocument();
-    expect(screen.getAllByTestId(/^blocked-tile-/).map((tile) => tile.dataset.testid)).toEqual(["blocked-tile-2-2"]);
+    expect(screen.getAllByTestId(/^blocked-tile-/).map((tile) => tile.dataset.testid)).toEqual(["blocked-tile-0-2"]);
   });
 
   it.each([

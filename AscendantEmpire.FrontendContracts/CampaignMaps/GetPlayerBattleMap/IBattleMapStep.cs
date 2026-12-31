@@ -14,6 +14,9 @@ public interface IBattleMapStep
     /// <summary>Whether the tile cannot be entered at all, as opposed to costing more movement than is left.</summary>
     bool IsBlocked { get; }
 
+    /// <summary>Whether the tile is blocked by the movement rules, rather than by another Force or the edge of the battlefield.</summary>
+    bool IsClosedByTerrain { get; }
+
     /// <summary>Why the step would be refused, in the words the step itself uses. Empty when it would not be.</summary>
     IReadOnlyCollection<string> Refusals { get; }
 
