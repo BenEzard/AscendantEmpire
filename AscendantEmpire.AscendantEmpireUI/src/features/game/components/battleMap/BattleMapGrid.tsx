@@ -87,8 +87,9 @@ export interface BattleMapGridProps {
   /** Called while the pointer is still down. The click that ends the hold is not reported. */
   onTileHold?: (x: number, y: number) => void;
   onUnitClick?: (unitId: number) => void;
-  /** The tiles to mark while a Force is dragged, or null when none is. */
+  /** The tiles to mark as a deployment area, or null for none. */
   deploymentArea?: TileBlock | null;
+  /** Given only while a Force is dragged. Without it, clicks pass through the marked tiles. */
   onDeploymentDrop?: (x: number, y: number) => void;
   /** Tiles to scroll to: sideways for a single column, otherwise to the first row. A new object scrolls again. */
   scrollTarget?: TileBlock | null;
@@ -136,11 +137,11 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
     }
 
     if (scrollTarget.left === scrollTarget.right) {
-      // scrollIntoView would also move the page, which a column beside its panel never needs.
+      // scrollIntoView would also move the page, which a column as tall as the map never needs.
       container.scrollTo?.({ left: (scrollTarget.left + 0.5) * TILE_SIZE_PX - container.clientWidth / 2, behavior: "smooth" });
     } else {
-      // The nearest edge, to keep the panel on screen where there is room for both.
-      scrollTargetRowRef.current?.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "smooth" });
+      // Centred, as the toolbar and header would cover a row at the top of the page.
+      scrollTargetRowRef.current?.scrollIntoView?.({ block: "center", inline: "nearest", behavior: "smooth" });
     }
   }, [scrollTarget]);
 
@@ -268,7 +269,7 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
               aria-hidden="true"
             />
           )}
-          {deploymentArea && onDeploymentDrop &&<DeploymentAreaLayer area={deploymentArea} tileSizePx={TILE_SIZE_PX} onDrop={onDeploymentDrop} />}
+          {deploymentArea && <DeploymentAreaLayer area={deploymentArea} tileSizePx={TILE_SIZE_PX} onDrop={onDeploymentDrop} />}
 
           {units.map((unit) => {
             const isSelected = selectedUnitIds?.has(unit.id) ?? false;

@@ -54,7 +54,7 @@ export type NotificationItemAction =
   | { kind: "open-battle-map"; x: number; y: number }
   /** Selects a Unit on the open battle map, by its id in that battle. */
   | { kind: "select-battle-unit"; battleUnitId: number }
-  /** Shows the panel of Forces waiting to be deployed in one area of the open battle map. */
+  /** Opens the open battle map's Deployment tab at the Forces waiting to be deployed in one area. */
   | { kind: "show-deployment"; area: BattleDeploymentArea }
   | { kind: "none" };
 

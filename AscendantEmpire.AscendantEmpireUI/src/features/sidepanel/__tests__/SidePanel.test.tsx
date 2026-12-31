@@ -14,18 +14,30 @@ const CHANGES = PINNED.flatMap((pinned) =>
   KEY_SETS.filter((before) => before.length > 0).flatMap((before) => KEY_SETS.map((after) => ({ pinned, before, after }))),
 );
 
-function renderPanel(initial: string[]) {
+function renderPanel(initial: string[], openingKey?: string) {
   const onOpenChange = vi.fn();
-  const ui = (available: string[]) => (
+  const ui = (available: string[], openRequest?: { key: string }) => (
     <SidePanel
       toolbarBottomPx={0}
       onOpenChange={onOpenChange}
-      tabs={ALL_KEYS.map((key) => ({ key, label: key, icon: null, isAvailable: available.includes(key), content: `${key} content` }))}
+      openRequest={openRequest}
+      tabs={ALL_KEYS.map((key) => ({
+        key,
+        label: key,
+        icon: null,
+        isAvailable: available.includes(key),
+        opensPanel: key === openingKey,
+        content: `${key} content`,
+      }))}
     />
   );
   const { rerender } = render(ui(initial));
 
-  return { onOpenChange, setAvailable: (next: string[]) => rerender(ui(next)) };
+  return {
+    onOpenChange,
+    setAvailable: (next: string[]) => rerender(ui(next)),
+    requestTab: (key: string) => rerender(ui(initial, { key })),
+  };
 }
 
 // The closed panel stays mounted but aria-hidden, which is what keeps its buttons out of role queries.
@@ -45,6 +57,31 @@ describe("SidePanel", () => {
 
     expect(shownTabs()).toEqual(isOpen ? available : []);
     expect(onOpenChange).toHaveBeenLastCalledWith(isOpen);
+  });
+
+  it.each(PINNED.flatMap((pinned) => ALL_KEYS.flatMap((opening) => KEY_SETS.map((before) => ({ pinned, opening, before })))))(
+    "opens at a tab that opens the panel, from the start or when it gains something to show: $pinned $opening $before",
+    ({ pinned, opening, before }) => {
+      saveSidePanelPinned(pinned);
+      const { setAvailable } = renderPanel(before, opening);
+
+      setAvailable(ALL_KEYS);
+
+      expect(activeTab()).toBe(opening);
+    },
+  );
+
+  it.each(ALL_KEYS)("opens at the tab asked for, each time it is asked: %s", (key) => {
+    const { requestTab } = renderPanel(ALL_KEYS);
+
+    requestTab(key);
+    expect(activeTab()).toBe(key);
+
+    clickClose();
+    expect(shownTabs()).toEqual([]);
+
+    requestTab(key);
+    expect(activeTab()).toBe(key);
   });
 
   it.each(KEY_SETS.map((available) => ({ available })))("offers a button for the first tab with something to show: $available", ({ available }) => {

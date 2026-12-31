@@ -414,32 +414,14 @@ describe("BattleMapScreen", () => {
     expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it.each([
-    ["North", "before"],
-    ["West", "before"],
-    ["East", "after"],
-    ["South", "after"],
-    ["Centre", "before"],
-  ] as const)("puts the %s deployment panel %s the board", async (area, side) => {
-    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [], observers: [], undeployedUnits: [undeployedUnit(1, area)] }));
-    renderScreen({ initialUnitId: 1 });
-
-    const panel = await screen.findByRole("region", { name: `${area} deployment` });
-    const position = panel.compareDocumentPosition(screen.getByTestId("gameplay-area"));
-
-    expect(position & (side === "before" ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING)).toBeTruthy();
-    // Only the side panels share the board's row; the others are stacked above or below it.
-    expect(panel.parentElement?.classList.contains("flex-col")).toBe(area !== "West" && area !== "East");
-  });
-
-  it("lists waiting Forces in one panel for each of their areas, and not on the map", async () => {
+  it("lists waiting Forces in one section for each of their areas, and not on the map", async () => {
     getPlayerBattleMapMock.mockResolvedValue(
       playerBattleMap({ units: [], observers: [], undeployedUnits: [undeployedUnit(1, "West"), undeployedUnit(2, "South"), undeployedUnit(3, "South")] }),
     );
     renderScreen({ initialUnitId: 1 });
 
-    expect(await screen.findByRole("region", { name: "West deployment" })).toHaveTextContent("Queen Boudica1 to deploy.Settler (1)");
-    expect(screen.getByRole("region", { name: "South deployment" })).toHaveTextContent("Queen Boudica2 to deploy.Settler (2)Settler (3)");
+    expect(await screen.findByRole("region", { name: "West deployment" })).toHaveTextContent("West: 1 to deploy.Settler (1)");
+    expect(screen.getByRole("region", { name: "South deployment" })).toHaveTextContent("South: 2 to deploy.Settler (2)Settler (3)");
     expect(screen.getAllByRole("region", { name: / deployment$/ })).toHaveLength(2);
     expect(screen.queryByRole("button", { name: /troops$/ })).not.toBeInTheDocument();
   });
@@ -527,7 +509,7 @@ describe("BattleMapScreen", () => {
     expect(screen.getByRole("region", { name: "South deployment" })).toHaveTextContent("1 to deploy.");
   });
 
-  it("marks the deployment area only while a Force is dragged", async () => {
+  it("marks the deployment area while a Force is dragged", async () => {
     getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ undeployedUnits: [undeployedUnit(501, "West")] }));
     renderScreen();
     const entry = await screen.findByRole("listitem");
@@ -581,6 +563,49 @@ describe("BattleMapScreen", () => {
     // The middle of the column, as jsdom gives the board no width.
     expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ left: (column + 0.5) * 50, behavior: "smooth" });
     expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it.each(["North", "East", "South", "West", "Centre"] as const)("keeps the %s area marked once its entry is clicked, taking drops only during a drag, until the map is clicked", async (area) => {
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ undeployedUnits: [undeployedUnit(501, area)] }));
+    renderScreen();
+    const entry = await screen.findByRole("listitem");
+
+    fireEvent.click(entry);
+    expect(screen.getByTestId("deployment-area")).toHaveClass("pointer-events-none");
+
+    fireEvent.dragStart(entry, { dataTransfer });
+    expect(screen.getByTestId("deployment-area")).not.toHaveClass("pointer-events-none");
+
+    fireEvent.dragEnd(entry, { dataTransfer });
+    expect(screen.getByTestId("deployment-area")).toHaveClass("pointer-events-none");
+
+    fireEvent.click(tileAt(4, 4));
+    expect(screen.queryByTestId("deployment-area")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["West", "West"],
+    ["West", "South"],
+    ["South", "West"],
+    ["South", "South"],
+  ] as const)("marks the dragged Force's area over the one clicked, which stays marked unless that is where it deploys: %s clicked, %s dragged", async (clicked, dragged) => {
+    const firstTile = { West: "deployment-tile-2-2", South: "deployment-tile-2-5" };
+    const markedTile = () => screen.queryByTestId("deployment-area")?.firstElementChild?.getAttribute("data-testid");
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [], observers: [], undeployedUnits: [undeployedUnit(501, "West"), undeployedUnit(502, "South")] }));
+    renderScreen();
+    const entryIn = (area: string) => within(screen.getByRole("region", { name: `${area} deployment` })).getByRole("listitem");
+    await screen.findByRole("region", { name: "West deployment" });
+
+    fireEvent.click(entryIn(clicked));
+    expect(markedTile()).toBe(firstTile[clicked]);
+
+    fireEvent.dragStart(entryIn(dragged), { dataTransfer });
+    expect(markedTile()).toBe(firstTile[dragged]);
+
+    dropOn(screen.getByTestId(firstTile[dragged]));
+    await waitFor(() => expect(getPlayerBattleMapMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(markedTile()).toBe(clicked === dragged ? undefined : firstTile[clicked]));
+    expect(document.querySelector('[data-drop-target="true"]')).toBeNull();
   });
 
   it("marks the tile a drop would land on, and none once the drag leaves the area", async () => {

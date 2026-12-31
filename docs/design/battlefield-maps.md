@@ -176,14 +176,14 @@ As the battle starts, each unit joins it (`UnitInstance.BattleId`) and is given 
 - The **defenders** start on the opposite edge when every attacker shares one edge. When the attackers start from two or more edges, the defenders start in the centre: the middle third of the map both ways.
 - An edge area is the first row or column inside the red border.
 
-While the Player has undeployed units, a `ForceDeploymentPanel` beside the map lists them, one panel for each area: above the map for north or centre, below for south, left for west, right for east. Each panel is headed by the Player's ruler, title first, and how many entries it still has to deploy. A border surrounds each Command, or unit in no Command, and each of its groups is one entry inside; one that is not divided is a single group. An entry shows the unit's name and its healthy troops, as in "Settler (30)". A group of several units shows its largest unit's picture, the Command's name and their healthy troops together. An enemy's undeployed units are never sent to the Player.
+While the Player has undeployed units, the side panel has a **Deployment** tab, and opens at it as the map opens. Its `ForceDeploymentPanel` is headed by the Player's ruler, title first, and lists the units in one section for each area, headed by the area and how many entries it still has to deploy. Clicking a **Forces to deploy** notification opens the tab at that Force's section. A border surrounds each Command, or unit in no Command, and each of its groups is one entry inside; one that is not divided is a single group. An entry shows the unit's name and its healthy troops, as in "Settler (30)". A group of several units shows its largest unit's picture, the Command's name and their healthy troops together. An enemy's undeployed units are never sent to the Player.
 
 ### Deploying
 
-The Player drags each entry of a `ForceDeploymentPanel` onto its own tile of the battle map.
+The Player drags each entry of the `ForceDeploymentPanel` onto its own tile of the battle map.
 
-- Clicking an entry scrolls to where it can be dropped: sideways to the column for west or east, or to the first row of the area for north, south or centre.
-- While an entry is dragged, a faint green rectangle marks its deployment area, and the tile it would land on is marked more strongly. A drop on a free tile inside it deploys everything in the entry. A drop anywhere else changes nothing.
+- Clicking an entry scrolls to where it can be dropped: sideways to the column for west or east, or to the first row of the area for north, south or centre. A faint green rectangle marks the area until the map is clicked or a Force is deployed there.
+- While an entry is dragged, the rectangle marks its deployment area, and the tile it would land on is marked more strongly. A drop on a free tile inside it deploys everything in the entry. A drop anywhere else changes nothing.
 - A tile holds one Force, whoever owns it. A Force with no troops left does not hold its tile.
 - Each drop is saved straight away and is final: the Force leaves the panel, and cannot be placed again, put back or regrouped.
 - Deploying costs no movement, but is only allowed during the Player's own battle turn. A Force can be left in the panel for a later one.

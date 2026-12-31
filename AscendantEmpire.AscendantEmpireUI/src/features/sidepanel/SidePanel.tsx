@@ -13,6 +13,8 @@ export interface SidePanelTab {
   count?: number;
   /** Whether there is anything to show. The tab is left out otherwise, and the whole panel with it when no tab has anything. */
   isAvailable: boolean;
+  /** Whether the panel opens at this tab when it gains something to show, pinned or not. */
+  opensPanel?: boolean;
   content: ReactNode;
 }
 
@@ -20,16 +22,23 @@ export interface SidePanelProps {
   toolbarBottomPx: number;
   /** In display order. The closed panel's button opens the first available one. */
   tabs: SidePanelTab[];
+  /** The tab to open the panel at. A new object opens it again. */
+  openRequest?: { key: string } | null;
   /** Also told the panel is closed when it goes away. */
   onOpenChange?: (open: boolean) => void;
 }
 
 /** The pinnable panel at the right of whichever map is on screen, and the button that opens it. */
-export default function SidePanel({ toolbarBottomPx, tabs, onOpenChange }: SidePanelProps) {
+export default function SidePanel({ toolbarBottomPx, tabs, openRequest, onOpenChange }: SidePanelProps) {
   const [pinned, setPinned] = useState(loadSidePanelPinned);
-  const [panelOpen, setPanelOpen] = useState(pinned);
   /** Kept while its tab is unavailable, so the player returns to it. */
-  const [chosenKey, setChosenKey] = useState<string | null>(null);
+  const [chosenKey, setChosenKey] = useState(() => tabs.find((tab) => tab.isAvailable && tab.opensPanel)?.key ?? null);
+  const [panelOpen, setPanelOpen] = useState(pinned || chosenKey != null);
+
+  const openAt = (key: string) => {
+    setChosenKey(key);
+    setPanelOpen(true);
+  };
 
   const availableTabs = tabs.filter((tab) => tab.isAvailable);
   const firstTab = availableTabs.at(0);
@@ -41,13 +50,22 @@ export default function SidePanel({ toolbarBottomPx, tabs, onOpenChange }: SideP
   const [seenKeys, setSeenKeys] = useState(availableKeys);
   if (availableKeys.join() !== seenKeys.join()) {
     setSeenKeys(availableKeys);
-    const arrivedKey = availableKeys.find((key) => !seenKeys.includes(key));
+    const arrivedTabs = availableTabs.filter((tab) => !seenKeys.includes(tab.key));
+    const openingTab = arrivedTabs.find((tab) => tab.opensPanel) ?? (pinned && !panelOpen ? arrivedTabs.at(0) : undefined);
 
     if (availableKeys.length === 0) {
       setPanelOpen(pinned);
-    } else if (pinned && !panelOpen && arrivedKey != null) {
-      setPanelOpen(true);
-      setChosenKey(arrivedKey);
+    } else if (openingTab) {
+      openAt(openingTab.key);
+    }
+  }
+
+  const [seenRequest, setSeenRequest] = useState(openRequest);
+  if (openRequest !== seenRequest) {
+    setSeenRequest(openRequest);
+
+    if (openRequest) {
+      openAt(openRequest.key);
     }
   }
 
@@ -61,11 +79,6 @@ export default function SidePanel({ toolbarBottomPx, tabs, onOpenChange }: SideP
     setPinned(!pinned);
     saveSidePanelPinned(!pinned);
   }, [pinned]);
-
-  const openAt = (key: string) => {
-    setChosenKey(key);
-    setPanelOpen(true);
-  };
 
   const topPx = Math.round(toolbarBottomPx);
   const panelStyle = useMemo(

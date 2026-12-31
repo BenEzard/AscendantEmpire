@@ -106,6 +106,19 @@ describe("BattleMapScreen battle turn", () => {
     expect(screen.queryByRole("button", { name: /^Notifications \(/ })).not.toBeInTheDocument();
   });
 
+  it.each(["North", "East", "South", "West", "Centre"] as const)("shows the %s section of the Deployment tab when its notification is clicked", async (area) => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ battleId: BATTLE_ID, undeployedUnits: [undeployedUnit(501, area)] }));
+    renderScreen();
+
+    fireEvent.click(await screen.findByRole("tab", { name: "Notifications" }));
+    fireEvent.click(screen.getByRole("button", { name: /Unit \(501\)$/ }));
+
+    expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Deployment");
+    expect(scrollIntoView.mock.contexts).toEqual([screen.getByRole("region", { name: `${area} deployment` })]);
+  });
+
   it("has the campaign's prompts read again when the map closes, since they count the Units that can still move", () => {
     const possibleActionsKey = campaignPossibleActionsKey(1, 10);
     queryClient.setQueryData(possibleActionsKey, { isYourTurn: true, possibleActions: [MOVABLE_UNIT] });

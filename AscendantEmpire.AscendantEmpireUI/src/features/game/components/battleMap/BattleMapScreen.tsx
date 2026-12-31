@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { FaArrowLeft, FaPersonMilitaryRifle } from "react-icons/fa6";
+import { FaArrowLeft, FaPersonMilitaryRifle, FaRightToBracket } from "react-icons/fa6";
 import { Alert, Button, Spinner, inputClass } from "@/components/ui";
 import type { MoveDirection } from "@/features/game/api/forceMovementApi";
 import type {
@@ -44,14 +44,13 @@ import { groupWaitingForces, type WaitingForce } from "./waitingForces";
 const NO_BIOMES: BattleMapBiome[] = [];
 const NO_NOTIFICATIONS: NotificationGroup[] = [];
 
+const DEPLOYMENT_TAB_KEY = "deployment";
+
 /** Holds nothing yet. */
 const FORCES_TAB: SidePanelTab = { key: "forces", label: "Forces", icon: <FaPersonMilitaryRifle />, isAvailable: true, content: null };
 
 /** Matches the server's limit. */
 const MAXIMUM_SIGHT = 1_000;
-
-/** Keeps the side panels clear of the sticky header as the board scrolls. */
-const HEADER_CLEARANCE_PX = 64;
 
 /** Remove in F-18. What the toolbar's hot-seat buttons need to know about the battle being shown. */
 export interface ShownBattleTurn {
@@ -120,6 +119,10 @@ export default function BattleMapScreen({
   const [draggedUnits, setDraggedUnits] = useState<readonly UndeployedUnit[] | null>(null);
   /** The deployment area last asked for, as a new object each time so that asking again scrolls again. */
   const [scrollTarget, setScrollTarget] = useState<TileBlock | null>(null);
+  /** The area of the deployment entry last clicked, marked on the map until the map is clicked or a Force is deployed there. */
+  const [markedArea, setMarkedArea] = useState<BattleDeploymentArea | null>(null);
+  /** The deployment section last asked for by a notification, as a new object each time. */
+  const [deploymentRequest, setDeploymentRequest] = useState<{ key: string; area: BattleDeploymentArea } | null>(null);
 
   if (!isCheckingVision && visionTile != null) {
     setVisionTile(null);
@@ -197,6 +200,8 @@ export default function BattleMapScreen({
 
   const handleTileClick = useCallback(
     (x: number, y: number) => {
+      setMarkedArea(null);
+
       if (isCheckingVision) {
         setVisionTile({ x, y });
       } else if (!inspectTile(x, y)) {
@@ -208,6 +213,8 @@ export default function BattleMapScreen({
 
   const handleUnitClick = useCallback(
     (unitId: number) => {
+      setMarkedArea(null);
+
       const clicked = units.find((unit) => unit.id === unitId);
 
       if (isCheckingVision) {
@@ -250,18 +257,24 @@ export default function BattleMapScreen({
   );
 
   const handleNotificationClick = useCallback(({ action }: NotificationItem) => {
-    // Optional-called because jsdom doesn't implement scrollIntoView.
-    const scrollTo = (selector: string) =>
-      sectionRef.current?.querySelector(selector)?.scrollIntoView?.({ block: "center", inline: "center", behavior: "smooth" });
-
     if (action?.kind === "select-battle-unit") {
       setClickedUnitId(action.battleUnitId);
       setInspectedTile(null);
-      scrollTo(`[data-battle-unit-id="${action.battleUnitId}"]`);
+      // Optional-called because jsdom doesn't implement scrollIntoView.
+      sectionRef.current
+        ?.querySelector(`[data-battle-unit-id="${action.battleUnitId}"]`)
+        ?.scrollIntoView?.({ block: "center", inline: "center", behavior: "smooth" });
     } else if (action?.kind === "show-deployment") {
-      scrollTo(`[data-deployment-area="${action.area}"]`);
+      setDeploymentRequest({ key: DEPLOYMENT_TAB_KEY, area: action.area });
     }
   }, []);
+
+  // In an effect because the section is not there until its tab is showing.
+  useEffect(() => {
+    if (deploymentRequest) {
+      sectionRef.current?.querySelector(`[data-deployment-area="${deploymentRequest.area}"]`)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    }
+  }, [deploymentRequest]);
 
   const notificationsTab = useNotificationsTab(notificationGroups, handleNotificationClick);
 
@@ -300,8 +313,8 @@ export default function BattleMapScreen({
   );
 
   const mapSize = map?.size;
-  const draggedArea = draggedUnits?.[0].deploymentArea;
-  const deploymentArea = useMemo(() => (draggedArea && mapSize ? deploymentAreaTiles(draggedArea, mapSize) : null), [draggedArea, mapSize]);
+  const shownArea = draggedUnits?.[0].deploymentArea ?? markedArea;
+  const deploymentArea = useMemo(() => (shownArea && mapSize ? deploymentAreaTiles(shownArea, mapSize) : null), [shownArea, mapSize]);
 
   const handleDeploymentDrop = useCallback(
     (x: number, y: number) => {
@@ -310,10 +323,19 @@ export default function BattleMapScreen({
       }
 
       const battleUnitIds = draggedUnits.map((unit) => unit.id);
+      const [{ deploymentArea: area }] = draggedUnits;
 
       setDraggedUnits(null);
-      // Selected so that what it sees shows at once.
-      deploy({ battleUnitIds, x, y }, { onSuccess: () => setClickedUnitId(battleUnitIds[0]) });
+      deploy(
+        { battleUnitIds, x, y },
+        {
+          onSuccess: () => {
+            // Selected so that what it sees shows at once.
+            setClickedUnitId(battleUnitIds[0]);
+            setMarkedArea((marked) => (marked === area ? null : marked));
+          },
+        },
+      );
     },
     [draggedUnits, deploy],
   );
@@ -323,21 +345,31 @@ export default function BattleMapScreen({
   const { divisibleUnits } = useDivisibleUnits(gameId, playerId, waitingUnits);
   const splittingForce = waitingForces.find((force) => force.key === splittingForceKey);
 
-  const deploymentPanelProps = {
-    ruler,
-    units: map?.undeployedUnits ?? [],
-    unitImageSrcByUnitTemplateId,
-    unitNameByUnitTemplateId,
-    splittableForceKeys: new Set(waitingForces.filter((force) => canSplit(force, divisibleUnits)).map((force) => force.key)),
-    onSplitForce: setSplittingForceKey,
-    canDrag: !isDeploying,
-    onDragStart: setDraggedUnits,
-    onDragEnd: () => setDraggedUnits(null),
-    onShowArea: (area: BattleDeploymentArea) => {
-      if (mapSize) {
-        setScrollTarget(deploymentAreaTiles(area, mapSize));
-      }
-    },
+  const deploymentTab: SidePanelTab = {
+    key: DEPLOYMENT_TAB_KEY,
+    label: "Deployment",
+    icon: <FaRightToBracket />,
+    isAvailable: waitingForces.length > 0,
+    opensPanel: true,
+    content: (
+      <ForceDeploymentPanel
+        ruler={ruler}
+        units={map?.undeployedUnits ?? []}
+        unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
+        unitNameByUnitTemplateId={unitNameByUnitTemplateId}
+        splittableForceKeys={new Set(waitingForces.filter((force) => canSplit(force, divisibleUnits)).map((force) => force.key))}
+        onSplitForce={setSplittingForceKey}
+        canDrag={!isDeploying}
+        onDragStart={setDraggedUnits}
+        onDragEnd={() => setDraggedUnits(null)}
+        onShowArea={(area) => {
+          if (mapSize) {
+            setMarkedArea(area);
+            setScrollTarget(deploymentAreaTiles(area, mapSize));
+          }
+        }}
+      />
+    ),
   };
 
   const selectedUnits = ownUnits?.filter((unit) => selection?.selectedUnitIds.has(unit.id)) ?? [];
@@ -362,18 +394,17 @@ export default function BattleMapScreen({
   const shownTile = map?.tiles.find((candidate) => candidate.x === shownPosition?.x && candidate.y === shownPosition.y) ?? null;
   const shownGroundName = biomes?.find((biome) => biome.battleMapBiomeType === shownTile?.battleMapBiomeTypeId)?.name;
 
-  const sidePanelTopPx = toolbarBottomPx + HEADER_CLEARANCE_PX;
-  const sidePanelProps = {
-    className: "sticky w-40 shrink-0 overflow-y-auto",
-    style: { top: sidePanelTopPx, maxHeight: `calc(100vh - ${sidePanelTopPx}px)` },
-  };
-
   const failedQuery = [mapQuery, battleTurn, ...(isVisionShown ? [visionQuery] : [])].find((query) => query.error != null);
   const problems = [failedQuery?.error, biomeError, deploymentError].flatMap((error) => (error ? apiErrorMessages(error) : []));
 
   return (
     <section ref={sectionRef} aria-label={`Battle map (${tile.x}, ${tile.y})`}>
-      <SidePanel toolbarBottomPx={toolbarBottomPx} tabs={[notificationsTab, FORCES_TAB]} onOpenChange={onSidePanelOpenChange} />
+      <SidePanel
+        toolbarBottomPx={toolbarBottomPx}
+        tabs={[notificationsTab, deploymentTab, FORCES_TAB]}
+        openRequest={deploymentRequest}
+        onOpenChange={onSidePanelOpenChange}
+      />
 
       {/* The right padding keeps End Battle Turn clear of the side panel's button. */}
       <header
@@ -435,35 +466,26 @@ export default function BattleMapScreen({
       )}
 
       {map && selection && (
-        <div className="mt-3 flex flex-col gap-3">
-          <ForceDeploymentPanel area="North" {...deploymentPanelProps} />
-          <ForceDeploymentPanel area="Centre" {...deploymentPanelProps} />
-          <div className="flex items-start gap-3">
-            <ForceDeploymentPanel area="West" {...deploymentPanelProps} {...sidePanelProps} />
-            <div className="min-w-0 grow">
-              <BattleMapGrid
-                size={vision?.size ?? map.size}
-                tiles={vision?.tiles ?? map.tiles}
-                biomes={biomes ?? NO_BIOMES}
-                showNumbers={showNumbers}
-                showLegend={showLegend}
-                watchedTileKeys={visionTileKeys ?? selection.watchedTileKeys}
-                units={units}
-                selectedUnitIds={selection.selectedUnitIds}
-                blockedTiles={blockedTiles}
-                initialUnitId={initialMapUnitId}
-                unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
-                onTileClick={handleTileClick}
-                onTileHold={handleTileHold}
-                onUnitClick={handleUnitClick}
-                deploymentArea={deploymentArea}
-                onDeploymentDrop={handleDeploymentDrop}
-                scrollTarget={scrollTarget}
-              />
-            </div>
-            <ForceDeploymentPanel area="East" {...deploymentPanelProps} {...sidePanelProps} />
-          </div>
-          <ForceDeploymentPanel area="South" {...deploymentPanelProps} />
+        <div className="mt-3">
+          <BattleMapGrid
+            size={vision?.size ?? map.size}
+            tiles={vision?.tiles ?? map.tiles}
+            biomes={biomes ?? NO_BIOMES}
+            showNumbers={showNumbers}
+            showLegend={showLegend}
+            watchedTileKeys={visionTileKeys ?? selection.watchedTileKeys}
+            units={units}
+            selectedUnitIds={selection.selectedUnitIds}
+            blockedTiles={blockedTiles}
+            initialUnitId={initialMapUnitId}
+            unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
+            onTileClick={handleTileClick}
+            onTileHold={handleTileHold}
+            onUnitClick={handleUnitClick}
+            deploymentArea={deploymentArea}
+            onDeploymentDrop={draggedUnits ? handleDeploymentDrop : undefined}
+            scrollTarget={scrollTarget}
+          />
         </div>
       )}
 

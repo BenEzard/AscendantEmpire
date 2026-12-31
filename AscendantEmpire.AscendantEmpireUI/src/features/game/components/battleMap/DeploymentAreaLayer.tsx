@@ -4,10 +4,11 @@ import type { TileBlock } from "./deploymentArea";
 export interface DeploymentAreaLayerProps {
   area: TileBlock;
   tileSizePx: number;
-  onDrop: (x: number, y: number) => void;
+  /** Given only while a Force is dragged. Clicks pass through to the map without it. */
+  onDrop?: (x: number, y: number) => void;
 }
 
-/** A faint green rectangle over the tiles the dragged Force can be dropped on, with the tile under it marked more strongly. A Unit drawn above it keeps its tile from taking a drop. */
+/** A faint green rectangle over the tiles a Force can be dropped on, with the tile under a dragged one marked more strongly. A Unit drawn above it keeps its tile from taking a drop. */
 export default function DeploymentAreaLayer({ area, tileSizePx, onDrop }: DeploymentAreaLayerProps) {
   const [targetIndex, setTargetIndex] = useState<number | null>(null);
 
@@ -22,7 +23,7 @@ export default function DeploymentAreaLayer({ area, tileSizePx, onDrop }: Deploy
 
   return (
     <div
-      className="absolute grid bg-green-500/10 outline-2 -outline-offset-2 outline-green-600/50"
+      className={`absolute grid bg-green-500/10 outline-2 -outline-offset-2 outline-green-600/50 ${onDrop ? "" : "pointer-events-none"}`}
       style={{
         left: area.left * tileSizePx,
         top: area.top * tileSizePx,
@@ -46,7 +47,8 @@ export default function DeploymentAreaLayer({ area, tileSizePx, onDrop }: Deploy
             onDragLeave={() => setTargetIndex((current) => (current === index ? null : current))}
             onDrop={(event) => {
               event.preventDefault();
-              onDrop(x, y);
+              setTargetIndex(null);
+              onDrop?.(x, y);
             }}
           />
         );
