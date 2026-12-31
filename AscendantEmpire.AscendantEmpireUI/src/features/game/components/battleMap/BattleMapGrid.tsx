@@ -195,6 +195,8 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
     });
   }, [tiles, watchedTileKeys]);
 
+  const forces = React.useMemo(() => groupByTile(units), [units]);
+
   // Placed by coordinate, so the drawing does not depend on the order the tiles arrive in.
   const tileElements = React.useMemo(
     () =>
@@ -271,24 +273,31 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
           )}
           {deploymentArea && <DeploymentAreaLayer area={deploymentArea} tileSizePx={TILE_SIZE_PX} onDrop={onDeploymentDrop} />}
 
-          {units.map((unit) => {
-            const isSelected = selectedUnitIds?.has(unit.id) ?? false;
+          {forces.map((forceUnits) => {
+            const [strongest] = forceUnits;
+            const isSelected = forceUnits.some((unit) => selectedUnitIds?.has(unit.id));
+            const label = forceUnits.map((unit) => unit.label).join("; ");
 
             return (
               <button
-                key={unit.id}
-                data-battle-unit-id={unit.id}
-                ref={unit.id === initialUnitId ? initialUnitRef : undefined}
+                key={strongest.id}
+                data-battle-unit-ids={forceUnits.map((unit) => unit.id).join(" ")}
+                ref={forceUnits.some((unit) => unit.id === initialUnitId) ? initialUnitRef : undefined}
                 type="button"
                 className="absolute cursor-pointer border-0 bg-transparent p-0"
-                style={{ left: unit.x * TILE_SIZE_PX, top: unit.y * TILE_SIZE_PX, width: TILE_SIZE_PX, height: TILE_SIZE_PX }}
-                title={unit.label}
-                aria-label={unit.label}
+                style={{ left: strongest.x * TILE_SIZE_PX, top: strongest.y * TILE_SIZE_PX, width: TILE_SIZE_PX, height: TILE_SIZE_PX }}
+                title={label}
+                aria-label={label}
                 aria-pressed={isSelected}
-                onClick={onUnitClick && (() => onUnitClick(unit.id))}>
+                onClick={onUnitClick && (() => onUnitClick(strongest.id))}>
                 <ObservedForce
-                  force={unit}
-                  unitInstanceCount={1}
+                  force={{
+                    unitTemplateId: strongest.unitTemplateId,
+                    healthyTroops: total(forceUnits, (unit) => unit.healthyTroops),
+                    injuredTroops: total(forceUnits, (unit) => unit.injuredTroops),
+                    initialStrength: total(forceUnits, (unit) => unit.initialStrength),
+                  }}
+                  unitInstanceCount={forceUnits.length}
                   isSelected={isSelected}
                   unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
                   hasFallbackImage
@@ -302,5 +311,21 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
     </div>
   );
 });
+
+/** The Units on each tile, most healthy troops first. A tile holds one Force. */
+function groupByTile(units: readonly BattleMapGridUnit[]): BattleMapGridUnit[][] {
+  const unitsByTile = new Map<string, BattleMapGridUnit[]>();
+
+  for (const unit of units) {
+    const key = `${unit.x},${unit.y}`;
+    unitsByTile.set(key, [...(unitsByTile.get(key) ?? []), unit]);
+  }
+
+  return [...unitsByTile.values()].map((tileUnits) => tileUnits.sort((a, b) => b.healthyTroops - a.healthyTroops || a.id - b.id));
+}
+
+function total(units: readonly BattleMapGridUnit[], amountOf: (unit: BattleMapGridUnit) => number): number {
+  return units.reduce((sum, unit) => sum + amountOf(unit), 0);
+}
 
 export default BattleMapGrid;

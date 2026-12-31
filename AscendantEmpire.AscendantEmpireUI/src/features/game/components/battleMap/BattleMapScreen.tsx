@@ -256,7 +256,7 @@ export default function BattleMapScreen({
 
   const scrollToUnit = useCallback((unitId: number) => {
     // Optional-called because jsdom doesn't implement scrollIntoView.
-    sectionRef.current?.querySelector(`[data-battle-unit-id="${unitId}"]`)?.scrollIntoView?.({ block: "center", inline: "center", behavior: "smooth" });
+    sectionRef.current?.querySelector(`[data-battle-unit-ids~="${unitId}"]`)?.scrollIntoView?.({ block: "center", inline: "center", behavior: "smooth" });
   }, []);
 
   const handleNotificationClick = useCallback(

@@ -222,6 +222,43 @@ describe("BattleMapGrid", () => {
     expect(screen.getByRole("button", { name: "Second" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it.each([
+    ["first", 40, 10],
+    ["last", 10, 40],
+  ])("draws Units on one tile as one marker, with the image of the one with most healthy troops when it comes %s", (_, settlers, spearmen) => {
+    const onUnitClick = vi.fn();
+    const units = [
+      unit({ id: 7, unitTemplateId: 1, healthyTroops: settlers, label: "Settler" }),
+      unit({ id: 8, unitTemplateId: 2, healthyTroops: spearmen, injuredTroops: 50, initialStrength: 150, label: "Spearman" }),
+    ];
+    const images = new Map([
+      [1, "settler.png"],
+      [2, "spearman.png"],
+    ]);
+    render(
+      <BattleMapGrid
+        size={SIZE}
+        tiles={TILES}
+        biomes={[]}
+        showNumbers={false}
+        units={units}
+        selectedUnitIds={new Set([7, 8])}
+        unitImageSrcByUnitTemplateId={images}
+        onUnitClick={onUnitClick}
+      />,
+    );
+    const isSettlerStrongest = settlers > spearmen;
+
+    const marker = screen.getByRole("button", { name: isSettlerStrongest ? "Settler; Spearman" : "Spearman; Settler" });
+    fireEvent.click(marker);
+
+    expect(screen.getAllByRole("button")).toEqual([marker]);
+    expect([...marker.querySelectorAll("img")].map((image) => image.getAttribute("src"))).toEqual([isSettlerStrongest ? "settler.png" : "spearman.png"]);
+    expect(marker.querySelector(".observed-force__health-fill--healthy")).toHaveStyle({ width: "25%" });
+    expect(marker).toHaveAttribute("aria-pressed", "true");
+    expect(onUnitClick).toHaveBeenCalledExactlyOnceWith(isSettlerStrongest ? 7 : 8);
+  });
+
   it("draws a Unit whose image is not known", () => {
     const units = [unit({ id: 7, label: "Known" }), unit({ id: 8, x: 3, unitTemplateId: 2, label: "Unknown" })];
     render(<BattleMapGrid size={SIZE} tiles={TILES} biomes={[]} showNumbers={false} units={units} unitImageSrcByUnitTemplateId={new Map([[1, "settler.png"]])} />);
@@ -239,7 +276,7 @@ describe("BattleMapGrid", () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
 
-    const grid = (x: number) => <BattleMapGrid size={SIZE} tiles={TILES} biomes={[]} showNumbers={false} units={[unit({ id: 6, label: "Other" }), unit({ x })]} initialUnitId={7} />;
+    const grid = (x: number) => <BattleMapGrid size={SIZE} tiles={TILES} biomes={[]} showNumbers={false} units={[unit({ id: 6, x: 0, label: "Other" }), unit({ x })]} initialUnitId={7} />;
     const { rerender } = render(grid(2));
 
     expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "center", inline: "center" });

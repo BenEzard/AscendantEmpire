@@ -145,7 +145,7 @@ describe("TileGrid re-rendering", () => {
     update({ selectedForceIds: new Set([10, 20]) });
 
     expect(renderedTiles()).toEqual(["2,0"]);
-    expect(container.querySelectorAll(".observed-force--selected")).toHaveLength(2);
+    expect(container.querySelectorAll(".observed-force__selection-corner--top-left")).toHaveLength(2);
   });
 
   /** The observed set is rebuilt after every step, which gives the background callback a new identity even where a tile's fog did not change. */

@@ -132,7 +132,6 @@ Every place that means "selected" today, and what it uses:
 | `.force-selection-toolbar__button:hover` | yellow-500 `/40` + yellow-300 `/12` | As above. |
 | `.command-toolbox__action:hover` | yellow-500 `/65` + yellow-300 `/22` | Slightly heavier than the bar below it; worth aligning while tokenising. |
 | `.observed-force__selection-corner` (×4) | `rgba(250, 204, 21, 0.95)` yellow-**400** | A *different* yellow from the toolbar's yellow-500. Unifying means picking one. |
-| `.observed-force--selected` glow | `rgba(250, 204, 21, 0.95)` yellow-400 | Same. |
 | `SlotPlaceHolder.tsx` (Engine) | `ring-2 ring-yellow-400/50` + a hardcoded `rgba(250,204,21,0.15)` shadow | Utility-side; becomes `ring-selection/50`. |
 | `TagPicker` / list rows | `bg-slate-100` | Grey, not yellow. Decide whether these are "selected" or merely "active". |
 | Colour-swatch pickers | `border-[var(--bs-primary)]` | Blue. Same decision. |
@@ -206,7 +205,7 @@ actually lands on rather than assuming white.
    built CSS emits `linear-gradient(#fefce8fa, #fde0471f)`, byte-identical to the `rgba()` literals it
    replaced.
 4. **Not started.** Align `.command-toolbox__action:hover` (yellow-500 `/65`) and the `ObservedForce`
-   selection corners and glow (yellow-**400**) onto the token. A deliberate visual change, not a
+   selection corners (yellow-**400**) onto the token. A deliberate visual change, not a
    refactor — the corners are currently a different yellow from everything else.
 5. **Not started.** Decide, case by case, whether the grey (`bg-slate-100`) and blue
    (`border-[var(--bs-primary)]`) "selected" states are the same concept as this one, or genuinely

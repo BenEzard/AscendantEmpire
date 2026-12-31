@@ -671,7 +671,7 @@ describe("BattleMapScreen", () => {
     dropOn(screen.getByTestId("deployment-tile-2-3"));
 
     expect(screen.queryByTestId("deployment-area")).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Settler, 501 troops" })).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Settler, 502 troops; Settler, 501 troops" })).toHaveAttribute("aria-pressed", "true"));
     expect(deployForceMock).toHaveBeenCalledExactlyOnceWith({ battleUnitIds: [501, 502], x: 2, y: 3 });
     expect(screen.getByRole("button", { name: UNKNOWN_ENEMY })).toBeInTheDocument();
     expect(screen.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual(["Settler (503)"]);

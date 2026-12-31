@@ -33,7 +33,7 @@ export default function ObservedForce({
   const unitMarkerCount = getUnitMarkerCount(unitInstanceCount);
 
   return (
-    <div className={["observed-force", isSelected ? "observed-force--selected" : ""].filter(Boolean).join(" ")} aria-hidden>
+    <div className="observed-force" aria-hidden>
       <ForceHealthBar healthy={force.healthyTroops} injured={force.injuredTroops} initialStrength={force.initialStrength} />
       <div className="observed-force__body">
         {isSelected ? (

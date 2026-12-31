@@ -354,10 +354,6 @@ body {
   z-index: 2;
 }
 
-.observed-force--selected {
-  filter: drop-shadow(0 0 2px rgba(250, 204, 21, 0.95));
-}
-
 .observed-force__health-bar {
   display: flex;
   width: 72%;

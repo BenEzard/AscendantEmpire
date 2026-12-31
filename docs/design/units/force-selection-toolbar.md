@@ -78,8 +78,8 @@ The cost is that the box's bottom ~5px are transparent (the 8% inset, plus the l
 captions. The count is pulled back with a negative top margin rather than by shrinking the box, because
 the box has to stay a tile for the size to match.
 
-Its `isSelected` prop is deliberately not passed. On the map that draws yellow corner brackets and a
-glow, which earn their place picking one unit out of a crowded grid; on a tile sitting in a row of
+Its `isSelected` prop is deliberately not passed. On the map that draws yellow corner brackets,
+which earn their place picking one unit out of a crowded grid; on a tile sitting in a row of
 tiles they are noise, and the button's own border and tint already say which entry is selected. That
 tint is also kept much lighter than the action toolbar's. That gap narrowed when the action buttons lost
 their captions and became small icon tiles themselves, but it is still deliberate: those hold a flat

@@ -189,7 +189,7 @@ export default function ForceSelectionToolbar({
                         ]
                           .filter(Boolean)
                           .join(" ")}>
-                        {/* isSelected is deliberately not passed. It draws the map's yellow corner brackets and glow,
+                        {/* isSelected is deliberately not passed. It draws the map's yellow corner brackets,
                             which earn their place picking a unit out of a crowded grid but are noise on a tile sitting
                             in a row of tiles — the button's own border and tint already say which entry is selected. */}
                         <ObservedForce
