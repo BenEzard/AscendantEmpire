@@ -1,12 +1,11 @@
 import { CollapsibleSection } from "@/components/ui";
-import type { AssetGradeName } from "@/features/game/api/playerAssetsApi";
 import AssetTicker from "@/features/game/assets/tickers/AssetTicker";
 import type { SettlementHolding } from "@/features/settlements/api/settlementStockpileApi";
 import { useSettlementStockpileQuery } from "@/features/settlements/hooks/useSettlementStockpile";
 import { formatNumberWithCommas } from "@/util/number";
 
-/** Every grade of a graded asset shares one name, so grade breaks the tie. */
-const GRADE_RANK: Record<AssetGradeName, number> = { None: 0, Low: 1, Medium: 2, High: 3 };
+import AssetInputsGraph from "./AssetInputsGraph";
+import { compareAssetNames } from "./compareAssetNames";
 
 export interface StockpilePageProps {
   gameId: number | undefined;
@@ -15,7 +14,7 @@ export interface StockpilePageProps {
 }
 
 /**
- * The Settlement Manager's Stockpile page: the settlement's storage buildings, then the assets held in its own bank.
+ * The Settlement Manager's Stockpile page: the settlement's storage buildings, then the assets held in its own bank, then what it has harvested each round.
  *
  * <remarks>
  * Only this settlement's bank, not the road network it can draw on. The assets are one grid ordered by name, and display-only: no click handler is passed,
@@ -27,12 +26,16 @@ export default function StockpilePage({ gameId, playerId, settlementId }: Stockp
   const { data, isError } = useSettlementStockpileQuery(gameId, playerId, settlementId, enabled);
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-auto">
+    <div className="flex h-full flex-col overflow-auto [&>section+section]:border-t-0">
       <CollapsibleSection title="Storage Buildings">
         <p className="p-4 text-center text-sm text-slate-500">Nothing to show here yet.</p>
       </CollapsibleSection>
       <CollapsibleSection title="Assets">
         <AssetsContent enabled={enabled} isError={isError} holdings={data} />
+      </CollapsibleSection>
+      <CollapsibleSection title="Asset Gathering per Turn">
+        {/* Keyed so one settlement's switched-on assets never carry over to the next. */}
+        <AssetInputsGraph key={settlementId} gameId={gameId} playerId={playerId} settlementId={settlementId} />
       </CollapsibleSection>
     </div>
   );
@@ -55,9 +58,7 @@ function AssetsContent({ enabled, isError, holdings }: { enabled: boolean; isErr
     return <SectionMessage>This settlement holds no assets.</SectionMessage>;
   }
 
-  const sortedHoldings = [...holdings].sort(
-    (left, right) => left.displayName.localeCompare(right.displayName) || GRADE_RANK[left.assetGrade] - GRADE_RANK[right.assetGrade],
-  );
+  const sortedHoldings = [...holdings].sort(compareAssetNames);
 
   return (
     <div className="flex flex-wrap gap-1">

@@ -376,6 +376,15 @@ Through `IAssetBankCreditService`, as a credit arriving at the settlement, which
 
 **What does not fit is wasted.** A credit meeting a full network reports the remainder as unplaced and writes nothing for it; the harvest records that figure as lost and lets the round continue, because a store overflowing is an ordinary consequence of a small settlement on rich ground rather than a reason to refuse a round.
 
+### What the player sees of the harvest
+
+The Settlement Manager's **Stockpile page** graphs what the settlement's harvest put into store each round, one line per asset, from `GET /settlements/{settlementId}/asset-inputs`. A pane beside the graph lists every asset stored over those rounds alphabetically, and clicking one turns its line on or off. The five with the largest totals start on, and **Select None** turns every line off.
+
+- It covers the latest 20 rounds, the current one included, and starts no earlier than the round the settlement was founded or the game's first [recorded round](asset-banks.md#records-per-round). A round with nothing stored is zero.
+- The harvest counts wherever in the network it was banked, less what was lost for want of storage.
+- Only the harvest counts. A camp's harvest is on the camp's graph, not its parent's. Camp deliveries, forces' deposits and captured stock are on neither, because they are not recorded per round.
+- A captured settlement shows only what it has harvested for the player holding it now.
+
 ### A worked example
 
 A village of 100 healthy people on nine grassland tiles — Forage 40, Hunt 10, Wood, Stone and Bone 4 each, 40 workers to work one fully — whose owner has no modifiers, with one unit of any food feeding one person for a round. The first two tiles in the order take 40 workers each and the third the last 20; the other six are Planned.
@@ -454,7 +463,7 @@ A Force's ration scales only what it eats. Sickness and discontent from a short 
 
 - **Every settlement strips its patches.** The setting that switches a settlement, or a Player by default, to the sustainable take is not built.
 - **Occupation is not written yet.** Nothing sets `OccupiedByPlayerId` in play, so a hostile Force on a territory tile does not yet stop the harvest; a Force on another Player's managed tile feeds as on wild land meanwhile.
-- **The harvest is not shown to the player.** What a settlement gathered, and what was wasted, is recorded each round but not read yet — see [Records per round](asset-banks.md#records-per-round).
+- **Waste is not shown per settlement.** What each settlement lost for want of storage is recorded each round — see [Records per round](asset-banks.md#records-per-round) — but its Stockpile page leaves it out.
 
 ## Asset banks
 

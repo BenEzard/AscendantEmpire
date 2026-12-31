@@ -6,6 +6,8 @@ import { getSettlementStockpile, type SettlementHolding } from "@/features/settl
 import StockpilePage from "../StockpilePage";
 
 vi.mock("@/features/settlements/api/settlementStockpileApi", () => ({ getSettlementStockpile: vi.fn() }));
+// The graph has its own tests.
+vi.mock("../AssetInputsGraph", () => ({ default: () => null }));
 
 const getStockpileMock = vi.mocked(getSettlementStockpile);
 

@@ -13,7 +13,7 @@ type DistributionTab = "allocation" | "stockpiles";
 
 const HELD_LINES: AssetHistoryLine[] = [
   { dataKey: "grandTotal", name: "Total", colour: "#60a5fa" },
-  { dataKey: "totalWithoutReserves", name: "Without Reserves", colour: "#fbbf24", isDashed: true },
+  { dataKey: "totalWithoutReserves", name: "Without Reserves", colour: "#fbbf24", dashes: "5 3" },
 ];
 
 interface AllocationProps {

@@ -14,22 +14,32 @@ const AXIS_COLOUR = "#94a3b8";
 
 const AXIS_TEXT = { fill: LABEL_COLOUR, fontSize: LABEL_FONT_SIZE };
 
-export type AssetHistoryLine = {
-  dataKey: Exclude<keyof PlayerAssetHistoryRound, "roundNumber">;
+type HistoryKey = Exclude<keyof PlayerAssetHistoryRound, "roundNumber">;
+
+export type AssetHistoryLine<TKey extends string = HistoryKey> = {
+  dataKey: TKey;
   name: string;
   colour: string;
-  isDashed?: boolean;
+  /** An SVG dash pattern. Solid when left out. */
+  dashes?: string;
 };
 
-interface AssetHistoryChartProps {
+interface AssetHistoryChartProps<TKey extends string> {
   /** Left out where a tab already names the chart. */
   title?: string;
-  rounds: PlayerAssetHistoryRound[];
-  lines: AssetHistoryLine[];
+  rounds: ({ roundNumber: number } & Record<TKey, number>)[];
+  lines: AssetHistoryLine<TKey>[];
+  /** Turned off where something beside the chart already says which line is which. */
+  showLegend?: boolean;
 }
 
-/** One asset's figures over the recorded rounds. Every line shares one axis, so their heights can be compared. */
-export default function AssetHistoryChart({ title, rounds, lines }: AssetHistoryChartProps) {
+/** Asset figures over the recorded rounds. Every line shares one axis, so their heights can be compared. */
+export default function AssetHistoryChart<TKey extends string = HistoryKey>({
+  title,
+  rounds,
+  lines,
+  showLegend = true,
+}: AssetHistoryChartProps<TKey>) {
   return (
     <section>
       {title != null && <h3 className="text-sm font-medium text-slate-900 mb-2">{title}</h3>}
@@ -51,10 +61,12 @@ export default function AssetHistoryChart({ title, rounds, lines }: AssetHistory
               formatter={(value, name) => [Number(value).toLocaleString(), name]}
               labelFormatter={(label) => `Round ${label}`}
             />
-            <Legend
-              wrapperStyle={{ fontSize: LABEL_FONT_SIZE, paddingTop: 6 }}
-              formatter={(name) => <span style={{ color: LABEL_COLOUR }}>{name}</span>}
-            />
+            {showLegend && (
+              <Legend
+                wrapperStyle={{ fontSize: LABEL_FONT_SIZE, paddingTop: 6 }}
+                formatter={(name) => <span style={{ color: LABEL_COLOUR }}>{name}</span>}
+              />
+            )}
             {lines.map((line) => (
               <Line
                 key={line.dataKey}
@@ -63,7 +75,7 @@ export default function AssetHistoryChart({ title, rounds, lines }: AssetHistory
                 name={line.name}
                 stroke={line.colour}
                 strokeWidth={2}
-                strokeDasharray={line.isDashed ? "5 3" : undefined}
+                strokeDasharray={line.dashes}
                 dot={{ r: 3, fill: line.colour }}
                 activeDot={{ r: 5 }}
               />
