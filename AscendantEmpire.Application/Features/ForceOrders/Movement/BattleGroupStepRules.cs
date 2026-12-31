@@ -2,9 +2,11 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.ForceOrders.BattleActions;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
+using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Application.MapGeneration;
 using AscendantEmpire.Domain.Entities.Battles;
+using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
@@ -13,9 +15,9 @@ using Microsoft.EntityFrameworkCore;
 namespace AscendantEmpire.Application.Features.ForceOrders.Movement;
 
 /// <summary>
-/// What a Unit's template says about how it moves on a battle map.
+/// What a Unit's template says about how it moves on a battle map, and how it is organised.
 /// </summary>
-internal sealed record BattleMovementProfile(string TemplateName, DomainType Domain, MovementClass? MovementClass, long AllowanceRaw, List<string> TagCodes);
+internal sealed record BattleMovementProfile(string TemplateName, DomainType Domain, MovementClass? MovementClass, long AllowanceRaw, List<string> TagCodes, Tag? OrganisationTag);
 
 /// <summary>
 /// One Unit's reason for holding its group back.
@@ -78,6 +80,7 @@ internal static class BattleGroupStepRules
                 compiled.MovementDomain,
                 compiled.MovementClass,
                 compiled.BattlefieldMovementPoints,
+                compiled.OrganisationTag,
                 TagCodes = compiled.Capabilities.Select(capability => capability.TagCode).ToList()
             })
             .ToDictionaryAsync(
@@ -87,7 +90,8 @@ internal static class BattleGroupStepRules
                     compiled.MovementDomain,
                     compiled.MovementClass,
                     compiled.BattlefieldMovementPoints,
-                    SwimmingRules.AddLearnedTags(compiled.TagCodes, hasDiscoveredSwimming)),
+                    SwimmingRules.AddLearnedTags(compiled.TagCodes, hasDiscoveredSwimming),
+                    compiled.OrganisationTag),
                 cancelToken);
     }
 
@@ -151,13 +155,23 @@ internal static class BattleGroupStepRules
     /// <summary>
     /// The group as the split rules see it, each Unit named as a refused step would name it.
     /// </summary>
-    internal static BattleSplitMember[] DescribeForSplit(IEnumerable<BattleUnit> members, IReadOnlyDictionary<int, BattleMovementProfile> profilesByTemplateId)
+    /// <param name="tierSizesByTagId">The formation sizes of each commissioned organisation.</param>
+    internal static BattleSplitMember[] DescribeForSplit(
+        IEnumerable<BattleUnit> members,
+        IReadOnlyDictionary<int, BattleMovementProfile> profilesByTemplateId,
+        IReadOnlyDictionary<int, IReadOnlyCollection<int>> tierSizesByTagId)
     {
         return
         [
-            .. members.Select(member => new BattleSplitMember(
-                StepForceHandler.DescribeUnit(member.UnitInstance, profilesByTemplateId.GetValueOrDefault(member.UnitInstance.UnitTemplateId)?.TemplateName ?? "Unit"),
-                member.BattleMovementRemaining))
+            .. members.Select(member =>
+            {
+                BattleMovementProfile? profile = profilesByTemplateId.GetValueOrDefault(member.UnitInstance.UnitTemplateId);
+                bool hasFormations = profile?.OrganisationTag is Tag tag
+                    && tierSizesByTagId.TryGetValue(tag.Id, out IReadOnlyCollection<int>? tierSizes)
+                    && UnitDivisionRules.HasSeveralFormations(member.Size, tierSizes);
+
+                return new BattleSplitMember(StepForceHandler.DescribeUnit(member.UnitInstance, profile?.TemplateName ?? "Unit"), member.BattleMovementRemaining, hasFormations);
+            })
         ];
     }
 }

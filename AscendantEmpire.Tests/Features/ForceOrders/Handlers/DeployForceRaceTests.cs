@@ -16,6 +16,7 @@ using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Battle;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Turns;
 using AscendantEmpire.Tests.Features.Maps.BattleMaps;
 
@@ -121,7 +122,7 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("A split sent twice happens once, so nobody pays for it twice.")]
+    [Test, Description("A split sent twice happens once, so nobody pays for it twice and no troops are cut out twice.")]
     public async Task ShouldRefuseTheSameSplitSentTwiceAsync()
     {
         int[] unitIds = [.. _pieces.Select(piece => piece.UnitInstanceId)];
@@ -134,6 +135,7 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
             await context.SaveChangesAsync();
 
             await context.UnitInstances.Where(unit => unitIds.Contains(unit.Id)).ExecuteUpdateAsync(set => set.SetProperty(unit => unit.CommandId, (int?)command.Id));
+            await context.Tags.Where(tag => tag.LeadershipModel == LeadershipModel.Unled).ExecuteUpdateAsync(set => set.SetProperty(tag => tag.LeadershipModel, LeadershipModel.Commissioned));
         }
 
         ServiceResultBase deployed = await new DeployForceHandler(NullLogger<DeployForceHandler>.Instance, DbFactory)
@@ -156,18 +158,22 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
             Assert.That(deployed.HasSucceeded, Is.True, () => string.Join("; ", deployed.Errors));
             Assert.That(first?.HasSucceeded, Is.True, () => string.Join("; ", first!.Errors));
             Assert.That(second.Errors, Is.EqualTo(new[] { "The battle has changed since you gave this order, so the force was not split. Try again." }));
-            Assert.That(await verify.BattleUnits.Select(piece => piece.BattleMovementRemaining).ToArrayAsync(), Is.EquivalentTo(new[] { 5_000L, 4_000L }));
-            Assert.That(await verify.BattleMovementHistory.CountAsync(), Is.EqualTo(1));
+            Assert.That((await verify.BattleUnits.ToArrayAsync()).Select(piece => (piece.Size, piece.HealthyCount, piece.BattleMovementRemaining)), Is.EquivalentTo(new[] { (40, 40, 5_000L), (10, 10, 4_000L), (50, 50, 4_000L) }));
+            Assert.That(await verify.BattleMovementHistory.CountAsync(), Is.EqualTo(2));
         }
     }
 
-    /// <summary>Leaves the first piece where it is, and sends the second East.</summary>
+    /// <summary>Cuts 10 out of the first piece and sends them East with the second.</summary>
     private Task<ServiceResultBase> SplitAsync(IDbContextFactory<AscendantEmpireContext> factory)
     {
-        BattleSplitPart[] parts = [new() { BattleUnitIds = [_pieces[0].Id] }, new() { BattleUnitIds = [_pieces[1].Id], Direction = MoveDirection.East }];
+        BattleSplitPart[] parts =
+        [
+            new() { Pieces = [new BattleSplitPiece { BattleUnitId = _pieces[0].Id, Size = 40 }] },
+            new() { Pieces = [new BattleSplitPiece { BattleUnitId = _pieces[0].Id, Size = 10 }, new BattleSplitPiece { BattleUnitId = _pieces[1].Id, Size = 50 }], Direction = MoveDirection.East }
+        ];
         (BattleMapTerrainReader terrainReader, BattleWitnessReader witnessReader, BattleMovementWriter movementWriter) = BuildMovementServices(factory);
 
-        return new SplitBattleForceHandler(NullLogger<SplitBattleForceHandler>.Instance, factory, terrainReader, witnessReader, movementWriter)
+        return new SplitBattleForceHandler(NullLogger<SplitBattleForceHandler>.Instance, factory, terrainReader, witnessReader, movementWriter, TestOrganisations.CreateMediator())
             .Handle(new SplitBattleForceRequest(_gameId, _playerId, parts), CancellationToken.None);
     }
 

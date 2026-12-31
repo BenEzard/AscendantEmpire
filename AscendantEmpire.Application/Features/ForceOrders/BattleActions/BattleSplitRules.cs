@@ -6,7 +6,8 @@ namespace AscendantEmpire.Application.Features.ForceOrders.BattleActions;
 /// A Unit, or a piece of one, in a group that might be split.
 /// </summary>
 /// <param name="Name">What a refusal calls it.</param>
-internal sealed record BattleSplitMember(string Name, long MovementRemainingRaw);
+/// <param name="HasFormations">Whether formations can be cut from it, so that it can be split by itself.</param>
+internal sealed record BattleSplitMember(string Name, long MovementRemainingRaw, bool HasFormations);
 
 /// <summary>
 /// When a deployed Force can be split, for both the battle map's toolbar and the split itself, so that the two always agree.
@@ -22,7 +23,7 @@ internal static class BattleSplitRules
     /// <returns>Null when there is nothing to split, so the action is not offered at all.</returns>
     internal static ForceActionAvailability? Evaluate(IReadOnlyCollection<BattleSplitMember> members, bool isOwnTurn, bool hasOpenTile)
     {
-        if (members.Count < 2)
+        if (members.Count < 2 && !members.Any(member => member.HasFormations))
         {
             return null;
         }

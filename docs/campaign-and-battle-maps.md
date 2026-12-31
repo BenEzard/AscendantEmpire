@@ -348,7 +348,7 @@ Heights are measured as for line of sight, but a tree doesn't raise the tile it 
 | `GET /campaign-map/player/battle-maps` | The campaign tiles whose battle map the Player can open. |
 | `POST /force-orders/deploy` | Puts one waiting Force onto a tile of its deployment area, for good, from where it sees. See [Deploying](design/battlefield-maps.md#deploying). |
 | `POST /force-orders/battle-step` | Moves one deployed Force onto a neighbouring tile. Explores nothing itself: the next read of the battle map does. See [Stepping a Force on the battle map](design/units/unit-movement.md#stepping-a-force-on-the-battle-map--built). |
-| `POST /force-orders/battle-split` | Splits one deployed Force onto the tiles around it. See [Dividing a Command or a unit](design/battlefield-maps.md#dividing-a-command-or-a-unit). |
+| `POST /force-orders/battle-split` | Splits one deployed Force, between its Units and their formations, onto the tiles around it. See [Dividing a Command or a unit](design/battlefield-maps.md#dividing-a-command-or-a-unit). |
 | `GET /dev/battle-map-vision?x=&y=&battleX=&battleY=&sight=` | Development only. The whole battle map, marked with what a Unit of that Sight would watch from one tile. Saves nothing. |
 
 How the client draws it is in [Fog of War](fog-of-war.md#the-battle-map).

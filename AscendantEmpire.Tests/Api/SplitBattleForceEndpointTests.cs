@@ -33,7 +33,14 @@ public sealed class SplitBattleForceEndpointTests
 
         await using var factory = new ApiTestFactory { ConfigureAdditionalTestServices = services => services.AddSingleton(mediator) };
 
-        const string body = """{ "parts": [{ "battleUnitIds": [501], "direction": null }, { "battleUnitIds": [502, 503], "direction": "SouthWest" }] }""";
+        const string body = """
+            {
+                "parts": [
+                    { "pieces": [{ "battleUnitId": 501, "size": 40 }], "direction": null },
+                    { "pieces": [{ "battleUnitId": 501, "size": 10 }, { "battleUnitId": 502, "size": 50 }], "direction": "SouthWest" }
+                ]
+            }
+            """;
 
         HttpResponseMessage response = await factory.CreateClientWithPermissions()
             .PostAsync("/force-orders/battle-split", new StringContent(body, Encoding.UTF8, "application/json"));
@@ -43,7 +50,7 @@ public sealed class SplitBattleForceEndpointTests
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
             Assert.That((sent?.GameId, sent?.PlayerId), Is.EqualTo(((int?)1, (int?)1)));
             Assert.That(sent?.Parts.Select(part => part.Direction), Is.EqualTo(new MoveDirection?[] { null, MoveDirection.SouthWest }));
-            Assert.That(sent?.Parts.Select(part => part.BattleUnitIds), Is.EqualTo(new[] { new[] { 501 }, [502, 503] }));
+            Assert.That(sent?.Parts.Select(part => part.Pieces.Select(piece => (piece.BattleUnitId, piece.Size))), Is.EqualTo(new[] { new[] { (501, 40) }, [(501, 10), (502, 50)] }));
         }
     }
 }

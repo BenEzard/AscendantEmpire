@@ -9,19 +9,21 @@ namespace AscendantEmpire.Tests.Features.ForceOrders.BattleActions;
 [TestFixture]
 internal class BattleSplitRulesTests
 {
-    [Test, Description("A Force of one Unit has nothing to split, so the button is left out rather than greyed out.")]
-    public void ShouldNotOfferASplitToOneUnit()
+    [Test, Description("A Force with nothing to cut between or within its Units has the button left out, rather than greyed out.")]
+    public void ShouldOfferASplitOnlyWhenThereIsSomethingToCut([Values(1, 2, 3)] int unitCount, [Values] bool hasFormations)
     {
-        ForceActionAvailability? availability = BattleSplitRules.Evaluate([new BattleSplitMember("Spearman #1", 6_000)], isOwnTurn: true, hasOpenTile: true);
+        BattleSplitMember[] members = [.. Enumerable.Range(1, unitCount).Select(id => new BattleSplitMember($"Spearman #{id}", 6_000, hasFormations))];
 
-        Assert.That(availability, Is.Null);
+        ForceActionAvailability? availability = BattleSplitRules.Evaluate(members, isOwnTurn: true, hasOpenTile: true);
+
+        Assert.That(availability is not null, Is.EqualTo(unitCount > 1 || hasFormations));
     }
 
     [Test, Description("Exactly 1 movement point is enough, because that is what a Unit pays to stay.")]
     public void ShouldAllowASplitWithOneMovementPointEach()
     {
         ForceActionAvailability? availability = BattleSplitRules.Evaluate(
-            [new BattleSplitMember("Spearman #1", 1_000), new BattleSplitMember("Horseman #2", 1_000)],
+            [new BattleSplitMember("Spearman #1", 1_000, HasFormations: false), new BattleSplitMember("Horseman #2", 1_000, HasFormations: false)],
             isOwnTurn: true,
             hasOpenTile: true);
 
@@ -32,7 +34,11 @@ internal class BattleSplitRulesTests
     public void ShouldGiveEveryReasonASplitIsBlocked()
     {
         ForceActionAvailability? availability = BattleSplitRules.Evaluate(
-            [new BattleSplitMember("Spearman #1", 999), new BattleSplitMember("Horseman #2", 1_000), new BattleSplitMember("Archer #3", 0)],
+            [
+                new BattleSplitMember("Spearman #1", 999, HasFormations: false),
+                new BattleSplitMember("Horseman #2", 1_000, HasFormations: false),
+                new BattleSplitMember("Archer #3", 0, HasFormations: false)
+            ],
             isOwnTurn: false,
             hasOpenTile: false);
 

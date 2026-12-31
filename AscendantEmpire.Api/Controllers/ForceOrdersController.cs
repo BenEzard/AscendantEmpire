@@ -668,13 +668,13 @@ public class ForceOrdersController : ControllerBase
     }
 
     /// <summary>
-    /// Split a deployed Command, or one of its groups, between its Units and onto the tiles around it.
+    /// Split a deployed Force between its Units and their formations, onto the tiles around it.
     /// </summary>
     /// <remarks>
-    /// Allowed only during the caller's own battle turn. One part stays, and each other part goes to a tile of its own. Every Unit pays 1 movement point, and one that moves pays for its step as well.
+    /// Allowed only during the caller's own battle turn. One part stays, and each other part goes to a tile of its own. Every piece pays 1 movement point, and one that moves pays for its step as well.
     /// </remarks>
     /// <response code="204">The Force is split. Read the battle map again for what its parts now see</response>
-    /// <response code="400">Validation error, it is not the caller's battle turn, the Force has changed, a Unit cannot pay, or a part cannot enter its tile</response>
+    /// <response code="400">Validation error, it is not the caller's battle turn, the Force has changed, a Unit cannot pay or be cut that way, or a part cannot enter its tile</response>
     /// <response code="403">The caller has not entered a game, or does not own the Force</response>
     /// <response code="404">Part of the Force is no longer in this game</response>
     /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>

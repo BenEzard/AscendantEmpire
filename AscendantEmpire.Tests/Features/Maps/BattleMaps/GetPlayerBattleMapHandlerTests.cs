@@ -488,14 +488,21 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("A lone Unit has no actions yet.")]
-    public async Task ShouldOfferNoActionsToALoneUnitAsync()
+    [Test, Description("A lone Unit is offered Split only when it has formations to cut, which an unled one never has.")]
+    public async Task ShouldOfferSplitToALoneUnitOnlyWithFormationsAsync([Values] LeadershipModel leadershipModel)
     {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await context.Tags
+                .Where(tag => context.CompiledUnitTemplates.Any(compiled => compiled.UnitTemplateId == _settlerTemplateId && compiled.OrganisationTagId == tag.Id))
+                .ExecuteUpdateAsync(set => set.SetProperty(tag => tag.LeadershipModel, leadershipModel));
+        }
+
         await AddUnitAsync(_playerId, x: 4, y: 9);
 
         PlayerBattleMapView view = await ReadAsync();
 
-        Assert.That(view.GroupSteps.Single().Actions, Is.Empty);
+        Assert.That(view.GroupSteps.Single().Actions.Select(action => action.ActionType), Is.EqualTo(leadershipModel == LeadershipModel.Commissioned ? new[] { BattleActionType.SplitForce } : []));
     }
 
     [Test, Description("A battle map has no spotting roll: an enemy in sight is shown even if the Player never spotted it on the campaign map.")]
@@ -705,7 +712,8 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
                 treeReader ?? new BattleMapTreeReader(NullLogger<BattleMapTreeReader>.Instance, new MapResourceRegenerationReader())),
             BuildPlayerBattleMapService(),
             new CampaignTurnService(NullLogger<CampaignTurnService>.Instance, DbFactory),
-            TestGameSettings.Create());
+            TestGameSettings.Create(),
+            TestOrganisations.CreateMediator());
     }
 
     private async Task<PlayerBattleMapView> ReadAsync(IBattleMapTreeReader? treeReader = null, int x = 2, int y = 2)

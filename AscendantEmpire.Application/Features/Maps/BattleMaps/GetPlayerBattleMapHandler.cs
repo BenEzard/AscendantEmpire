@@ -7,6 +7,7 @@ using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
+using AscendantEmpire.Application.Features.Military;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Application.Options;
@@ -35,7 +36,8 @@ internal sealed class GetPlayerBattleMapHandler(
     IBattleMapTerrainReader terrainReader,
     IPlayerBattleMapService playerBattleMapService,
     ICampaignTurnService campaignTurnService,
-    IOptions<GameSettings> gameSettings
+    IOptions<GameSettings> gameSettings,
+    IMediator mediator
 ) : IRequestHandler<GetPlayerBattleMapRequest, ServiceResult<PlayerBattleMapView>>
 {
     public async Task<ServiceResult<PlayerBattleMapView>> Handle(GetPlayerBattleMapRequest request, CancellationToken cancelToken)
@@ -156,6 +158,7 @@ internal sealed class GetPlayerBattleMapHandler(
             .ToDictionaryAsync(unit => unit.Id, cancelToken);
 
         Dictionary<int, BattleMovementProfile> profilesByTemplateId = await BattleGroupStepRules.ReadProfilesAsync(context, playerId, battleUnitsById.Values, cancelToken);
+        Dictionary<int, IReadOnlyCollection<int>> tierSizesByTagId = await FormationSizes.ReadCommissionedAsync(mediator, playerId, profilesByTemplateId.Values.Select(profile => profile.OrganisationTag), cancelToken);
         List<BattleMapGroupSteps> groupSteps = [];
         Dictionary<int, string> faultsByBattleUnitId = [];
 
@@ -217,7 +220,7 @@ internal sealed class GetPlayerBattleMapHandler(
             {
                 BattleUnitIds = [.. members.Select(member => member.Id)],
                 Steps = steps,
-                Actions = GetActions(members, profilesByTemplateId, isOwnTurn, hasOpenTile: steps.Exists(step => step.EntryRefusals.Count < members.Length))
+                Actions = GetActions(BattleGroupStepRules.DescribeForSplit(members, profilesByTemplateId, tierSizesByTagId), isOwnTurn, hasOpenTile: steps.Exists(step => step.EntryRefusals.Count < members.Length))
             });
         }
 
@@ -242,9 +245,9 @@ internal sealed class GetPlayerBattleMapHandler(
         };
     }
 
-    private static BattleMapAction[] GetActions(BattleUnit[] members, Dictionary<int, BattleMovementProfile> profilesByTemplateId, bool isOwnTurn, bool hasOpenTile)
+    private static BattleMapAction[] GetActions(BattleSplitMember[] members, bool isOwnTurn, bool hasOpenTile)
     {
-        ForceActionAvailability? split = BattleSplitRules.Evaluate(BattleGroupStepRules.DescribeForSplit(members, profilesByTemplateId), isOwnTurn, hasOpenTile);
+        ForceActionAvailability? split = BattleSplitRules.Evaluate(members, isOwnTurn, hasOpenTile);
 
         if (split is null)
         {

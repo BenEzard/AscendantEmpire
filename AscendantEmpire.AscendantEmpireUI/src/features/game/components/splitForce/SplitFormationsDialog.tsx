@@ -49,7 +49,7 @@ export interface SplitFormationsDialogProps {
   units: readonly DivisibleUnit[];
   /** What is waiting to be deployed, as it is divided now. When given, the Force is divided for its battle only: it is free, keeps unled units whole, and can be undone. */
   battlePieces?: readonly BattlePiece[];
-  /** Given when the Force is already on the battle map. Each unit's `id` is then its id in the battle, and units are only moved whole. */
+  /** Given when the Force is already on the battle map. Each unit's `id` is then its id in the battle, and unled units are kept whole. */
   ground?: SplitGround;
   gameId: number | undefined;
   playerId: number | undefined;
@@ -65,7 +65,7 @@ const NO_PLACEMENTS: Placements = new Map();
 
 /** Divides a Command, or a commissioned unit, by cutting its tree of formations into several. Nothing is sent until the player confirms. */
 export default function SplitFormationsDialog({ units, battlePieces, ground, gameId, playerId, onClose, onSplit, onSplitOnMap }: SplitFormationsDialogProps) {
-  const [initialDivision] = useState(() => createInitialDivision(units, battlePieces));
+  const [initialDivision] = useState(() => createInitialDivision(units, battlePieces != null || ground != null, battlePieces));
   const [division, setDivision] = useState(initialDivision);
   const [collapseByForceId, setCollapseByForceId] = useState<ReadonlyMap<number, CollapseState>>(new Map());
   const [dragged, setDragged] = useState<{ pieceId: number; size: number } | null>(null);
@@ -145,7 +145,10 @@ export default function SplitFormationsDialog({ units, battlePieces, ground, gam
       const parts = forces.map((force) => {
         const location = placements.get(force.id);
 
-        return { battleUnitIds: unitIdsOf(force), direction: location == null || location === "Current" ? null : location };
+        return {
+          pieces: force.pieces.map(({ unitInstanceId, size }) => ({ battleUnitId: unitInstanceId, size })),
+          direction: location == null || location === "Current" ? null : location,
+        };
       });
 
       mapSplitMutation.mutate(parts, {
@@ -181,7 +184,7 @@ export default function SplitFormationsDialog({ units, battlePieces, ground, gam
   function renderTree(force: ResultingForce, label: string): ReactNode {
     const hierarchyForces = toHierarchyForces(force);
     const root = hierarchyForces.length === 1 ? buildForceNode(hierarchyForces[0]) : buildCommandTree(hierarchyForces);
-    const wholeIds = new Set(hierarchyForces.filter(({ organisation }) => ground != null || organisation.kind === "unled").map(({ id }) => id));
+    const wholeIds = new Set(hierarchyForces.filter(({ organisation }) => organisation.kind === "unled").map(({ id }) => id));
 
     return (
       <FormationTree
@@ -335,17 +338,15 @@ function withWholeUnits(node: HierarchyNode, wholeIds: ReadonlySet<number>): Hie
   return { ...node, children: isWhole ? [] : node.children.map((child) => withWholeUnits(child, wholeIds)) };
 }
 
-function createInitialDivision(units: readonly DivisibleUnit[], battlePieces?: readonly BattlePiece[]): Division {
-  const isForBattle = battlePieces != null;
-
+function createInitialDivision(units: readonly DivisibleUnit[], isInBattle: boolean, battlePieces?: readonly BattlePiece[]): Division {
   return createDivision(
     units.map(({ unit, organisation }) => {
       const isUnled = organisation.kind === "unled";
 
       return {
         unitInstanceId: unit.id,
-        joinsInAnyForce: isUnled || isForBattle,
-        size: isUnled && !isForBattle ? unit.healthyTroops + unit.injuredTroops : unit.initialStrength,
+        joinsInAnyForce: isUnled || isInBattle,
+        size: isUnled && !isInBattle ? unit.healthyTroops + unit.injuredTroops : unit.initialStrength,
         healthy: unit.healthyTroops,
         injured: unit.injuredTroops,
       };

@@ -8,7 +8,6 @@ using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
-using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -212,29 +211,13 @@ internal class SetBattleGroupsHandler(ILogger<SetBattleGroupsHandler> logger, ID
     {
         IReadOnlyCollection<int> tierSizes = [];
 
-        if (pieces.Length > 1)
+        if (pieces.Length > 1 && unit.OrganisationTag is Tag tag && tierSizesByTagId.TryGetValue(tag.Id, out tierSizes!) == false)
         {
-            if (unit.OrganisationTag is { LeadershipModel: LeadershipModel.Unled })
-            {
-                return [$"{unit.Name} has no formations, so it can only move whole in a battle."];
-            }
-
-            if (unit.OrganisationTag is Tag tag && tierSizesByTagId.TryGetValue(tag.Id, out tierSizes!) == false)
-            {
-                tierSizes = await FormationSizes.ReadAsync(mediator, playerId, tag.Id, cancelToken);
-                tierSizesByTagId[tag.Id] = tierSizes;
-            }
+            tierSizes = await FormationSizes.ReadAsync(mediator, playerId, tag.Id, cancelToken);
+            tierSizesByTagId[tag.Id] = tierSizes;
         }
 
-        // No piece is the original in a battle. The shared rules want one, so the first stands in for it.
-        List<string> errors = UnitDivisionRules.ValidatePieces(unit.Name, size, unit.OrganisationTag, tierSizes, [.. pieces.Select((placed, index) => placed.Piece with { KeepsOriginal = index == 0 })]);
-
-        if (errors.Count == 0 && troops.Exists(share => share.Healthy + share.Injured == 0))
-        {
-            errors.Add($"Too few of {unit.Name}'s troops are left to divide it that way.");
-        }
-
-        return errors;
+        return UnitDivisionRules.ValidateBattlePieces(unit.Name, size, unit.OrganisationTag, tierSizes, [.. pieces.Select(placed => placed.Piece)], troops);
     }
 
     private ServiceResultBase Refuse(int[] unitIds, IReadOnlyCollection<string> errors)

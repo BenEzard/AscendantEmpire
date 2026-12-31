@@ -358,10 +358,50 @@ describe("SplitFormationsDialog", () => {
       splitBattleForce.mockResolvedValue(undefined);
     });
 
-    it("moves units whole", () => {
-      renderOnMap();
+    it.each<[string, DivisibleUnit, boolean]>([
+      ["cuts a unit into its formations", INFANTRY_501, true],
+      ["moves a unit that does not fit the tiers whole", { ...PLATOON, unit: fieldUnit({ id: 501, initialStrength: 46 }) }, false],
+      ["moves an unled unit whole", SETTLER_502, false],
+    ])("%s", (_, unit, hasFormations) => {
+      renderOnMap([unit, { ...SETTLER_502, unit: fieldUnit({ id: 504 }) }]);
 
-      expect(within(trees()[0]).getAllByRole("button", { name: /^Cut out/ })).toHaveLength(2);
+      // Each of the two units has one line of its own.
+      expect(within(trees()[0]).getAllByRole("button", { name: /^Cut out/ }).length > 2).toBe(hasFormations);
+    });
+
+    it("sends the size of each piece, with the pieces of a unit that share a force as one", async () => {
+      const { user, onSplitOnMap } = renderOnMap();
+
+      await user.click(cutLine(trees()[0], "Company"));
+      await user.click(cutLine(trees()[0], "Company"));
+      drag(trees()[2], "Infantry Company", trees()[1]);
+      place("Force 2", "North");
+      await user.click(splitButton());
+
+      await waitFor(() =>
+        expect(splitBattleForce).toHaveBeenCalledWith([
+          {
+            pieces: [
+              { battleUnitId: 501, size: 30 },
+              { battleUnitId: 502, size: 50 },
+            ],
+            direction: null,
+          },
+          { pieces: [{ battleUnitId: 501, size: 20 }], direction: "North" },
+        ]),
+      );
+      await waitFor(() => expect(onSplitOnMap).toHaveBeenCalledWith([501, 502]));
+    });
+
+    it("judges a tile for a formation as for the unit it was cut from", async () => {
+      const { user } = renderOnMap([{ ...INFANTRY_501, unit: fieldUnit({ id: 502 }) }]);
+      await user.click(cutLine(trees()[0], "Company"));
+
+      place("Force 2", "East");
+      expect(within(location("East")).queryByText("Force 2")).not.toBeInTheDocument();
+
+      place("Force 2", "North");
+      expect(within(location("North")).getByText("Force 2")).toBeInTheDocument();
     });
 
     it("shows the nine tiles by name, in reading order", () => {
@@ -373,7 +413,8 @@ describe("SplitFormationsDialog", () => {
     });
 
     it("splits once every part but the first has been dragged onto a tile", async () => {
-      const { user, onClose, onSplitOnMap } = renderOnMap();
+      // The settlers have had losses, but move at the size they were recruited at.
+      const { user, onClose, onSplitOnMap } = renderOnMap([INFANTRY_501, { ...SETTLER_502, unit: fieldUnit({ id: 502, healthyTroops: 30 }) }]);
 
       await user.click(cutLine(trees()[0], "Settler"));
       expect(splitButton()).toBeDisabled();
@@ -383,8 +424,8 @@ describe("SplitFormationsDialog", () => {
 
       await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
       expect(splitBattleForce).toHaveBeenCalledWith([
-        { battleUnitIds: [501], direction: null },
-        { battleUnitIds: [502], direction: "North" },
+        { pieces: [{ battleUnitId: 501, size: 50 }], direction: null },
+        { pieces: [{ battleUnitId: 502, size: 50 }], direction: "North" },
       ]);
       expect(onSplitOnMap).toHaveBeenCalledWith([501]);
     });

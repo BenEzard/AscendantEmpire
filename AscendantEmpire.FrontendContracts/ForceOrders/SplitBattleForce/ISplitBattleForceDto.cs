@@ -19,9 +19,21 @@ public interface ISplitBattleForceDto
 /// </summary>
 public interface IBattleSplitPart
 {
-    /// <summary>The battle ids of what is in the part, as the player's battle map gives them. These are not Unit ids.</summary>
-    IReadOnlyCollection<int> BattleUnitIds { get; }
+    /// <summary>What is in the part.</summary>
+    IReadOnlyCollection<IBattleSplitPiece> Pieces { get; }
 
     /// <summary>The neighbouring tile it goes to. Null for the one part that stays.</summary>
     MoveDirection? Direction { get; }
+}
+
+/// <summary>
+/// A Unit in one part of a split Force, or the formations cut from it for that part.
+/// </summary>
+public interface IBattleSplitPiece
+{
+    /// <summary>The battle id of what it is cut from, as the player's battle map gives it. This is not a Unit id.</summary>
+    int BattleUnitId { get; }
+
+    /// <summary>How much of its size is in the part. Together the pieces with one id have all of it.</summary>
+    int Size { get; }
 }

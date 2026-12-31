@@ -15,9 +15,21 @@ public record class SplitBattleForceDto : ISplitBattleForceDto
 /// <inheritdoc cref="IBattleSplitPart"/>
 public record class BattleSplitPart : IBattleSplitPart
 {
-    /// <inheritdoc cref="IBattleSplitPart.BattleUnitIds"/>
-    public IReadOnlyCollection<int> BattleUnitIds { get; init; } = [];
+    /// <inheritdoc cref="IBattleSplitPart.Pieces"/>
+    public IReadOnlyCollection<BattleSplitPiece> Pieces { get; init; } = [];
 
     /// <inheritdoc cref="IBattleSplitPart.Direction"/>
     public MoveDirection? Direction { get; init; }
+
+    IReadOnlyCollection<IBattleSplitPiece> IBattleSplitPart.Pieces => Pieces;
+}
+
+/// <inheritdoc cref="IBattleSplitPiece"/>
+public record class BattleSplitPiece : IBattleSplitPiece
+{
+    /// <inheritdoc cref="IBattleSplitPiece.BattleUnitId"/>
+    public int BattleUnitId { get; init; }
+
+    /// <inheritdoc cref="IBattleSplitPiece.Size"/>
+    public int Size { get; init; }
 }

@@ -186,8 +186,8 @@ export async function stepBattleForce(step: BattleStep): Promise<void> {
 
 /** One part of a group being split on the battle map. */
 export interface BattleSplitPart {
-  /** The ids of its Units or pieces in this battle. */
-  battleUnitIds: number[];
+  /** What it takes of each Unit, by the Unit's id in this battle. */
+  pieces: { battleUnitId: number; size: number }[];
   /** The neighbouring tile it goes to, or null for the one part that stays. */
   direction: MoveDirection | null;
 }

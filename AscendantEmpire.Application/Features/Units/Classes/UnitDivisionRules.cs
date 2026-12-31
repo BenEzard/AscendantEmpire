@@ -89,6 +89,34 @@ internal static class UnitDivisionRules
         return errors;
     }
 
+    /// <summary>
+    /// Returns every problem with dividing a Unit, or a piece of one, for the length of a battle, or an empty list when the division is legal.
+    /// </summary>
+    /// <param name="troops">What each of the pieces would come away with, in the same order.</param>
+    public static List<string> ValidateBattlePieces(
+        string unitName,
+        int size,
+        Tag? organisationTag,
+        IReadOnlyCollection<int> tierSizes,
+        IReadOnlyList<UnitPiece> pieces,
+        IReadOnlyCollection<PieceTroops> troops)
+    {
+        if (pieces.Count > 1 && IsUnled(organisationTag))
+        {
+            return [$"{unitName} has no formations, so it can only move whole in a battle."];
+        }
+
+        // No piece is the original in a battle. The shared rules want one, so the first stands in for it.
+        List<string> errors = ValidatePieces(unitName, size, organisationTag, tierSizes, [.. pieces.Select((piece, index) => piece with { KeepsOriginal = index == 0 })]);
+
+        if (errors.Count == 0 && troops.Any(share => share.Healthy + share.Injured == 0))
+        {
+            errors.Add($"Too few of {unitName}'s troops are left to divide it that way.");
+        }
+
+        return errors;
+    }
+
     /// <summary>Shares a Unit's troops between its pieces by size, one result for each piece in the order given.</summary>
     /// <remarks>
     /// The wounded are shared by each piece's troops rather than its size, or rounding could leave a piece with more wounded than troops.

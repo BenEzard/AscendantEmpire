@@ -491,7 +491,7 @@ shows the derived value read-only. Removing the column is tracked as **UD-53**.
 
 A deployed Force moves one tile at a time, through `POST /force-orders/battle-step` (`StepBattleForceHandler`). The request names any `BattleUnit` of the Force and one of the eight directions, and everything with troops left in that group moves with it. The Player steps the selected Force with the **numpad** or by **holding** one of the eight tiles around it, as on the campaign map.
 
-Each Unit in the group pays its own [cost](#tile-cost) from its own pool, in the same save as the move and its history. A Force can keep stepping until one of its Units cannot afford another step. [Splitting a deployed Force](../battlefield-maps.md#dividing-a-command-or-a-unit) also spends battle movement: 1 from every Unit in the group, on top of the cost of the step for those that move.
+Each Unit in the group pays its own [cost](#tile-cost) from its own pool, in the same save as the move and its history. A Force can keep stepping until one of its Units cannot afford another step. [Splitting a deployed Force](../battlefield-maps.md#dividing-a-command-or-a-unit) also spends battle movement: 1 from every Unit in the group, on top of the cost of the step for those that move. When a Unit is cut into formations, each piece starts with what the Unit had left and pays for itself.
 
 A step is refused, and nothing changes, when:
 
@@ -612,7 +612,7 @@ The battle map read (`GetPlayerBattleMapHandler`) carries battle movement for th
 | `Cost` | `decimal?` | The most any Unit of the group would pay, or `null` when the step would be refused |
 | `IsBlocked` | `bool` | The tile cannot be entered: closed ground, a slope or cliff, a blocked diagonal, outside the red border, or another Force. One Unit that cannot enter is enough. It is `false` when the group only lacks the movement |
 | `Refusals` | `string[]` | Why the step would be refused, in the words the step itself uses |
-| `EntryRefusals` | list | Which Units cannot be split off onto the tile, and why. This includes lacking the movement for the step and the split together |
+| `EntryRefusals` | list | Which Units cannot be split off onto the tile, and why. This includes lacking the movement for the step and the split together. A Unit's entry holds for any formation cut from it |
 
 `BattleGroupStepRules` judges both these tiles and the step itself, so the two agree on ground and cost. Steps are sent whether or not it is the Player's battle turn. An enemy blocks a tile only when the group's own Force sees it, even if another of the Player's Forces does, because the map does not show it while this one is selected. Trying to step there is still refused.
 
