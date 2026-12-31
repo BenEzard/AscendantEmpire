@@ -5,12 +5,14 @@ using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Settlements.Handlers;
 using AscendantEmpire.BackendContracts.Settlements.CreateCommand;
 using AscendantEmpire.BackendContracts.Settlements.CreateUnit;
+using AscendantEmpire.BackendContracts.Settlements.GetSettlementAssetInputs;
 using AscendantEmpire.BackendContracts.Settlements.GetSettlementBuildings;
 using AscendantEmpire.BackendContracts.Settlements.GetSettlementExpansionOrder;
 using AscendantEmpire.BackendContracts.Settlements.GetSettlementPopulation;
 using AscendantEmpire.BackendContracts.Settlements.GetSettlementTerritory;
 using AscendantEmpire.BackendContracts.Settlements.UpdateSettlementExpansionOrder;
 using AscendantEmpire.FrontendContracts;
+using AscendantEmpire.FrontendContracts.Settlements.GetSettlementAssetInputs;
 using AscendantEmpire.FrontendContracts.Settlements.GetSettlementBuildings;
 using AscendantEmpire.FrontendContracts.Settlements.GetSettlementExpansionOrder;
 using AscendantEmpire.FrontendContracts.Settlements.GetSettlementPopulation;
@@ -123,6 +125,39 @@ public class SettlementsController : ControllerBase
         }
 
         ServiceResult<SettlementPopulation> response = await mediator.Send(new GetSettlementPopulationRequest(gameId, playerId, settlementId), cancelToken);
+
+        return response.ToActionResult();
+    }
+
+    /// <summary>
+    /// Get what one of the calling Player's Settlements has harvested into store over its latest Rounds, by Asset, for the Settlement Manager's Stockpile page.
+    /// </summary>
+    /// <remarks>
+    /// Oldest Round first, ending with the current one, with zero where nothing was stored. What was lost for want of storage is left out, and stock that only moved
+    /// here, such as a camp delivery, is not counted.
+    /// </remarks>
+    /// <response code="200">The Rounds covered, and each Asset's figure for every one of them</response>
+    /// <response code="400">Validation error</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">No Settlement with this id that the Player holds, or the Game has no campaign turn queue</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpGet("{settlementId:int}/asset-inputs")]
+    [ProducesResponseType(typeof(ISettlementAssetInputs), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetSettlementAssetInputsAsync(
+        [FromServices] IMediator mediator,
+        int settlementId,
+        CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResult<SettlementAssetInputs> response = await mediator.Send(new GetSettlementAssetInputsRequest(gameId, playerId, settlementId), cancelToken);
 
         return response.ToActionResult();
     }

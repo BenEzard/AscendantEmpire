@@ -14,7 +14,7 @@ type ProductionTab = "topSettlements" | "productionVsUsage";
 
 const PRODUCTION_LINES: AssetHistoryLine[] = [
   { dataKey: "produced", name: "Production", colour: "#34d399" },
-  { dataKey: "used", name: "Usage", colour: "#f87171", isDashed: true },
+  { dataKey: "used", name: "Usage", colour: "#f87171", dashes: "5 3" },
 ];
 
 interface AssetManagerProductionPageProps {

@@ -418,6 +418,8 @@ Production and usage go through `IAssetRoundRecorder` on the caller's context, s
 
 **The totals cover settlement banks only**, so force cargo is in neither, and the difference between them is exactly what is in strategic reserve. They are taken at the end of the round rather than of each player's turn, because a settlement can be captured during somebody else's.
 
+The Resource Manager reads all three for one asset across the empire — see [Asset History](assets-data-model.md#asset-history). The Settlement Manager's Stockpile page reads production for one settlement — see [What the player sees of the harvest](settlements.md#what-the-player-sees-of-the-harvest).
+
 `this round's grand total − last round's grand total = produced − lost + imported − used + everything else`
 
 Everything else is captures, losses and what forces deposited. Imports are not recorded yet, and will name the player they came from rather than a settlement.
