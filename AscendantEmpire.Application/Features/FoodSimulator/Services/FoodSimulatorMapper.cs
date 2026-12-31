@@ -27,7 +27,7 @@ internal static class FoodSimulatorMapper
         {
             MaxRounds = FoodSimulation.MAX_ROUNDS,
             SettlerSpawnSize = values.Settler.SpawnSize,
-            SchedulableTechnologyIds = [.. values.YieldModifiersByTechnologyId.Keys],
+            SchedulableTechnologyIds = [.. values.YieldModifiersByTechnologyId.Keys.Union(values.PatchYieldBonusesByTechnologyId.Keys)],
             Biomes = [.. values.Biomes.Select(entry => new FoodSimulatorBiome
             {
                 BiomeType = entry.Key,
@@ -135,7 +135,10 @@ internal static class FoodSimulatorMapper
                     new LabourModifier(modifier.Biome, ScaledAmount.FromDecimal(modifier.Flat).RawValue, ScaledPercent.FromPercent(modifier.Percent).RawValue)))],
                 Extraction = [.. trial.TakeRateModifiers.Select(modifier => new FoodSimulationArrival<ExtractionModifier>(
                     modifier.FromRound,
-                    new ExtractionModifier(modifier.Method, ScaledPercent.FromPercent(modifier.Flat).RawValue, ScaledPercent.FromPercent(modifier.Percent).RawValue)))]
+                    new ExtractionModifier(modifier.Method, ScaledPercent.FromPercent(modifier.Flat).RawValue, ScaledPercent.FromPercent(modifier.Percent).RawValue)))],
+                PatchYields = [.. trial.PatchYieldModifiers.Select(modifier => new FoodSimulationArrival<PatchYieldBonus>(
+                    modifier.FromRound,
+                    new PatchYieldBonus(modifier.MapResourceTypeId, modifier.Biome, modifier.Geography, ScaledPercent.FromPercent(modifier.MaximumBonusPercent).RawValue)))]
             }
         };
     }

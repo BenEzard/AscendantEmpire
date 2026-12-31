@@ -13,8 +13,8 @@ public record DeleteMapResourceTypeRequest(string Code) : IRequest<ServiceResult
 /// Deletes a MapResourceType and everything it owns, as long as nothing outside the catalogue uses it.
 /// </summary>
 /// <remarks>
-/// A type placed on a gallery map, or known to any game, is refused with a message saying where it is used, rather than left to fail on a foreign key. Its yields,
-/// habitats, scenarios and layers go with it (they cascade).
+/// A type placed on a gallery map, known to any game, or given a yield bonus by a technology is refused with a message saying where it is used, rather than left
+/// to fail on a foreign key. Its yields, habitats, scenarios and layers go with it (they cascade).
 /// </remarks>
 internal class DeleteMapResourceTypeHandler(
     AscendantEmpireContext context
@@ -37,6 +37,8 @@ internal class DeleteMapResourceTypeHandler(
             || await context.PlayerMapResourceModifiers.AnyAsync(m => m.MapResourceTypeId == type.Id, cancellationToken)
             || await context.PlayerMapResourceSwitches.AnyAsync(s => s.MapResourceTypeId == type.Id, cancellationToken);
 
+        bool hasTechnologyBonus = await context.TechnologyMapResourceYieldGrants.AnyAsync(grant => grant.MapResourceTypeId == type.Id, cancellationToken);
+
         List<string> uses = [];
 
         if (placements != 0)
@@ -47,6 +49,11 @@ internal class DeleteMapResourceTypeHandler(
         if (usedByAGame)
         {
             uses.Add("a game in progress uses it");
+        }
+
+        if (hasTechnologyBonus)
+        {
+            uses.Add("a technology grants a yield bonus to it");
         }
 
         if (uses.Count != 0)

@@ -45,7 +45,16 @@ export interface TrialFieldNames {
 }
 
 export function emptyTrial(): FoodSimulationTrial {
-  return { biomes: [], mapResourceTypes: [], rations: [], takeRates: [], yieldModifiers: [], labourModifiers: [], takeRateModifiers: [] };
+  return {
+    biomes: [],
+    mapResourceTypes: [],
+    rations: [],
+    takeRates: [],
+    yieldModifiers: [],
+    labourModifiers: [],
+    takeRateModifiers: [],
+    patchYieldModifiers: [],
+  };
 }
 
 function findOrAdd<T>(list: T[], matches: (item: T) => boolean, create: () => T): T {

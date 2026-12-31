@@ -65,6 +65,11 @@ public interface IResearchableTechnology
     IReadOnlyCollection<ICatalogueYieldModifierGrant> YieldModifierGrants { get; }
 
     /// <summary>
+    /// The bonuses to a MapResourceType's harvest discovering it grants.
+    /// </summary>
+    IReadOnlyCollection<ICatalogueMapResourceYieldGrant> MapResourceYieldGrants { get; }
+
+    /// <summary>
     /// The officer rank levels discovering it unlocks.
     /// </summary>
     IReadOnlyCollection<ICatalogueOfficerRankGrant> OfficerRankGrants { get; }

@@ -41,6 +41,15 @@ export interface YieldModifierGrantLike {
   percentValue: number;
 }
 
+/** What a bonus to a MapResource's harvest has to carry. The terrain is named rather than typed, since only its words are used. */
+export interface MapResourceYieldGrantLike {
+  mapResourceTypeId: number;
+  mapResourceTypeDisplayName: string;
+  biomeTypeId: string | null;
+  campaignMapGeographyTypeId: string | null;
+  maximumBonus: number;
+}
+
 /** What an officer rank grant has to carry. The domain and level only, since a rank title is per-Player and a badge is the same for everyone. */
 export interface OfficerRankGrantLike {
   movementDomain: DomainType;
@@ -51,6 +60,7 @@ export interface OfficerRankGrantLike {
 export interface GrantedTechnologyLike {
   grants: readonly TargetGrantLike[];
   yieldModifierGrants: readonly YieldModifierGrantLike[];
+  mapResourceYieldGrants: readonly MapResourceYieldGrantLike[];
   officerRankGrants: readonly OfficerRankGrantLike[];
 }
 
@@ -65,7 +75,7 @@ export interface GrantedTechnologyLike {
 export const GRANT_BADGE_KINDS: Record<GrantBadgeKind, { letter: string; rectClass: string; textClass: string; description: string }> = {
   unlock: { letter: "U", rectClass: "fill-emerald-100 stroke-emerald-500", textClass: "fill-emerald-800", description: "Unlocks something" },
   obsolete: { letter: "O", rectClass: "fill-amber-100 stroke-amber-500", textClass: "fill-amber-900", description: "Retires something" },
-  yield: { letter: "Y", rectClass: "fill-violet-100 stroke-violet-500", textClass: "fill-violet-800", description: "Tile yield modifier" },
+  yield: { letter: "Y", rectClass: "fill-violet-100 stroke-violet-500", textClass: "fill-violet-800", description: "Yield modifier" },
   rank: { letter: "R", rectClass: "fill-rose-100 stroke-rose-500", textClass: "fill-rose-800", description: "Unlocks an officer rank" },
 };
 
@@ -160,6 +170,19 @@ export function describeYieldModifierGrant(grant: YieldModifierGrantLike): strin
   return `${resource} ${parts.join(" and ")} in ${where}`;
 }
 
+/** What a technology can add to the harvest of a MapResource. "Up to", because each Round rolls how much of it the player gets. */
+export function describeMapResourceYieldGrant(grant: MapResourceYieldGrantLike): string {
+  const biome = grant.biomeTypeId === null ? "" : ` in ${grant.biomeTypeId}`;
+  const geography = grant.campaignMapGeographyTypeId === null ? "" : ` on ${grant.campaignMapGeographyTypeId} tiles`;
+
+  return `${grant.mapResourceTypeDisplayName} up to ${formatSigned(grant.maximumBonus, PERCENT_DIVISOR)}%${biome}${geography}`;
+}
+
+/** Tells one technology's bonuses to a MapResource's harvest apart. */
+export function mapResourceYieldGrantKey(grant: MapResourceYieldGrantLike): string {
+  return `map-resource-yield-${grant.mapResourceTypeId}-${grant.biomeTypeId ?? "all"}-${grant.campaignMapGeographyTypeId ?? "all"}`;
+}
+
 /** Which rank level on which domain's ladder a technology unlocks. Never a rank title, which a Player can rename. */
 export function describeOfficerRankGrant(grant: OfficerRankGrantLike): string {
   return `Unlocks ${DOMAIN_TYPE_LABELS[grant.movementDomain]} rank level ${grant.level}`;
@@ -182,6 +205,11 @@ export function technologyGrantBadges(technology: GrantedTechnologyLike): GrantB
       key: `yield-${grant.resource}-${grant.biomeTypeId ?? "all"}`,
       kind: "yield" as GrantBadgeKind,
       label: describeYieldModifierGrant(grant),
+    })),
+    ...technology.mapResourceYieldGrants.map((grant) => ({
+      key: mapResourceYieldGrantKey(grant),
+      kind: "yield" as GrantBadgeKind,
+      label: describeMapResourceYieldGrant(grant),
     })),
     ...technology.officerRankGrants.map((grant) => ({
       key: `rank-${grant.movementDomain}-${grant.level}`,

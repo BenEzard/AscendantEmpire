@@ -109,6 +109,7 @@ public class TechnologyController : ControllerBase
                     FlatValue = grant.FlatValue,
                     PercentValue = grant.PercentValue
                 })],
+                MapResourceYieldGrants = [.. technology.MapResourceYieldGrants.Select(ToMapResourceYieldGrant)],
                 OfficerRankGrants = [.. technology.OfficerRankGrants.Select(grant => new DTCatalogueOfficerRankGrant
                 {
                     MovementDomain = grant.MovementDomain,
@@ -286,6 +287,7 @@ public class TechnologyController : ControllerBase
                     FlatValue = grant.FlatValue,
                     PercentValue = grant.PercentValue
                 })],
+                MapResourceYieldGrants = [.. technology.MapResourceYieldGrants.Select(ToMapResourceYieldGrant)],
                 OfficerRankGrants = [.. technology.OfficerRankGrants.Select(grant => new DTCatalogueOfficerRankGrant
                 {
                     MovementDomain = grant.MovementDomain,
@@ -342,4 +344,16 @@ public class TechnologyController : ControllerBase
         return response.ToActionResult();
     }
     #endregion
+
+    private static DTCatalogueMapResourceYieldGrant ToMapResourceYieldGrant(CatalogueMapResourceYieldGrant grant)
+    {
+        return new DTCatalogueMapResourceYieldGrant
+        {
+            MapResourceTypeId = grant.MapResourceTypeId,
+            MapResourceTypeDisplayName = grant.MapResourceTypeDisplayName,
+            BiomeTypeId = grant.BiomeTypeId,
+            CampaignMapGeographyTypeId = grant.CampaignMapGeographyTypeId,
+            MaximumBonus = grant.MaximumBonus
+        };
+    }
 }

@@ -12,6 +12,7 @@
 import { http } from "@/api/http";
 
 import type {
+  CatalogueMapResourceYieldGrant,
   CatalogueOfficerRankGrant,
   CatalogueYieldModifierGrant,
   TechnologyEra,
@@ -100,6 +101,8 @@ export interface ResearchableTechnology {
    * `flatValue` is scaled by 1,000 for **one unit of the resource**, so `5000` is five. Either may be negative.
    */
   yieldModifierGrants: CatalogueYieldModifierGrant[];
+  /** The bonuses to a MapResource's harvest discovering it grants. */
+  mapResourceYieldGrants: CatalogueMapResourceYieldGrant[];
   officerRankGrants: CatalogueOfficerRankGrant[];
   experienceSources: ResearchExperienceSource[];
   /** Whether this is already the technology directed research is going into. */

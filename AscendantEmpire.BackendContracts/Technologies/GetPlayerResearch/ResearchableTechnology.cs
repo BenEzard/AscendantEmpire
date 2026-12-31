@@ -85,6 +85,11 @@ public record ResearchableTechnology
     public required IReadOnlyCollection<CatalogueYieldModifierGrant> YieldModifierGrants { get; init; }
 
     /// <summary>
+    /// The bonuses to a MapResourceType's harvest discovering it grants.
+    /// </summary>
+    public required IReadOnlyCollection<CatalogueMapResourceYieldGrant> MapResourceYieldGrants { get; init; }
+
+    /// <summary>
     /// The officer rank levels discovering it unlocks.
     /// </summary>
     public required IReadOnlyCollection<CatalogueOfficerRankGrant> OfficerRankGrants { get; init; }

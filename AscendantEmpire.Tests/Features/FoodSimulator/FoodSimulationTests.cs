@@ -68,7 +68,8 @@ internal class FoodSimulationTests
             ("Golden age newcomers", new FoodSimulationTrial { GoldenAgeNewcomersPerRound = 0 }),
             ("Yield modifier", new FoodSimulationTrial { Modifiers = new() { Yields = [new(MODIFIER_ROUND, new YieldModifier(TileResource.Forage, BiomeType.Grassland, FlatValue: 0, PercentValue: 500))] } }),
             ("Labour modifier", new FoodSimulationTrial { Modifiers = new() { Labour = [new(MODIFIER_ROUND, new LabourModifier(Biome: null, FlatValue: 0, PercentValue: -500))] } }),
-            ("Extraction modifier", new FoodSimulationTrial { Modifiers = new() { Extraction = [new(MODIFIER_ROUND, new ExtractionModifier(ExtractionMethod.Gather, FlatValue: 0, PercentValue: 500))] } })
+            ("Extraction modifier", new FoodSimulationTrial { Modifiers = new() { Extraction = [new(MODIFIER_ROUND, new ExtractionModifier(ExtractionMethod.Gather, FlatValue: 0, PercentValue: 500))] } }),
+            ("Patch yield bonus", new FoodSimulationTrial { Modifiers = new() { PatchYields = [new(MODIFIER_ROUND, new PatchYieldBonus(_BERRIES_TYPE_ID, Biome: null, Geography: null, MaximumBonus: 500))] } })
         ];
 
         return trials.Select(entry => new TestCaseData(entry.Trial).SetArgDisplayNames(entry.Name));
@@ -99,12 +100,25 @@ internal class FoodSimulationTests
         Assert.That(comparison.Trial.Rounds, Is.EqualTo(comparison.Current.Rounds));
     }
 
-    [Test, Description("A technology's bonus counts from the harvest of the Round it is scheduled for, and changes nothing before it.")]
-    public void ShouldApplyATechnologyFromItsRoundAndNotBefore()
+    [Test, Description("A technology's bonus, to a tile's yield or to a patch's, counts from the harvest of the Round it is scheduled for, and changes nothing before it.")]
+    public void ShouldApplyATechnologyFromItsRoundAndNotBefore([Values] bool isPatchYieldBonus)
     {
         const int FROM_ROUND = 9;
 
         FoodSimulationValues values = BuildTrialValues();
+
+        if (isPatchYieldBonus)
+        {
+            values = values with
+            {
+                YieldModifiersByTechnologyId = new Dictionary<int, IReadOnlyList<YieldModifier>>(),
+                PatchYieldBonusesByTechnologyId = new Dictionary<int, IReadOnlyList<PatchYieldBonus>>
+                {
+                    [_TECHNOLOGY_ID] = [new PatchYieldBonus(_BERRIES_TYPE_ID, Biome: null, Geography: null, MaximumBonus: 500)]
+                }
+            };
+        }
+
         FoodSimulationScenario scenario = BuildTrialScenario();
 
         FoodSimulationResult without = FoodSimulation.Run(scenario, values);
@@ -131,7 +145,9 @@ internal class FoodSimulationTests
             (scenario, new FoodSimulationTrial { FoodPerNewPerson = 0 }),
             (scenario, new FoodSimulationTrial { StripRates = new Dictionary<ExtractionMethod, ScaledPercent> { [ExtractionMethod.Mine] = ScaledPercent.FromWholePercent(10) } }),
             (scenario, new FoodSimulationTrial { Biomes = new Dictionary<BiomeType, FoodSimulationBiomeTrial> { [BiomeType.Tundra] = new() } }),
-            (scenario, new FoodSimulationTrial { Modifiers = new() { Yields = [new(2, new YieldModifier(TileResource.Hunt, BiomeType.Grassland, FlatValue: 0, PercentValue: 200))] } })
+            (scenario, new FoodSimulationTrial { Modifiers = new() { Yields = [new(2, new YieldModifier(TileResource.Hunt, BiomeType.Grassland, FlatValue: 0, PercentValue: 200))] } }),
+            (scenario, new FoodSimulationTrial { Modifiers = new() { PatchYields = [new(2, new PatchYieldBonus(999, Biome: null, Geography: null, MaximumBonus: 100))] } }),
+            (scenario, new FoodSimulationTrial { Modifiers = new() { PatchYields = [new(2, new PatchYieldBonus(_BERRIES_TYPE_ID, Biome: null, Geography: null, MaximumBonus: 0))] } })
         ];
 
         using (Assert.EnterMultipleScope())

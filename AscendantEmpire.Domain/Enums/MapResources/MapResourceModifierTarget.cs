@@ -5,7 +5,7 @@ namespace AscendantEmpire.Domain.Enums.MapResources;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The first three are the habitat values the spec lists under "Player modifiers", and apply on tiles the Player has claimed. The last two come from "Discovery": tech lowers
+/// The first three are the habitat values the spec lists under "Player modifiers", and apply on tiles the Player has claimed. The next two come from "Discovery": tech lowers
 /// the fuzzy factor a Player judges quantities with, and researching a type makes that Player more likely to discover it. See <c>docs/design/campaign-map/map-resources.md</c>.
 /// </para>
 /// <para>
@@ -38,5 +38,13 @@ public enum MapResourceModifierTarget
     /// <summary>
     /// The chance of discovering an instance when a unit enters or rests on its tile.
     /// </summary>
-    DiscoveryLikelihood = 5
+    DiscoveryLikelihood = 5,
+
+    /// <summary>
+    /// The most a Settlement's harvest of the type can give above its normal yield. Each Round rolls between nothing and this.
+    /// </summary>
+    /// <remarks>
+    /// The base is 0, so a modifier has a flat part only.
+    /// </remarks>
+    MaximumYieldBonus = 6
 }

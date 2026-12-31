@@ -7,7 +7,7 @@ import type {
   TechnologyPrerequisiteKind,
   TechnologyRequirementKind,
 } from "../../api/technologyApi";
-import { describeOfficerRankGrant, describeYieldModifierGrant } from "@/util/technologyGrantBadges";
+import { describeMapResourceYieldGrant, describeOfficerRankGrant, describeYieldModifierGrant, mapResourceYieldGrantKey } from "@/util/technologyGrantBadges";
 import type { DroppedPrerequisiteReason, LaidOutTechnologyNode } from "../../tools/technologyTreeLayout";
 import TechnologyRequirementBuckets from "./TechnologyRequirementBuckets";
 
@@ -104,7 +104,8 @@ export default function TechnologyDetailsPanel({
   const optionalPrerequisites = technology.prerequisites.filter((prerequisite) => prerequisite.prerequisiteKind === "Optional");
   const mandatoryDependents = dependents.filter((dependent) => dependent.kind === "Mandatory");
   const optionalDependents = dependents.filter((dependent) => dependent.kind === "Optional");
-  const grantCount = technology.grants.length + technology.yieldModifierGrants.length + technology.officerRankGrants.length;
+  const grantCount =
+    technology.grants.length + technology.yieldModifierGrants.length + technology.mapResourceYieldGrants.length + technology.officerRankGrants.length;
 
   return (
     <div className="flex h-full flex-col gap-5 overflow-y-auto p-4" data-testid="technology-details-panel">
@@ -272,6 +273,12 @@ export default function TechnologyDetailsPanel({
             {technology.yieldModifierGrants.map((grant) => (
               <li key={`yield-${grant.resource}-${grant.biomeTypeId ?? "all"}`} className="text-sm text-slate-700">
                 {describeYieldModifierGrant(grant)}
+              </li>
+            ))}
+
+            {technology.mapResourceYieldGrants.map((grant) => (
+              <li key={mapResourceYieldGrantKey(grant)} className="text-sm text-slate-700">
+                {describeMapResourceYieldGrant(grant)}
               </li>
             ))}
 

@@ -28,6 +28,7 @@ public record FoodSimulationTrialDto
     public IReadOnlyCollection<FoodSimulationYieldModifierDto> YieldModifiers { get; init; } = [];
     public IReadOnlyCollection<FoodSimulationLabourModifierDto> LabourModifiers { get; init; } = [];
     public IReadOnlyCollection<FoodSimulationTakeRateModifierDto> TakeRateModifiers { get; init; } = [];
+    public IReadOnlyCollection<FoodSimulationPatchYieldModifierDto> PatchYieldModifiers { get; init; } = [];
 }
 
 /// <summary>
@@ -103,3 +104,11 @@ public record FoodSimulationLabourModifierDto(int FromRound, BiomeType? Biome, d
 /// <param name="Method">Null for every method.</param>
 /// <param name="Flat">In percentage points.</param>
 public record FoodSimulationTakeRateModifierDto(int FromRound, ExtractionMethod? Method, decimal Flat, decimal Percent);
+
+/// <summary>
+/// A bonus to what patches of one MapResource type give.
+/// </summary>
+/// <param name="Biome">Null for every Biome.</param>
+/// <param name="Geography">Null for every Geography.</param>
+/// <param name="MaximumBonusPercent">The most the bonus can be, in percentage points. The simulator plays half of it, which is what the game's roll averages.</param>
+public record FoodSimulationPatchYieldModifierDto(int FromRound, int MapResourceTypeId, BiomeType? Biome, CampaignMapGeographyType? Geography, decimal MaximumBonusPercent);

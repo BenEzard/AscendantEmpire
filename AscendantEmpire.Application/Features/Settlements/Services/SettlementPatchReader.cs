@@ -11,7 +11,10 @@ using Microsoft.Extensions.Logging;
 namespace AscendantEmpire.Application.Features.Settlements.Services;
 
 /// <inheritdoc cref="ISettlementPatchReader" />
-internal sealed class SettlementPatchReader(IMapResourceRegenerationReader regenerationReader, ILogger<SettlementPatchReader> logger) : ISettlementPatchReader
+internal sealed class SettlementPatchReader(
+    IMapResourceRegenerationReader regenerationReader,
+    IPlayerPatchYieldBonusReader yieldBonusReader,
+    ILogger<SettlementPatchReader> logger) : ISettlementPatchReader
 {
     public async Task<IReadOnlyDictionary<int, IReadOnlyList<SettlementPatch>>> GetPatchesAsync(
         AscendantEmpireContext context,
@@ -85,6 +88,8 @@ internal sealed class SettlementPatchReader(IMapResourceRegenerationReader regen
 
         IReadOnlyDictionary<(int TypeId, int AssetId), bool> switchesByYield = await MapResourceYieldSwitches.ReadAsync(context, gameId, playerId, cancelToken);
 
+        PlayerPatchYieldBonuses yieldBonuses = await yieldBonusReader.GetBonusesAsync(context, playerId, cancelToken);
+
         Dictionary<int, Dictionary<HabitatScope, RenewableHabitat>> habitatsByType = (await regenerationReader.GetRenewableHabitatConfigAsync(context, cancelToken))
             .Where(habitat => typeIds.Contains(habitat.MapResourceTypeId))
             .GroupBy(habitat => habitat.MapResourceTypeId)
@@ -156,7 +161,10 @@ internal sealed class SettlementPatchReader(IMapResourceRegenerationReader regen
                 amounts,
                 yields,
                 instance.FirstWorkedQuantity ?? quantity,
-                habitat.GrowthPercentage));
+                habitat.GrowthPercentage)
+            {
+                MaximumYieldBonus = yieldBonuses.GetMaximumBonus(instance.MapResourceTypeId, tile.BiomeTypeId, tile.GeographyTypeId)
+            });
         }
 
         return patchesByTileId.ToDictionary(

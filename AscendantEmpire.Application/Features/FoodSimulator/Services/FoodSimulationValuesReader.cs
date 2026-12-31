@@ -111,8 +111,20 @@ internal sealed class FoodSimulationValuesReader(
                 ScaledAmount.FromRaw(settler.CampaignMovementPoints),
                 BuildDiet(settler.FoodSupplySetId, settler.FoodQuantity, rationCostsBySetId)) { SpawnSize = settler.SpawnSize },
             VillageBuildPoints = ScaledAmount.FromRaw(villageBuildPoints!.Value),
-            YieldModifiersByTechnologyId = await ReadTechnologyYieldModifiersAsync(context, cancelToken)
+            YieldModifiersByTechnologyId = await ReadTechnologyYieldModifiersAsync(context, cancelToken),
+            PatchYieldBonusesByTechnologyId = await ReadTechnologyPatchYieldBonusesAsync(context, cancelToken)
         });
+    }
+
+    private static async Task<IReadOnlyDictionary<int, IReadOnlyList<PatchYieldBonus>>> ReadTechnologyPatchYieldBonusesAsync(AscendantEmpireContext context, CancellationToken cancelToken)
+    {
+        var grants = await context.TechnologyMapResourceYieldGrants
+            .Select(grant => new { grant.TechnologyId, Bonus = new PatchYieldBonus(grant.MapResourceTypeId, grant.BiomeTypeId, grant.CampaignMapGeographyTypeId, grant.MaximumBonus) })
+            .ToListAsync(cancelToken);
+
+        return grants
+            .GroupBy(grant => grant.TechnologyId)
+            .ToDictionary(group => group.Key, IReadOnlyList<PatchYieldBonus> (group) => [.. group.Select(grant => grant.Bonus)]);
     }
 
     private static async Task<IReadOnlyDictionary<int, IReadOnlyList<YieldModifier>>> ReadTechnologyYieldModifiersAsync(AscendantEmpireContext context, CancellationToken cancelToken)

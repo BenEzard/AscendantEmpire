@@ -37,7 +37,7 @@ describe("the grant squares", () => {
 
     expect(screen.getByText("Unlocks something")).toBeInTheDocument();
     expect(screen.getByText("Retires something")).toBeInTheDocument();
-    expect(screen.getByText("Tile yield modifier")).toBeInTheDocument();
+    expect(screen.getByText("Yield modifier")).toBeInTheDocument();
     expect(screen.getByText("Unlocks an officer rank")).toBeInTheDocument();
   });
 });

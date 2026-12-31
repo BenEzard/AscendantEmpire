@@ -46,7 +46,8 @@ internal class FoodSimulatorMapperTests
             GoldenAgeNewcomersPerRound = 24,
             YieldModifiers = [new(FromRound: 5, TileResource.Fish, BiomeType.Coastal, Flat: 6, Percent: 25)],
             LabourModifiers = [new(FromRound: 6, Biome: null, Flat: -2, Percent: -10)],
-            TakeRateModifiers = [new(FromRound: 7, ExtractionMethod.Hunt, Flat: 3, Percent: 30)]
+            TakeRateModifiers = [new(FromRound: 7, ExtractionMethod.Hunt, Flat: 3, Percent: 30)],
+            PatchYieldModifiers = [new(FromRound: 8, MapResourceTypeId: 3, BiomeType.Forest, CampaignMapGeographyType.Hilly, MaximumBonusPercent: 12.5m)]
         });
 
         FoodSimulationBiomeTrial forest = trial.Biomes[BiomeType.Forest];
@@ -69,6 +70,9 @@ internal class FoodSimulatorMapperTests
             Assert.That(trial.Modifiers.Yields.Single(), Is.EqualTo(new FoodSimulationArrival<YieldModifier>(5, new(TileResource.Fish, BiomeType.Coastal, FlatValue: 6_000, PercentValue: 250))));
             Assert.That(trial.Modifiers.Labour.Single(), Is.EqualTo(new FoodSimulationArrival<LabourModifier>(6, new(Biome: null, FlatValue: -2_000, PercentValue: -100))));
             Assert.That(trial.Modifiers.Extraction.Single(), Is.EqualTo(new FoodSimulationArrival<ExtractionModifier>(7, new(ExtractionMethod.Hunt, FlatValue: 30, PercentValue: 300))));
+            Assert.That(
+                trial.Modifiers.PatchYields.Single(),
+                Is.EqualTo(new FoodSimulationArrival<PatchYieldBonus>(8, new(MapResourceTypeId: 3, BiomeType.Forest, CampaignMapGeographyType.Hilly, MaximumBonus: 125))));
         }
     }
 

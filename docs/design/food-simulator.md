@@ -156,9 +156,9 @@ A figure the game could not play with is refused, such as no food per new person
 
 ### Technology and modifiers
 
-A scenario names the technologies that arrive and the Round each one counts from. Their yield bonuses are the technology's real grants. They count in both runs of a comparison, because a real technology is part of the game as it stands. A technology that grants no yield bonus is refused, because it would change nothing here.
+A scenario names the technologies that arrive and the Round each one counts from. Their yield bonuses are the technology's real grants. They count in both runs of a comparison, because a real technology is part of the game as it stands. Bonuses to a tile's yield and to a MapResource's harvest both count. A technology that grants neither is refused, because it would change nothing here.
 
-A trial can also carry modifiers entered by hand, for bonuses no technology grants yet: yield by resource and Biome, labour requirement by Biome, and take rate by extraction method. Leaving out the Biome or method applies one to all of them. They count only in the trial's run.
+A trial can also carry modifiers entered by hand, for bonuses no technology grants yet: yield by resource and Biome, labour requirement by Biome, take rate by extraction method, and the maximum yield bonus of a MapResource by Biome and Geography (`patchYieldModifiers` in the API; the page sets no Geography). Leaving out the Biome, Geography or method applies one to all of them. They count only in the trial's run.
 
 A bonus that arrives in a Round counts from that Round's harvest. The game discovers a technology at the end of a Turn, after `Gathering`, so this is the Round after its discovery. Round 1 means the Player starts with it. Bonuses combine as the game combines them, through the same code its readers use: percentages are summed and applied to the base, then flat amounts are added.
 
@@ -166,7 +166,7 @@ Research itself is not simulated, and a technology's prerequisites are not check
 
 ## What it leaves out
 
-- **Anything rolled for.** Starvation kills the average share of its casualties, where the game rolls a share each time. Patches never spread or reseed, so an exhausted patch stays empty.
+- **Anything rolled for.** Starvation kills the average share of its casualties, where the game rolls a share each time. A MapResource's yield bonus counts at half its maximum every Round, which is what the game's roll averages. Patches never spread or reseed, so an exhausted patch stays empty.
 - **What technology does beyond bonuses.** Only yield bonuses are read from a technology. MapResource yields that need research are not harvested, even when the technology that opens them is scheduled.
 - **Discovery.** Every patch in the scenario counts as already discovered.
 - **Everything else that moves food or people:** combat, trade, camps, further Settlements, and buildings beyond the storage a new village has.

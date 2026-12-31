@@ -49,6 +49,9 @@ public enum RandomPurpose
     /// <summary>Whether a dormant renewable MapResource instance comes back this Round.</summary>
     MapResourceReseed = 2008,
 
+    /// <summary>How much of a Player's yield bonus from one MapResourceType their Settlements get this Round.</summary>
+    MapResourceYieldBonus = 2009,
+
     /// <summary>Whether a coalition spots an enemy Force in its Sight this Round.</summary>
     Spotting = 3000,
 

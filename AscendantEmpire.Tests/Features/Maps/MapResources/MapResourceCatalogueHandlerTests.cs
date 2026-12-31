@@ -9,8 +9,10 @@ using AscendantEmpire.BackendContracts.Assets;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.MapResources;
+using AscendantEmpire.Domain.Enums.Technologies;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -352,6 +354,31 @@ internal class MapResourceCatalogueHandlerTests : SqlServerTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.Errors, Has.Some.Contains("it is placed on 1 map tile(s)"));
+            Assert.That(await ReadAsync(c => c.MapResourceTypes.AnyAsync()), Is.True);
+        }
+    }
+
+    [Test, Description("A type a technology grants a yield bonus to cannot be deleted, and the message says why.")]
+    public async Task ShouldRefuseToDeleteATypeATechnologyGrantsABonusToAsync()
+    {
+        await PutAsync(Catalogue([Category("Food")], [Berry()]));
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.TechnologyMapResourceYieldGrants.Add(new TechnologyMapResourceYieldGrant
+            {
+                Technology = new Technology { Code = "Trapping", DisplayName = "Trapping", IconPath = string.Empty, Era = TechnologyEra.Stone, SortOrder = 1, DirectedRequired = 2 },
+                MapResourceTypeId = await context.MapResourceTypes.Select(type => type.Id).SingleAsync(),
+                MaximumBonus = 100
+            });
+            await context.SaveChangesAsync();
+        }
+
+        ServiceResultBase result = await DeleteTypeAsync("Berry");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Has.Some.Contains("a technology grants a yield bonus to it"));
             Assert.That(await ReadAsync(c => c.MapResourceTypes.AnyAsync()), Is.True);
         }
     }

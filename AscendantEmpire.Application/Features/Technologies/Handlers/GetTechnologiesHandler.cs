@@ -110,6 +110,19 @@ internal class GetTechnologiesHandler(
                         PercentValue = (int)grant.PercentValue
                     })
                     .ToList(),
+                MapResourceYieldGrants = technology.MapResourceYieldGrants
+                    .OrderBy(grant => grant.MapResourceType.DisplayName)
+                    .ThenBy(grant => grant.BiomeTypeId)
+                    .ThenBy(grant => grant.CampaignMapGeographyTypeId)
+                    .Select(grant => new CatalogueMapResourceYieldGrant
+                    {
+                        MapResourceTypeId = grant.MapResourceTypeId,
+                        MapResourceTypeDisplayName = grant.MapResourceType.DisplayName,
+                        BiomeTypeId = grant.BiomeTypeId,
+                        CampaignMapGeographyTypeId = grant.CampaignMapGeographyTypeId,
+                        MaximumBonus = (int)grant.MaximumBonus
+                    })
+                    .ToList(),
                 OfficerRankGrants = technology.OfficerRankGrants
                     .OrderBy(grant => grant.MovementDomain)
                     .ThenBy(grant => grant.Level)
@@ -154,6 +167,7 @@ internal class GetTechnologiesHandler(
             Requirements = technology.Requirements,
             ExperienceSources = technology.ExperienceSources,
             YieldModifierGrants = technology.YieldModifierGrants,
+            MapResourceYieldGrants = technology.MapResourceYieldGrants,
             OfficerRankGrants = technology.OfficerRankGrants,
             Grants = [.. technology.RawGrants
                 .Select(grant =>

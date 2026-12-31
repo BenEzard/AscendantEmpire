@@ -1919,6 +1919,8 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerMapResourceModifier", "game", t =>
                         {
                             t.HasCheckConstraint("CK_PlayerMapResourceModifier_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
+
+                            t.HasCheckConstraint("CK_PlayerMapResourceModifier_YieldBonusIsFlat", "[Target] <> 6 OR [PercentValue] = 0");
                         });
                 });
 
@@ -4326,6 +4328,47 @@ namespace AscendantEmpire.Application.Migrations
                         .HasDatabaseName("IX_TechnologyGrant_Target");
 
                     b.ToTable("TechnologyGrant", "technology");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyMapResourceYieldGrant", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BiomeTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CampaignMapGeographyTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MapResourceTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("MaximumBonus")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("TechnologyId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BiomeTypeId");
+
+                    b.HasIndex("CampaignMapGeographyTypeId");
+
+                    b.HasIndex("MapResourceTypeId");
+
+                    b.HasIndex("TechnologyId", "MapResourceTypeId", "BiomeTypeId", "CampaignMapGeographyTypeId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_TechnologyMapResourceYieldGrant_Technology_Type_Biome_Geography");
+
+                    b.ToTable("TechnologyMapResourceYieldGrant", "technology", t =>
+                        {
+                            t.HasCheckConstraint("CK_TechnologyMapResourceYieldGrant_MaximumBonus", "[MaximumBonus] > 0");
+                        });
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyOfficerRankGrant", b =>
@@ -7959,6 +8002,39 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Technology");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyMapResourceYieldGrant", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
+                        .WithMany()
+                        .HasForeignKey("BiomeTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_TechnologyMapResourceYieldGrant_CampaignBiome_BiomeTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignGeography", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignMapGeographyTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_TechnologyMapResourceYieldGrant_CampaignGeography_CampaignMapGeographyTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.MapResources.MapResourceType", "MapResourceType")
+                        .WithMany()
+                        .HasForeignKey("MapResourceTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TechnologyMapResourceYieldGrant_MapResourceType_MapResourceTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Technologies.Technology", "Technology")
+                        .WithMany("MapResourceYieldGrants")
+                        .HasForeignKey("TechnologyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TechnologyMapResourceYieldGrant_Technology_TechnologyId");
+
+                    b.Navigation("MapResourceType");
+
+                    b.Navigation("Technology");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyOfficerRankGrant", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Technologies.Technology", "Technology")
@@ -8797,6 +8873,8 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("ExperienceTypes");
 
                     b.Navigation("Grants");
+
+                    b.Navigation("MapResourceYieldGrants");
 
                     b.Navigation("OfficerRankGrants");
 

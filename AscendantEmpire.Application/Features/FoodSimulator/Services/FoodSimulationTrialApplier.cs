@@ -151,6 +151,14 @@ internal static class FoodSimulationTrialApplier
             RequireModifier(fromRound, modifier.FlatValue, modifier.PercentValue);
             Require(modifier.Method is null || values.Rules.StripRates.ContainsKey(modifier.Method.Value), $"A village does not work patches by {modifier.Method}.");
         }
+
+        foreach ((int fromRound, PatchYieldBonus bonus) in values.Modifiers.PatchYields)
+        {
+            Require(fromRound > 0, "A modifier must arrive in Round 1 or later.");
+            Require(bonus.MaximumBonus > 0, "A patch yield bonus must be above 0.");
+            Require(values.MapResourceTypes.TryGetValue(bonus.MapResourceTypeId, out FoodSimulationMapResourceType? type), $"The values hold no renewable MapResource type Id {bonus.MapResourceTypeId}.");
+            Require(type!.IsDistribution == false && values.Rules.StripRates.ContainsKey(type.ExtractionMethod), $"{type.Code} gets no yield bonus.");
+        }
     }
 
     private static void RequireModifier(int fromRound, long flatValue, long percentValue)

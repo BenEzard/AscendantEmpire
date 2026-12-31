@@ -32,8 +32,8 @@ namespace AscendantEmpire.Application.Features.FoodSimulator.Services;
 /// order they are called in, which has to match the turn pipeline. <c>FoodSimulationParityTests</c> runs the real steps beside it to catch the two drifting apart.
 /// </para>
 /// <para>
-/// It departs from the game only where the game rolls, so that two runs can be compared: starvation kills the average share of its casualties, and patches neither
-/// spread nor reseed. See <c>docs/design/food-simulator.md</c>.
+/// It departs from the game only where the game rolls, so that two runs can be compared: starvation kills the average share of its casualties, patches give the average
+/// of their yield bonus, and they neither spread nor reseed. See <c>docs/design/food-simulator.md</c>.
 /// </para>
 /// </remarks>
 internal static class FoodSimulation
@@ -176,7 +176,7 @@ internal static class FoodSimulation
 
         Dictionary<int, SettlementTileHarvest> harvestByTileId = state.Tiles.ToDictionary(
             tile => tile.Id,
-            tile => SettlementTileHarvestCalculator.MeasureFullYield(tile.Biome, tile.IsWater, tile.Rivers, ReadSettlementPatches(tile, values), state.HarvestValues));
+            tile => SettlementTileHarvestCalculator.MeasureFullYield(tile.Biome, tile.IsWater, tile.Rivers, ReadSettlementPatches(tile, state), state.HarvestValues));
 
         WorkAllocation allocation = SettlementTileHarvestCalculator.AllocateWorkers(
             RationedWorkforce.Calculate([(state.Healthy, state.Scenario.CivilianRation)], values.Rules.Rations),
@@ -187,7 +187,11 @@ internal static class FoodSimulation
 
         round = round with { SpareWorkers = allocation.SpareWorkers, TilesWorked = allocation.Tiles.Count(tile => tile.Workers > 0) };
 
-        SettlementHarvestTake harvest = SettlementTileHarvestCalculator.MeasureTake(allocation, harvestByTileId, state.HarvestValues.Rates);
+        SettlementHarvestTake harvest = SettlementTileHarvestCalculator.MeasureTake(
+            allocation,
+            harvestByTileId,
+            state.HarvestValues.Rates,
+            getBonusShare: _ => PatchYieldBonusRules.AVERAGE_SHARE);
 
         if (harvest.TakenByAssetId.Count == 0)
         {
@@ -474,9 +478,9 @@ internal static class FoodSimulation
     /// <summary>
     /// A tile's patches as <c>SettlementPatchReader</c> hands them to the harvest, leaving out any a village would not work.
     /// </summary>
-    private static List<SettlementPatch> ReadSettlementPatches(SimulatedTile tile, FoodSimulationValues values)
+    private static List<SettlementPatch> ReadSettlementPatches(SimulatedTile tile, State state)
     {
-        return [.. tile.Patches.Select(patch => patch.ToSettlementPatch(values.StorageClassIdByBankableAssetId)).OfType<SettlementPatch>()];
+        return [.. tile.Patches.Select(patch => patch.ToSettlementPatch(state.Values.StorageClassIdByBankableAssetId, state.PatchYieldBonuses)).OfType<SettlementPatch>()];
     }
 
     private static void Validate(FoodSimulationScenario scenario, FoodSimulationValues values)
@@ -525,7 +529,10 @@ internal static class FoodSimulation
         }
 
         // Refused rather than played, since a technology that changes nothing here would look like one that does not help.
-        if (scenario.Technologies.FirstOrDefault(technology => values.YieldModifiersByTechnologyId.ContainsKey(technology.TechnologyId) == false) is FoodSimulationTechnology withoutBonus)
+        FoodSimulationTechnology? withoutBonus = scenario.Technologies.FirstOrDefault(technology =>
+            values.YieldModifiersByTechnologyId.ContainsKey(technology.TechnologyId) == false && values.PatchYieldBonusesByTechnologyId.ContainsKey(technology.TechnologyId) == false);
+
+        if (withoutBonus is not null)
         {
             throw new ArgumentException($"Technology Id {withoutBonus.TechnologyId} does not exist or grants no yield bonus.");
         }
@@ -581,22 +588,33 @@ internal static class FoodSimulation
             _yieldArrivals =
             [
                 .. scenario.Technologies.SelectMany(
-                    technology => values.YieldModifiersByTechnologyId[technology.TechnologyId],
+                    technology => values.YieldModifiersByTechnologyId.GetValueOrDefault(technology.TechnologyId, []),
                     (technology, modifier) => new FoodSimulationArrival<YieldModifier>(technology.FromRound, modifier)),
                 .. values.Modifiers.Yields
+            ];
+
+            _patchYieldArrivals =
+            [
+                .. scenario.Technologies.SelectMany(
+                    technology => values.PatchYieldBonusesByTechnologyId.GetValueOrDefault(technology.TechnologyId, []),
+                    (technology, bonus) => new FoodSimulationArrival<PatchYieldBonus>(technology.FromRound, bonus)),
+                .. values.Modifiers.PatchYields
             ];
 
             _arrivalRounds =
             [
                 .. _yieldArrivals.Select(arrival => arrival.FromRound),
+                .. _patchYieldArrivals.Select(arrival => arrival.FromRound),
                 .. values.Modifiers.Labour.Select(arrival => arrival.FromRound),
                 .. values.Modifiers.Extraction.Select(arrival => arrival.FromRound)
             ];
 
             HarvestValues = BuildHarvestValues(roundNumber: 1);
+            PatchYieldBonuses = new PlayerPatchYieldBonuses(ReadArrived(_patchYieldArrivals, roundNumber: 1));
         }
 
         private readonly IReadOnlyList<FoodSimulationArrival<YieldModifier>> _yieldArrivals;
+        private readonly IReadOnlyList<FoodSimulationArrival<PatchYieldBonus>> _patchYieldArrivals;
         private readonly HashSet<int> _arrivalRounds;
 
         public FoodSimulationScenario Scenario { get; }
@@ -604,6 +622,9 @@ internal static class FoodSimulation
 
         /// <summary>The Player's yields, labour and strip rates, with everything that has arrived so far.</summary>
         public SettlementHarvestValues HarvestValues { get; private set; }
+
+        /// <summary>The most each patch can give above its normal yield, with everything that has arrived so far.</summary>
+        public PlayerPatchYieldBonuses PatchYieldBonuses { get; private set; }
 
         public int Healthy { get; set; }
         public int Injured { get; set; }
@@ -631,6 +652,7 @@ internal static class FoodSimulation
             if (_arrivalRounds.Contains(roundNumber))
             {
                 HarvestValues = BuildHarvestValues(roundNumber);
+                PatchYieldBonuses = new PlayerPatchYieldBonuses(ReadArrived(_patchYieldArrivals, roundNumber));
             }
         }
 
@@ -698,7 +720,7 @@ internal static class FoodSimulation
             }
         }
 
-        public SettlementPatch? ToSettlementPatch(IReadOnlyDictionary<int, int> storageClassIdByBankableAssetId)
+        public SettlementPatch? ToSettlementPatch(IReadOnlyDictionary<int, int> storageClassIdByBankableAssetId, PlayerPatchYieldBonuses yieldBonuses)
         {
             if (ExtractionRateCalculator.BASE_STRIP_RATES.ContainsKey(type.ExtractionMethod) == false)
             {
@@ -733,7 +755,10 @@ internal static class FoodSimulation
                 amounts,
                 yields,
                 _firstWorkedQuantityRaw ?? quantityRaw,
-                _habitat.GrowthPercentage);
+                _habitat.GrowthPercentage)
+            {
+                MaximumYieldBonus = yieldBonuses.GetMaximumBonus(type.Id, tile.Biome, tile.Geography)
+            };
         }
 
         public void Charge(SettlementPatchTake take)

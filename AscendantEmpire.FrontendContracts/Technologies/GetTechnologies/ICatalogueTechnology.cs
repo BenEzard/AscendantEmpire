@@ -53,6 +53,8 @@ public interface ICatalogueTechnology
 
     IReadOnlyCollection<ICatalogueYieldModifierGrant> YieldModifierGrants { get; }
 
+    IReadOnlyCollection<ICatalogueMapResourceYieldGrant> MapResourceYieldGrants { get; }
+
     IReadOnlyCollection<ICatalogueOfficerRankGrant> OfficerRankGrants { get; }
 
     IReadOnlyCollection<ICatalogueExperienceSource> ExperienceSources { get; }

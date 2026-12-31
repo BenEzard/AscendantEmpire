@@ -1,6 +1,8 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Military;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.Technologies;
@@ -200,6 +202,7 @@ internal class UpsertTechnologiesHandler(
         await SyncAcquisitionCostsAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
         await SyncGrantsAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
         await SyncYieldModifierGrantsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
+        await SyncMapResourceYieldGrantsAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
         await SyncOfficerRankGrantsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
         await SyncExperienceTypesAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
         await SyncRequirementsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
@@ -214,13 +217,14 @@ internal class UpsertTechnologiesHandler(
 
         logger.LogInformation(
             "Upserted {TechnologyCount} technologies, {CostCount} acquisition costs, {PrerequisiteCount} prerequisites, {RequirementCount} requirements, {GrantCount} grants, "
-            + "{ModifierGrantCount} modifier grants, {RankGrantCount} officer rank grants, {ExperienceCount} experience mappings.",
+            + "{ModifierGrantCount} modifier grants, {MapResourceYieldGrantCount} MapResource yield grants, {RankGrantCount} officer rank grants, {ExperienceCount} experience mappings.",
             plan.Length,
             plan.Sum(item => item.Dto.AcquisitionCosts.Count),
             plan.Sum(item => item.Dto.Prerequisites.Count),
             plan.Sum(item => item.Dto.Requirements.Count),
             plan.Sum(item => item.Dto.Grants.Count),
             plan.Sum(item => item.Dto.YieldModifierGrants.Count),
+            plan.Sum(item => item.Dto.MapResourceYieldGrants.Count),
             plan.Sum(item => item.Dto.OfficerRankGrants.Count),
             plan.Sum(item => item.Dto.ExperienceTypeCodes.Count));
 
@@ -386,6 +390,27 @@ internal class UpsertTechnologiesHandler(
             errors.Add($"Technology grants a modifier with neither a flat nor a percentage part: {string.Join(", ", valuelessModifierGrants)}");
         }
 
+        string[] duplicateMapResourceYieldGrants = [.. plan
+            .Where(item => item.Dto.MapResourceYieldGrants
+                .GroupBy(grant => new { TypeCode = grant.MapResourceTypeCode.ToUpperInvariant(), grant.BiomeTypeId, grant.CampaignMapGeographyTypeId })
+                .Any(group => group.Count() > 1))
+            .Select(item => item.Dto.Code)];
+
+        if (duplicateMapResourceYieldGrants.Length > 0)
+        {
+            errors.Add($"Technology grants a yield bonus to the same MapResourceType, biome and geography more than once: {string.Join(", ", duplicateMapResourceYieldGrants)}");
+        }
+
+        // Mirrors CK_TechnologyMapResourceYieldGrant_MaximumBonus.
+        string[] worthlessMapResourceYieldGrants = [.. plan
+            .Where(item => item.Dto.MapResourceYieldGrants.Any(grant => grant.MaximumBonusPercent <= 0))
+            .Select(item => item.Dto.Code)];
+
+        if (worthlessMapResourceYieldGrants.Length > 0)
+        {
+            errors.Add($"Technology grants a MapResource yield bonus that is not above 0: {string.Join(", ", worthlessMapResourceYieldGrants)}");
+        }
+
         // The API accepts any number for an enum, and the reconcile throws on a kind it cannot count.
         string[] undefinedRequirementKinds = [.. plan
             .Where(item => item.Dto.Requirements.Any(requirement => !Enum.IsDefined(requirement.Kind)))
@@ -521,6 +546,40 @@ internal class UpsertTechnologiesHandler(
                 + "No modifier can raise a null base, so the Biomes catalogue must be seeded first and the biome must have a base for that resource.");
         }
 
+        UpsertTechnologyMapResourceYieldGrantDto[] mapResourceYieldGrants = [.. plan.SelectMany(item => item.Dto.MapResourceYieldGrants)];
+
+        string[] unknownYieldBonusTypes = [.. mapResourceYieldGrants
+            .Select(grant => grant.MapResourceTypeCode)
+            .Where(code => !lookups.YieldBonusTypes.ContainsKey(code))
+            .Distinct()];
+
+        if (unknownYieldBonusTypes.Length > 0)
+        {
+            errors.Add($"Unknown MapResourceType code(s) in a yield bonus: {string.Join(", ", unknownYieldBonusTypes)}. The MapResourceTypes catalogue must be seeded first.");
+        }
+
+        // The harvest gives neither of these a bonus, so the grant would be stored and never do anything.
+        string[] unharvestedYieldBonusTypes = [.. mapResourceYieldGrants
+            .Select(grant => grant.MapResourceTypeCode)
+            .Where(code => lookups.YieldBonusTypes.TryGetValue(code, out YieldBonusType? type) && !type.CanHaveBonus)
+            .Distinct()];
+
+        if (unharvestedYieldBonusTypes.Length > 0)
+        {
+            errors.Add($"Yield bonus(es) name a MapResourceType that gets none, being a Distribution or not harvested by Settlements: {string.Join(", ", unharvestedYieldBonusTypes)}");
+        }
+
+        string[] uninhabitableYieldBonuses = [.. mapResourceYieldGrants
+            .Where(grant => lookups.YieldBonusTypes.TryGetValue(grant.MapResourceTypeCode, out YieldBonusType? type)
+                         && !type.HasHabitat(grant.BiomeTypeId, grant.CampaignMapGeographyTypeId))
+            .Select(grant => $"{grant.MapResourceTypeCode} on {grant.BiomeTypeId?.ToString() ?? "any biome"}/{grant.CampaignMapGeographyTypeId?.ToString() ?? "any geography"}")
+            .Distinct()];
+
+        if (uninhabitableYieldBonuses.Length > 0)
+        {
+            errors.Add($"Yield bonus(es) name terrain the MapResourceType has no habitat on: {string.Join(", ", uninhabitableYieldBonuses)}");
+        }
+
         string[] unknownRequirementBiomes = [.. plan
             .SelectMany(item => item.Dto.Requirements)
             .Where(requirement => requirement.BiomeTypeId is not null && !lookups.RequirementBiomes.Contains(requirement.BiomeTypeId.Value))
@@ -582,6 +641,11 @@ internal class UpsertTechnologiesHandler(
         string[] templateCodes = [.. GrantCodesFor(plan, TechnologyGrantTargetType.UnitTemplate)];
         string[] mapResourceTypeCodes = [.. GrantCodesFor(plan, TechnologyGrantTargetType.MapResourceType)];
 
+        string[] yieldBonusTypeCodes = [.. plan
+            .SelectMany(item => item.Dto.MapResourceYieldGrants)
+            .Select(grant => grant.MapResourceTypeCode)
+            .Distinct()];
+
         string[] experienceTypeCodes = [.. plan
             .SelectMany(item => item.Dto.ExperienceTypeCodes)
             .Distinct()];
@@ -634,6 +698,22 @@ internal class UpsertTechnologiesHandler(
                 : await context.MapResourceTypes
                     .Where(mapResourceType => mapResourceTypeCodes.Contains(mapResourceType.Code))
                     .ToDictionaryAsync(mapResourceType => mapResourceType.Code, mapResourceType => mapResourceType.Id, _CODE_COMPARER, cancellationToken),
+            YieldBonusTypes: yieldBonusTypeCodes.Length == 0
+                ? []
+                : (await context.MapResourceTypes
+                    .AsNoTracking()
+                    .Include(mapResourceType => mapResourceType.Habitats)
+                    .Where(mapResourceType => yieldBonusTypeCodes.Contains(mapResourceType.Code))
+                    .ToListAsync(cancellationToken))
+                    .ToDictionary(
+                        mapResourceType => mapResourceType.Code,
+                        mapResourceType => new YieldBonusType(
+                            mapResourceType.Id,
+                            CanHaveBonus: mapResourceType.IsRenewable
+                                && !mapResourceType.IsDistribution
+                                && ExtractionRateCalculator.BASE_STRIP_RATES.ContainsKey(mapResourceType.ExtractionMethod),
+                            [.. mapResourceType.Habitats.Select(habitat => new HabitatScope(habitat.BiomeTypeId, habitat.CampaignMapGeographyTypeId))]),
+                        _CODE_COMPARER),
             ExperienceTypes: experienceTypeCodes.Length == 0
                 ? []
                 : await context.ExperienceTypes
@@ -940,6 +1020,63 @@ internal class UpsertTechnologiesHandler(
     }
 
     /// <summary>
+    /// Replaces each requested Technology's bonuses to a MapResourceType's harvest, scaling the whole points the request carries.
+    /// </summary>
+    /// <remarks>
+    /// Keyed on the unique index minus the Technology, so a re-priced grant is updated in place rather than deleted and reinserted.
+    /// </remarks>
+    private async Task SyncMapResourceYieldGrantsAsync(
+        TechnologyPlan[] plan,
+        Dictionary<string, Technology> technologiesByCode,
+        ReferenceLookups lookups,
+        int[] touchedTechnologyIds,
+        CancellationToken cancellationToken)
+    {
+        List<TechnologyMapResourceYieldGrant> stored = touchedTechnologyIds.Length == 0
+            ? []
+            : await context.TechnologyMapResourceYieldGrants
+                .Where(grant => touchedTechnologyIds.Contains(grant.TechnologyId))
+                .ToListAsync(cancellationToken);
+
+        foreach (TechnologyPlan item in plan)
+        {
+            Technology technology = technologiesByCode[item.Dto.Code];
+
+            Dictionary<(int MapResourceTypeId, BiomeType? Biome, CampaignMapGeographyType? Geography), long> desired = item.Dto.MapResourceYieldGrants
+                .ToDictionary(
+                    grant => (lookups.YieldBonusTypes[grant.MapResourceTypeCode].Id, grant.BiomeTypeId, grant.CampaignMapGeographyTypeId),
+                    grant => ScaledPercent.FromWholePercent(grant.MaximumBonusPercent).RawValue);
+
+            List<TechnologyMapResourceYieldGrant> current = [.. stored.Where(grant => grant.TechnologyId == technology.Id && technology.Id != 0)];
+
+            context.TechnologyMapResourceYieldGrants.RemoveRange(
+                current.Where(grant => !desired.ContainsKey((grant.MapResourceTypeId, grant.BiomeTypeId, grant.CampaignMapGeographyTypeId))));
+
+            foreach (((int mapResourceTypeId, BiomeType? biome, CampaignMapGeographyType? geography), long maximumBonus) in desired)
+            {
+                TechnologyMapResourceYieldGrant? existing = current.FirstOrDefault(grant => grant.MapResourceTypeId == mapResourceTypeId
+                    && grant.BiomeTypeId == biome
+                    && grant.CampaignMapGeographyTypeId == geography);
+
+                if (existing is null)
+                {
+                    technology.MapResourceYieldGrants.Add(new TechnologyMapResourceYieldGrant
+                    {
+                        MapResourceTypeId = mapResourceTypeId,
+                        BiomeTypeId = biome,
+                        CampaignMapGeographyTypeId = geography,
+                        MaximumBonus = maximumBonus
+                    });
+                }
+                else
+                {
+                    existing.MaximumBonus = maximumBonus;
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Replaces each requested Technology's requirements.
     /// </summary>
     /// <remarks>
@@ -1131,6 +1268,18 @@ internal class UpsertTechnologiesHandler(
     private sealed record TechnologyPlan(UpsertTechnologyDto Dto, int SortOrder);
 
     /// <summary>
+    /// A MapResourceType a yield bonus names, with what decides whether the bonus could ever do anything.
+    /// </summary>
+    private sealed record YieldBonusType(int Id, bool CanHaveBonus, IReadOnlyCollection<HabitatScope> Habitats)
+    {
+        public bool HasHabitat(BiomeType? biome, CampaignMapGeographyType? geography)
+        {
+            return Habitats.Any(habitat => (biome is null || habitat.BiomeTypeId == biome)
+                && (geography is null || habitat.CampaignMapGeographyTypeId is null || habitat.CampaignMapGeographyTypeId == geography));
+        }
+    }
+
+    /// <summary>
     /// Code-to-id maps for everything a cost, grant or experience mapping can point at.
     /// </summary>
     private sealed record ReferenceLookups(
@@ -1139,6 +1288,7 @@ internal class UpsertTechnologiesHandler(
         Dictionary<string, int> UnitComponents,
         Dictionary<string, int> UnitTemplates,
         Dictionary<string, int> MapResourceTypes,
+        Dictionary<string, YieldBonusType> YieldBonusTypes,
         Dictionary<string, int> ExperienceTypes,
         HashSet<(BiomeType Biome, TileResource Resource)> YieldBases,
         HashSet<BiomeType> RequirementBiomes,

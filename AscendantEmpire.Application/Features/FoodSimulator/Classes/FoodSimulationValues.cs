@@ -40,6 +40,9 @@ internal sealed record FoodSimulationValues
     /// <summary>The yield bonuses each technology grants, by its id. A technology that grants none is absent.</summary>
     public IReadOnlyDictionary<int, IReadOnlyList<YieldModifier>> YieldModifiersByTechnologyId { get; init; } = new Dictionary<int, IReadOnlyList<YieldModifier>>();
 
+    /// <summary>The bonuses to what patches give that each technology grants, by its id. A technology that grants none is absent.</summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<PatchYieldBonus>> PatchYieldBonusesByTechnologyId { get; init; } = new Dictionary<int, IReadOnlyList<PatchYieldBonus>>();
+
     public FoodSimulationRules Rules { get; init; } = new();
 
     /// <summary>Hand-entered modifiers, which only a trial has.</summary>

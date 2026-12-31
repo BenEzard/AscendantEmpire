@@ -50,7 +50,7 @@ internal class SettlementPatchReaderTests : InMemoryTestBase
     [SetUp]
     public async Task SeedCatalogueAsync()
     {
-        _reader = new SettlementPatchReader(new MapResourceRegenerationReader(), NullLogger<SettlementPatchReader>.Instance);
+        _reader = new SettlementPatchReader(new MapResourceRegenerationReader(), new PlayerPatchYieldBonusReader(), NullLogger<SettlementPatchReader>.Instance);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -77,6 +77,44 @@ internal class SettlementPatchReaderTests : InMemoryTestBase
             Assert.That(patch.FirstWorkedQuantityRaw, Is.EqualTo(600_000), "Nobody has worked it yet, so it is what it holds now.");
             Assert.That(patch.GrowthPercentage, Is.EqualTo(_GROWTH));
             Assert.That(patch.Yields, Is.EqualTo(new[] { new SettlementPatchYield(_berriesAssetId, _ONE_PER_UNIT) }).AsCollection);
+        }
+    }
+
+    [Test, Description("A patch carries its owner's yield bonuses summed; a modifier to another figure of the type, or belonging to another Player or Game, is not a yield bonus.")]
+    public async Task ShouldCarryOnlyTheOwnersYieldBonusesAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int typeId = await AddTypeAsync(context, "berries", [(_berriesAssetId, _ONE_PER_UNIT, true)]);
+        await AddDiscoveredInstanceAsync(context, typeId, quantityWhole: 600);
+
+        context.PlayerMapResourceModifiers.AddRange(
+            BuildModifier(sourceId: 1, flatValue: 100),
+            BuildModifier(sourceId: 2, flatValue: 50),
+            BuildModifier(sourceId: 3, flatValue: 7, target: MapResourceModifierTarget.GrowthPercentage),
+            BuildModifier(sourceId: 4, flatValue: 7, playerId: _PLAYER_ID + 1),
+            BuildModifier(sourceId: 5, flatValue: 7, playerId: _PLAYER_ID + 1, gameId: _OTHER_GAME_ID));
+        await context.SaveChangesAsync();
+
+        Assert.That((await ReadTileAsync(context)).Single().MaximumYieldBonus.RawValue, Is.EqualTo(150));
+
+        PlayerMapResourceModifier BuildModifier(
+            int sourceId,
+            long flatValue,
+            MapResourceModifierTarget target = MapResourceModifierTarget.MaximumYieldBonus,
+            int playerId = _PLAYER_ID,
+            int gameId = _GAME_ID)
+        {
+            return new PlayerMapResourceModifier
+            {
+                GameId = gameId,
+                PlayerId = playerId,
+                SourceType = ModifierSourceType.Technology,
+                SourceId = sourceId,
+                MapResourceTypeId = typeId,
+                Target = target,
+                FlatValue = flatValue
+            };
         }
     }
 

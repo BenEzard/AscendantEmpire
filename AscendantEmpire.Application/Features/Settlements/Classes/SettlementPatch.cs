@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 
@@ -31,7 +32,13 @@ internal sealed record SettlementPatch(
     IReadOnlyCollection<DistributedQuantity> Amounts,
     IReadOnlyCollection<SettlementPatchYield> Yields,
     long FirstWorkedQuantityRaw,
-    decimal GrowthPercentage);
+    decimal GrowthPercentage)
+{
+    /// <summary>
+    /// The most the owner's harvest can give above the normal yield. Not read for a Distribution.
+    /// </summary>
+    public ScaledPercent MaximumYieldBonus { get; init; }
+}
 
 /// <summary>
 /// One Asset a single-quantity patch gives its owner, at its type's rate per unit, raw.

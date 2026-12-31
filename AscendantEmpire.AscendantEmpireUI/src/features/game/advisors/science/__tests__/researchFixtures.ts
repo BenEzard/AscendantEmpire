@@ -27,6 +27,7 @@ export function researchable(technologyId: number, overrides: Partial<Researchab
     acquisitionCosts: [],
     grants: [],
     yieldModifierGrants: [],
+    mapResourceYieldGrants: [],
     officerRankGrants: [],
     experienceSources: [],
     isCurrentProject: false,

@@ -53,6 +53,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// <b>Patches are a stock.</b> A renewable MapResource on a worked tile, discovered and workable by the owner (<see cref="ISettlementPatchReader"/>), gives its regrowth
 /// plus the owner's strip rate for its extraction method times what it held when first worked, at the tile's staffed fraction
 /// (<see cref="SettlementPatchHarvestCalculator"/>). That is banked with the tile's yield and taken off the patch, only once the Settlement's credit goes through.
+/// The owner's technologies can add a bonus to what is banked, rolled each Round (<see cref="PatchYieldBonusRules"/>) and never taken off the patch.
 /// </para>
 /// <para>
 /// Each Settlement's credit goes over on its own, so one Settlement with no bank does not stop the rest of the Game harvesting.
@@ -182,6 +183,10 @@ internal class HarvestSettlementTerritory(
             }
         }
 
+        long? gameSeed = patchesByTileId.Values.Any(patches => patches.Any(patch => patch.MaximumYieldBonus.RawValue > 0))
+            ? await ReadGameSeedAsync(db, context.GameId)
+            : null;
+
         IReadOnlyDictionary<SustenanceResource, int> sustenanceAssetIds = await sustenanceAssetReader.GetAssetIdsAsync(db);
         IReadOnlyDictionary<MaterialResource, int> materialAssetIds = await materialAssetReader.GetAssetIdsAsync(db);
         IReadOnlyDictionary<int, long> rationCostByAssetId = await ReadRationCostsAsync(db, context.GameId);
@@ -235,7 +240,13 @@ internal class HarvestSettlementTerritory(
             settlement.Entity.SpareWorkers = allocation.SpareWorkers;
 
             (IReadOnlyDictionary<int, ScaledAmount> takenByAssetId, IReadOnlyList<SettlementPatchTake> patchTakes) =
-                SettlementTileHarvestCalculator.MeasureTake(allocation, harvestByTileId, values.Rates);
+                SettlementTileHarvestCalculator.MeasureTake(
+                    allocation,
+                    harvestByTileId,
+                    values.Rates,
+                    mapResourceTypeId => gameSeed is long seed
+                        ? PatchYieldBonusRules.RollShare(seed, context.CurrentRoundNumber, settlement.OwnerPlayerId, mapResourceTypeId)
+                        : 0);
 
             AssetCredit[] credits =
             [
@@ -319,6 +330,24 @@ internal class HarvestSettlementTerritory(
             DescribeAmounts(totalUnplacedByAssetId, resourceNameByAssetId));
 
         return string.Empty;
+    }
+
+    /// <summary>
+    /// The Game's seed, or <see langword="null"/> when the Game was not found, in which case no yield bonus is given.
+    /// </summary>
+    private async Task<long?> ReadGameSeedAsync(AscendantEmpireContext db, int gameId)
+    {
+        long? gameSeed = await db.GameIndex
+            .Where(game => game.Id == gameId)
+            .Select(game => (long?)game.GenerationSeed)
+            .SingleOrDefaultAsync();
+
+        if (gameSeed is null)
+        {
+            logger.LogError("Game Id {GameId} was not found, so its Settlements' harvests got no yield bonus.", gameId);
+        }
+
+        return gameSeed;
     }
 
     /// <summary>

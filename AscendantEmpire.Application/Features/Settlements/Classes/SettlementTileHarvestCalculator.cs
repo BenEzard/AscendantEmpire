@@ -63,6 +63,7 @@ internal static class SettlementTileHarvestCalculator
     /// <remarks>
     /// A patch's take joins the scores auto-selection ranks by, but not <see cref="SettlementTileHarvest.FullYieldByAssetId"/>: a patch is a stock rather than a
     /// rate, so its take is measured again against the tile's actual staffing (<see cref="MeasurePatchTake"/>). Patch food the people do not eat counts as materials.
+    /// A patch's yield bonus counts at its average, so a lucky roll does not move the workers.
     /// </remarks>
     public static SettlementTileHarvest MeasureFullYield(BiomeType biome, bool isWater, TileRivers? rivers, IReadOnlyList<SettlementPatch> patches, SettlementHarvestValues values)
     {
@@ -122,7 +123,7 @@ internal static class SettlementTileHarvestCalculator
 
         foreach (SettlementPatch patch in patches)
         {
-            SettlementPatchTake? fullyStaffed = MeasurePatchTake(patch, values.Rates, requirement, requirement);
+            SettlementPatchTake? fullyStaffed = MeasurePatchTake(patch, values.Rates, requirement, requirement, PatchYieldBonusRules.AVERAGE_SHARE);
 
             foreach ((int assetId, long amountRaw) in fullyStaffed?.AssetsRawByAssetId ?? new Dictionary<int, long>())
             {
@@ -145,9 +146,10 @@ internal static class SettlementTileHarvestCalculator
     /// </summary>
     /// <remarks>
     /// A single-quantity patch is charged the whole take whatever its switches leave on, since the yields switched off are extracted and lost. A Distribution is
-    /// charged only the whole units its split gives, so what the floors drop stays on the tile.
+    /// charged only the whole units its split gives, so what the floors drop stays on the tile. The yield bonus is never charged, and a Distribution gets none.
     /// </remarks>
-    public static SettlementPatchTake? MeasurePatchTake(SettlementPatch patch, PlayerExtractionRates rates, long workers, int requirement)
+    /// <param name="bonusShare">How much of the patch's maximum yield bonus it gives, from 0 to 1.</param>
+    public static SettlementPatchTake? MeasurePatchTake(SettlementPatch patch, PlayerExtractionRates rates, long workers, int requirement, decimal bonusShare)
     {
         ArgumentNullException.ThrowIfNull(patch);
         ArgumentNullException.ThrowIfNull(rates);
@@ -184,7 +186,7 @@ internal static class SettlementTileHarvestCalculator
         Dictionary<int, long> assetsRaw = patch.Yields
             .Select(yield => (yield.AssetId, AmountRaw: TakeResourcesRules.CalculateAssetAmountRaw(takeRaw, yield.AmountPerUnit)))
             .Where(entry => entry.AmountRaw > 0)
-            .ToDictionary(entry => entry.AssetId, entry => entry.AmountRaw);
+            .ToDictionary(entry => entry.AssetId, entry => PatchYieldBonusRules.Apply(entry.AmountRaw, patch.MaximumYieldBonus, bonusShare));
 
         return new SettlementPatchTake(patch, assetsRaw, takeRaw);
     }
@@ -230,10 +232,16 @@ internal static class SettlementTileHarvestCalculator
     /// <summary>
     /// What the workers bring in from the tiles they were placed on, and what each patch gives towards it.
     /// </summary>
-    public static SettlementHarvestTake MeasureTake(WorkAllocation allocation, IReadOnlyDictionary<int, SettlementTileHarvest> harvestByTileId, PlayerExtractionRates rates)
+    /// <param name="getBonusShare">The share of the maximum yield bonus this Round's harvest of a MapResourceType gives, by the type's id. Asked only for a patch that has a bonus.</param>
+    public static SettlementHarvestTake MeasureTake(
+        WorkAllocation allocation,
+        IReadOnlyDictionary<int, SettlementTileHarvest> harvestByTileId,
+        PlayerExtractionRates rates,
+        Func<int, decimal> getBonusShare)
     {
         ArgumentNullException.ThrowIfNull(allocation);
         ArgumentNullException.ThrowIfNull(harvestByTileId);
+        ArgumentNullException.ThrowIfNull(getBonusShare);
 
         var takenByAssetId = new Dictionary<int, ScaledAmount>();
         List<SettlementPatchTake> patchTakes = [];
@@ -257,7 +265,8 @@ internal static class SettlementTileHarvestCalculator
 
             foreach (SettlementPatch patch in tileHarvest.Patches)
             {
-                SettlementPatchTake? patchTake = MeasurePatchTake(patch, rates, staffed.Workers, staffed.Requirement);
+                decimal bonusShare = patch.MaximumYieldBonus.RawValue > 0 ? getBonusShare(patch.MapResourceTypeId) : 0;
+                SettlementPatchTake? patchTake = MeasurePatchTake(patch, rates, staffed.Workers, staffed.Requirement, bonusShare);
 
                 if (patchTake is null)
                 {

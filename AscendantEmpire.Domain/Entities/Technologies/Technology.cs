@@ -139,6 +139,11 @@ public sealed class Technology
     public ICollection<TechnologyYieldModifierGrant> YieldModifierGrants { get; set; } = [];
 
     /// <summary>
+    /// Which bonuses to a MapResourceType's harvest discovering this Technology grants.
+    /// </summary>
+    public ICollection<TechnologyMapResourceYieldGrant> MapResourceYieldGrants { get; set; } = [];
+
+    /// <summary>
     /// Which officer rank levels discovering this Technology unlocks.
     /// </summary>
     public ICollection<TechnologyOfficerRankGrant> OfficerRankGrants { get; set; } = [];

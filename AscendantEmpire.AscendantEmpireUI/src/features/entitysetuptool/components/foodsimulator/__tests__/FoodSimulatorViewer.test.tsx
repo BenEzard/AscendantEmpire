@@ -138,6 +138,9 @@ describe("FoodSimulatorViewer", () => {
     enter("Fishing Nets: From Round", "4");
     await user.click(screen.getByRole("button", { name: "Add a modifier" }));
     enter("Modifier 1: Percent", "50");
+    await user.click(screen.getByRole("button", { name: "Add a modifier" }));
+    await user.selectOptions(screen.getByLabelText("Modifier 2: Changes"), "MapResource yield");
+    enter("Modifier 2: Up to percent", "10");
 
     await user.click(screen.getByRole("button", { name: "Run" }));
     await waitFor(() => expect(compareFoodSimulation).toHaveBeenCalled());
@@ -155,6 +158,7 @@ describe("FoodSimulatorViewer", () => {
     expect(scenario.surroundingTiles[1].rivers.west).toBe("Large");
     expect(trial.biomes).toEqual([{ biomeType: "Grassland", baseYields: [{ resource: "Forage", amount: 120 }] }]);
     expect(trial.yieldModifiers).toEqual([{ fromRound: 1, resource: "Forage", biome: null, flat: 0, percent: 50 }]);
+    expect(trial.patchYieldModifiers).toEqual([{ fromRound: 1, mapResourceTypeId: 7, biome: null, geography: null, maximumBonusPercent: 10 }]);
   });
 
   it("shows both results, and marks them out of date once an input changes", async () => {

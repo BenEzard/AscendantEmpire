@@ -6,6 +6,7 @@ using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.Maps.Biomes.Classes;
 using AscendantEmpire.Application.Features.Maps.Biomes.Services;
 using AscendantEmpire.Application.Features.Maps.Depletion.Services;
+using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Assets;
@@ -111,7 +112,8 @@ internal class FoodSimulationValuesReaderTests : InMemoryTestBase
             [
                 new TechnologyYieldModifierGrant { Resource = TileResource.Forage, BiomeTypeId = BiomeType.Grassland, PercentValue = 170 },
                 new TechnologyYieldModifierGrant { Resource = TileResource.Wood, FlatValue = 3_000 }
-            ]
+            ],
+            MapResourceYieldGrants = [new TechnologyMapResourceYieldGrant { MapResourceTypeId = _BERRIES_TYPE_ID, CampaignMapGeographyTypeId = CampaignMapGeographyType.Hilly, MaximumBonus = 100 }]
         };
 
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
@@ -128,6 +130,10 @@ internal class FoodSimulationValuesReaderTests : InMemoryTestBase
             new YieldModifier(TileResource.Forage, BiomeType.Grassland, FlatValue: 0, PercentValue: 170),
             new YieldModifier(TileResource.Wood, Biome: null, FlatValue: 3_000, PercentValue: 0)
         }));
+        Assert.That(values.PatchYieldBonusesByTechnologyId.Keys, Is.EqualTo(new[] { grassland.Id }));
+        Assert.That(
+            values.PatchYieldBonusesByTechnologyId[grassland.Id],
+            Is.EqualTo(new[] { new PatchYieldBonus(_BERRIES_TYPE_ID, Biome: null, CampaignMapGeographyType.Hilly, MaximumBonus: 100) }));
     }
 
     [Test, Description("An unseeded database is refused naming everything missing at once, rather than failing part-way through a simulation.")]

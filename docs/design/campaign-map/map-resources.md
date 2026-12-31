@@ -180,13 +180,9 @@ repair; the rest are a catalogue the type's own validator should have refused.
 
 On an **owned** tile (within a Player's territory), the **owner's** modifiers raise these values, representing good management (e.g. from tech advances, different for each MapResourceType). Unowned tiles use the table's values, whoever is on them. Biome yields differ: there each Player's own modifiers apply on any tile — see [tile-yield.md](tile-yield.md#the-yield).
 
-Modifiers are held in their own table, in the same shape as `game.PlayerYieldModifier`: one row
-per Player, source, MapResourceType, value changed (`MaximumQuantity`, `GrowthPercentage`,
-`SpreadLikelihood`, and the `EstimationFuzzyFactor` and discovery likelihood of
-[Discovery](#discovery)), Biome (nullable, meaning every Biome) and **Geography (nullable, meaning
-every Geography)**, each with a `FlatValue` and a `PercentValue`. As with sustenance, a Player's
-values are always derived from the modifiers they currently hold. For a value that is itself a
-percentage, `FlatValue` is in percentage points.
+Modifiers are held in their own table, in the same shape as `game.PlayerYieldModifier`: one row per Player, source, MapResourceType, value changed (`MaximumQuantity`, `GrowthPercentage`, `SpreadLikelihood`, the `EstimationFuzzyFactor` and discovery likelihood of [Discovery](#discovery), and `MaximumYieldBonus`), Biome (nullable, meaning every Biome) and **Geography (nullable, meaning every Geography)**, each with a `FlatValue` and a `PercentValue`. As with sustenance, a Player's values are always derived from the modifiers they currently hold. For a value that is itself a percentage, `FlatValue` is in percentage points.
+
+`MaximumYieldBonus` is the most a Settlement's harvest can give above the normal yield. It has no base in the catalogue, so it is always 0 without a modifier, and its modifiers carry a `FlatValue` only. Technologies grant it, and the harvest is the only thing that reads it — see "The yield bonus" in [settlements.md](../settlements.md#mapresources-on-the-territory).
 
 > Note: `game.PlayerYieldModifier` has no Geography today. Adding a nullable Geography to it would let yield modifiers target e.g. Hilly Forest; that would be a change to [tiles.md](tiles.md).
 

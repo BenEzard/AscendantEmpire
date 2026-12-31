@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
 using AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 using AscendantEmpire.Application.Features.Game.Services;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.BackendContracts.Assets;
 using AscendantEmpire.BackendContracts.Biomes;
 using AscendantEmpire.BackendContracts.Technologies;
@@ -306,9 +307,21 @@ internal class TechnologySeedDataTests
         };
     }
 
-    [Test, Description("The seed step runs after the biomes and geographies its requirements name, or a fresh database would reject the catalogue.")]
-    public void ShouldSeedTerrainBeforeTheTechnologiesThatNameIt()
+    [Test, Description("The seed step runs after the terrain and MapResourceTypes its requirements and grants name, or a fresh database would reject the catalogue.")]
+    public void ShouldSeedWhatTheTechnologiesNameBeforeThem()
     {
-        Assert.That(new TechnologySeedStep().DependsOn, Is.SupersetOf(new[] { SeedTarget.Biomes, SeedTarget.Geographies }));
+        Assert.That(new TechnologySeedStep().DependsOn, Is.SupersetOf(new[] { SeedTarget.Biomes, SeedTarget.Geographies, SeedTarget.MapResourceTypes }));
+    }
+
+    [Test, Description("Every yield bonus names a seeded MapResource that Settlements harvest and that can be bonused, so a rename fails here rather than rejecting the whole seed batch.")]
+    public void ShouldGrantYieldBonusesOnlyToSeededMapResourcesThatCanHaveOne()
+    {
+        Dictionary<string, int> assetIdsByCode = MapResourceTypeSeedData.AssetCodes.Distinct().Select((code, index) => (code, index)).ToDictionary(asset => asset.code, asset => asset.index + 1);
+
+        IEnumerable<string> bonusableCodes = MapResourceTypeSeedData.Build(assetIdsByCode).Types
+            .Where(type => type.IsRenewable && !type.IsDistribution && ExtractionRateCalculator.BASE_STRIP_RATES.ContainsKey(type.ExtractionMethod))
+            .Select(type => type.Code);
+
+        Assert.That(_technologies.SelectMany(technology => technology.MapResourceYieldGrants).Select(grant => grant.MapResourceTypeCode), Is.SubsetOf(bonusableCodes));
     }
 }

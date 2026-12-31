@@ -8,6 +8,7 @@ using AscendantEmpire.BackendContracts.Technologies.GetExperienceTypes;
 using AscendantEmpire.BackendContracts.Technologies.GetTechnologies;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
+using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Technologies;
@@ -286,6 +287,31 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
         });
     }
 
+    [Test, Description("A MapResource yield bonus comes back with the type's name, its terrain and the raw stored maximum.")]
+    public async Task ShouldReturnMapResourceYieldGrantsWhenTechnologyHasThem()
+    {
+        MapResourceType birds = SeededGrantTargets.BuildMapResourceType("Game Birds", BiomeType.Forest);
+        _context.MapResourceTypes.Add(birds);
+        await _context.SaveChangesAsync();
+
+        await UpsertTechnologiesAsync(
+        [
+            Technology("Stone.ThrowingStick", "Throwing Stick") with
+            {
+                MapResourceYieldGrants = [new UpsertTechnologyMapResourceYieldGrantDto { MapResourceTypeCode = birds.Code, BiomeTypeId = BiomeType.Forest, MaximumBonusPercent = 10 }]
+            }
+        ]);
+
+        CatalogueMapResourceYieldGrant grant = (await GetAsync()).Single().MapResourceYieldGrants.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((grant.MapResourceTypeId, grant.MapResourceTypeDisplayName), Is.EqualTo((birds.Id, birds.DisplayName)));
+            Assert.That((grant.BiomeTypeId, grant.CampaignMapGeographyTypeId), Is.EqualTo(((BiomeType?)BiomeType.Forest, (CampaignMapGeographyType?)null)));
+            Assert.That(grant.MaximumBonus, Is.EqualTo(100));
+        }
+    }
+
     [Test, Description("A material yield grant reads back through the same collection as a food one, which is how the catalogue shows a material bonus.")]
     public async Task ShouldReturnMaterialYieldGrantsWhenTechnologyHasThem()
     {
@@ -345,6 +371,7 @@ internal class GetTechnologiesHandlerTests : InMemoryTestBase
             Assert.That(technology.Prerequisites, Is.Empty);
             Assert.That(technology.Grants, Is.Empty);
             Assert.That(technology.YieldModifierGrants, Is.Empty);
+            Assert.That(technology.MapResourceYieldGrants, Is.Empty);
             Assert.That(technology.OfficerRankGrants, Is.Empty);
             Assert.That(technology.ExperienceSources, Is.Empty);
         });

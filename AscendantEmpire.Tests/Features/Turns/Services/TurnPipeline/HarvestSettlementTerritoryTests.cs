@@ -25,6 +25,7 @@ using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Assets;
+using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Modifiers;
@@ -131,7 +132,7 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             new SupplySetMembershipReader(),
             sightDataReader,
             new CampaignRiverReader(),
-            new SettlementPatchReader(new MapResourceRegenerationReader(), NullLogger<SettlementPatchReader>.Instance),
+            new SettlementPatchReader(new MapResourceRegenerationReader(), new PlayerPatchYieldBonusReader(), NullLogger<SettlementPatchReader>.Instance),
             new PlayerExtractionRateReader(),
             _creditService,
             new AssetRoundRecorder(),
@@ -153,6 +154,30 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
             Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId), Is.EqualTo(ScaledAmount.FromWhole(220)));
             Assert.That(production.ProducedQuantity, Is.EqualTo(ScaledAmount.FromWhole(220).RawValue));
             Assert.That(await ReadQuantityAsync(instanceId), Is.EqualTo(ScaledAmount.FromWhole(780).RawValue));
+        }
+    }
+
+    [Test, Description("Pins that a Player's bonuses to one MapResource add up, are rolled from the Game's seed, and reach only what is banked: the patch shrinks as usual and another MapResource gives exactly its normal yield.")]
+    public async Task ShouldBankTheRolledYieldBonusWithoutChargingThePatchForItAsync()
+    {
+        const long GAME_SEED = 20261231;
+
+        (int berriesInstanceId, int berriesAssetId) = await AddBerryPatchAsync(_VILLAGE_TILE_ID, quantityWhole: 1_000);
+        int nutsAssetId = await AddPatchAssetAsync("Test.Nuts");
+        await AddPatchAsync(_VILLAGE_TILE_ID, "nuts", ExtractionMethod.Gather, quantityWhole: 1_000, (nutsAssetId, true));
+        await AddGameAsync(GAME_SEED);
+        int berriesTypeId = await AddYieldBonusesAsync(berriesInstanceId, 10, 25);
+
+        await _process.ProcessAsync(StartRoundContext());
+
+        decimal share = PatchYieldBonusRules.RollShare(GAME_SEED, _CURRENT_ROUND_NUMBER, _PLAYER_ID, berriesTypeId);
+        long expected = PatchYieldBonusRules.Apply(ScaledAmount.FromWhole(220).RawValue, ScaledPercent.FromWholePercent(35), share);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(CreditedTo(_VILLAGE_ID, berriesAssetId).RawValue, Is.EqualTo(expected).And.GreaterThan(ScaledAmount.FromWhole(220).RawValue));
+            Assert.That(CreditedTo(_VILLAGE_ID, nutsAssetId), Is.EqualTo(ScaledAmount.FromWhole(220)));
+            Assert.That(await ReadQuantityAsync(berriesInstanceId), Is.EqualTo(ScaledAmount.FromWhole(780).RawValue));
         }
     }
 
@@ -1124,6 +1149,55 @@ internal class HarvestSettlementTerritoryTests : InMemoryTestBase
         });
 
         await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// The Game's own row, which only a harvest with a yield bonus reads.
+    /// </summary>
+    private async Task AddGameAsync(long seed)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.GameIndex.Add(new GameIndex
+        {
+            Id = _GAME_ID,
+            GameName = "Harvest",
+            NumberOfPlayers = 1,
+            CreationStatus = GameCreationStatus.SetupComplete,
+            PlayStatus = GamePlayStatus.InProgress,
+            CreatedAt = DateTimeOffset.UtcNow,
+            GenerationSeed = seed,
+            BattleMapSize = 50,
+            MapWidth = 10,
+            MapHeight = 1
+        });
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Gives the Player one yield bonus per figure to the instance's MapResourceType, each from its own Technology, and returns the type's id.
+    /// </summary>
+    private async Task<int> AddYieldBonusesAsync(int instanceId, params int[] maximumBonusPercents)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int mapResourceTypeId = await context.MapResourceInstances.Where(instance => instance.Id == instanceId).Select(instance => instance.MapResourceTypeId).SingleAsync();
+
+        context.PlayerMapResourceModifiers.AddRange(maximumBonusPercents.Select((percent, index) => new PlayerMapResourceModifier
+        {
+            GameId = _GAME_ID,
+            PlayerId = _PLAYER_ID,
+            SourceType = ModifierSourceType.Technology,
+            SourceId = index + 1,
+            MapResourceTypeId = mapResourceTypeId,
+            Target = MapResourceModifierTarget.MaximumYieldBonus,
+            FlatValue = ScaledPercent.FromWholePercent(percent).RawValue
+        }));
+
+        await context.SaveChangesAsync();
+
+        return mapResourceTypeId;
     }
 
     private async Task<long?> ReadFirstWorkedQuantityAsync(int instanceId)

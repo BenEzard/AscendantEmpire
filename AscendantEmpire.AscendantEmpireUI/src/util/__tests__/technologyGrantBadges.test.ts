@@ -3,6 +3,7 @@ import {
   GRANT_BADGE_KINDS,
   GRANT_BADGE_SIZE,
   buildTechnologyGrantBadges,
+  describeMapResourceYieldGrant,
   describeOfficerRankGrant,
   describeTargetGrant,
   describeYieldModifierGrant,
@@ -81,6 +82,26 @@ describe("a yield modifier grant", () => {
 
 // #endregion
 
+describe("a MapResource yield grant", () => {
+  const gameBirds = { mapResourceTypeId: 5, mapResourceTypeDisplayName: "Game Birds", biomeTypeId: null, campaignMapGeographyTypeId: null, maximumBonus: 100 };
+
+  it.each([
+    [gameBirds, "Game Birds up to +10%"],
+    [{ ...gameBirds, biomeTypeId: "Forest" as const }, "Game Birds up to +10% in Forest"],
+    [{ ...gameBirds, campaignMapGeographyTypeId: "Hilly" as const }, "Game Birds up to +10% on Hilly tiles"],
+    [{ ...gameBirds, biomeTypeId: "Forest" as const, campaignMapGeographyTypeId: "Hilly" as const }, "Game Birds up to +10% in Forest on Hilly tiles"],
+  ])("says the most it can add, and where", (grant, expected) => {
+    expect(describeMapResourceYieldGrant(grant)).toBe(expected);
+  });
+
+  it("is a yield badge, keyed apart by the terrain it names", () => {
+    const badges = technologyGrantBadges(tech(1, { mapResourceYieldGrants: [gameBirds, { ...gameBirds, biomeTypeId: "Forest" }] }));
+
+    expect(badges.map((badge) => badge.kind)).toEqual(["yield", "yield"]);
+    expect(new Set(badges.map((badge) => badge.key)).size).toBe(2);
+  });
+});
+
 // #region Officer rank grants
 
 describe("an officer rank grant", () => {
@@ -111,26 +132,26 @@ describe("technologyGrantBadges", () => {
   });
 
   it("returns an empty list for a technology that grants nothing, where the map builder omits it instead", () => {
-    expect(technologyGrantBadges({ grants: [], yieldModifierGrants: [], officerRankGrants: [] })).toEqual([]);
+    expect(technologyGrantBadges(tech(1))).toEqual([]);
     expect(buildTechnologyGrantBadges([tech(1)]).has(1)).toBe(false);
   });
 
   it("gives a technology with a rank grant one badge of the rank kind", () => {
-    const badges = technologyGrantBadges({ grants: [], yieldModifierGrants: [], officerRankGrants: [{ movementDomain: "Land", level: 2 }] });
+    const badges = technologyGrantBadges(tech(1, { officerRankGrants: [{ movementDomain: "Land", level: 2 }] }));
 
     expect(badges).toHaveLength(1);
     expect(badges[0].kind).toBe("rank");
   });
 
   it("keys rank badges apart so a technology granting two levels renders both", () => {
-    const badges = technologyGrantBadges({
-      grants: [],
-      yieldModifierGrants: [],
-      officerRankGrants: [
-        { movementDomain: "Land", level: 2 },
-        { movementDomain: "Land", level: 3 },
-      ],
-    });
+    const badges = technologyGrantBadges(
+      tech(1, {
+        officerRankGrants: [
+          { movementDomain: "Land", level: 2 },
+          { movementDomain: "Land", level: 3 },
+        ],
+      }),
+    );
 
     expect(new Set(badges.map((badge) => badge.key)).size).toBe(2);
   });

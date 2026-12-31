@@ -295,6 +295,30 @@ internal class GetPlayerResearchHandlerTests : ResearchHandlerTestBase
 
     #region Modifier grants
 
+    [Test, Description("A MapResource yield bonus reaches the game read, so a player choosing research sees it beside the other grants.")]
+    public async Task ShouldReturnMapResourceYieldGrantsForAResearchableTechnology()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.MapResourceTypes.Add(SeededGrantTargets.BuildMapResourceType("game-birds", BiomeType.Forest));
+            await context.SaveChangesAsync();
+        }
+
+        await SeedCatalogueAsync(
+        [
+            Technology("ThrowingStick") with
+            {
+                MapResourceYieldGrants = [new UpsertTechnologyMapResourceYieldGrantDto { MapResourceTypeCode = "game-birds", MaximumBonusPercent = 10 }]
+            }
+        ]);
+        await SeedPlayerRowsAsync();
+        await SetStatusAsync("ThrowingStick", TechnologyStatus.Available);
+
+        CatalogueMapResourceYieldGrant grant = (await GetAsync()).Researchable.Single().MapResourceYieldGrants.Single();
+
+        Assert.That((grant.MapResourceTypeDisplayName, grant.MaximumBonus), Is.EqualTo(("game-birds", 100)));
+    }
+
     [Test, Description("Yield modifier grants reach the game read raw and in resource-then-biome order.")]
     public async Task ShouldReturnYieldModifierGrantsForAResearchableTechnology()
     {

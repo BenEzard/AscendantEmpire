@@ -90,6 +90,11 @@ public record CatalogueTechnology
     public required IReadOnlyCollection<CatalogueYieldModifierGrant> YieldModifierGrants { get; init; }
 
     /// <summary>
+    /// The bonuses to a MapResourceType's harvest discovering it grants, in display name order.
+    /// </summary>
+    public required IReadOnlyCollection<CatalogueMapResourceYieldGrant> MapResourceYieldGrants { get; init; }
+
+    /// <summary>
     /// The officer rank levels discovering it unlocks, in domain and then level order.
     /// </summary>
     public required IReadOnlyCollection<CatalogueOfficerRankGrant> OfficerRankGrants { get; init; }

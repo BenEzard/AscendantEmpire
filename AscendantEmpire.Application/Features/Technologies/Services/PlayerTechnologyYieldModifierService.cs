@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Technologies;
+using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Modifiers;
 using AscendantEmpire.Domain.Enums.Technologies;
@@ -29,7 +30,14 @@ internal sealed class PlayerTechnologyYieldModifierService(
 
         List<PlayerYieldModifier> held = await LoadHeldAsync(context, modifier => modifier.PlayerId == playerId, cancellationToken);
 
-        return Reconcile(context, grants, DiscoveredIn(technologyRows), gameId, playerId, held);
+        MapResourceGrantRow[] mapResourceGrants = await LoadMapResourceGrantsAsync(context, cancellationToken);
+
+        List<PlayerMapResourceModifier> heldBonuses = await LoadHeldMapResourceBonusesAsync(context, modifier => modifier.PlayerId == playerId, cancellationToken);
+
+        HashSet<int> discovered = DiscoveredIn(technologyRows);
+
+        return Reconcile(context, grants, discovered, gameId, playerId, held)
+            + ReconcileMapResourceBonuses(context, mapResourceGrants, discovered, gameId, playerId, heldBonuses);
     }
 
     public async Task<int> ReconcileGameAsync(
@@ -48,17 +56,25 @@ internal sealed class PlayerTechnologyYieldModifierService(
 
         List<PlayerYieldModifier> held = await LoadHeldAsync(context, modifier => modifier.GameId == gameId, cancellationToken);
 
+        MapResourceGrantRow[] mapResourceGrants = await LoadMapResourceGrantsAsync(context, cancellationToken);
+
+        List<PlayerMapResourceModifier> heldBonuses = await LoadHeldMapResourceBonusesAsync(context, modifier => modifier.GameId == gameId, cancellationToken);
+
         int changed = 0;
 
         foreach (int playerId in playerIds)
         {
-            changed += Reconcile(
+            HashSet<int> discovered = DiscoveredIn([.. technologyRows.Where(row => row.PlayerId == playerId)]);
+
+            changed += Reconcile(context, grants, discovered, gameId, playerId, [.. held.Where(modifier => modifier.PlayerId == playerId)]);
+
+            changed += ReconcileMapResourceBonuses(
                 context,
-                grants,
-                DiscoveredIn([.. technologyRows.Where(row => row.PlayerId == playerId)]),
+                mapResourceGrants,
+                discovered,
                 gameId,
                 playerId,
-                [.. held.Where(modifier => modifier.PlayerId == playerId)]);
+                [.. heldBonuses.Where(modifier => modifier.PlayerId == playerId)]);
         }
 
         return changed;
@@ -150,6 +166,101 @@ internal sealed class PlayerTechnologyYieldModifierService(
     }
 
     /// <summary>
+    /// <see cref="Reconcile"/> for the bonuses to a MapResourceType's harvest.
+    /// </summary>
+    private int ReconcileMapResourceBonuses(
+        AscendantEmpireContext context,
+        MapResourceGrantRow[] grants,
+        HashSet<int> discovered,
+        int gameId,
+        int playerId,
+        List<PlayerMapResourceModifier> held)
+    {
+        Dictionary<MapResourceBonusKey, long> wanted = grants
+            .Where(grant => discovered.Contains(grant.Key.TechnologyId))
+            .ToDictionary(grant => grant.Key, grant => grant.MaximumBonus);
+
+        Dictionary<MapResourceBonusKey, PlayerMapResourceModifier> current = held
+            .ToDictionary(modifier => new MapResourceBonusKey(modifier.SourceId, modifier.MapResourceTypeId, modifier.BiomeTypeId, modifier.CampaignMapGeographyTypeId));
+
+        int added = 0;
+        int updated = 0;
+
+        foreach ((MapResourceBonusKey key, long maximumBonus) in wanted)
+        {
+            if (!current.TryGetValue(key, out PlayerMapResourceModifier? modifier))
+            {
+                context.PlayerMapResourceModifiers.Add(new PlayerMapResourceModifier
+                {
+                    GameId = gameId,
+                    PlayerId = playerId,
+                    SourceType = ModifierSourceType.Technology,
+                    SourceId = key.TechnologyId,
+                    MapResourceTypeId = key.MapResourceTypeId,
+                    Target = MapResourceModifierTarget.MaximumYieldBonus,
+                    BiomeTypeId = key.Biome,
+                    CampaignMapGeographyTypeId = key.Geography,
+                    FlatValue = maximumBonus,
+                    PercentValue = 0
+                });
+
+                added++;
+            }
+            else if (modifier.FlatValue != maximumBonus)
+            {
+                modifier.FlatValue = maximumBonus;
+
+                updated++;
+            }
+        }
+
+        PlayerMapResourceModifier[] lost = [.. current.Where(row => !wanted.ContainsKey(row.Key)).Select(row => row.Value)];
+
+        context.PlayerMapResourceModifiers.RemoveRange(lost);
+
+        if (added + updated + lost.Length > 0)
+        {
+            logger.LogInformation(
+                "Reconciled technology MapResource yield bonuses for player {PlayerId} in game {GameId}: {AddedCount} added, {UpdatedCount} updated, {RemovedCount} removed.",
+                playerId,
+                gameId,
+                added,
+                updated,
+                lost.Length);
+        }
+
+        return added + updated + lost.Length;
+    }
+
+    private static async Task<MapResourceGrantRow[]> LoadMapResourceGrantsAsync(AscendantEmpireContext context, CancellationToken cancellationToken)
+    {
+        return await context.TechnologyMapResourceYieldGrants
+            .AsNoTracking()
+            .Select(grant => new MapResourceGrantRow(
+                new MapResourceBonusKey(grant.TechnologyId, grant.MapResourceTypeId, grant.BiomeTypeId, grant.CampaignMapGeographyTypeId),
+                grant.MaximumBonus))
+            .ToArrayAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// <see cref="LoadHeldAsync"/> for the bonuses to a MapResourceType's harvest, leaving rows for any other target alone.
+    /// </summary>
+    private static async Task<List<PlayerMapResourceModifier>> LoadHeldMapResourceBonusesAsync(
+        AscendantEmpireContext context,
+        Expression<Func<PlayerMapResourceModifier, bool>> scope,
+        CancellationToken cancellationToken)
+    {
+        await context.PlayerMapResourceModifiers
+            .Where(scope)
+            .Where(modifier => modifier.SourceType == ModifierSourceType.Technology && modifier.Target == MapResourceModifierTarget.MaximumYieldBonus)
+            .LoadAsync(cancellationToken);
+
+        return [.. context.PlayerMapResourceModifiers.Local
+            .Where(scope.Compile())
+            .Where(modifier => modifier.SourceType == ModifierSourceType.Technology && modifier.Target == MapResourceModifierTarget.MaximumYieldBonus)];
+    }
+
+    /// <summary>
     /// Loads the whole grant catalogue, which is a handful of rows per technology and the same for every Player in the game.
     /// </summary>
     private static async Task<GrantRow[]> LoadGrantsAsync(AscendantEmpireContext context, CancellationToken cancellationToken)
@@ -215,4 +326,8 @@ internal sealed class PlayerTechnologyYieldModifierService(
     private readonly record struct ModifierKey(int TechnologyId, TileResource Resource, BiomeType? BiomeTypeId);
 
     private sealed record GrantRow(int TechnologyId, TileResource Resource, BiomeType? BiomeTypeId, long FlatValue, long PercentValue);
+
+    private readonly record struct MapResourceBonusKey(int TechnologyId, int MapResourceTypeId, BiomeType? Biome, CampaignMapGeographyType? Geography);
+
+    private sealed record MapResourceGrantRow(MapResourceBonusKey Key, long MaximumBonus);
 }

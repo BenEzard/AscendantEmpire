@@ -6,9 +6,11 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.Technologies;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
+using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.Military;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Enums.Assets;
+using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Technologies;
 
@@ -825,6 +827,34 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
 
     #region Officer rank grants
 
+    [Test, Description("MapResource yield bonuses are scaled on the way in and replaced wholesale, so a later upsert reprices one, drops another and adds a third.")]
+    public async Task ShouldReplaceMapResourceYieldGrantsWholesale()
+    {
+        await AddMapResourceTypeAsync("game-birds", BiomeType.Forest, BiomeType.Grassland);
+
+        await UpsertAsync([WithYieldBonuses(YieldBonus("game-birds", percent: 10), YieldBonus("game-birds", percent: 5, BiomeType.Forest))]);
+        await UpsertAsync([WithYieldBonuses(YieldBonus("game-birds", percent: 12), YieldBonus("game-birds", percent: 7, BiomeType.Grassland))]);
+
+        Assert.That(
+            _context.TechnologyMapResourceYieldGrants.Select(grant => new { grant.BiomeTypeId, grant.MaximumBonus }),
+            Is.EquivalentTo(new[] { new { BiomeTypeId = (BiomeType?)null, MaximumBonus = 120L }, new { BiomeTypeId = (BiomeType?)BiomeType.Grassland, MaximumBonus = 70L } }));
+    }
+
+    [Test, Description("A yield bonus that is repeated, worth nothing, or names a MapResource or terrain it could never apply to is rejected by name rather than stored doing nothing.")]
+    public async Task ShouldRejectAMapResourceYieldGrantThatCouldNeverWork()
+    {
+        await AddMapResourceTypeAsync("game-birds", BiomeType.Forest);
+        await AddMapResourceTypeAsync("timber", BiomeType.Forest, type => type.IsDistribution = true);
+        await AddMapResourceTypeAsync("coal", BiomeType.Forest, type => type.IsRenewable = false);
+        await AddMapResourceTypeAsync("ore", BiomeType.Forest, type => type.ExtractionMethod = ExtractionMethod.Mine);
+
+        await AssertRejectedAsync(WithYieldBonuses(YieldBonus("game-birds", percent: 10), YieldBonus("GAME-BIRDS", percent: 5)), "Stone.Alpha", "more than once");
+        await AssertRejectedAsync(WithYieldBonuses(YieldBonus("game-birds", percent: 0)), "Stone.Alpha", "not above 0");
+        await AssertRejectedAsync(WithYieldBonuses(YieldBonus("dodo", percent: 10)), "dodo", "MapResourceTypes catalogue must be seeded first");
+        await AssertRejectedAsync(WithYieldBonuses(YieldBonus("timber", percent: 10), YieldBonus("coal", percent: 10), YieldBonus("ore", percent: 10)), "timber, coal, ore");
+        await AssertRejectedAsync(WithYieldBonuses(YieldBonus("game-birds", percent: 10, BiomeType.Desert)), "game-birds on Desert");
+    }
+
     [Test, Description("An authored rank grant is stored against its technology, which is how a technology comes to mean more army rather than only more text.")]
     public async Task ShouldStoreTheRankGrantWhenTheTechnologyIsUpsertedAsync()
     {
@@ -1105,6 +1135,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
             .Count(prerequisite => prerequisite.PrerequisiteKind == TechnologyPrerequisiteKind.Optional));
         int authoredExperienceSources = catalogue.Count(technology => technology.ExperienceTypeCodes.Count > 0);
         int authoredModifierGrants = catalogue.Sum(technology => technology.YieldModifierGrants.Count);
+        int authoredMapResourceYieldGrants = catalogue.Sum(technology => technology.MapResourceYieldGrants.Count);
         int authoredRankGrants = catalogue.Sum(technology => technology.OfficerRankGrants.Count);
         int authoredRequirements = catalogue.Sum(technology => technology.Requirements.Count);
 
@@ -1119,6 +1150,7 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
                 _context.TechnologyExperienceTypes.Select(mapping => mapping.TechnologyId).Distinct().Count(),
                 Is.EqualTo(authoredExperienceSources));
             Assert.That(_context.TechnologyYieldModifierGrants.Count(), Is.EqualTo(authoredModifierGrants));
+            Assert.That(_context.TechnologyMapResourceYieldGrants.Count(), Is.EqualTo(authoredMapResourceYieldGrants));
             Assert.That(_context.TechnologyOfficerRankGrants.Count(), Is.EqualTo(authoredRankGrants));
             Assert.That(_context.TechnologyRequirements.Count(), Is.EqualTo(authoredRequirements));
         }
@@ -1327,6 +1359,31 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
             FlatValue = flatValue,
             PercentValue = percentValue
         };
+    }
+
+    private static UpsertTechnologyDto WithYieldBonuses(params UpsertTechnologyMapResourceYieldGrantDto[] grants)
+    {
+        return Technology("Stone.Alpha", "Alpha") with { MapResourceYieldGrants = grants };
+    }
+
+    private static UpsertTechnologyMapResourceYieldGrantDto YieldBonus(string mapResourceTypeCode, int percent, BiomeType? biome = null)
+    {
+        return new UpsertTechnologyMapResourceYieldGrantDto { MapResourceTypeCode = mapResourceTypeCode, BiomeTypeId = biome, MaximumBonusPercent = percent };
+    }
+
+    private async Task AddMapResourceTypeAsync(string code, params BiomeType[] habitatBiomes)
+    {
+        _context.MapResourceTypes.Add(SeededGrantTargets.BuildMapResourceType(code, habitatBiomes));
+        await _context.SaveChangesAsync();
+    }
+
+    private async Task AddMapResourceTypeAsync(string code, BiomeType habitatBiome, Action<MapResourceType> change)
+    {
+        MapResourceType type = SeededGrantTargets.BuildMapResourceType(code, habitatBiome);
+        change(type);
+
+        _context.MapResourceTypes.Add(type);
+        await _context.SaveChangesAsync();
     }
 
     private static UpsertTechnologyOfficerRankGrantDto RankGrant(DomainType movementDomain, int level)

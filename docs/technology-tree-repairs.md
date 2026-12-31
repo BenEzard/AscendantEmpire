@@ -60,6 +60,7 @@ new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisat
 | **`ExperienceRequired` / `ExperienceTypeCodes`** | Only where a technology genuinely draws on a seeded `ExperienceType`. A requirement with no source can never fill, and the tree viewer flags it. |
 | **`Requirements`** | Only where the technology waits for something in the world, such as a Settlement on a biome. See [Settlement requirements](#settlement-requirements). Never describe the rule in `Description` as well. |
 | **Acquisition costs and grants** | Leave empty. No Asset spending is modelled, and almost no grant target exists yet; the intent is carried as `Description` text instead. |
+| **`MapResourceYieldGrants`** | Only where the technology makes a Settlement's harvest of one MapResource better, as ThrowingStick does for Game Birds. Name the MapResourceType by code and give the most it adds, in whole percent. Bonuses from several technologies add up, so keep each one small. |
 
 ## Prerequisite semantics
 
@@ -130,7 +131,7 @@ catalogue through `GET /technology`, so the database has to have been seeded wit
 seed is an idempotent upsert matched on `Code`, so re-running it renames or rewires a row rather than
 duplicating it, and never removes one added by hand.
 
-One consequence of that worth knowing: a technology's child collections — prerequisites, requirements, costs, grants, yield modifier grants, officer rank grants and experience sources — are **replaced wholesale** by the upsert, not merged. Omitting a collection clears it.
+One consequence of that worth knowing: a technology's child collections — prerequisites, requirements, costs, grants, yield modifier grants, MapResource yield grants, officer rank grants and experience sources — are **replaced wholesale** by the upsert, not merged. Omitting a collection clears it.
 
 ## Removing a technology
 
@@ -163,6 +164,7 @@ DELETE FROM technology.PlayerTechnology;
 DELETE FROM technology.TechnologyExperienceType;
 DELETE FROM technology.TechnologyGrant;
 DELETE FROM technology.TechnologyYieldModifierGrant;
+DELETE FROM technology.TechnologyMapResourceYieldGrant;
 DELETE FROM technology.TechnologyOfficerRankGrant;
 DELETE FROM technology.TechnologyPrerequisite;
 DELETE FROM technology.TechnologyRequirement;

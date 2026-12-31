@@ -115,6 +115,11 @@ public record UpsertTechnologyDto
     public IReadOnlyCollection<UpsertTechnologyYieldModifierGrantDto> YieldModifierGrants { get; init; } = [];
 
     /// <summary>
+    /// The bonuses to a MapResourceType's harvest discovering it grants.
+    /// </summary>
+    public IReadOnlyCollection<UpsertTechnologyMapResourceYieldGrantDto> MapResourceYieldGrants { get; init; } = [];
+
+    /// <summary>
     /// The officer rank levels discovering it unlocks.
     /// </summary>
     /// <remarks>Replaced wholesale like the other grant collections, so an empty collection clears them.</remarks>

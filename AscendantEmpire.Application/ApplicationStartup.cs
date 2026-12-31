@@ -105,6 +105,7 @@ public static class ApplicationStartup
         services.AddScoped<IPlayerLabourRequirementReader, PlayerLabourRequirementReader>();
         services.AddScoped<IPlayerRationReader, PlayerRationReader>();
         services.AddScoped<IPlayerExtractionRateReader, PlayerExtractionRateReader>();
+        services.AddScoped<IPlayerPatchYieldBonusReader, PlayerPatchYieldBonusReader>();
         services.AddScoped<IUnderfedForceResolver, StarvationUnderfedForceResolver>();
         services.AddScoped<ITileSupportEvaluator, TileSupportEvaluator>();
         services.AddScoped<IBiomeRegenerationValueReader, BiomeRegenerationValueReader>();

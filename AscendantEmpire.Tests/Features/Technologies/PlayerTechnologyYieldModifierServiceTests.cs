@@ -4,6 +4,7 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Enums.Games;
+using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Modifiers;
 using AscendantEmpire.Domain.Enums.Technologies;
@@ -28,6 +29,7 @@ namespace AscendantEmpire.Tests.Features.Technologies;
 internal class PlayerTechnologyYieldModifierServiceTests : InMemoryTestBase
 {
     private const int _GAME_ID = 1;
+    private const int _MAP_RESOURCE_TYPE_ID = 5;
 
     private readonly PlayerTechnologyYieldModifierService _service =
         new(NullLogger<PlayerTechnologyYieldModifierService>.Instance);
@@ -76,6 +78,62 @@ internal class PlayerTechnologyYieldModifierServiceTests : InMemoryTestBase
                 modifiers.Select(modifier => modifier.Resource),
                 Is.EquivalentTo(new[] { TileResource.Hunt, TileResource.Forage }));
             Assert.That(modifiers.Select(modifier => modifier.PercentValue), Is.All.EqualTo(200));
+        }
+    }
+
+    [Test, Description("A bonus to a MapResource's harvest follows its technology: a row per discovered technology, repriced with the grant, and gone when the technology is lost.")]
+    public async Task ShouldKeepMapResourceYieldBonusesInStepWithDiscoveredTechnologies()
+    {
+        int firstId = await AddTechnologyAsync("Stone.ThrowingStick");
+        int secondId = await AddTechnologyAsync("Stone.Tracking");
+        int undiscoveredId = await AddTechnologyAsync("Stone.Falconry");
+        await AddMapResourceYieldGrantAsync(firstId, maximumBonus: 100);
+        await AddMapResourceYieldGrantAsync(secondId, maximumBonus: 50);
+        await AddMapResourceYieldGrantAsync(undiscoveredId, maximumBonus: 400);
+        await SetStatusAsync(_playerId, firstId, TechnologyStatus.Discovered);
+        await SetStatusAsync(_playerId, secondId, TechnologyStatus.Discovered);
+        await SetStatusAsync(_playerId, undiscoveredId, TechnologyStatus.Available);
+
+        int added = await ReconcilePlayerAsync();
+        (int, long)[] afterAdding = await ListMapResourceYieldBonusesAsync();
+        int unchanged = await ReconcilePlayerAsync();
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            (await context.TechnologyMapResourceYieldGrants.SingleAsync(grant => grant.TechnologyId == firstId)).MaximumBonus = 120;
+            await context.SaveChangesAsync();
+        }
+
+        await ChangeStatusAsync(_playerId, secondId, TechnologyStatus.Available);
+        await ReconcilePlayerAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((added, unchanged), Is.EqualTo((2, 0)));
+            Assert.That(afterAdding, Is.EquivalentTo(new[] { (firstId, 100L), (secondId, 50L) }));
+            Assert.That(await ListMapResourceYieldBonusesAsync(), Is.EqualTo(new[] { (firstId, 120L) }));
+        }
+    }
+
+    [Test, Description("MapResource modifiers from another source, or to another figure than the yield bonus, are somebody else's and survive the reconcile.")]
+    public async Task ShouldLeaveOtherMapResourceModifiersAlone()
+    {
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.PlayerMapResourceModifiers.AddRange(
+                BuildMapResourceModifier(ModifierSourceType.Specialist, MapResourceModifierTarget.MaximumYieldBonus),
+                BuildMapResourceModifier(ModifierSourceType.Technology, MapResourceModifierTarget.GrowthPercentage));
+            await context.SaveChangesAsync();
+        }
+
+        int changed = await ReconcilePlayerAsync();
+
+        await using AscendantEmpireContext readContext = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(changed, Is.Zero);
+            Assert.That(await readContext.PlayerMapResourceModifiers.CountAsync(), Is.EqualTo(2));
         }
     }
 
@@ -393,6 +451,39 @@ internal class PlayerTechnologyYieldModifierServiceTests : InMemoryTestBase
         });
 
         await context.SaveChangesAsync();
+    }
+
+    private async Task AddMapResourceYieldGrantAsync(int technologyId, long maximumBonus)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.TechnologyMapResourceYieldGrants.Add(new TechnologyMapResourceYieldGrant { TechnologyId = technologyId, MapResourceTypeId = _MAP_RESOURCE_TYPE_ID, MaximumBonus = maximumBonus });
+        await context.SaveChangesAsync();
+    }
+
+    private PlayerMapResourceModifier BuildMapResourceModifier(ModifierSourceType sourceType, MapResourceModifierTarget target)
+    {
+        return new PlayerMapResourceModifier
+        {
+            GameId = _GAME_ID,
+            PlayerId = _playerId,
+            SourceType = sourceType,
+            SourceId = 77,
+            MapResourceTypeId = _MAP_RESOURCE_TYPE_ID,
+            Target = target,
+            FlatValue = 100
+        };
+    }
+
+    private async Task<(int TechnologyId, long MaximumBonus)[]> ListMapResourceYieldBonusesAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        PlayerMapResourceModifier[] modifiers = await context.PlayerMapResourceModifiers
+            .Where(modifier => modifier.PlayerId == _playerId && modifier.Target == MapResourceModifierTarget.MaximumYieldBonus)
+            .ToArrayAsync();
+
+        return [.. modifiers.Select(modifier => (modifier.SourceId, modifier.FlatValue))];
     }
 
     private async Task RepriceGrantAsync(int technologyId, TileResource resource, int percentWhole)

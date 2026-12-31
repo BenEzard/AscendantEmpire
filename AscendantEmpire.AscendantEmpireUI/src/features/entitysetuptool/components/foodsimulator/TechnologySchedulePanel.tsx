@@ -10,9 +10,10 @@ import NumberBox from "./NumberBox";
 
 type ScheduledTechnology = FoodSimulationScenario["technologies"][number];
 
-const KIND_LABELS: Record<ModifierKind, string> = { yield: "Yield", labour: "Labour requirement", takeRate: "Take rate" };
+const KIND_LABELS: Record<ModifierKind, string> = { yield: "Yield", labour: "Labour requirement", takeRate: "Take rate", patchYield: "MapResource yield" };
 
-const FLAT_LABELS: Record<ModifierKind, string> = { yield: "Flat amount", labour: "Flat workers", takeRate: "Percentage points" };
+/** Null for a kind with no flat part. */
+const FLAT_LABELS: Record<ModifierKind, string | null> = { yield: "Flat amount", labour: "Flat workers", takeRate: "Percentage points", patchYield: null };
 
 interface TechnologySchedulePanelProps {
   values: FoodSimulatorValues;
@@ -42,12 +43,25 @@ export default function TechnologySchedulePanel({
 
   const resources = [...new Set(values.biomes.flatMap((biome) => biome.baseYields.map((baseYield) => baseYield.resource)))];
 
+  // The game gives a Distribution no yield bonus.
+  const bonusTypes = values.mapResourceTypes.filter((type) => !type.isDistribution);
+
   function addModifier() {
     const id = Math.max(0, ...modifiers.map((modifier) => modifier.id)) + 1;
 
     onModifiersChange([
       ...modifiers,
-      { id, kind: "yield", fromRound: 1, resource: resources[0] ?? "Forage", biome: null, method: null, flat: 0, percent: 0 },
+      {
+        id,
+        kind: "yield",
+        fromRound: 1,
+        resource: resources[0] ?? "Forage",
+        mapResourceTypeId: bonusTypes[0]?.id ?? 0,
+        biome: null,
+        method: null,
+        flat: 0,
+        percent: 0,
+      },
     ]);
   }
 
@@ -112,10 +126,12 @@ export default function TechnologySchedulePanel({
 
       <section aria-label="Modifiers">
         <h3 className="text-sm font-semibold text-slate-900">Modifiers: count in the trial only</h3>
-        <p className="mb-2 text-xs text-slate-600">For trying out a bonus no technology grants yet. Lasting ones are made in the seed.</p>
+        <p className="mb-2 text-xs text-slate-600">For trying out a bonus no technology grants yet. Lasting ones are made in the seed. A MapResource yield counts at half its maximum, which is what the game&apos;s roll averages.</p>
 
         {modifiers.map((modifier, index) => {
           const name = `Modifier ${index + 1}`;
+          const flatLabel = FLAT_LABELS[modifier.kind];
+          const percentLabel = modifier.kind === "patchYield" ? "Up to percent" : "Percent";
 
           return (
             <div key={modifier.id} className="mb-2 rounded border border-slate-200 bg-amber-50 p-2">
@@ -160,6 +176,22 @@ export default function TechnologySchedulePanel({
                     </select>
                   </label>
                 )}
+                {modifier.kind === "patchYield" && (
+                  <label>
+                    MapResource
+                    <select
+                      aria-label={`${name}: MapResource`}
+                      className={inputClass}
+                      value={modifier.mapResourceTypeId}
+                      onChange={(event) => changeModifier(modifier.id, { mapResourceTypeId: Number(event.target.value) })}>
+                      {bonusTypes.map(({ id }) => (
+                        <option key={id} value={id}>
+                          {names.mapResource(id)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 {modifier.kind === "takeRate" ? (
                   <label>
                     Method
@@ -193,13 +225,15 @@ export default function TechnologySchedulePanel({
                     </select>
                   </label>
                 )}
+                {flatLabel !== null && (
+                  <label>
+                    {flatLabel}
+                    <NumberBox label={`${name}: ${flatLabel}`} value={modifier.flat} onChange={(flat) => changeModifier(modifier.id, { flat })} />
+                  </label>
+                )}
                 <label>
-                  {FLAT_LABELS[modifier.kind]}
-                  <NumberBox label={`${name}: ${FLAT_LABELS[modifier.kind]}`} value={modifier.flat} onChange={(flat) => changeModifier(modifier.id, { flat })} />
-                </label>
-                <label>
-                  Percent
-                  <NumberBox label={`${name}: Percent`} value={modifier.percent} onChange={(percent) => changeModifier(modifier.id, { percent })} />
+                  {percentLabel}
+                  <NumberBox label={`${name}: ${percentLabel}`} value={modifier.percent} onChange={(percent) => changeModifier(modifier.id, { percent })} />
                 </label>
               </div>
               <Button

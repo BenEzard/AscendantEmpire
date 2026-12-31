@@ -1766,6 +1766,21 @@ internal static class TechnologySeedData
             },
             new UpsertTechnologyDto
             {
+                Code = "ThrowingStick",
+                DisplayName = "Throwing Stick",
+                Era = TechnologyEra.Stone,
+                DirectedRequired = 2,
+                Prerequisites =
+                [
+                    new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "WoodTools" }
+                ],
+                MapResourceYieldGrants =
+                [
+                    new UpsertTechnologyMapResourceYieldGrantDto { MapResourceTypeCode = "game-birds", MaximumBonusPercent = 10 }
+                ]
+            },
+            new UpsertTechnologyDto
+            {
                 Code = "Tin",
                 DisplayName = "Tin",
                 Description = "Asset: Tin Distribution: Tin (from Stone and Wood) Trade Item: Tin",

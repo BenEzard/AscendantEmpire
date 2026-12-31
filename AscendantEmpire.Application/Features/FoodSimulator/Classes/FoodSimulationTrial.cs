@@ -79,6 +79,7 @@ internal sealed record FoodSimulationModifierSchedule
     public IReadOnlyList<FoodSimulationArrival<YieldModifier>> Yields { get; init; } = [];
     public IReadOnlyList<FoodSimulationArrival<LabourModifier>> Labour { get; init; } = [];
     public IReadOnlyList<FoodSimulationArrival<ExtractionModifier>> Extraction { get; init; } = [];
+    public IReadOnlyList<FoodSimulationArrival<PatchYieldBonus>> PatchYields { get; init; } = [];
 }
 
 /// <summary>

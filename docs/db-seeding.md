@@ -37,7 +37,7 @@ Each part is a `SeedTarget` (`AscendantEmpire.Domain/Enums/System/SeedTarget.cs`
 | `StorageClasses` | Assets | — | `assets.StorageClass` — how each Asset is kept |
 | `Assets` | Assets | `StorageClasses` | the `assets` schema catalogue |
 | `ExperienceTypes` | Technology | — | `technology.ExperienceType` |
-| `Technologies` | Technology | `ExperienceTypes` | `technology.Technology` and its graph |
+| `Technologies` | Technology | `ExperienceTypes`, `Biomes`, `Geographies`, `UnitComponents`, `Assets`, `MapResourceTypes` | `technology.Technology` and its graph |
 | `MapResourceTypes` | Map | `MapResourceCategories`, `Biomes`, `Assets` | `map.MapResourceType` and its habitats, scenarios and yields |
 | `Structures` | Structures | — | `structure.Structures` — the kinds of Structure a tile can hold |
 | `Buildings` | Settlements | — | `settlement.Building` and the storage each grants — the kinds of building a Settlement can hold |
@@ -56,8 +56,7 @@ They are real constraints, not conventions:
   code (`BaseCode`, `SlotComponentCodes`), and `UnitTemplateAssembly` resolves those against rows
   already committed — not against anything in the template payload.
 
-- **`Technologies` → `ExperienceTypes`.** A technology maps the experience kinds it draws on by code,
-  and the upsert resolves those against rows already committed.
+- **`Technologies` → `ExperienceTypes`, `Biomes`, `Geographies`, `UnitComponents`, `Assets`, `MapResourceTypes`.** A technology names the experience kinds it draws on, the terrain it requires, and what it grants by code, and the upsert resolves those against rows already committed.
 - **`Assets` → `StorageClasses`.** Every Asset names the storage class it is kept under by code, and
   `Asset.StorageClassId` is a non-null FK with `DeleteBehavior.NoAction` — so a migrated but unseeded
   class table fails every Asset insert at the database, not just the resolution in the handler.

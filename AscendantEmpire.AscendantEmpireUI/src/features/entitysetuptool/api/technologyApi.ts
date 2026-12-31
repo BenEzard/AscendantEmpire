@@ -103,6 +103,18 @@ export interface CatalogueYieldModifierGrant {
   percentValue: number;
 }
 
+/** One bonus a technology grants to what a Settlement's harvest of a MapResource can give. */
+export interface CatalogueMapResourceYieldGrant {
+  mapResourceTypeId: number;
+  mapResourceTypeDisplayName: string;
+  /** Null for every biome. */
+  biomeTypeId: BiomeType | null;
+  /** Null for every geography. */
+  campaignMapGeographyTypeId: CampaignMapGeographyType | null;
+  /** The most the bonus can be, scaled like `percentValue`: `100` is ten percent. */
+  maximumBonus: number;
+}
+
 /**
  * One officer rank level a technology unlocks when it is discovered.
  *
@@ -152,6 +164,7 @@ export interface CatalogueTechnology {
   requirements: CatalogueRequirement[];
   grants: CatalogueGrant[];
   yieldModifierGrants: CatalogueYieldModifierGrant[];
+  mapResourceYieldGrants: CatalogueMapResourceYieldGrant[];
   officerRankGrants: CatalogueOfficerRankGrant[];
   experienceSources: CatalogueExperienceSource[];
 }

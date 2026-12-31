@@ -120,6 +120,19 @@ internal class GetPlayerResearchHandler(
                         PercentValue = (int)grant.PercentValue
                     })
                     .ToList(),
+                MapResourceYieldGrants = row.Technology.MapResourceYieldGrants
+                    .OrderBy(grant => grant.MapResourceType.DisplayName)
+                    .ThenBy(grant => grant.BiomeTypeId)
+                    .ThenBy(grant => grant.CampaignMapGeographyTypeId)
+                    .Select(grant => new CatalogueMapResourceYieldGrant
+                    {
+                        MapResourceTypeId = grant.MapResourceTypeId,
+                        MapResourceTypeDisplayName = grant.MapResourceType.DisplayName,
+                        BiomeTypeId = grant.BiomeTypeId,
+                        CampaignMapGeographyTypeId = grant.CampaignMapGeographyTypeId,
+                        MaximumBonus = (int)grant.MaximumBonus
+                    })
+                    .ToList(),
                 OfficerRankGrants = row.Technology.OfficerRankGrants
                     .OrderBy(grant => grant.MovementDomain)
                     .ThenBy(grant => grant.Level)
@@ -174,6 +187,7 @@ internal class GetPlayerResearchHandler(
             DiffusionPoints = row.DiffusionPoints,
             AcquisitionCosts = row.AcquisitionCosts,
             YieldModifierGrants = row.YieldModifierGrants,
+            MapResourceYieldGrants = row.MapResourceYieldGrants,
             OfficerRankGrants = row.OfficerRankGrants,
             ExperienceSources = row.ExperienceSources,
             Grants = [.. row.RawGrants

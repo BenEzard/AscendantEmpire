@@ -36,6 +36,7 @@ function tech(id: number, prerequisites: CataloguePrerequisite[] = []): Catalogu
     requirements: [],
     grants: [],
     yieldModifierGrants: [],
+    mapResourceYieldGrants: [],
     officerRankGrants: [],
     experienceSources: [],
   };

@@ -460,6 +460,7 @@ public class AscendantEmpireContext : DbContext
     /// Which yield modifiers each Technology grants when discovered - the catalogue the per-Player modifier rows are derived from.
     /// </summary>
     public DbSet<TechnologyYieldModifierGrant> TechnologyYieldModifierGrants { get; set; }
+    public DbSet<TechnologyMapResourceYieldGrant> TechnologyMapResourceYieldGrants { get; set; }
 
     /// <summary>
     /// Which officer rank levels each Technology unlocks when discovered - the catalogue <c>PlayerOfficerRank.IsUnlocked</c> is derived from.
@@ -2875,9 +2876,13 @@ public class AscendantEmpireContext : DbContext
         modelBuilder.Entity<PlayerMapResourceModifier>(entity =>
         {
             // A modifier with neither part would change nothing, and would still take up the source's one row for that type, target, Biome and Geography.
-            entity.ToTable("PlayerMapResourceModifier", schema, table => table.HasCheckConstraint(
-                "CK_PlayerMapResourceModifier_HasValue",
-                "[FlatValue] <> 0 OR [PercentValue] <> 0"));
+            entity.ToTable("PlayerMapResourceModifier", schema, table =>
+            {
+                table.HasCheckConstraint("CK_PlayerMapResourceModifier_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
+
+                // MaximumYieldBonus has a base of 0, so a percentage of it would do nothing.
+                table.HasCheckConstraint("CK_PlayerMapResourceModifier_YieldBonusIsFlat", $"[Target] <> {(int)MapResourceModifierTarget.MaximumYieldBonus} OR [PercentValue] = 0");
+            });
 
             entity.HasKey(e => e.Id);
 
@@ -5397,6 +5402,47 @@ public class AscendantEmpireContext : DbContext
         });
 
         #endregion
+
+        modelBuilder.Entity<TechnologyMapResourceYieldGrant>(entity =>
+        {
+            entity.ToTable("TechnologyMapResourceYieldGrant", schema, table => table.HasCheckConstraint(
+                "CK_TechnologyMapResourceYieldGrant_MaximumBonus",
+                "[MaximumBonus] > 0"));
+
+            entity.HasKey(e => e.Id);
+
+            entity.HasOne(e => e.Technology)
+                .WithMany(e => e.MapResourceYieldGrants)
+                .HasForeignKey(e => e.TechnologyId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TechnologyMapResourceYieldGrant_Technology_TechnologyId");
+
+            entity.HasOne(e => e.MapResourceType)
+                .WithMany()
+                .HasForeignKey(e => e.MapResourceTypeId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TechnologyMapResourceYieldGrant_MapResourceType_MapResourceTypeId");
+
+            entity.HasOne<CampaignBiome>()
+                .WithMany()
+                .HasForeignKey(e => e.BiomeTypeId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TechnologyMapResourceYieldGrant_CampaignBiome_BiomeTypeId");
+
+            entity.HasOne<CampaignGeography>()
+                .WithMany()
+                .HasForeignKey(e => e.CampaignMapGeographyTypeId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TechnologyMapResourceYieldGrant_CampaignGeography_CampaignMapGeographyTypeId");
+
+            // HasFilter(null) so the every-Biome and every-Geography rows collide too - see UX_TechnologyYieldModifierGrant_Technology_Resource_Biome.
+            entity.HasIndex(e => new { e.TechnologyId, e.MapResourceTypeId, e.BiomeTypeId, e.CampaignMapGeographyTypeId })
+                .IsUnique()
+                .HasFilter(null)
+                .HasDatabaseName("UX_TechnologyMapResourceYieldGrant_Technology_Type_Biome_Geography");
+        });
 
         #region TechnologyOfficerRankGrant
         // One officer rank level a Technology unlocks. A Player's IsUnlocked is derived from this and their discovered set.

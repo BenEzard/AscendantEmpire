@@ -12,6 +12,10 @@ namespace AscendantEmpire.Application.Features.Technologies.Services;
 /// behaviour for free, because the discovery path is not where the work lives.
 /// </para>
 /// <para>
+/// The bonuses to a MapResourceType's harvest work the same way: <c>TechnologyMapResourceYieldGrant</c> becomes <c>PlayerMapResourceModifier</c> rows whose
+/// <c>Target</c> is <c>MaximumYieldBonus</c>. Rows for any other target are left alone.
+/// </para>
+/// <para>
 /// Call it after any discovery, and after any seed that touched the technology catalogue. Being convergent is what makes it safe to call freely and makes
 /// every race on it benign.
 /// </para>

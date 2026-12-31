@@ -113,6 +113,14 @@ export interface FoodSimulationTrial {
   yieldModifiers: { fromRound: number; resource: TileResource; biome: BiomeType | null; flat: number; percent: number }[];
   labourModifiers: { fromRound: number; biome: BiomeType | null; flat: number; percent: number }[];
   takeRateModifiers: { fromRound: number; method: ExtractionMethod | null; flat: number; percent: number }[];
+  /** The run plays half of `maximumBonusPercent`, which is what the game's roll averages. */
+  patchYieldModifiers: {
+    fromRound: number;
+    mapResourceTypeId: number;
+    biome: BiomeType | null;
+    geography: CampaignMapGeographyType | null;
+    maximumBonusPercent: number;
+  }[];
 }
 
 export interface FoodSimulationRequest {

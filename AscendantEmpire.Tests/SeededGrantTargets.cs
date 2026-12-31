@@ -1,8 +1,12 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.DatabaseSeeding.SeedData;
+using AscendantEmpire.BackendContracts.Technologies;
 using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Enums.Assets;
+using AscendantEmpire.Domain.Enums.MapResources;
+using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Technologies;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
@@ -21,12 +25,44 @@ internal static class SeededGrantTargets
     private const string _STAND_IN_CODE = "GrantTargets";
 
     /// <summary>
-    /// Adds and saves a bare row for each granted component and Asset code the context does not already hold.
+    /// Adds and saves a bare row for each granted component, Asset and MapResourceType code the context does not already hold.
     /// </summary>
     public static async Task AddAsync(AscendantEmpireContext context)
     {
         await AddUnitComponentsAsync(context);
         await AddAssetsAsync(context);
+        await AddMapResourceTypesAsync(context);
+    }
+
+    /// <summary>
+    /// A MapResourceType a yield bonus can name: renewable, hunted, and at home in the given Biomes.
+    /// </summary>
+    public static MapResourceType BuildMapResourceType(string code, params BiomeType[] habitatBiomes)
+    {
+        return new MapResourceType
+        {
+            Code = code,
+            DisplayName = code,
+            Category = new MapResourceCategory { Code = $"{_STAND_IN_CODE}.{code}", DisplayName = $"{_STAND_IN_CODE}.{code}", SortOrder = 1 },
+            SortOrder = 1,
+            IsRenewable = true,
+            ExtractionMethod = ExtractionMethod.Hunt,
+            DiscoveryLikelihood = 1m,
+            Habitats = [.. habitatBiomes.Select(biome => new MapResourceHabitat { BiomeTypeId = biome, MaximumQuantity = 1_000_000, GrowthPercentage = 0.1m })]
+        };
+    }
+
+    private static async Task AddMapResourceTypesAsync(AscendantEmpireContext context)
+    {
+        UpsertTechnologyMapResourceYieldGrantDto[] grants = [.. TechnologySeedData.Build().SelectMany(technology => technology.MapResourceYieldGrants)];
+        string[] existingCodes = await context.MapResourceTypes.Select(type => type.Code).ToArrayAsync();
+
+        context.MapResourceTypes.AddRange(grants
+            .Where(grant => !existingCodes.Contains(grant.MapResourceTypeCode))
+            .GroupBy(grant => grant.MapResourceTypeCode)
+            .Select(group => BuildMapResourceType(group.Key, [.. group.Select(grant => grant.BiomeTypeId ?? BiomeType.Grassland).Distinct()])));
+
+        await context.SaveChangesAsync();
     }
 
     private static async Task AddUnitComponentsAsync(AscendantEmpireContext context)

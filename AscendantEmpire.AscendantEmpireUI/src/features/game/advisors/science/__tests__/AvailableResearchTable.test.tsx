@@ -198,7 +198,7 @@ describe("what the technology grants", () => {
 
     expect(key).toHaveTextContent("Unlocks something");
     expect(key).toHaveTextContent("Retires something");
-    expect(key).toHaveTextContent("Tile yield modifier");
+    expect(key).toHaveTextContent("Yield modifier");
     expect(key).toHaveTextContent("Unlocks an officer rank");
   });
 });

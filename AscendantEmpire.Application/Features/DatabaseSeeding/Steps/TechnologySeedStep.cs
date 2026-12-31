@@ -12,8 +12,8 @@ namespace AscendantEmpire.Application.Features.DatabaseSeeding.Steps;
 /// <para>
 /// Depends on <see cref="SeedTarget.ExperienceTypes"/> for the experience types the technologies name, on <see cref="SeedTarget.Biomes"/> because a
 /// yield modifier grant is rejected unless its biome has a base value for the resource, on <see cref="SeedTarget.Geographies"/> as well because a requirement
-/// may name either, on <see cref="SeedTarget.Assets"/> for the Assets an acquisition cost names, and on <see cref="SeedTarget.UnitComponents"/> for the
-/// components an unlock grant names. Most of the catalogue's unlock annotations are still carried as description text. <b>A grant against a new catalogue needs
+/// may name either, on <see cref="SeedTarget.Assets"/> for the Assets an acquisition cost names, on <see cref="SeedTarget.UnitComponents"/> for the
+/// components an unlock grant names, and on <see cref="SeedTarget.MapResourceTypes"/> for the types a harvest bonus names. Most of the catalogue's unlock annotations are still carried as description text. <b>A grant against a new catalogue needs
 /// that catalogue added here</b>, or the upsert will reject the whole batch for an unresolvable target.
 /// </para>
 /// <para>
@@ -30,7 +30,15 @@ internal sealed class TechnologySeedStep : ISeedStep
 
     public string Description => string.Empty;
 
-    public IReadOnlyCollection<SeedTarget> DependsOn => [SeedTarget.ExperienceTypes, SeedTarget.Biomes, SeedTarget.Geographies, SeedTarget.Assets, SeedTarget.UnitComponents];
+    public IReadOnlyCollection<SeedTarget> DependsOn =>
+    [
+        SeedTarget.ExperienceTypes,
+        SeedTarget.Biomes,
+        SeedTarget.Geographies,
+        SeedTarget.Assets,
+        SeedTarget.UnitComponents,
+        SeedTarget.MapResourceTypes
+    ];
 
     public int SortOrder => 20;
 
