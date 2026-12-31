@@ -244,15 +244,36 @@ describe("BattleMapScreen", () => {
 
     const toolbar = await screen.findByRole("group", { name: "Selected force" });
 
-    expect(within(toolbar).getByRole("img", { name: "Settler: 1 troops, 4.5 / 6 movement points" })).toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Settler: 1 troops, 4.5 / 6 movement points" })).toBeInTheDocument();
     expect(screen.getAllByTestId(/^blocked-tile-/).map((tile) => tile.dataset.testid)).toEqual(["blocked-tile-2-2"]);
   });
 
-  it("shows every Unit of a selected Command", async () => {
+  it.each([
+    ["a lone Unit", LONE_UNIT],
+    ["a Command", COMMAND_UNIT],
+  ])("brings %s back into view from its toolbar, and keeps it selected", async (_, unitName) => {
     renderScreen();
-    fireEvent.click(await screen.findByRole("button", { name: COMMAND_UNIT }));
+    fireEvent.click(await screen.findByRole("button", { name: unitName }));
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
 
-    expect(within(screen.getByRole("group", { name: "Selected force" })).getAllByRole("img")).toHaveLength(2);
+    fireEvent.click(within(screen.getByRole("group", { name: "Selected force" })).getByRole("button"));
+
+    const unit = screen.getByRole("button", { name: unitName });
+    expect(scrollIntoView.mock.contexts).toEqual([unit]);
+    expect(unit).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("moves a Force to the selected section of the Forces tab as it is selected", async () => {
+    renderScreen();
+    const lone = await screen.findByRole("button", { name: LONE_UNIT });
+    fireEvent.click(screen.getByRole("button", { name: "Forces" }));
+
+    expect(screen.queryByRole("region", { name: "Selected Force" })).not.toBeInTheDocument();
+    fireEvent.click(lone);
+
+    expect(within(screen.getByRole("region", { name: "Selected Force" })).getAllByRole("img")).toHaveLength(1);
+    expect(within(screen.getByRole("region", { name: "Other deployed Forces" })).getAllByRole("img")).toHaveLength(2);
   });
 
   it.each([
@@ -782,8 +803,8 @@ describe("BattleMapScreen", () => {
     await act(() => queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX }));
     fireEvent.click(await screen.findByRole("button", { name: "Units 2, 3 at 5, 3" }));
 
-    const selected = within(screen.getByRole("group", { name: "Selected force" })).getAllByRole("img");
-    expect(selected.map((unit) => unit.getAttribute("aria-label"))).toEqual(["Settler: 3 troops, 4.5 / 6 movement points"]);
+    const selected = within(screen.getByRole("group", { name: "Selected force" })).getAllByRole("button");
+    expect(selected.map((unit) => unit.getAttribute("aria-label"))).toEqual(["Settler: 3 troops"]);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 

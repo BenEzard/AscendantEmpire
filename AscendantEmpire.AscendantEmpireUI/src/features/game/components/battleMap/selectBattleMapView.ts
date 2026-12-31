@@ -1,4 +1,5 @@
-import type { BattleMapUnit, PlayerBattleMap } from "@/features/game/api/playerBattleMapApi";
+import type { BattleMapUnit, OwnBattleMapUnit, PlayerBattleMap } from "@/features/game/api/playerBattleMapApi";
+import { formatMovementPoints } from "@/features/game/util/formatMovementPoints";
 
 export interface BattleMapSelectionView {
   selectedUnitIds: ReadonlySet<number>;
@@ -30,4 +31,16 @@ export function selectBattleMapView(map: PlayerBattleMap, selectedUnitId: number
     watchedTileKeys: new Set(observer?.watchedTiles.map((tile) => `${tile.x},${tile.y}`)),
     enemies: observer?.enemies ?? [],
   };
+}
+
+/** The movement of the Unit with least left, as `4.5 / 6`. */
+export function describeLeastMovement(units: readonly OwnBattleMapUnit[]): string {
+  const slowest = units.reduce((least, unit) => (unit.battleMovementRemaining < least.battleMovementRemaining ? unit : least));
+
+  return `${formatMovementPoints(slowest.battleMovementRemaining)} / ${formatMovementPoints(slowest.battleMovementPoints)}`;
+}
+
+/** Whether a group can go no further this battle round. One spent Unit holds the whole group in place. */
+export function isGroupSpent(units: readonly OwnBattleMapUnit[]): boolean {
+  return units.some((unit) => unit.battleMovementRemaining <= 0);
 }

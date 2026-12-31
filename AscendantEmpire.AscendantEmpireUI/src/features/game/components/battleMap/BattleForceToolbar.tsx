@@ -1,52 +1,44 @@
-import Tooltip from "@/components/ui/Tooltip";
 import type { OwnBattleMapUnit } from "@/features/game/api/playerBattleMapApi";
-import { formatMovementPoints } from "@/features/game/util/formatMovementPoints";
-import ObservedForce from "@/features/map/components/ObservedForce";
-
-const MARKER_SIZE_PX = 50;
+import BattleUnitCard from "./BattleUnitCard";
+import { describeLeastMovement, isGroupSpent } from "./selectBattleMapView";
 
 export interface BattleForceToolbarProps {
   /** Every Unit of the selected group. */
   units: readonly OwnBattleMapUnit[];
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   unitNameByUnitTemplateId?: ReadonlyMap<number, string>;
+  /** Asks to bring a Unit into view on the map. */
+  onShowUnit: (unitId: number) => void;
 }
 
-/** The selected Force on a battle map: each of its Units with its troops and battle movement, strongest first. */
-export default function BattleForceToolbar({ units, unitImageSrcByUnitTemplateId, unitNameByUnitTemplateId }: BattleForceToolbarProps) {
+/** The selected Force on a battle map: one card for each unit template in it, strongest first. A Command's movement is shown once, below its cards. */
+export default function BattleForceToolbar({ units, onShowUnit, ...cardProps }: BattleForceToolbarProps) {
   if (units.length === 0) {
     return null;
   }
 
-  // One spent Unit holds its whole group in place.
-  const isSpent = units.some((unit) => unit.battleMovementRemaining <= 0);
-  const orderedUnits = [...units].sort((a, b) => b.healthyTroops - a.healthyTroops || a.id - b.id);
+  const isCommand = units[0].commandId != null;
+  const healthyTroopsOf = (unitsOfType: readonly OwnBattleMapUnit[]) => unitsOfType.reduce((sum, unit) => sum + unit.healthyTroops, 0);
+  const unitsByType = [...new Set(units.map((unit) => unit.unitTemplateId))]
+    .map((unitTemplateId) => units.filter((unit) => unit.unitTemplateId === unitTemplateId))
+    .sort((a, b) => healthyTroopsOf(b) - healthyTroopsOf(a) || a[0].unitTemplateId - b[0].unitTemplateId);
 
   return (
     <div className="force-selection-toolbar" role="group" aria-label="Selected force">
-      <div className={`force-selection-toolbar__group${units[0].commandId == null ? "" : " force-selection-toolbar__group--command"}`}>
-        {orderedUnits.map((unit) => {
-          const name = unitNameByUnitTemplateId?.get(unit.unitTemplateId);
-          const troops = unit.healthyTroops + unit.injuredTroops;
-          const movement = `${formatMovementPoints(unit.battleMovementRemaining)} / ${formatMovementPoints(unit.battleMovementPoints)}`;
-
-          return (
-            <Tooltip key={unit.id} content={name}>
-              <div
-                role="img"
-                aria-label={`${name ?? "Unit"}: ${troops} troops, ${movement} movement points`}
-                className="inline-flex flex-col items-center gap-0.5 rounded-[10px] border border-slate-400/45 bg-slate-50 px-1.5 py-[3px] text-slate-900">
-                <span
-                  style={{ width: MARKER_SIZE_PX, height: MARKER_SIZE_PX }}
-                  className={`force-selection-toolbar__marker${isSpent ? " force-selection-toolbar__marker--spent" : ""}`}>
-                  <ObservedForce force={unit} unitInstanceCount={1} unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId} hasFallbackImage />
-                </span>
-                <span className="force-selection-toolbar__troops">{troops}</span>
-                <span className="force-selection-toolbar__status">{movement} MP</span>
-              </div>
-            </Tooltip>
-          );
-        })}
+      <div className={isCommand ? "force-selection-toolbar__group force-selection-toolbar__group--command flex-col items-center" : "force-selection-toolbar__group"}>
+        <div className="flex gap-1">
+          {unitsByType.map((unitsOfType) => (
+            <BattleUnitCard
+              key={unitsOfType[0].unitTemplateId}
+              units={unitsOfType}
+              isSpent={isGroupSpent(units)}
+              hidesMovement={isCommand}
+              onClick={() => onShowUnit(unitsOfType[0].id)}
+              {...cardProps}
+            />
+          ))}
+        </div>
+        {isCommand && <span className="force-selection-toolbar__status">{describeLeastMovement(units)} MP</span>}
       </div>
     </div>
   );

@@ -30,6 +30,7 @@ import type { ToastVariant } from "@/hooks/useToast";
 import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import { apiErrorMessages } from "@/util/apiErrors";
 import { getBattleActionIcon } from "./battleActionRegistry";
+import BattleForcesPanel from "./BattleForcesPanel";
 import BattleForceToolbar from "./BattleForceToolbar";
 import BattleMapGrid, { type BattleMapGridUnit } from "./BattleMapGrid";
 import BattleTileToolbar from "./BattleTileToolbar";
@@ -45,9 +46,6 @@ const NO_BIOMES: BattleMapBiome[] = [];
 const NO_NOTIFICATIONS: NotificationGroup[] = [];
 
 const DEPLOYMENT_TAB_KEY = "deployment";
-
-/** Holds nothing yet. */
-const FORCES_TAB: SidePanelTab = { key: "forces", label: "Forces", icon: <FaPersonMilitaryRifle />, isAvailable: true, content: null };
 
 /** Matches the server's limit. */
 const MAXIMUM_SIGHT = 1_000;
@@ -256,18 +254,23 @@ export default function BattleMapScreen({
     [map, isYourTurn, unitImageSrcByUnitTemplateId, unitNameByUnitTemplateId],
   );
 
-  const handleNotificationClick = useCallback(({ action }: NotificationItem) => {
-    if (action?.kind === "select-battle-unit") {
-      setClickedUnitId(action.battleUnitId);
-      setInspectedTile(null);
-      // Optional-called because jsdom doesn't implement scrollIntoView.
-      sectionRef.current
-        ?.querySelector(`[data-battle-unit-id="${action.battleUnitId}"]`)
-        ?.scrollIntoView?.({ block: "center", inline: "center", behavior: "smooth" });
-    } else if (action?.kind === "show-deployment") {
-      setDeploymentRequest({ key: DEPLOYMENT_TAB_KEY, area: action.area });
-    }
+  const scrollToUnit = useCallback((unitId: number) => {
+    // Optional-called because jsdom doesn't implement scrollIntoView.
+    sectionRef.current?.querySelector(`[data-battle-unit-id="${unitId}"]`)?.scrollIntoView?.({ block: "center", inline: "center", behavior: "smooth" });
   }, []);
+
+  const handleNotificationClick = useCallback(
+    ({ action }: NotificationItem) => {
+      if (action?.kind === "select-battle-unit") {
+        setClickedUnitId(action.battleUnitId);
+        setInspectedTile(null);
+        scrollToUnit(action.battleUnitId);
+      } else if (action?.kind === "show-deployment") {
+        setDeploymentRequest({ key: DEPLOYMENT_TAB_KEY, area: action.area });
+      }
+    },
+    [scrollToUnit],
+  );
 
   // In an effect because the section is not there until its tab is showing.
   useEffect(() => {
@@ -372,6 +375,21 @@ export default function BattleMapScreen({
     ),
   };
 
+  const forcesTab: SidePanelTab = {
+    key: "forces",
+    label: "Forces",
+    icon: <FaPersonMilitaryRifle />,
+    isAvailable: true,
+    content: map && selection && (
+      <BattleForcesPanel
+        units={map.units}
+        selectedUnitIds={selection.selectedUnitIds}
+        unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
+        unitNameByUnitTemplateId={unitNameByUnitTemplateId}
+      />
+    ),
+  };
+
   const selectedUnits = ownUnits?.filter((unit) => selection?.selectedUnitIds.has(unit.id)) ?? [];
 
   const takeAction = (actionType: BattleActionType) => {
@@ -401,7 +419,7 @@ export default function BattleMapScreen({
     <section ref={sectionRef} aria-label={`Battle map (${tile.x}, ${tile.y})`}>
       <SidePanel
         toolbarBottomPx={toolbarBottomPx}
-        tabs={[notificationsTab, deploymentTab, FORCES_TAB]}
+        tabs={[notificationsTab, deploymentTab, forcesTab]}
         openRequest={deploymentRequest}
         onOpenChange={onSidePanelOpenChange}
       />
@@ -498,6 +516,7 @@ export default function BattleMapScreen({
               units={selectedUnits}
               unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
               unitNameByUnitTemplateId={unitNameByUnitTemplateId}
+              onShowUnit={scrollToUnit}
             />
           </div>
         </div>
