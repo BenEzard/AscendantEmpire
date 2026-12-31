@@ -43,6 +43,12 @@ internal sealed record FoodSimulationValues
     /// <summary>The bonuses to what patches give that each technology grants, by its id. A technology that grants none is absent.</summary>
     public IReadOnlyDictionary<int, IReadOnlyList<PatchYieldBonus>> PatchYieldBonusesByTechnologyId { get; init; } = new Dictionary<int, IReadOnlyList<PatchYieldBonus>>();
 
+    /// <summary>The MapResource types each technology lets the Player extract, by its id. A technology that opens none is absent.</summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<int>> ExtractableTypeIdsByTechnologyId { get; init; } = new Dictionary<int, IReadOnlyList<int>>();
+
+    /// <summary>The technologies that change something here, which are the ones a scenario can schedule.</summary>
+    public IEnumerable<int> SchedulableTechnologyIds => YieldModifiersByTechnologyId.Keys.Union(PatchYieldBonusesByTechnologyId.Keys).Union(ExtractableTypeIdsByTechnologyId.Keys);
+
     public FoodSimulationRules Rules { get; init; } = new();
 
     /// <summary>Hand-entered modifiers, which only a trial has.</summary>
@@ -84,7 +90,11 @@ internal sealed record FoodSimulationMapResourceType(
     ExtractionMethod ExtractionMethod,
     bool IsDistribution,
     IReadOnlyList<FoodSimulationYield> Yields,
-    IReadOnlyList<RenewableHabitat> Habitats);
+    IReadOnlyList<RenewableHabitat> Habitats)
+{
+    /// <summary>Whether its patches give nothing until a technology opens the type.</summary>
+    public bool RequiresResearchToExtract { get; init; }
+}
 
 /// <summary>
 /// One Asset a unit of a MapResource gives.

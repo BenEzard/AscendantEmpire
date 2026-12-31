@@ -8,6 +8,7 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.MapResources.GetPlayerMapResources;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Enums.Technologies;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -132,12 +133,25 @@ internal class GetPlayerMapResourcesHandler(
         // Only the types the entries name, so the lookup cannot disclose one the Player has discovered nothing of.
         int[] typeIds = [.. entries.Select(entry => entry.MapResourceTypeId).Distinct()];
 
-        PlayerMapResourceType[] types = await context.MapResourceTypes
+        var typeRows = await context.MapResourceTypes
             .AsNoTracking()
             .Where(type => typeIds.Contains(type.Id))
             .OrderBy(type => type.Id)
-            .Select(type => new PlayerMapResourceType { Id = type.Id, Code = type.Code, DisplayName = type.DisplayName, IconPath = type.IconPath })
+            .Select(type => new { type.Id, type.Code, type.DisplayName, type.IconPath, type.RequiresResearchToExtract })
             .ToArrayAsync(cancelToken);
+
+        int[] gatedTypeIds = [.. typeRows.Where(type => type.RequiresResearchToExtract).Select(type => type.Id)];
+
+        Dictionary<int, string> requiredTechnologyNames = await ReadRequiredTechnologyNamesAsync(context, request, gatedTypeIds, cancelToken);
+
+        PlayerMapResourceType[] types = [.. typeRows.Select(type => new PlayerMapResourceType
+        {
+            Id = type.Id,
+            Code = type.Code,
+            DisplayName = type.DisplayName,
+            IconPath = type.IconPath,
+            RequiredTechnologyName = requiredTechnologyNames.GetValueOrDefault(type.Id)
+        })];
 
         return ServiceResult<PlayerMapResources>.Succeed(new PlayerMapResources
         {
@@ -145,6 +159,35 @@ internal class GetPlayerMapResourcesHandler(
             Types = types,
             Assets = assetAmounts.Assets
         });
+    }
+
+    /// <summary>
+    /// The technology each type the Player has yet to research is waiting for, by type id. Where several grant one, the lowest technology id.
+    /// </summary>
+    /// <param name="gatedTypeIds">The types that require research. Empty costs no query.</param>
+    private static async Task<Dictionary<int, string>> ReadRequiredTechnologyNamesAsync(
+        AscendantEmpireContext context,
+        GetPlayerMapResourcesRequest request,
+        int[] gatedTypeIds,
+        CancellationToken cancelToken)
+    {
+        if (gatedTypeIds.Length == 0)
+        {
+            return [];
+        }
+
+        HashSet<int> researchedTypeIds = await MapResourceResearch.ReadResearchedTypeIdsAsync(context, request.GameId, request.PlayerId, cancelToken);
+        int[] waitingTypeIds = [.. gatedTypeIds.Except(researchedTypeIds)];
+
+        var grants = await context.TechnologyGrants
+            .Where(grant => grant.TargetType == TechnologyGrantTargetType.MapResourceType && grant.GrantEffect == TechnologyGrantEffect.Unlock)
+            .Where(grant => waitingTypeIds.Contains(grant.TargetId))
+            .Select(grant => new { grant.TargetId, grant.TechnologyId, grant.Technology.DisplayName })
+            .ToListAsync(cancelToken);
+
+        return grants
+            .GroupBy(grant => grant.TargetId)
+            .ToDictionary(group => group.Key, group => group.MinBy(grant => grant.TechnologyId)!.DisplayName);
     }
 
     /// <summary>

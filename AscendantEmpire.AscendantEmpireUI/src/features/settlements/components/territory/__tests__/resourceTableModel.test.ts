@@ -34,6 +34,7 @@ function resource(overrides: Partial<PlayerMapResource>): PlayerMapResource {
     code: "berries",
     displayName: "Berries",
     iconPath: "/berries.png",
+    requiredTechnologyName: null,
     isObserved: true,
     estimatedQuantity: 30,
     assetAmounts: [],

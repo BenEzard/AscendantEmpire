@@ -95,7 +95,7 @@ This `request.json` asks whether faster regrowth on Grassland saves a Settler th
 | Part | What it does |
 | --- | --- |
 | [FoodSimulationScenario](../../AscendantEmpire.Application/Features/FoodSimulator/Classes/FoodSimulationScenario.cs) | What to play: the Settler, the land, when it founds, the rations, the technologies that arrive and how many Rounds. |
-| [FoodSimulationValues](../../AscendantEmpire.Application/Features/FoodSimulator/Classes/FoodSimulationValues.cs) | The figures to play it with. From the catalogue: Biomes, MapResource types, diets, the Settler design, the village's build points and the yield bonuses each technology grants. From code: [FoodSimulationRules](../../AscendantEmpire.Application/Features/FoodSimulator/Classes/FoodSimulationRules.cs), which start at the calculators' own constants. |
+| [FoodSimulationValues](../../AscendantEmpire.Application/Features/FoodSimulator/Classes/FoodSimulationValues.cs) | The figures to play it with. From the catalogue: Biomes, MapResource types, diets, the Settler design, the village's build points, and the yield bonuses and MapResource types each technology grants. From code: [FoodSimulationRules](../../AscendantEmpire.Application/Features/FoodSimulator/Classes/FoodSimulationRules.cs), which start at the calculators' own constants. |
 | [FoodSimulationTrial](../../AscendantEmpire.Application/Features/FoodSimulator/Classes/FoodSimulationTrial.cs) | The changes to try out. Anything left unset keeps the game's current value. |
 | [FoodSimulationValuesReader](../../AscendantEmpire.Application/Features/FoodSimulator/Services/FoodSimulationValuesReader.cs) | Loads those figures from the live catalogue rather than the seed classes, so edits made in the Entity Setup Tool count. If the catalogue is incomplete it names everything missing. |
 | [FoodSimulation](../../AscendantEmpire.Application/Features/FoodSimulator/Services/FoodSimulation.cs) | Plays the scenario. Pure: it never touches the database, and the same inputs always give the same result. |
@@ -156,7 +156,7 @@ A figure the game could not play with is refused, such as no food per new person
 
 ### Technology and modifiers
 
-A scenario names the technologies that arrive and the Round each one counts from. Their yield bonuses are the technology's real grants. They count in both runs of a comparison, because a real technology is part of the game as it stands. Bonuses to a tile's yield and to a MapResource's harvest both count. A technology that grants neither is refused, because it would change nothing here.
+A scenario names the technologies that arrive and the Round each one counts from. What they bring is the technology's real grants. They count in both runs of a comparison, because a real technology is part of the game as it stands. Bonuses to a tile's yield and to a MapResource's harvest both count, and so does opening a MapResource type that requires research: until then its patches feed nobody and are not harvested, though they still regrow. A technology that grants none of these is refused, because it would change nothing here.
 
 A trial can also carry modifiers entered by hand, for bonuses no technology grants yet: yield by resource and Biome, labour requirement by Biome, take rate by extraction method, and the maximum yield bonus of a MapResource by Biome and Geography (`patchYieldModifiers` in the API; the page sets no Geography). Leaving out the Biome, Geography or method applies one to all of them. They count only in the trial's run.
 
@@ -167,7 +167,7 @@ Research itself is not simulated, and a technology's prerequisites are not check
 ## What it leaves out
 
 - **Anything rolled for.** Starvation kills the average share of its casualties, where the game rolls a share each time. A MapResource's yield bonus counts at half its maximum every Round, which is what the game's roll averages. Patches never spread or reseed, so an exhausted patch stays empty.
-- **What technology does beyond bonuses.** Only yield bonuses are read from a technology. MapResource yields that need research are not harvested, even when the technology that opens them is scheduled.
+- **What technology does beyond food.** Only yield bonuses and the MapResource types it opens are read from a technology.
 - **Discovery.** Every patch in the scenario counts as already discovered.
 - **Everything else that moves food or people:** combat, trade, camps, further Settlements, and buildings beyond the storage a new village has.
 

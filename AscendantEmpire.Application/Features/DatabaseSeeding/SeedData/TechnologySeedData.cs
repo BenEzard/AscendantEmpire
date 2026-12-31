@@ -974,7 +974,8 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.POULTRY },
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.EGGS },
-                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.FEATHERS }
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.FEATHERS },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "game-birds" }
                 ],
                 YieldModifierGrants =
                 [
@@ -1485,6 +1486,7 @@ internal static class TechnologySeedData
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SmallGameHunting" },
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "WoodTools" }
                 ],
+                Grants = [new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "fish" }],
                 YieldModifierGrants =
                 [
                     new UpsertTechnologyYieldModifierGrantDto
@@ -1585,7 +1587,9 @@ internal static class TechnologySeedData
                 Grants =
                 [
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.MUTTON },
-                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.GOAT_MEAT }
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.GOAT_MEAT },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "sheep" },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "ibex" }
                 ]
             },
             new UpsertTechnologyDto
@@ -3192,7 +3196,12 @@ internal static class TechnologySeedData
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.CAMEL_MEAT },
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.EQUINE_MEAT },
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.BEEF },
-                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.BIG_GAME_MEAT }
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.BIG_GAME_MEAT },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "bison" },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "camels" },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "horses" },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "donkeys" },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "elephants" }
                 ]
             },
             new UpsertTechnologyDto

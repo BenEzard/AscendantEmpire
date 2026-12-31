@@ -18,7 +18,7 @@ public interface IFoodSimulatorValues
     /// <summary>The troops a Settler starts a Game with, or null where the catalogue sets none.</summary>
     int? SettlerSpawnSize { get; }
 
-    /// <summary>The technologies a scenario can schedule, which are the ones that grant a yield bonus.</summary>
+    /// <summary>The technologies a scenario can schedule, which are the ones that grant a yield bonus or open a MapResource.</summary>
     IReadOnlyCollection<int> SchedulableTechnologyIds { get; }
 
     IReadOnlyCollection<IFoodSimulatorBiome> Biomes { get; }

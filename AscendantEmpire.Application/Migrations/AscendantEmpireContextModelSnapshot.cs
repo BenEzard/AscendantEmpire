@@ -1986,7 +1986,7 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("MapResourceTypeId")
                         .HasColumnType("int");
 
-                    b.Property<int>("FirstSeenOnRound")
+                    b.Property<int?>("FirstSeenOnRound")
                         .HasColumnType("int");
 
                     b.Property<int>("GameId")

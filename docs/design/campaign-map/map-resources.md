@@ -57,9 +57,7 @@ behave. Its kinds are set by flags:
   can author a tile that gives up an Oak Plank or a sword. See
   [assets-data-model.md](../assets-data-model.md).
 - **Extraction method.** Each MapResourceType has one: e.g. Gather, Hunt, Fell, Mine, Fish, or **Capture** (horses), which succeeds with a `CaptureLikelihood`. Extracting always reduces the quantity on the tile.
-- **Research first (some MapResourceTypes).** A MapResourceType may require research before it can
-  be extracted (e.g. Berry research before anyone in the empire can take berries). Others can be
-  extracted as soon as they are discovered. See [Discovery](#discovery).
+- **Research first (some MapResourceTypes).** A MapResourceType may require research before it can be extracted (`RequiresResearchToExtract`). It is researched when the Player discovers a technology that grants the type (see [technology.md](../technology.md#catalogue)), which can be before they have ever seen one. Until then a discovered patch is visible but gives that Player nothing: no Settlement harvests it, and no Force takes it or feeds from it. Its tooltip names the technology it needs. Other types can be extracted as soon as they are discovered.
 - **Each yielded Asset can be switched on and off.** Each Asset in a MapResourceType's yield
   can be switched on and off per Player by game mechanics (e.g. a tech). Extracting gives only the
   Assets that are switched on for that Player; the quantity on the tile still goes down by the
@@ -90,10 +88,7 @@ rather than read as a patch stripped bare, and a yield the Player has not switch
 nothing. Eating a patch lowers its own `Quantity`, floored at 0; it never touches the tile's `Taken`,
 which measures the biome's rate rather than a stock.
 
-A patch is **not** gated on discovery. It is physical food, and a Force camped on it eats whether or
-not the Player has surveyed it. What the Player is *told* a tile feeds is gated on discovery, and on
-their estimate rather than the true quantity, so the toolbar can read lower than the tile really
-feeds — see [support-indicator.md](support-indicator.md#what-the-toolbars-figure-means).
+A patch whose type requires research feeds only the Forces of a Player who has done it. A patch is **not** gated on discovery: a Force camped on one it can use eats whether or not the Player has surveyed it. What the Player is *told* a tile feeds is gated on discovery as well, and on their estimate rather than the true quantity, so the toolbar can read lower than the tile really feeds — see [support-indicator.md](support-indicator.md#what-the-toolbars-figure-means).
 
 The end of each round grows an eaten patch back, as [End of round order](#end-of-round-order) describes. The [support indicator](support-indicator.md)'s forecast does not model that regrowth, so it forecasts a patch as a stock that only ever falls.
 
@@ -103,9 +98,7 @@ A Player can order the Forces standing on a tile to load what its MapResources y
 
 Taking differs from feeding in the ways the Player's involvement implies:
 
-- it is **gated on discovery**, and on `RequiresResearchToExtract`, because a Player cannot order a Force
-  to work a patch they do not know is there or do not yet know how to work. Feeding is physical and
-  needs neither;
+- it is **gated on discovery**, because a Player cannot order a Force to work a patch they do not know is there. Feeding is not. Both need the research a type requires;
 - a yield switched off is **dropped**, and an instance whose every yield is off is not takeable at all,
   since loading it would strip the tile and hand the Force nothing;
 - a yield the Player leaves out of the plan is dropped the same way, since the units are charged for the Asset that was asked for and whatever else they held is not extracted;
@@ -371,10 +364,7 @@ Many MapResources are not automatically visible and must be **discovered**.
   **settlement**, gives an even higher chance.
 - First-time discovery of some MapResources (e.g. metals) adds a **new technology-tree item** that
   must be researched before the empire can use the material.
-- When a Player first sees a MapResourceType, a "Research X" item is added to their tech list.
-  Researching it makes the Player far more likely to discover other instances of that **specific**
-  MapResourceType. For a MapResourceType that requires research before extraction, the Player
-  **cannot extract** it until this is researched (e.g. no berries before Berry research).
+- When a Player first sees a MapResourceType, a "Research X" item is added to their tech list. Researching it makes the Player far more likely to discover other instances of that **specific** MapResourceType. The research a type needs before extraction is separate, and comes from the technology that grants the type.
 - An instance created by **spread** is automatically discovered by every Player who had discovered
   the instance it spread from.
 
@@ -522,7 +512,7 @@ with an optional starting quantity and optional pinned scenario.
 | `MapResourceInstance` | An instance on a tile: its slot (1 or 2), `Quantity`, `FirstWorkedQuantity`, `SpreadLimit`, the Round it went dormant, and its `EstimationFuzzyFactor`. |
 | `MapResourceInstanceAmount` | A Distribution instance's own amount of each Asset. |
 | `MapResourceInstanceLayer` | A stratified instance's layers: Asset (null when empty), quantity, fuzzy factor. |
-| `PlayerMapResourceTypeKnowledge` | The Round a Player first saw a MapResourceType, and the Round they researched it. |
+| `PlayerMapResourceTypeKnowledge` | The Round a Player first saw a MapResourceType, and the Round a technology researched it for them. Either can come first, so either can be null. |
 | `PlayerKnownMapResource` | The instances a Player has discovered, and the deepest layer they have surveyed. |
 | `PlayerSeenMapResource` | The MapResources a Player last saw, per tile and slot, which is what their map shows out of sight. |
 | `PlayerMapResourceModifier` | [Player modifiers](#player-modifiers). |

@@ -89,6 +89,9 @@ export type TileMapResourceMarker = {
   // player has discovered the resource and the title is where that knowledge is kept.
   iconPath: string | null;
 
+  // The technology that would let the player use it, or null when nothing is stopping them.
+  requiredTechnologyName: string | null;
+
   // The player's own estimate, in whole units, or null where there is no number to give: the tile is out of sight, or the resource holds its quantity in
   // layers to survey or in assetAmounts. Never the true quantity, which the server does not send.
   estimatedQuantity: number | null;

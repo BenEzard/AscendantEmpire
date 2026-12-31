@@ -134,7 +134,7 @@ internal sealed class TileFoodDisclosureReader(
     }
 
     /// <summary>
-    /// Every patch on the tile the Player has discovered, with what their estimate of it amounts to in each Asset it yields.
+    /// Every patch on the tile the Player has discovered and can feed from, with what their estimate of it amounts to in each Asset it yields.
     /// </summary>
     /// <remarks>
     /// An exhausted patch is left out, as it is from the map, so the breakdown does not name a patch the tile no longer shows.
@@ -169,6 +169,7 @@ internal sealed class TileFoodDisclosureReader(
                 type.DisplayName,
                 type.IsStratified,
                 type.IsDistribution,
+                type.RequiresResearchToExtract,
                 yield.AssetId,
                 yield.AmountPerUnit,
                 yield.IsEnabledByDefault
@@ -182,6 +183,10 @@ internal sealed class TileFoodDisclosureReader(
 
         IReadOnlyDictionary<(int TypeId, int AssetId), bool> switchesByYield = await MapResourceYieldSwitches.ReadAsync(context, gameId, playerId, cancelToken);
 
+        HashSet<int> researchedTypeIds = rows.Any(row => row.RequiresResearchToExtract)
+            ? await MapResourceResearch.ReadResearchedTypeIdsAsync(context, gameId, playerId, cancelToken)
+            : [];
+
         // The same key the estimate is derived from everywhere else, so the toolbar's total is built out of the very figures drawn beside it.
         long gameSeed = await context.GameIndex
             .Where(game => game.Id == gameId)
@@ -191,6 +196,7 @@ internal sealed class TileFoodDisclosureReader(
         return
         [
             .. rows
+                .Where(row => row.RequiresResearchToExtract == false || researchedTypeIds.Contains(row.TypeId))
                 .OrderBy(row => row.Slot)
                 .ThenBy(row => row.AssetId)
                 .Select(row => new EstimatedPatch(

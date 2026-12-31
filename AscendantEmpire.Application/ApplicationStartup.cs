@@ -286,6 +286,7 @@ public static class ApplicationStartup
         services.AddScoped<IPlayerOfficerRankUnlockService, PlayerOfficerRankUnlockService>();
         services.AddScoped<IPlayerUnitUnlockService, PlayerUnitUnlockService>();
         services.AddScoped<IPlayerAssetUnlockService, PlayerAssetUnlockService>();
+        services.AddScoped<IPlayerMapResourceResearchService, PlayerMapResourceResearchService>();
         services.AddScoped<IExperienceAllocator, ExperienceAllocator>();
         services.AddScoped<IExperienceAccrualReader, ExperienceAccrualReader>();
 

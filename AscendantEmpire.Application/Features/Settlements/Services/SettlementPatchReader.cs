@@ -66,7 +66,9 @@ internal sealed class SettlementPatchReader(
         int[] typeIds = [.. instances.Select(instance => instance.MapResourceTypeId).Distinct()];
         int[] distributionIds = [.. instances.Where(instance => instance.IsDistribution).Select(instance => instance.Id)];
 
-        HashSet<int> researchedTypeIds = await ReadResearchedTypeIdsAsync(context, gameId, playerId, [.. instances.Where(instance => instance.RequiresResearchToExtract).Select(instance => instance.MapResourceTypeId).Distinct()], cancelToken);
+        HashSet<int> researchedTypeIds = instances.Any(instance => instance.RequiresResearchToExtract)
+            ? await MapResourceResearch.ReadResearchedTypeIdsAsync(context, gameId, playerId, cancelToken)
+            : [];
 
         var yieldsByTypeId = (await context.MapResourceTypeYields
             .AsNoTracking()
@@ -170,20 +172,5 @@ internal sealed class SettlementPatchReader(
         return patchesByTileId.ToDictionary(
             entry => entry.Key,
             entry => (IReadOnlyList<SettlementPatch>)[.. entry.Value.OrderBy(patch => patch.Slot).ThenBy(patch => patch.MapResourceInstanceId)]);
-    }
-
-    private static async Task<HashSet<int>> ReadResearchedTypeIdsAsync(AscendantEmpireContext context, int gameId, int playerId, int[] gatedTypeIds, CancellationToken cancelToken)
-    {
-        if (gatedTypeIds.Length == 0)
-        {
-            return [];
-        }
-
-        return [.. await context.PlayerMapResourceTypeKnowledge
-            .Where(knowledge => knowledge.GameId == gameId && knowledge.PlayerId == playerId)
-            .Where(knowledge => gatedTypeIds.Contains(knowledge.MapResourceTypeId))
-            .Where(knowledge => knowledge.ResearchedOnRound != null)
-            .Select(knowledge => knowledge.MapResourceTypeId)
-            .ToListAsync(cancelToken)];
     }
 }

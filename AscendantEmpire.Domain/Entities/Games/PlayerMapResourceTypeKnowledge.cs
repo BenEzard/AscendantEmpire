@@ -5,11 +5,11 @@ namespace AscendantEmpire.Domain.Entities.Games;
 /// </summary>
 /// <remarks>
 /// <para>
-/// First sight of a type adds a "Research X" item to the Player's tech list. Researching it makes them far more likely to discover other instances of that type, and, for a
-/// type that <c>RequiresResearchToExtract</c>, is what lets them extract it at all. See "Discovery" in <c>docs/design/campaign-map/map-resources.md</c>.
+/// Research comes from discovering a technology that grants the type (<c>IPlayerMapResourceResearchService</c>). It is what lets the Player extract a type that
+/// <c>RequiresResearchToExtract</c>, or feed from it. See "Research first" in <c>docs/design/campaign-map/map-resources.md</c>.
 /// </para>
 /// <para>
-/// Stands in for the research state until Technology is modelled, in the style of <c>PlayerUnlockedComponent</c>: no row means the Player has never seen the type.
+/// A type can be researched before it is ever seen, so either Round can be set without the other. No row means neither has happened.
 /// </para>
 /// </remarks>
 public class PlayerMapResourceTypeKnowledge
@@ -27,9 +27,9 @@ public class PlayerMapResourceTypeKnowledge
     public int GameId { get; set; }
 
     /// <summary>
-    /// The Round the Player first saw an instance of the type.
+    /// The Round the Player first saw an instance of the type, or <see langword="null"/> while they have researched it but not yet seen one.
     /// </summary>
-    public int FirstSeenOnRound { get; set; }
+    public int? FirstSeenOnRound { get; set; }
 
     /// <summary>
     /// The Round the Player finished researching the type, or <see langword="null"/> while they have not.

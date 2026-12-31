@@ -477,6 +477,17 @@ internal class GetTileSustenanceHandlerTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("The toolbar's food total counts a discovered patch only when the Player can feed from it.")]
+    public async Task ShouldCountAPatchOnlyWhenItsResearchIsDoneAsync([Values] bool requiresResearch, [Values] bool isResearched)
+    {
+        await AddForceAsync(troops: 10);
+        await AddDiscoveredPatchAsync(quantity: 600, fuzzyFactor: 0m, requiresResearch: requiresResearch, isResearched: isResearched);
+
+        ServiceResult<TileSustenance> result = await HandleAsync(_SEEN_X, _SEEN_Y);
+
+        Assert.That(result.SuccessValue!.IsTotalEstimated, Is.EqualTo(!requiresResearch || isResearched));
+    }
+
     [Test, Description("With no Force of the Player's left to feed there is no diet to price the tile against, so no total is given rather than a made-up one.")]
     public async Task ShouldReturnNoTotalWhenThePlayerHasNothingThatEatsAsync()
     {
@@ -577,7 +588,7 @@ internal class GetTileSustenanceHandlerTests : InMemoryTestBase
     /// </summary>
     /// <param name="fuzzyFactor">How wide the Player's estimate of it may be. A factor of 0 is an estimate that happens to be exact; null is no estimate at all.</param>
     /// <param name="isDiscovered">Whether the Player has found it. An undiscovered patch is on the tile but not on their map.</param>
-    private async Task AddDiscoveredPatchAsync(long quantity, decimal? fuzzyFactor, bool isDiscovered = true)
+    private async Task AddDiscoveredPatchAsync(long quantity, decimal? fuzzyFactor, bool isDiscovered = true, bool requiresResearch = false, bool isResearched = false)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -592,12 +603,18 @@ internal class GetTileSustenanceHandlerTests : InMemoryTestBase
             DisplayName = "Berries",
             MapResourceCategoryId = category.Id,
             ExtractionMethod = ExtractionMethod.Gather,
+            RequiresResearchToExtract = requiresResearch,
             DiscoveryLikelihood = 1.0m
         };
 
         context.MapResourceTypes.Add(type);
 
         await context.SaveChangesAsync();
+
+        if (isResearched)
+        {
+            context.PlayerMapResourceTypeKnowledge.Add(new PlayerMapResourceTypeKnowledge { GameId = _GAME_ID, PlayerId = _PLAYER_ID, MapResourceTypeId = type.Id, ResearchedOnRound = 1 });
+        }
 
         context.MapResourceTypeYields.Add(new MapResourceTypeYield
         {

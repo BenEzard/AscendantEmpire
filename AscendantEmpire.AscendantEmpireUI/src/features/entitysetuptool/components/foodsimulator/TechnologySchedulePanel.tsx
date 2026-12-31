@@ -77,7 +77,7 @@ export default function TechnologySchedulePanel({
 
       <section aria-label="Technologies">
         <h3 className="text-sm font-semibold text-slate-900">Technologies: count in both runs</h3>
-        <p className="mb-2 text-xs text-slate-600">Only technologies that grant a yield bonus are listed.</p>
+        <p className="mb-2 text-xs text-slate-600">Only technologies that grant a yield bonus or let a MapResource be extracted are listed.</p>
 
         {technologies.map((technology) => {
           const name = nameOf(technology.technologyId);

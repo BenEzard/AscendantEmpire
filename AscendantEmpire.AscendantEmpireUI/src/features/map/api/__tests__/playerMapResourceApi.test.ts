@@ -19,7 +19,7 @@ describe("getPlayerMapResources", () => {
     get.mockResolvedValue({
       data: {
         resources: [{ x: 3, y: 4, slot: 2, mapResourceTypeId: 7, isObserved: true, estimatedQuantity: 1250.5 }],
-        types: [{ id: 7, code: "BERRY", displayName: "Berries", iconPath: "/resources/food/berries_40px.png" }],
+        types: [{ id: 7, code: "BERRY", displayName: "Berries", iconPath: "/resources/food/berries_40px.png", requiredTechnologyName: "Foraging" }],
       },
     });
 
@@ -32,6 +32,7 @@ describe("getPlayerMapResources", () => {
         code: "BERRY",
         displayName: "Berries",
         iconPath: "/resources/food/berries_40px.png",
+        requiredTechnologyName: "Foraging",
         isObserved: true,
         estimatedQuantity: 1250.5,
         assetAmounts: [],

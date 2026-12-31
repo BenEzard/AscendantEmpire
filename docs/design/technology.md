@@ -223,7 +223,7 @@ target type — an Asset, an Asset meta-category, a unit component, a unit templ
 The upsert validates that it resolves; nothing re-checks it afterwards, so a target deleted later leaves
 the grant dangling, and the read reports that rather than hiding it.
 
-Discovery applies the `Unlock` grants that name a unit component or an Asset. A component also unlocks any global template it completes, and an Asset also unlocks its meta-category if the player does not have it, so a meta-category outside the starter set needs no grant of its own. Grants naming a meta-category, a unit template or a map resource type, and every `Obsolete` grant, are stored but not applied. The unlocks are reconciled whenever the player discovers anything, so a grant added to a technology they already hold reaches them at their next discovery.
+Discovery applies the `Unlock` grants that name a unit component, an Asset or a map resource type. A component also unlocks any global template it completes, and an Asset also unlocks its meta-category if the player does not have it, so a meta-category outside the starter set needs no grant of its own. A map resource type is marked as researched, which lets the player extract a type that requires it (see "Research first" in [map-resources.md](campaign-map/map-resources.md#mapresourcetypes)). Grants naming a meta-category or a unit template, and every `Obsolete` grant, are stored but not applied. The unlocks are reconciled whenever the player discovers anything, so a grant added to a technology they already hold reaches them at their next discovery.
 
 ### Per-player state
 
@@ -277,7 +277,7 @@ A technology's child collections, requirements included, are **replaced wholesal
 
 ## Seed data
 
-Two seed targets, `ExperienceTypes` and `Technologies`. Technologies depend on ExperienceTypes, and on the Biomes, Geographies and Assets their grants, requirements and costs name. Both run through the same upsert the Entity Setup Tool uses, so seeding and hand-editing cannot diverge.
+Two seed targets, `ExperienceTypes` and `Technologies`. Technologies depend on ExperienceTypes, and on the Biomes, Geographies, Assets, unit components and MapResourceTypes their grants, requirements and costs name. Both run through the same upsert the Entity Setup Tool uses, so seeding and hand-editing cannot diverge.
 
 The technology catalogue lives in `TechnologySeedData.cs` and is **authored by hand** — that file is the
 source of truth, and nothing generates it. Its own remarks record the authoring conventions and what in it

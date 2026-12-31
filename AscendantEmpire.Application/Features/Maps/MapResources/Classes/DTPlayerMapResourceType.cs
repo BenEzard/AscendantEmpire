@@ -11,4 +11,6 @@ public class DTPlayerMapResourceType : IPlayerMapResourceType
     public string DisplayName { get; set; } = string.Empty;
 
     public string? IconPath { get; set; }
+
+    public string? RequiredTechnologyName { get; set; }
 }

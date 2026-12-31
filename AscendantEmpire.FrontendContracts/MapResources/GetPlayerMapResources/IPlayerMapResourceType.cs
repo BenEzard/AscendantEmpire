@@ -18,4 +18,9 @@ public interface IPlayerMapResourceType
     /// The image to draw on the tile, or <see langword="null"/> for a type that is already said by its Biome.
     /// </summary>
     string? IconPath { get; }
+
+    /// <summary>
+    /// The technology that would let the Player extract the type, or <see langword="null"/> when nothing is stopping them.
+    /// </summary>
+    string? RequiredTechnologyName { get; }
 }

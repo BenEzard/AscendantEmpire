@@ -23,6 +23,7 @@ export function groupMapResourcesByTile(resources: readonly PlayerMapResource[])
       slot: resource.slot,
       name: resource.displayName,
       iconPath: resource.iconPath,
+      requiredTechnologyName: resource.requiredTechnologyName,
       estimatedQuantity: resource.estimatedQuantity,
       // The wire says displayName and the marker says name, matching the type's own field above.
       assetAmounts: resource.assetAmounts.map((amount) => ({
@@ -82,13 +83,16 @@ export function drawableAssetAmounts(marker: TileMapResourceMarker): readonly Ti
  * Off live sight it carries no amounts, so it falls back to its own name, as does one whose every asset is a trace.
  *
  * Tilded, because a quantity the player is shown for a patch is always their own fuzzed estimate of it and never the true amount.
+ *
+ * One the player cannot use yet says what it is waiting for: "Deer (~40) – needs Tracking".
  */
 export function describeMapResource(marker: TileMapResourceMarker): string {
+  const need = marker.requiredTechnologyName == null ? "" : ` – needs ${marker.requiredTechnologyName}`;
   const drawable = drawableAssetAmounts(marker);
 
   if (drawable.length > 0) {
-    return `${marker.name}: ${drawable.map((amount) => `${amount.name} (${formatEstimatedAmount(amount.estimatedAmount)})`).join(", ")}`;
+    return `${marker.name}: ${drawable.map((amount) => `${amount.name} (${formatEstimatedAmount(amount.estimatedAmount)})`).join(", ")}${need}`;
   }
 
-  return marker.estimatedQuantity == null ? marker.name : `${marker.name} (${formatEstimatedAmount(marker.estimatedQuantity)})`;
+  return marker.estimatedQuantity == null ? `${marker.name}${need}` : `${marker.name} (${formatEstimatedAmount(marker.estimatedQuantity)})${need}`;
 }

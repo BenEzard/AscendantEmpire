@@ -131,6 +131,33 @@ internal class FoodSimulationTests
         }
     }
 
+    [Test, Description("A patch that requires research gives nothing until the Round its technology arrives, then counts from that Round's harvest.")]
+    public void ShouldWorkAGatedPatchOnlyFromItsTechnologysRound()
+    {
+        const int FROM_ROUND = 9;
+
+        FoodSimulationValues values = BuildTrialValues();
+
+        values = values with
+        {
+            MapResourceTypes = values.MapResourceTypes.ToDictionary(entry => entry.Key, entry => entry.Value with { RequiresResearchToExtract = true }),
+            YieldModifiersByTechnologyId = new Dictionary<int, IReadOnlyList<YieldModifier>>(),
+            ExtractableTypeIdsByTechnologyId = new Dictionary<int, IReadOnlyList<int>> { [_TECHNOLOGY_ID] = [_BERRIES_TYPE_ID] }
+        };
+
+        // Fed from its cargo, so the village is finished and harvesting by then without the patch.
+        FoodSimulationScenario scenario = BuildTrialScenario() with { StartingForage = _AMPLE_FORAGE };
+
+        FoodSimulationResult without = FoodSimulation.Run(scenario, values);
+        FoodSimulationResult with = FoodSimulation.Run(scenario with { Technologies = [new FoodSimulationTechnology(_TECHNOLOGY_ID, FROM_ROUND)] }, values);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(with.Rounds.Take(FROM_ROUND - 1), Is.EqualTo(without.Rounds.Take(FROM_ROUND - 1)));
+            Assert.That(with.Rounds[FROM_ROUND - 1].FoodProduced, Is.GreaterThan(without.Rounds[FROM_ROUND - 1].FoodProduced));
+        }
+    }
+
     [Test, Description("A technology that would change nothing, and a trial value the game could not hold, are refused rather than giving a misleading comparison.")]
     public void ShouldRefuseATechnologyOrTrialThatCannotBePlayed()
     {

@@ -86,17 +86,9 @@ internal sealed class TakeableMapResourceReader(ILogger<TakeableMapResourceReade
             await MapResourceYieldSwitches.ReadAsync(context, gameId, playerId, cancelToken);
 
         // Only needed for the types that actually say they need it, so a catalogue of freely gathered resources costs no second query.
-        int[] researchGatedTypeIds = [.. rows.Where(row => row.RequiresResearchToExtract).Select(row => row.MapResourceTypeId).Distinct()];
-
-        HashSet<int> researchedTypeIds = researchGatedTypeIds.Length == 0
-            ? []
-            : [.. await context.PlayerMapResourceTypeKnowledge
-                .Where(knowledge => knowledge.GameId == gameId)
-                .Where(knowledge => knowledge.PlayerId == playerId)
-                .Where(knowledge => researchGatedTypeIds.Contains(knowledge.MapResourceTypeId))
-                .Where(knowledge => knowledge.ResearchedOnRound != null)
-                .Select(knowledge => knowledge.MapResourceTypeId)
-                .ToListAsync(cancelToken)];
+        HashSet<int> researchedTypeIds = rows.Any(row => row.RequiresResearchToExtract)
+            ? await MapResourceResearch.ReadResearchedTypeIdsAsync(context, gameId, playerId, cancelToken)
+            : [];
 
         var takeable = new Dictionary<int, List<TakeableMapResource>>();
 

@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.Depletion.Classes;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 
 using Microsoft.EntityFrameworkCore;
@@ -23,21 +24,27 @@ internal sealed class TileFoodStockReader : ITileFoodStockReader
             return new Dictionary<int, IReadOnlyCollection<TileMapResourceStock>>();
         }
 
-        // An instance has no navigation to its type, so the yields are joined rather than projected through one. An instance whose type yields nothing drops
-        // out, which is what an inner join should do here: there is no Asset to eat.
+        // An instance has no navigation to its type, so the type and its yields are joined rather than projected through one. An instance whose type yields
+        // nothing drops out, which is what an inner join should do here: there is no Asset to eat.
         var rows = await context.MapResourceInstances
             .Where(instance => instance.GameId == gameId)
             .Where(instance => distinctTileIds.Contains(instance.CampaignMapId))
             .Join(
-                context.MapResourceTypeYields,
+                context.MapResourceTypes,
                 instance => instance.MapResourceTypeId,
+                type => type.Id,
+                (instance, type) => new { Instance = instance, type.RequiresResearchToExtract })
+            .Join(
+                context.MapResourceTypeYields,
+                row => row.Instance.MapResourceTypeId,
                 yield => yield.MapResourceTypeId,
-                (instance, yield) => new
+                (row, yield) => new
                 {
-                    instance.CampaignMapId,
-                    InstanceId = instance.Id,
-                    instance.MapResourceTypeId,
-                    instance.Quantity,
+                    row.Instance.CampaignMapId,
+                    InstanceId = row.Instance.Id,
+                    row.Instance.MapResourceTypeId,
+                    row.Instance.Quantity,
+                    row.RequiresResearchToExtract,
                     yield.AssetId,
                     yield.AmountPerUnit,
                     yield.IsEnabledByDefault
@@ -51,7 +58,12 @@ internal sealed class TileFoodStockReader : ITileFoodStockReader
 
         IReadOnlyDictionary<(int TypeId, int AssetId), bool> switchesByYield = await MapResourceYieldSwitches.ReadAsync(context, gameId, playerId, cancelToken);
 
+        HashSet<int> researchedTypeIds = rows.Any(row => row.RequiresResearchToExtract)
+            ? await MapResourceResearch.ReadResearchedTypeIdsAsync(context, gameId, playerId, cancelToken)
+            : [];
+
         return rows
+            .Where(row => row.RequiresResearchToExtract == false || researchedTypeIds.Contains(row.MapResourceTypeId))
             .GroupBy(row => row.CampaignMapId)
             .ToDictionary(
                 group => group.Key,

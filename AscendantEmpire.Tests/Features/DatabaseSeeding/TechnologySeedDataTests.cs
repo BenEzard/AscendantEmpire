@@ -313,6 +313,22 @@ internal class TechnologySeedDataTests
         Assert.That(new TechnologySeedStep().DependsOn, Is.SupersetOf(new[] { SeedTarget.Biomes, SeedTarget.Geographies, SeedTarget.MapResourceTypes }));
     }
 
+    [Test, Description("Exactly the seeded MapResources that require research are granted by a technology, so none is locked for good and no grant does nothing.")]
+    public void ShouldGrantExactlyTheMapResourcesThatRequireResearch()
+    {
+        Dictionary<string, int> assetIdsByCode = MapResourceTypeSeedData.AssetCodes.Distinct().Select((code, index) => (code, index)).ToDictionary(asset => asset.code, asset => asset.index + 1);
+
+        IEnumerable<string> gatedCodes = MapResourceTypeSeedData.Build(assetIdsByCode).Types.Where(type => type.RequiresResearchToExtract).Select(type => type.Code);
+
+        IEnumerable<string> grantedCodes = _technologies
+            .SelectMany(technology => technology.Grants)
+            .Where(grant => grant.TargetType == TechnologyGrantTargetType.MapResourceType)
+            .Select(grant => grant.TargetCode)
+            .Distinct();
+
+        Assert.That(grantedCodes, Is.EquivalentTo(gatedCodes));
+    }
+
     [Test, Description("Every yield bonus names a seeded MapResource that Settlements harvest and that can be bonused, so a rename fails here rather than rejecting the whole seed batch.")]
     public void ShouldGrantYieldBonusesOnlyToSeededMapResourcesThatCanHaveOne()
     {

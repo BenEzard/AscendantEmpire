@@ -45,6 +45,9 @@ export interface PlayerMapResource {
    */
   iconPath: string | null;
 
+  /** The technology that would let the player extract the type, or null when nothing is stopping them. */
+  requiredTechnologyName: string | null;
+
   /**
    * Whether one of the player's observers can see the tile right now.
    *
@@ -86,6 +89,7 @@ type PlayerMapResourceTypeWireDto = {
   code?: string;
   displayName?: string;
   iconPath?: string | null;
+  requiredTechnologyName?: string | null;
 };
 
 /** One asset a distribution holds, described once for every amount naming it. */
@@ -128,6 +132,7 @@ export async function getPlayerMapResources(): Promise<PlayerMapResource[]> {
       code: type?.code ?? "",
       displayName: type?.displayName ?? "",
       iconPath: type?.iconPath ?? null,
+      requiredTechnologyName: type?.requiredTechnologyName ?? null,
       isObserved: resource.isObserved ?? false,
       estimatedQuantity: resource.estimatedQuantity ?? null,
       // An asset missing its id or its figure is dropped rather than defaulted, as a food source is in tileSustenanceApi: a wood listed as "0" would say it

@@ -10,6 +10,7 @@ const resource = (overrides: Partial<PlayerMapResource> = {}): PlayerMapResource
   code: "BERRY",
   displayName: "Berries",
   iconPath: "/resources/food/berries_40px.png",
+  requiredTechnologyName: null,
   isObserved: true,
   estimatedQuantity: 1250,
   assetAmounts: [],
@@ -37,6 +38,7 @@ const timber = (assetAmounts: readonly TileMapResourceAssetAmount[]): TileMapRes
   slot: 1,
   name: "Timber",
   iconPath: null,
+  requiredTechnologyName: null,
   estimatedQuantity: null,
   assetAmounts,
 });
@@ -59,7 +61,7 @@ describe("groupMapResourcesByTile", () => {
   it("keeps a resource whose type has no icon", () => {
     const byTile = groupMapResourcesByTile([resource({ displayName: "Wood", iconPath: null })]);
 
-    expect(byTile.get("3,4")).toEqual([{ slot: 1, name: "Wood", iconPath: null, estimatedQuantity: 1250, assetAmounts: [] }]);
+    expect(byTile.get("3,4")).toEqual([{ slot: 1, name: "Wood", iconPath: null, requiredTechnologyName: null, estimatedQuantity: 1250, assetAmounts: [] }]);
   });
 
   it("gives no entry for a tile with nothing on it", () => {
@@ -136,5 +138,12 @@ describe("describeMapResource", () => {
   /** Off live sight a distribution carries no amounts, and it is still named: the player found it, and it has not stopped existing. */
   it("names a distribution alone when it carries no drawable assets", () => {
     expect(describeMapResource(timber([assetAmount({ estimatedAmount: 0.4 })]))).toBe("Timber");
+  });
+
+  /** The player can see it but not use it, so the tooltip says why. Read off the wire's shape, so the name is known to reach the marker. */
+  it("names the technology a resource is waiting for", () => {
+    const [marker] = groupMapResourcesByTile([resource({ displayName: "Deer", estimatedQuantity: 40, requiredTechnologyName: "Tracking" })]).get("3,4")!;
+
+    expect(describeMapResource(marker)).toBe("Deer (~40) – needs Tracking");
   });
 });

@@ -9,9 +9,11 @@ using AscendantEmpire.BackendContracts.MapResources.GetPlayerMapResources;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
+using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Technologies;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -437,6 +439,45 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
         ServiceResult<PlayerMapResources> result = await HandleAsync();
 
         Assert.That(result.SuccessValue!.Types.Select(type => type.Code), Is.EqualTo(new[] { "TestBerry" }));
+    }
+
+    [Test, Description("A visible type names the technology that would let the Player use it, and stops once they have it.")]
+    public async Task ShouldNameTheTechnologyATypeIsWaitingForAsync([Values] bool requiresResearch, [Values] bool isResearched)
+    {
+        const string TECHNOLOGY_NAME = "Test Technology";
+
+        await PlaceAndDiscoverAsync(_berryTypeId, _SEEN_X, _SEEN_Y, _PLAYER_ID);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            MapResourceType berry = await context.MapResourceTypes.SingleAsync(type => type.Id == _berryTypeId);
+            berry.RequiresResearchToExtract = requiresResearch;
+
+            context.Technologies.Add(new Technology
+            {
+                Code = "TestTechnology",
+                DisplayName = TECHNOLOGY_NAME,
+                IconPath = string.Empty,
+                Era = TechnologyEra.Stone,
+                SortOrder = 1,
+                Grants = [new TechnologyGrant { TargetType = TechnologyGrantTargetType.MapResourceType, TargetId = _berryTypeId, GrantEffect = TechnologyGrantEffect.Unlock }]
+            });
+
+            if (isResearched)
+            {
+                context.PlayerMapResourceTypeKnowledge.Add(new PlayerMapResourceTypeKnowledge { GameId = _GAME_ID, PlayerId = _PLAYER_ID, MapResourceTypeId = _berryTypeId, ResearchedOnRound = 1 });
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        ServiceResult<PlayerMapResources> result = await HandleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.Resources, Has.Count.EqualTo(1));
+            Assert.That(result.SuccessValue.Types.Single().RequiredTechnologyName, Is.EqualTo(requiresResearch && !isResearched ? TECHNOLOGY_NAME : null));
+        }
     }
 
     [Test, Description("The quantity reported is the Player's fuzzed estimate, never the instance's true quantity.")]

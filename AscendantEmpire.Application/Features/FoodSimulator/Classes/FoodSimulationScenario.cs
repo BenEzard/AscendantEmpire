@@ -59,7 +59,7 @@ internal sealed record FoodSimulationScenario
 }
 
 /// <summary>
-/// One technology and the first Round its bonuses count in, from that Round's harvest.
+/// One technology and the first Round its grants count in, from that Round's harvest.
 /// </summary>
 /// <remarks>
 /// The game discovers a technology at the end of a Turn, so this is the Round after its discovery. Round 1 is a technology held from the start.
@@ -80,8 +80,11 @@ internal sealed record FoodSimulationTile(BiomeType Biome)
 }
 
 /// <summary>
-/// One renewable MapResource patch on a simulated tile, already discovered and, where its type needs it, researched.
+/// One renewable MapResource patch on a simulated tile, already discovered.
 /// </summary>
+/// <remarks>
+/// Where its type requires research it gives nothing until one of the scenario's technologies opens the type.
+/// </remarks>
 internal sealed record FoodSimulationPatch(int MapResourceTypeId)
 {
     /// <summary>What the patch holds at the start, in units of the patch. Not read for a Distribution.</summary>

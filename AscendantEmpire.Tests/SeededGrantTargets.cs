@@ -54,13 +54,16 @@ internal static class SeededGrantTargets
 
     private static async Task AddMapResourceTypesAsync(AscendantEmpireContext context)
     {
-        UpsertTechnologyMapResourceYieldGrantDto[] grants = [.. TechnologySeedData.Build().SelectMany(technology => technology.MapResourceYieldGrants)];
+        ILookup<string, BiomeType> bonusBiomesByCode = TechnologySeedData.Build()
+            .SelectMany(technology => technology.MapResourceYieldGrants)
+            .ToLookup(grant => grant.MapResourceTypeCode, grant => grant.BiomeTypeId ?? BiomeType.Grassland);
+
         string[] existingCodes = await context.MapResourceTypes.Select(type => type.Code).ToArrayAsync();
 
-        context.MapResourceTypes.AddRange(grants
-            .Where(grant => !existingCodes.Contains(grant.MapResourceTypeCode))
-            .GroupBy(grant => grant.MapResourceTypeCode)
-            .Select(group => BuildMapResourceType(group.Key, [.. group.Select(grant => grant.BiomeTypeId ?? BiomeType.Grassland).Distinct()])));
+        context.MapResourceTypes.AddRange(bonusBiomesByCode.Select(group => group.Key)
+            .Union(GrantedCodes(TechnologyGrantTargetType.MapResourceType))
+            .Except(existingCodes)
+            .Select(code => BuildMapResourceType(code, [.. bonusBiomesByCode[code].Distinct()])));
 
         await context.SaveChangesAsync();
     }

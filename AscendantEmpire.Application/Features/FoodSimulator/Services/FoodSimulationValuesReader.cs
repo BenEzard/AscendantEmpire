@@ -12,6 +12,7 @@ using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Settlements;
+using AscendantEmpire.Domain.Enums.Technologies;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -112,8 +113,25 @@ internal sealed class FoodSimulationValuesReader(
                 BuildDiet(settler.FoodSupplySetId, settler.FoodQuantity, rationCostsBySetId)) { SpawnSize = settler.SpawnSize },
             VillageBuildPoints = ScaledAmount.FromRaw(villageBuildPoints!.Value),
             YieldModifiersByTechnologyId = await ReadTechnologyYieldModifiersAsync(context, cancelToken),
-            PatchYieldBonusesByTechnologyId = await ReadTechnologyPatchYieldBonusesAsync(context, cancelToken)
+            PatchYieldBonusesByTechnologyId = await ReadTechnologyPatchYieldBonusesAsync(context, cancelToken),
+            ExtractableTypeIdsByTechnologyId = await ReadTechnologyExtractableTypeIdsAsync(context, cancelToken)
         });
+    }
+
+    /// <summary>
+    /// Only the renewable types that require research, since opening any other would change nothing in a simulation.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<int, IReadOnlyList<int>>> ReadTechnologyExtractableTypeIdsAsync(AscendantEmpireContext context, CancellationToken cancelToken)
+    {
+        var grants = await context.TechnologyGrants
+            .Where(grant => grant.TargetType == TechnologyGrantTargetType.MapResourceType && grant.GrantEffect == TechnologyGrantEffect.Unlock)
+            .Where(grant => context.MapResourceTypes.Any(type => type.Id == grant.TargetId && type.IsRenewable && type.RequiresResearchToExtract))
+            .Select(grant => new { grant.TechnologyId, grant.TargetId })
+            .ToListAsync(cancelToken);
+
+        return grants
+            .GroupBy(grant => grant.TechnologyId)
+            .ToDictionary(group => group.Key, IReadOnlyList<int> (group) => [.. group.Select(grant => grant.TargetId)]);
     }
 
     private static async Task<IReadOnlyDictionary<int, IReadOnlyList<PatchYieldBonus>>> ReadTechnologyPatchYieldBonusesAsync(AscendantEmpireContext context, CancellationToken cancelToken)
@@ -181,6 +199,7 @@ internal sealed class FoodSimulationValuesReader(
                 type.Code,
                 type.ExtractionMethod,
                 type.IsDistribution,
+                type.RequiresResearchToExtract,
                 Yields = type.Yields
                     .OrderBy(yield => yield.AssetId)
                     .Select(yield => new FoodSimulationYield(yield.AssetId, yield.AmountPerUnit, yield.IsEnabledByDefault))
@@ -190,6 +209,9 @@ internal sealed class FoodSimulationValuesReader(
 
         return types.ToDictionary(
             type => type.Id,
-            type => new FoodSimulationMapResourceType(type.Id, type.Code, type.ExtractionMethod, type.IsDistribution, type.Yields, [.. habitatsByTypeId[type.Id]]));
+            type => new FoodSimulationMapResourceType(type.Id, type.Code, type.ExtractionMethod, type.IsDistribution, type.Yields, [.. habitatsByTypeId[type.Id]])
+            {
+                RequiresResearchToExtract = type.RequiresResearchToExtract
+            });
     }
 }

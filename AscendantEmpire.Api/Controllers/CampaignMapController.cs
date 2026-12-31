@@ -317,7 +317,8 @@ public class CampaignMapController : ControllerBase
                 Id = type.Id,
                 Code = type.Code,
                 DisplayName = type.DisplayName,
-                IconPath = type.IconPath
+                IconPath = type.IconPath,
+                RequiredTechnologyName = type.RequiredTechnologyName
             })],
             Assets = [.. contract.Assets.Select(asset => new DTPlayerMapResourceAsset
             {

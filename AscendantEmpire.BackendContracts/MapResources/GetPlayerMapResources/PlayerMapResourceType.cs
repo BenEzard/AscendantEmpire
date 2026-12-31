@@ -23,4 +23,9 @@ public record PlayerMapResourceType
     /// The image to draw on the tile, or <see langword="null"/> for a type that is already said by its Biome.
     /// </summary>
     public required string? IconPath { get; init; }
+
+    /// <summary>
+    /// The technology that would let the Player extract the type, or <see langword="null"/> when nothing is stopping them.
+    /// </summary>
+    public string? RequiredTechnologyName { get; init; }
 }

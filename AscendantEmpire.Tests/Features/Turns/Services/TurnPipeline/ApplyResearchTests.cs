@@ -78,6 +78,7 @@ internal class ApplyResearchTests : InMemoryTestBase
             new PlayerOfficerRankUnlockService(NullLogger<PlayerOfficerRankUnlockService>.Instance),
             new PlayerUnitUnlockService(NullLogger<PlayerUnitUnlockService>.Instance),
             new PlayerAssetUnlockService(NullLogger<PlayerAssetUnlockService>.Instance),
+            new PlayerMapResourceResearchService(NullLogger<PlayerMapResourceResearchService>.Instance),
             new ExperienceAllocator(NullLogger<ExperienceAllocator>.Instance),
             new ExperienceAccrualReader(NullLogger<ExperienceAccrualReader>.Instance),
             NullLogger<ApplyResearch>.Instance);

@@ -2,12 +2,7 @@
 
 Part of the [Campaign Map](README.md) design.
 
-A tile's **support** says how many turns it can feed a set of Forces from the food available to the
-Player: Forage and Hunt on land (Fish as well on a riverbank) or Fish on water, less what has been
-taken, together with any MapResource patch standing on it — the same sources `Gathering` feeds from
-(`TileFoodSources`). The need is each Force's individuals, healthy and injured alike, times the
-quantity its design's body states, counting only Forces that feed (individuals left, not in a Battle,
-and a design that states a food need).
+A tile's **support** says how many turns it can feed a set of Forces from the food available to the Player: Forage and Hunt on land (Fish as well on a riverbank) or Fish on water, less what has been taken, together with any MapResource patch standing on it — the same sources `Gathering` feeds from (`TileFoodSources`). A patch whose type requires research the Player has not done is left out, because their Forces cannot feed from it. The need is each Force's troops, healthy and injured alike, times the quantity its design's body states, counting only Forces that feed (troops left, not in a Battle, and a design that states a food need).
 
 **On the Player's own managed land** the tile is full every round, so the forecast is `TileSupportForecaster.ForecastFromStock` against the banks within reach and the tile's food each round. On Settlement territory the tile is not counted: the Turns are the rations the Settlement and its network hold divided by the need, and empty banks read as Exhausted. On land owned by a structure or enclosure no bank is in reach, so a tile that covers the whole need lasts beyond the forecast and one that does not reads Insufficient. The harvest still to come and any patches are not added, so this is a floor.
 
@@ -83,11 +78,7 @@ in the same unit, so the parts add up: "Forage (400) + Hunt (12) + Berries (~359
   stand there, the set the Player's Forces elsewhere eat from. With one Food set seeded these are the
   same set. A Player with no Force left that eats is shown no figure at all: the tile's food is real,
   but there is nothing to measure it in.
-- A **MapResource patch counts towards it**, but only one the Player has **discovered**, and then at
-  their own estimate of its size. The feed itself ignores discovery — a Force camped on berries eats
-  them whether or not anyone surveyed them — but a figure that counted an undiscovered patch would
-  tell the Player food is there before they find it. An exhausted patch is left out of the breakdown,
-  as it is from the map.
+- A **MapResource patch counts towards it**, but only one the Player has **discovered** and has done any research its type requires, and then at their own estimate of its size. The feed itself ignores discovery — a Force camped on berries eats them whether or not anyone surveyed them — but a figure that counted an undiscovered patch would tell the Player food is there before they find it. An exhausted patch is left out of the breakdown, as it is from the map.
 - Any number drawn from an estimate carries a **tilde**: the figure under a patch's icon, the patch's
   part of the breakdown, and the total itself as soon as a patch is any part of it. The Player's own
   biome values are not estimates and carry none. The tilde is for the eye; a screen reader is told

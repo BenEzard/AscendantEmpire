@@ -225,7 +225,7 @@ internal static class FoodSimulation
 
         SimulatedTile tile = state.FoundingTile;
         bool isTravelling = state.Scenario.MovesUntilFounding && round.RoundNumber < state.Scenario.FoundOnRound;
-        IReadOnlyList<SimulatedPatch> patches = isTravelling ? [] : tile.Patches;
+        IEnumerable<SimulatedPatch> patches = isTravelling ? [] : tile.Patches.Where(state.CanExtract);
 
         IReadOnlyCollection<FoodSource> sources = TileFoodSources.GetAvailable(
             tile.IsWater,
@@ -480,7 +480,13 @@ internal static class FoodSimulation
     /// </summary>
     private static List<SettlementPatch> ReadSettlementPatches(SimulatedTile tile, State state)
     {
-        return [.. tile.Patches.Select(patch => patch.ToSettlementPatch(state.Values.StorageClassIdByBankableAssetId, state.PatchYieldBonuses)).OfType<SettlementPatch>()];
+        return
+        [
+            .. tile.Patches
+                .Where(state.CanExtract)
+                .Select(patch => patch.ToSettlementPatch(state.Values.StorageClassIdByBankableAssetId, state.PatchYieldBonuses))
+                .OfType<SettlementPatch>()
+        ];
     }
 
     private static void Validate(FoodSimulationScenario scenario, FoodSimulationValues values)
@@ -529,12 +535,11 @@ internal static class FoodSimulation
         }
 
         // Refused rather than played, since a technology that changes nothing here would look like one that does not help.
-        FoodSimulationTechnology? withoutBonus = scenario.Technologies.FirstOrDefault(technology =>
-            values.YieldModifiersByTechnologyId.ContainsKey(technology.TechnologyId) == false && values.PatchYieldBonusesByTechnologyId.ContainsKey(technology.TechnologyId) == false);
+        FoodSimulationTechnology? withoutEffect = scenario.Technologies.FirstOrDefault(technology => values.SchedulableTechnologyIds.Contains(technology.TechnologyId) == false);
 
-        if (withoutBonus is not null)
+        if (withoutEffect is not null)
         {
-            throw new ArgumentException($"Technology Id {withoutBonus.TechnologyId} does not exist or grants no yield bonus.");
+            throw new ArgumentException($"Technology Id {withoutEffect.TechnologyId} does not exist, or grants no yield bonus and opens no MapResource.");
         }
 
         if (scenario.Technologies.Any(technology => technology.FromRound <= 0) || scenario.Technologies.DistinctBy(technology => technology.TechnologyId).Count() < scenario.Technologies.Count)
@@ -601,21 +606,33 @@ internal static class FoodSimulation
                 .. values.Modifiers.PatchYields
             ];
 
+            _extractableTypeArrivals =
+            [
+                .. scenario.Technologies.SelectMany(
+                    technology => values.ExtractableTypeIdsByTechnologyId.GetValueOrDefault(technology.TechnologyId, []),
+                    (technology, typeId) => new FoodSimulationArrival<int>(technology.FromRound, typeId))
+            ];
+
             _arrivalRounds =
             [
                 .. _yieldArrivals.Select(arrival => arrival.FromRound),
                 .. _patchYieldArrivals.Select(arrival => arrival.FromRound),
+                .. _extractableTypeArrivals.Select(arrival => arrival.FromRound),
                 .. values.Modifiers.Labour.Select(arrival => arrival.FromRound),
                 .. values.Modifiers.Extraction.Select(arrival => arrival.FromRound)
             ];
 
             HarvestValues = BuildHarvestValues(roundNumber: 1);
             PatchYieldBonuses = new PlayerPatchYieldBonuses(ReadArrived(_patchYieldArrivals, roundNumber: 1));
+            _researchedTypeIds = [.. ReadArrived(_extractableTypeArrivals, roundNumber: 1)];
         }
 
         private readonly IReadOnlyList<FoodSimulationArrival<YieldModifier>> _yieldArrivals;
         private readonly IReadOnlyList<FoodSimulationArrival<PatchYieldBonus>> _patchYieldArrivals;
+        private readonly IReadOnlyList<FoodSimulationArrival<int>> _extractableTypeArrivals;
         private readonly HashSet<int> _arrivalRounds;
+
+        private HashSet<int> _researchedTypeIds;
 
         public FoodSimulationScenario Scenario { get; }
         public FoodSimulationValues Values { get; }
@@ -653,7 +670,16 @@ internal static class FoodSimulation
             {
                 HarvestValues = BuildHarvestValues(roundNumber);
                 PatchYieldBonuses = new PlayerPatchYieldBonuses(ReadArrived(_patchYieldArrivals, roundNumber));
+                _researchedTypeIds = [.. ReadArrived(_extractableTypeArrivals, roundNumber)];
             }
+        }
+
+        /// <summary>
+        /// Whether anyone can feed from or work a patch yet. One nobody can still regrows.
+        /// </summary>
+        public bool CanExtract(SimulatedPatch patch)
+        {
+            return patch.Type.RequiresResearchToExtract == false || _researchedTypeIds.Contains(patch.Type.Id);
         }
 
         private SettlementHarvestValues BuildHarvestValues(int roundNumber)
@@ -700,6 +726,8 @@ internal static class FoodSimulation
             : [];
 
         public int Id { get; } = id;
+
+        public FoodSimulationMapResourceType Type => type;
 
         public IEnumerable<TileMapResourceStock> ReadFoodStocks()
         {

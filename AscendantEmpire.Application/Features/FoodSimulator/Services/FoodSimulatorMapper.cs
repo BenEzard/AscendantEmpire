@@ -27,7 +27,7 @@ internal static class FoodSimulatorMapper
         {
             MaxRounds = FoodSimulation.MAX_ROUNDS,
             SettlerSpawnSize = values.Settler.SpawnSize,
-            SchedulableTechnologyIds = [.. values.YieldModifiersByTechnologyId.Keys.Union(values.PatchYieldBonusesByTechnologyId.Keys)],
+            SchedulableTechnologyIds = [.. values.SchedulableTechnologyIds],
             Biomes = [.. values.Biomes.Select(entry => new FoodSimulatorBiome
             {
                 BiomeType = entry.Key,

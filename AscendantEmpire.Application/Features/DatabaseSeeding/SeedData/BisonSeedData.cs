@@ -63,7 +63,7 @@ internal sealed class BisonSeedData : IMapResourceTypeSeed
 
             ExtractionMethod = ExtractionMethod.Hunt,
             CaptureLikelihood = null,
-            RequiresResearchToExtract = false,
+            RequiresResearchToExtract = true,
 
             IsDiscoverableByDefault = true,
             DiscoveryLikelihood = 1.0m,
