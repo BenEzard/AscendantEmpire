@@ -172,7 +172,7 @@ internal class BattleMovementRulesTests
         AssertCost(StepStraight(unit, Tile(), Tile(BattleMapBiomeType.MajorRiver, altitude: -2)), 1);
     }
 
-    [Test, Description("The Player is told what would get the Unit across, which differs between a river that can be swum and one that cannot.")]
+    [Test, Description("The Player is told why the water stops the Unit, which differs between a river that can be swum and one that cannot.")]
     public void ShouldSayWhyWaterIsRefused()
     {
         Assert.Multiple(() =>
@@ -180,7 +180,7 @@ internal class BattleMovementRulesTests
             AssertRefused(StepStraight(Unit(), Tile(), Tile(BattleMapBiomeType.MediumRiver, altitude: -1)), "Cannot swim across a medium river.");
             AssertRefused(StepStraight(Unit(), Tile(), Tile(BattleMapBiomeType.WaterBody)), "Cannot swim across a lake.");
             AssertRefused(StepStraight(Unit(tags: [CapabilityTagCodes.CAN_LEARN_SWIMMING]), Tile(), Tile(BattleMapBiomeType.WaterBody)), SwimmingRules.NOT_LEARNED_MESSAGE);
-            AssertRefused(StepStraight(Unit(), Tile(), Tile(BattleMapBiomeType.MajorRiver, altitude: -2)), "Cannot cross a major river without a ford.");
+            AssertRefused(StepStraight(Unit(), Tile(), Tile(BattleMapBiomeType.MajorRiver, altitude: -2)), "Cannot cross a major river.");
         });
     }
 

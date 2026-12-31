@@ -5,7 +5,7 @@ using AscendantEmpire.Domain.Enums.Maps;
 namespace AscendantEmpire.Tests.MapGeneration;
 
 /// <summary>
-/// Tests for where fords lie: rarely, at most two to a stretch of river, only on the river, and the same on every map that shows them.
+/// Tests for where fords lie: rarely, at most two to a stretch of river, only on a Medium river, and the same on every map that shows them.
 /// </summary>
 internal class LandscapeFordsTests
 {
@@ -15,20 +15,20 @@ internal class LandscapeFordsTests
     /// <summary>The east edge of tile (2, 2), which the fake river follows.</summary>
     private const int _LINE = 3 * _INNER;
 
-    private static readonly NeighbourhoodBuilder _RIVER_MAP = new NeighbourhoodBuilder(width: 5, height: 5, wraps: false).River(2, 2, RiverEdgeSide.East, RiverWidth.Large);
+    private static readonly NeighbourhoodBuilder _RIVER_MAP = new NeighbourhoodBuilder(width: 5, height: 5, wraps: false).River(2, 2, RiverEdgeSide.East, RiverWidth.Medium);
 
-    /// <summary>A river four cells wide on the line between columns of cells.</summary>
+    /// <summary>A river two cells wide on the line between columns of cells.</summary>
     private static bool IsRiver(int cellX, int cellY)
     {
-        return cellX >= _LINE - 2 && cellX < _LINE + 2;
+        return cellX >= _LINE - 1 && cellX < _LINE + 1;
     }
 
-    private static HashSet<(int X, int Y)> FindOnMapOf(long seed, NeighbourhoodBuilder map, int centreX, int centreY)
+    private static HashSet<(int X, int Y)> FindOnMapOf(long seed, NeighbourhoodBuilder map, int centreX, int centreY, Func<int, int, bool>? isMediumRiver = null)
     {
         int firstCellX = (centreX * _INNER) - BattleMapGenerator.BORDER_WIDTH;
         int firstCellY = (centreY * _INNER) - BattleMapGenerator.BORDER_WIDTH;
 
-        return LandscapeFords.Find(seed, _INNER, map.Build(centreX, centreY), firstCellX, firstCellY, _SIZE, IsRiver);
+        return LandscapeFords.Find(seed, _INNER, map.Build(centreX, centreY), firstCellX, firstCellY, _SIZE, isMediumRiver ?? IsRiver);
     }
 
     [TestCase(0.0, 2, Description = "The lowest draws give the most fords a tile can have.")]
@@ -40,15 +40,15 @@ internal class LandscapeFordsTests
         Assert.That(LandscapeFords.GetFordCount(draw), Is.EqualTo(expected));
     }
 
-    [Test, Description("A tile with no river on its edges has no ford, even where a river runs, whatever the seed.")]
-    public void NoRiverEdgeNoFord()
+    [Test, Description("Only a Medium river has fords, whichever edge it follows, because a Large one cannot be crossed on the campaign map.")]
+    public void OnlyMediumRiversHaveFords([Values] RiverWidth river, [Values] RiverEdgeSide side)
     {
-        NeighbourhoodBuilder dry = new(width: 5, height: 5, wraps: false);
+        NeighbourhoodBuilder map = new NeighbourhoodBuilder(width: 5, height: 5, wraps: false).River(2, 2, side, river);
 
-        for (long seed = 1; seed <= 100; seed++)
-        {
-            Assert.That(FindOnMapOf(seed, dry, 2, 2), Is.Empty, $"Seed {seed}.");
-        }
+        // Every cell would accept a ford, so only the edge's width can rule one out.
+        bool hasFord = Enumerable.Range(1, 100).Any(seed => FindOnMapOf(seed, map, 2, 2, isMediumRiver: (_, _) => true).Count > 0);
+
+        Assert.That(hasFord, Is.EqualTo(river == RiverWidth.Medium));
     }
 
     [Test, Description("A stretch of river has a ford about one time in eight, always on the river and well away from the stretch's corners.")]

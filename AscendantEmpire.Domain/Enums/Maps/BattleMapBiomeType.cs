@@ -55,7 +55,7 @@ public enum BattleMapBiomeType
     WaterBody = 200,
 
     /// <summary>
-    /// A crossable stretch of river; placed only on river tiles.
+    /// A crossable stretch of river; placed only on <see cref="RiverWidth.Medium"/> river tiles.
     /// </summary>
     Ford = 201,
 

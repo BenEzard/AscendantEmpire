@@ -400,7 +400,7 @@ internal class BattleMapGeneratorTests(int size)
         return reached.Any(cell => corridor[cell].Across > isPastTheFoot);
     }
 
-    [Test, Description("Every tile's ground cover is its biome's plain row, a river, a ford, a stream's, or a sub-biome whose rule allows that biome, altitude and setting, so no Mangrove sits up a hill.")]
+    [Test, Description("Every tile's ground cover is its biome's plain row, a river, a stream's, or a sub-biome whose rule allows that biome, altitude and setting, so no Mangrove sits up a hill.")]
     public void GroundCoverFollowsItsRules()
     {
         NeighbourhoodBuilder map = Map()
@@ -438,12 +438,6 @@ internal class BattleMapGeneratorTests(int size)
                     continue;
                 }
 
-                if (cover == BattleMapBiomeType.Ford)
-                {
-                    Assert.That(data.Altitudes[index], Is.EqualTo(BattleMapAltitude.ShallowWater), $"Seed {seed}, tile {index}: a ford is wadeable.");
-                    continue;
-                }
-
                 if (cover == BattleMapBiomeType.MajorRiver)
                 {
                     Assert.That(data.Altitudes[index], Is.EqualTo(BattleMapAltitude.DeepWater), $"Seed {seed}, tile {index}: a Major river is deep from bank to bank.");
@@ -474,7 +468,7 @@ internal class BattleMapGeneratorTests(int size)
     [Test, Description("Fords are rare and only ever lie on a river, so most river maps have none and a map with no river never does.")]
     public void FordsAreRareAndOnlyOnRivers()
     {
-        NeighbourhoodBuilder river = Map().Fill(BiomeType.Grassland, CampaignMapGeographyType.Flat).River(2, 2, RiverEdgeSide.East, RiverWidth.Large);
+        NeighbourhoodBuilder river = Map().Fill(BiomeType.Grassland, CampaignMapGeographyType.Flat).River(2, 2, RiverEdgeSide.East, RiverWidth.Medium);
         NeighbourhoodBuilder dry = Map().Fill(BiomeType.Grassland, CampaignMapGeographyType.Flat);
         long[] seeds = [.. Enumerable.Range(1, 200).Select(seed => (long)seed)];
 
@@ -482,6 +476,34 @@ internal class BattleMapGeneratorTests(int size)
 
         Assert.That(riverMapsWithFords, Is.InRange(10, 45));
         Assert.That(seeds.Take(_SEED_COUNT).Any(seed => Generate(seed, dry.Build(2, 2)).BattleMapBiomes.Contains(BattleMapBiomeType.Ford)), Is.False);
+    }
+
+    [Test, Description("A ford is shallow and on a Medium river's own tiles, whatever river it meets and whatever lies on the far bank, so it can always be waded.")]
+    public void FordsAreShallowAndOnMediumRivers(
+        [Values] RiverWidth meeting,
+        [Values(CampaignMapGeographyType.Flat, CampaignMapGeographyType.ShallowWater, CampaignMapGeographyType.DeepWater)] CampaignMapGeographyType farBank)
+    {
+        CampaignNeighbourhood neighbourhood = Map()
+            .Set(3, 2, farBank == CampaignMapGeographyType.Flat ? BiomeType.Grassland : BiomeType.Ocean, farBank)
+            .River(2, 2, RiverEdgeSide.East, RiverWidth.Medium)
+            .River(2, 2, RiverEdgeSide.South, meeting)
+            .Build(2, 2);
+        int inner = size - _OVERLAP;
+        int firstCell = (2 * inner) - BORDER_WIDTH;
+        List<(RiverWidth River, BattleMapAltitude Altitude)> fords = [];
+
+        for (long seed = 1; seed <= 100; seed++)
+        {
+            BattleMapData data = Generate(seed, neighbourhood);
+            LandscapeRivers rivers = new(seed, inner, neighbourhood);
+
+            fords.AddRange(Enumerable.Range(0, data.BattleMapBiomes.Length)
+                .Where(index => data.BattleMapBiomes[index] == BattleMapBiomeType.Ford)
+                .Select(index => (rivers.GetWidth(firstCell + (index % size), firstCell + (index / size)), data.Altitudes[index])));
+        }
+
+        Assert.That(fords, Is.Not.Empty);
+        Assert.That(fords, Is.All.EqualTo((RiverWidth.Medium, BattleMapAltitude.ShallowWater)));
     }
 
     [Test, Description("Open ocean is deep water from edge to edge, so one such map is as good as another.")]

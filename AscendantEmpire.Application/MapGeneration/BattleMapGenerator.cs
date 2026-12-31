@@ -70,7 +70,7 @@ internal static class BattleMapGenerator
             firstCellX,
             firstCellY,
             battleSize,
-            isRiver: (cellX, cellY) => terrain.GetRiverWidth(cellX, cellY) != RiverWidth.None);
+            isMediumRiver: (cellX, cellY) => terrain.GetRiverWidth(cellX, cellY) == RiverWidth.Medium);
         Dictionary<(int X, int Y), BattleMapBiomeType> streams = LandscapeStreams.Find(seed, inner, neighbourhood, terrain, firstCellX, firstCellY, battleSize);
 
         for (int y = 0; y < battleSize; y++)
@@ -85,6 +85,7 @@ internal static class BattleMapGenerator
 
                 if (fords.Contains((cellX, cellY)))
                 {
+                    // A Medium river is shallow except where it runs along a deep sea.
                     altitude = Math.Max(altitude, (int)BattleMapAltitude.ShallowWater);
                     battleMapBiomes[index] = BattleMapBiomeType.Ford;
                 }

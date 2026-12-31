@@ -265,7 +265,7 @@ Every battle tile also has a battle-map biome from the `map.BattleMapBiomes` cat
 
 A river tile never has a sub-biome. A rule's share is roughly how much of the ground it may appear on it covers. The shares under any one campaign biome add up to no more than a quarter. A cell joins a patch only where the rule's altitude and setting allow, so Mangrove stays at the waterline and a Crevasse Field stays high up. Beach, Rocky Shore, Salt Marsh, Salt Flat, Clearing, Water Body, Ford and Stream never hold a tree.
 
-`LandscapeFords` places the fords. A campaign tile owns the rivers on its east and south edges. With a river there, it has one ford 10% of the time and two 3% of the time. A ford is a short stretch of river cells, made shallow if they were deep, well away from the corners of its edge. It shows on the two battle maps either side of the river.
+`LandscapeFords` places the fords. A campaign tile owns the rivers on its east and south edges. With a Medium river there, it has one ford 10% of the time and two 3% of the time. A Large river never has a ford. A ford is a short stretch of the Medium river's own cells, well away from the corners of its edge. It is always shallow, even where the river runs along a deep sea. It shows on the two battle maps either side of the river.
 
 Like height and biome, all of this comes from the seed and each cell's own position, height and nearby water, so overlapping battle maps agree. The Map Editor preview shows the same ground cover.
 

@@ -256,7 +256,7 @@ internal static partial class BattleMovementRules
     {
         if (costs.WaterBorne is null)
         {
-            return $"Cannot cross a {Describe(water)} without a ford.";
+            return $"Cannot cross a {Describe(water)}.";
         }
 
         // Only a load can have stopped a swimmer here, because the water itself can be swum.

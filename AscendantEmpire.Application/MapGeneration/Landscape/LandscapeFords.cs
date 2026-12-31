@@ -3,16 +3,16 @@ using AscendantEmpire.Domain.Enums.Maps;
 namespace AscendantEmpire.Application.MapGeneration.Landscape;
 
 /// <summary>
-/// The rare crossable stretches of river, each a short run of river cells made shallow enough to wade.
+/// The rare crossable stretches of <see cref="RiverWidth.Medium"/> river, each a short run of river cells. A Large river never has one.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A campaign tile owns the rivers on its east and south edges, as it stores them, and decides from the seed and its own position whether those rivers have fords and where.
+/// A campaign tile owns the rivers on its east and south edges, as it stores them, and decides from the seed and its own position whether the Medium ones have fords and where.
 /// A ford sits well along its edge, away from the corners, so it shows on the two Battle Maps either side of the river and no others, and both agree about it.
 /// </para>
 /// <para>
-/// A stretch of river therefore has a ford about <see cref="ONE_FORD_CHANCE"/> of the time and two about <see cref="TWO_FORDS_CHANCE"/>; a Battle Map with rivers on several
-/// edges can show more.
+/// A stretch of Medium river therefore has a ford about <see cref="ONE_FORD_CHANCE"/> of the time and two about <see cref="TWO_FORDS_CHANCE"/>; a Battle Map with Medium rivers
+/// on several edges can show more.
 /// </para>
 /// </remarks>
 internal static class LandscapeFords
@@ -20,14 +20,14 @@ internal static class LandscapeFords
     /// <summary>Follows the layers the rest of the landscape uses.</summary>
     private const int _NOISE_LAYER = 13;
 
-    /// <summary>How likely a campaign tile with a river on its east or south edge is to have exactly one ford there.</summary>
+    /// <summary>How likely a campaign tile with a Medium river on its east or south edge is to have exactly one ford there.</summary>
     internal const double ONE_FORD_CHANCE = 0.10;
 
     /// <summary>How likely it is to have two, the most a tile can have.</summary>
     internal const double TWO_FORDS_CHANCE = 0.03;
 
-    /// <summary>How far a ford reaches either side of the edge its river follows, which takes in the widest river.</summary>
-    internal const int ACROSS_REACH = 3;
+    /// <summary>How far a ford reaches either side of the edge its river follows, which takes in the whole of a Medium river.</summary>
+    internal const int ACROSS_REACH = 1;
 
     /// <summary>How far a ford runs either way along its river from its centre.</summary>
     internal const int ALONG_REACH = 1;
@@ -58,7 +58,7 @@ internal static class LandscapeFords
     /// <param name="firstCellX">The window's first column, numbered across the whole campaign map. It may lie off the map.</param>
     /// <param name="firstCellY">The window's first row.</param>
     /// <param name="size">The window's width and height.</param>
-    /// <param name="isRiver">Whether a river runs through a cell.</param>
+    /// <param name="isMediumRiver">Whether a cell belongs to a Medium river, so a ford never spreads onto a Large one.</param>
     internal static HashSet<(int X, int Y)> Find(
         long seed,
         int inner,
@@ -66,10 +66,10 @@ internal static class LandscapeFords
         int firstCellX,
         int firstCellY,
         int size,
-        Func<int, int, bool> isRiver)
+        Func<int, int, bool> isMediumRiver)
     {
         ArgumentNullException.ThrowIfNull(neighbourhood);
-        ArgumentNullException.ThrowIfNull(isRiver);
+        ArgumentNullException.ThrowIfNull(isMediumRiver);
 
         long layerSeed = unchecked((long)LandscapeMath.Hash(seed, _NOISE_LAYER, 0));
         HashSet<(int X, int Y)> fords = [];
@@ -83,7 +83,7 @@ internal static class LandscapeFords
         {
             for (int tileX = firstTileX; tileX <= lastTileX; tileX++)
             {
-                Edge[] edges = [.. GetRiverEdges(neighbourhood, tileX, tileY)];
+                Edge[] edges = [.. GetMediumRiverEdges(neighbourhood, tileX, tileY)];
 
                 if (edges.Length == 0)
                 {
@@ -97,12 +97,12 @@ internal static class LandscapeFords
 
                 if (count >= 1)
                 {
-                    AddFord(fords, tileX, tileY, inner, edges, GetDraw(tileSeed, Draw.FirstEdge), GetDraw(tileSeed, Draw.FirstPlace), isRiver);
+                    AddFord(fords, tileX, tileY, inner, edges, GetDraw(tileSeed, Draw.FirstEdge), GetDraw(tileSeed, Draw.FirstPlace), isMediumRiver);
                 }
 
                 if (count >= 2)
                 {
-                    AddFord(fords, tileX, tileY, inner, edges, GetDraw(tileSeed, Draw.SecondEdge), GetDraw(tileSeed, Draw.SecondPlace), isRiver);
+                    AddFord(fords, tileX, tileY, inner, edges, GetDraw(tileSeed, Draw.SecondEdge), GetDraw(tileSeed, Draw.SecondPlace), isMediumRiver);
                 }
             }
         }
@@ -120,20 +120,20 @@ internal static class LandscapeFords
         return draw < TWO_FORDS_CHANCE + ONE_FORD_CHANCE ? 1 : 0;
     }
 
-    private static IEnumerable<Edge> GetRiverEdges(CampaignNeighbourhood neighbourhood, int tileX, int tileY)
+    private static IEnumerable<Edge> GetMediumRiverEdges(CampaignNeighbourhood neighbourhood, int tileX, int tileY)
     {
-        if (neighbourhood.GetEastRiver(tileX, tileY) != RiverWidth.None)
+        if (neighbourhood.GetEastRiver(tileX, tileY) == RiverWidth.Medium)
         {
             yield return Edge.East;
         }
 
-        if (neighbourhood.GetSouthRiver(tileX, tileY) != RiverWidth.None)
+        if (neighbourhood.GetSouthRiver(tileX, tileY) == RiverWidth.Medium)
         {
             yield return Edge.South;
         }
     }
 
-    private static void AddFord(HashSet<(int X, int Y)> fords, int tileX, int tileY, int inner, Edge[] edges, double edgeDraw, double placeDraw, Func<int, int, bool> isRiver)
+    private static void AddFord(HashSet<(int X, int Y)> fords, int tileX, int tileY, int inner, Edge[] edges, double edgeDraw, double placeDraw, Func<int, int, bool> isMediumRiver)
     {
         Edge edge = edges[(int)(edgeDraw * edges.Length)];
         int span = Math.Max(1, inner - (_CORNER_MARGIN * 2));
@@ -149,7 +149,7 @@ internal static class LandscapeFords
             {
                 (int X, int Y) cell = edge == Edge.East ? (across, step) : (step, across);
 
-                if (isRiver(cell.X, cell.Y))
+                if (isMediumRiver(cell.X, cell.Y))
                 {
                     fords.Add(cell);
                 }
