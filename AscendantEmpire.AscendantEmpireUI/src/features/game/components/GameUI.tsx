@@ -96,7 +96,7 @@ const NO_GAME_PLAYERS: readonly GamePlayer[] = [];
 
 function GameUI({ topOffset = 0 }: { topOffset?: number }) {
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
-  const [notificationPanelOpen, setNotificationPanelOpen] = useState(false);
+  const [sidePanelOpen, setSidePanelOpen] = useState(false);
   const [showMilitaryAdvisor, setShowMilitaryAdvisor] = useState(false);
   const [showScienceAdvisor, setShowScienceAdvisor] = useState(false);
   const [showDomesticAdvisor, setShowDomesticAdvisor] = useState(false);
@@ -802,7 +802,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
       playerNotifications={playerNotifications ?? NO_PLAYER_NOTIFICATIONS}
       unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
       portraitPathByPlayerId={portraitPathByPlayerId}>
-      <div className="flex flex-col" style={{ minHeight: "100vh", paddingRight: notificationPanelOpen ? "20vw" : undefined }}>
+      <div className="flex flex-col" style={{ minHeight: "100vh", paddingRight: sidePanelOpen ? "20vw" : undefined }}>
         <div ref={toolbarRef} className="fixed left-0 right-0 z-(--z-game-toolbar)" style={{ top: topOffset }}>
           <ToolBar
             groups={toolBarGroups}
@@ -828,7 +828,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
               onSelectForce={selectNotifiedForce}
               onOpenIntroduction={openIntroduction}
               onOpenBattleMap={openNotifiedBattleMap}
-              onPanelOpenChange={setNotificationPanelOpen}
+              onPanelOpenChange={setSidePanelOpen}
             />
           )}
 
@@ -1080,7 +1080,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
               unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
               unitNameByUnitTemplateId={unitNameByUnitTemplateId}
               onClose={closeBattleMap}
-              onNotificationPanelOpenChange={setNotificationPanelOpen}
+              onSidePanelOpenChange={setSidePanelOpen}
               onBattleTurnChange={setShownBattleTurn}
             />
           )}

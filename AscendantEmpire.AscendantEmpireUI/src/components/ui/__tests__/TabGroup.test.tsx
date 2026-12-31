@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import TabGroup from "../TabGroup";
+import TabGroup, { type TabGroupOrientation } from "../TabGroup";
 
-function Harness() {
+function Harness({ orientation }: { orientation?: TabGroupOrientation }) {
   const [activeTab, setActiveTab] = useState("first");
 
   return (
     <TabGroup
       label="Example"
+      orientation={orientation}
       activeTab={activeTab}
       onTabChange={setActiveTab}
       tabs={[
@@ -29,13 +30,20 @@ describe("TabGroup", () => {
     expect(screen.queryByText("First content")).not.toBeInTheDocument();
   });
 
-  it("moves selection and focus with the arrow keys, wrapping at the ends", () => {
-    render(<Harness />);
+  it.each([
+    { orientation: "horizontal", previous: "ArrowLeft", next: "ArrowRight", ignored: ["ArrowUp", "ArrowDown"] },
+    { orientation: "vertical", previous: "ArrowUp", next: "ArrowDown", ignored: ["ArrowLeft", "ArrowRight"] },
+  ] as const)("moves selection and focus with the arrow keys along a $orientation row, wrapping at the ends", ({ orientation, previous, next, ignored }) => {
+    render(<Harness orientation={orientation} />);
+    expect(screen.getByRole("tablist")).toHaveAttribute("aria-orientation", orientation);
 
-    fireEvent.keyDown(screen.getByRole("tab", { name: "First" }), { key: "ArrowLeft" });
+    ignored.forEach((key) => fireEvent.keyDown(screen.getByRole("tab", { name: "First" }), { key }));
+    expect(screen.getByRole("tab", { name: "First", selected: true })).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: "First" }), { key: previous });
     expect(screen.getByRole("tab", { name: "Second", selected: true })).toHaveFocus();
 
-    fireEvent.keyDown(screen.getByRole("tab", { name: "Second" }), { key: "ArrowRight" });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Second" }), { key: next });
     expect(screen.getByRole("tab", { name: "First", selected: true })).toHaveFocus();
   });
 });

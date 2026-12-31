@@ -1,7 +1,8 @@
 import { useCallback } from "react";
+import SidePanel from "@/features/sidepanel/SidePanel";
 import type { NotificationItem } from "./types";
-import NotificationsDock from "./NotificationsDock";
 import { useNotifications } from "./useNotifications";
+import { useNotificationsTab } from "./useNotificationsTab";
 
 export interface NotificationsHostProps {
   toolbarBottomPx: number;
@@ -13,7 +14,7 @@ export interface NotificationsHostProps {
   onPanelOpenChange?: (open: boolean) => void;
 }
 
-/** The campaign map's notifications. A battle map shows its own. */
+/** The campaign map's side panel, holding its notifications. A battle map shows its own. */
 export default function NotificationsHost({
   toolbarBottomPx,
   onPanTo,
@@ -54,5 +55,7 @@ export default function NotificationsHost({
     [onOpenBattleMap, onOpenDialog, onOpenIntroduction, onPanTo, onSelectForce],
   );
 
-  return <NotificationsDock toolbarBottomPx={toolbarBottomPx} groups={groups} onClickItem={onClickItem} onPanelOpenChange={onPanelOpenChange} />;
+  const notificationsTab = useNotificationsTab(groups, onClickItem);
+
+  return <SidePanel toolbarBottomPx={toolbarBottomPx} tabs={[notificationsTab]} onOpenChange={onPanelOpenChange} />;
 }

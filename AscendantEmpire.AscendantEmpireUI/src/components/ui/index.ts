@@ -22,7 +22,7 @@ export { default as NumberValueField } from "./NumberValueField";
 export type { NumberValueFieldProps } from "./NumberValueField";
 export { default as Tooltip } from "./Tooltip";
 export { default as TabGroup } from "./TabGroup";
-export type { TabGroupProps, TabGroupTab } from "./TabGroup";
+export type { TabGroupOrientation, TabGroupProps, TabGroupTab } from "./TabGroup";
 export { default as CollapsibleSection } from "./CollapsibleSection";
 export type { CollapsibleSectionProps } from "./CollapsibleSection";
 export { default as Badge } from "./Badge";
