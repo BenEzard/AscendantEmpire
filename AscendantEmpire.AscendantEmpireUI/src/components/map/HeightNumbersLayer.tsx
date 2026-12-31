@@ -20,10 +20,11 @@ const HeightNumbersLayer = React.memo(function HeightNumbersLayer({ altitudes, t
       <g
         fill="#1f2937"
         stroke="#fff"
-        strokeWidth={3}
+        strokeWidth={2}
         paintOrder="stroke"
-        fontSize={tileSizePx * 0.32}
-        fontWeight={600}
+        opacity={0.6}
+        fontSize={tileSizePx * 0.24}
+        fontWeight={400}
         textAnchor="middle"
         dominantBaseline="central">
         {altitudes.flatMap((row, y) =>

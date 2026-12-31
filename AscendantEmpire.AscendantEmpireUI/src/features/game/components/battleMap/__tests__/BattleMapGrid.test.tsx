@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import BattleMapGrid, { type BattleMapGridTile, type BattleMapGridUnit } from "../BattleMapGrid";
@@ -140,21 +140,6 @@ describe("BattleMapGrid", () => {
     const { container } = render(<BattleMapGrid size={1} tiles={tiles} biomes={CATALOGUE} showNumbers={false} />);
 
     expect(container.querySelector("[data-tree]")).toHaveAttribute("data-tree", "Forest");
-  });
-
-  it("lists in the legend each biome on the explored tiles, in catalogue order", () => {
-    const tiles: BattleMapGridTile[] = [
-      { x: 0, y: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Marsh", altitudeLevel: 0 },
-      { x: 1, y: 0, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Grassland", altitudeLevel: 0 },
-      { x: 0, y: 1, ...UNEXPLORED },
-      { x: 1, y: 1, biomeTypeId: "Grassland", battleMapBiomeTypeId: "Marsh", altitudeLevel: 0 },
-    ];
-    render(<BattleMapGrid size={2} tiles={tiles} biomes={CATALOGUE} showNumbers={false} showLegend />);
-
-    const list =screen.getByRole("list", { name: "Biomes on this map" });
-
-    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Grassland", "Marsh"]);
-    expect(list.querySelector("[data-texture]")).toHaveAttribute("data-texture", "Reeds");
   });
 
   it("draws a tree only where one stands", () => {

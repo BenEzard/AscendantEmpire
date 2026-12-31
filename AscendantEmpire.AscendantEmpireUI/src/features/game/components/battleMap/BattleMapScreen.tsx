@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { FaArrowLeft, FaPersonMilitaryRifle, FaRightToBracket } from "react-icons/fa6";
-import { Alert, Button, Spinner, inputClass } from "@/components/ui";
+import { FaArrowLeft, FaListUl, FaPersonMilitaryRifle, FaRightToBracket } from "react-icons/fa6";
+import { Alert, Button, Spinner, ToggleSwitch, inputClass } from "@/components/ui";
 import type { MoveDirection } from "@/features/game/api/forceMovementApi";
 import type {
   BattleActionType,
@@ -33,6 +33,7 @@ import { getBattleActionIcon } from "./battleActionRegistry";
 import BattleForcesPanel from "./BattleForcesPanel";
 import BattleForceToolbar from "./BattleForceToolbar";
 import BattleMapGrid, { type BattleMapGridUnit } from "./BattleMapGrid";
+import BattleMapLegend from "./BattleMapLegend";
 import BattleTileToolbar from "./BattleTileToolbar";
 import { buildBattleNotificationGroups } from "./battleNotifications";
 import BattleTurnControls from "./BattleTurnControls";
@@ -107,7 +108,6 @@ export default function BattleMapScreen({
   /** The clicked tile beside the selected Force, with the Force and place it was clicked for. */
   const [inspectedTile, setInspectedTile] = useState<(BattleMapPosition & { forceKey: string }) | null>(null);
   const [showNumbers, setShowNumbers] = useState(false);
-  const [showLegend, setShowLegend] = useState(false);
   const [sight, setSight] = useState("1");
   const [visionTile, setVisionTile] = useState<BattleMapPosition | null>(null);
   const [splittingForceKey, setSplittingForceKey] = useState<string | null>(null);
@@ -390,6 +390,21 @@ export default function BattleMapScreen({
     ),
   };
 
+  const legendTab: SidePanelTab = {
+    key: "legend",
+    label: "Legend",
+    icon: <FaListUl />,
+    isAvailable: true,
+    content: map && (
+      <>
+        {biomes && <BattleMapLegend tiles={vision?.tiles ?? map.tiles} biomes={biomes} />}
+        <div className="p-2">
+          <ToggleSwitch id={0} value={showNumbers} onChange={(_id, value) => setShowNumbers(value)} label="Show heights" />
+        </div>
+      </>
+    ),
+  };
+
   const selectedUnits = ownUnits?.filter((unit) => selection?.selectedUnitIds.has(unit.id)) ?? [];
 
   const takeAction = (actionType: BattleActionType) => {
@@ -419,7 +434,7 @@ export default function BattleMapScreen({
     <section ref={sectionRef} aria-label={`Battle map (${tile.x}, ${tile.y})`}>
       <SidePanel
         toolbarBottomPx={toolbarBottomPx}
-        tabs={[notificationsTab, deploymentTab, forcesTab]}
+        tabs={[notificationsTab, deploymentTab, forcesTab, legendTab]}
         openRequest={deploymentRequest}
         onOpenChange={onSidePanelOpenChange}
       />
@@ -434,12 +449,6 @@ export default function BattleMapScreen({
         <h2 className="m-0 text-base font-semibold">
           Battle map ({tile.x}, {tile.y})
         </h2>
-        <Button variant={showNumbers ? "primary" : "outline-primary"} aria-pressed={showNumbers} onClick={() => setShowNumbers((shown) => !shown)}>
-          Heights
-        </Button>
-        <Button variant={showLegend ? "primary" : "outline-primary"} aria-pressed={showLegend} onClick={() => setShowLegend((shown) => !shown)}>
-          Legend
-        </Button>
         {isCheckingVision && (
           <label className="flex items-center gap-2 text-sm">
             Sight
@@ -490,7 +499,6 @@ export default function BattleMapScreen({
             tiles={vision?.tiles ?? map.tiles}
             biomes={biomes ?? NO_BIOMES}
             showNumbers={showNumbers}
-            showLegend={showLegend}
             watchedTileKeys={visionTileKeys ?? selection.watchedTileKeys}
             units={units}
             selectedUnitIds={selection.selectedUnitIds}

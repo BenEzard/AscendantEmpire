@@ -9,7 +9,6 @@ import { useHoldGesture } from "@/components/map/useHoldGesture";
 import ObservedForce from "@/features/map/components/ObservedForce";
 import type { BattleMapBiome, BattleMapBiomeType } from "@/types/map/BattleMapBiome";
 import type { BiomeType } from "@/types/map/Biome";
-import BattleMapLegend from "./BattleMapLegend";
 import type { TileBlock } from "./deploymentArea";
 import DeploymentAreaLayer from "./DeploymentAreaLayer";
 
@@ -73,7 +72,6 @@ export interface BattleMapGridProps {
   /** The Battle Map Biome catalogue. */
   biomes: readonly BattleMapBiome[];
   showNumbers: boolean;
-  showLegend?: boolean;
   /** Tiles in sight, as `"x,y"`. Omitted means there is no fog. */
   watchedTileKeys?: ReadonlySet<string>;
   units?: readonly BattleMapGridUnit[];
@@ -95,13 +93,12 @@ export interface BattleMapGridProps {
   scrollTarget?: TileBlock | null;
 }
 
-/** A Battle Map as a grid of biome-coloured, textured tiles, with its heights and trees drawn over them, then any fog, then any Units; and a legend beside it. */
+/** A Battle Map as a grid of biome-coloured, textured tiles, with its heights and trees drawn over them, then any fog, then any Units. */
 const BattleMapGrid = React.memo(function BattleMapGrid({
   size,
   tiles,
   biomes,
   showNumbers,
-  showLegend = false,
   watchedTileKeys,
   units = NO_UNITS,
   selectedUnitIds,
@@ -159,12 +156,6 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
       }),
     [tiles, biomeByType],
   );
-
-  const legendBiomes = React.useMemo(() => {
-    const present = new Set(tiles.map((tile) => tile.battleMapBiomeTypeId));
-
-    return biomes.filter((biome) => present.has(biome.battleMapBiomeType));
-  }, [tiles, biomes]);
 
   const altitudes = React.useMemo(() => {
     const rows = Array.from({ length: size }, () => new Array<number | null>(size).fill(null));
@@ -230,7 +221,7 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
   );
 
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex items-start">
       <div ref={containerRef} style={CONTAINER_STYLE}>
         <div style={OVERLAY_LAYER_STYLE}>
           <div
@@ -307,7 +298,6 @@ const BattleMapGrid = React.memo(function BattleMapGrid({
           })}
         </div>
       </div>
-      {showLegend && legendBiomes.length > 0 && <BattleMapLegend biomes={legendBiomes} textureIdPrefix={textureIdPrefix} />}
     </div>
   );
 });

@@ -15,7 +15,6 @@ const INLINE_LABELS: Record<ToggleSwitchInlineLabel, [string, string]> = {
 };
 
 export default function ToggleSwitch({ id, value, onChange, label, inlineLabel, disabled = false }: ToggleSwitchProps) {
-  const switchId = `toggle-switch-${id}`;
   const hasInlineLabel = inlineLabel !== undefined;
 
   const trackClass = hasInlineLabel
@@ -36,24 +35,16 @@ export default function ToggleSwitch({ id, value, onChange, label, inlineLabel, 
   const [onText, offText] = hasInlineLabel ? INLINE_LABELS[inlineLabel] : ["", ""];
 
   return (
-    <label
-      htmlFor={switchId}
-      className={`inline-flex items-center gap-2 select-none ${disabled ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}>
-      <span
+    <label className={`inline-flex items-center gap-2 select-none ${disabled ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}>
+      <button
+        type="button"
         role="switch"
         aria-checked={value}
-        id={switchId}
-        onClick={() => !disabled && onChange(id, !value)}
-        onKeyDown={(e) => {
-          if (!disabled && (e.key === " " || e.key === "Enter")) {
-            e.preventDefault();
-            onChange(id, !value);
-          }
-        }}
-        tabIndex={disabled ? -1 : 0}
+        disabled={disabled}
+        onClick={() => onChange(id, !value)}
         className={[
           trackClass,
-          "focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-slate-400",
+          "cursor-[inherit] p-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-slate-400",
           value ? "bg-[var(--bs-primary)]" : "bg-slate-300",
         ].join(" ")}>
         <span className={thumbClass} />
@@ -66,7 +57,7 @@ export default function ToggleSwitch({ id, value, onChange, label, inlineLabel, 
             {value ? onText : offText}
           </span>
         )}
-      </span>
+      </button>
       {label && <span className="text-sm">{label}</span>}
     </label>
   );

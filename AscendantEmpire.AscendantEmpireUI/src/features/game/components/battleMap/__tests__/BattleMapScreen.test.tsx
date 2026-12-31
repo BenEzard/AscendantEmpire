@@ -365,29 +365,41 @@ describe("BattleMapScreen", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("shows heights only when asked", async () => {
+  it("shows heights only when asked from the Legend tab, and keeps them when the tab changes", async () => {
     renderScreen();
     await screen.findByRole("button", { name: LONE_UNIT });
+    fireEvent.click(screen.getByRole("button", { name: "Forces" }));
 
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Legend" }));
     expect(screen.queryByTestId("height-numbers")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Heights" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show heights" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Forces" }));
 
     expect(screen.getByTestId("height-numbers").querySelectorAll("text")).toHaveLength(SIZE * SIZE - 1);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Legend" }));
+    expect(screen.getByRole("switch")).toBeChecked();
+    fireEvent.click(screen.getByRole("switch"));
+
+    expect(screen.queryByTestId("height-numbers")).not.toBeInTheDocument();
   });
 
-  it("shows the legend only while it is switched on from the toolbar", async () => {
+  it.each([
+    ["none", {}],
+    ["some", { undeployedUnits: [undeployedUnit(4, "West")] }],
+  ])("keeps the legend in the side panel's last tab with %s waiting to deploy", async (_, overrides) => {
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap(overrides));
     renderScreen();
     await screen.findByRole("button", { name: LONE_UNIT });
-    const legendButton = screen.getByRole("button", { name: "Legend" });
 
-    expect(screen.queryByRole("complementary", { name: "Battle map legend" })).not.toBeInTheDocument();
+    const lastTab = screen.getAllByRole("tab", { hidden: true }).at(-1)!;
+    fireEvent.click(lastTab);
 
-    fireEvent.click(legendButton);
-    expect(screen.getByRole("list", { name: "Biomes on this map" })).toHaveTextContent("Grassland");
-
-    fireEvent.click(legendButton);
-    expect(screen.queryByRole("complementary", { name: "Battle map legend" })).not.toBeInTheDocument();
+    expect(lastTab).toHaveTextContent("Legend");
+    expect(screen.getByRole("list", { name: "Biomes on this map", hidden: true })).toHaveTextContent("Grassland");
+    expect(screen.queryByRole("button", { name: "Legend" })).not.toBeInTheDocument();
   });
 
   it("checks the vision from a clicked tile", async () => {

@@ -281,10 +281,7 @@ describe("the full ancestry toggle", () => {
     const user = userEvent.setup();
     const { onToggleFullAncestry } = renderPanel();
 
-    // Queried without a name: the shared ToggleSwitch puts role="switch" on a span, and a label's htmlFor only names a form control, so the switch has no
-    // accessible name to match on. There is exactly one in this panel, so the bare role is unambiguous.
-    await user.click(screen.getByRole("switch"));
-    expect(screen.getByText("Show full ancestry")).toBeInTheDocument();
+    await user.click(screen.getByRole("switch", { name: "Show full ancestry" }));
 
     expect(onToggleFullAncestry).toHaveBeenCalledWith(true);
   });
