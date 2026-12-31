@@ -309,8 +309,9 @@ What to know about `SplitForceHandler` from here:
 - **Cut** — clicking the line above a Unit or formation moves it into a new tree to the right.
 - **Drag** — a Unit or formation can be dropped on any other tree. A tree whose last piece leaves is removed.
 - **Join** — the plus between two trees puts them together, in the place of the left one.
+- **Reset** — puts everything back as it was when the dialog opened.
 
-A formation rejoins the Unit it was cut from when both are in the same tree. Two formations of a commissioned Unit without that Unit stay apart, as Units of their own. Each piece's card shows the troops it would have, which the server works out again for itself. The figures on the formations inside a piece are approximate when it has losses, because rounding can move a soldier or so once one is cut out.
+A formation rejoins the Unit it was cut from when both are in the same tree. Two formations of a commissioned Unit without that Unit stay apart, as Units of their own. Each piece's card shows its health bar and the troops it would have, which the server works out again for itself. The figures on the formations inside a piece are approximate when it has losses, because rounding can move a soldier or so once one is cut out.
 
 It posts to `POST /force-orders/split-formations`: every Unit of the Force, and each resulting Force as a list of pieces. A piece is a Unit id, a size, and whether it is the part the existing Unit becomes. `SplitFormationsHandler` checks that:
 

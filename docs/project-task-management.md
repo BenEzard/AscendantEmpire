@@ -511,7 +511,11 @@ Projects, components, Epics and tasks are **soft-deleted** — a `deletedAt` tim
 6. **`POST /components/{componentId}/tasks`** for one, **`POST /tasks`** with a JSON array for several. Both honour `epicId`.
 7. **Report the returned `taskCode`** (e.g. `G-133`) back to the user — that's the handle they'll use to refer to the task.
 
-Leave colours, labels, canvas cells and links alone unless asked.
+8. **Link the dependencies.** Where one task must be done before another, create a precedence link with `POST /links` (`kind: 0`, §6 Links), whichever components they are in. Link direct dependencies only: if A comes before B and B before C, A to C is already implied.
+
+**A dependency takes precedence over a reference.** Where a precedence link joins two tasks, don't also record the same pair as a relationship link (`kind: 1`), a "Depends on" section or a mention in either description.
+
+Leave colours, labels and canvas cells alone unless asked.
 
 ### Finishing a task
 

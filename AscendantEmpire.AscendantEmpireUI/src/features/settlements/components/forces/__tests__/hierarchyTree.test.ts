@@ -150,10 +150,10 @@ describe("buildForceNode", () => {
   });
 
   it("keeps the shape of a Unit with losses, and shares the troops it has left between its formations", () => {
-    const platoon = buildForceNode({ ...force(INFANTRY, 50), current: { troops: 40, injured: 5 } });
+    const platoon = buildForceNode({ ...force(INFANTRY, 50), current: { troops: 40, injured: 5, initialStrength: 50 } });
 
-    expect(platoon).toMatchObject({ troops: 40, injured: 5, size: 50 });
-    expect(platoon.children.map(({ troops, size, injured }) => [troops, size, injured])).toEqual(Array(5).fill([8, 10, undefined]));
+    expect(platoon).toMatchObject({ troops: 40, health: { healthy: 35, injured: 5, initialStrength: 50 }, size: 50 });
+    expect(platoon.children.map(({ troops, size, health }) => [troops, size, health])).toEqual(Array(5).fill([8, 10, undefined]));
   });
 
   it("puts what is left over from an unled Unit's base groups on the last of them", () => {

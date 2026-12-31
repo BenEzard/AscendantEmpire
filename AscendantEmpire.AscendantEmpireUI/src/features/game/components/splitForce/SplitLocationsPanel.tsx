@@ -6,6 +6,7 @@ import BattleTilePreview from "@/features/game/components/battleMap/BattleTilePr
 
 import type { ResultingForce } from "./splitFormationsModel";
 import {
+  LOCATIONS_PER_ROW,
   SPLIT_LOCATIONS,
   isClosedToAll,
   locationRefusals,
@@ -17,7 +18,9 @@ import {
   type SplitLocation,
 } from "./splitLocations";
 
-const TILE_SIZE_PX = 72;
+const TITLE = "Select destination after split";
+const TILE_SIZE_PX = 80;
+const CLOSED_HATCH = "repeating-linear-gradient(45deg, rgba(220, 38, 38, 0.65) 0 4px, transparent 4px 10px)";
 
 export interface SplitLocationsPanelProps {
   forces: readonly ResultingForce[];
@@ -30,20 +33,20 @@ export interface SplitLocationsPanelProps {
   onDrop: (location: SplitLocation) => void;
 }
 
-/** The tile a Force stands on and those around it, onto which the parts it is split into are dragged. */
+/** The tile a Force stands on and those around it, laid out as on the map, onto which the parts it is split into are dragged. */
 export default function SplitLocationsPanel({ forces, placements, ground, draggedForceId, isLocked, onDragStart, onDragEnd, onDrop }: SplitLocationsPanelProps) {
   const allUnitIds = forces.flatMap(unitIdsOf);
   const draggedForce = forces.find((force) => force.id === draggedForceId);
 
   return (
-    <div role="group" aria-label="Available split locations" className="rounded-md border border-slate-300 p-2">
-      <div className="mb-1 text-sm font-semibold">Available split locations</div>
-      <div className="flex gap-3 overflow-x-auto pb-1">
+    <div role="group" aria-label={TITLE} className="flex flex-col items-center rounded-md border border-slate-300 p-2">
+      <div className="mb-1 text-sm font-semibold">{TITLE}</div>
+      <div className="grid w-fit" style={{ gridTemplateColumns: `repeat(${LOCATIONS_PER_ROW}, ${TILE_SIZE_PX}px)` }}>
         {SPLIT_LOCATIONS.map((location) => {
           const name = splitLocationName(location);
           const refusals = locationRefusals(location, draggedForce == null ? allUnitIds : unitIdsOf(draggedForce), ground);
           const isClosed = draggedForce == null ? isClosedToAll(location, allUnitIds, ground) : refusals.length > 0;
-          const canAcceptDrop = draggedForce != null && !isClosed;
+          const canAcceptDrop = draggedForce != null && location !== "Current" && !isClosed;
           const placedIndex = forces.findIndex((force) => placements.get(force.id) === location);
 
           return (
@@ -52,7 +55,7 @@ export default function SplitLocationsPanel({ forces, placements, ground, dragge
               role="group"
               aria-label={name}
               aria-disabled={isClosed}
-              className="flex shrink-0 grow flex-col items-center gap-1"
+              className="relative flex"
               onDragOver={(event) => {
                 if (canAcceptDrop) {
                   // Marks the tile as somewhere a drop may land.
@@ -68,24 +71,25 @@ export default function SplitLocationsPanel({ forces, placements, ground, dragge
 
                 onDragEnd();
               }}>
-              <span className="text-xs text-slate-600">{name}</span>
-              <div className={`relative border-2 ${canAcceptDrop ? "border-dashed border-sky-400" : "border-transparent"}`}>
-                <Tooltip content={refusals.length > 0 ? refusals.join("\n") : undefined} className={isClosed ? "cursor-not-allowed" : undefined}>
-                  <div className={isClosed ? "opacity-40" : undefined}>
-                    <BattleTilePreview position={splitLocationPosition(location, ground.origin)} tiles={ground.tiles} biomes={ground.biomes} sizePx={TILE_SIZE_PX} />
-                  </div>
-                </Tooltip>
-                {/* Outside the tooltip, which would replace it as its content came and went, and so end a drag. */}
-                {placedIndex >= 0 ? (
-                  <ForceHandle
-                    label={`Force ${placedIndex + 1}`}
-                    className="absolute inset-x-1 bottom-1 justify-center"
-                    isLocked={isLocked}
-                    onDragStart={() => onDragStart(forces[placedIndex].id)}
-                    onDragEnd={onDragEnd}
-                  />
-                ) : null}
-              </div>
+              <Tooltip content={refusals.length > 0 ? refusals.join("\n") : undefined} className={isClosed ? "cursor-not-allowed" : undefined}>
+                <BattleTilePreview position={splitLocationPosition(location, ground.origin)} tiles={ground.tiles} biomes={ground.biomes} sizePx={TILE_SIZE_PX} />
+              </Tooltip>
+              {isClosed ? <div aria-hidden data-testid="closed-tile-hatch" className="pointer-events-none absolute inset-0" style={{ background: CLOSED_HATCH }} /> : null}
+              <div
+                aria-hidden
+                className={`pointer-events-none absolute inset-0 ${canAcceptDrop ? "border-2 border-dashed border-sky-400" : "border border-black/10"}`}
+              />
+              {/* Outside the tooltip, which would replace it as its content came and went, and so end a drag. */}
+              {placedIndex >= 0 ? (
+                <ForceHandle
+                  label={`Force ${placedIndex + 1}`}
+                  className="absolute inset-x-1 bottom-1 justify-center"
+                  isFixed={location === "Current"}
+                  isLocked={isLocked}
+                  onDragStart={() => onDragStart(forces[placedIndex].id)}
+                  onDragEnd={onDragEnd}
+                />
+              ) : null}
             </div>
           );
         })}
@@ -97,17 +101,21 @@ export default function SplitLocationsPanel({ forces, placements, ground, dragge
 export interface ForceHandleProps {
   label: string;
   className?: string;
+  /** Whether this is the part that stays, which cannot be dragged. */
+  isFixed: boolean;
   isLocked: boolean;
   onDragStart: () => void;
   onDragEnd: () => void;
 }
 
 /** What the player drags to put a whole part on a tile. */
-export function ForceHandle({ label, className, isLocked, onDragStart, onDragEnd }: ForceHandleProps) {
+export function ForceHandle({ label, className, isFixed, isLocked, onDragStart, onDragEnd }: ForceHandleProps) {
+  const isDraggable = !isFixed && !isLocked;
+
   return (
     <div
-      className={`flex items-center rounded border border-sky-500 bg-sky-50 px-1.5 py-0.5 text-xs font-semibold text-sky-900 ${isLocked ? "" : "cursor-grab active:cursor-grabbing"} ${className ?? ""}`}
-      draggable={!isLocked}
+      className={`flex items-center rounded border border-sky-500 bg-sky-50 px-1.5 py-0.5 text-xs font-semibold text-sky-900 ${isDraggable ? "cursor-grab active:cursor-grabbing" : ""} ${className ?? ""}`}
+      draggable={isDraggable}
       onDragStart={(event: DragEvent) => {
         // Firefox starts no drag without a payload.
         event.dataTransfer.setData("text/plain", label);
@@ -115,7 +123,7 @@ export function ForceHandle({ label, className, isLocked, onDragStart, onDragEnd
         onDragStart();
       }}
       onDragEnd={onDragEnd}>
-      <FaGripVertical aria-hidden className="mr-1 text-sky-500" />
+      {isFixed ? null : <FaGripVertical aria-hidden className="mr-1 text-sky-500" />}
       {label}
     </div>
   );

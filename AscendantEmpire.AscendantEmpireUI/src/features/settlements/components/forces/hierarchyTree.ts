@@ -14,7 +14,7 @@ export interface HierarchyForce {
   /** The full size, which sets the formations. */
   troops: number;
   /** What is left of it in the field. Absent for recruits, who are at full strength. */
-  current?: { troops: number; injured: number };
+  current?: { troops: number; injured: number; initialStrength: number };
 }
 
 /** The rank of the officer commanding a node. */
@@ -34,8 +34,8 @@ export interface HierarchyNode {
   troops: number;
   /** The troops it has at full strength. */
   size: number;
-  /** How many of its troops are wounded. Set only on a whole Unit in the field. */
-  injured?: number;
+  /** What its health bar shows. Set only on a whole Unit in the field. */
+  health?: { healthy: number; injured: number; initialStrength: number };
   /** Undefined for the Command itself, which is no one unit. */
   imageSrc: string | undefined;
   /** Null where nobody commands, as in an unled Force. */
@@ -207,7 +207,7 @@ export function buildForceNode({ id, template, organisation, troops: size, curre
     countedAs: `${displayName} force`,
     troops,
     size,
-    injured: current?.injured,
+    health: current && { healthy: current.troops - current.injured, injured: current.injured, initialStrength: current.initialStrength },
     imageSrc,
     rank: null,
     children: [],

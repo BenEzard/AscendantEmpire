@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
-import { FaPlus } from "react-icons/fa6";
+import { FaCircleCheck, FaPlus } from "react-icons/fa6";
 
 import { Alert, Button, Modal, dialogTitle } from "@/components/ui";
 import { useSetBattleGroupsMutation, useSplitBattleForceMutation } from "@/features/game/hooks/usePlayerBattleMap";
@@ -32,7 +32,7 @@ import {
   type ResultingForce,
 } from "./splitFormationsModel";
 import SplitLocationsPanel, { ForceHandle } from "./SplitLocationsPanel";
-import { MAXIMUM_SPLIT_FORCES, keepOpenPlacements, placeForce, unitIdsOf, type Placements, type SplitGround, type SplitLocation } from "./splitLocations";
+import { MAXIMUM_SPLIT_FORCES, placeForce, resolvePlacements, unitIdsOf, type Placements, type SplitGround, type SplitLocation } from "./splitLocations";
 
 /** What the dialog needs to know of a unit, on either map. */
 export type FieldedUnit = Pick<ObservedForceTile, "id" | "unitTemplateId" | "healthyTroops" | "injuredTroops" | "initialStrength">;
@@ -64,16 +64,7 @@ const DIALOG_WIDTH_PX = 1400;
 const NO_PLACEMENTS: Placements = new Map();
 
 /** Divides a Command, or a commissioned unit, by cutting its tree of formations into several. Nothing is sent until the player confirms. */
-export default function SplitFormationsDialog({
-  units,
-  battlePieces,
-  ground,
-  gameId,
-  playerId,
-  onClose,
-  onSplit,
-  onSplitOnMap,
-}: SplitFormationsDialogProps) {
+export default function SplitFormationsDialog({ units, battlePieces, ground, gameId, playerId, onClose, onSplit, onSplitOnMap }: SplitFormationsDialogProps) {
   const [initialDivision] = useState(() => createInitialDivision(units, battlePieces));
   const [division, setDivision] = useState(initialDivision);
   const [collapseByForceId, setCollapseByForceId] = useState<ReadonlyMap<number, CollapseState>>(new Map());
@@ -98,9 +89,8 @@ export default function SplitFormationsDialog({
 
   const { forces } = division;
   // Checked on every render, because the map can be fetched again while the dialog is open.
-  const placements = ground == null ? NO_PLACEMENTS : keepOpenPlacements(chosenPlacements, forces, ground);
-  const stayingForce = forces.find((force) => placements.get(force.id) === "Current");
-  const isUnplaced = ground != null && (placements.size < forces.length || stayingForce == null);
+  const placements = ground == null ? NO_PLACEMENTS : resolvePlacements(chosenPlacements, forces, ground);
+  const isUnplaced = ground != null && placements.size < forces.length;
   const hasNothingToSend = isForBattle ? division === initialDivision : forces.length < 2;
   const emptyPiece = forces.flatMap((force) => force.pieces).find((piece) => troopsByPieceId.get(piece.id)?.troops === 0);
   const emptiedUnit = units.find(({ unit }) => unit.id === emptyPiece?.unitInstanceId);
@@ -109,13 +99,19 @@ export default function SplitFormationsDialog({
     setDivision(next);
 
     if (ground != null) {
-      setChosenPlacements(keepOpenPlacements(placements, next.forces, ground));
+      setChosenPlacements(resolvePlacements(placements, next.forces, ground));
     }
 
     // The refusal was about the division as it was sent.
     clearRefusal();
     // The button just pressed may be gone, and focus would fall out of the dialog with it.
     treesRef.current?.focus();
+  }
+
+  function reset() {
+    change(initialDivision);
+    // A Force cut out after this can be given the id of one cut out before it.
+    setCollapseByForceId(new Map());
   }
 
   function endDrag() {
@@ -146,10 +142,6 @@ export default function SplitFormationsDialog({
 
   function submit() {
     if (ground != null) {
-      if (stayingForce == null) {
-        return;
-      }
-
       const parts = forces.map((force) => {
         const location = placements.get(force.id);
 
@@ -158,7 +150,7 @@ export default function SplitFormationsDialog({
 
       mapSplitMutation.mutate(parts, {
         onSuccess: () => {
-          onSplitOnMap?.(unitIdsOf(stayingForce));
+          onSplitOnMap?.(unitIdsOf(forces[0]));
           onClose();
         },
       });
@@ -172,10 +164,17 @@ export default function SplitFormationsDialog({
   function toHierarchyForces({ pieces }: ResultingForce): HierarchyForce[] {
     return pieces.flatMap((piece) => {
       const owner = units.find(({ unit }) => unit.id === piece.unitInstanceId);
+      const divided = division.units.find((unit) => unit.unitInstanceId === piece.unitInstanceId);
+      const pieceShare = troopsByPieceId.get(piece.id);
 
-      return owner == null
-        ? []
-        : [{ id: piece.id, template: owner.template, organisation: owner.organisation, troops: piece.size, current: troopsByPieceId.get(piece.id) }];
+      if (owner == null || divided == null || pieceShare == null) {
+        return [];
+      }
+
+      // An unled unit is sized by the troops it has left, which would hide its losses.
+      const initialStrength = (piece.size * owner.unit.initialStrength) / divided.size;
+
+      return [{ id: piece.id, template: owner.template, organisation: owner.organisation, troops: piece.size, current: { ...pieceShare, initialStrength } }];
     });
   }
 
@@ -211,9 +210,13 @@ export default function SplitFormationsDialog({
       title={dialogTitle("Split Force", units.length === 1 ? units[0].template.displayName : "Command")}
       onClose={closeUnlessSplitting}
       width={DIALOG_WIDTH_PX}
+      scrollBody={ground != null}
       panelClassName="thick-border-modal"
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex w-full gap-2">
+          <Button variant="outline-secondary" className="mr-auto" onClick={reset} disabled={division === initialDivision || isLocked}>
+            Reset
+          </Button>
           <Button variant="outline-secondary" onClick={onClose} disabled={isLocked}>
             Cancel
           </Button>
@@ -224,12 +227,10 @@ export default function SplitFormationsDialog({
       }>
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1 text-sm text-slate-600">
-          <div>
-            Click the line above a unit or formation to cut it out, drag one onto another force to move it there, or press a plus to join two forces.
-          </div>
+          <div>Click the line above a unit or formation to cut it out, drag one onto another force to move it there, or press a plus to join two forces.</div>
           <div>
             {ground != null
-              ? "Drag every force onto a tile below. One has to stay on the current tile. Splitting costs every unit 1 movement point, on top of the normal cost of reaching its tile, and lasts only for this battle."
+              ? "Force 1 stays on the current tile. Drag the label of every other force onto its destination tile. Splitting costs every unit 1 movement point, on top of the normal cost of reaching its tile, and lasts only for this battle."
               : isForBattle
                 ? "This is free, lasts only for this battle, and can be changed until a force is deployed."
                 : "Splitting the force will use all movement points for this turn."}
@@ -240,7 +241,7 @@ export default function SplitFormationsDialog({
           ref={treesRef}
           tabIndex={-1}
           className="flex items-stretch overflow-auto outline-none"
-          style={{ maxHeight: `min(640px, calc(100vh - ${ground != null ? "28rem" : "18rem"}))` }}>
+          style={{ maxHeight: ground != null ? "max(14rem, min(640px, calc(100vh - 36rem)))" : "min(640px, calc(100vh - 18rem))" }}>
           {forces.map((force, index) => {
             const label = `Force ${index + 1}`;
             const previous = forces[index - 1];
@@ -282,8 +283,19 @@ export default function SplitFormationsDialog({
                     endDrag();
                   }}>
                   {ground != null ? (
-                    <div className="mb-2 flex justify-center">
-                      <ForceHandle label={label} isLocked={isLocked} onDragStart={() => setDraggedForceId(force.id)} onDragEnd={endDrag} />
+                    <div className="mb-2 flex items-center justify-center gap-1.5">
+                      <ForceHandle
+                        label={label}
+                        isFixed={index === 0}
+                        isLocked={isLocked}
+                        onDragStart={() => setDraggedForceId(force.id)}
+                        onDragEnd={endDrag}
+                      />
+                      {placements.has(force.id) ? (
+                        <FaCircleCheck role="img" aria-label="Destination selected" className="text-emerald-600" />
+                      ) : (
+                        <span className="text-xs text-amber-700">Please select destination</span>
+                      )}
                     </div>
                   ) : null}
                   {renderTree(force, label)}

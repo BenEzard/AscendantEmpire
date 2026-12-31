@@ -12,11 +12,10 @@ const TILES: PlayerBattleMapTile[] = [
 ];
 
 describe("BattleTilePreview", () => {
-  it("draws the ground, height and tree of the tile, and its cliffs against the tiles beside it", () => {
+  it("draws the ground and tree of the tile, and its cliffs against the tiles beside it", () => {
     const { container } = render(<BattleTilePreview position={{ x: 5, y: 5 }} tiles={TILES} biomes={BIOMES} sizePx={72} />);
 
     expect(screen.getByTitle("Forest, height 4")).toHaveStyle({ background: "#066114" });
-    expect(screen.getByTestId("height-numbers").textContent).toBe("4");
     expect(container.querySelectorAll('[data-tree="Forest"]')).toHaveLength(1);
     expect(container.querySelector("[data-cliff]")).toBeInTheDocument();
   });
@@ -25,7 +24,6 @@ describe("BattleTilePreview", () => {
     const { container } = render(<BattleTilePreview position={{ x: 7, y: 5 }} tiles={TILES} biomes={BIOMES} sizePx={72} />);
 
     expect(screen.getByTitle("Unexplored")).toBeInTheDocument();
-    expect(screen.getByTestId("height-numbers").textContent).toBe("");
     expect(container.querySelector("[data-tree]")).not.toBeInTheDocument();
   });
 });

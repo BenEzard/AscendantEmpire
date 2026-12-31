@@ -164,11 +164,33 @@ describe("SplitFormationsDialog", () => {
     ]);
   });
 
-  it("shows what each piece has left, and will not leave one with no troops", async () => {
+  it.each([
+    ["a commissioned", PLATOON],
+    ["an unled", SETTLER_UNIT],
+  ])("shows the healthy, wounded and lost of %s unit as a health bar", (_, unit) => {
+    renderDialog([{ ...unit, unit: fieldUnit({ id: 1, initialStrength: 50, healthyTroops: 30, injuredTroops: 10 }) }]);
+
+    const segments = [...within(trees()[0]).getByTestId("unit-health").querySelectorAll<HTMLElement>(".observed-force__health-fill")];
+
+    expect(segments.map((segment) => segment.style.width)).toEqual(["60%", "20%", "20%"]);
+    expect(within(trees()[0]).queryByText(/wounded/)).not.toBeInTheDocument();
+  });
+
+  it("puts everything back with Reset", async () => {
+    const { user } = renderDialog();
+    expect(screen.getByRole("button", { name: "Reset" })).toBeDisabled();
+
+    await user.click(cutLine(trees()[0], "Company"));
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+
+    expect(trees()).toHaveLength(1);
+    expect(within(trees()[0]).getAllByText("Company")).toHaveLength(5);
+    expect(screen.getByRole("button", { name: "Reset" })).toBeDisabled();
+  });
+
+  it("will not leave a piece with no troops", async () => {
     const mauled: DivisibleUnit = { ...PLATOON, unit: fieldUnit({ id: 1, healthyTroops: 1, injuredTroops: 1 }) };
     const { user } = renderDialog([mauled]);
-
-    expect(within(trees()[0]).getByText("2 (1 wounded)")).toBeInTheDocument();
 
     await user.click(cutLine(trees()[0], "Company"));
 
@@ -276,10 +298,10 @@ describe("SplitFormationsDialog", () => {
   it.each<[string, BattlePiece[] | undefined]>([
     ["on the campaign map", undefined],
     ["before deployment", [{ unitInstanceId: 1, size: 50, battleGroupNumber: null }]],
-  ])("shows no split locations %s", (_, battlePieces) => {
+  ])("asks for no destination %s", (_, battlePieces) => {
     renderDialog([PLATOON], battlePieces);
 
-    expect(screen.queryByRole("group", { name: "Available split locations" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Select destination after split" })).not.toBeInTheDocument();
   });
 
   describe("on the battle map", () => {
@@ -345,74 +367,126 @@ describe("SplitFormationsDialog", () => {
     it("shows the nine tiles by name, in reading order", () => {
       renderOnMap();
 
-      const tiles = within(location("Available split locations")).getAllByRole("group");
+      const tiles = within(location("Select destination after split")).getAllByRole("group");
 
       expect(tiles.map((tile) => tile.getAttribute("aria-label"))).toEqual(LOCATIONS);
     });
 
-    it("splits once every part has been dragged onto a tile", async () => {
+    it("splits once every part but the first has been dragged onto a tile", async () => {
       const { user, onClose, onSplitOnMap } = renderOnMap();
 
       await user.click(cutLine(trees()[0], "Settler"));
-      place("Force 1", "North");
       expect(splitButton()).toBeDisabled();
 
-      place("Force 2", "Current");
+      place("Force 2", "North");
       await user.click(splitButton());
 
       await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
       expect(splitBattleForce).toHaveBeenCalledWith([
-        { battleUnitIds: [501], direction: "North" },
-        { battleUnitIds: [502], direction: null },
+        { battleUnitIds: [501], direction: null },
+        { battleUnitIds: [502], direction: "North" },
       ]);
-      expect(onSplitOnMap).toHaveBeenCalledWith([502]);
+      expect(onSplitOnMap).toHaveBeenCalledWith([501]);
     });
 
-    it("does not split until one part is on the current tile", async () => {
+    it("opens with Force 1 fixed to the current tile", async () => {
       const { user } = renderOnMap();
-
       await user.click(cutLine(trees()[0], "Settler"));
-      place("Force 1", "North");
-      place("Force 2", "South");
 
-      expect(splitButton()).toBeDisabled();
+      expect(within(location("Current")).getByText("Force 1")).toHaveAttribute("draggable", "false");
+      expect(within(trees()[0]).getByText("Force 1")).toHaveAttribute("draggable", "false");
+      expect(within(trees()[1]).getByText("Force 2")).toHaveAttribute("draggable", "true");
+    });
+
+    it("ticks each part that has a destination, and asks for one until then", async () => {
+      const { user } = renderOnMap();
+      await user.click(cutLine(trees()[0], "Settler"));
+
+      expect(within(trees()[0]).getByRole("img", { name: "Destination selected" })).toBeInTheDocument();
+      expect(within(trees()[1]).getByText("Please select destination")).toBeInTheDocument();
+
+      place("Force 2", "North");
+
+      expect(within(trees()[1]).getByRole("img", { name: "Destination selected" })).toBeInTheDocument();
+      expect(screen.queryByText("Please select destination")).not.toBeInTheDocument();
+    });
+
+    it("forgets the destinations on Reset", async () => {
+      const { user } = renderOnMap();
+      await user.click(cutLine(trees()[0], "Settler"));
+      place("Force 2", "North");
+
+      await user.click(screen.getByRole("button", { name: "Reset" }));
+      await user.click(cutLine(trees()[0], "Settler"));
+
+      expect(within(trees()[1]).getByText("Please select destination")).toBeInTheDocument();
+      expect(within(location("North")).queryByText("Force 2")).not.toBeInTheDocument();
+    });
+
+    it("lets no other part take the current tile", async () => {
+      const { user } = renderOnMap();
+      await user.click(cutLine(trees()[0], "Settler"));
+
+      place("Force 2", "Current");
+
+      expect(within(location("Current")).getByText("Force 1")).toBeInTheDocument();
+      expect(within(location("Current")).queryByText("Force 2")).not.toBeInTheDocument();
+    });
+
+    it("keeps the next part on the current tile when the first is emptied into it", async () => {
+      const { user } = renderOnMap([INFANTRY_501, SETTLER_502, INFANTRY_503]);
+      await user.click(cutLine(trees()[0], "Settler"));
+      place("Force 2", "North");
+
+      drag(trees()[0], "Infantry Platoon", trees()[1]);
+      drag(trees()[0], "Infantry Platoon", trees()[1]);
+
+      expect(trees()).toHaveLength(1);
+      expect(within(location("Current")).getByText("Force 1")).toBeInTheDocument();
+      expect(within(location("North")).queryByText(/^Force/)).not.toBeInTheDocument();
     });
 
     it("takes no part on a tile closed to it, and says why", async () => {
-      const { user } = renderOnMap();
+      const { user } = renderOnMap([INFANTRY_501, SETTLER_502, INFANTRY_503]);
       await user.click(cutLine(trees()[0], "Settler"));
+      // A new part goes directly right of the one it was cut from, so the Settler is now Force 3.
+      await user.click(cutLine(trees()[0], "Infantry Platoon"));
 
-      fireEvent.dragStart(within(location("Force 2")).getByText("Force 2"), { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
+      fireEvent.dragStart(within(location("Force 3")).getByText("Force 3"), { dataTransfer: { setData: vi.fn(), effectAllowed: "" } });
       expect(location("East")).toHaveAttribute("aria-disabled", "true");
+      expect(within(location("East")).getByTestId("closed-tile-hatch")).toBeInTheDocument();
+      expect(screen.getAllByTestId("closed-tile-hatch")).toHaveLength(1);
       fireEvent.mouseOver(within(location("East")).getByTitle("Unexplored"));
       expect(screen.getByRole("tooltip")).toHaveTextContent(BOG);
 
-      place("Force 2", "East");
-      expect(within(location("East")).queryByText("Force 2")).not.toBeInTheDocument();
+      place("Force 3", "East");
+      expect(within(location("East")).queryByText("Force 3")).not.toBeInTheDocument();
 
-      place("Force 1", "East");
-      expect(within(location("East")).getByText("Force 1")).toBeInTheDocument();
+      place("Force 2", "East");
+      expect(within(location("East")).getByText("Force 2")).toBeInTheDocument();
     });
 
     it("puts a part in the place of the one already on the tile", async () => {
+      const { user } = renderOnMap([INFANTRY_501, SETTLER_502, INFANTRY_503]);
+      await user.click(cutLine(trees()[0], "Settler"));
+      await user.click(cutLine(trees()[0], "Infantry Platoon"));
+
+      place("Force 2", "North");
+      place("Force 3", "North");
+
+      expect(within(location("North")).getByText("Force 3")).toBeInTheDocument();
+      expect(within(location("North")).queryByText("Force 2")).not.toBeInTheDocument();
+    });
+
+    it("moves a part from one tile to another", async () => {
       const { user } = renderOnMap();
       await user.click(cutLine(trees()[0], "Settler"));
 
-      place("Force 1", "North");
       place("Force 2", "North");
+      place("Force 2", "South", location("North"));
 
-      expect(within(location("North")).getByText("Force 2")).toBeInTheDocument();
-      expect(within(location("North")).queryByText("Force 1")).not.toBeInTheDocument();
-    });
-
-    it("moves a part from one tile to another", () => {
-      renderOnMap();
-
-      place("Force 1", "North");
-      place("Force 1", "South", location("North"));
-
-      expect(within(location("North")).queryByText("Force 1")).not.toBeInTheDocument();
-      expect(within(location("South")).getByText("Force 1")).toBeInTheDocument();
+      expect(within(location("North")).queryByText("Force 2")).not.toBeInTheDocument();
+      expect(within(location("South")).getByText("Force 2")).toBeInTheDocument();
     });
 
     it("takes a part off its tile when a unit that cannot enter it joins", async () => {
@@ -429,7 +503,6 @@ describe("SplitFormationsDialog", () => {
     it("frees a tile when the part on it is joined to another", async () => {
       const { user } = renderOnMap();
       await user.click(cutLine(trees()[0], "Settler"));
-      place("Force 1", "Current");
       place("Force 2", "North");
 
       await user.click(screen.getByRole("button", { name: "Join force 1 and force 2" }));
@@ -454,7 +527,6 @@ describe("SplitFormationsDialog", () => {
       const { user, onClose } = renderOnMap();
 
       await user.click(cutLine(trees()[0], "Settler"));
-      place("Force 1", "Current");
       place("Force 2", "North");
       await user.click(splitButton());
 

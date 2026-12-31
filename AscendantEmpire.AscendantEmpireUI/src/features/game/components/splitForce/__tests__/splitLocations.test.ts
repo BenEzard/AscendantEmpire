@@ -1,7 +1,7 @@
 import type { BattleMapEntryRefusal } from "@/features/game/api/playerBattleMapApi";
 
 import type { ResultingForce } from "../splitFormationsModel";
-import { isClosedToAll, keepOpenPlacements, locationRefusals, placeForce, type Placements, type SplitGround } from "../splitLocations";
+import { isClosedToAll, locationRefusals, placeForce, resolvePlacements, type Placements, type SplitGround } from "../splitLocations";
 
 const BOG = "Horseman #2: Cannot enter bog.";
 
@@ -56,11 +56,21 @@ describe("splitLocations", () => {
   it("takes a Force off a tile it can no longer enter, and frees the tile of one that has gone", () => {
     const ground = groundWithEast([{ battleUnitId: 502, reason: BOG }]);
     const placements: Placements = new Map([
-      [1, "East"],
-      [2, "Current"],
+      [1, "Current"],
+      [2, "East"],
     ]);
+    const onlyFirstPlaced: Placements = new Map([[1, "Current"]]);
 
-    expect(keepOpenPlacements(placements, [force(1, 501), force(2, 502)], ground)).toEqual(placements);
-    expect(keepOpenPlacements(placements, [force(1, 501, 502)], ground)).toEqual(new Map());
+    expect(resolvePlacements(placements, [force(1, 503), force(2, 501)], ground)).toEqual(placements);
+    expect(resolvePlacements(placements, [force(1, 503), force(2, 501, 502)], ground)).toEqual(onlyFirstPlaced);
+    expect(resolvePlacements(placements, [force(1, 503, 501)], ground)).toEqual(onlyFirstPlaced);
+  });
+
+  it.each<[string, Placements]>([
+    ["nothing is placed", new Map()],
+    ["it was placed elsewhere", new Map([[1, "East"]])],
+    ["another Force has the current tile", new Map([[2, "Current"]])],
+  ])("keeps the first Force, and only it, on the current tile when %s", (_, placements) => {
+    expect(resolvePlacements(placements, [force(1, 501), force(2, 502)], groundWithEast([]))).toEqual(new Map([[1, "Current"]]));
   });
 });

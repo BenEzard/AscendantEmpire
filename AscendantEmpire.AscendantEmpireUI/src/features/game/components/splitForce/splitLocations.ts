@@ -11,7 +11,7 @@ export type SplitLocation = "Current" | MoveDirection;
 /** Row by row, so that a place in the list is also a place on the map. */
 export const SPLIT_LOCATIONS: readonly SplitLocation[] = ["NorthWest", "North", "NorthEast", "West", "Current", "East", "SouthWest", "South", "SouthEast"];
 
-const LOCATIONS_PER_ROW = 3;
+export const LOCATIONS_PER_ROW = 3;
 
 /** The most Forces a split on the battle map can make, since each needs a tile of its own. */
 export const MAXIMUM_SPLIT_FORCES = SPLIT_LOCATIONS.length;
@@ -64,15 +64,20 @@ export function placeForce(placements: Placements, forceId: number, location: Sp
   return new Map([...placements].filter(([id, taken]) => id !== forceId && taken !== location)).set(forceId, location);
 }
 
-/** The placements without those of Forces that are gone, or that can no longer enter their tile. */
-export function keepOpenPlacements(placements: Placements, forces: readonly ResultingForce[], ground: SplitGround): Placements {
-  return new Map(
-    [...placements].filter(([id, location]) => {
-      const force = forces.find((candidate) => candidate.id === id);
+/** The first Force on the current tile, and the others where they were placed, unless they are gone or can no longer enter their tile. */
+export function resolvePlacements(placements: Placements, forces: readonly ResultingForce[], ground: SplitGround): Placements {
+  const [stayingForce, ...movingForces] = forces;
+  const resolved = new Map<number, SplitLocation>([[stayingForce.id, "Current"]]);
 
-      return force != null && locationRefusals(location, unitIdsOf(force), ground).length === 0;
-    }),
-  );
+  for (const force of movingForces) {
+    const location = placements.get(force.id);
+
+    if (location != null && location !== "Current" && locationRefusals(location, unitIdsOf(force), ground).length === 0) {
+      resolved.set(force.id, location);
+    }
+  }
+
+  return resolved;
 }
 
 /** The units in a Force. On the battle map these are their ids in the battle. */

@@ -2,7 +2,6 @@ import { useId, useMemo } from "react";
 
 import BiomeTextureLayer, { hasBiomeTexture } from "@/components/map/BiomeTextureLayer";
 import FogLayer from "@/components/map/FogLayer";
-import HeightNumbersLayer from "@/components/map/HeightNumbersLayer";
 import HeightReliefLayer from "@/components/map/HeightReliefLayer";
 import TreeLayer from "@/components/map/TreeLayer";
 import type { BattleMapPosition, PlayerBattleMapTile } from "@/features/game/api/playerBattleMapApi";
@@ -18,7 +17,7 @@ export interface BattleTilePreviewProps {
   sizePx: number;
 }
 
-/** One battle map tile by itself, drawn as the grid draws it, with its height written on it. */
+/** One battle map tile by itself, drawn as the grid draws it. */
 export default function BattleTilePreview({ position: { x, y }, tiles, biomes, sizePx }: BattleTilePreviewProps) {
   // Pattern ids are document-wide, and useId's colons are not safe inside url(#…).
   const textureIdPrefix = `tile-texture${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -50,7 +49,6 @@ export default function BattleTilePreview({ position: { x, y }, tiles, biomes, s
         <BiomeTextureLayer tiles={hasBiomeTexture(biome?.mapEditorIcon) ? [{ x: 1, y: 1, icon: biome.mapEditorIcon }] : []} idPrefix={textureIdPrefix} {...block} />
         <HeightReliefLayer altitudes={altitudes} tileSizePx={sizePx} />
         <TreeLayer trees={tile?.hasTree && tile.biomeTypeId != null ? [{ x: 1, y: 1, biomeType: tile.biomeTypeId }] : []} {...block} />
-        <HeightNumbersLayer altitudes={altitudes.map((row, rowIndex) => row.map((altitude, column) => (rowIndex === 1 && column === 1 ? altitude : null)))} tileSizePx={sizePx} />
         <FogLayer tiles={isExplored ? [] : [{ x: 1, y: 1, state: "unexplored" }]} {...block} />
       </div>
     </div>
