@@ -10,7 +10,7 @@ namespace AscendantEmpire.Application.Features.Units.Classes;
 /// <remarks>
 /// <para>
 /// Shared by every path that creates a Unit, so the rule cannot drift between them. Commissioned (and untagged) templates pass through untouched: recruiting at a
-/// settlement checks their tier sizes itself, and the other paths do not check them.
+/// settlement checks their sizes itself, and the other paths do not check them.
 /// </para>
 /// </remarks>
 internal static class UnledSpawnRules

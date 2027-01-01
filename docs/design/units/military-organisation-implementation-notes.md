@@ -27,7 +27,7 @@ Military Advisor). Companion to [military-organisation.md](military-organisation
 ## Outstanding work
 
 1. **EF migration — done.** The `InitialCreate` migration creates the `military` tables.
-2. **Per-tier size ceiling.** The tier *depth* cap is enforced (tier count ≤ the domain's `max(1, ranks-1)`). The per-tier *size* rule ("a tier's soldier size ≤ the Rank-N `MaxSoldiers` ceiling") is enforced when a Unit is recruited at a settlement, but not when a structure is saved: the Organisation page only warns.
+2. **Per-tier size ceiling.** The tier *depth* cap is enforced (tier count ≤ the domain's `max(1, ranks-1)`). The per-tier *size* rule ("a tier's soldier size ≤ the Rank-N `MaxSoldiers` ceiling") is not enforced when a structure is saved: the Organisation page only warns. Recruiting at a settlement refuses a Unit whose smallest formation is over its ceiling, and otherwise takes any whole number of that formation up to [the Command's troop limit](military-organisation.md#a-commands-troop-limit), without looking at the higher tiers. Splitting leaves out a tier over its ceiling and every tier above it.
 3. **Fan-out ≥ 2 (the design's floor rule).** Only `multiplier ≥ 1` is enforced server-side; the design says a
    tier above tier 1 must group at least two of the tier below. *(Commissioned structures only — unled tags
    have no tiers, so the rule does not apply to them.)*

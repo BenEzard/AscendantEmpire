@@ -12,7 +12,7 @@ public record CreateCommandRequest(int GameId, int PlayerId, int SettlementId, I
 
 internal class CreateCommandRequestValidator : Validator<CreateCommandRequest>
 {
-    /// <summary>Bounds the size of one request. It is not a game rule: those limits will come from the commander's rank.</summary>
+    /// <summary>Bounds the size of one request. It is not a game rule: the limit on troops is <see cref="Military.CommandTroopLimits"/>'s.</summary>
     internal const int MAX_UNITS = 100;
 
     public CreateCommandRequestValidator()

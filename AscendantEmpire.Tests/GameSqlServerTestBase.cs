@@ -476,6 +476,7 @@ public class GameSqlServerTestBase : SqlServerTestBase
             UnledBaseSize = 25,
             UnledDefaultSize = 200,
             UnledMaxSize = 5000,
+            CountsTowardsCommandLimit = false,
             SystemCreated = true,
         };
 

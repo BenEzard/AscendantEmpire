@@ -120,10 +120,12 @@ internal class SettlementRecruitmentService(
             return Refuse(playerId, settlementId, [CommandDomainRules.REFUSAL]);
         }
 
+        int? troopLimit = await CommandTroopLimits.ReadLimitAsync(context, playerId, templates.Values.Select(template => template.MovementDomain), cancelToken);
+
         foreach (UnitToRecruit unit in units.Distinct())
         {
             var template = templates[unit.UnitTemplateId];
-            ServiceResultBase sizeResult = await ValidateSizeAsync(playerId, settlementId, unit, template.OrganisationTag, cancelToken);
+            ServiceResultBase sizeResult = await ValidateSizeAsync(playerId, settlementId, unit, template.OrganisationTag, troopLimit, cancelToken);
 
             if (sizeResult.HasSucceeded == false)
             {
@@ -132,6 +134,13 @@ internal class SettlementRecruitmentService(
                     ? new ServiceResultBase { StatusCode = sizeResult.StatusCode, Errors = [.. sizeResult.Errors.Select(error => $"{template.DisplayName}: {error}")] }
                     : sizeResult;
             }
+        }
+
+        long countedTroops = CommandTroopLimits.CountTroops(units.Select(unit => (templates[unit.UnitTemplateId].OrganisationTag, unit.Troops)));
+
+        if (CommandTroopLimits.IsWithinLimit(countedTroops, troopLimit) == false)
+        {
+            return Refuse(playerId, settlementId, [$"Your highest officer rank can lead at most {troopLimit} troops, and you asked for {countedTroops} that count towards this."]);
         }
 
         if (templates.Values.Any(template => template.MovementDomain is DomainType.Water or DomainType.BelowWater)
@@ -209,9 +218,15 @@ internal class SettlementRecruitmentService(
     }
 
     /// <summary>
-    /// Refuses a size the Unit's organisation does not allow: one of the Player's own tier sizes when commissioned, a multiple of the tag's base when unled.
+    /// Refuses a size the Unit's organisation does not allow: a multiple of the Player's own smallest formation when commissioned, or of the tag's base when unled.
     /// </summary>
-    private async Task<ServiceResultBase> ValidateSizeAsync(int playerId, int settlementId, UnitToRecruit unit, Tag? organisationTag, CancellationToken cancelToken)
+    private async Task<ServiceResultBase> ValidateSizeAsync(
+        int playerId,
+        int settlementId,
+        UnitToRecruit unit,
+        Tag? organisationTag,
+        int? troopLimit,
+        CancellationToken cancelToken)
     {
         if (organisationTag is null)
         {
@@ -235,16 +250,23 @@ internal class SettlementRecruitmentService(
             return structureResult;
         }
 
-        List<int> legalSizes = FormationSizes.For(structureResult.SuccessValue);
+        List<int> formationSizes = FormationSizes.For(structureResult.SuccessValue);
 
-        if (legalSizes.Count == 0)
+        if (formationSizes.Count == 0)
         {
             return Refuse(playerId, settlementId, ["This unit's smallest formation is larger than your officers can lead."]);
         }
 
-        return legalSizes.Contains(unit.Troops)
-            ? ServiceResultBase.Succeed()
-            : Refuse(playerId, settlementId, [$"This unit can only be recruited at these sizes: {string.Join(", ", legalSizes)}."]);
+        int smallestFormation = formationSizes[0];
+
+        if (CommandTroopLimits.IsCommissionedSizeAllowed(unit.Troops, smallestFormation, troopLimit))
+        {
+            return ServiceResultBase.Succeed();
+        }
+
+        string upToLimit = troopLimit is null ? "" : $", up to the {troopLimit} troops your highest officer rank can lead";
+
+        return Refuse(playerId, settlementId, [$"This unit can only be recruited in multiples of {smallestFormation}{upToLimit} (got {unit.Troops})."]);
     }
 
     /// <summary>

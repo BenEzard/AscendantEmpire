@@ -4,6 +4,7 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Military;
 using AscendantEmpire.Application.Features.Military.Handlers;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Settlements.Handlers;
@@ -15,6 +16,7 @@ using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
 using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Military;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Structures;
 using AscendantEmpire.Domain.Entities.Units;
@@ -181,18 +183,79 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
         await AssertRefusedAsync(settlementId, troops: 30, "25");
     }
 
-    [TestCase(10, true, Description = "The lowest tier's formation is legal.")]
-    [TestCase(50, true, Description = "A higher tier multiplies up from the one below it.")]
-    [TestCase(20, false, Description = "A size between tiers is no formation at all.")]
-    [TestCase(100, false, Description = "A tier beyond those the player's ranks allow cannot be fielded, though it is laid out.")]
-    public async Task ShouldOnlyAllowTheSizesOfACommissionedOrganisationsTiersAsync(int troops, bool isAllowed)
+    [Test, Description("A commissioned Unit can be any whole number of the Player's own smallest formation that their highest rank can lead, alone or in a Command.")]
+    public async Task ShouldOnlyRecruitWholeFormationsUpToTheLimitAsync(
+        [Values(10, 15)] int smallestFormation,
+        [Values(1, 2, PlayerOfficerRank.MAX_LEVEL)] int highestRank,
+        [Values] bool isCommand)
+    {
+        const int FORMATIONS_WHEN_UNLIMITED = 1_000;
+
+        int settlementId = await SeedSettlementAsync();
+        await CommissionAsync(_settlerTemplateId, smallestFormation);
+        await UnlockRanksAsync(DomainType.Land, highestRank);
+
+        int? limit = LimitAtRank(highestRank);
+        int mostFormations = limit / smallestFormation ?? FORMATIONS_WHEN_UNLIMITED;
+
+        foreach (int formations in new[] { 1, 2, mostFormations, mostFormations + 1 })
+        {
+            foreach (int troops in new[] { formations * smallestFormation, (formations * smallestFormation) + 1 })
+            {
+                ServiceResultBase result = isCommand ? await HandleCommandAsync(settlementId, troops) : await HandleAsync(settlementId, troops);
+
+                bool isAllowed = troops % smallestFormation == 0 && (limit is null || troops <= limit);
+                Assert.That(result.HasSucceeded, Is.EqualTo(isAllowed), () => $"{troops} troops, limit {limit}: {string.Join("; ", result.Errors)}");
+            }
+        }
+    }
+
+    [Test, Description("Units that each fit are still refused when they are over the limit together, scouts included, while settlers can join a Command that is already full.")]
+    public async Task ShouldHoldTheWholeCommandToOneLimitAsync([Values] LeadershipModel countedModel, [Values] bool hasSettlers)
     {
         int settlementId = await SeedSettlementAsync();
-        await CommissionTheSettlerAsync();
+        int limit = LimitAtRank(1)!.Value;
+        int scoutTemplateId = await ReadScoutTemplateIdAsync();
 
-        ServiceResultBase result = await HandleAsync(settlementId, troops);
+        if (countedModel == LeadershipModel.Commissioned)
+        {
+            await CommissionAsync(scoutTemplateId, smallestFormation: 1);
+        }
+        else
+        {
+            await using AscendantEmpireContext arrangeContext = await DbFactory.CreateDbContextAsync();
+            await arrangeContext.Tags.Where(tag => tag.Code == "scout").ExecuteUpdateAsync(setters => setters.SetProperty(tag => tag.UnledMaxSize, limit));
+        }
 
-        Assert.That(result.HasSucceeded, Is.EqualTo(isAllowed), () => string.Join("; ", result.Errors));
+        UnitToRecruit[] settlers = hasSettlers ? [new UnitToRecruit(_settlerTemplateId, _TROOPS)] : [];
+        UnitToRecruit[] full = [.. settlers, new UnitToRecruit(scoutTemplateId, limit - 1), new UnitToRecruit(scoutTemplateId, 1)];
+
+        ServiceResultBase overResult = await HandleCommandAsync(settlementId, [.. full, new UnitToRecruit(scoutTemplateId, 1)]);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        bool isAnyRecruited = await context.UnitInstances.AnyAsync(u => u.HomeSettlementId == settlementId);
+
+        ServiceResultBase fullResult = await HandleCommandAsync(settlementId, full);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(overResult.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
+            Assert.That(string.Join("; ", overResult.Errors), Does.Contain($"at most {limit} troops").And.Contain($"asked for {limit + 1} "));
+            Assert.That(isAnyRecruited, Is.False);
+            Assert.That(fullResult.StatusCode, Is.EqualTo(ServiceResultStatus.Created), () => string.Join("; ", fullResult.Errors));
+        }
+    }
+
+    [TestCase(DomainType.Water, "Ships can only be recruited", Description = "A higher sea rank raises a ship's limit, so only being inland stops it.")]
+    [TestCase(DomainType.Land, "your highest officer rank can lead", Description = "A higher land rank does not, though the ship's crew are organised as a land Unit.")]
+    public async Task ShouldTakeTheLimitFromTheDomainTheDesignMovesInAsync(DomainType raisedDomain, string reason)
+    {
+        int settlementId = await SeedSettlementAsync();
+        await CommissionAsync(_settlerTemplateId, smallestFormation: 1);
+        await MakeTheSettlerAShipAsync();
+        await UnlockRanksAsync(raisedDomain, highestRank: 2);
+
+        await AssertRefusedAsync(settlementId, LimitAtRank(1)!.Value + 1, reason);
     }
 
     [Test, Description("A ship is refused at an inland settlement, where it could never leave the tile.")]
@@ -304,26 +367,13 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
         Assert.That(result.HasSucceeded, Is.EqualTo(isAllowed), () => string.Join("; ", result.Errors));
     }
 
-    [TestCase(10, 49, 10, true, Description = "A tier within its officer's limit is still legal when the one above is not.")]
-    [TestCase(10, 49, 50, false, Description = "A tier larger than its officer can lead cannot be recruited.")]
-    [TestCase(9, 220, 50, false, Description = "Nor can a tier made of formations that are themselves too large.")]
-    public async Task ShouldRefuseAFormationLargerThanItsOfficerCanLeadAsync(int firstRankMaximum, int secondRankMaximum, int troops, bool isAllowed)
+    [Test, Description("A Unit whose smallest formation is too large for its officer has no legal size, so even one formation is refused.")]
+    public async Task ShouldRefuseAFormationLargerThanItsOfficerCanLeadAsync()
     {
         int settlementId = await SeedSettlementAsync();
-        await CommissionTheSettlerAsync(rankMaxSoldiers: [firstRankMaximum, secondRankMaximum]);
+        await CommissionAsync(_settlerTemplateId, smallestFormation: 10, firstRankMaximum: 9);
 
-        ServiceResultBase result = await HandleAsync(settlementId, troops);
-
-        Assert.That(result.HasSucceeded, Is.EqualTo(isAllowed), () => string.Join("; ", result.Errors));
-    }
-
-    [Test, Description("A size too large for an int is refused rather than wrapping round to one that looks legal.")]
-    public async Task ShouldNotWrapAnOversizedFormationAsync()
-    {
-        int settlementId = await SeedSettlementAsync();
-        await CommissionTheSettlerAsync(firstMultiplier: 100_000, secondMultiplier: 100_000);
-
-        await AssertRefusedAsync(settlementId, troops: 1_410_065_408, "can only be recruited at these sizes");
+        await AssertRefusedAsync(settlementId, troops: 10, "smallest formation is larger");
     }
 
     [Test, Description("Recruiting a Command creates each Unit asked for, the same template twice included, all in one Command on the settlement's tile.")]
@@ -372,15 +422,14 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
         int settlementId = await SeedSettlementAsync();
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        int scoutTemplateId = await context.UnitTemplates.Where(t => t.Code == "SCOUT").Select(t => t.Id).SingleAsync();
+        int scoutTemplateId = await ReadScoutTemplateIdAsync();
         await context.CompiledUnitTemplates
             .Where(c => c.UnitTemplateId == scoutTemplateId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.MovementDomain, DomainType.Water));
 
-        var handler = new CreateCommandHandler(NullLogger<CreateCommandHandler>.Instance, BuildRecruitmentService());
-        UnitToRecruit[] units = [new UnitToRecruit(_settlerTemplateId, _TROOPS), new UnitToRecruit(scoutTemplateId, _TROOPS)];
-
-        ServiceResultBase result = await handler.Handle(new CreateCommandRequest(_gameId, _playerId, settlementId, units), CancellationToken.None);
+        ServiceResultBase result = await HandleCommandAsync(
+            settlementId,
+            [new UnitToRecruit(_settlerTemplateId, _TROOPS), new UnitToRecruit(scoutTemplateId, _TROOPS)]);
 
         using (Assert.EnterMultipleScope())
         {
@@ -433,8 +482,14 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
 
     private Task<ServiceResultBase> HandleCommandAsync(int settlementId, params int[] troops)
     {
-        var handler = new CreateCommandHandler(NullLogger<CreateCommandHandler>.Instance, BuildRecruitmentService());
         UnitToRecruit[] units = [.. troops.Select(unitTroops => new UnitToRecruit(_settlerTemplateId, unitTroops))];
+
+        return HandleCommandAsync(settlementId, units);
+    }
+
+    private Task<ServiceResultBase> HandleCommandAsync(int settlementId, UnitToRecruit[] units)
+    {
+        var handler = new CreateCommandHandler(NullLogger<CreateCommandHandler>.Instance, BuildRecruitmentService());
 
         return handler.Handle(new CreateCommandRequest(_gameId, _playerId, settlementId, units), CancellationToken.None);
     }
@@ -526,14 +581,37 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
         return settlement.Id;
     }
 
-    /// <summary>Gives the settler a commissioned organisation laid out by default as formations of 10, 50 and 100, of which the player may field the first two.</summary>
-    /// <param name="rankMaxSoldiers">The most troops each rank may lead, lowest first. No limits when omitted.</param>
-    private async Task CommissionTheSettlerAsync(int?[]? rankMaxSoldiers = null, int firstMultiplier = 10, int secondMultiplier = 5)
+    private async Task<int> ReadScoutTemplateIdAsync()
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        var tag = await context.CompiledUnitTemplates.Where(c => c.UnitTemplateId == _settlerTemplateId).Select(c => c.OrganisationTag!).SingleAsync();
+        return await context.UnitTemplates.Where(t => t.Code == "SCOUT").Select(t => t.Id).SingleAsync();
+    }
+
+    /// <summary>The most troops a rank may lead in a new game, which is the same in every domain.</summary>
+    private static int? LimitAtRank(int rank)
+    {
+        return MilitaryOrganisationDefaults.RanksForDomain(DomainType.Land)[rank - 1].MaxSoldiers;
+    }
+
+    private async Task UnlockRanksAsync(DomainType domain, int highestRank)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        await context.PlayerOfficerRanks
+            .Where(rank => rank.PlayerId == _playerId && rank.MovementDomain == domain && rank.Level <= highestRank)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(rank => rank.IsUnlocked, true).SetProperty(rank => rank.InUse, true));
+    }
+
+    /// <summary>Gives a template's organisation officers, and one tier of formations.</summary>
+    /// <param name="firstRankMaximum">The most troops the officer of that tier may lead. No limit when omitted.</param>
+    private async Task CommissionAsync(int templateId, int smallestFormation, int? firstRankMaximum = null)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var tag = await context.CompiledUnitTemplates.Where(c => c.UnitTemplateId == templateId).Select(c => c.OrganisationTag!).SingleAsync();
         tag.LeadershipModel = LeadershipModel.Commissioned;
+        tag.CountsTowardsCommandLimit = true;
         tag.UnledBaseSize = null;
         tag.UnledDefaultSize = null;
         tag.UnledMaxSize = null;
@@ -546,16 +624,11 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
                 TagId = tag.Id,
                 TagCode = tag.Code,
                 TagDisplayName = tag.DisplayName,
-                MaxTiers = 2,
+                MaxTiers = 1,
                 RankTitles = [],
-                RankMaxSoldiers = rankMaxSoldiers ?? [],
+                RankMaxSoldiers = [firstRankMaximum],
                 IsDefault = true,
-                Tiers =
-                [
-                    new OrganisationTierView { TierIndex = 1, Name = "Company", NamePlural = null, Multiplier = firstMultiplier },
-                    new OrganisationTierView { TierIndex = 2, Name = "Platoon", NamePlural = null, Multiplier = secondMultiplier },
-                    new OrganisationTierView { TierIndex = 3, Name = "Battalion", NamePlural = null, Multiplier = 2 }
-                ]
+                Tiers = [new OrganisationTierView { TierIndex = 1, Name = "Company", NamePlural = null, Multiplier = smallestFormation }]
             }));
     }
 

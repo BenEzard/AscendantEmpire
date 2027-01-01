@@ -154,7 +154,7 @@ Commissioned:  structure.tier[N].operativeSize  ≤  rank[N].maxSoldiers
 Unled:         unit.size = n × tag.Base,  n ≥ 1,  tag.Base ≤ unit.size ≤ tag.Max
 ```
 
-A Commissioned Unit does not have to match a tier. With a smallest formation of 10 and a limit of 44 it can be 10, 20, 30 or 40, and with a smallest formation of 15 it can be 15 or 30. When the smallest formation is larger than the limit, the Unit has no legal size. Recruiting does not apply this yet and takes only the tier sizes.
+A Commissioned Unit does not have to match a tier. With a smallest formation of 10 and a limit of 44 it can be 10, 20, 30 or 40, and with a smallest formation of 15 it can be 15 or 30. When the smallest formation is larger than the limit, the Unit has no legal size. Recruiting at a settlement takes any of these sizes.
 
 The player may adjust a Commissioned tier's operative size **within the range** up to its
 rank ceiling. The ceiling must live on the rank (which the player cannot edit per-structure)
@@ -188,7 +188,7 @@ A Command can hold as many troops as the **highest rank the player has unlocked 
 
 The limit is the most the player could have a commander for. The [commander's rank](#officer) is a different question, asked of the same troops: the lowest rank that covers them.
 
-The rules are in `CommandTroopLimits`. Nothing enforces the limit yet.
+The rules are in `CommandTroopLimits`. Recruiting at a settlement enforces them, for a Unit recruited alone as well as for a Command. A Command already over the limit, because the player stopped using a rank, is left alone. The developer's spawn tool does not check the limit.
 
 ### Officer
 

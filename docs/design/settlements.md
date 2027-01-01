@@ -508,7 +508,8 @@ most assets are `SettlementBank`, the two experience points are held per player 
 A finished village or larger recruits Units from the Settlement Manager's Forces page, through `POST /settlements/{id}/units`. The Unit appears on the settlement's own tile, takes the settlement as its home (`UnitInstance.HomeSettlementId`), and cannot move until the player's next turn.
 
 - **What can be recruited**: any Unit Template the player has unlocked or designed.
-- **At what size**: an unled Unit in multiples of its organisation's base size, up to its maximum; a commissioned one at exactly one formation of a tier the player's officer ranks allow. A tier larger than its officer may lead (the rank's `MaxSoldiers`) is ruled out, along with every tier above it.
+- **At what size**: an unled Unit in multiples of its organisation's base size, up to its maximum; a commissioned one at any whole number of its smallest formation. One whose smallest formation is larger than its officer may lead (the rank's `MaxSoldiers`) cannot be recruited.
+- **How many troops**: no more than [the Command's troop limit](units/military-organisation.md#a-commands-troop-limit), which the player's highest officer rank sets. It covers the whole Command together, and a Unit recruited alone is held to it too. Settlers don't count towards it.
 - **Ships** can only be recruited where they could sail away: with water beside the settlement, or on a Large river.
 - **A camp** cannot recruit.
 - **A Battle under way** on the settlement's tile stops recruiting, because a Unit cannot yet join one.
@@ -516,7 +517,7 @@ A finished village or larger recruits Units from the Settlement Manager's Forces
 
 A **Command** is recruited through `POST /settlements/{id}/commands`, which takes the list of Units it is to hold. Every Unit is held to the rules above, and if any is refused none is recruited. One Unit is enough and unled Units may join, but every Unit must share a movement domain: land, sea, air or orbit. Water and BelowWater both count as sea here, so a fleet may include submarines.
 
-> Recruiting is free: it takes neither people nor stockpile from the settlement, needs no officers, and has no limit per turn. With no officer to command it, a Command has no game limit on its Units or strength either, though one request may recruit at most 100 Units.
+> Recruiting is free: it takes neither people nor stockpile from the settlement, needs no officers, and has no limit per turn. No game rule limits how many Units a Command has, though one request may recruit at most 100.
 
 ## Buildings
 
