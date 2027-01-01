@@ -5,7 +5,7 @@ namespace AscendantEmpire.FrontendContracts.ForceOrders.TakeResources;
 /// </summary>
 /// <remarks>
 /// <para>
-/// No map payload, matching <c>ISettleForceResult</c> and <c>ISplitForceResult</c>. The order lowers MapResource quantities and spends the Forces' movement,
+/// No map payload, matching <c>ISettleForceResult</c>. The order lowers MapResource quantities and spends the Forces' movement,
 /// and the client refetches its view rather than being handed a patch to merge - which is also how the tile's estimates and its food figure come back right.
 /// </para>
 /// <para>

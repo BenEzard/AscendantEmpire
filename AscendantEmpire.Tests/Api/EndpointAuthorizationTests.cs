@@ -211,7 +211,6 @@ public sealed class EndpointAuthorizationTests
         "POST /force-orders/step",
         "POST /force-orders/settle",
         "POST /force-orders/cancel-activity",
-        "POST /force-orders/split",
         "POST /force-orders/split-formations",
         "PUT /force-orders/battle-groups",
         "POST /force-orders/deploy",
@@ -223,7 +222,6 @@ public sealed class EndpointAuthorizationTests
         "GET /force-orders/encounters",
         "POST /force-orders/encounters/answer",
         "GET /force-orders/actions",
-        "GET /force-orders/actions/split-force/options",
         "GET /force-orders/actions/take-resources/options",
 
         "GET /turn/campaign",

@@ -25,7 +25,7 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.ForceOrders.Handlers;
 
 /// <summary>
-/// A request to divide a Command, or a commissioned Unit, into several Forces where it stands.
+/// A request to divide a Force into several where it stands.
 /// </summary>
 /// <param name="UnitInstanceIds">Every Unit of the Force.</param>
 /// <param name="Groups">The Forces to produce. The first with two or more Units keeps the original Command.</param>
@@ -66,7 +66,7 @@ internal class SplitFormationsRequestValidator : Validator<SplitFormationsReques
 /// Each Unit survives as the piece that keeps the original, and every other piece becomes a new Unit. The original <see cref="Command"/> row is never deleted,
 /// even with no Units left, because past orders refer to it.
 /// </para>
-/// <para>The rules are in <c>docs/design/units/military-organisation.md</c>, "Splitting and merging". <see cref="SplitForceHandler"/> splits an unled Unit that stands alone.</para>
+/// <para>The rules are in <c>docs/design/units/military-organisation.md</c>, "Splitting and merging".</para>
 /// </remarks>
 internal class SplitFormationsHandler(
     ILogger<SplitFormationsHandler> logger,

@@ -1,7 +1,5 @@
 import { Alert, Modal, Spinner } from "@/components/ui";
-import { describeSplit } from "@/features/game/hooks/useSplitForce";
 
-import SplitForceDialog from "./SplitForceDialog";
 import SplitFormationsDialog, { type FieldedUnit } from "./SplitFormationsDialog";
 import type { BattlePiece } from "./splitFormationsModel";
 import type { SplitGround } from "./splitLocations";
@@ -25,7 +23,7 @@ export interface SplitSelectedForceDialogProps {
   onSplitOnMap?: (stayingBattleUnitIds: number[]) => void;
 }
 
-/** Opens the dialog that suits the Force: a row of groups for an unled unit by itself, and a tree of formations for anything else. */
+/** Opens the split dialog once the design and organisation of every unit have loaded. */
 export default function SplitSelectedForceDialog({ units, ...props }: SplitSelectedForceDialogProps) {
   return units == null || units.length === 0 ? null : <OpenSplitDialog units={units} {...props} />;
 }
@@ -48,22 +46,6 @@ function OpenSplitDialog({
       <Modal open title="Split Force" onClose={onClose} size="lg" panelClassName="thick-border-modal">
         {isLoading ? <Spinner /> : <Alert variant="danger">This force's organisation could not be loaded.</Alert>}
       </Modal>
-    );
-  }
-
-  const [{ unit, template, organisation }] = divisibleUnits;
-
-  if (battlePieces == null && divisibleUnits.length === 1 && organisation.kind === "unled") {
-    return (
-      <SplitForceDialog
-        show
-        gameId={gameId}
-        playerId={playerId}
-        forceId={unit.id}
-        unitImageSrc={template.imageSrc}
-        onClose={onClose}
-        onSplit={(result) => onSplit?.(describeSplit(result))}
-      />
     );
   }
 

@@ -1,4 +1,4 @@
-// How a Command, or a commissioned Unit, is being divided in the Split Force dialog, and nothing else: no React, no API, no rendering.
+// How a Force is being divided in the Split Force dialog, and nothing else: no React, no API, no rendering.
 //
 // Every function returns a new division, or the same object when nothing changes. The rules mirror UnitDivisionRules on the server, and are in
 // docs/design/units/military-organisation.md, "Splitting and merging".

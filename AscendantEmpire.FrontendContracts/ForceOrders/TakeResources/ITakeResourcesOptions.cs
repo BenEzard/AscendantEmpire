@@ -5,9 +5,9 @@ namespace AscendantEmpire.FrontendContracts.ForceOrders.TakeResources;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Fetched when the dialog opens rather than carried on the context-actions list endpoint, for the same reason the split options are: that endpoint says
-/// only whether an action is available, and a per-action payload on it would make every action's contract the union of every action's needs. See
-/// <c>docs/design/units/force-context-action-toolbar.md</c>, "Splitting needs parameters".
+/// Fetched when the dialog opens rather than carried on the context-actions list endpoint: that endpoint says only whether an action is available, and a
+/// per-action payload on it would make every action's contract the union of every action's needs. See
+/// <c>docs/design/units/force-context-action-toolbar.md</c>, "What the dialog is told, and what it posts".
 /// </para>
 /// <para>
 /// The tile is not named. The dialog opens over a selection that is already standing somewhere, so coordinates would only be a second place for the client

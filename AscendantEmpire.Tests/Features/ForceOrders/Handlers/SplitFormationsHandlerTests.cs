@@ -401,6 +401,123 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         Assert.That(units.Select(unit => unit.HealthyCount), Is.EqualTo(new[] { 100, 125, 25 }));
     }
 
+    [Test, Description("A lone unled Unit divides the same way in or out of a Command: no troops, wounded or cargo are created or lost, and the leftover troops stay with one group.")]
+    public async Task ShouldShareOutALoneUnledUnitAsync([Values] bool isInCommand, [Values(100, 115)] int troops, [Values(0, 13)] int injured)
+    {
+        const long CARGO_PER_HEALTHY_TROOP = 400;
+
+        int settlerId = await SeedLoneUnledUnitAsync(isInCommand, troops, injured);
+        await SeedCargoAsync(settlerId, (troops - injured) * CARGO_PER_HEALTHY_TROOP);
+
+        await SplitAsync([settlerId], [Kept(settlerId, 25)], [Cut(settlerId, 25), Cut(settlerId, 25)], [Cut(settlerId, troops - 75)]);
+
+        List<UnitInstance> units = await GetUnitsAsync();
+        int[] unitIds = [.. units.Select(unit => unit.Id)];
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Dictionary<int, long> cargoByUnitId = await context.AssetBankBalances
+            .Include(balance => balance.Bank)
+            .Where(balance => balance.Bank.UnitInstanceId != null && unitIds.Contains(balance.Bank.UnitInstanceId.Value))
+            .ToDictionaryAsync(balance => balance.Bank.UnitInstanceId!.Value, balance => balance.Quantity);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(units.Single(unit => unit.Id == settlerId).InitialStrength, Is.EqualTo(25), "The original carries on as the piece that keeps it.");
+            Assert.That(units.Select(unit => unit.InitialStrength), Is.EquivalentTo(new[] { 25, 50, troops - 75 }));
+            Assert.That(units.Select(unit => unit.HealthyCount + unit.InjuredCount), Is.EqualTo(units.Select(unit => unit.InitialStrength)));
+            Assert.That(units.Sum(unit => unit.InjuredCount), Is.EqualTo(injured));
+            Assert.That(units.Select(unit => unit.InjuredCount - ((double)injured * unit.InitialStrength / troops)), Is.All.InRange(-1d, 1d), "The wounded are shared by size.");
+            Assert.That(units.Select(unit => unit.CampaignMovementRemaining), Is.All.Zero);
+            Assert.That(cargoByUnitId, Is.EquivalentTo(units.ToDictionary(unit => unit.Id, unit => unit.HealthyCount * CARGO_PER_HEALTHY_TROOP)));
+        }
+    }
+
+    [Test, Description("In or out of a Command, the order names the original Force, every new Unit has a Created row, and whoever had spotted the Force has spotted each part.")]
+    public async Task ShouldRecordTheSplitOfALoneUnledUnitAsync([Values] bool isInCommand)
+    {
+        int settlerId = await SeedLoneUnledUnitAsync(isInCommand, troops: 100);
+        int? commandId = (await GetUnitsAsync()).Single().CommandId;
+        int? loneUnitId = isInCommand ? null : settlerId;
+
+        await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
+        {
+            arrange.PlayerSpottedForces.Add(new PlayerSpottedForce
+            {
+                GameId = _gameId,
+                PlayerId = _otherPlayerId,
+                UnitInstanceId = loneUnitId,
+                CommandId = commandId,
+                SpottedAtRound = 1,
+                SpottedAtTurnSequence = 3
+            });
+            await arrange.SaveChangesAsync();
+        }
+
+        await SplitAsync([settlerId], [Kept(settlerId, 50)], [Cut(settlerId, 25)], [Cut(settlerId, 25)]);
+
+        List<UnitInstance> units = await GetUnitsAsync();
+        int[] newUnitIds = [.. units.Select(unit => unit.Id).Where(id => id != settlerId)];
+        ForceOrder order = await GetOrderAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        List<PlayerSpottedForce> spotted = await context.PlayerSpottedForces.AsNoTracking().Where(row => row.GameId == _gameId).ToListAsync();
+        List<int> createdUnitIds = await context.MovementHistory
+            .Where(row => row.EventType == ForceHistoryEventType.Created && newUnitIds.Contains(row.UnitInstanceId))
+            .Select(row => row.UnitInstanceId)
+            .ToListAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(newUnitIds, Has.Length.EqualTo(2));
+            Assert.That((order.OrderType, order.OrderStatus), Is.EqualTo((ForceOrderType.SplitForce, ForceOrderStatus.Completed)));
+            Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo((loneUnitId, commandId)));
+            Assert.That(order.Participants.Select(participant => participant.UnitInstanceId), Is.EquivalentTo(units.Select(unit => unit.Id)));
+            Assert.That(createdUnitIds, Is.EquivalentTo(newUnitIds));
+            Assert.That(
+                units.Select(unit => unit.CommandId is null ? ((int?)null, (int?)unit.Id) : (unit.CommandId, null)),
+                Is.SubsetOf(spotted.Select(row => (row.CommandId, row.UnitInstanceId))));
+            Assert.That(spotted.Select(row => (row.PlayerId, row.SpottedAtRound, row.SpottedAtTurnSequence)), Is.All.EqualTo((_otherPlayerId, 1, 3)));
+        }
+    }
+
+    [Test, Description("Every part of a divided Unit is the same people, so status, nationality and the control clock carry into each one.")]
+    public async Task ShouldCarryTheCohortIntoEveryPieceAsync([Values] LeadershipModel leadershipModel)
+    {
+        await SetLeadershipAsync(leadershipModel);
+        int unitId = await SeedUnitAsync(size: 100);
+        int slavesAssetId;
+
+        await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
+        {
+            slavesAssetId = await arrange.Assets.Where(asset => asset.Code == "Society.ForeignPopulation.Subjugated.Slaves").Select(asset => asset.Id).SingleAsync();
+
+            UnitInstance unit = await arrange.UnitInstances.SingleAsync(candidate => candidate.Id == unitId);
+            unit.PopulationAssetId = slavesAssetId;
+            unit.NationalityPlayerId = _otherPlayerId;
+            unit.ControlledSinceRound = 4;
+            await arrange.SaveChangesAsync();
+        }
+
+        await SplitAsync([unitId], [Kept(unitId, 50)], [Cut(unitId, 50)]);
+
+        List<UnitInstance> units = await GetUnitsAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(units, Has.Count.EqualTo(2));
+            Assert.That(units.Select(unit => (unit.PopulationAssetId, unit.NationalityPlayerId, unit.ControlledSinceRound)), Is.All.EqualTo((slavesAssetId, _otherPlayerId, 4)));
+        }
+    }
+
+    /// <summary>A settler party by itself, in a Command of its own or in none.</summary>
+    private async Task<int> SeedLoneUnledUnitAsync(bool isInCommand, int troops, int injured = 0)
+    {
+        await SetLeadershipAsync(LeadershipModel.Unled);
+        int? commandId = isInCommand ? (await SeedCommandAsync()).CommandId : null;
+
+        return await SeedUnitAsync(troops, injured: injured, commandId: commandId);
+    }
+
     [Test, Description("Base groups have no commanders to keep them apart, so those sent to one Force become one Unit.")]
     public async Task ShouldJoinUnledBaseGroupsInTheSameForceAsync()
     {

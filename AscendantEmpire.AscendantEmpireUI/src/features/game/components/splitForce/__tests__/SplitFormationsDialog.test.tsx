@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import type { SplitFormationsRequest } from "@/features/game/api/splitForceApi";
 import type { ForceOrganisation } from "@/features/settlements/components/forces/forceOrganisation";
 import { toUnlockedUnitTemplates } from "@/features/settlements/components/forces/unitTemplates";
 import { officerRanks } from "@/features/settlements/components/forces/__tests__/officerRankFixtures";
@@ -15,7 +16,7 @@ import { fieldUnit } from "./splitFormationsFixtures";
 const { splitFormations, setBattleGroups, splitBattleForce } = vi.hoisted(() => ({ splitFormations: vi.fn(), setBattleGroups: vi.fn(), splitBattleForce: vi.fn() }));
 
 vi.mock("@/features/game/api/playerBattleMapApi", () => ({ setBattleGroups, splitBattleForce }));
-vi.mock("@/features/game/api/splitForceApi", () => ({ splitFormations, splitForce: vi.fn(), getSplitForceOptions: vi.fn() }));
+vi.mock("@/features/game/api/splitForceApi", () => ({ splitFormations }));
 vi.mock("@/features/game/advisors/military/militaryApi", () => ({ getOfficerRanks: async () => officerRanks("Land", [44, 220, 1000]) }));
 
 const [INFANTRY_TEMPLATE] = toUnlockedUnitTemplates([templateSummary(10, "Infantry")]);
@@ -168,6 +169,41 @@ describe("SplitFormationsDialog", () => {
       },
       { pieces: [{ unitInstanceId: 2, size: 25, keepsOriginal: false }] },
     ]);
+  });
+
+  it.each([50, 74, 100, 190])("divides a lone settler party of %i down to its base groups, and puts it back together", async (troops) => {
+    const { user, onSplit } = renderDialog([{ ...SETTLER_UNIT, unit: fieldUnit({ id: 2, initialStrength: 200, healthyTroops: troops - 10, injuredTroops: 10 }) }]);
+    const forceCount = Math.floor(troops / 25);
+
+    async function cutEveryGroup() {
+      for (let count = 1; count < forceCount; count++) {
+        await user.click(cutLine(trees()[0], "Settler group"));
+      }
+    }
+
+    await cutEveryGroup();
+
+    expect(trees()).toHaveLength(forceCount);
+    expect(screen.queryByRole("button", { name: /^Cut out/ })).not.toBeInTheDocument();
+
+    for (let count = 1; count < forceCount; count++) {
+      await user.click(screen.getByRole("button", { name: "Join force 1 and force 2" }));
+    }
+
+    expect(trees()).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Split" })).toBeDisabled();
+
+    await cutEveryGroup();
+    await user.click(screen.getByRole("button", { name: `Split into ${forceCount} forces` }));
+    await waitFor(() => expect(onSplit).toHaveBeenCalledWith(`Force split into ${forceCount} forces.`));
+
+    const pieces = (splitFormations.mock.calls[0][0] as SplitFormationsRequest).groups.flatMap((group) => group.pieces);
+
+    expect(pieces).toHaveLength(forceCount);
+    expect(pieces.reduce((total, piece) => total + piece.size, 0)).toBe(troops);
+    expect(pieces.every((piece) => piece.size >= 25)).toBe(true);
+    expect(pieces.filter((piece) => piece.size % 25 !== 0)).toHaveLength(troops % 25 === 0 ? 0 : 1);
+    expect(pieces.filter((piece) => piece.keepsOriginal)).toHaveLength(1);
   });
 
   it.each([

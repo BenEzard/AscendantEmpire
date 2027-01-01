@@ -204,17 +204,11 @@ Whether a Command has a `HomeSettlementId` of its own, as above. The others are 
 
 **Purpose.** The design gives two distinct mechanics, and they resolve to one player-facing action.
 
-**The unled half is delivered as TM-4.** A player can carve an unled Force into any combination of its
-authored quanta from the toolbar, and the division is performed, audited and reflected on the map. What the
-dialog offers, what `UnledSplitRules` enforces and what `SplitForceHandler` writes are in
-[force-context-action-toolbar.md](../design/units/force-context-action-toolbar.md#executing-a-split-tm-4).
-The commissioned half waits on Phase 5, which gives it formations to detach along, and merging — both
-halves — is unbuilt.
+**Splitting is built, for every Force.** A player can divide a Command between its Units, a commissioned Unit into its formations and an unled one into its base groups, all through one dialog and one endpoint. What the dialog offers and what `SplitFormationsHandler` checks and writes are in [force-context-action-toolbar.md](../design/units/force-context-action-toolbar.md#executing-a-split). Merging is unbuilt.
 
 ### Column changes
 
-**Outstanding, and needed only by the commissioned half.** An unled split's every participant is a
-`UnitInstance`, so the existing non-null column serves it as it stands.
+**Outstanding, and not needed by splitting.** A split lists every resulting Unit as a participant, so the existing non-null column serves it as it stands.
 
 `units.ForceOrderParticipants`:
 
@@ -231,8 +225,7 @@ it is added.
 
 | Route | Purpose |
 |---|---|
-| `GET /force-orders/actions/split-force/options` | What the split dialog needs about one Force: its counts and the authored `UnledBaseSize`. Unled only — a commissioned Force is refused. Built. |
-| `POST /force-orders/split` | Body branches on leadership model. **Unled**: a list of sizes, each a multiple of the tag's `UnledBaseSize` except one remainder, every group ≥ one quantum. Built. **Commissioned**: a tier index and a count of sub-formations to detach. Waits on Phase 5. |
+| `POST /force-orders/split-formations` | Every Unit of the Force, and each resulting Force as a list of pieces. **Unled**: each piece a multiple of the tag's `UnledBaseSize` except one remainder, and none smaller than it. **Commissioned**: each piece whole formations of the smallest tier. Built. |
 | `POST /force-orders/combine` | Merge Forces on one tile. **Unled**: same tag only, result ≤ the tag's `UnledMaxSize`. **Commissioned**: governed by the reorganisation rules, and blocked until Phase 5 gives it formations to reorganise. |
 
 Both cost the whole turn and both resolve **immediately** rather than becoming standing orders — matching the

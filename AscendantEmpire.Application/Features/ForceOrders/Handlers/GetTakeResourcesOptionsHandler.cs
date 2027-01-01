@@ -27,7 +27,7 @@ namespace AscendantEmpire.Application.Features.ForceOrders.Handlers;
 /// The game and player come from the caller's token, so a player cannot read what someone else's Forces are standing on.
 /// </para>
 /// <para>
-/// A selection, not one Force, unlike the split options. One dialog covers the whole selection: the player decides who carries what, and the arithmetic that
+/// A selection, not one Force. One dialog covers the whole selection: the player decides who carries what, and the arithmetic that
 /// offers them that choice needs every Force's hold and capacity at once.
 /// </para>
 /// </remarks>

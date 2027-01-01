@@ -23,7 +23,7 @@ The battle map has a toolbar of its own, with its own `BattleActionType`. Its ac
 | Make Contact — availability, the contact endpoint and the introduction card | Built — **D-1**, see [The Make Contact strategy](#the-make-contact-strategy-d-1) |
 | Manage Cargo — availability, options endpoint, write handler and dialog | Built — **F-34**, **F-42**, **F-40** and **RS-60**, see [The Manage Cargo strategy](#the-manage-cargo-strategy-f-34) |
 | Cancel Activity — availability, confirmation and the cancel endpoint | Built — **CD-18**, see [The Cancel Activity strategy](#the-cancel-activity-strategy-cd-18) |
-| Executing a split — split handler, options endpoint and parameter dialog | Built — **TM-4** and **F-72**, see [Executing a split](#executing-a-split-tm-4) |
+| Executing a split — split handler and dialog, the same for every Force | Built — see [Executing a split](#executing-a-split) |
 | Executing a settlement founding — the settle endpoint, the name dialog and construction | Built — **CD-1**, see [settlements.md](../settlements.md#founding-one) |
 
 Every action the toolbar offers now executes. See [Open questions](#open-questions) for what is
@@ -80,7 +80,7 @@ The frontend never decides legality. It renders a decision and echoes back an in
 ```
 GET  /force-orders/actions?id=1&id=2 ─┐                                  ┌─► IForceActionStrategy.Evaluate()
                                        ├─► ForceActionContextBuilder ────┤     (pure, per Force)
-POST /force-orders/split ──────────────┘   (fixed cost, one ctx / Force) └─► ForceActionAggregator.Aggregate()
+POST /force-orders/split-formations ───┘   (fixed cost, one ctx / Force) └─► ForceActionAggregator.Aggregate()
                                                                                (folds them into one verdict)
 ```
 
@@ -229,50 +229,18 @@ already treats it, rather than silently skipping the guardrail.
 The floor is `UnledSplitRules.MINIMUM_DIVISIONS × UnledBaseSize`, read from the same constant the write
 path validates against, so the button and the handler cannot disagree about what is too small to divide.
 
-### Executing a split (TM-4)
+### Executing a split
 
-The button opens one of two dialogs, and `SplitSelectedForceDialog` picks which. An unled Unit by itself is divided into a row of groups, described here. A commissioned Unit or a Command is divided as a tree, described under [Splitting a Command or a commissioned Unit](#splitting-a-command-or-a-commissioned-unit-f-72).
+`SplitFormationsDialog` shows the Force as the same tree of formations the Forces page draws, and every tree in it is one Force the split would produce. `SplitSelectedForceDialog` opens it for every Force, once each Unit's design and organisation have loaded. The rules for what can be cut are in [military-organisation.md](military-organisation.md#splitting-and-merging).
 
-The button opens a dialog, because a split needs the sizes of the groups it is to produce and nothing else
-can supply them. The dialog reads what it needs from
-`GET /force-orders/actions/split-force/options?id=<forceId>` — the Force's display name, its healthy and
-injured counts, and the authored `UnledBaseSize`. A per-action endpoint, rather than a polymorphic payload
-on the list endpoint, keeps each action's contract to its own needs. It is served by
-`GetSplitForceOptionsHandler` through the same `IForceActionContextBuilder` the toolbar reads, so ownership
-and existence are judged exactly once and a commissioned Force is refused rather than offered a dialog
-that means nothing for it.
+- **Cut** — clicking the line above a Unit, formation or base group moves it into a new tree to the right.
+- **Drag** — any of them can be dropped on any other tree. A tree whose last piece leaves is removed.
+- **Join** — the plus between two trees puts them together, in the place of the left one.
+- **Reset** — puts everything back as it was when the dialog opened.
 
-The dialog lays the Force out as one atom per quantum, in a **row of bordered groups** — one box per Force
-the split would produce. 200 in eights of 25 becomes `25 + 75 + 100` with two cuts. It posts sizes only, to
-`POST /force-orders/split`.
+A formation rejoins the Unit it was cut from when both are in the same tree. Two formations of a commissioned Unit without that Unit stay apart, as Units of their own. Each piece's card shows its health bar and the troops it would have, which the server works out again for itself. The figures on the formations inside a piece are approximate when it has losses, because rounding can move a soldier or so once one is cut out.
 
-Three gestures compose a division, and each is aimed at the thing it changes rather than at a control
-standing in for it:
-
-- **Cut** — hovering the gap between two atoms *inside* a box draws the dashed line the cut would fall on;
-  clicking divides that group there, and the half carved off takes its place to the right.
-- **Rejoin** — hovering the gap *between* two boxes offers a plus; clicking merges those two groups. Only
-  the pair either side of the gap is affected: a rejoin is not an undo, and nothing cut elsewhere comes
-  back with it.
-- **Drag** — a quantum can be dragged out of any box and dropped on any other. This is the only gesture
-  that rebalances groups without taking the Force apart: `25 + 75 + 100` becomes `50 + 75 + 75` by moving
-  one quantum, which no sequence of cuts and rejoins reaches. A group's last quantum cannot leave, since a
-  group of nothing is not a Force.
-
-Cutting and rejoining are real buttons, so every division stays reachable by keyboard and nameable to a
-screen reader; dragging is a shortcut for what recutting can already do, never the only route to a
-composition.
-
-The model behind it is a **flat, ordered row of groups**, each holding a set of atoms — not a tree of cuts.
-A tree records how the player arrived at a division, which is only meaningful while a group is a contiguous
-run of the original row, and a dragged quantum breaks that. The row records the division itself, which is
-all the request carries anyway. Every composition it can produce satisfies the design's invariant without
-needing a check: a group is a non-empty set of atoms, so it is always at least one quantum, and the
-leftover lives on a single atom, so exactly one group is ever ragged.
-
-Under each atom sits a bar in the map's own health colours, reading the healthy and injured counts of the
-**group** the atom belongs to — a quantum is a slice of a Force, not a Force, so the bar moves with the
-division as groups are cut, rejoined and dragged about.
+An unled Unit is a tree of its base groups, so a settler party of 100 is four groups of 25. Troops that don't fill a group ride on the last one, and groups in the same tree always join into one Unit, so no Force is ever smaller than a base group and only one carries the leftover.
 
 [`UnledSplitRules`](../../../AscendantEmpire.Application/Features/Units/Classes/UnledSplitRules.cs) owns
 the invariant from [military-organisation.md](military-organisation.md): at least two groups, every group
@@ -285,40 +253,16 @@ going to the earlier one. The dialog previews that apportionment with the same a
 it: letting a player choose where the casualties go would let them concentrate every one into a group they
 then disband.
 
-What to know about `SplitForceHandler` from here:
+**One Force, not a selection.** One dialog divides one Force, so a selection of several is turned away with a toast rather than pooled. A Command counts as one Force. After a split the selection is cleared, because it describes the Force as it was.
 
-- **It takes only an unled Unit that stands alone.** Any other Force is refused, since its pieces have to follow its formations.
-- **It re-runs this very strategy** through `IForceContextActionService.EvaluateActionAsync` before it
-  divides anything, and refuses with the reasons it collects — the same arrangement the settlement handler
-  uses, so a refusal's wording is the wording the disabled button would have shown.
-- **The original Force survives**, holding the first group, its counts reduced to that group's share and
-  its movement spent in full. The remaining groups are created through `IForceLifecycleWriter`, which
-  records each one in `MovementHistory` as a `Created` event — a Force arriving any other way would be
-  invisible to a player watching the ground. The remainder rides on the last atom, so the group carrying
-  it is always a newly created Force rather than the survivor.
-- **A `ForceOrder` is written as a completed audit record.** `OrderStatus` is `Completed` the moment the
-  row is written, with the original as the `Primary` participant and one `Result` participant per Force
-  created. It is not a standing order; it exists because that row is what the event log reads.
+The dialog posts to `POST /force-orders/split-formations`: every Unit of the Force, and each resulting Force as a list of pieces. A piece is a Unit id, a size, and whether it is the part the existing Unit becomes. `SplitFormationsHandler` checks that:
 
-**One Force, not a selection.** One dialog divides one Force, so a selection of several is turned away with a toast rather than pooled. A Command counts as one Force. After either kind of split the selection is cleared, because it describes the Force as it was.
-
-### Splitting a Command or a commissioned Unit (F-72)
-
-`SplitFormationsDialog` shows the Force as the same tree of formations the Forces page draws, and every tree in it is one Force the split would produce. The rules for what can be cut are in [military-organisation.md](military-organisation.md#splitting-and-merging).
-
-- **Cut** — clicking the line above a Unit or formation moves it into a new tree to the right.
-- **Drag** — a Unit or formation can be dropped on any other tree. A tree whose last piece leaves is removed.
-- **Join** — the plus between two trees puts them together, in the place of the left one.
-- **Reset** — puts everything back as it was when the dialog opened.
-
-A formation rejoins the Unit it was cut from when both are in the same tree. Two formations of a commissioned Unit without that Unit stay apart, as Units of their own. Each piece's card shows its health bar and the troops it would have, which the server works out again for itself. The figures on the formations inside a piece are approximate when it has losses, because rounding can move a soldier or so once one is cut out.
-
-It posts to `POST /force-orders/split-formations`: every Unit of the Force, and each resulting Force as a list of pieces. A piece is a Unit id, a size, and whether it is the part the existing Unit becomes. `SplitFormationsHandler` checks that:
-
-- the Units are the player's own, it is the player's Turn, and this strategy allows the split;
+- the Units are the player's own, it is the player's Turn, and this strategy allows the split, with a refusal in the words the disabled button would have shown;
 - they are every living Unit of one Force, and the pieces name exactly those Units;
 - each Unit's pieces add up to its size, follow its organisation, and each come away with some troops;
-- no Unit has changed since it was read, so two requests sent together cannot divide the same troops twice. `SplitForceHandler` makes the same check.
+- no Unit has changed since it was read, so two requests sent together cannot divide the same troops twice.
+
+Each Unit survives as the piece that keeps the original. The other pieces are created through `IForceLifecycleWriter`, which records each in `MovementHistory` as a `Created` event, or a player watching the ground would never learn of them.
 
 The first resulting Force with two or more Units keeps the original Command, any other such Force gets a new one, and a Unit left by itself is in none. A Command left with no Units stays as a row, because past orders refer to it. Everyone who could see the original Force can see each resulting one, and every Unit's movement is spent. One completed `ForceOrder` is written against the original Force, with the first resulting Force's Units as `Primary` participants and the others as `Result`.
 
@@ -487,7 +431,7 @@ The true `Quantity` never leaves the backend. The dialog is told what the tile h
 
 ### What the dialog is told, and what it posts
 
-`GET /force-orders/actions/take-resources/options?id=1&id=2` returns the two things the dialog draws: the tile's Assets — id, name, icon, quantity, `isEstimate`, `carryingWeight` — and each selected Force, with the template its artwork comes from, its healthy and injured counts, how much of its turn is left, its Carrying Capacity and what it is already carrying. Assets rather than takeable MapResources, because the player moves Assets between a tile and a row of holds and which patch an Asset came off is the backend's business. The same reasoning as [splitting](#splitting-needs-parameters) — a per-action payload on the list endpoint would make every action's contract the union of every action's needs.
+`GET /force-orders/actions/take-resources/options?id=1&id=2` returns the two things the dialog draws: the tile's Assets — id, name, icon, quantity, `isEstimate`, `carryingWeight` — and each selected Force, with the template its artwork comes from, its healthy and injured counts, how much of its turn is left, its Carrying Capacity and what it is already carrying. Assets rather than takeable MapResources, because the player moves Assets between a tile and a row of holds and which patch an Asset came off is the backend's business. It is an endpoint of its own because a per-action payload on the list endpoint would make every action's contract the union of every action's needs.
 
 `POST /force-orders/take-resources` takes a **destination rather than a list of movements**: each Force, and the Assets it should be carrying once the order is done. The handler diffs that against what each Force really holds, nets one Force's losses against another's gains to find the exchange, and draws only the remainder off the tile. Movements would make the client decide which Force funded which, and the backend has to be able to divide a short patch anyway — so it owns the whole division, and the client owns only the intent.
 
@@ -582,16 +526,7 @@ button isn't focusable and so can't announce its own reason.
 
 ### Splitting needs parameters
 
-A 100-strong settler with `UnledBaseSize` 25 can split into 2, 3 or 4 parts, or peel off a single
-group of 25. So the button opens a dialog and only the dialog posts. The backend has no business
-knowing a dialog exists, but it does own the numbers the dialog needs — fetched separately when the
-dialog opens, rather than bloating the list endpoint with a per-action polymorphic payload.
-
-`SplitForceDialog` is that dialog, and the quantum it lays out comes from the options endpoint rather than
-a constant, which is what makes it correct for every unled organisation and not only the Settler. Its
-composition lives entirely in memory until the player confirms: the row of groups, the sizes it resolves
-to and the casualty preview are all local, and nothing is sent until there is a division to send. See
-[Executing a split](#executing-a-split-tm-4).
+A Force can be divided in many ways, so the button opens a dialog and only the dialog posts. `SplitFormationsDialog` needs no endpoint of its own: the troops come from the map, and the base group and formation sizes from the designs and organisations the client already reads for the Forces page. The division and the preview of its troops stay in memory, and nothing is sent until the player confirms. See [Executing a split](#executing-a-split).
 
 ## Testing
 
@@ -611,6 +546,15 @@ to and the casualty preview are all local, and nothing is sent until there is a 
 | `forceActionRegistry` | Vitest | 4 — every known type gets an icon and this build's label; unknown types fall back |
 | `ForceSelectionToolbar` | Vitest | 17 — ordering, troop count, fade, clickability when spent, ctrl/⌘+click, multiple pressed entries |
 | `useForceSelection` | Vitest | 18 — own-forces-only filtering, default selection, the gesture trace, pinning, id-set identity, both settlement tiers opening the dialog, a multi-force selection turned away, and Manage Cargo always opening the dialog |
+
+Executing a split adds its own:
+
+| Component | Tier | What it covers |
+|---|---|---|
+| `UnledSplitRules`, `UnitDivisionRules` | 1 — no database | which divisions are legal, and how troops and wounded are shared |
+| `SplitFormationsHandler` | **3 — containerised** | the Units and Commands left standing, a lone unled Unit in and out of a Command, cargo, sightings, the order, and every refusal |
+| `splitFormationsModel`, `splitForceModel` | Vitest | cutting, moving and joining pieces, base groups and their leftover, and the troop preview |
+| `SplitFormationsDialog`, `SplitSelectedForceDialog` | Vitest | the gestures, a lone settler party divided and rejoined, what is posted, and the refusal shown |
 
 Executing a founding (CD-1) adds its own:
 

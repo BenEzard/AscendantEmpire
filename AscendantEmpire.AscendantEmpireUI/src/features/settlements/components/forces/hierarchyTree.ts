@@ -208,7 +208,7 @@ export function buildForceNode({ id, template, organisation, troops: size, curre
   };
 
   if (organisation.kind === "unled") {
-    const groupSizes = buildSplitAtoms(size, organisation.baseSize).map((atom) => atom.size);
+    const groupSizes = buildSplitAtoms(size, organisation.baseSize);
 
     if (groupSizes.length < 2) {
       return whole;

@@ -67,7 +67,7 @@ export interface SplitFormationsDialogProps {
 const DIALOG_WIDTH_PX = 1400;
 const NO_PLACEMENTS: Placements = new Map();
 
-/** Divides a Command, or a commissioned unit, by cutting its tree of formations into several. Nothing is sent until the player confirms. */
+/** Divides a Force by cutting its tree of formations, or of base groups for an unled unit, into several. Nothing is sent until the player confirms. */
 export default function SplitFormationsDialog({ units, forceName, battlePieces, ground, gameId, playerId, onClose, onSplit, onSplitOnMap }: SplitFormationsDialogProps) {
   const [initialDivision] = useState(() => createInitialDivision(units, battlePieces != null || ground != null, battlePieces));
   const [division, setDivision] = useState(initialDivision);

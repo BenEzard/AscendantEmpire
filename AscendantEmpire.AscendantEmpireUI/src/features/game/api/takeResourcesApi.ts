@@ -140,8 +140,7 @@ export interface TakeResourcesResult {
 /**
  * Get what the selection could pick up where it stands, and what each force can do with it.
  *
- * A separate call rather than a payload on the context-actions list, for the same reason the split options are: that list says
- * only whether an action is available, and hanging a per-action payload off it would make every action's contract the union of
+ * A separate call rather than a payload on the context-actions list: that list says only whether an action is available, and hanging a per-action payload off it would make every action's contract the union of
  * every action's needs.
  */
 export async function getTakeResourcesOptions(forceIds: readonly number[]): Promise<TakeResourcesOptions> {

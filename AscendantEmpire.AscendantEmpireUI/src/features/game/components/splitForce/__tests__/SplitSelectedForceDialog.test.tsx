@@ -6,16 +6,15 @@ import type { ObservedForceTile } from "@/features/map/components/TileTypes";
 import SplitSelectedForceDialog from "../SplitSelectedForceDialog";
 import { INFANTRY_TEMPLATE_ID, SETTLER_TEMPLATE_ID, fieldUnit, mockOrganisations } from "./splitFormationsFixtures";
 
-const { getPlayerTemplates, getOrganisationTags, getOrganisationStructure, getSplitForceOptions } = vi.hoisted(() => ({
+const { getPlayerTemplates, getOrganisationTags, getOrganisationStructure } = vi.hoisted(() => ({
   getPlayerTemplates: vi.fn(),
   getOrganisationTags: vi.fn(),
   getOrganisationStructure: vi.fn(),
-  getSplitForceOptions: vi.fn(),
 }));
 
 vi.mock("@/features/unitdesign/api/templatesApi", () => ({ getPlayerTemplates }));
 vi.mock("@/features/game/advisors/military/militaryApi", () => ({ getOfficerRanks: async () => [], getOrganisationTags, getOrganisationStructure }));
-vi.mock("@/features/game/api/splitForceApi", () => ({ getSplitForceOptions, splitForce: vi.fn(), splitFormations: vi.fn() }));
+vi.mock("@/features/game/api/splitForceApi", () => ({ splitFormations: vi.fn() }));
 
 const SETTLERS = fieldUnit({ id: 2, unitTemplateId: SETTLER_TEMPLATE_ID, healthyTroops: 50, initialStrength: 50 });
 const PLATOON = fieldUnit({ id: 1, unitTemplateId: INFANTRY_TEMPLATE_ID, healthyTroops: 50, initialStrength: 50 });
@@ -33,24 +32,10 @@ function renderDialog(units: readonly ObservedForceTile[]) {
 describe("SplitSelectedForceDialog", () => {
   beforeEach(() => {
     mockOrganisations({ getPlayerTemplates, getOrganisationTags, getOrganisationStructure });
-    getSplitForceOptions.mockResolvedValue({
-      unitInstanceId: 2,
-      displayName: "Settler",
-      leadershipModel: "Unled",
-      healthyCount: 50,
-      injuredCount: 0,
-      totalStrength: 50,
-      baseSize: 25,
-    });
-  });
-
-  it("divides a lone unled unit into groups in a row", async () => {
-    renderDialog([SETTLERS]);
-
-    expect(await screen.findByRole("group", { name: /^Group 1 / })).toBeInTheDocument();
   });
 
   it.each([
+    { force: "a lone unled unit", units: [SETTLERS] },
     { force: "a lone commissioned unit", units: [PLATOON] },
     { force: "a Command", units: [PLATOON, SETTLERS] },
   ])("divides $force as a tree, under the Force's name", async ({ units }) => {
