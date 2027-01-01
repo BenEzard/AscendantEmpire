@@ -26,8 +26,9 @@ const INFANTRY: ForceOrganisation = {
     { name: "Platoon", namePlural: "Platoons", multiplier: 5, size: 50 },
   ],
   rankTitles: ["Lieutenant", "Captain", "Major"],
+  rankMaxSoldiers: [44, 220, 1000],
 };
-const SETTLERS: ForceOrganisation = { kind: "unled", baseSize: 25, defaultSize: 200, maximumSize: 200 };
+const SETTLERS: ForceOrganisation = { kind: "unled", baseSize: 25, defaultSize: 200, maximumSize: 200, countsTowardsCommandLimit: false };
 
 const PLATOON: DivisibleUnit = { unit: fieldUnit({ id: 1 }), template: INFANTRY_TEMPLATE, organisation: INFANTRY };
 const SETTLER_UNIT: DivisibleUnit = { unit: fieldUnit({ id: 2 }), template: SETTLER_TEMPLATE, organisation: SETTLERS };

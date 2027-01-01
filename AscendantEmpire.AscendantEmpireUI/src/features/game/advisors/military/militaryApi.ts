@@ -62,6 +62,8 @@ export interface OrganisationTag {
   unledDefaultSize: number | null;
   /** The largest a single unled unit may be; null unless unled. */
   unledMaxSize: number | null;
+  /** Whether its troops count towards the most a Command's commander may lead. */
+  countsTowardsCommandLimit: boolean;
 }
 
 /** Get the organisation tags, ordered by display name (under a `tags` envelope). */

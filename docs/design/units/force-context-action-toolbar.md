@@ -210,7 +210,7 @@ evaluates all of its rules and returns every failure.
 
 | Rule | Read from | Outcome when it fails |
 |---|---|---|
-| A lone commissioned Unit has formations under its commander, and its size fits the player's tiers | `InitialStrength` + the player's structure for the tag | **Hidden** (`null`) — structural, cannot change this turn |
+| A lone commissioned Unit is several whole formations of the smallest tier | `InitialStrength` + the player's structure for the tag | **Hidden** (`null`) — structural, cannot change this turn |
 | A lone unled Unit has `Healthy + Injured >= 2 × UnledBaseSize` | tag + troop counts | Disabled: *"…is too small to split."* |
 | Not in battle | Force | Disabled: *"…is in battle."* |
 | No campaign movement points spent this turn | Force vs. compiled template | Disabled: *"…has already moved this turn. Splitting requires a full turn."* |

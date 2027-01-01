@@ -6,7 +6,7 @@ import ForceHealthBar from "@/features/map/components/ForceHealthBar";
 
 import type { CommandingRank, HierarchyNode } from "./hierarchyTree";
 
-/** One node of a Command: its commanding officer's insignia over its unit, name and strength, with a health bar for a Unit in the field. */
+/** One node of a Command: its unit, name and strength, under its commander's insignia for the Command itself, and a health bar for a Unit in the field. */
 export default function HierarchyNodeCard({ node }: { node: HierarchyNode }) {
   return (
     <div className="flex min-w-14 flex-col items-center rounded-md border border-slate-300 bg-white p-1 text-center">

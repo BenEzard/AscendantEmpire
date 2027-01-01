@@ -2,7 +2,7 @@ import { apportionByLargestRemainder, buildSplitAtoms } from "@/features/game/co
 import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
 import { pluralise } from "@/util/pluralise";
 
-import type { ForceOrganisation } from "./forceOrganisation";
+import type { CommissionedOrganisation, ForceOrganisation } from "./forceOrganisation";
 import type { UnlockedUnitTemplate } from "./unitTemplates";
 
 /** A Force being recruited, or one in the field being split, with the organisation it is sized by. */
@@ -17,7 +17,7 @@ export interface HierarchyForce {
   current?: { troops: number; injured: number; initialStrength: number };
 }
 
-/** The rank of the officer commanding a node. */
+/** The rank of the officer commanding a Command. */
 export interface CommandingRank {
   movementDomain: DomainType | null;
   level: number;
@@ -38,8 +38,8 @@ export interface HierarchyNode {
   health?: { healthy: number; injured: number; initialStrength: number };
   /** Undefined for the Command itself, which is no one unit. */
   imageSrc: string | undefined;
-  /** Null where nobody commands, as in an unled Force. */
-  rank: CommandingRank | null;
+  /** Set only on the Command itself, and not when all of its Units are unled. A Unit has no officers. */
+  rank?: CommandingRank;
   children: readonly HierarchyNode[];
   /** Set only on the node that is a whole Force. */
   forceId?: number;
@@ -50,9 +50,6 @@ export type ForceNode = HierarchyNode & { forceId: number };
 
 export type CommandNode = HierarchyNode & { children: readonly ForceNode[] };
 
-/** Mirrors PlayerOfficerRank.MAX_LEVEL. */
-const MAX_RANK_LEVEL = 6;
-
 /** The whole Command: its commander over each Force, and each Force down to its smallest formations. */
 export function buildCommandTree(forces: readonly HierarchyForce[]): CommandNode {
   const children = forces.map(buildForceNode);
@@ -62,7 +59,7 @@ export function buildCommandTree(forces: readonly HierarchyForce[]): CommandNode
     troops: children.reduce((total, child) => total + child.troops, 0),
     size: children.reduce((total, child) => total + child.size, 0),
     imageSrc: undefined,
-    rank: commanderRank(forces, children),
+    rank: commanderRank(forces),
     children,
   };
 }
@@ -70,7 +67,7 @@ export function buildCommandTree(forces: readonly HierarchyForce[]): CommandNode
 /**
  * The single node standing in for a collapsed branch, labelled by what is in it: "5 Companies", or a line for each kind where they differ.
  *
- * It keeps the insignia and image only when the children are all alike, since otherwise no one of them speaks for the rest.
+ * It keeps the image only when the children are all alike, since otherwise no one of them speaks for the rest.
  */
 export function summariseChildren(children: readonly HierarchyNode[]): HierarchyNode {
   const countByName = new Map<string, number>();
@@ -88,7 +85,6 @@ export function summariseChildren(children: readonly HierarchyNode[]): Hierarchy
     troops: children.reduce((total, child) => total + child.troops, 0),
     size: children.reduce((total, child) => total + child.size, 0),
     imageSrc: areAlike ? children[0].imageSrc : undefined,
-    rank: areAlike ? children[0].rank : null,
     children: [],
   };
 }
@@ -177,28 +173,32 @@ export function collapsibleLevels(tree: HierarchyNode, collapse: CollapseState):
   return levels;
 }
 
-/** A commander outranks everyone beneath them, so sits one level above the most senior officer leading a Force. */
-function commanderRank(forces: readonly HierarchyForce[], nodes: readonly HierarchyNode[]): CommandingRank | null {
-  let commander: CommandingRank | null = null;
+/** The lowest rank that may lead all of the Command's counted troops. Ranks differ by movement domain, so the most senior answer leads. */
+function commanderRank(forces: readonly HierarchyForce[]): CommandingRank | undefined {
+  const countedTroops = forces
+    .filter(({ organisation }) => organisation.kind === "commissioned" || organisation.countsTowardsCommandLimit)
+    .reduce((total, { troops }) => total + troops, 0);
 
-  nodes.forEach(({ rank }, index) => {
-    const { organisation } = forces[index];
+  const [mostSenior] = forces
+    .flatMap(({ organisation }) => (organisation.kind === "commissioned" ? lowestRankFor(organisation, countedTroops) : []))
+    .sort((left, right) => right.level - left.level);
 
-    if (rank == null || organisation.kind === "unled") {
-      return;
-    }
-
-    const level = Math.min(rank.level + 1, MAX_RANK_LEVEL);
-
-    if (commander == null || level > commander.level) {
-      commander = { movementDomain: rank.movementDomain, level, title: organisation.rankTitles[level - 1] };
-    }
-  });
-
-  return commander;
+  return mostSenior;
 }
 
-/** A whole Force, down to its smallest formations. One whose size fits none of the player's tiers is a single card, since nothing can be cut from it. */
+/** The most senior rank when none may lead so many, or nothing when the organisation has no ranks. */
+function lowestRankFor({ movementDomain, rankTitles, rankMaxSoldiers }: CommissionedOrganisation, troops: number): CommandingRank[] {
+  const coveringIndex = rankMaxSoldiers.findIndex((maximum) => maximum == null || maximum >= troops);
+  const index = coveringIndex === -1 ? rankMaxSoldiers.length - 1 : coveringIndex;
+
+  return index === -1 ? [] : [{ movementDomain, level: index + 1, title: rankTitles[index] }];
+}
+
+/**
+ * A whole Force, down to its smallest formations. One that is not a whole number of them is a single card, since nothing can be cut from it.
+ *
+ * The server has to agree on what can be cut: see UnitDivisionRules.HasSeveralFormations.
+ */
 export function buildForceNode({ id, template, organisation, troops: size, current }: HierarchyForce): ForceNode {
   const { displayName, imageSrc } = template;
   const troops = current?.troops ?? size;
@@ -209,7 +209,6 @@ export function buildForceNode({ id, template, organisation, troops: size, curre
     size,
     health: current && { healthy: current.troops - current.injured, injured: current.injured, initialStrength: current.initialStrength },
     imageSrc,
-    rank: null,
     children: [],
     forceId: id,
   };
@@ -223,17 +222,22 @@ export function buildForceNode({ id, template, organisation, troops: size, curre
 
     const groupTroops = apportionByLargestRemainder(groupSizes, troops);
     const children = groupSizes.map(
-      (groupSize, index): HierarchyNode => ({ label: `${displayName} group`, troops: groupTroops[index], size: groupSize, imageSrc, rank: null, children: [] }),
+      (groupSize, index): HierarchyNode => ({ label: `${displayName} group`, troops: groupTroops[index], size: groupSize, imageSrc, children: [] }),
     );
 
     return { ...whole, children };
   }
 
   const { tiers } = organisation;
+
+  if (tiers.length === 0 || size % tiers[0].size !== 0) {
+    return whole;
+  }
+
   const tier = tiers.find((candidate) => candidate.size >= size);
 
-  if (tier == null || size % tiers[0].size !== 0) {
-    return whole;
+  if (tier == null) {
+    return { ...whole, children: buildFormations(template, organisation, tiers[tiers.length - 1].size, size, troops) };
   }
 
   return {
@@ -246,16 +250,9 @@ export function buildForceNode({ id, template, organisation, troops: size, curre
 }
 
 /** A formation of the smallest tier that can hold it, filled with full formations of the tier below and the remainder last. */
-function buildFormationNode(
-  template: UnlockedUnitTemplate,
-  organisation: Extract<ForceOrganisation, { kind: "commissioned" }>,
-  size: number,
-  troops: number,
-): HierarchyNode {
+function buildFormationNode(template: UnlockedUnitTemplate, organisation: CommissionedOrganisation, size: number, troops: number): HierarchyNode {
   const tierIndex = organisation.tiers.findIndex((candidate) => candidate.size >= size);
   const tier = organisation.tiers[tierIndex];
-  const childSizes = tierIndex === 0 ? [] : fillWith(organisation.tiers[tierIndex - 1].size, size);
-  const childTroops = apportionByLargestRemainder(childSizes, troops);
 
   return {
     label: tier.name,
@@ -263,9 +260,16 @@ function buildFormationNode(
     troops,
     size,
     imageSrc: template.imageSrc,
-    rank: { movementDomain: organisation.movementDomain, level: tierIndex + 1, title: organisation.rankTitles[tierIndex] },
-    children: childSizes.map((childSize, index) => buildFormationNode(template, organisation, childSize, childTroops[index])),
+    children: tierIndex === 0 ? [] : buildFormations(template, organisation, organisation.tiers[tierIndex - 1].size, size, troops),
   };
+}
+
+/** Everything directly under a node of this size: full formations of the size given, and the remainder last. */
+function buildFormations(template: UnlockedUnitTemplate, organisation: CommissionedOrganisation, formationSize: number, size: number, troops: number): HierarchyNode[] {
+  const sizes = fillWith(formationSize, size);
+  const troopShares = apportionByLargestRemainder(sizes, troops);
+
+  return sizes.map((childSize, index) => buildFormationNode(template, organisation, childSize, troopShares[index]));
 }
 
 /** Full formations of the size given, then whatever is left over. */

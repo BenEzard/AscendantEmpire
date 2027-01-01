@@ -50,16 +50,17 @@ internal class UnitDivisionRulesTests
         Assert.That(UnitDivisionRules.GetSize(unit, _SETTLERS), Is.EqualTo(150));
     }
 
-    [TestCase(10, false, Description = "The smallest formation has nothing under it to cut.")]
-    [TestCase(30, true, Description = "A platoon under strength still has companies.")]
-    [TestCase(50, true, Description = "A full platoon has companies.")]
-    [TestCase(90, true, Description = "A battalion under strength still has formations.")]
-    [TestCase(100, true, Description = "The largest tier can be cut.")]
-    [TestCase(55, false, Description = "A size that is not a multiple of the smallest tier can only move whole.")]
-    [TestCase(200, false, Description = "A size above every tier can only move whole.")]
-    public void ShouldTellWhetherAUnitHasSeveralFormations(int size, bool expected)
+    [Test, Description("Only the smallest formation decides whether a Unit divides, so one above the largest divides too. The client's hierarchyTree tests cover the same sizes.")]
+    public void ShouldDivideAnyUnitOfSeveralWholeSmallestFormations(
+        [Values(5, 10, 22, 44)] int smallestFormation,
+        [Values] bool hasSeveralTiers,
+        [Values(1, 2, 4, 5, 9, 10, 11, 23)] int formationCount,
+        [Values(0, 1)] int extraTroops)
     {
-        Assert.That(UnitDivisionRules.HasSeveralFormations(size, _INFANTRY_SIZES), Is.EqualTo(expected));
+        int[] tierSizes = hasSeveralTiers ? [smallestFormation, smallestFormation * 5, smallestFormation * 10] : [smallestFormation];
+        int size = (smallestFormation * formationCount) + extraTroops;
+
+        Assert.That(UnitDivisionRules.HasSeveralFormations(size, tierSizes), Is.EqualTo(formationCount > 1 && extraTroops == 0));
     }
 
     [Test, Description("With no tiers the Player can field, a Unit has no formations to cut.")]

@@ -269,7 +269,7 @@ describe("CreateForcesDialog", () => {
   });
 
   /** A Command still has its hierarchy to settle, so nothing is sent yet. */
-  it("draws the Force in Hierarchy under its officers, staying open, when added to a Command", async () => {
+  it("draws the Force in Hierarchy under its commander, staying open, when added to a Command", async () => {
     const { onClose } = renderDialog("command");
 
     await selectUnit("Spearman");
@@ -278,9 +278,8 @@ describe("CreateForcesDialog", () => {
 
     const tree = within(screen.getByRole("list", { name: "Command hierarchy" }));
     expect(tree.getByText("Spearman Platoon")).toBeInTheDocument();
-    expect(tree.getAllByRole("img", { name: "Lieutenant" })).toHaveLength(5);
-    expect(tree.getAllByRole("img", { name: "Captain" })).toHaveLength(1);
-    expect(tree.getAllByRole("img", { name: "Major" })).toHaveLength(1);
+    expect(tree.getByRole("img", { name: "Captain" })).toBeInTheDocument();
+    expect(tree.queryByRole("img", { name: "Lieutenant" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Recruitment Options" })).toHaveAttribute("aria-expanded", "false");
     expect(recruitCommand).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();

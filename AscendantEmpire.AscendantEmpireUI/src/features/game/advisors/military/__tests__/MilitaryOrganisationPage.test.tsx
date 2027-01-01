@@ -24,6 +24,7 @@ function makeTag(id: number, displayName: string): OrganisationTag {
     unledBaseSize: null,
     unledDefaultSize: null,
     unledMaxSize: null,
+    countsTowardsCommandLimit: true,
   };
 }
 

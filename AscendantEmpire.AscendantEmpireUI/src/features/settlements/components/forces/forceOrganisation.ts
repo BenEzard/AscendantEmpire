@@ -2,7 +2,7 @@ import type { OrganisationStructure, OrganisationTag } from "@/features/game/adv
 import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
 import { pluralise } from "@/util/pluralise";
 
-/** One tier of a commissioned organisation. Its officer's rank level is its place in the ladder: tier N is led by rank N. */
+/** One tier of a commissioned organisation. Tier N can be no larger than rank N may lead. */
 export interface OrganisationTierSize {
   name: string;
   namePlural: string;
@@ -21,11 +21,15 @@ export type ForceOrganisation =
       tiers: readonly OrganisationTierSize[];
       /** Index 0 is rank level 1. */
       rankTitles: readonly string[];
+      /** The most troops each of those ranks may lead. Null is no limit. */
+      rankMaxSoldiers: readonly (number | null)[];
     }
-  | { kind: "unled"; baseSize: number; defaultSize: number; maximumSize: number };
+  | { kind: "unled"; baseSize: number; defaultSize: number; maximumSize: number; countsTowardsCommandLimit: boolean };
 
-/** The tiers the player can field. Stops at the first one too large for the officer who leads it, since every tier above contains it. */
-export function toCommissionedOrganisation(structure: OrganisationStructure): ForceOrganisation {
+export type CommissionedOrganisation = Extract<ForceOrganisation, { kind: "commissioned" }>;
+
+/** The tiers the player can field. Stops at the first one over its rank's limit, since every tier above contains it. */
+export function toCommissionedOrganisation(structure: OrganisationStructure): CommissionedOrganisation {
   const tiers: OrganisationTierSize[] = [];
   let size = 1;
 
@@ -39,13 +43,19 @@ export function toCommissionedOrganisation(structure: OrganisationStructure): Fo
     tiers.push({ name, namePlural: namePlural ?? pluralise(name), multiplier, size });
   }
 
-  return { kind: "commissioned", movementDomain: structure.movementDomain, tiers, rankTitles: structure.rankTitles };
+  return { kind: "commissioned", movementDomain: structure.movementDomain, tiers, rankTitles: structure.rankTitles, rankMaxSoldiers: structure.rankMaxSoldiers };
 }
 
 export function toUnledOrganisation(tag: OrganisationTag): ForceOrganisation {
   const baseSize = tag.unledBaseSize ?? 1;
 
-  return { kind: "unled", baseSize, defaultSize: tag.unledDefaultSize ?? baseSize, maximumSize: tag.unledMaxSize ?? baseSize };
+  return {
+    kind: "unled",
+    baseSize,
+    defaultSize: tag.unledDefaultSize ?? baseSize,
+    maximumSize: tag.unledMaxSize ?? baseSize,
+    countsTowardsCommandLimit: tag.countsTowardsCommandLimit,
+  };
 }
 
 /** Every size a Force may be recruited at, smallest first: the tier sizes when commissioned, any multiple of the base when unled. */

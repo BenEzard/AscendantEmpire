@@ -29,6 +29,7 @@ internal static class UnitDivisionRules
     }
 
     /// <summary>Whether a commissioned Unit of this size has formations that can be cut from it.</summary>
+    /// <remarks>A Unit may be larger than every tier, and is then several of the largest formation.</remarks>
     /// <param name="tierSizes">The troops in one formation of each tier the Player may field.</param>
     public static bool HasSeveralFormations(int size, IReadOnlyCollection<int> tierSizes)
     {
@@ -39,7 +40,7 @@ internal static class UnitDivisionRules
 
         int smallest = tierSizes.Min();
 
-        return size > smallest && size % smallest == 0 && size <= tierSizes.Max();
+        return size > smallest && size % smallest == 0;
     }
 
     /// <summary>

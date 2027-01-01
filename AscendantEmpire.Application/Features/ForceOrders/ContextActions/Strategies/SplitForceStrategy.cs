@@ -9,7 +9,7 @@ namespace AscendantEmpire.Application.Features.ForceOrders.ContextActions.Strate
 /// <remarks>
 /// <para>
 /// A Command of several Units can always be divided between them. A Unit on its own depends on its organisation: an unled one needs enough troops for two
-/// whole base groups, and a commissioned one needs formations under its commander to cut. A commissioned Unit that is a single formation has the action
+/// whole base groups, and a commissioned one needs several formations to cut. A commissioned Unit that is a single formation has the action
 /// hidden rather than disabled, because nothing the Player does this Turn will change it.
 /// </para>
 /// <para>Splitting costs every Unit in the Force its entire turn, so none may have moved, and none may be in battle.</para>

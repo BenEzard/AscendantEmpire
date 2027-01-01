@@ -26,6 +26,7 @@ const SETTLERS: OrganisationTag = {
   unledBaseSize: 25,
   unledDefaultSize: 50,
   unledMaxSize: 110,
+  countsTowardsCommandLimit: false,
 };
 
 describe("a commissioned organisation", () => {

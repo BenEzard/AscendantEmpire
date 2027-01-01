@@ -95,7 +95,7 @@ There is a limit to how many troops can stand on one tile at any time, whatever 
 
 - **Measure space, not heads.** Each body takes up an amount of space, so a tile might hold 100 infantry, 40 cavalry or 5 tanks. The Player sees it as a plain "max per tile" on each unit. A flat headcount is simpler, but treats 100 tanks like 100 men.
 - **Count the wounded.** They take up space, and otherwise a tile could go over its limit as they recover.
-- **Let any unit divide to fit.** An unled unit, or one whose size does not fit its organisation, only moves whole in a battle today. Above the cap it could never deploy, so it would divide by headcount instead. The same goes for a player whose smallest formation is larger than the cap.
+- **Let any unit divide to fit.** An unled unit, or one whose size is not a whole number of its smallest formation, only moves whole in a battle today. Above the cap it could never deploy, so it would divide by headcount instead. The same goes for a player whose smallest formation is larger than the cap.
 
 ## Deployment
 
@@ -155,7 +155,7 @@ A Player can divide a Command, or a single unit, into groups before deploying it
 - A `BattleUnit` is a whole unit in a battle, or one piece of it, with its own size, healthy and wounded troops, battle movement and tile. The pieces of a unit always add up to its `UnitInstance`, which campaign systems keep reading as one unit. No piece is the original.
 - `BattleUnit.BattleGroupNumber` says which group it is in. Null is the part that was not separated. Pieces of one unit in the same group are always one `BattleUnit`.
 - On the battle map a Force is one group of a Command, or of a unit in no Command. Each takes one tile, so an undivided Command takes one tile. The groups of one Command, or of one unit, share everything they see.
-- A Command can be cut between its units, and a commissioned unit between its formations. A formation can share a group with other units of its Command. An unled unit, or one whose size does not fit its tiers, only moves whole.
+- A Command can be cut between its units, and a commissioned unit between its formations. A formation can share a group with other units of its Command. A unit larger than the largest formation its Player may field divides too. An unled unit, or one whose size is not a whole number of its smallest formation, only moves whole.
 - Troops and wounded are shared out by size, as in a campaign split. A piece left with no troops is refused.
 - It is free, needs no turn and can be changed until a group is deployed. A deployed piece keeps its troops, and changes group only by being split on the map. What is still waiting can be divided again, but cannot join a group that is already on the map.
 - No cargo moves, and Carrying Capacity is not checked.

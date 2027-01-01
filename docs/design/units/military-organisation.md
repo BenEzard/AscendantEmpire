@@ -17,19 +17,14 @@ apart and joined by a single positional rule:
   each with an authored size. Reusable; owned by nothing in particular.
 * **MilitaryOrganisation tag** — a *pointer* to one OrganisationStructure. A tag is just a
   named handle; the structure it points at is the real definition.
-* **Leadership model** — authored *on the tag*: **Commissioned** (the ranked hierarchy this
-  document mostly describes) or **Unled** (no officers at any tier — scouts, snipers, drones,
-  settlers). Unled Units sit entirely outside the officer economy.
+* **Leadership model** — authored *on the tag*: **Commissioned** (Units led by officers, which this document mostly describes) or **Unled** (no officers — scouts, snipers, drones, settlers). Unled Units sit entirely outside the officer economy.
 * **Rank (OfficerClass)** — the *seniority* of an individual officer. Supplies a **hard
   ceiling** on formation size and a cap on attached specialists. It never defines a
   formation's size — it only limits it.
-* **Officer** — a person with a permanent movement domain and a rank, grown from combat.
+* **Officer** — a person with a permanent movement domain and a rank, grown from combat. Officers lead a Command from above its Units. There are none inside a Unit or its formations.
 * **Population cap** — how many officers of each rank a player may hold at once.
 
-For **Commissioned** structures, the join between shape and seniority is **positional**:
-*tier N is commanded by a Rank-N officer*. Because tiers ascend, chain-of-command seniority
-is automatic — a commander always outranks the tier directly beneath him. **Unled**
-structures never enter that join — see [Leadership model](#leadership-model).
+For **Commissioned** structures, the join between shape and seniority is **positional**: *tier N can be no larger than a Rank-N officer may lead*. It limits sizes only, and puts no officer in the tier. **Unled** structures never enter that join — see [Leadership model](#leadership-model).
 
 ---
 
@@ -49,10 +44,7 @@ Each **tier** carries:
   (e.g. Infantry tier 1 = 10 men).
 * an implied **rank requirement** — its tier index. Tier 1 → Rank 1, tier 5 → Rank 5.
 
-**Tier sizes must be integer multiples of the tier below** — a tier always contains a whole
-number of the formations beneath it (Infantry 50 = 5 × 10, 100 = 2 × 50, …). Non-integer
-ratios are **not permitted**, so officer counts are always whole and formations always divide
-cleanly.
+**Tier sizes must be integer multiples of the tier below** — a tier always contains a whole number of the formations beneath it (Infantry 50 = 5 × 10, 100 = 2 × 50, …). Non-integer ratios are **not permitted**, so formations always divide cleanly.
 
 The shape a player starts with comes from `MilitaryOrganisationDefaults`: the infantry shape (10 / 50 / 100 / 500 / 2000) for most tags, and a per-tag shape where one is authored against the tag's code. `ranged` has one — Squad 5, Platoon 10, Company 30 — and it is also shallower, at three tiers rather than five. A structure the player saves replaces the default entirely.
 
@@ -82,11 +74,11 @@ that then need special-casing everywhere. Instead, each MilitaryOrganisation tag
 
 | | **Commissioned** | **Unled** |
 | --- | --- | --- |
-| Officers | tier 1 free and ascending; tiers 2+ earned from the roster | none, at any tier |
+| Officers | in the Command above the Unit, never inside it | none |
 | Legal sizes | only the authored tier sizes (10 / 50 / 100 / …) | any `n × Base`, up to `Max` |
-| Why | each level needs a commander of matching rank | nothing constrains the grouping |
+| Why | each tier is limited by the rank of the same number | nothing constrains the grouping |
 | Size bound | rank ceiling, per tier | tag-authored `Max` |
-| Splitting | detach a whole formation; its officer goes with it | peel off quanta (see [Splitting and merging](#splitting-and-merging)) |
+| Splitting | detach whole formations | peel off quanta (see [Splitting and merging](#splitting-and-merging)) |
 | Officer economy | full participant | outside it entirely: no roster slots, no population-cap consumption, no Command Experience, no ascension |
 
 An unled tag is **not** officer suppression — it is a declaration that the Unit is not a
@@ -119,13 +111,10 @@ Rank is an attribute of an **individual officer** — their seniority — not of
 * A rank's **title is `rank × movement domain`** — the same underlying Rank 6 reads
   "General" for Land and "Admiral" for Sea. Titles are player-editable, for free, at any time.
 * Rank supplies two **limits**, held in the OfficerClass table:
-  * **Max soldiers (hard ceiling)** — the most a tier commanded at this rank may ever be
-    sized to. This is a *ceiling*, not a definition (see [Size model](#size-model--operative-vs-ceiling)).
-  * **Max attached specialists** — how many specialists a formation led at this rank may hold.
+  * **Max soldiers (hard ceiling)** — the most troops an officer of this rank may lead, and so the most the tier of the same number may be sized to. This is a *ceiling*, not a definition (see [Size model](#size-model--operative-vs-ceiling)).
+  * **Max attached specialists** — how many specialists an officer of this rank may have attached.
 
-**Ladder height = (max tiers) + 1.** With a maximum of 5 tiers, the rank ladder must be 6
-tall: five ranks for the tiers of a maximally-deep Unit, plus one more for the single
-commander that sits above it (the `Command` layer). This is exactly why the table has 6 rows.
+**Ladder height = (max tiers) + 1.** With a maximum of 5 tiers, the rank ladder must be 6 tall: five ranks to limit the tiers of a maximally-deep Unit, plus one more for the commander of a `Command` of several such Units. This is exactly why the table has 6 rows.
 
 #### OfficerClass table
 
@@ -188,11 +177,11 @@ The Military Organisation page shows unled tags read-only.
 
 ### Officer
 
-An Officer is a person and a type of **embedded** `Specialist`.
+An Officer is a person and a type of **embedded** `Specialist`. Officers are not built: nothing saves one, and the client works out the commander's rank to show it.
 
-* Every officer has a **permanent movement domain** (Land / Sea / Air) — set at creation and
-  not transferable. A player's officer roster therefore partitions naturally by domain, and
-  officers are assigned to formations of the matching domain.
+* Officers lead a `Command` in a **chain above its Units**, from the commander down through junior officers. Several Units can share an officer, and no Unit or formation has one of its own.
+* The **commander's rank** is the lowest rank in use that may lead all of the Command's troops, at full strength. Only troops that [count towards the limit](#leadership-model) are included. When no rank in use may lead so many, it is the most senior one. A Command of only Unled Units has no commander. Only the commander is shown, not the junior officers.
+* Every officer has a **permanent movement domain** (Land / Sea / Air) — set at creation and not transferable. A player's officer roster therefore partitions naturally by domain, and officers lead Units of the matching domain.
 * An officer holds a **rank**, which is grown from combat (see
   [The officer economy](#the-officer-economy)).
 * The senior-most officer in a `Command` determines how many `Units` it may contain and how
@@ -201,6 +190,8 @@ An Officer is a person and a type of **embedded** `Specialist`.
 ---
 
 ## The officer economy
+
+> **Not built, and needs a redesign.** This section has officers start in a Unit's smallest formations and rise through its tiers, but there are no officers inside a Unit. How they are gained and promoted in the chain above the Units is undecided.
 
 Officers are primarily **grown from combat**, not bought. Bodies are cheap; a seasoned
 officer corps is the scarce, strategic asset.
@@ -286,7 +277,7 @@ Two kinds of names are in play, and it matters which is which:
 location and authorised organisation; one instance built from a Unit Template. Its internal
 shape *is* the tiers of the OrganisationStructure the template points at.
 
-* Has a Unit Commander and one or more bottom-tier formations.
+* Has one or more bottom-tier formations, and no officer of its own.
 * **Authorised Strength** — set at creation, bounded by the tier floor and rank ceiling.
 * **Current Strength** — falls with casualties.
 * **Initial Unit Strength** — *(Commissioned only)* the size at creation; the maximum the Unit
@@ -296,8 +287,7 @@ shape *is* the tiers of the OrganisationStructure the template points at.
   their tag's `Max` instead, so a split-off settler group could merge back up to full size once
   [merging](#merging) is built.
 * Bottom-tier formations persist through casualties, are not recalculated automatically, and
-  may merge or disband during reorganisation (disbanded, merged, leaderless, or critically
-  depleted).
+  may merge or disband during reorganisation (disbanded, merged, or critically depleted).
 
 **Command** — a collection of one or more `Units` operating under a shared command structure on
 the same Campaign Tile. This is the layer that consumes the **(max tiers)+1** top rank.
@@ -343,11 +333,13 @@ A Command is divided between its Units, and any of those Units can be cut in the
 
 ### Commissioned
 
-Splitting detaches **whole formations along tier lines**; the detachment takes its officer with it. The legal split points are exactly the structure's tiers — a Division can release a Regiment, a Regiment a Battalion, and so on.
+Splitting detaches **whole formations**. Each piece can be any whole number of the smallest formation, whose size the player sets for each organisation. A split does not check for officers.
 
 A Unit's formations are worked out from its size, which is its strength when recruited and not the troops it has left. It belongs to the smallest tier that can hold it, and is filled with full formations of the tier below, with any remainder as a last, smaller one. In a 10 / 50 / 100 structure a Unit of 90 is a Battalion of a full Platoon and a Platoon of 40, so a Unit that has given up a formation can be split again.
 
-A Unit whose size is not a multiple of the smallest tier, or is above the largest, no longer fits the player's structure. It can only move whole.
+A Unit can be larger than the largest tier the player may field. It belongs to no tier, and is filled with full formations of that largest one, with any remainder last. A player with only Companies of 10 has a Unit of 40 as four Companies.
+
+A Unit whose size is not a multiple of the smallest tier no longer fits the player's structure. It can only move whole.
 
 ### Unled
 
@@ -389,19 +381,6 @@ sizes sit under their rank ceiling (leaving room to adjust up):
 | 3 | Battalion | 100 | 3 | 1,000 |
 | 4 | Regiment | 500 | 4 | 3,200 |
 | 5 | Division | 2,000 | 5 | 10,000 |
-
-**Officer requirement by Unit depth** (tier-1 officers are free):
-
-| Depth | Total men | Officers by tier (T1 → T5) | Total | Free (T1) | Earned |
-| --- | --- | --- | --- | --- | --- |
-| Tier 1 | 10 | 1 | 1 | 1 | 0 |
-| Tier 2 | 50 | 5 + 1 | 6 | 5 | 1 |
-| Tier 3 | 100 | 10 + 2 + 1 | 13 | 10 | 3 |
-| Tier 4 | 500 | 50 + 10 + 5 + 1 | 66 | 50 | 16 |
-| Tier 5 | 2,000 | 200 + 40 + 20 + 4 + 1 | 265 | 200 | 65 |
-
-A maxed 5-tier Infantry Unit therefore needs **265 officers**, of which **200 are free**
-(the bottom tier) and **65 must be earned** through combat and ascension.
 
 ### Settler (via a `camping-goods` component override) — Unled
 

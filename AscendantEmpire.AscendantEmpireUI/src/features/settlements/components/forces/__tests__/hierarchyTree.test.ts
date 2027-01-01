@@ -1,4 +1,4 @@
-import { toCommissionedOrganisation, type ForceOrganisation } from "../forceOrganisation";
+import { toCommissionedOrganisation, type CommissionedOrganisation, type ForceOrganisation } from "../forceOrganisation";
 import {
   INITIAL_COLLAPSE_STATE,
   buildCommandTree,
@@ -15,7 +15,7 @@ import { toUnlockedUnitTemplates } from "../unitTemplates";
 import { templateSummary } from "./unitTemplateFixtures";
 
 const [SETTLER] = toUnlockedUnitTemplates([templateSummary(1, "Settler")]);
-const INFANTRY: ForceOrganisation = {
+const INFANTRY: CommissionedOrganisation = {
   kind: "commissioned",
   movementDomain: "Land",
   tiers: [
@@ -23,9 +23,11 @@ const INFANTRY: ForceOrganisation = {
     { name: "Platoon", namePlural: "Platoons", multiplier: 5, size: 50 },
     { name: "Battalion", namePlural: "Battalions", multiplier: 2, size: 100 },
   ],
-  rankTitles: ["Lieutenant", "Captain", "Major", "Colonel"],
+  rankTitles: ["Lieutenant", "Captain", "Major"],
+  rankMaxSoldiers: [44, 220, 1000],
 };
-const SETTLERS: ForceOrganisation = { kind: "unled", baseSize: 25, defaultSize: 200, maximumSize: 200 };
+const SETTLERS: ForceOrganisation = { kind: "unled", baseSize: 25, defaultSize: 200, maximumSize: 200, countsTowardsCommandLimit: false };
+const SCOUTS: ForceOrganisation = { kind: "unled", baseSize: 1, defaultSize: 1, maximumSize: 10, countsTowardsCommandLimit: true };
 
 function force(organisation: ForceOrganisation, troops: number): HierarchyForce {
   return { id: 1, template: SETTLER, organisation, troops };
@@ -54,15 +56,25 @@ function outline(node: HierarchyNode): [string, number[]] {
   return [node.label, node.children.map((child) => child.size)];
 }
 
-function levels(node: HierarchyNode): (number | undefined)[] {
-  return [node.rank?.level, ...(node.children.length > 0 ? levels(node.children[0]) : [])];
+/** An organisation with this smallest formation, alone or under two larger tiers. */
+function organisationOf(smallestFormation: number, hasSeveralTiers: boolean): ForceOrganisation {
+  const multipliers = hasSeveralTiers ? [1, 5, 10] : [1];
+
+  return {
+    ...INFANTRY,
+    tiers: multipliers.map((multiplier, index) => ({ name: `Tier ${index + 1}`, namePlural: `Tier ${index + 1}s`, multiplier, size: smallestFormation * multiplier })),
+  };
+}
+
+function descendants(node: HierarchyNode): HierarchyNode[] {
+  return node.children.flatMap((child) => [child, ...descendants(child)]);
 }
 
 describe("summariseChildren", () => {
-  it("names and counts what is in the branch, keeping their insignia when they are all alike", () => {
+  it("names and counts what is in the branch", () => {
     const [platoon] = buildCommandTree([force(INFANTRY, 50)]).children;
 
-    expect(summariseChildren(platoon.children)).toMatchObject({ label: "5 Companies", troops: 50, rank: { level: 1 } });
+    expect(summariseChildren(platoon.children)).toMatchObject({ label: "5 Companies", troops: 50 });
   });
 
   it("uses the player's own plural, for whole Forces and the formations inside them alike", () => {
@@ -87,11 +99,10 @@ describe("summariseChildren", () => {
     expect(summariseChildren(children).label).toBe("2 Settler forces");
   });
 
-  /** No one insignia speaks for a mixture, so it shows none. */
   it("gives each kind its own line when the branch is mixed", () => {
     const { children } = buildCommandTree([force(INFANTRY, 10), force(INFANTRY, 100), force(INFANTRY, 10)]);
 
-    expect(summariseChildren(children)).toMatchObject({ label: "2 Settler Companies\n1 Settler Battalion", troops: 120, rank: null });
+    expect(summariseChildren(children)).toMatchObject({ label: "2 Settler Companies\n1 Settler Battalion", troops: 120 });
   });
 });
 
@@ -144,9 +155,25 @@ describe("buildForceNode", () => {
     expect(outline(remainder)).toEqual(["Platoon", [10, 10, 10, 10]]);
   });
 
-  /** The Player has changed their tiers since it was recruited, so no formation can be cut from it. */
-  it.each([55, 200])("shows a Unit of %i, which fits no tier, as a single card with nobody in command", (size) => {
-    expect(buildForceNode(force(INFANTRY, size))).toMatchObject({ label: "Settler", rank: null, children: [] });
+  /** The same sizes as the server's UnitDivisionRulesTests, since the server refuses a cut it does not agree with. */
+  describe.each([5, 10, 22, 44].flatMap((smallest) => [false, true].map((hasSeveralTiers) => ({ smallest, hasSeveralTiers }))))(
+    "with a smallest formation of $smallest (several tiers: $hasSeveralTiers)",
+    ({ smallest, hasSeveralTiers }) => {
+      const organisation = organisationOf(smallest, hasSeveralTiers);
+
+      it.each([1, 2, 4, 5, 9, 10, 11, 23])("divides a Unit of %i formations down to the smallest, and one more troop keeps it whole", (count) => {
+        const node = buildForceNode(force(organisation, smallest * count));
+        const smallestFormations = descendants(node).filter(({ children }) => children.length === 0);
+
+        expect(smallestFormations.map(({ size }) => size)).toEqual(Array(count > 1 ? count : 0).fill(smallest));
+        expect(buildForceNode(force(organisation, smallest * count + 1)).children).toEqual([]);
+      });
+    },
+  );
+
+  /** No tier's name fits it. */
+  it("names a Unit above the largest formation after itself alone, with the largest formations first and the remainder last", () => {
+    expect(outline(buildForceNode(force(INFANTRY, 230)))).toEqual(["Settler", [100, 100, 30]]);
   });
 
   it("keeps the shape of a Unit with losses, and shares the troops it has left between its formations", () => {
@@ -170,20 +197,33 @@ describe("buildCommandTree", () => {
     expect(battalion.children[0].children[0].children).toEqual([]);
   });
 
-  /** Tier N is led by rank N, and the Command's own commander outranks them all. */
-  it("puts the rank matching each tier in command, and one above the most senior over the whole", () => {
-    const tree = buildCommandTree([force(INFANTRY, 10), force(INFANTRY, 100)]);
+  /** The last is over every limit, as when the player stops using a rank. */
+  it.each([
+    { troops: 44, level: 1, title: "Lieutenant" },
+    { troops: 45, level: 2, title: "Captain" },
+    { troops: 220, level: 2, title: "Captain" },
+    { troops: 221, level: 3, title: "Major" },
+    { troops: 1001, level: 3, title: "Major" },
+  ])("is led by the lowest rank that covers all $troops of its counted troops: $title", ({ troops, level, title }) => {
+    const rank = { movementDomain: "Land", level, title };
 
-    expect(levels(tree.children[1])).toEqual([3, 2, 1]);
-    expect(tree.rank).toEqual({ movementDomain: "Land", level: 4, title: "Colonel" });
-    expect(tree.troops).toBe(110);
+    expect(buildCommandTree([force(INFANTRY, troops)]).rank).toEqual(rank);
+    expect(buildCommandTree([force(INFANTRY, troops - 4), force(SCOUTS, 4), force(SETTLERS, 200)]).rank).toEqual(rank);
   });
 
-  /** An unled Force has no officers at any level, so an insignia anywhere in it would invent one. */
-  it("divides an unled Force into its base groups, with nobody in command", () => {
-    const tree = buildCommandTree([force(SETTLERS, 75)]);
+  it("is led by the most senior commander any of its Units calls for, where their ranks differ", () => {
+    const fleet: ForceOrganisation = { ...INFANTRY, movementDomain: "Water", rankMaxSoldiers: [10, 20, null] };
 
-    expect(tree.children[0].children.map((group) => group.troops)).toEqual([25, 25, 25]);
-    expect(levels(tree)).toEqual([undefined, undefined, undefined]);
+    expect(buildCommandTree([force(INFANTRY, 10), force(fleet, 20)]).rank).toMatchObject({ movementDomain: "Water", level: 3 });
+  });
+
+  it("has officers only over its Units, never in one", () => {
+    const tree = buildCommandTree([10, 50, 100, 230].map((troops) => force(INFANTRY, troops)));
+
+    expect(descendants(tree).filter(({ rank }) => rank != null)).toEqual([]);
+  });
+
+  it("has nobody in command of unled Units alone", () => {
+    expect(buildCommandTree([force(SETTLERS, 75), force(SCOUTS, 1)]).rank).toBeUndefined();
   });
 });
