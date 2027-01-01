@@ -608,6 +608,35 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
         Assert.That(result.SuccessValue!.Resources.Single().AssetAmounts.Select(amount => amount.AssetId), Is.EqualTo(new[] { _oakAssetId }));
     }
 
+    [Test, Description("A Distribution leaves out only the Asset that is obsolete.")]
+    public async Task ShouldLeaveOutAnObsoleteAssetOfADistributionAsync()
+    {
+        int instanceId = await PlaceAndDiscoverAsync(_timberTypeId, _SEEN_X, _SEEN_Y, _PLAYER_ID, quantity: null);
+        await AddAssetAmountAsync(instanceId, _oakAssetId, _OAK_AMOUNT);
+        await AddAssetAmountAsync(instanceId, _cedarAssetId, _CEDAR_AMOUNT);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            // A second scenario Asset, or the type's only Asset would be obsolete and the whole type would leave the map.
+            context.MapResourceDistributionScenarios.Add(new MapResourceDistributionScenario
+            {
+                MapResourceTypeId = _timberTypeId,
+                ScenarioNumber = 99,
+                Amounts =
+                [
+                    new MapResourceDistributionScenarioAmount { AssetId = _oakAssetId, Amount = _OAK_AMOUNT },
+                    new MapResourceDistributionScenarioAmount { AssetId = _cedarAssetId, Amount = _CEDAR_AMOUNT }
+                ]
+            });
+
+            await ObsoleteAssetTestData.AddAsync(context, _GAME_ID, _PLAYER_ID, [_cedarAssetId]);
+        }
+
+        ServiceResult<PlayerMapResources> result = await HandleAsync();
+
+        Assert.That(result.SuccessValue!.Resources.Single().AssetAmounts.Select(amount => amount.AssetId), Is.EqualTo(new[] { _oakAssetId }));
+    }
+
     [Test, Description("A Distribution with every Asset at zero is exhausted, so a fully felled forest is no longer named as holding timber.")]
     public async Task ShouldOmitADistributionWithNoAssetLeftAsync()
     {

@@ -130,7 +130,7 @@ internal sealed class SettlementPatchReader(
                 continue;
             }
 
-            DistributedQuantity[] amounts = instance.IsDistribution ? [.. amountsByInstanceId[instance.Id].Where(amount => amount.Amount > 0)] : [];
+            DistributedQuantity[] amounts = instance.IsDistribution ? [.. amountsByInstanceId[instance.Id].Where(amount => amount.Amount > 0 && availability.ObsoleteAssetIds.Contains(amount.AssetId) == false)] : [];
             long quantity = instance.IsDistribution ? amounts.Sum(amount => amount.Amount) : instance.Quantity ?? 0;
 
             if (quantity <= 0)
@@ -143,6 +143,7 @@ internal sealed class SettlementPatchReader(
                 : [
                     .. yieldsByTypeId[instance.MapResourceTypeId]
                         .Where(yield => yield.AmountPerUnit > 0 && yield.StorageScope == AssetStorageScope.SettlementBank)
+                        .Where(yield => availability.ObsoleteAssetIds.Contains(yield.AssetId) == false)
                         .Where(yield => switchesByYield.TryGetValue((yield.MapResourceTypeId, yield.AssetId), out bool switched) ? switched : yield.IsEnabledByDefault)
                         .OrderBy(yield => yield.AssetId)
                         .Select(yield => new SettlementPatchYield(yield.AssetId, yield.AmountPerUnit))

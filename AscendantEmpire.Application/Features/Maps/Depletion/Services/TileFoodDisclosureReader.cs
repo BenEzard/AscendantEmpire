@@ -199,6 +199,7 @@ internal sealed class TileFoodDisclosureReader(
         [
             .. rows
                 .Where(row => availability.UnavailableTypeIds.Contains(row.TypeId) == false)
+                .Where(row => availability.ObsoleteAssetIds.Contains(row.AssetId) == false)
                 .Where(row => row.RequiresResearchToExtract == false || researchedTypeIds.Contains(row.TypeId))
                 .OrderBy(row => row.Slot)
                 .ThenBy(row => row.AssetId)

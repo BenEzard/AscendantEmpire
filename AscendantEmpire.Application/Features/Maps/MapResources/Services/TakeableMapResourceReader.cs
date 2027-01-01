@@ -116,7 +116,7 @@ internal sealed class TakeableMapResourceReader(ILogger<TakeableMapResourceReade
                     ? switched
                     : row.IsEnabledByDefault;
 
-                if (!isEnabled || row.AmountPerUnit <= 0)
+                if (!isEnabled || row.AmountPerUnit <= 0 || availability.ObsoleteAssetIds.Contains(row.AssetId))
                 {
                     continue;
                 }

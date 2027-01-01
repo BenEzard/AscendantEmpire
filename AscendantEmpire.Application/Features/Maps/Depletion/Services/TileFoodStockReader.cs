@@ -66,6 +66,7 @@ internal sealed class TileFoodStockReader : ITileFoodStockReader
 
         return rows
             .Where(row => availability.UnavailableTypeIds.Contains(row.MapResourceTypeId) == false)
+            .Where(row => availability.ObsoleteAssetIds.Contains(row.AssetId) == false)
             .Where(row => row.RequiresResearchToExtract == false || researchedTypeIds.Contains(row.MapResourceTypeId))
             .GroupBy(row => row.CampaignMapId)
             .ToDictionary(

@@ -11,6 +11,7 @@ using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Modifiers;
+using AscendantEmpire.Tests.Features.Maps.MapResources;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -252,6 +253,36 @@ internal class SettlementPatchReaderTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(patch.Amounts.Select(amount => amount.AssetId), Is.EqualTo(new[] { _berriesAssetId }).AsCollection);
+            Assert.That(patch.QuantityRaw, Is.EqualTo(200_000));
+        }
+    }
+
+    [Test, Description("An obsolete Asset is left out of what a patch gives while its others are still harvested, whether the patch is a Distribution or not.")]
+    public async Task ShouldLeaveOutOnlyTheObsoleteAssetAsync([Values] bool isDistribution)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        int typeId = await AddTypeAsync(
+            context,
+            "mixed",
+            isDistribution ? [] : [(_berriesAssetId, _ONE_PER_UNIT, true), (_hidesAssetId, _ONE_PER_UNIT, true)],
+            isDistribution: isDistribution);
+
+        int instanceId = await AddDiscoveredInstanceAsync(context, typeId, quantityWhole: isDistribution ? null : 200);
+
+        if (isDistribution)
+        {
+            await AddAmountAsync(context, instanceId, _berriesAssetId, 200_000);
+            await AddAmountAsync(context, instanceId, _hidesAssetId, 50_000);
+        }
+
+        await ObsoleteAssetTestData.AddAsync(context, _GAME_ID, _PLAYER_ID, [_hidesAssetId]);
+
+        SettlementPatch patch = (await ReadTileAsync(context)).Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(patch.Amounts.Select(amount => amount.AssetId).Concat(patch.Yields.Select(yield => yield.AssetId)), Is.EqualTo(new[] { _berriesAssetId }));
             Assert.That(patch.QuantityRaw, Is.EqualTo(200_000));
         }
     }

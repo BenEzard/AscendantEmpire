@@ -112,7 +112,7 @@ internal class GetPlayerMapResourcesHandler(
 
         KnownInstance[] distributionsInSight = [.. live.Where(instance => instance.IsDistribution)];
 
-        AssetAmountRead assetAmounts = await ReadAssetAmountsAsync(context, request, gameSeed, distributionsInSight, cancelToken);
+        AssetAmountRead assetAmounts = await ReadAssetAmountsAsync(context, request, gameSeed, distributionsInSight, [.. availability.ObsoleteAssetIds], cancelToken);
 
         PlayerMapResourceEntry[] entries = [.. live
             .Select(instance => ToEntry(
@@ -355,6 +355,7 @@ internal class GetPlayerMapResourcesHandler(
         GetPlayerMapResourcesRequest request,
         long gameSeed,
         IReadOnlyCollection<KnownInstance> distributionsInSight,
+        int[] obsoleteAssetIds,
         CancellationToken cancelToken)
     {
         if (distributionsInSight.Count == 0)
@@ -372,6 +373,7 @@ internal class GetPlayerMapResourcesHandler(
             join asset in context.Assets on amount.AssetId equals asset.Id
             where amount.GameId == request.GameId
                 && instanceIds.Contains(amount.MapResourceInstanceId)
+                && obsoleteAssetIds.Contains(amount.AssetId) == false
                 && amount.Amount > 0
             select new
             {

@@ -443,7 +443,7 @@ Every one of a Distribution's Assets is scaled by the **same** multiplier, becau
 
 An Asset whose estimate is too small to read as a figure is **not drawn at all**, rather than shown as `~0`. A sub-unit Asset is not actionable in either direction: extraction takes from each Asset in proportion and floors each take to a whole number, so a trace yields nothing until one extraction is large enough for its share to reach 1 or clears the tile, and growth is shared in proportion to current amounts, so its share never improves. The accepted cost is that a forest holding a trace of a rare wood cannot be told from one holding none.
 
-Off live sight a Distribution carries no amounts, so it falls back to a single item for itself — its own icon, or its name for a type the Biome already says, such as Timber. The same fallback covers a patch whose every Asset is a trace. The number of items on the toolbar's MapResource line is therefore not the number of MapResources on the tile.
+Off live sight a Distribution carries no amounts, so it falls back to a single item for itself — its own icon, or its name for a type the Biome already says, such as Timber. The same fallback covers a patch whose every Asset is a trace or [obsolete](#switches) for the Player. The number of items on the toolbar's MapResource line is therefore not the number of MapResources on the tile.
 
 A stratified instance still shows no figure: its quantity is in layers the Player has to survey, which is separate work.
 
@@ -486,6 +486,8 @@ A type that is off for a Player is **closed** to them. It cannot be discovered, 
 from, and it leaves their map even where they had already discovered it, so it gives no sign that it is
 there. What they had discovered comes back if it is switched on again. `MapResourceAvailability` is the
 one place this is worked out.
+
+A type is also closed to a Player once **every Asset it can give is obsolete for them** (`PlayerUnlockedAsset.ObsoleteOnRound` has been reached), whatever its switches say. A type's Assets are its yields, its Distribution scenarios' amounts or its layers' Assets; a type with none is never obsolete. While only some are obsolete the type stays open, and just those Assets are left out of what it shows and gives. In a Distribution they stay on the tile, neither shown nor harvested.
 
 As with modifiers, losing a source just deletes its rows.
 

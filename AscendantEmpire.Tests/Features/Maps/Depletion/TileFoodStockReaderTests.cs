@@ -5,6 +5,7 @@ using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Modifiers;
+using AscendantEmpire.Tests.Features.Maps.MapResources;
 
 namespace AscendantEmpire.Tests.Features.Maps.Depletion;
 
@@ -86,6 +87,32 @@ internal class TileFoodStockReaderTests : InMemoryTestBase
         IReadOnlyDictionary<int, IReadOnlyCollection<TileMapResourceStock>> stocks = await new TileFoodStockReader().GetStocksAsync(context, _GAME_ID, _PLAYER_ID, [_TILE_ID]);
 
         Assert.That(stocks.ContainsKey(_TILE_ID), Is.EqualTo(switches == SwitchesHeld.On || (switches == SwitchesHeld.None && !isLocked)));
+    }
+
+    [Test, Description("A patch stops feeding on the Asset that is obsolete, and still feeds on the other.")]
+    public async Task ShouldLeaveOutOnlyTheObsoleteAssetAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.MapResourceTypes.Add(new MapResourceType
+        {
+            Id = _TYPE_ID,
+            Code = "TestType",
+            DisplayName = "Test Type",
+            MapResourceCategoryId = 1,
+            Yields =
+            [
+                new MapResourceTypeYield { AssetId = 1, AmountPerUnit = 1_000, IsEnabledByDefault = true },
+                new MapResourceTypeYield { AssetId = 2, AmountPerUnit = 1_000, IsEnabledByDefault = true }
+            ]
+        });
+
+        context.MapResourceInstances.Add(new MapResourceInstance { GameId = _GAME_ID, CampaignMapId = _TILE_ID, MapResourceTypeId = _TYPE_ID, Slot = 1, Quantity = 1_000 });
+        await ObsoleteAssetTestData.AddAsync(context, _GAME_ID, _PLAYER_ID, assetIds: [1]);
+
+        IReadOnlyDictionary<int, IReadOnlyCollection<TileMapResourceStock>> stocks = await new TileFoodStockReader().GetStocksAsync(context, _GAME_ID, _PLAYER_ID, [_TILE_ID]);
+
+        Assert.That(stocks[_TILE_ID].Select(stock => stock.AssetId), Is.EqualTo(new[] { 2 }));
     }
 
     private static PlayerMapResourceSwitch BuildDiscoverySwitch(int sourceId, bool isEnabled)
