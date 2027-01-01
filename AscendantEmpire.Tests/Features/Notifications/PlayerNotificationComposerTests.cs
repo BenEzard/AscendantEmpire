@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Features.Notifications.Classes;
+using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Turns;
@@ -159,6 +160,54 @@ internal class PlayerNotificationComposerTests
             Names((_POTTERY_ID, "Pottery")));
 
         Assert.That(composed.Single().SubjectPlayerId, Is.Null);
+    }
+
+    [Test, Description("Finds of one type share a line that names each Settlement once and then the open tiles, and leads to the first place named.")]
+    public void ShouldGroupFindsByType()
+    {
+        IReadOnlyList<ComposedPlayerNotification> composed = ComposeFinds(
+            (1, new FindPlace(new Coord(1, 1), null)),
+            (1, new FindPlace(new Coord(7, 7), "Ur")),
+            (2, new FindPlace(new Coord(9, 9), null)),
+            (1, new FindPlace(new Coord(8, 8), "Ur")),
+            (1, new FindPlace(new Coord(2, 2), null)));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(composed.Select(line => line.Message), Is.EqualTo(new[] { "Type 1 found near Ur and at (1, 1), (2, 2)", "Type 2 found at (9, 9)" }));
+            Assert.That(composed.Select(line => line.Location), Is.EqualTo(new[] { new Coord(7, 7), new Coord(9, 9) }));
+        }
+    }
+
+    [TestCase(3, "Type 1 found at (1, 0), (2, 0), (3, 0)", Description = "No count when every tile is listed.")]
+    [TestCase(5, "Type 1 found at (1, 0), (2, 0), (3, 0) and 2 more", Description = "The tiles past the third are only counted.")]
+    public void ShouldListOnlyTheFirstOpenTiles(int tileCount, string expectedMessage)
+    {
+        IReadOnlyList<ComposedPlayerNotification> composed = ComposeFinds([.. Enumerable.Range(1, tileCount).Select(x => (1, new FindPlace(new Coord(x, 0), null)))]);
+
+        Assert.That(composed.Single().Message, Is.EqualTo(expectedMessage));
+    }
+
+    /// <summary>
+    /// Composes one row per find, each on a tile of its own, with every type named after its id.
+    /// </summary>
+    private static IReadOnlyList<ComposedPlayerNotification> ComposeFinds(params (int TypeId, FindPlace Place)[] finds)
+    {
+        PlayerNotification[] rows = [.. finds.Select((find, index) => new PlayerNotification
+        {
+            GameId = 1,
+            PlayerId = 1,
+            RoundNumber = _ROUND_NUMBER,
+            NotificationType = PlayerNotificationType.MapResourceFound,
+            SubjectType = PlayerNotificationSubjectType.MapResourceType,
+            SubjectId = find.TypeId,
+            CampaignMapTileId = index
+        })];
+
+        return PlayerNotificationComposer.Compose(
+            rows,
+            finds.Select(find => find.TypeId).Distinct().ToDictionary(typeId => (PlayerNotificationSubjectType.MapResourceType, typeId), typeId => $"Type {typeId}"),
+            finds.Select((find, index) => (find.Place, index)).ToDictionary(pair => pair.index, pair => pair.Place));
     }
 
     private static PlayerNotification Row(PlayerNotificationType notificationType, int technologyId)

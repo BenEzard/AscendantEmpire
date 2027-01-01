@@ -21,14 +21,21 @@ namespace AscendantEmpire.Application.Features.Notifications.Classes;
 internal static class PlayerNotificationComposer
 {
     /// <summary>
+    /// How many open tiles a line of finds lists before it only counts the rest.
+    /// </summary>
+    private const int _MAX_LISTED_TILES = 3;
+
+    /// <summary>
     /// Composes one Round's rows, folding the types that declare it.
     /// </summary>
-    /// <param name="rows">The Player's rows for the Round being reported on, in any order.</param>
+    /// <param name="rows">The Player's rows for the Round being reported on. Finds are listed in the order given; nothing else depends on it.</param>
     /// <param name="displayNamesBySubject">What each row's subject is currently called, as the resolver read it.</param>
+    /// <param name="placesByTileId">Where each find's tile is. A find on a tile missing from it is left out.</param>
     /// <returns>The lines to show, ordered by their types' display order.</returns>
     public static IReadOnlyList<ComposedPlayerNotification> Compose(
         IReadOnlyCollection<PlayerNotification> rows,
-        IReadOnlyDictionary<(PlayerNotificationSubjectType SubjectType, int SubjectId), string> displayNamesBySubject)
+        IReadOnlyDictionary<(PlayerNotificationSubjectType SubjectType, int SubjectId), string> displayNamesBySubject,
+        IReadOnlyDictionary<int, FindPlace>? placesByTileId = null)
     {
         List<ComposedPlayerNotification> composed = [];
 
@@ -39,6 +46,16 @@ internal static class PlayerNotificationComposer
         foreach (IGrouping<PlayerNotificationType, PlayerNotification> group in byType)
         {
             PlayerNotificationTypeMeta meta = PlayerNotificationTypeMeta.ByType[group.Key];
+
+            if (group.Key == PlayerNotificationType.MapResourceFound)
+            {
+                foreach (IGrouping<int?, PlayerNotification> finds in group.GroupBy(row => row.SubjectId))
+                {
+                    AddFindLine(composed, meta, [.. finds], displayNamesBySubject, placesByTileId);
+                }
+
+                continue;
+            }
 
             if (meta.Folds)
             {
@@ -90,6 +107,50 @@ internal static class PlayerNotificationComposer
             meta.Category,
             string.Format(CultureInfo.InvariantCulture, frame, string.Join(", ", names)),
             subjectPlayerId));
+    }
+
+    /// <summary>
+    /// Adds the line for one MapResourceType's finds, Settlements first and then open tiles, leading to the first place it names.
+    /// </summary>
+    private static void AddFindLine(
+        List<ComposedPlayerNotification> composed,
+        PlayerNotificationTypeMeta meta,
+        IReadOnlyCollection<PlayerNotification> rows,
+        IReadOnlyDictionary<(PlayerNotificationSubjectType SubjectType, int SubjectId), string> displayNamesBySubject,
+        IReadOnlyDictionary<int, FindPlace>? placesByTileId)
+    {
+        FindPlace[] places = [.. rows
+            .Select(row => row.CampaignMapTileId is int tileId ? placesByTileId?.GetValueOrDefault(tileId) : null)
+            .OfType<FindPlace>()
+            .OrderBy(place => place.NearSettlement is null)];
+
+        if (places.Length == 0 || ResolveName(rows.First(), displayNamesBySubject) is not string name)
+        {
+            return;
+        }
+
+        string[] settlements = [.. places.Select(place => place.NearSettlement).OfType<string>().Distinct()];
+        string[] tiles = [.. places.Where(place => place.NearSettlement is null).Select(place => $"({place.Tile.X}, {place.Tile.Y})")];
+
+        List<string> parts = [];
+
+        if (settlements.Length > 0)
+        {
+            parts.Add($"near {string.Join(", ", settlements)}");
+        }
+
+        if (tiles.Length > 0)
+        {
+            string remainder = tiles.Length > _MAX_LISTED_TILES ? $" and {tiles.Length - _MAX_LISTED_TILES} more" : string.Empty;
+            parts.Add($"at {string.Join(", ", tiles.Take(_MAX_LISTED_TILES))}{remainder}");
+        }
+
+        composed.Add(new ComposedPlayerNotification(
+            PlayerNotificationType.MapResourceFound,
+            meta.Category,
+            string.Format(CultureInfo.InvariantCulture, meta.SingularFrame, name, string.Join(" and ", parts)),
+            SubjectPlayerId: null,
+            places[0].Tile));
     }
 
     /// <summary>

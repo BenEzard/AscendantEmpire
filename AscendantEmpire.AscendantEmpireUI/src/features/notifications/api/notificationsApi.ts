@@ -11,7 +11,8 @@ export type PlayerNotificationType =
   | "SettlementConstructionAbandoned"
   | "UnitComponentUnlocked"
   | "UnitTemplateUnlocked"
-  | "FirstContact";
+  | "FirstContact"
+  | "MapResourceFound";
 
 /** The area a notification belongs to, which decides the group it appears in. The `InformationCategory` enum's member names. */
 export type InformationCategory = "Military" | "Technology" | "Diplomacy" | "DomesticManagement";
@@ -26,7 +27,7 @@ export interface PlayerNotification {
   notificationType: PlayerNotificationType;
   category: InformationCategory;
   message: string;
-  /** Where clicking the line pans to, or null when it goes nowhere. Null on every notification the server raises today. */
+  /** Where clicking the line pans to, or null when it goes nowhere. */
   xCoord: number | null;
   yCoord: number | null;
   /** The player the line is about, whose introduction clicking it opens, or null when it is not about one. */
@@ -56,7 +57,7 @@ function normalizePlayerNotification(wire: PlayerNotificationWireDto): PlayerNot
 /**
  * The player's digest: what changed for them in the round that just closed.
  *
- * Empty in a game's first round, and in any round where nothing happened to them. No game or player is sent — the server reads both from the game token, so
+ * Empty in any round where nothing happened to them. No game or player is sent — the server reads both from the game token, so
  * nobody can ask for another player's digest.
  */
 export async function getPlayerNotifications(): Promise<PlayerNotification[]> {

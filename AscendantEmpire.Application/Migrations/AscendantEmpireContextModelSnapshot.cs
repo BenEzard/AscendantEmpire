@@ -2065,7 +2065,7 @@ namespace AscendantEmpire.Application.Migrations
                     b.HasIndex("GameId", "PlayerId", "RoundNumber")
                         .HasDatabaseName("IX_PlayerNotification_Game_Player_Round");
 
-                    b.HasIndex("GameId", "PlayerId", "RoundNumber", "NotificationType", "SubjectType", "SubjectId")
+                    b.HasIndex("GameId", "PlayerId", "RoundNumber", "NotificationType", "SubjectType", "SubjectId", "CampaignMapTileId")
                         .IsUnique()
                         .HasDatabaseName("UX_PlayerNotification_Game_Player_Round_Type_Subject")
                         .HasFilter("[SubjectId] IS NOT NULL");

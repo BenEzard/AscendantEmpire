@@ -7,9 +7,9 @@ namespace AscendantEmpire.Domain.Entities.Games;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>One row per subject.</b> Several technologies becoming available together are several rows, which the read folds into one comma-separated line. That keeps
+/// <b>One row per subject, or per subject and tile where there is one.</b> Several technologies becoming available together are several rows, which the read folds into one comma-separated line. That keeps
 /// a row's <see cref="CampaignMapTileId"/> unambiguous, which matters for the types that take a Player somewhere when clicked: a folded message covers rows that
-/// may hold different tiles, so only a type that declares itself foldable is ever folded.
+/// may hold different tiles, so only a type that declares itself foldable is ever folded. Finds of one MapResourceType share a line too, which leads to the first place it names.
 /// </para>
 /// <para>
 /// <b>No pre-rendered text, and no stored names.</b> The row carries a type and a subject; the sentence is composed when it is read, from the frame the type
@@ -45,6 +45,7 @@ public class PlayerNotification
     /// <remarks>
     /// The read window compares against this: a Player sees the Round before the one they are in. Stamped rather than read through a Turn, because a notification
     /// is about a Round's outcome and not about whose Turn produced it. A <see cref="PlayerNotificationType.FirstContact"/> is the exception, and is read on the Player's next Turn.
+    /// A <see cref="PlayerNotificationType.MapResourceFound"/> made at the start of a Round is stamped with the Round that just closed, so it is read on the Turn that follows.
     /// </remarks>
     public int RoundNumber { get; set; }
 
@@ -68,8 +69,8 @@ public class PlayerNotification
     /// Where clicking the notification takes the Player, or null when it takes them nowhere.
     /// </summary>
     /// <remarks>
-    /// Nothing writes this yet — the technology notifications are inert. It is here because the store exists to carry the kinds that are not, and a type that
-    /// sets it cannot be a folding type.
+    /// Only a <see cref="PlayerNotificationType.MapResourceFound"/> sets it, to the tile of the find. Part of the unique key, so one type can be found on several
+    /// tiles in a Round.
     /// </remarks>
     public int? CampaignMapTileId { get; set; }
 }

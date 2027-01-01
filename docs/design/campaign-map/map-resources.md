@@ -400,6 +400,18 @@ A deliberate search goes down one layer at a time instead, and can report a laye
 
 An instance created by **spread** starts undiscovered for everybody, and is found like any other.
 
+### Telling the Player
+
+Finds appear in the Notifications panel, among the domestic news. All the finds of one type share a line, such as "Timber found near Uruk and at (1, 1), (2, 2)".
+
+- **A rolled type is announced every time. A type found on sight is announced once per Player**, for every tile in the pass that first finds it.
+- A find is **near** the Player's own nearest named Settlement within 5 tiles, and otherwise shown by its coordinates.
+- Settlements are named first, each once, then open tiles. After three open tiles the line ends "and N more".
+- Clicking the line goes to the first place it names.
+- A find at the start of a round shows on the Player's Turn that round. A find made while moving shows on the map at once, and in the panel on their next Turn.
+
+Each find is one `game.PlayerNotification` row (`MapResourceFound`), naming the type and the tile. The panel reads the round that just closed, so a find at the start of a round is stamped with the round before it. One type on one tile is announced at most once per digest.
+
 ### What a discovered MapResource shows
 
 What a Player's map shows on a tile depends on whether one of their Observers can see it at the moment of the read:

@@ -121,6 +121,22 @@ internal static class PlayerNotificationSubjectResolver
             }
         }
 
+        int[] mapResourceTypeIds = IdsOf(subjects, PlayerNotificationSubjectType.MapResourceType);
+
+        if (mapResourceTypeIds.Length > 0)
+        {
+            var mapResourceTypes = await context.MapResourceTypes
+                .AsNoTracking()
+                .Where(type => mapResourceTypeIds.Contains(type.Id))
+                .Select(type => new { type.Id, type.DisplayName })
+                .ToArrayAsync(cancellationToken);
+
+            foreach (var type in mapResourceTypes)
+            {
+                namesBySubject[(PlayerNotificationSubjectType.MapResourceType, type.Id)] = type.DisplayName;
+            }
+        }
+
         return namesBySubject;
     }
 

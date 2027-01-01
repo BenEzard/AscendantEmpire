@@ -22,7 +22,7 @@ namespace AscendantEmpire.Application.Features.Notifications.Classes;
 /// <param name="Folds">
 /// Whether several rows of this type read better as one comma-separated sentence.
 /// <para>
-/// <b>Not folding is the default.</b> Separate reasons disqualify a type, and they are not the same test. A type that carries a tile cannot fold at all: a
+/// <b>Not folding is the default.</b> Separate reasons disqualify a type, and they are not the same test. A type that carries a tile cannot fold this way: a
 /// folded message covers rows that may hold different tiles, so it would have no single place to pan to. And a type whose instances are about different things
 /// should not fold even though it could — two Settlements each finishing a building are two pieces of news, and one line loses which did what.
 /// </para>
@@ -38,6 +38,8 @@ internal sealed record PlayerNotificationTypeMeta(
 {
     private const string _GOLDEN_AGE_FRAME =
         "A golden age has begun: word of '{0}' is spreading, and newcomers are on their way while it is well fed. More children will be born in all your settlements.";
+
+    private const string _FIND_FRAME = "{0} found {1}";
 
     // Declared ahead of ByType, which reads it: static fields are set in the order they are written.
     private static readonly string _FIRST_CONTACT_FRAME = $"First contact: {{0}} have introduced themselves. (+{FirstContactRewards.OtherPoints} Diplomacy experience points)";
@@ -103,5 +105,13 @@ internal sealed record PlayerNotificationTypeMeta(
                 Folds: false,
                 SingularFrame: _GOLDEN_AGE_FRAME,
                 PluralFrame: _GOLDEN_AGE_FRAME),
+
+            // Not folding: the composer gives each MapResourceType its own line, where {1} is the places it was found.
+            [PlayerNotificationType.MapResourceFound] = new(
+                InformationCategory.DomesticManagement,
+                DisplayOrder: 27,
+                Folds: false,
+                SingularFrame: _FIND_FRAME,
+                PluralFrame: _FIND_FRAME),
         };
 }

@@ -1,14 +1,16 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Enums.Games;
+using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Notifications;
+using AscendantEmpire.Tests.Features.Maps.MapResources;
 
 using Microsoft.EntityFrameworkCore;
 
 namespace AscendantEmpire.Tests.Features.Notifications;
 
 /// <summary>
-/// Tests that the database enforces the one rule on <c>game.PlayerNotification</c>: one row per Player, Round, type and subject.
+/// Tests that the database enforces the one rule on <c>game.PlayerNotification</c>: one row per Player, Round, type, subject and tile.
 /// </summary>
 /// <remarks>
 /// Containerised because a filtered unique index is the thing under test, which <c>testing.md</c> says the in-memory provider cannot reproduce. The per-test
@@ -121,6 +123,54 @@ internal class PlayerNotificationConstraintTests : SqlServerTestBase
         await context.SaveChangesAsync();
 
         Assert.That(await context.PlayerNotifications.CountAsync(row => row.PlayerId == _playerId), Is.EqualTo(2));
+    }
+
+    [Test, Description("One type can be found on two tiles in one Round, but only once on each.")]
+    public async Task ShouldAllowOneFindPerTileAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        await MapResourceTestSeed.EnsureBiomeAsync(context, BiomeType.Forest);
+        await MapResourceTestSeed.EnsureGeographyAsync(context, CampaignMapGeographyType.Flat);
+
+        CampaignMap[] tiles = [BuildTile(xCoord: 0), BuildTile(xCoord: 1)];
+        context.CampaignMaps.AddRange(tiles);
+        await context.SaveChangesAsync();
+
+        context.PlayerNotifications.AddRange(tiles.Select(tile => BuildFind(tile.CampaignMapId)));
+        await context.SaveChangesAsync();
+
+        context.PlayerNotifications.Add(BuildFind(tiles[0].CampaignMapId));
+
+        Assert.That(async () => await context.SaveChangesAsync(), Throws.InstanceOf<DbUpdateException>());
+    }
+
+    private CampaignMap BuildTile(int xCoord)
+    {
+        return new CampaignMap
+        {
+            GameId = _gameId,
+            CampaignMapId = xCoord + 1,
+            XCoord = xCoord,
+            YCoord = 0,
+            BiomeTypeId = BiomeType.Forest,
+            CampaignMapGeographyTypeId = CampaignMapGeographyType.Flat,
+            Biome = null!,
+            Geography = null!,
+            Game = null!,
+            FirstVisitor = null,
+            LastVisitor = null,
+            OwnedBy = null
+        };
+    }
+
+    private PlayerNotification BuildFind(int tileId)
+    {
+        PlayerNotification find = BuildNotification(PlayerNotificationType.MapResourceFound, _SUBJECT_ID);
+        find.SubjectType = PlayerNotificationSubjectType.MapResourceType;
+        find.CampaignMapTileId = tileId;
+
+        return find;
     }
 
     private PlayerNotification BuildNotification(PlayerNotificationType notificationType, int subjectId)

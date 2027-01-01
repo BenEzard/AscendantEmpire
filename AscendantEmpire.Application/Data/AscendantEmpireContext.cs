@@ -2295,10 +2295,10 @@ public class AscendantEmpireContext : DbContext
             entity.HasIndex(e => new { e.GameId, e.PlayerId, e.RoundNumber })
                 .HasDatabaseName("IX_PlayerNotification_Game_Player_Round");
 
-            // A backstop against a raising process running twice: one subject can be announced once per type per Round and no more, so a folded line cannot repeat a
-            // name. SubjectType is part of the key because an id is only unique within its own catalogue, so without it a type carrying subjects of two kinds would
+            // A backstop against a raising process running twice: one subject can be announced once per type, tile and Round and no more, so a folded line cannot repeat a
+            // name. SQL Server treats nulls as equal here, so a type without tiles is still held to one row. SubjectType is part of the key because an id is only unique within its own catalogue, so without it a type carrying subjects of two kinds would
             // have one reject the other. Filtered because a notification with no subject has nothing to be unique on.
-            entity.HasIndex(e => new { e.GameId, e.PlayerId, e.RoundNumber, e.NotificationType, e.SubjectType, e.SubjectId })
+            entity.HasIndex(e => new { e.GameId, e.PlayerId, e.RoundNumber, e.NotificationType, e.SubjectType, e.SubjectId, e.CampaignMapTileId })
                 .IsUnique()
                 .HasFilter("[SubjectId] IS NOT NULL")
                 .HasDatabaseName("UX_PlayerNotification_Game_Player_Round_Type_Subject");

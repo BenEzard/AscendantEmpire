@@ -48,5 +48,10 @@ public enum PlayerNotificationType
     /// <summary>
     /// The Player completed their first village, which started their golden age.
     /// </summary>
-    GoldenAgeBegun = 7
+    GoldenAgeBegun = 7,
+
+    /// <summary>
+    /// The Player found a MapResource of a type, on the row's tile.
+    /// </summary>
+    MapResourceFound = 8
 }

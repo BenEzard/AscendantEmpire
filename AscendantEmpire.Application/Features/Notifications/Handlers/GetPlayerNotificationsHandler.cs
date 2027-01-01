@@ -1,9 +1,12 @@
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Notifications.Classes;
 using AscendantEmpire.Application.Features.Notifications.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.Notifications.GetPlayerNotifications;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Enums.Notifications;
@@ -55,9 +58,15 @@ internal class GetPlayerNotificationsRequestValidator : Validator<GetPlayerNotif
 internal class GetPlayerNotificationsHandler(
     ILogger<GetPlayerNotificationsHandler> logger,
     IDbContextFactory<AscendantEmpireContext> dbFactory,
-    ICampaignTurnService campaignTurnService
+    ICampaignTurnService campaignTurnService,
+    ISightDataReader sightDataReader
 ) : IRequestHandler<GetPlayerNotificationsRequest, ServiceResult<IReadOnlyCollection<PlayerNotificationItem>>>
 {
+    /// <summary>
+    /// How far a find may be from a Settlement and still be described as near it.
+    /// </summary>
+    private const int _NEAR_SETTLEMENT_DISTANCE = 5;
+
     public async Task<ServiceResult<IReadOnlyCollection<PlayerNotificationItem>>> Handle(
         GetPlayerNotificationsRequest request,
         CancellationToken cancelToken)
@@ -115,18 +124,18 @@ internal class GetPlayerNotificationsHandler(
         IReadOnlyDictionary<(PlayerNotificationSubjectType SubjectType, int SubjectId), string> namesBySubject =
             await PlayerNotificationSubjectResolver.LoadAsync(context, subjects, cancelToken);
 
+        IReadOnlyDictionary<int, FindPlace> placesByTileId = await GetFindPlacesAsync(context, request, rows, cancelToken);
+
         PlayerNotificationItem[] notifications = [.. PlayerNotificationComposer
-            .Compose(rows, namesBySubject)
+            .Compose(rows, namesBySubject, placesByTileId)
             .Select(composed => new PlayerNotificationItem
             {
                 NotificationType = composed.NotificationType,
                 Category = composed.Category,
                 Message = composed.Message,
                 SubjectPlayerId = composed.SubjectPlayerId,
-
-                // Nothing writes a tile yet, so no line has anywhere to take the Player. The columns exist for the kinds that will.
-                XCoord = null,
-                YCoord = null
+                XCoord = composed.Location?.X,
+                YCoord = composed.Location?.Y
             })];
 
         logger.LogInformation(
@@ -138,6 +147,48 @@ internal class GetPlayerNotificationsHandler(
             rows.Count);
 
         return ServiceResult<IReadOnlyCollection<PlayerNotificationItem>>.Succeed(notifications);
+    }
+
+    /// <summary>
+    /// Where each find was made, described by the Player's own nearest named Settlement if one is close enough.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<int, FindPlace>> GetFindPlacesAsync(
+        AscendantEmpireContext context,
+        GetPlayerNotificationsRequest request,
+        IReadOnlyCollection<PlayerNotification> rows,
+        CancellationToken cancelToken)
+    {
+        int[] tileIds = [.. rows
+            .Where(row => row.NotificationType == PlayerNotificationType.MapResourceFound)
+            .Select(row => row.CampaignMapTileId)
+            .OfType<int>()
+            .Distinct()];
+
+        if (tileIds.Length == 0 || await sightDataReader.GetGeometryAsync(context, request.GameId, cancelToken) is not CampaignMapGeometry geometry)
+        {
+            return new Dictionary<int, FindPlace>();
+        }
+
+        var settlements = await context.Settlements
+            .AsNoTracking()
+            .Where(settlement => settlement.GameId == request.GameId && settlement.Name != null)
+            .Where(settlement => settlement.StructureInstance.OwnedByPlayerId == request.PlayerId && settlement.StructureInstance.RemovedOnTurnId == null)
+            .OrderBy(settlement => settlement.Id)
+            .Select(settlement => new { settlement.Name, settlement.StructureInstance.CampaignMapTileId })
+            .ToListAsync(cancelToken);
+
+        return tileIds.ToDictionary(tileId => tileId, tileId =>
+        {
+            Coord tile = geometry.GetCoord(tileId);
+
+            // MinBy keeps the first of equals, so a tie goes to the lowest id.
+            string? nearest = settlements
+                .Select(settlement => new { settlement.Name, Distance = geometry.GetDistance(geometry.GetCoord(settlement.CampaignMapTileId), tile) })
+                .Where(settlement => settlement.Distance <= _NEAR_SETTLEMENT_DISTANCE)
+                .MinBy(settlement => settlement.Distance)?.Name;
+
+            return new FindPlace(tile, nearest);
+        });
     }
 
     /// <summary>
@@ -155,6 +206,7 @@ internal class GetPlayerNotificationsHandler(
             .AsNoTracking()
             .Where(row => row.GameId == request.GameId && row.PlayerId == request.PlayerId)
             .Where(row => row.RoundNumber == closedRoundNumber || (row.RoundNumber == currentRoundNumber && row.NotificationType == PlayerNotificationType.FirstContact))
+            .OrderBy(row => row.Id)
             .ToListAsync(cancelToken);
 
         if (!rows.Exists(row => row.NotificationType == PlayerNotificationType.FirstContact))

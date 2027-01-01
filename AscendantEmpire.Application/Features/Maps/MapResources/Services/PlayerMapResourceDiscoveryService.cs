@@ -7,6 +7,7 @@ using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Settlements;
 
 using Microsoft.EntityFrameworkCore;
@@ -47,7 +48,8 @@ internal sealed class PlayerMapResourceDiscoveryService(ISightDataReader sightDa
             ObserverFieldOfView[] ownViews = [.. viewsByPlayer[playerId]];
             HashSet<int> reach = [.. TilesIn(ownViews), .. ground.WorkedTiles.Where(tile => tile.PlayerId == playerId).Select(tile => tile.CampaignMapId)];
 
-            await DiscoverAsync(context, ground, playerId, ownViews, reach, cancelToken);
+            // The digest reads the Round that just closed, so this is what shows it on the Turn that follows.
+            await DiscoverAsync(context, ground, playerId, ownViews, reach, announcedRoundNumber: roundNumber - 1, cancelToken);
         }
     }
 
@@ -73,7 +75,7 @@ internal sealed class PlayerMapResourceDiscoveryService(ISightDataReader sightDa
 
         if (ground is not null)
         {
-            await DiscoverAsync(context, ground, playerId, ownViews, reach, cancelToken);
+            await DiscoverAsync(context, ground, playerId, ownViews, reach, announcedRoundNumber: roundNumber, cancelToken);
         }
     }
 
@@ -88,6 +90,7 @@ internal sealed class PlayerMapResourceDiscoveryService(ISightDataReader sightDa
         int playerId,
         IReadOnlyCollection<ObserverFieldOfView> ownViews,
         IReadOnlyCollection<int> reach,
+        int announcedRoundNumber,
         CancellationToken cancelToken)
     {
         MapResourceAvailability availability = await MapResourceAvailability.ReadAsync(context, ground.GameId, playerId, cancelToken);
@@ -156,8 +159,11 @@ internal sealed class PlayerMapResourceDiscoveryService(ISightDataReader sightDa
             }
         }
 
-        await RecordFirstSightsAsync(context, ground, playerId, [.. finds.Select(find => find.TypeId).Distinct()], cancelToken);
+        IReadOnlySet<int> firstSeenTypeIds = await RecordFirstSightsAsync(context, ground, playerId, [.. finds.Select(find => find.TypeId).Distinct()], cancelToken);
         await RememberAsync(context, ground.GameId, playerId, finds, cancelToken);
+
+        Candidate[] news = [.. finds.Where(find => find.IsFoundOnSight == false || firstSeenTypeIds.Contains(find.TypeId))];
+        await AnnounceAsync(context, ground.GameId, playerId, announcedRoundNumber, news, cancelToken);
     }
 
     /// <remarks>
@@ -224,11 +230,14 @@ internal sealed class PlayerMapResourceDiscoveryService(ISightDataReader sightDa
         return layers.ToLookup(layer => layer.InstanceId);
     }
 
-    private static async Task RecordFirstSightsAsync(AscendantEmpireContext context, SearchGround ground, int playerId, IReadOnlyCollection<int> typeIds, CancellationToken cancelToken)
+    /// <returns>The types the Player had never seen before.</returns>
+    private static async Task<IReadOnlySet<int>> RecordFirstSightsAsync(AscendantEmpireContext context, SearchGround ground, int playerId, IReadOnlyCollection<int> typeIds, CancellationToken cancelToken)
     {
+        HashSet<int> firstSeenTypeIds = [];
+
         if (typeIds.Count == 0)
         {
-            return;
+            return firstSeenTypeIds;
         }
 
         Dictionary<int, PlayerMapResourceTypeKnowledge> knowledgeByType = await context.PlayerMapResourceTypeKnowledge
@@ -243,7 +252,59 @@ internal sealed class PlayerMapResourceDiscoveryService(ISightDataReader sightDa
                 context.PlayerMapResourceTypeKnowledge.Add(knowledge);
             }
 
-            knowledge.FirstSeenOnRound ??= ground.RoundNumber;
+            if (knowledge.FirstSeenOnRound is null)
+            {
+                knowledge.FirstSeenOnRound = ground.RoundNumber;
+                firstSeenTypeIds.Add(typeId);
+            }
+        }
+
+        return firstSeenTypeIds;
+    }
+
+    /// <summary>
+    /// Tells the Player of the finds, once per type and tile.
+    /// </summary>
+    /// <remarks>
+    /// A deposit can be found twice within one digest, when its surveyed layers are worked out in between, so what the digest already holds is left out.
+    /// </remarks>
+    private static async Task AnnounceAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        int playerId,
+        int announcedRoundNumber,
+        IReadOnlyCollection<Candidate> finds,
+        CancellationToken cancelToken)
+    {
+        if (finds.Count == 0)
+        {
+            return;
+        }
+
+        var announced = await context.PlayerNotifications
+            .Where(row => row.GameId == gameId && row.PlayerId == playerId && row.RoundNumber == announcedRoundNumber && row.NotificationType == PlayerNotificationType.MapResourceFound)
+            .Select(row => new { row.SubjectId, row.CampaignMapTileId })
+            .ToListAsync(cancelToken);
+
+        HashSet<(int? TypeId, int? TileId)> announcedPlaces = [.. announced.Select(row => (row.SubjectId, row.CampaignMapTileId))];
+
+        foreach (Candidate find in finds)
+        {
+            if (announcedPlaces.Add((find.TypeId, find.CampaignMapId)) == false)
+            {
+                continue;
+            }
+
+            context.PlayerNotifications.Add(new PlayerNotification
+            {
+                GameId = gameId,
+                PlayerId = playerId,
+                RoundNumber = announcedRoundNumber,
+                NotificationType = PlayerNotificationType.MapResourceFound,
+                SubjectType = PlayerNotificationSubjectType.MapResourceType,
+                SubjectId = find.TypeId,
+                CampaignMapTileId = find.CampaignMapId
+            });
         }
     }
 

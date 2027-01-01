@@ -1,9 +1,11 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Notifications.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.BackendContracts.Notifications.GetPlayerNotifications;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Technologies;
 using AscendantEmpire.Domain.Entities.Turns;
@@ -12,6 +14,7 @@ using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Technologies;
 using AscendantEmpire.Domain.Enums.Turns;
+using AscendantEmpire.Tests.Features.Maps.CampaignMaps;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -36,6 +39,8 @@ internal class GetPlayerNotificationsHandlerTests : InMemoryTestBase
     private const int _CURRENT_ROUND_NUMBER = 4;
     private const int _POTTERY_ID = 1;
 
+    private readonly SightTerrainGrid _grid = new(new CampaignMapGeometry(CampaignMapOffsetId: 100, Width: 20, Height: 8, WrapsHorizontally: false, WrapsVertically: false));
+
     private ICampaignTurnService _campaignTurnService = null!;
     private GetPlayerNotificationsHandler _handler = null!;
     private int _playerId;
@@ -50,7 +55,8 @@ internal class GetPlayerNotificationsHandlerTests : InMemoryTestBase
         _handler = new GetPlayerNotificationsHandler(
             NullLogger<GetPlayerNotificationsHandler>.Instance,
             DbFactory,
-            _campaignTurnService);
+            _campaignTurnService,
+            new FakeSightDataReader(_grid));
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -145,7 +151,7 @@ internal class GetPlayerNotificationsHandlerTests : InMemoryTestBase
         Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.NotFound));
     }
 
-    [Test, Description("Nothing writes a tile yet, so a technology notification offers the client no coordinates to pan to.")]
+    [Test, Description("A notification about no place, such as a technology's, offers the client no coordinates to pan to.")]
     public async Task ShouldReturnNoCoordinatesWhenRowHasNoTileAsync()
     {
         await AddNotificationAsync(_playerId, _CURRENT_ROUND_NUMBER - 1, PlayerNotificationType.TechnologyDiscovered);
@@ -202,6 +208,47 @@ internal class GetPlayerNotificationsHandlerTests : InMemoryTestBase
         {
             Assert.That(notification.Message, Is.EqualTo(expectedMessage));
             Assert.That(notification.Category, Is.EqualTo(InformationCategory.DomesticManagement));
+        }
+    }
+
+    [TestCase(4, true, true, 5, "near Nearer", Description = "The nearest wins.")]
+    [TestCase(4, false, true, 5, "near Farther", Description = "Another Player's is passed over, and five tiles is still near.")]
+    [TestCase(4, true, false, 5, "near Farther", Description = "One without a name is passed over.")]
+    [TestCase(4, false, true, 6, "at (5, 4)", Description = "Six tiles is too far, so the coordinates are shown.")]
+    public async Task ShouldPlaceAFindByTheNearestOwnSettlementAsync(int nearerDistance, bool isNearerOwn, bool isNearerNamed, int fartherDistance, string expectedPlace)
+    {
+        const int x = 5;
+        const int y = 4;
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            var type = new MapResourceType { Code = "TestType", DisplayName = "Test Type", MapResourceCategoryId = 1 };
+
+            context.MapResourceTypes.Add(type);
+            context.Settlements.AddRange(
+                BuildSettlement("Farther", _playerId, _grid.IdOf(x + fartherDistance, y)),
+                BuildSettlement(isNearerNamed ? "Nearer" : null, isNearerOwn ? _playerId : _otherPlayerId, _grid.IdOf(x + nearerDistance, y)));
+            await context.SaveChangesAsync();
+
+            context.PlayerNotifications.Add(new PlayerNotification
+            {
+                GameId = _GAME_ID,
+                PlayerId = _playerId,
+                RoundNumber = _CURRENT_ROUND_NUMBER - 1,
+                NotificationType = PlayerNotificationType.MapResourceFound,
+                SubjectType = PlayerNotificationSubjectType.MapResourceType,
+                SubjectId = type.Id,
+                CampaignMapTileId = _grid.IdOf(x, y)
+            });
+            await context.SaveChangesAsync();
+        }
+
+        PlayerNotificationItem notification = (await ReadAsync(_playerId)).Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(notification.Message, Is.EqualTo($"Test Type found {expectedPlace}"));
+            Assert.That((notification.XCoord, notification.YCoord), Is.EqualTo((x, y)));
         }
     }
 
@@ -336,6 +383,17 @@ internal class GetPlayerNotificationsHandlerTests : InMemoryTestBase
         technology.DisplayName = displayName;
 
         await context.SaveChangesAsync();
+    }
+
+    private static Settlement BuildSettlement(string? name, int ownerPlayerId, int tileId)
+    {
+        return new Settlement
+        {
+            GameId = _GAME_ID,
+            FoundingPlayerId = ownerPlayerId,
+            Name = name,
+            StructureInstance = new StructureInstance { GameId = _GAME_ID, CampaignMapTileId = tileId, OwnedByPlayerId = ownerPlayerId, CompletedOnTurnId = 1 }
+        };
     }
 
     private static Player BuildPlayer(string name)

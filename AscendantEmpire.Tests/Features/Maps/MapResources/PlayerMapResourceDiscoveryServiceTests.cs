@@ -6,6 +6,7 @@ using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Tests.Features.Maps.CampaignMaps;
 
@@ -123,11 +124,7 @@ internal sealed class PlayerMapResourceDiscoveryServiceTests : InMemoryTestBase
 
         SightObserver bystander = SightTestData.Unit(_UNIT_ID + 1, _PLAYER_ID, x: 0, y: 0, sightRange: 1);
 
-        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
-        {
-            await _service.DiscoverOnStepAsync(context, _GAME_ID, _PLAYER_ID, _ROUND, [_UNIT_ID], SightTestData.ViewsOf(_grid, OwnUnitOnDeposit(), bystander));
-            await context.SaveChangesAsync();
-        }
+        await DiscoverOnStepAsync(OwnUnitOnDeposit(), bystander);
 
         Assert.That((await ReadKnownAsync()).Select(known => known.MapResourceInstanceId), Is.EqualTo(new[] { seenByMover }));
     }
@@ -196,11 +193,7 @@ internal sealed class PlayerMapResourceDiscoveryServiceTests : InMemoryTestBase
         await DiscoverForRoundAsync(_ROUND, OwnUnitOnDeposit());
         PlayerKnownMapResource first = (await ReadKnownAsync()).Single();
 
-        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
-        {
-            (await context.MapResourceInstanceLayers.SingleAsync(layer => layer.MapResourceInstanceId == instanceId && layer.LayerNumber == 2)).Quantity = 0;
-            await context.SaveChangesAsync();
-        }
+        await WorkOutLayerAsync(instanceId, layerNumber: 2);
 
         await DiscoverForRoundAsync(_ROUND + 1, OwnUnitOnDeposit());
         PlayerKnownMapResource second = (await ReadKnownAsync()).Single();
@@ -214,6 +207,55 @@ internal sealed class PlayerMapResourceDiscoveryServiceTests : InMemoryTestBase
     }
     #endregion
 
+    [Test, Description("A Found on sight type is announced only in the pass that first finds it, with every tile it was found on, while a rolled find is always announced.")]
+    public async Task ShouldAnnounceFindsAsync([Values] bool isFoundOnSight)
+    {
+        int typeId = await AddTypeAsync(isFoundOnSight, likelihood: 1);
+        await AddInstanceAsync(typeId);
+        await AddInstanceAsync(typeId, x: _DEPOSIT_X + 1);
+        await AddInstanceAsync(typeId, x: 0, y: 0);
+
+        await DiscoverForRoundAsync(_ROUND, OwnUnitOnDeposit());
+        await DiscoverForRoundAsync(_ROUND + 1, SightTestData.Unit(_UNIT_ID, _PLAYER_ID, x: 0, y: 0, sightRange: 1));
+
+        int?[] firstPass = [DepositTileId, _grid.IdOf(_DEPOSIT_X + 1, _DEPOSIT_Y)];
+        int?[] expected = isFoundOnSight ? firstPass : [.. firstPass, _grid.IdOf(0, 0)];
+        List<PlayerNotification> announced = await ReadAnnouncedAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(announced.Select(row => row.CampaignMapTileId), Is.EquivalentTo(expected));
+            Assert.That(announced.Select(row => row.SubjectId), Is.All.EqualTo(typeId));
+        }
+    }
+
+    [Test, Description("A find at the start of a Round belongs to the digest of the Round that just closed, and a find on a step to the Round it was made in.")]
+    public async Task ShouldStampAFindForTheTurnThatReadsItAsync([Values] bool isOnStep)
+    {
+        await AddInstanceAsync(await AddTypeAsync(isFoundOnSight: true));
+
+        await (isOnStep ? DiscoverOnStepAsync(OwnUnitOnDeposit()) : DiscoverForRoundAsync(_ROUND, OwnUnitOnDeposit()));
+
+        Assert.That((await ReadAnnouncedAsync()).Single().RoundNumber, Is.EqualTo(isOnStep ? _ROUND : _ROUND - 1));
+    }
+
+    [Test, Description("A deposit found again a layer down within the same digest is not announced twice, which the unique index would refuse.")]
+    public async Task ShouldAnnounceATileOncePerDigestAsync()
+    {
+        int typeId = await AddTypeAsync(isFoundOnSight: false, likelihood: 0, layers: 3);
+        int instanceId = await AddInstanceAsync(typeId, quantity: null, layerQuantities: [0, 1_000, 1_000]);
+
+        await DiscoverOnStepAsync(OwnUnitOnDeposit());
+        await WorkOutLayerAsync(instanceId, layerNumber: 2);
+        await DiscoverForRoundAsync(_ROUND + 1, OwnUnitOnDeposit());
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await ReadKnownAsync()).Single().DeepestLayerSurveyed, Is.EqualTo(3));
+            Assert.That(await ReadAnnouncedAsync(), Has.Count.EqualTo(1));
+        }
+    }
+
     private int DepositTileId => _grid.IdOf(_DEPOSIT_X, _DEPOSIT_Y);
 
     private static SightObserver OwnUnitOnDeposit()
@@ -226,6 +268,30 @@ internal sealed class PlayerMapResourceDiscoveryServiceTests : InMemoryTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         await _service.DiscoverForRoundAsync(context, _GAME_ID, roundNumber, SightTestData.ViewsOf(_grid, observers));
         await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// The pass a step of the Player's Unit makes in <see cref="_ROUND"/>.
+    /// </summary>
+    private async Task DiscoverOnStepAsync(params SightObserver[] observers)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        await _service.DiscoverOnStepAsync(context, _GAME_ID, _PLAYER_ID, _ROUND, [_UNIT_ID], SightTestData.ViewsOf(_grid, observers));
+        await context.SaveChangesAsync();
+    }
+
+    private async Task WorkOutLayerAsync(int instanceId, int layerNumber)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        (await context.MapResourceInstanceLayers.SingleAsync(layer => layer.MapResourceInstanceId == instanceId && layer.LayerNumber == layerNumber)).Quantity = 0;
+        await context.SaveChangesAsync();
+    }
+
+    private async Task<List<PlayerNotification>> ReadAnnouncedAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.PlayerNotifications.Where(row => row.NotificationType == PlayerNotificationType.MapResourceFound).ToListAsync();
     }
 
     private async Task<List<PlayerKnownMapResource>> ReadKnownAsync()

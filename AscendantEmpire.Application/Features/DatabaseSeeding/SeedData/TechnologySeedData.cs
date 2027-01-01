@@ -2858,7 +2858,7 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "SeasonalTrade" }
-                ]q
+                ]
             },
             new UpsertTechnologyDto
             {

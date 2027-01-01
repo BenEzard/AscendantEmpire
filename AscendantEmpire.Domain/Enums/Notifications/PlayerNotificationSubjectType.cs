@@ -32,5 +32,10 @@ public enum PlayerNotificationSubjectType
     /// <summary>
     /// Another Player in the Game, named by their faction.
     /// </summary>
-    Player = 5
+    Player = 5,
+
+    /// <summary>
+    /// A MapResourceType.
+    /// </summary>
+    MapResourceType = 6
 }
