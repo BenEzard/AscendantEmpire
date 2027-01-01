@@ -4,7 +4,16 @@ import { FaMinus, FaPlus, FaScissors } from "react-icons/fa6";
 import { Tooltip } from "@/components/ui";
 
 import HierarchyNodeCard from "./HierarchyNodeCard";
-import { canCollapse, childPath, isBranchCollapsed, summariseChildren, withBranchCollapsed, type CollapseState, type HierarchyNode } from "./hierarchyTree";
+import {
+  COMMAND_PATH,
+  canCollapse,
+  childPath,
+  isBranchCollapsed,
+  summariseChildren,
+  withBranchCollapsed,
+  type CollapseState,
+  type HierarchyNode,
+} from "./hierarchyTree";
 
 /** What the player can do to a tree that is being divided. A piece is named by its node's `forceId`, and a part of it by its full size. */
 export interface TreeEditing {
@@ -15,8 +24,6 @@ export interface TreeEditing {
 
 export interface FormationTreeProps {
   root: HierarchyNode;
-  /** The root's path, which sets the level its branch starts on. See `childPath`. */
-  rootPath: string;
   /** Names the tree for a screen reader. */
   label: string;
   collapse: CollapseState;
@@ -25,12 +32,20 @@ export interface FormationTreeProps {
   editing?: TreeEditing;
 }
 
-/** A Command or a Unit as a tree of its formations, with branches that fold. */
-export default function FormationTree({ root, rootPath, label, collapse, onCollapseChange, editing }: FormationTreeProps) {
+/** A Command as a tree of its officers and the formations they lead, with branches that fold. */
+export default function FormationTree({ root, label, collapse, onCollapseChange, editing }: FormationTreeProps) {
   return (
     <ul className="flex w-max min-w-full justify-center" aria-label={label}>
       <li>
-        <TreeNode node={root} path={rootPath} pieceId={root.forceId} collapse={collapse} onCollapseChange={onCollapseChange} editing={editing} />
+        <TreeNode
+          node={root}
+          path={COMMAND_PATH}
+          pieceId={root.forceId}
+          wholeSize={root.size}
+          collapse={collapse}
+          onCollapseChange={onCollapseChange}
+          editing={editing}
+        />
       </li>
     </ul>
   );
@@ -39,22 +54,26 @@ export default function FormationTree({ root, rootPath, label, collapse, onColla
 interface TreeNodeProps {
   node: HierarchyNode;
   path: string;
-  /** The piece the node is, or lies inside. Undefined for the Command itself. */
+  /** The piece the node is, or lies inside. Undefined for an officer. */
   pieceId: number | undefined;
+  /** The full size of the whole tree. */
+  wholeSize: number;
   collapse: CollapseState;
   onCollapseChange: (collapse: CollapseState) => void;
   editing: TreeEditing | undefined;
 }
 
-function TreeNode({ node, path, pieceId, collapse, onCollapseChange, editing }: TreeNodeProps) {
-  const isCollapsed = canCollapse(node) && isBranchCollapsed(collapse, path);
+function TreeNode({ node, path, pieceId, wholeSize, collapse, onCollapseChange, editing }: TreeNodeProps) {
+  const isCollapsed = canCollapse(node) && isBranchCollapsed(collapse, path, node);
   const shownChildren = isCollapsed ? [summariseChildren(node.children)] : node.children;
   // A collapsed branch's summary stands for several formations, so it cannot be cut or dragged as one.
   const childEditing = isCollapsed ? undefined : editing;
+  // With nobody above them, the line between Units is only there to be cut.
+  const hasConnectors = !node.isHeadless || (childEditing != null && node.children.length > 1);
 
   return (
     <div className="flex flex-col items-center">
-      {editing != null && pieceId != null ? (
+      {node.isHeadless ? null : editing != null && pieceId != null && !node.isFixed ? (
         <div
           className="cursor-grab active:cursor-grabbing"
           draggable
@@ -72,7 +91,7 @@ function TreeNode({ node, path, pieceId, collapse, onCollapseChange, editing }: 
       )}
       {shownChildren.length > 0 ? (
         <>
-          <span aria-hidden className="h-1 w-px bg-slate-400" />
+          {node.isHeadless ? null : <span aria-hidden className="h-1 w-px bg-slate-400" />}
           {canCollapse(node) ? (
             <BranchToggle
               label={node.label}
@@ -83,21 +102,25 @@ function TreeNode({ node, path, pieceId, collapse, onCollapseChange, editing }: 
           <ul className="flex items-start">
             {shownChildren.map((child, index) => {
               const childPieceId = child.forceId ?? pieceId;
-              // Cutting out a Force's only Unit would leave the same Force again.
-              const isWholeForce = child.forceId != null && node.children.length === 1;
+              // Cutting out everything would leave the same Force again.
+              const canCut = childEditing != null && childPieceId != null && !child.isFixed && child.size < wholeSize;
 
               return (
-                <li key={childPath(path, child, index)} className={`relative px-1 ${childEditing == null ? "pt-1.5" : "pt-5"}`}>
-                  <Connector
-                    isFirst={index === 0}
-                    isLast={index === shownChildren.length - 1}
-                    label={child.label}
-                    onCut={childEditing == null || childPieceId == null || isWholeForce ? undefined : () => childEditing.onCut(childPieceId, child.size)}
-                  />
+                <li key={childPath(path, child, index)} className={`relative px-1 ${!hasConnectors ? "" : childEditing == null ? "pt-1.5" : "pt-5"}`}>
+                  {hasConnectors ? (
+                    <Connector
+                      isFirst={index === 0}
+                      isLast={index === shownChildren.length - 1}
+                      isLong={childEditing != null}
+                      label={child.label}
+                      onCut={canCut ? () => childEditing.onCut(childPieceId, child.size) : undefined}
+                    />
+                  ) : null}
                   <TreeNode
                     node={child}
                     path={childPath(path, child, index)}
                     pieceId={childPieceId}
+                    wholeSize={wholeSize}
                     collapse={collapse}
                     onCollapseChange={onCollapseChange}
                     editing={childEditing}
@@ -131,6 +154,8 @@ function BranchToggle({ label, isCollapsed, onClick }: { label: string; isCollap
 interface ConnectorProps {
   isFirst: boolean;
   isLast: boolean;
+  /** True where the row leaves room for lines that can be cut, which one that cannot must still cross. */
+  isLong: boolean;
   /** The child the line leads to. */
   label: string;
   /** Cuts the child out. Absent where the line is only a line. */
@@ -138,12 +163,12 @@ interface ConnectorProps {
 }
 
 /** The line down into a child, and its share of the bar joining it to its siblings. */
-function Connector({ isFirst, isLast, label, onCut }: ConnectorProps) {
+function Connector({ isFirst, isLast, isLong, label, onCut }: ConnectorProps) {
   return (
     <>
       <span aria-hidden className={`absolute top-0 h-px bg-slate-400 ${isFirst ? "left-1/2" : "left-0"} ${isLast ? "right-1/2" : "right-0"}`} />
       {onCut == null ? (
-        <span aria-hidden className="absolute left-1/2 top-0 h-1.5 w-px bg-slate-400" />
+        <span aria-hidden className={`absolute left-1/2 top-0 w-px bg-slate-400 ${isLong ? "h-5" : "h-1.5"}`} />
       ) : (
         <button
           type="button"

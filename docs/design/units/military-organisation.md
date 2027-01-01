@@ -183,22 +183,25 @@ The Military Organisation page shows unled tags read-only.
 
 A Command can hold as many troops as the **highest rank the player has unlocked and in use** may lead, which is 44 at Rank 1. Rank 6 has no ceiling, so it gives no limit.
 
-* **It covers the whole Command**, in any mix of Units, and applies even when the Command has no commander.
+* **It covers the whole Command**, whatever Units are in it, and applies even when the Command has no commander.
 * **What counts:** every Unit at full strength, except those whose organisation [does not count](#leadership-model).
 * **Which ranks:** those of the domain the Command's designs move in, not the domain on their organisation tags. A ship crewed by infantry uses the sea ranks. A fleet of ships and submarines uses the lower of its two limits.
 
-The limit is the most the player could have a commander for. The [commander's rank](#officer) is a different question, asked of the same troops: the lowest rank that covers them.
+The limit is the most the player could have a commander for. The [commander's rank](#officer) is a different question, asked of the same troops: the lowest rank that covers them and is above every junior officer's.
 
-The rules are in `CommandTroopLimits`. [Recruiting](../settlements.md#recruiting) at a settlement enforces them, and the dialog works out the same limit to offer only the sizes that fit. A Command already over the limit, because the player stopped using a rank, is left alone. The developer's spawn tool does not check the limit.
+The rules are in `CommandTroopLimits`. [Recruiting](../settlements.md#recruiting) at a settlement enforces them, and the dialog works out the same limit to offer only the sizes that fit. Recruiting also refuses a second Unit Type that needs officers when the player has only the lowest rank in use, because [one officer of that rank cannot lead both](#officer). A Command already over the limit, because the player stopped using a rank, is left alone. The developer's spawn tool checks neither.
 
 ### Officer
 
 An Officer is a person and a type of **embedded** `Specialist`. Each one is saved with its Command as a `CommandOfficer`, along with the troops they lead directly, because officers are to gain experience individually.
 
 * Officers lead a `Command` in a **chain above its Units**, from the commander down through junior officers. Several Units can share an officer, an officer can lead parts of several Units, and no Unit or formation has one of its own.
-* The chain is worked out once, when the Command is created, from its troops at full strength. Only troops that [count towards the limit](#leadership-model) are included, so the same troops have the same chain however they are divided into Units. A Command of only Unled Units has no officers.
-* The **commander's rank** is the lowest rank in use that may lead all of those troops. When no rank in use may lead so many, it is the most senior one.
-* An officer leading more troops than the next rank down may has **junior officers** of that rank: the fewest who can lead them all, with the troops shared evenly. Each of those is given juniors by the same rule. With the default limits, 44 troops have a Lieutenant, 80 have a Captain over two Lieutenants, and 500 have a Major over three Captains and twelve Lieutenants.
+* The chain is worked out once, by `OfficerChain`, when the Command is created, from its troops at full strength. A Command of only Unled Units has no officers.
+* An officer of the **lowest rank** leads one [Unit Type](../../Terminology.md), across as many Units of it as fit. Each is filled with whole smallest formations up to their limit before the next is appointed, so an officer may lead part of a Unit. It makes no difference how the troops are divided into Units or in what order the Units were added.
+* Each **higher rank** is filled the same way with the officers below it, until one officer is left: the **commander**. An officer left over alone reports straight to the next one up, with no rank between.
+* The commander is therefore always at least one rank above every junior, and covers all the troops that [count towards the limit](#leadership-model). When no rank in use may lead so many, it is the most senior one.
+* With the default limits and smallest formations of 10, 40 Infantry have a Lieutenant. 80 have a Captain over two Lieutenants, and so do 10 Infantry with 10 Archers. 500 Infantry have a Major over three Captains and thirteen Lieutenants.
+* **Unled Units** are directly under the commander. Those that count, such as scouts, use up the commander's limit, and settlers don't.
 * The chain uses the ranks of the domain the designs move in. In a fleet of ships and submarines, the officers are the ships'.
 * An officer keeps their rank and its limit if the player stops using that rank.
 * Losses never lower a rank. An officer **dies when every Unit they lead is gone**, directly or through juniors. An officer who shares a Unit with others outlives the losses inside it, until the whole Unit is gone. The commander dies with the Command's last commissioned Unit, and any Unled Units left carry on without one.
@@ -352,12 +355,12 @@ A Command is divided between its Units, and any of those Units can be cut in the
 
 ### Who leads each Force
 
-On the campaign map, every resulting Force with commissioned Units needs **one of the Command's own officers**, whose limit covers the Force's counted troops at full strength. A split never creates or loses an officer, so a Command with only one cannot divide its soldiers. A Force of only Unled Units needs nobody, so settlers can always leave. A split for a Battle ignores officers, because the parts come back together.
+On the campaign map, every resulting Force with commissioned Units needs **one of the Command's own officers**, whose limit covers the Force's counted troops at full strength. An officer of the lowest rank can lead away only one Unit Type, along with any Unled Units. A split never creates or loses an officer, so a Command with only one cannot divide its soldiers. A Force of only Unled Units needs nobody, so settlers can always leave. A split for a Battle ignores officers, because the parts come back together.
 
 The game decides who goes, in `OfficerDivision`:
 
-* The commander leads the largest Force, even when it is not the one that keeps the original Command.
-* Each other Force, largest first, gets the most junior officer left who can lead it. Between officers of the same rank, it is the one already leading the most of its troops.
+* The Force that the fewest officers can lead is settled first, then the largest. The commander leads that one, even when it is not the one that keeps the original Command. A small Force of mixed Unit Types can therefore have the commander while a larger one has a junior officer.
+* Each other Force, in the same order, gets the most junior officer left who can lead it. Between officers of the same rank, it is the one already leading the most of its troops, then the one who leaves the fewest behind.
 * Officers who lead no Force go with their nearest superior who does. An officer who leads one reports to nobody.
 * Officers keep those of their troops who are still with them, and the Force's leader takes over the rest directly.
 

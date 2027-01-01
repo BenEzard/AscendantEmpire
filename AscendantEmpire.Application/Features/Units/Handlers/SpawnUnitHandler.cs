@@ -176,7 +176,7 @@ internal class SpawnUnitHandler(
             Command = new Command { GameId = gameInfo.GameId, OwnerPlayerId = thisPlayer.PlayerId, CampaignMapTileId = targetTile.CampaignMapId },
         };
 
-        await OfficerChain.AppointAsync(context, spawnedUnit.Command, [new UnitToLead(spawnedUnit, compiledTemplate.OrganisationTag, compiledTemplate.MovementDomain)], cancelToken);
+        await OfficerChain.AppointAsync(context, mediator, spawnedUnit.Command, [new UnitToLead(spawnedUnit, compiledTemplate.OrganisationTag, compiledTemplate.MovementDomain)], cancelToken);
 
         // Recorded against whichever Turn is open, whoever's it is: a Unit spawned mid-game appears in the intelligence feeds like any other Force coming into existence. A Game with no open
         // Turn - set up but not yet started - gets no record, exactly as the starting armies do.

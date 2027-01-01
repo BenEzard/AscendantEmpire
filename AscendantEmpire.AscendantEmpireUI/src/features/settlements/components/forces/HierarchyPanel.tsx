@@ -4,7 +4,7 @@ import ForceSummary from "./ForceSummary";
 import FormationTree from "./FormationTree";
 import LevelToggles from "./LevelToggles";
 import type { RanksInUse } from "./commandTroopLimit";
-import { COMMAND_PATH, buildCommandTree, collapsibleLevels, withLevelCollapsed, type CollapseState, type HierarchyForce } from "./hierarchyTree";
+import { buildCommandTree, buildForceNode, collapsibleLevels, withLevelCollapsed, type CollapseState, type HierarchyForce } from "./hierarchyTree";
 import { buildOfficerChain } from "./officerChain";
 
 export interface HierarchyPanelProps {
@@ -19,9 +19,10 @@ export interface HierarchyPanelProps {
   onCollapseChange: (collapse: CollapseState) => void;
 }
 
-/** The Command being recruited: a row of its Forces, over a tree of their formations as the player's Military Organisation divides them, with buttons to fold each level. */
+/** The Command being recruited: a row of its Forces, over a tree of its officers and the formations they lead, with buttons to fold each level. */
 export default function HierarchyPanel({ forces, ranks, onRemoveForce, isLocked, collapse, onCollapseChange }: HierarchyPanelProps) {
   const tree = useMemo(() => buildCommandTree(forces, buildOfficerChain(forces, ranks)), [forces, ranks]);
+  const wholeForces = useMemo(() => forces.map(buildForceNode), [forces]);
   const levels = useMemo(() => collapsibleLevels(tree, collapse), [tree, collapse]);
 
   if (forces.length === 0) {
@@ -30,13 +31,13 @@ export default function HierarchyPanel({ forces, ranks, onRemoveForce, isLocked,
 
   return (
     <div className="flex h-full flex-col">
-      <ForceSummary forces={tree.children} onRemove={onRemoveForce} isLocked={isLocked} />
+      <ForceSummary forces={wholeForces} onRemove={onRemoveForce} isLocked={isLocked} />
       <div className="relative min-h-0 flex-1">
         <LevelToggles levels={levels} onSetCollapsed={(level, isCollapsed) => onCollapseChange(withLevelCollapsed(collapse, level, isCollapsed))} />
         <div className="h-full overflow-auto pt-3">
           {/* The padding lets a tree wider than the panel scroll clear of the level buttons floating over it. */}
           <div className="w-max min-w-full px-32">
-            <FormationTree root={tree} rootPath={COMMAND_PATH} label="Command hierarchy" collapse={collapse} onCollapseChange={onCollapseChange} />
+            <FormationTree root={tree} label="Command hierarchy" collapse={collapse} onCollapseChange={onCollapseChange} />
           </div>
         </div>
       </div>

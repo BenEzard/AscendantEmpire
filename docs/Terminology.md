@@ -51,6 +51,7 @@ Where a definition rules out a near-synonym, the ban is part of the definition. 
 * `Unit Component` - a component (body, weapon, engine, armour, equipment, radar, system, fitting, training, special) that can be put onto a `Unit Template`.
 
 * `Unit Template` - the configuration of `Unit Components` that a `Unit` has. The Unit Template may be pre-specified or player-specified. The player-specified may be from scratch, or starting from a pre-specified template.
+* `Unit Type` - what Units built from the same `Unit Template` have in common. Four Units of Infantry are four Units of one Unit Type. An officer of the lowest rank can lead many Units, but only one Unit Type.
 
 ## What is built — three words, three things
 

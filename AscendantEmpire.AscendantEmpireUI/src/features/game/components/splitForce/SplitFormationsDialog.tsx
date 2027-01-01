@@ -9,19 +9,15 @@ import FormationTree from "@/features/settlements/components/forces/FormationTre
 import { countTroops } from "@/features/settlements/components/forces/commandTroopLimit";
 import type { ForceOrganisation } from "@/features/settlements/components/forces/forceOrganisation";
 import {
-  COMMAND_PATH,
   INITIAL_COLLAPSE_STATE,
   buildCommandTree,
-  buildForceNode,
-  childPath,
   type CollapseState,
   type HierarchyForce,
   type HierarchyNode,
 } from "@/features/settlements/components/forces/hierarchyTree";
-import type { ChainOfficer } from "@/features/settlements/components/forces/officerChain";
 import type { UnlockedUnitTemplate } from "@/features/settlements/components/forces/unitTemplates";
 
-import { divideOfficers, type PieceToLead } from "./officerDivision";
+import { divideOfficers, type GroupOfficers, type PieceToLead } from "./officerDivision";
 import {
   createDivision,
   cutOut,
@@ -206,17 +202,15 @@ export default function SplitFormationsDialog({
     });
   }
 
-  function renderTree(force: ResultingForce, label: string, officers: readonly ChainOfficer[]): ReactNode {
+  function renderTree(force: ResultingForce, label: string, leadership: GroupOfficers | undefined): ReactNode {
     const hierarchyForces = toHierarchyForces(force);
-    const needsOfficer = isOnCampaignMap && hierarchyForces.some(({ organisation }) => organisation.kind === "commissioned");
-    const root = hierarchyForces.length === 1 && !needsOfficer ? buildForceNode(hierarchyForces[0]) : buildCommandTree(hierarchyForces, officers);
+    // With nobody to lead them, some of the soldiers would be under no officer and left out.
+    const root = buildCommandTree(hierarchyForces, leadership == null || leadership.isLeaderless ? [] : leadership.officers);
     const wholeIds = new Set(hierarchyForces.filter(({ organisation }) => organisation.kind === "unled").map(({ id }) => id));
 
     return (
       <FormationTree
         root={isForBattle || ground != null ? withWholeUnits(root, wholeIds) : root}
-        // A unit by itself keeps the path it would have in a Command, so its branches stay as they were.
-        rootPath={root.forceId == null ? COMMAND_PATH : childPath(COMMAND_PATH, root, 0)}
         label={`${label} formations`}
         collapse={collapseByForceId.get(force.id) ?? INITIAL_COLLAPSE_STATE}
         onCollapseChange={(collapse) => setCollapseByForceId((current) => new Map(current).set(force.id, collapse))}
@@ -330,7 +324,7 @@ export default function SplitFormationsDialog({
                   {forces.length > 1 && groupOfficers?.[index].isLeaderless ? (
                     <div className="mb-2 text-center text-xs text-amber-700">No officer can lead this force</div>
                   ) : null}
-                  {renderTree(force, label, groupOfficers?.[index].officers ?? [])}
+                  {renderTree(force, label, groupOfficers?.[index])}
                 </div>
               </Fragment>
             );
@@ -387,6 +381,7 @@ function toPiecesToLead(division: Division, units: readonly DivisibleUnit[]): Pi
         {
           id,
           unitInstanceId,
+          unitTemplateId: unit.unitTemplateId,
           countedTroops: countTroops([{ organisation, troops: isCut ? size : unit.initialStrength }]),
           isCommissioned: organisation.kind === "commissioned",
         },

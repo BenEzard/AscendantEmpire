@@ -170,6 +170,7 @@ internal class SplitFormationsHandler(
             .Select(officer => new DividingOfficer(
                 officer.Id,
                 officer.SuperiorOfficerId,
+                officer.Level,
                 officer.MaxSoldiers,
                 officer.Units.ToDictionary(led => led.UnitInstanceId, led => led.Troops)))];
 
@@ -386,7 +387,7 @@ internal class SplitFormationsHandler(
     {
         Tag? tag = GetOrganisationTag(unit);
 
-        return new PieceToLead(originalUnitId, (int)CommandTroopLimits.CountTroops([(tag, fullStrength)]), OfficerChain.IsCommissioned(tag));
+        return new PieceToLead(originalUnitId, unit.UnitTemplateId, (int)CommandTroopLimits.CountTroops([(tag, fullStrength)]), OfficerChain.IsCommissioned(tag));
     }
 
     /// <summary>

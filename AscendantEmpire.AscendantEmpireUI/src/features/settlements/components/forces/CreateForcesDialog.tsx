@@ -11,6 +11,7 @@ import RecruitmentOptionsPanel from "./RecruitmentOptionsPanel";
 import { NO_RANKS, countTroops, roomFor, troopLimitFor, type RanksInUse } from "./commandTroopLimit";
 import { defaultForceSize, legalForceSizes, smallestForceSize } from "./forceOrganisation";
 import { INITIAL_COLLAPSE_STATE, type HierarchyForce } from "./hierarchyTree";
+import { canLeadTogether } from "./officerChain";
 import { NO_UNIT_TEMPLATE_FILTER, type UnlockedUnitTemplate } from "./unitTemplates";
 
 type CreateForcesSection = "recruitment-options" | "logistics" | "hierarchy";
@@ -82,6 +83,8 @@ function OpenCreateForcesDialog({ gameId, playerId, settlementId, onClose, onUni
   const selectedOrganisationCode = selectedTemplate?.organisationCode ?? null;
   const organisation = selectedOrganisationCode == null ? undefined : organisations.data?.get(selectedOrganisationCode);
   const room = selectedTemplate == null || organisation == null || ranksQuery.data == null ? 0 : roomFor(selectedTemplate, organisation, hierarchyForces, ranks);
+  const needsHigherRank =
+    selectedTemplate != null && organisation != null && !canLeadTogether([...hierarchyForces, { template: selectedTemplate, organisation }], ranks);
   const forceSizes = useMemo(() => (organisation == null ? [] : legalForceSizes(organisation, room)), [organisation, room]);
   const wantedTroops = chosenTroops ?? (organisation == null ? 0 : defaultForceSize(organisation));
   // The room shrinks as Units are added, so what was wanted may no longer fit.
@@ -89,7 +92,7 @@ function OpenCreateForcesDialog({ gameId, playerId, settlementId, onClose, onUni
 
   const selectedForce: HierarchyForce | null =
     selectedTemplate == null || organisation == null || forceSizes.length === 0 ? null : { id: nextForceId, template: selectedTemplate, organisation, troops };
-  const canUseSelected = selectedForce != null && openSection !== "hierarchy" && !isRecruiting;
+  const canUseSelected = selectedForce != null && !needsHigherRank && openSection !== "hierarchy" && !isRecruiting;
   const forcesToRecruit = hierarchyForces.length === 0 && selectedForce != null ? [selectedForce] : hierarchyForces;
 
   let templatesMessage: string | null = null;
@@ -120,6 +123,8 @@ function OpenCreateForcesDialog({ gameId, playerId, settlementId, onClose, onUni
       hierarchyForces.length === 0 || smallestSize == null
         ? "This unit's smallest formation is larger than your officers can lead. Make it smaller in your Military Organisation."
         : `This Command has room for ${room} more ${room === 1 ? "troop" : "troops"}, and this unit needs at least ${smallestSize}.`;
+  } else if (needsHigherRank) {
+    sizingError = "Your officers can each lead only one type of unit. Recruit this one as a Command of its own, or unlock a higher rank.";
   }
 
   function selectTemplate(template: UnlockedUnitTemplate) {

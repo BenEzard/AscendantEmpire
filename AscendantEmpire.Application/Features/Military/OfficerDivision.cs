@@ -4,12 +4,13 @@ namespace AscendantEmpire.Application.Features.Military;
 /// <param name="SuperiorId">Null for the commander.</param>
 /// <param name="MaxSoldiers">The most troops the officer may lead. Null means there is no limit.</param>
 /// <param name="TroopsByUnitId">The troops led directly, by Unit, at full strength.</param>
-internal sealed record DividingOfficer(int Id, int? SuperiorId, int? MaxSoldiers, IReadOnlyDictionary<int, int> TroopsByUnitId);
+internal sealed record DividingOfficer(int Id, int? SuperiorId, int Level, int? MaxSoldiers, IReadOnlyDictionary<int, int> TroopsByUnitId);
 
 /// <summary>A Unit in one of the groups, or a part cut from one.</summary>
 /// <param name="UnitId">The Unit as it was before the split.</param>
+/// <param name="UnitTemplateId">Its Unit Type.</param>
 /// <param name="CountedTroops">At full strength. Zero when its organisation does not count towards the limit.</param>
-internal sealed record PieceToLead(int UnitId, int CountedTroops, bool IsCommissioned);
+internal sealed record PieceToLead(int UnitId, int UnitTemplateId, int CountedTroops, bool IsCommissioned);
 
 /// <summary>Who leads each group of a split, and which group each officer goes with.</summary>
 /// <param name="LeaderIds">One for each group, null when it has no officer.</param>
@@ -29,10 +30,10 @@ internal sealed record PieceLed(int OfficerId, int GroupIndex, int PieceIndex, i
 internal static class OfficerDivision
 {
     /// <summary>
-    /// Finds every group with commissioned Units an officer whose limit covers it, whenever that is possible.
+    /// Finds every group with commissioned Units an officer who can lead it, whenever that is possible.
     /// </summary>
     /// <remarks>
-    /// Going from the largest group down, any officer who can lead this group can lead all the later ones, so which of them is taken never costs a later group its officer.
+    /// Starting with the group the fewest officers can lead, any of them can lead all the later ones, so which of them is taken never costs a later group its officer.
     /// </remarks>
     public static OfficerAssignment Assign(IReadOnlyCollection<DividingOfficer> officers, IReadOnlyList<IReadOnlyList<PieceToLead>> groups)
     {
@@ -42,18 +43,21 @@ internal static class OfficerDivision
         Dictionary<int, int> groupIndexByLeaderId = [];
         List<int> leaderlessGroups = [];
 
-        IEnumerable<int> largestFirst = Enumerable.Range(0, groups.Count)
+        IEnumerable<int> hardestFirst = Enumerable.Range(0, groups.Count)
             .Where(index => groups[index].Any(piece => piece.IsCommissioned))
-            .OrderByDescending(index => CountTroops(groups[index]))
+            .OrderBy(index => officers.Count(officer => CanLead(officer, groups[index])))
+            .ThenByDescending(index => CountTroops(groups[index]))
             .ThenBy(index => index);
 
-        foreach (int index in largestFirst)
+        foreach (int index in hardestFirst)
         {
             DividingOfficer? leader = officers
-                .Where(officer => groupIndexByLeaderId.ContainsKey(officer.Id) == false && CommandTroopLimits.IsWithinLimit(CountTroops(groups[index]), officer.MaxSoldiers))
+                .Where(officer => groupIndexByLeaderId.ContainsKey(officer.Id) == false && CanLead(officer, groups[index]))
                 .OrderByDescending(officer => officer.SuperiorId is null)
                 .ThenBy(officer => officer.MaxSoldiers ?? int.MaxValue)
                 .ThenByDescending(officer => CountTroopsAlreadyLed(officer, juniorsBySuperiorId, groups[index]))
+                // Of those alike, the one who leaves the fewest troops behind.
+                .ThenBy(officer => officer.TroopsByUnitId.Values.Sum())
                 .ThenBy(officer => IsLeavingWithASuperior(officer))
                 .ThenBy(officer => officer.Id)
                 .FirstOrDefault();
@@ -107,7 +111,7 @@ internal static class OfficerDivision
     }
 
     /// <summary>
-    /// Shares out the troops of every group that has a leader: each officer keeps those of theirs that are still with them, and the leader takes the rest.
+    /// Shares out the soldiers of every group that has a leader: each officer keeps those of theirs that are still with them, and the leader takes the rest.
     /// </summary>
     public static List<PieceLed> DealTroops(IReadOnlyCollection<DividingOfficer> officers, IReadOnlyList<IReadOnlyList<PieceToLead>> groups, OfficerAssignment assignment)
     {
@@ -120,7 +124,7 @@ internal static class OfficerDivision
                 continue;
             }
 
-            int[] undealt = [.. groups[groupIndex].Select(piece => piece.CountedTroops)];
+            int[] undealt = [.. groups[groupIndex].Select(piece => piece.IsCommissioned ? piece.CountedTroops : 0)];
 
             foreach (DividingOfficer officer in officers
                 .Where(officer => assignment.GroupIndexByOfficerId[officer.Id] == groupIndex)
@@ -159,6 +163,13 @@ internal static class OfficerDivision
                 }
             }
         }
+    }
+
+    /// <summary>Whether the officer's limit covers the group. One of the lowest rank can also lead only one Unit Type.</summary>
+    private static bool CanLead(DividingOfficer officer, IReadOnlyList<PieceToLead> group)
+    {
+        return CommandTroopLimits.IsWithinLimit(CountTroops(group), officer.MaxSoldiers)
+            && (officer.Level > OfficerChain.LOWEST_LEVEL || group.Where(piece => piece.IsCommissioned).Select(piece => piece.UnitTemplateId).Distinct().Count() <= 1);
     }
 
     private static long CountTroops(IReadOnlyList<PieceToLead> group)

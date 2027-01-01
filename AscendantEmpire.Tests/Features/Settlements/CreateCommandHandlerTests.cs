@@ -428,7 +428,29 @@ internal class CreateCommandHandlerTests :GameSqlServerTestBase
             Assert.That(officers.Skip(1).Select(officer => officer.SuperiorOfficerId), Is.All.EqualTo(officers.FirstOrDefault()?.Id));
             Assert.That(officers.SelectMany(officer => officer.Units).Select(led => led.UnitInstance.UnitTemplateId), Is.All.EqualTo(scoutTemplateId));
             Assert.That(officers.SelectMany(officer => officer.Units).Sum(led => led.Troops), Is.EqualTo(hasSoldiers ? SOLDIERS : 0));
+            Assert.That(officers.SelectMany(officer => officer.Units).Select(led => led.Troops % 10), Is.All.Zero, "Nobody leads part of a formation.");
         }
+    }
+
+    [Test, Description("The lowest rank leads one Unit Type, so a second that needs officers is refused until the player has a higher rank, and one that needs none never is.")]
+    public async Task ShouldNeedAHigherRankToMixUnitTypesAsync([Values(1, 2)] int highestRank, [Values] bool secondNeedsOfficers)
+    {
+        int settlementId = await SeedSettlementAsync();
+        int scoutTemplateId = await ReadScoutTemplateIdAsync();
+        await CommissionAsync(scoutTemplateId, smallestFormation: 10);
+        await UnlockRanksAsync(DomainType.Land, highestRank);
+
+        if (secondNeedsOfficers)
+        {
+            await CommissionAsync(_settlerTemplateId, smallestFormation: 10);
+        }
+
+        UnitToRecruit[] units = [new(scoutTemplateId, 10), new(_settlerTemplateId, secondNeedsOfficers ? 10 : _TROOPS)];
+        ServiceResultBase result = await HandleCommandAsync(settlementId, units);
+
+        bool isRefused = highestRank == 1 && secondNeedsOfficers;
+        Assert.That(result.HasSucceeded, Is.Not.EqualTo(isRefused), () => string.Join("; ", result.Errors));
+        Assert.That(result.Errors.Any(error => error.Contains("one type of unit")), Is.EqualTo(isRefused));
     }
 
     [Test, Description("The answer carries the name the rest of the game gives the Force, so the message to the player cannot disagree with the map.")]

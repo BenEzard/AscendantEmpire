@@ -266,6 +266,23 @@ describe("CreateForcesDialog", () => {
     await selectUnit("Spearman");
   });
 
+  it.each([
+    { limits: [44], isAllowed: false },
+    { limits: [44, 220], isAllowed: true },
+  ])("adds a second type of unit that needs officers under limits of $limits: $isAllowed", async ({ limits, isAllowed }) => {
+    vi.mocked(getOfficerRanks).mockResolvedValue(officerRanks("Land", limits));
+    renderDialog();
+
+    await selectUnit("Spearman");
+    await userEvent.click(addButton());
+    await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
+    await userEvent.click(screen.getByRole("button", { name: "Warrior" }));
+
+    expect(addButton().hasAttribute("disabled")).toBe(!isAllowed);
+    expect(screen.queryAllByText(/^Your officers can each lead only one type of unit/)).toHaveLength(isAllowed ? 0 : 1);
+    expect(recruitButton()).toBeEnabled();
+  });
+
   it("says so when the officer ranks cannot be read, as there is then no limit to go by", async () => {
     vi.mocked(getOfficerRanks).mockRejectedValue(new Error("Offline"));
     renderDialog();
@@ -341,7 +358,7 @@ describe("CreateForcesDialog", () => {
     const tree = within(screen.getByRole("list", { name: "Command hierarchy" }));
     expect(tree.getByText("Spearman Platoon")).toBeInTheDocument();
     expect(tree.getByText("Captain")).toBeInTheDocument();
-    expect(tree.getByText("Lieutenant ×2")).toBeInTheDocument();
+    expect(tree.getAllByText("Lieutenant")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Recruitment Options" })).toHaveAttribute("aria-expanded", "false");
     expect(recruitCommand).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
@@ -352,20 +369,20 @@ describe("CreateForcesDialog", () => {
     renderDialog();
 
     await selectUnit("Spearman");
-    chooseFormations(5);
+    chooseFormations(4);
     await userEvent.click(addButton());
-    expect(screen.getAllByText("Company")).toHaveLength(5);
+    expect(screen.getAllByText("Company")).toHaveLength(4);
 
     await userEvent.click(screen.getByRole("button", { name: "Spearman Platoon branch" }));
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
     await userEvent.click(screen.getByRole("button", { name: "Hierarchy" }));
 
-    expect(screen.getByText("5 Companies")).toBeInTheDocument();
+    expect(screen.getByText("4 Companies")).toBeInTheDocument();
     expect(screen.queryByText("Company")).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Spearman Platoon branch" }));
 
-    expect(screen.getAllByText("Company")).toHaveLength(5);
+    expect(screen.getAllByText("Company")).toHaveLength(4);
   });
 
   it("collapses and expands a whole level at once", async () => {
@@ -375,15 +392,15 @@ describe("CreateForcesDialog", () => {
     chooseFormations(10);
     await userEvent.click(addButton());
 
-    // Level 3 starts collapsed.
-    expect(screen.getAllByText("5 Companies")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Collapse Level 3" }));
+    expect(screen.getAllByText("4 Companies")).toHaveLength(2);
 
-    await userEvent.click(screen.getByRole("button", { name: "Collapse Level 2" }));
+    await userEvent.click(screen.getByRole("button", { name: "Collapse Level 1" }));
 
-    expect(screen.getByText("2 Platoons")).toBeInTheDocument();
+    expect(screen.getByText("3 Lieutenants")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Expand Level 3" })).toBeDisabled();
 
-    await userEvent.click(screen.getByRole("button", { name: "Expand Level 2" }));
+    await userEvent.click(screen.getByRole("button", { name: "Expand Level 1" }));
     await userEvent.click(screen.getByRole("button", { name: "Expand Level 3" }));
 
     expect(screen.getAllByText("Company")).toHaveLength(10);
@@ -395,12 +412,12 @@ describe("CreateForcesDialog", () => {
     await selectUnit("Spearman");
     chooseFormations(5);
     await userEvent.click(addButton());
-    await userEvent.click(screen.getByRole("button", { name: "Collapse Level 2" }));
+    await userEvent.click(screen.getByRole("button", { name: "Collapse Level 3" }));
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
     await userEvent.click(addButton());
 
-    expect(screen.getAllByText("5 Companies")).toHaveLength(2);
-    expect(screen.getByRole("button", { name: "Expand Level 2" })).toBeEnabled();
+    expect(screen.queryByText("Company")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Expand Level 3" })).toBeEnabled();
   });
 
   /** A Command is built from several units, so filtering afresh for each would be tedious. */
@@ -488,22 +505,21 @@ describe("CreateForcesDialog", () => {
     expect(cards.map((card) => card.textContent)).toEqual(["Spearman Company10", "Bowman Company5", "Warrior Company10"]);
   });
 
-  /** The two are alike but for their branches, so a mix-up over which went would show as the wrong one being collapsed. */
-  it("removes only the Force whose card was used, leaving the others' branches as they were", async () => {
+  it("removes only the Force whose card was used", async () => {
     renderDialog();
 
     await selectUnit("Spearman");
     chooseFormations(5);
     await userEvent.click(addButton());
     await userEvent.click(screen.getByRole("button", { name: "Recruitment Options" }));
+    chooseFormations(3);
     await userEvent.click(addButton());
-    await userEvent.click(screen.getAllByRole("button", { name: "Spearman Platoon branch" })[1]);
 
     await userEvent.click(screen.getAllByRole("button", { name: "Remove Spearman Platoon" })[0]);
 
-    expect(within(screen.getByRole("list", { name: "Forces in this Command" })).getAllByRole("listitem")).toHaveLength(1);
-    expect(screen.getByText("5 Companies")).toBeInTheDocument();
-    expect(screen.queryByText("Company")).not.toBeInTheDocument();
+    const cards = within(screen.getByRole("list", { name: "Forces in this Command" })).getAllByRole("listitem");
+    expect(cards.map((card) => card.textContent)).toEqual(["Spearman Platoon30"]);
+    expect(screen.getAllByText("Company")).toHaveLength(3);
   });
 
   /** The button goes with its card; were focus lost with it, Escape would close the Settlement Manager beneath as well. */

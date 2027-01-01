@@ -32,8 +32,11 @@ function force(organisation: ForceOrganisation, troops: number): HierarchyForce 
   return { id: 1, template: SETTLER, organisation, troops };
 }
 
-function buildCommandTree(forces: readonly HierarchyForce[]) {
-  return buildCommandTreeWithOfficers(forces, []);
+/** Under one officer with no limit, so that every Force is whole and directly under the root. */
+function buildCommandTree(unnumberedForces: readonly HierarchyForce[]) {
+  const forces = unnumberedForces.map((unnumbered, index) => ({ ...unnumbered, id: index + 1 }));
+
+  return buildCommandTreeWithOfficers(forces, buildOfficerChain(forces, toRanksInUse(officerRanks("Land", [null]))));
 }
 
 /** Staffs of 10 in Cohorts of 50, as loaded from the server with the given saved plurals. */
@@ -136,8 +139,10 @@ describe("collapsibleLevels", () => {
     const byHand = withBranchCollapsed(withBranchCollapsed(INITIAL_COLLAPSE_STATE, "command/1/0", false), "command/1", true);
     const collapse = withLevelCollapsed(byHand, 3, true);
 
-    expect(isBranchCollapsed(collapse, "command/1/0")).toBe(true);
-    expect(isBranchCollapsed(collapse, "command/1")).toBe(true);
+    const [battalion] = battalionAndCompany.children;
+
+    expect(isBranchCollapsed(collapse, "command/1/0", battalion.children[0])).toBe(true);
+    expect(isBranchCollapsed(collapse, "command/1", battalion)).toBe(true);
   });
 });
 
@@ -200,11 +205,65 @@ describe("buildCommandTree", () => {
     expect(battalion.children[0].children[0].children).toEqual([]);
   });
 
-  it("has officers only over its Units, never in one", () => {
-    const forces = [10, 50, 100, 230].map((troops, index) => ({ ...force(INFANTRY, troops), id: index + 1 }));
-    const tree = buildCommandTreeWithOfficers(forces, buildOfficerChain(forces, toRanksInUse(officerRanks("Land", [44, 220, 1000]))));
+  describe.each([[10], [50], [90, 30], [100, 230, 10]])("with Units of %i, %i and %i", (...sizes) => {
+    const LOST_PER_UNIT = 7;
+    const soldiers = sizes
+      .filter((size) => size != null)
+      .map((size, index) => ({
+        ...force(INFANTRY, size),
+        id: index + 1,
+        current: { troops: size - LOST_PER_UNIT, injured: 2, initialStrength: size },
+      }));
+    const settlers = { ...force(SETTLERS, 50), id: 99 };
+    const forces = [settlers, ...soldiers];
+    const officers = buildOfficerChain(forces, toRanksInUse(officerRanks("Land", [44, 220, 1000])));
+    const tree = buildCommandTreeWithOfficers(forces, officers);
+    const nodes = [tree, ...descendants(tree)];
 
-    expect(tree.officers?.map(({ level }) => level)).toEqual([3, 2, 1]);
-    expect(descendants(tree).filter(({ officers }) => officers != null)).toEqual([]);
+    it("puts every officer above what they lead, and the settlers directly under the commander", () => {
+      for (const { id, superiorId, led } of officers) {
+        const node = nodes.find(({ officer }) => officer?.id === id)!;
+        const juniors = officers.filter((junior) => junior.superiorId === id).map((junior) => junior.id);
+
+        expect(node.children.flatMap(({ officer }) => officer?.id ?? [])).toEqual(juniors);
+        expect(node.children.filter(({ forceId }) => forceId != null).map(({ forceId, size }) => ({ forceId, troops: size }))).toEqual(
+          superiorId == null ? [...led, { forceId: 99, troops: 50 }] : led,
+        );
+      }
+    });
+
+    it("shares each Unit's losses and wounded between its officers, losing nobody", () => {
+      for (const { id, current } of soldiers) {
+        const shares = nodes.filter(({ forceId }) => forceId === id);
+
+        expect(shares.reduce((total, { troops }) => total + troops, 0)).toBe(current.troops);
+        expect(shares.reduce((total, { health }) => total + health!.injured, 0)).toBe(current.injured);
+        expect(shares.every(({ isFixed }) => !isFixed)).toBe(true);
+      }
+    });
+  });
+
+  it("stands Forces side by side under nothing when nobody commands them", () => {
+    const tree = buildCommandTreeWithOfficers([force(SETTLERS, 50), { ...force(SETTLERS, 25), id: 2 }], []);
+
+    expect(tree).toMatchObject({ isHeadless: true, children: [{ forceId: 1 }, { forceId: 2 }] });
+    expect(collapsibleLevels(tree, INITIAL_COLLAPSE_STATE).map(({ level }) => level)).not.toContain(1);
+  });
+
+  it("fixes the shares of a Unit that are not whole formations, which the server would refuse to cut", () => {
+    const shares = [34, 16].map((troops, index) => ({
+      id: index + 2,
+      superiorId: 1,
+      movementDomain: "Land" as const,
+      level: 1,
+      title: "Lieutenant",
+      led: [{ forceId: 1, troops }],
+    }));
+    const tree = buildCommandTreeWithOfficers([force(INFANTRY, 50)], [{ ...shares[0], id: 1, superiorId: null, led: [] }, ...shares]);
+
+    expect(descendants(tree).filter(({ forceId }) => forceId != null)).toMatchObject([
+      { size: 34, isFixed: true, children: [] },
+      { size: 16, isFixed: true, children: [] },
+    ]);
   });
 });

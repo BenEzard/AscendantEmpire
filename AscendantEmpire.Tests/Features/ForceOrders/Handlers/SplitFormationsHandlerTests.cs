@@ -234,7 +234,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         Command command = await context.Commands.Include(c => c.Units).SingleAsync(c => c.Id == commandId);
         int?[] ceilings = [.. MilitaryOrganisationDefaults.RanksForDomain(DomainType.Land).Take(ranksInUse).Select(rank => rank.MaxSoldiers)];
 
-        command.Officers = OfficerChain.Build(DomainType.Land, ceilings, [.. command.Units.OrderBy(unit => unit.Id).Select(unit => new UnitToLead(unit, tag, DomainType.Land))]);
+        command.Officers = OfficerChain.Build(DomainType.Land, ceilings, [.. command.Units.OrderBy(unit => unit.Id).Select(unit => new UnitToLead(unit, tag, DomainType.Land, SmallestFormation: 10))]);
         await context.SaveChangesAsync();
     }
 

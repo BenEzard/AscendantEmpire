@@ -1,7 +1,7 @@
 import type { OfficerRank } from "@/features/game/advisors/military/militaryApi";
-import { pluralise } from "@/util/pluralise";
 
 import { countTroops, type RanksInUse } from "./commandTroopLimit";
+import { smallestForceSize } from "./forceOrganisation";
 import type { HierarchyForce } from "./hierarchyTree";
 
 /** An officer of a Command, whether it exists yet or is still being put together. */
@@ -13,112 +13,124 @@ export interface ChainOfficer extends Pick<OfficerRank, "movementDomain" | "leve
   led: readonly { forceId: number; troops: number }[];
 }
 
-/** The officers of one rank, as a line on the Command's card. */
-export interface OfficerLine extends Pick<OfficerRank, "movementDomain" | "level" | "title"> {
-  count: number;
-  /** What each of them leads, a line for each that differs. */
-  tooltip: string;
+type ForceDesign = Pick<HierarchyForce, "template" | "organisation">;
+
+/** An officer not yet numbered, with the troops they lead directly and through juniors. */
+interface Appointment {
+  rank: OfficerRank;
+  led: ChainOfficer["led"];
+  juniors: readonly Appointment[];
+  troops: number;
 }
 
 /**
- * The officers a Command of these Forces would be given, commander first. Empty when all of them are unled.
+ * The officers a Command of these Forces would be given, every one after their superior. Empty when all of them are unled.
  *
  * The server has to agree: see OfficerChain.
  */
 export function buildOfficerChain(forces: readonly HierarchyForce[], ranksInUse: RanksInUse): ChainOfficer[] {
-  const domains = forces.filter(({ organisation }) => organisation.kind === "commissioned").map(({ template }) => template.movementDomain);
-  // Only ships and submarines can share a Command, and the ships' officers lead both.
-  const ranks = ranksInUse.get(domains.includes("Water") ? "Water" : domains[0]) ?? [];
+  const soldiers = forces.filter(isCommissioned);
+  const ranks = ranksFor(soldiers, ranksInUse);
 
-  if (ranks.length === 0) {
+  if (soldiers.length === 0 || ranks.length === 0) {
     return [];
   }
 
-  const officers: ChainOfficer[] = [];
-  const undealt = forces.map((force) => ({ forceId: force.id, troops: countTroops([force]) })).filter(({ troops }) => troops > 0);
   const countedTroops = countTroops(forces);
-  const lowestCovering = ranks.findIndex(({ maxSoldiers }) => maxSoldiers == null || maxSoldiers >= countedTroops);
+  const covers = ({ maxSoldiers }: OfficerRank) => countedTroops <= (maxSoldiers ?? Infinity);
+  const shares = ranks.length === 1 ? [soldiers.map(({ id, troops }) => ({ forceId: id, troops }))] : shareOutByUnitType(soldiers, ranks[0]);
+  let unassigned = shares.map((led) => appoint(ranks[0], led, []));
 
-  appoint(null, lowestCovering < 0 ? ranks.length - 1 : lowestCovering, countedTroops);
+  for (let index = 1; index < ranks.length && (unassigned.length > 1 || !covers(ranks[index - 1])); index++) {
+    const rank = ranks[index];
+    const isCommander = index === ranks.length - 1 || covers(rank);
+    const groups = isCommander ? [unassigned] : fillUp(unassigned, rank);
+
+    // One left over alone reports straight to the next officer up.
+    unassigned = groups.map((group) => (isCommander || group.length > 1 ? appoint(rank, [], group) : group[0]));
+  }
+
+  const officers: ChainOfficer[] = [];
+  number(unassigned[0], null);
 
   return officers;
 
-  function appoint(superiorId: number | null, rankIndex: number, troops: number) {
-    const { movementDomain, level, title } = ranks[rankIndex];
+  function number({ rank: { movementDomain, level, title }, led, juniors }: Appointment, superiorId: number | null) {
     const id = officers.length + 1;
-    const juniorLimit = ranks[rankIndex - 1]?.maxSoldiers ?? Infinity;
-
-    if (troops <= juniorLimit) {
-      officers.push({ id, superiorId, movementDomain, level, title, led: deal(troops) });
-
-      return;
-    }
-
-    officers.push({ id, superiorId, movementDomain, level, title, led: [] });
-
-    const juniorCount = Math.ceil(troops / juniorLimit);
-
-    for (let index = 0; index < juniorCount; index++) {
-      appoint(id, rankIndex - 1, Math.floor(troops / juniorCount) + (index < troops % juniorCount ? 1 : 0));
-    }
+    officers.push({ id, superiorId, movementDomain, level, title, led });
+    juniors.forEach((junior) => number(junior, id));
   }
+}
 
-  function deal(troops: number) {
-    const dealt: { forceId: number; troops: number }[] = [];
-    let remaining = troops;
+/**
+ * Whether the player has the ranks to lead these Forces together. Several Unit Types need an officer above the lowest rank.
+ *
+ * The server has to agree: see OfficerChain.CanLeadTogetherAsync.
+ */
+export function canLeadTogether(forces: readonly ForceDesign[], ranksInUse: RanksInUse): boolean {
+  const soldiers = forces.filter(isCommissioned);
 
-    while (remaining > 0) {
-      const [next] = undealt;
-      const taken = Math.min(remaining, next.troops);
-      dealt.push({ forceId: next.forceId, troops: taken });
-      remaining -= taken;
-      next.troops -= taken;
+  return new Set(soldiers.map(({ template }) => template.id)).size <= 1 || ranksFor(soldiers, ranksInUse).length !== 1;
+}
 
-      if (next.troops === 0) {
-        undealt.shift();
+function isCommissioned({ organisation }: ForceDesign): boolean {
+  return organisation.kind === "commissioned";
+}
+
+/** Only ships and submarines can share a Command, and the ships' officers lead both. */
+function ranksFor(soldiers: readonly ForceDesign[], ranksInUse: RanksInUse): readonly OfficerRank[] {
+  const domains = soldiers.map(({ template }) => template.movementDomain);
+
+  return ranksInUse.get(domains.includes("Water") ? "Water" : domains[0]) ?? [];
+}
+
+function appoint(rank: OfficerRank, led: ChainOfficer["led"], juniors: readonly Appointment[]): Appointment {
+  return { rank, led, juniors, troops: [...led, ...juniors].reduce((total, { troops }) => total + troops, 0) };
+}
+
+/** Divides the Forces of each Unit Type into shares of whole formations, each as large as the limit allows. */
+function shareOutByUnitType(soldiers: readonly HierarchyForce[], { maxSoldiers }: OfficerRank): ChainOfficer["led"][] {
+  const typeIds = [...new Set(soldiers.map(({ template }) => template.id))];
+
+  return typeIds.flatMap((typeId) => {
+    const forces = soldiers.filter(({ template }) => template.id === typeId);
+    const smallest = smallestForceSize(forces[0].organisation) ?? 1;
+    const capacity = maxSoldiers == null ? Infinity : Math.max(1, Math.floor(maxSoldiers / smallest)) * smallest;
+    const shares: { forceId: number; troops: number }[][] = [];
+    let room = 0;
+
+    for (const { id, troops } of forces) {
+      for (let remaining = troops; remaining > 0; ) {
+        if (room === 0) {
+          shares.push([]);
+          room = capacity;
+        }
+
+        const taken = Math.min(remaining, room);
+        shares[shares.length - 1].push({ forceId: id, troops: taken });
+        remaining -= taken;
+        room -= taken;
       }
     }
 
-    return dealt;
-  }
-}
-
-/** A line for each rank, most senior first. */
-export function toOfficerLines(officers: readonly ChainOfficer[], forces: readonly HierarchyForce[]): OfficerLine[] {
-  const levels = [...new Set(officers.map(({ level }) => level))].sort((left, right) => right - left);
-
-  return levels.map((level) => {
-    const peers = officers.filter((officer) => officer.level === level);
-    const { movementDomain, title } = peers[0];
-    const countByDescription = countEach(peers.map((officer) => describeLed(officer, officers, forces)), () => 1);
-
-    return {
-      movementDomain,
-      level,
-      title,
-      count: peers.length,
-      tooltip: [...countByDescription].map(([description, count]) => (count === 1 ? `Leads ${description}` : `${count} each lead ${description}`)).join("\n"),
-    };
+    return shares;
   });
 }
 
-/** "2 Lieutenants", "40 Infantry, 4 Archers". */
-function describeLed(officer: ChainOfficer, officers: readonly ChainOfficer[], forces: readonly HierarchyForce[]): string {
-  const juniorTitles = officers.filter(({ superiorId }) => superiorId === officer.id).map(({ title }) => title);
-  const unitNames = officer.led.map(({ forceId }) => forces.find(({ id }) => id === forceId)?.template.displayName ?? "troops");
+/** Gathers officers in order, each group as large as the limit allows. */
+function fillUp(officers: readonly Appointment[], { maxSoldiers }: OfficerRank): Appointment[][] {
+  const groups: Appointment[][] = [];
+  let room = 0;
 
-  const parts = [
-    ...[...countEach(juniorTitles, () => 1)].map(([title, count]) => `${count} ${count === 1 ? title : pluralise(title)}`),
-    ...[...countEach(unitNames, (index) => officer.led[index].troops)].map(([name, troops]) => `${troops.toLocaleString()} ${name}`),
-  ];
+  for (const officer of officers) {
+    if (groups.length === 0 || officer.troops > room) {
+      groups.push([]);
+      room = maxSoldiers ?? Infinity;
+    }
 
-  return parts.length === 0 ? "no troops" : parts.join(", ");
-}
+    groups[groups.length - 1].push(officer);
+    room -= officer.troops;
+  }
 
-/** Adds up what each name is worth, in the order the names first appear. */
-function countEach(names: readonly string[], worth: (index: number) => number): Map<string, number> {
-  const totals = new Map<string, number>();
-  names.forEach((name, index) => totals.set(name, (totals.get(name) ?? 0) + worth(index)));
-
-  return totals;
+  return groups;
 }

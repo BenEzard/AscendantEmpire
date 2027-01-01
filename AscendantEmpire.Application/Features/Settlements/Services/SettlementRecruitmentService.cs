@@ -130,6 +130,13 @@ internal class SettlementRecruitmentService(
             return Refuse(playerId, settlementId, [$"Your highest officer rank can lead at most {troopLimit} troops, and you asked for {countedTroops} that count towards this."]);
         }
 
+        (int, Tag?, DomainType)[] designs = [.. templates.Values.Select(template => (template.Id, template.OrganisationTag, template.MovementDomain))];
+
+        if (await OfficerChain.CanLeadTogetherAsync(context, playerId, designs, cancelToken) == false)
+        {
+            return Refuse(playerId, settlementId, ["Your officers can each lead only one type of unit. Recruit each type as a Command of its own, or unlock a higher rank."]);
+        }
+
         if (templates.Values.Any(template => template.MovementDomain is DomainType.Water or DomainType.BelowWater)
             && await CanSailFromAsync(context, gameId, settlement.CampaignMapTileId, cancelToken) == false)
         {
@@ -188,6 +195,7 @@ internal class SettlementRecruitmentService(
 
         await OfficerChain.AppointAsync(
             context,
+            mediator,
             command,
             [.. recruits.Select(recruit => new UnitToLead(recruit, templates[recruit.UnitTemplateId].OrganisationTag, templates[recruit.UnitTemplateId].MovementDomain))],
             cancelToken);

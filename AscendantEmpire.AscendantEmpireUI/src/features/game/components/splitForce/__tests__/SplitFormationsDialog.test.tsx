@@ -37,8 +37,16 @@ const PLATOON: DivisibleUnit = { unit: fieldUnit({ id: 1 }), template: INFANTRY_
 const SETTLER_UNIT: DivisibleUnit = { unit: fieldUnit({ id: 2 }), template: SETTLER_TEMPLATE, organisation: SETTLERS };
 
 const CAPTAIN: SplitOfficer = { id: 1, superiorOfficerId: null, movementDomain: "Land", level: 2, title: "Captain", maxSoldiers: 220, units: [] };
-const LIEUTENANTS = [2, 3].map(
-  (id): SplitOfficer => ({ id, superiorOfficerId: 1, movementDomain: "Land", level: 1, title: "Lieutenant", maxSoldiers: 44, units: [{ unitInstanceId: 1, troops: 25 }] }),
+const LIEUTENANTS = [30, 20].map(
+  (troops, index): SplitOfficer => ({
+    id: index + 2,
+    superiorOfficerId: 1,
+    movementDomain: "Land",
+    level: 1,
+    title: "Lieutenant",
+    maxSoldiers: 44,
+    units: [{ unitInstanceId: 1, troops }],
+  }),
 );
 
 function renderDialog(units: readonly DivisibleUnit[] = [PLATOON, SETTLER_UNIT], battlePieces?: readonly BattlePiece[]) {
@@ -53,6 +61,14 @@ function renderDialog(units: readonly DivisibleUnit[] = [PLATOON, SETTLER_UNIT],
   );
 
   return { user: userEvent.setup(), onClose, onSplit };
+}
+
+/** Waits for the officers, since the tree is redrawn beneath them once they are read. */
+async function renderLoadedDialog(units?: readonly DivisibleUnit[]) {
+  const dialog = renderDialog(units);
+  await screen.findByText("Captain");
+
+  return dialog;
 }
 
 /** The trees on show, left to right, one for each resulting Force. */
@@ -88,7 +104,7 @@ describe("SplitFormationsDialog", () => {
     const { user } = renderDialog();
 
     expect(await within(trees()[0]).findByText("Captain")).toBeInTheDocument();
-    expect(within(trees()[0]).getByText("Lieutenant ×2")).toBeInTheDocument();
+    expect(within(trees()[0]).getAllByText("Lieutenant")).toHaveLength(2);
 
     await user.click(cutLine(trees()[0], "Company"));
 
@@ -128,12 +144,13 @@ describe("SplitFormationsDialog", () => {
     renderDialog();
 
     expect(trees()).toHaveLength(1);
-    expect(within(trees()[0]).getByText("Command")).toBeInTheDocument();
+    expect(within(trees()[0]).getByText("Infantry Platoon")).toBeInTheDocument();
+    expect(within(trees()[0]).getByText("Settler")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Split" })).toBeDisabled();
   });
 
   it.each(["Infantry Platoon", "Company", "Settler group"])("cuts out a %s as a Force of its own", async (name) => {
-    const { user } = renderDialog();
+    const { user } = await renderLoadedDialog();
 
     await user.click(cutLine(trees()[0], name));
 
@@ -142,12 +159,13 @@ describe("SplitFormationsDialog", () => {
   });
 
   it("moves a formation dragged onto another tree, and rejoins it when it is dragged back", async () => {
-    const { user } = renderDialog();
+    const { user } = await renderLoadedDialog();
 
     await user.click(cutLine(trees()[0], "Settler"));
     drag(trees()[0], "Company", trees()[1]);
 
-    expect(within(trees()[0]).getAllByText("Company")).toHaveLength(4);
+    // The one left without its Lieutenant is under the Captain, as a unit's share by itself.
+    expect(within(trees()[0]).getAllByText(/Company$/)).toHaveLength(4);
     expect(within(trees()[1]).getByText("Infantry Company")).toBeInTheDocument();
 
     drag(trees()[1], "Infantry Company", trees()[0]);
@@ -157,7 +175,7 @@ describe("SplitFormationsDialog", () => {
   });
 
   it("removes a tree when its last piece is dragged out", async () => {
-    const { user } = renderDialog();
+    const { user } = await renderLoadedDialog();
 
     await user.click(cutLine(trees()[0], "Settler"));
     drag(trees()[1], "Settler", trees()[0]);
@@ -166,7 +184,7 @@ describe("SplitFormationsDialog", () => {
   });
 
   it("joins two trees with the plus between them", async () => {
-    const { user } = renderDialog();
+    const { user } = await renderLoadedDialog();
 
     await user.click(cutLine(trees()[0], "Company"));
     await user.click(screen.getByRole("button", { name: "Join force 1 and force 2" }));
@@ -176,7 +194,7 @@ describe("SplitFormationsDialog", () => {
   });
 
   it("sends every unit and the division as composed", async () => {
-    const { user, onSplit, onClose } = renderDialog();
+    const { user, onSplit, onClose } = await renderLoadedDialog();
 
     await user.click(cutLine(trees()[0], "Company"));
     await user.click(screen.getByRole("button", { name: "Split into 2 forces" }));
@@ -198,7 +216,7 @@ describe("SplitFormationsDialog", () => {
   });
 
   it("divides an unled unit by the troops it has left, not the strength it was recruited at", async () => {
-    const { user } = renderDialog([PLATOON, { ...SETTLER_UNIT, unit: fieldUnit({ id: 2, initialStrength: 200, healthyTroops: 150 }) }]);
+    const { user } = await renderLoadedDialog([PLATOON, { ...SETTLER_UNIT, unit: fieldUnit({ id: 2, initialStrength: 200, healthyTroops: 150 }) }]);
 
     await user.click(cutLine(trees()[0], "Settler group"));
     await user.click(screen.getByRole("button", { name: "Split into 2 forces" }));
@@ -263,7 +281,7 @@ describe("SplitFormationsDialog", () => {
   });
 
   it("puts everything back with Reset", async () => {
-    const { user } = renderDialog();
+    const { user } = await renderLoadedDialog();
     expect(screen.getByRole("button", { name: "Reset" })).toBeDisabled();
 
     await user.click(cutLine(trees()[0], "Company"));
@@ -276,7 +294,7 @@ describe("SplitFormationsDialog", () => {
 
   it("will not leave a piece with no troops", async () => {
     const mauled: DivisibleUnit = { ...PLATOON, unit: fieldUnit({ id: 1, healthyTroops: 1, injuredTroops: 1 }) };
-    const { user } = renderDialog([mauled]);
+    const { user } = await renderLoadedDialog([mauled]);
 
     await user.click(cutLine(trees()[0], "Company"));
 
@@ -287,7 +305,7 @@ describe("SplitFormationsDialog", () => {
   /** Closing then would hide a refusal. */
   it("stays open while the split is being sent", async () => {
     splitFormations.mockReturnValue(new Promise(() => {}));
-    const { user, onClose } = renderDialog();
+    const { user, onClose } = await renderLoadedDialog();
 
     await user.click(cutLine(trees()[0], "Company"));
     await user.click(screen.getByRole("button", { name: "Split into 2 forces" }));
@@ -299,7 +317,7 @@ describe("SplitFormationsDialog", () => {
 
   it("shows a refusal in the server's own words", async () => {
     splitFormations.mockRejectedValue(new Error("Infantry is in battle."));
-    const { user, onSplit } = renderDialog();
+    const { user, onSplit } = await renderLoadedDialog();
 
     await user.click(cutLine(trees()[0], "Company"));
     await user.click(screen.getByRole("button", { name: "Split into 2 forces" }));

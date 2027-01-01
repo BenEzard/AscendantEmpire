@@ -9,6 +9,8 @@ import type { ChainOfficer } from "@/features/settlements/components/forces/offi
 export interface PieceToLead {
   id: number;
   unitInstanceId: number;
+  /** Its Unit Type. */
+  unitTemplateId: number;
   /** At full strength. Zero when its organisation does not count towards the limit. */
   countedTroops: number;
   isCommissioned: boolean;
@@ -23,6 +25,9 @@ export interface GroupOfficers {
 
 type Group = readonly PieceToLead[];
 
+/** The only rank whose officers are held to one Unit Type. */
+const LOWEST_LEVEL = 1;
+
 /** Shares the officers between the groups, finding each group with commissioned Units a leader whenever that is possible. */
 export function divideOfficers(officers: readonly SplitOfficer[], groups: readonly Group[]): GroupOfficers[] {
   const groupIndexByLeaderId = assignLeaders(officers, groups);
@@ -36,28 +41,34 @@ export function divideOfficers(officers: readonly SplitOfficer[], groups: readon
   });
 }
 
-/** Largest group first, so an officer who can lead this one can lead all the later ones, and taking them never costs a later group its officer. */
+/** The group the fewest officers can lead goes first, so any of them can lead all the later ones, and taking them never costs a later group its officer. */
 function assignLeaders(officers: readonly SplitOfficer[], groups: readonly Group[]): ReadonlyMap<number, number> {
   const groupIndexByLeaderId = new Map<number, number>();
 
-  const largestFirst = groups
-    .map((group, index) => ({ group, index, troops: countTroops(group) }))
+  const hardestFirst = groups
+    .map((group, index) => ({ group, index, troops: countTroops(group), candidates: officers.filter((officer) => canLead(officer, group)) }))
     .filter(({ group }) => group.some((piece) => piece.isCommissioned))
-    .sort((left, right) => right.troops - left.troops || left.index - right.index);
+    .sort((left, right) => left.candidates.length - right.candidates.length || right.troops - left.troops || left.index - right.index);
 
-  for (const { group, index, troops } of largestFirst) {
-    const [leader] = officers
-      .filter((officer) => !groupIndexByLeaderId.has(officer.id) && limitOf(officer) >= troops)
+  for (const { group, index, candidates } of hardestFirst) {
+    const [leader] = candidates
+      .filter((officer) => !groupIndexByLeaderId.has(officer.id))
       .map((officer) => ({
         id: officer.id,
         // The commander goes before everybody, then the most junior.
         seniority: officer.superiorOfficerId == null ? -1 : Math.min(limitOf(officer), Number.MAX_SAFE_INTEGER),
         alreadyLed: countTroopsAlreadyLed(officer, officers, group),
+        ledDirectly: officer.units.reduce((total, { troops }) => total + troops, 0),
         isLeaving: isLeavingWithASuperior(officer, officers, groupIndexByLeaderId),
       }))
       .sort(
         (left, right) =>
-          left.seniority - right.seniority || right.alreadyLed - left.alreadyLed || Number(left.isLeaving) - Number(right.isLeaving) || left.id - right.id,
+          left.seniority - right.seniority ||
+          right.alreadyLed - left.alreadyLed ||
+          // Of those alike, the one who leaves the fewest troops behind.
+          left.ledDirectly - right.ledDirectly ||
+          Number(left.isLeaving) - Number(right.isLeaving) ||
+          left.id - right.id,
       );
 
     if (leader != null) {
@@ -68,9 +79,9 @@ function assignLeaders(officers: readonly SplitOfficer[], groups: readonly Group
   return groupIndexByLeaderId;
 }
 
-/** Each officer keeps those of their troops that are still with them, and the leader takes the rest. */
+/** Each officer keeps those of their soldiers that are still with them, and the leader takes the rest. */
 function dealTroops(members: readonly SplitOfficer[], group: Group, isLeader: (officer: SplitOfficer) => boolean): ChainOfficer[] {
-  const undealt = group.map((piece) => piece.countedTroops);
+  const undealt = group.map((piece) => (piece.isCommissioned ? piece.countedTroops : 0));
   const leaderFirst = [...members].sort((left, right) => Number(isLeader(right)) - Number(isLeader(left)) || left.id - right.id);
   const troopsByOfficerId = new Map(leaderFirst.map((officer) => [officer.id, group.map(() => 0)]));
 
@@ -130,6 +141,13 @@ function countTroopsAlreadyLed(officer: SplitOfficer, officers: readonly SplitOf
   const throughJuniors = officers.filter(({ superiorOfficerId }) => superiorOfficerId === officer.id).map((junior) => countTroopsAlreadyLed(junior, officers, group));
 
   return [...direct, ...throughJuniors].reduce((total, troops) => total + troops, 0);
+}
+
+/** Whether the officer's limit covers the group. One of the lowest rank can also lead only one Unit Type. */
+function canLead(officer: SplitOfficer, group: Group): boolean {
+  const unitTypes = new Set(group.filter((piece) => piece.isCommissioned).map((piece) => piece.unitTemplateId));
+
+  return limitOf(officer) >= countTroops(group) && (officer.level > LOWEST_LEVEL || unitTypes.size <= 1);
 }
 
 function countTroops(group: Group): number {

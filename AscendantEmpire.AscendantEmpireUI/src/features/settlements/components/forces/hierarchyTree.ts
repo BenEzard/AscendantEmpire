@@ -1,8 +1,8 @@
 import { apportionByLargestRemainder, buildSplitAtoms } from "@/features/game/components/splitForce/splitForceModel";
 import { pluralise } from "@/util/pluralise";
 
-import type { CommissionedOrganisation, ForceOrganisation } from "./forceOrganisation";
-import { toOfficerLines, type ChainOfficer, type OfficerLine } from "./officerChain";
+import { smallestForceSize, type CommissionedOrganisation, type ForceOrganisation } from "./forceOrganisation";
+import type { ChainOfficer } from "./officerChain";
 import type { UnlockedUnitTemplate } from "./unitTemplates";
 
 /** A Force being recruited, or one in the field being split, with the organisation it is sized by. */
@@ -27,34 +27,75 @@ export interface HierarchyNode {
   troops: number;
   /** The troops it has at full strength. */
   size: number;
-  /** What its health bar shows. Set only on a whole Unit in the field. */
+  /** What its health bar shows. Set only on a Unit in the field, or an officer's share of one. */
   health?: { healthy: number; injured: number; initialStrength: number };
-  /** Undefined for the Command itself, which is no one unit. */
+  /** Undefined for an officer, who is no one unit. */
   imageSrc: string | undefined;
-  /** Set only on the Command itself, most senior rank first. */
-  officers?: readonly OfficerLine[];
+  /** Set only on an officer, whose title is the label. */
+  officer?: Pick<ChainOfficer, "id" | "movementDomain" | "level">;
   children: readonly HierarchyNode[];
-  /** Set only on the node that is a whole Force. */
+  /** Set only on a whole Force, or an officer's share of one. */
   forceId?: number;
+  /** True for the root of troops with no commander, which is not drawn: they stand side by side. */
+  isHeadless?: boolean;
+  /** True for a share that is not whole formations, so nothing can be cut from it or moved. */
+  isFixed?: boolean;
 }
 
 /** A node that is a whole Force. */
 export type ForceNode = HierarchyNode & { forceId: number };
 
-export type CommandNode = HierarchyNode & { children: readonly ForceNode[] };
+/** The whole Command: each officer over what they lead, and each Force down to its smallest formations. Forces that need no officer are directly under the commander. */
+export function buildCommandTree(forces: readonly HierarchyForce[], officers: readonly ChainOfficer[]): HierarchyNode {
+  const commander = officers.find(({ superiorId }) => superiorId == null);
 
-/** The whole Command: its officers over each Force, and each Force down to its smallest formations. */
-export function buildCommandTree(forces: readonly HierarchyForce[], officers: readonly ChainOfficer[]): CommandNode {
-  const children = forces.map(buildForceNode);
+  if (commander == null) {
+    return { ...gather("", forces.map(buildForceNode)), isHeadless: true };
+  }
 
+  const soldiers = forces.filter(({ organisation }) => organisation.kind === "commissioned");
+  const unled = forces.filter(({ organisation }) => organisation.kind === "unled");
+  const shares = soldiers.flatMap((force) => buildShares(force, officers));
+
+  return buildOfficerNode(commander, unled.map(buildForceNode));
+
+  function buildOfficerNode({ id, movementDomain, level, title }: ChainOfficer, others: readonly HierarchyNode[]): HierarchyNode {
+    const juniors = officers.filter(({ superiorId }) => superiorId === id).map((junior) => buildOfficerNode(junior, []));
+    const led = shares.filter(({ officerId }) => officerId === id).map(({ node }) => node);
+
+    return { ...gather(title, [...juniors, ...led, ...others]), officer: { id, movementDomain, level } };
+  }
+}
+
+function gather(label: string, children: readonly HierarchyNode[]): HierarchyNode {
   return {
-    label: "Command",
+    label,
     troops: children.reduce((total, child) => total + child.troops, 0),
     size: children.reduce((total, child) => total + child.size, 0),
     imageSrc: undefined,
-    officers: toOfficerLines(officers, forces),
     children,
   };
+}
+
+/** What each officer leads of a Force, with the troops it has left shared between them by size. */
+function buildShares(force: HierarchyForce, officers: readonly ChainOfficer[]): { officerId: number; node: HierarchyNode }[] {
+  const parts = officers.flatMap(({ id, led }) => led.filter(({ forceId }) => forceId === force.id).map(({ troops }) => ({ officerId: id, size: troops })));
+  const sizes = parts.map(({ size }) => size);
+  const troops = apportionByLargestRemainder(sizes, force.current?.troops ?? force.troops);
+  const injured = apportionByLargestRemainder(troops, force.current?.injured ?? 0);
+  const smallest = smallestForceSize(force.organisation);
+  const isFixed = parts.length > 1 && (smallest == null || sizes.some((size) => size % smallest !== 0));
+
+  return parts.map(({ officerId, size }, index) => {
+    const current = force.current && {
+      troops: troops[index],
+      injured: injured[index],
+      initialStrength: (size * force.current.initialStrength) / force.troops,
+    };
+    const node = buildForceNode({ ...force, troops: size, current });
+
+    return { officerId, node: isFixed ? { ...node, children: [], isFixed } : node };
+  });
 }
 
 /**
@@ -82,16 +123,16 @@ export function summariseChildren(children: readonly HierarchyNode[]): Hierarchy
   };
 }
 
-/** The Command's own path. A node's path is its parent's, then its Force's id or its position: "command/3/0". */
+/** The root's own path. A node's path is its parent's, then its officer's or Force's id, or its position: "command/o2/3/0". */
 export const COMMAND_PATH = "command";
 
 export function childPath(parentPath: string, child: HierarchyNode, index: number): string {
-  return `${parentPath}/${child.forceId ?? index}`;
+  return `${parentPath}/${child.officer == null ? (child.forceId ?? index) : `o${child.officer.id}`}`;
 }
 
 /** Whether a node's children can be gathered into one placeholder. A lone child has nothing to be gathered with. */
 export function canCollapse(node: HierarchyNode): boolean {
-  return node.children.length > 1;
+  return !node.isHeadless && node.children.length > 1;
 }
 
 /** What the player has collapsed. A choice made for a level also covers Forces added later, until a branch is set on its own. */
@@ -103,13 +144,14 @@ export interface CollapseState {
 
 export const INITIAL_COLLAPSE_STATE: CollapseState = { levels: new Map(), branches: new Map() };
 
-/** Levels deeper than this start collapsed, since a large Force has far too many of its smallest formations to show at once. */
-const DEEPEST_OPEN_LEVEL = 2;
+/** Levels deeper than this start collapsed, since a large Command has far too many of its smallest formations to show at once. */
+const DEEPEST_OPEN_LEVEL = 3;
 
-export function isBranchCollapsed({ levels, branches }: CollapseState, path: string): boolean {
+export function isBranchCollapsed({ levels, branches }: CollapseState, path: string, node: HierarchyNode): boolean {
   const level = levelBelow(path);
+  const isFormation = node.officer == null && node.forceId == null;
 
-  return branches.get(path) ?? levels.get(level) ?? level > DEEPEST_OPEN_LEVEL;
+  return branches.get(path) ?? levels.get(level) ?? (isFormation || level > DEEPEST_OPEN_LEVEL);
 }
 
 export function withBranchCollapsed({ levels, branches }: CollapseState, path: string, isCollapsed: boolean): CollapseState {
@@ -123,12 +165,12 @@ export function withLevelCollapsed({ levels, branches }: CollapseState, level: n
   };
 }
 
-/** The level a node's branch leads to: the Command's leads to level 1. */
+/** The level a node's branch leads to: the root's leads to level 1. */
 function levelBelow(path: string): number {
   return path.split("/").length;
 }
 
-/** One row of the tree, counted from the Forces as level 1, that can be collapsed as a whole. */
+/** One row of the tree, counted from the one under the root as level 1, that can be collapsed as a whole. */
 export interface HierarchyLevel {
   level: number;
   isCollapsed: boolean;
@@ -149,7 +191,7 @@ export function collapsibleLevels(tree: HierarchyNode, collapse: CollapseState):
       levels.push({
         level,
         // Judged by what the player can see, so the button always does something visible.
-        isCollapsed: (visibleBranches.length > 0 ? visibleBranches : branches).every(({ path }) => isBranchCollapsed(collapse, path)),
+        isCollapsed: (visibleBranches.length > 0 ? visibleBranches : branches).every(({ node, path }) => isBranchCollapsed(collapse, path, node)),
         isHidden: visibleBranches.length === 0,
       });
     }
@@ -158,7 +200,7 @@ export function collapsibleLevels(tree: HierarchyNode, collapse: CollapseState):
       node.children.map((child, index) => ({
         node: child,
         path: childPath(path, child, index),
-        isVisible: isVisible && !(canCollapse(node) && isBranchCollapsed(collapse, path)),
+        isVisible: isVisible && !(canCollapse(node) && isBranchCollapsed(collapse, path, node)),
       })),
     );
   }
