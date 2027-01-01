@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Battles.Classes;
 using AscendantEmpire.Application.Features.Battles.Services;
 using AscendantEmpire.Application.Features.ForceOrders.BattleActions;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
@@ -133,6 +134,13 @@ internal class SplitBattleForceHandler(
         if (!members.Select(member => member.Id).SequenceEqual(battleUnitIds) || members.Exists(member => requestedSizes[member.Id] != member.Size))
         {
             return Refuse(request, [_CHANGED_MESSAGE]);
+        }
+
+        Dictionary<int, int> templateIdsByBattleUnitId = members.ToDictionary(member => member.Id, member => member.UnitInstance.UnitTemplateId);
+
+        if (!request.Parts.All(part => BattleTileRules.CanShareTile(part.Pieces.Select(piece => templateIdsByBattleUnitId[piece.BattleUnitId]))))
+        {
+            return Refuse(request, [BattleTileRules.ONE_UNIT_TYPE_MESSAGE]);
         }
 
         Dictionary<int, BattleMovementProfile> profilesByTemplateId = await BattleGroupStepRules.ReadProfilesAsync(context, request.PlayerId, members, cancelToken);

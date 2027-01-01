@@ -335,26 +335,41 @@ describe("SplitFormationsDialog", () => {
     it("cuts a formation out of a unit, but never divides an unled one", async () => {
       const { user, onClose } = renderDialog(undefined, [
         { unitInstanceId: 1, size: 50, battleGroupNumber: null },
-        { unitInstanceId: 2, size: 50, battleGroupNumber: null },
+        { unitInstanceId: 2, size: 50, battleGroupNumber: 1 },
       ]);
 
-      expect(within(trees()[0]).getAllByRole("button", { name: "Cut out Settler" })).toHaveLength(1);
-      expect(within(trees()[0]).queryByRole("button", { name: "Cut out Settler group" })).not.toBeInTheDocument();
+      expect(within(trees()[1]).queryByRole("button", { name: /^Cut out Settler/ })).not.toBeInTheDocument();
 
       await user.click(cutLine(trees()[0], "Company"));
-      await user.click(screen.getByRole("button", { name: "Split into 2 forces" }));
+      await user.click(screen.getByRole("button", { name: "Split into 3 forces" }));
 
       await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
       expect(setBattleGroups).toHaveBeenCalledWith([
-        {
-          pieces: [
-            { unitInstanceId: 1, size: 40 },
-            { unitInstanceId: 2, size: 50 },
-          ],
-        },
+        { pieces: [{ unitInstanceId: 1, size: 40 }] },
         { pieces: [{ unitInstanceId: 1, size: 10 }] },
+        { pieces: [{ unitInstanceId: 2, size: 50 }] },
       ]);
       expect(splitFormations).not.toHaveBeenCalled();
+    });
+
+    it("joins only forces of one unit type", () => {
+      renderDialog(
+        [PLATOON, { ...PLATOON, unit: fieldUnit({ id: 3 }) }, SETTLER_UNIT],
+        [
+          { unitInstanceId: 1, size: 50, battleGroupNumber: null },
+          { unitInstanceId: 3, size: 50, battleGroupNumber: 1 },
+          { unitInstanceId: 2, size: 50, battleGroupNumber: 2 },
+        ],
+      );
+
+      expect(screen.getByRole("button", { name: "Join force 1 and force 2" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Join force 2 and force 3" })).not.toBeInTheDocument();
+
+      drag(trees()[0], "Infantry Platoon", trees()[2]);
+      expect(trees()).toHaveLength(3);
+
+      drag(trees()[0], "Infantry Platoon", trees()[1]);
+      expect(trees()).toHaveLength(2);
     });
 
     it("moves an unled unit whole at the size it was recruited at, whatever it has left", async () => {
@@ -375,10 +390,13 @@ describe("SplitFormationsDialog", () => {
     });
 
     it("opens on the groups the Command is already in, and can put it back together", async () => {
-      const { user } = renderDialog(undefined, [
-        { unitInstanceId: 1, size: 50, battleGroupNumber: null },
-        { unitInstanceId: 2, size: 50, battleGroupNumber: 1 },
-      ]);
+      const { user } = renderDialog(
+        [PLATOON, { ...PLATOON, unit: fieldUnit({ id: 2 }) }],
+        [
+          { unitInstanceId: 1, size: 50, battleGroupNumber: null },
+          { unitInstanceId: 2, size: 50, battleGroupNumber: 1 },
+        ],
+      );
 
       expect(trees()).toHaveLength(2);
       expect(screen.getByRole("button", { name: "Split into 2 forces" })).toBeDisabled();
@@ -413,6 +431,7 @@ describe("SplitFormationsDialog", () => {
     const LOCATIONS = ["North-West", "North", "North-East", "West", "Current", "East", "South-West", "South", "South-East"];
     const INFANTRY_501: DivisibleUnit = { ...PLATOON, unit: fieldUnit({ id: 501 }) };
     const SETTLER_502: DivisibleUnit = { ...SETTLER_UNIT, unit: fieldUnit({ id: 502 }) };
+    const INFANTRY_502: DivisibleUnit = { ...PLATOON, unit: fieldUnit({ id: 502 }) };
     const INFANTRY_503: DivisibleUnit = { ...PLATOON, unit: fieldUnit({ id: 503 }) };
 
     /** Stands at (4, 3), with everything open but East, which is closed to 502. */
@@ -474,7 +493,7 @@ describe("SplitFormationsDialog", () => {
     });
 
     it("sends the size of each piece, with the pieces of a unit that share a force as one", async () => {
-      const { user, onSplitOnMap } = renderOnMap();
+      const { user, onSplitOnMap } = renderOnMap([INFANTRY_501, INFANTRY_502]);
 
       await user.click(cutLine(trees()[0], "Company"));
       await user.click(cutLine(trees()[0], "Company"));
@@ -497,8 +516,25 @@ describe("SplitFormationsDialog", () => {
       await waitFor(() => expect(onSplitOnMap).toHaveBeenCalledWith([501, 502]));
     });
 
+    it("splits only once every part is of one unit type", async () => {
+      const { user } = renderOnMap([INFANTRY_501, SETTLER_502, INFANTRY_503]);
+      const warning = "A tile can only hold one type of unit. Separate the types before splitting.";
+
+      await user.click(cutLine(trees()[0], "Infantry Platoon"));
+      place("Force 2", "North");
+
+      expect(screen.getByText(warning)).toBeInTheDocument();
+      expect(splitButton()).toBeDisabled();
+
+      await user.click(cutLine(trees()[0], "Settler"));
+      place("Force 2", "South");
+
+      expect(screen.queryByText(warning)).not.toBeInTheDocument();
+      expect(splitButton()).toBeEnabled();
+    });
+
     it("judges a tile for a formation as for the unit it was cut from", async () => {
-      const { user } = renderOnMap([{ ...INFANTRY_501, unit: fieldUnit({ id: 502 }) }]);
+      const { user } = renderOnMap([INFANTRY_502]);
       await user.click(cutLine(trees()[0], "Company"));
 
       place("Force 2", "East");
@@ -579,8 +615,8 @@ describe("SplitFormationsDialog", () => {
     });
 
     it("keeps the next part on the current tile when the first is emptied into it", async () => {
-      const { user } = renderOnMap([INFANTRY_501, SETTLER_502, INFANTRY_503]);
-      await user.click(cutLine(trees()[0], "Settler"));
+      const { user } = renderOnMap([INFANTRY_501, INFANTRY_502, INFANTRY_503]);
+      await user.click(cutLine(trees()[0], "Infantry Platoon"));
       place("Force 2", "North");
 
       drag(trees()[0], "Infantry Platoon", trees()[1]);
@@ -635,19 +671,19 @@ describe("SplitFormationsDialog", () => {
     });
 
     it("takes a part off its tile when a unit that cannot enter it joins", async () => {
-      const { user } = renderOnMap([INFANTRY_503, SETTLER_502, INFANTRY_501]);
+      const { user } = renderOnMap([INFANTRY_503, INFANTRY_502, INFANTRY_501]);
       await user.click(cutLine(trees()[0], "Infantry Platoon"));
       place("Force 2", "East");
       expect(within(location("East")).getByText("Force 2")).toBeInTheDocument();
 
-      drag(trees()[0], "Settler", trees()[1]);
+      drag(trees()[0], "Infantry Platoon", trees()[1]);
 
       expect(within(location("East")).queryByText("Force 2")).not.toBeInTheDocument();
     });
 
     it("frees a tile when the part on it is joined to another", async () => {
-      const { user } = renderOnMap();
-      await user.click(cutLine(trees()[0], "Settler"));
+      const { user } = renderOnMap([INFANTRY_501, INFANTRY_502]);
+      await user.click(cutLine(trees()[0], "Infantry Platoon"));
       place("Force 2", "North");
 
       await user.click(screen.getByRole("button", { name: "Join force 1 and force 2" }));

@@ -29,6 +29,7 @@ import {
   type BattlePiece,
   type Division,
   type ResultingForce,
+  type SplitPiece,
 } from "./splitFormationsModel";
 import SplitLocationsPanel, { ForceHandle } from "./SplitLocationsPanel";
 import { MAXIMUM_SPLIT_FORCES, placeForce, resolvePlacements, unitIdsOf, type Placements, type SplitGround, type SplitLocation } from "./splitLocations";
@@ -115,6 +116,15 @@ export default function SplitFormationsDialog({
   const hasNothingToSend = isForBattle ? division === initialDivision : forces.length < 2;
   const emptyPiece = forces.flatMap((force) => force.pieces).find((piece) => troopsByPieceId.get(piece.id)?.troops === 0);
   const emptiedUnit = units.find(({ unit }) => unit.id === emptyPiece?.unitInstanceId);
+  const draggedPiece = forces.flatMap((force) => force.pieces).find((piece) => piece.id === dragged?.pieceId);
+  const hasMixedForce = forces.some((force) => !canStandTogether(force.pieces));
+
+  /** In a battle each Force takes one tile, which holds one Unit Type. */
+  function canStandTogether(pieces: readonly SplitPiece[]): boolean {
+    const unitTypes = new Set(pieces.map((piece) => units.find(({ unit }) => unit.id === piece.unitInstanceId)?.template.id));
+
+    return isOnCampaignMap || unitTypes.size <= 1;
+  }
 
   function change(next: Division) {
     setDivision(next);
@@ -243,7 +253,7 @@ export default function SplitFormationsDialog({
           <Button variant="outline-secondary" onClick={onClose} disabled={isLocked}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={submit} disabled={hasNothingToSend || isUnplaced || isAwaitingOfficers || emptyPiece != null || isLocked}>
+          <Button variant="primary" onClick={submit} disabled={hasNothingToSend || hasMixedForce || isUnplaced || isAwaitingOfficers || emptyPiece != null || isLocked}>
             {isLocked ? "Splitting…" : forces.length > 1 ? `Split into ${forces.length} forces` : isForBattle && !hasNothingToSend ? "Keep together" : "Split"}
           </Button>
         </div>
@@ -268,21 +278,24 @@ export default function SplitFormationsDialog({
           {forces.map((force, index) => {
             const label = `Force ${index + 1}`;
             const previous = forces[index - 1];
-            const canAcceptDrop = dragged != null && !force.pieces.some((piece) => piece.id === dragged.pieceId);
+            const canJoinPrevious = previous != null && canStandTogether([...previous.pieces, ...force.pieces]);
+            const canAcceptDrop = draggedPiece != null && !force.pieces.includes(draggedPiece) && canStandTogether([...force.pieces, draggedPiece]);
 
             return (
               <Fragment key={force.id}>
                 {previous != null ? (
                   <div className="flex w-6 shrink-0 items-center justify-center">
-                    <button
-                      type="button"
-                      className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm text-slate-400 hover:bg-emerald-50 hover:text-emerald-600 focus:outline-none focus-visible:text-emerald-600"
-                      aria-label={`Join force ${index} and force ${index + 1}`}
-                      title="Join these two forces"
-                      disabled={isLocked}
-                      onClick={() => change(joinForces(division, previous.id, force.id))}>
-                      <FaPlus aria-hidden className="text-xs" />
-                    </button>
+                    {canJoinPrevious ? (
+                      <button
+                        type="button"
+                        className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-sm text-slate-400 hover:bg-emerald-50 hover:text-emerald-600 focus:outline-none focus-visible:text-emerald-600"
+                        aria-label={`Join force ${index} and force ${index + 1}`}
+                        title="Join these two forces"
+                        disabled={isLocked}
+                        onClick={() => change(joinForces(division, previous.id, force.id))}>
+                        <FaPlus aria-hidden className="text-xs" />
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
                 <div
@@ -347,6 +360,7 @@ export default function SplitFormationsDialog({
         {ground != null && forces.length >= MAXIMUM_SPLIT_FORCES ? (
           <Alert variant="warning">Nine is the most forces this can be split into, one for each tile.</Alert>
         ) : null}
+        {hasMixedForce ? <Alert variant="warning">A tile can only hold one type of unit. Separate the types before splitting.</Alert> : null}
         {emptiedUnit != null ? <Alert variant="warning">Too few of {emptiedUnit.template.displayName}'s troops are left to divide it that way.</Alert> : null}
         {officersQuery.isError ? <Alert variant="danger">This force's officers could not be loaded.</Alert> : null}
         {refusal != null ? <Alert variant="danger">{refusal.message}</Alert> : null}

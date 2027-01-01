@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Battles.Classes;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
 using AscendantEmpire.Domain.Entities.Battles;
@@ -36,6 +37,7 @@ internal class DeployForceHandlerTests : InMemoryTestBase
     private const int _BATTLE_ID = 10;
     private const int _CAMPAIGN_TILE_ID = 112;
     private const int _TEMPLATE_ID = 1;
+    private const int _OTHER_TEMPLATE_ID = 2;
     private const int _MAP_SIZE = 20;
     private const int _FIRST_TILE_ID = 1_000;
     private const int _WEST_COLUMN = 2;
@@ -80,6 +82,22 @@ internal class DeployForceHandlerTests : InMemoryTestBase
         {
             Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.SuccessNoContent));
             Assert.That(await ReadTilesAsync(), Is.EqualTo(new[] { (501, TileId(_WEST_COLUMN, 7)), (502, TileId(_WEST_COLUMN, 7)), (503, null) }));
+        }
+    }
+
+    [Test, Description("A tile holds one Unit Type, so a group that mixes them stays in the panel until it is divided.")]
+    public async Task ShouldRefuseAGroupOfSeveralUnitTypesAsync()
+    {
+        BattleUnit otherType = BuildPiece(2, _COMMAND_ID);
+        otherType.UnitInstance.UnitTemplateId = _OTHER_TEMPLATE_ID;
+        await AddPiecesAsync(BuildPiece(1, _COMMAND_ID), otherType);
+
+        ServiceResultBase result = await DeployAsync([501, 502], _WEST_COLUMN, 7);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.Errors, Is.EqualTo(new[] { BattleTileRules.ONE_UNIT_TYPE_MESSAGE }));
+            Assert.That(await ReadTilesAsync(), Is.EqualTo(new[] { (501, (int?)null), (502, null) }));
         }
     }
 

@@ -148,6 +148,8 @@ internal sealed class BattleEngagementService(
 
             Battle battle = BuildBattle(engagement, sidePlayerIds, factionNamesByPlayerId, tileOwnership, playerIdsWithSight);
 
+            Dictionary<int, int?> groupNumbersByUnitId = BattleTileRules.GetStartingGroupNumbers(attackers.Concat(defenders));
+
             // Nobody is given a battle map tile: each Force waits to be deployed. Staged on the caller's tracked Forces and saved by the lifecycle writer below, with the Battle itself.
             // Their battle movement is left at none, because opening Round 1 below fills it.
             foreach (UnitInstance unit in attackers.Concat(defenders))
@@ -159,6 +161,7 @@ internal sealed class BattleEngagementService(
                 {
                     Battle = battle,
                     UnitInstanceId = unit.Id,
+                    BattleGroupNumber = groupNumbersByUnitId[unit.Id],
                     Size = unit.InitialStrength,
                     HealthyCount = unit.HealthyCount,
                     InjuredCount = unit.InjuredCount

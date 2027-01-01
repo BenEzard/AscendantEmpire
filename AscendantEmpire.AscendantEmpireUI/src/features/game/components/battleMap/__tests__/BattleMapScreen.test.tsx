@@ -485,7 +485,7 @@ describe("BattleMapScreen", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("2:50:null 3:50:1 4:50:null");
   });
 
-  it("offers Split to a Command of one Unit with formations, and not to one of a single company or an unled Unit", async () => {
+  it("offers Split to a Command of one Unit with formations, and not to one with nothing to cut or regroup", async () => {
     getPlayerBattleMapMock.mockResolvedValue(
       playerBattleMap({
         undeployedUnits: [
@@ -493,6 +493,8 @@ describe("BattleMapScreen", () => {
           undeployedUnit(5, "West", { unitTemplateId: INFANTRY_TEMPLATE_ID, initialStrength: 10 }),
           undeployedUnit(6, "West", { unitTemplateId: SETTLER_TEMPLATE_ID, initialStrength: 200 }),
           undeployedUnit(7, "West", { unitTemplateId: SETTLER_TEMPLATE_ID, initialStrength: 200, commandId: 9 }),
+          // Of another type, so it can never join the Settlers above.
+          undeployedUnit(8, "West", { unitTemplateId: INFANTRY_TEMPLATE_ID, initialStrength: 10, commandId: 9, battleGroupNumber: 1 }),
         ],
       }),
     );

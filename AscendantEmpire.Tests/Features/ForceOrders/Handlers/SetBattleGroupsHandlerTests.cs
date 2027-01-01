@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Battles.Classes;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Military.Handlers;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
@@ -177,6 +178,18 @@ internal class SetBattleGroupsHandlerTests : InMemoryTestBase
         ServiceResultBase result = await SetGroupsAsync("1:50|2:50");
 
         Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.SuccessNoContent));
+    }
+
+    [TestCase("1:50,3:50|2:50", false, Description = "Two whole Units of different types.")]
+    [TestCase("1:40|1:10,3:50|2:50", false, Description = "A formation counts as the type of the Unit it is cut from.")]
+    [TestCase("1:50,2:50|3:50", true, Description = "Units of one type can stand together.")]
+    public async Task ShouldKeepEachGroupToOneUnitTypeAsync(string groups, bool isAllowed)
+    {
+        await AddUnitsAsync(BuildUnit(1), BuildUnit(2), BuildUnit(3, templateId: _UNLED_ID));
+
+        ServiceResultBase result = await SetGroupsAsync(groups);
+
+        Assert.That(result.Errors, Is.EqualTo(isAllowed ? Array.Empty<string>() : [BattleTileRules.ONE_UNIT_TYPE_MESSAGE]));
     }
 
     [TestCase("1:50", ServiceResultStatus.GenericError, Description = "Leaving out a waiting Unit could put it in a group nobody chose.")]

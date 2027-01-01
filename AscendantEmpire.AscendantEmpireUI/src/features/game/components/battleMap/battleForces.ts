@@ -9,7 +9,7 @@ export function isInForceOfSeveralUnits(piece: OwnBattlePiece, ownPieces: readon
   return countUnits(wholeForceOf(piece, ownPieces)) > 1;
 }
 
-/** Names the pieces that move together: their Force's name, or the Unit's own when it is by itself in one part of a divided Force. */
+/** Names the pieces that move together: their Force's name, or their Unit Type's when they are one part of a divided Force. */
 export function nameOfGroup(
   group: readonly OwnBattlePiece[],
   ownPieces: readonly OwnBattlePiece[],
@@ -17,8 +17,9 @@ export function nameOfGroup(
 ): string {
   const [first] = group;
   const isDivided = new Set(wholeForceOf(first, ownPieces).map((piece) => piece.battleGroupNumber)).size > 1;
+  const isOneUnitType = group.every((piece) => piece.unitTemplateId === first.unitTemplateId);
 
-  return isDivided && countUnits(group) === 1 ? (unitNameByUnitTemplateId?.get(first.unitTemplateId) ?? "Unit") : first.forceName;
+  return isDivided && isOneUnitType ?(unitNameByUnitTemplateId?.get(first.unitTemplateId) ?? "Unit") : first.forceName;
 }
 
 function wholeForceOf(piece: OwnBattlePiece, ownPieces: readonly OwnBattlePiece[]): OwnBattlePiece[] {

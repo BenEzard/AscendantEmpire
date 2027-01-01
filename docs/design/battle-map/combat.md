@@ -31,34 +31,30 @@ How firm each part is:
 | A unit can stay whole on one tile, or divide into its formations | Agreed, and built |
 | Units can split and merge during the battle, to react to what happens | Agreed. Splitting is built, merging is not |
 | A cap on the troops on one tile, whatever their structure | Wanted. How it is measured is open |
-| One unit on each tile, even within a Command | Leaning towards it. Not final |
+| One [Unit Type](../../Terminology.md) on each tile, even within a Command. Several units of that type can share it | Agreed, and built |
 | Everything marked **Proposed** below | A suggestion to react to |
 
-### One unit on each tile
+### One Unit Type on each tile
 
-Two Forces can never share a tile, and that stays. The question is only about the units of **one Command**: today an undivided Command stands on a single tile, whatever mix of units it holds.
-
-The direction is that each tile holds one unit, or one part of a unit. This matches "one unit per tile" under [Starting positions — defender](#starting-positions--defender), which the build does not follow.
+Two Forces can never share a tile. Within **one Command**, a tile can hold several units, or parts of them, but only of one [Unit Type](../../Terminology.md). How that is enforced is in [Dividing a Command or a unit](#dividing-a-command-or-a-unit).
 
 **Why:**
 
 - It helps to prevent a giant stack of death, together with the [troop cap](#troop-cap).
 - [An attack](../units/combat.md) is worked out between one attacker and one defender. A mixed tile would need rules for who is hit, who counter-attacks and whose armour counts.
 - Position matters more when units stand apart: spearmen have to stand in front of the archers they protect.
-- Each unit moves at its own speed, rather than at the speed of the slowest in its group.
+- Each Unit Type moves at its own speed, rather than at the speed of the slowest in a mixed group.
 
 **What it costs:** more pieces to deploy and to move. See [the interface ideas](battle-map-interface.md#ideas).
 
 ### How deployment would work
 
 1. Each unit is given a deployment area as the battle starts, as it is today.
-2. A Command is listed in the panel with a separate entry for each of its units. It can no longer be deployed as one piece.
-3. Before deploying, the Player can divide a unit into its formations, and each part becomes an entry of its own. Until they are deployed, parts can be put back together.
+2. A Command is listed in the panel with a separate entry for each of its Unit Types, as it is today.
+3. Before deploying, the Player can divide an entry between its units and their formations, and each part becomes an entry of its own. Until they are deployed, parts of one Unit Type can be put back together.
 4. A unit above the [troop cap](#troop-cap) has to be divided before it can deploy.
 5. The Player drags each entry onto a free tile of its own in its deployment area.
 6. Anything that is not deployed can wait for a later battle turn, as it can today.
-
-Dividing between the units of a Command is then no longer needed, as they always stand apart. Dividing a unit into its formations stays.
 
 **Dividing a unit.** With a smallest formation of 10, a unit of 100 spearmen can deploy and move as:
 
@@ -69,7 +65,7 @@ Dividing between the units of a Command is then no longer needed, as they always
 
 - On the **campaign map** a Command makes movement convenient, as it moves as one Force. That does not change.
 - On the **battle map** its units share what they see with each other and with nobody else, however it is divided. The parts of a divided unit share sight in the same way. That is built and does not change.
-- With one unit on each tile, shared sight is the only benefit a Command has in battle.
+- Apart from letting units of one type share a tile, shared sight is the only benefit a Command has in battle.
 
 **Idea, not agreed:** units fight better near their commander, or beside others of their Command. Players would want to keep a Command close together, but in a line that can be flanked rather than in a stack.
 
@@ -83,13 +79,13 @@ An edge area is one row or column, and the centre is the middle third of the map
 | 27 (default) | 23 | 81 |
 | 51 (largest) | 47 | 289 |
 
-With one unit on each tile and a cap, a large army no longer fits. At a cap of 100, for example, an edge of the default map holds 2,300 troops, while a Colonel can lead a single unit of 3,200. Either the area is made deeper, or armies arrive over several battle turns.
+With one Unit Type on each tile and a cap, a large army no longer fits. At a cap of 100, for example, an edge of the default map holds 2,300 troops, while a Colonel can lead a single unit of 3,200. Either the area is made deeper, or armies arrive over several battle turns.
 
 ## Troop cap
 
 > Design, not built.
 
-There is a limit to how many troops can stand on one tile at any time, whatever their structure. It applies to deploying, moving, splitting and merging. This is the main defence against a stack of death: one unit on each tile does not prevent one, as a single unit can be very large.
+There is a limit to how many troops can stand on one tile at any time, whatever their structure. It applies to deploying, moving, splitting and merging. This is the main defence against a stack of death: one Unit Type on each tile does not prevent one, as a single unit can be very large.
 
 **Proposed:**
 
@@ -139,7 +135,7 @@ How the undeployed units are listed is in [Deployment panel](battle-map-interfac
 The Player drags each entry of the `ForceDeploymentPanel` onto its own tile of the battle map.
 
 - A Force can be deployed on any free tile in its deployment area, and the whole entry deploys together.
-- A tile holds one Force, whoever owns it. A Force with no troops left does not hold its tile.
+- A tile holds one Force, whoever owns it, and only one Unit Type. A group that mixes types is refused until it is divided. A Force with no troops left does not hold its tile.
 - Each drop is saved straight away and is final: the Force leaves the panel, and cannot be placed again, put back or regrouped.
 - Deploying costs no movement, but is only allowed during the Player's own battle turn. A Force can be left in the panel for a later one.
 - Before deploying, the Player sees the ground only where they own the campaign tile, attacking or defending, or have explored it in an earlier battle.
@@ -154,12 +150,13 @@ A Player can divide a Command, or a single unit, into groups before deploying it
 
 - A `BattleUnit` is a whole unit in a battle, or one piece of it, with its own size, healthy and wounded troops, battle movement and tile. The pieces of a unit always add up to its `UnitInstance`, which campaign systems keep reading as one unit. No piece is the original.
 - `BattleUnit.BattleGroupNumber` says which group it is in. Null is the part that was not separated. Pieces of one unit in the same group are always one `BattleUnit`.
-- On the battle map a Force is one group of a Command. Each takes one tile, so an undivided Command takes one tile. The groups of one Command share everything they see.
-- A Command can be cut between its units, and a commissioned unit between its formations. A formation can share a group with other units of its Command. A unit larger than the largest formation its Player may field divides too. An unled unit, or one whose size is not a whole number of its smallest formation, only moves whole.
+- On the battle map a Force is one group of a Command. Each takes one tile. The groups of one Command share everything they see.
+- A group holds one Unit Type, though it can hold several units of it (`BattleTileRules`). As the battle starts, a Command is given a group for each of its types. Dividing, deploying and splitting all refuse a group that mixes them.
+- A Command can be cut between its units, and a commissioned unit between its formations. A formation can share a group with other units of its type in its Command. A unit larger than the largest formation its Player may field divides too. An unled unit, or one whose size is not a whole number of its smallest formation, only moves whole.
 - Troops and wounded are shared out by size, as in a campaign split. A piece left with no troops is refused.
 - It is free, needs no turn and can be changed until a group is deployed. A deployed piece keeps its troops, and changes group only by being split on the map. What is still waiting can be divided again, but cannot join a group that is already on the map.
 - No cargo moves, and Carrying Capacity is not checked.
-- `PUT /force-orders/battle-groups` (`SetBattleGroupsHandler`) takes the pieces of each group, each a unit id and a size, which together must be everything the Force has undeployed. The first group takes the null number where it is free, and one group puts the Force back together. The undeployed `BattleUnit` rows are replaced in one save, and no `ForceOrder` is recorded.
+- `PUT /force-orders/battle-groups` (`SetBattleGroupsHandler`) takes the pieces of each group, each a unit id and a size, which together must be everything the Force has undeployed. The first group takes the null number where it is free, and one group for each Unit Type puts the Force back together. The undeployed `BattleUnit` rows are replaced in one save, and no `ForceOrder` is recorded.
 
 A deployed Force can be split again on the battle map, with the Split action in the toolbar of the selected Force. It is offered to a group of several units, and to a lone commissioned unit with formations to cut:
 
@@ -273,8 +270,7 @@ When Empire A moves onto a tile with Empire B, one of the following must happen:
 
 **Deployment and tiles**
 
-- Is one unit on each tile final? Is any pairing worth an exception, such as a general with a bodyguard, or artillery with an infantry escort?
-- Can two units of the same type share a tile, or is it strictly one unit?
+- Is any pairing of Unit Types worth an exception to one type on each tile, such as a general with a bodyguard, or artillery with an infantry escort?
 - Is the deployment area made deeper for large armies, or do they arrive over several turns?
 - A deployment is final today. Should the Player be able to rearrange units until their first battle turn ends?
 - Should an undeployed part be able to join a part of the same unit that is already on the map?

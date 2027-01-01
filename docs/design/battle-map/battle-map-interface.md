@@ -18,7 +18,7 @@ A Force is drawn as one marker, with the icon of its unit with the most healthy 
 
 ### Deployment panel
 
-While the Player has undeployed units, the side panel has a **Deployment** tab, and opens at it as the map opens. Its `ForceDeploymentPanel` is headed by the Player's ruler, title first, and lists the units in one section for each area, headed by the area and how many entries it still has to deploy. Clicking a **Forces to deploy** notification opens the tab at that Force's section. A border surrounds each Command, and each of its groups is one entry inside; one that is not divided is a single group. An entry shows the Force's name and its healthy and injured troops, as in "Settler (30/5)" or "Spearman Command (30/5)". The server sends the name, by the rule in [Force Selection Toolbar](../units/force-selection-toolbar.md#a-force-of-several-units-is-a-bordered-group). A group of several units shows its largest unit's picture, with their healthy and injured troops each added together. Once a Force is divided, a group of one unit shows that unit's own name instead, as in "Spearman (30/5)". Notifications for groups that need orders are named the same way. An enemy's undeployed units are never sent to the Player.
+While the Player has undeployed units, the side panel has a **Deployment** tab, and opens at it as the map opens. Its `ForceDeploymentPanel` is headed by the Player's ruler, title first, and lists the units in one section for each area, headed by the area and how many entries it still has to deploy. Clicking a **Forces to deploy** notification opens the tab at that Force's section. A border surrounds each Command, and each of its groups is one entry inside. A Command starts with a group for each of its Unit Types. An entry shows the Force's name and its healthy and injured troops, as in "Settler (30/5)" or "Spearman Command (30/5)". The server sends the name, by the rule in [Force Selection Toolbar](../units/force-selection-toolbar.md#a-force-of-several-units-is-a-bordered-group). A group of several units shows its largest unit's picture, with their healthy and injured troops each added together. When a Command has more than one group, each shows the name of its Unit Type instead, as in "Spearman (30/5)". Notifications for groups that need orders are named the same way. An enemy's undeployed units are never sent to the Player.
 
 The Player deploys by dragging an entry onto the map. What may be dropped where is in [Deploying](combat.md#deploying).
 
@@ -29,7 +29,7 @@ The Player deploys by dragging an entry onto the map. What may be dropped where 
 
 ### Splitting
 
-The rules are in [Dividing a Command or a unit](combat.md#dividing-a-command-or-a-unit).
+The rules are in [Dividing a Command or a unit](combat.md#dividing-a-command-or-a-unit). In both dialogs, parts of different Unit Types cannot be joined or dragged together, and a part that already mixes them has to be separated before the split can be confirmed.
 
 - **Before deployment:** the Split icon, at the top of each Command with something to divide, opens the campaign map's split dialog on the groups as they are now, with each unled unit as a single card.
 - **On the map:** the Split action is in the toolbar of the selected Force. The split dialog shows the nine tiles below the parts, headed "Select destination after split", laid out and drawn as they are on the map but without heights. Tiles that cannot be chosen are hatched in red. Each part has a green tick once it has a tile, and says "Please select destination" until then. Force 1, the part the others are cut from, is always on the current tile and cannot be moved. Every other part has to be dragged onto a tile of its own. A tile closed to a part takes no drop and says why.
@@ -51,7 +51,7 @@ None of these is agreed or built. They follow from the [deployment design](comba
 
 ## Open questions
 
-- With one unit on each tile, a Command takes as many orders to move as the same units outside a Command. Is "move together" needed, and should it work for any selection of units or only for a Command?
+- With one Unit Type on each tile, a Command of several types takes an order to move each of them. Is "move together" needed, and should it work for any selection of units or only for a Command?
 - How is a split or merge started quickly enough to react to the enemy, without opening a dialog each time?
 - How does the map show which units belong to the same Command, and so share sight?
 - How does the map show which parts belong to the same unit, and so can merge?

@@ -562,10 +562,14 @@ export default function BattleMapScreen({
   );
 }
 
-/** Whether a Force has several pieces to regroup, or a commissioned Unit with formations to cut. */
+/** Whether a Force has pieces of one Unit Type to regroup, several types to separate, or a commissioned Unit with formations to cut. */
 function canSplit({ units, pieces }: WaitingForce, divisibleUnits: readonly DivisibleUnit[]): boolean {
+  const unitTypeCount = new Set(units.map((unit) => unit.unitTemplateId)).size;
+  const groupCount = new Set(pieces.map((piece) => piece.battleGroupNumber)).size;
+
   return (
-    pieces.length > 1 ||
+    pieces.length > unitTypeCount ||
+    groupCount < unitTypeCount ||
     divisibleUnits.some(
       ({ unit, template, organisation }) =>
         units.includes(unit) &&

@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Battles.Classes;
 using AscendantEmpire.Application.Features.Military;
 using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
@@ -50,7 +51,7 @@ internal class SetBattleGroupsRequestValidator : Validator<SetBattleGroupsReques
 internal class SetBattleGroupsHandler(ILogger<SetBattleGroupsHandler> logger, IDbContextFactory<AscendantEmpireContext> dbFactory, IMediator mediator)
     : IRequestHandler<SetBattleGroupsRequest, ServiceResultBase>
 {
-    private sealed record UnitToDivide(int Id, int PlayerId, int CommandId, int? BattleId, string Name, Tag? OrganisationTag);
+    private sealed record UnitToDivide(int Id, int PlayerId, int CommandId, int? BattleId, int UnitTemplateId, string Name, Tag? OrganisationTag);
 
     private sealed record PlacedPiece(int? GroupNumber, UnitPiece Piece);
 
@@ -78,6 +79,7 @@ internal class SetBattleGroupsHandler(ILogger<SetBattleGroupsHandler> logger, ID
                 unit.PlayerId,
                 unit.CommandId,
                 unit.BattleId,
+                unit.UnitTemplateId,
                 unit.Name ?? unit.UnitTemplate.DisplayName,
                 unit.UnitTemplate.Compiled!.OrganisationTag))
             .ToListAsync(cancelToken);
@@ -106,6 +108,13 @@ internal class SetBattleGroupsHandler(ILogger<SetBattleGroupsHandler> logger, ID
         if (units[0].BattleId is not int battleId || units.Exists(unit => unit.BattleId != battleId))
         {
             return Refuse(unitIds, ["This force is not in a battle."]);
+        }
+
+        Dictionary<int, int> templateIdsByUnitId = units.ToDictionary(unit => unit.Id, unit => unit.UnitTemplateId);
+
+        if (!request.Groups.All(group => BattleTileRules.CanShareTile(group.Pieces.Select(piece => templateIdsByUnitId[piece.UnitInstanceId]))))
+        {
+            return Refuse(unitIds, [BattleTileRules.ONE_UNIT_TYPE_MESSAGE]);
         }
 
         int commandId = units[0].CommandId;

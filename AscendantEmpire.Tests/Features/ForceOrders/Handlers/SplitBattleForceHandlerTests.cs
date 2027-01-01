@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Battles.Classes;
 using AscendantEmpire.Application.Features.Battles.Services;
 using AscendantEmpire.Application.Features.ForceOrders.BattleActions;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
@@ -184,7 +185,7 @@ internal class SplitBattleForceHandlerTests : InMemoryTestBase
     [TestCase(_SPEARMAN_ID, 50, 50, 60, _CHANGED_MESSAGE, Description = "More cannot be cut out than there is.")]
     public async Task ShouldRefuseACutTheUnitCannotMakeAsync(int templateId, int size, int healthy, int cutSize, string expectedError)
     {
-        await AddPiecesAsync(BuildPiece(1, templateId: templateId, size: size, healthy: healthy), BuildPiece(2));
+        await AddPiecesAsync(BuildPiece(1, templateId: templateId, size: size, healthy: healthy), BuildPiece(2, templateId: templateId));
 
         await AssertRefusedAsync(expectedError, CutPart(null, (501, Math.Max(size - cutSize, 1)), (502, _UNIT_SIZE)), CutPart(MoveDirection.East, (501, cutSize)));
     }
@@ -237,6 +238,18 @@ internal class SplitBattleForceHandlerTests : InMemoryTestBase
         ServiceResultBase result = await SplitAsync(Part(null, 502), Part(MoveDirection.East, 501));
 
         Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.SuccessNoContent), () => string.Join("; ", result.Errors));
+    }
+
+    [Test, Description("A tile holds one Unit Type, so no part may mix them, whether it stays or goes.")]
+    public async Task ShouldRefuseAPartOfSeveralUnitTypesAsync([Values] bool isMixedPartStaying)
+    {
+        await AddPiecesAsync(BuildPiece(1), BuildPiece(2, templateId: _HORSEMAN_ID), BuildPiece(3));
+
+        BattleSplitPart[] parts = isMixedPartStaying
+            ? [Part(null, 501, 502), Part(MoveDirection.East, 503)]
+            : [Part(null, 503), Part(MoveDirection.East, 501, 502)];
+
+        await AssertRefusedAsync(BattleTileRules.ONE_UNIT_TYPE_MESSAGE, parts);
     }
 
     [Test, Description("One part that cannot enter its tile stops the whole split.")]

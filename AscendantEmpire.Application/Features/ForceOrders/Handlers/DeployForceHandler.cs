@@ -92,6 +92,11 @@ internal class DeployForceHandler(ILogger<DeployForceHandler> logger, IDbContext
             return Refuse(request, ["A group can only be deployed whole, and by itself."]);
         }
 
+        if (!BattleTileRules.CanShareTile(pieces.Select(piece => piece.UnitInstance.UnitTemplateId)))
+        {
+            return Refuse(request, [BattleTileRules.ONE_UNIT_TYPE_MESSAGE]);
+        }
+
         if (await BattleTurnQueueQuery.IsTakingTurnAsync(context, request.GameId, request.PlayerId, battleId, cancelToken) == false)
         {
             return Refuse(request, ["You can only deploy during your own battle turn."]);

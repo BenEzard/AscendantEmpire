@@ -521,6 +521,47 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
 
     // ---------------------------------------------------------------------
 
+    [Test, Description("A tile holds one Unit Type, so a Command starts with a group for each of its types, and Units of one type stay together.")]
+    public async Task ShouldGiveEachUnitTypeOfACommandItsOwnGroupAsync()
+    {
+        UnitInstance[] attackers;
+        ServiceResult<int> result;
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            BattleEngagement engagement = await EngagementAsync(context, _playerTurnId, MoveDirection.East);
+            int templateId = engagement.Attackers.Single().UnitTemplateId;
+            int otherTemplateId = await context.CompiledUnitTemplates.Where(compiled => compiled.UnitTemplateId != templateId).Select(compiled => compiled.UnitTemplateId).FirstAsync();
+
+            attackers =
+            [
+                .. engagement.Attackers,
+                NewUnit(_attackingPlayerId, _targetTileId, otherTemplateId, _attackerCommandId),
+                NewUnit(_attackingPlayerId, _targetTileId, templateId, _attackerCommandId)
+            ];
+
+            context.UnitInstances.AddRange(attackers.Skip(1));
+            await context.SaveChangesAsync();
+
+            result = await BuildService(RealBattleWriter()).CommenceAsync(context, engagement with
+            {
+                Attackers = attackers,
+                StepDirectionsByAttackerId = attackers.ToDictionary(attacker => attacker.Id, _ => MoveDirection.East)
+            });
+        }
+
+        Assert.That(result.HasSucceeded, Is.True, () => FailureOf(result));
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+        Dictionary<int, int?> groupNumbersByUnitId = await verify.BattleUnits.ToDictionaryAsync(unit => unit.UnitInstanceId, unit => unit.BattleGroupNumber);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(groupNumbersByUnitId[attackers[1].Id], Is.Not.EqualTo(groupNumbersByUnitId[attackers[0].Id]));
+            Assert.That(groupNumbersByUnitId[attackers[2].Id], Is.EqualTo(groupNumbersByUnitId[attackers[0].Id]));
+        }
+    }
+
     /// <summary>
     /// Stages the attacker's step exactly as the step handler does - moved through the real lifecycle writer and paid for - and then commences the Battle on the same context.
     /// </summary>
@@ -663,19 +704,27 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
     /// <summary>A new, unsaved settler with a full turn and a bit of movement.</summary>
     private UnitInstance NewSettler(int playerId, int tileId, int settlerTemplateId)
     {
-        return TestUnits.WithCommand(new UnitInstance
+        return NewUnit(playerId, tileId, settlerTemplateId, commandId: null);
+    }
+
+    /// <param name="commandId">An existing Command to join, or null for one of its own.</param>
+    private UnitInstance NewUnit(int playerId, int tileId, int templateId, int? commandId)
+    {
+        UnitInstance unit = new()
         {
             GameId = _gameId,
             PlayerId = playerId,
             PopulationAssetId = _civiliansAssetId,
             NationalityPlayerId = playerId,
             CampaignMapTileId = tileId,
-            UnitTemplateId = settlerTemplateId,
+            UnitTemplateId = templateId,
             InitialStrength = _SETTLER_SIZE,
             HealthyCount = _SETTLER_SIZE,
             InjuredCount = 0,
             CampaignMovementRemaining = _STARTING_MOVEMENT
-        });
+        };
+
+        return TestUnits.WithCommand(unit, commandId);
     }
 
     private async Task<int> TileIdAsync(AscendantEmpireContext context, int x, int y)
