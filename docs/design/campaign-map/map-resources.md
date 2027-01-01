@@ -20,7 +20,7 @@ How animals in particular are modelled (which animal goes on the map, the meats 
 > of ebony on specific battle tiles). If we do this, battle map tiles will need a lot more work: they
 > would have to carry their own MapResources, stay consistent with the campaign tile's MapResources,
 > and interact with the battle map TERRAIN actions (clear forest, despoil forest) in
-> [battlefield-maps.md](../battlefield-maps.md).
+> [battle-map/battle-map.md](../battle-map/battle-map.md).
 
 ## MapResourceTypes
 

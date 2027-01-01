@@ -38,7 +38,7 @@ The battle map has the campaign map's three states, unexplored, explored and Wat
 - **Watched ground** is shared only within a Command. A Unit in no Command sees only for itself, so what is drawn depends on which Force is selected, and with nothing selected no enemies are shown. (E.g. an Egyptian cavalry Unit on a hilltop sees two enemies in the valley. When the Player switches to an *unaffiliated* Egyptian infantry Unit, those enemies are no longer shown. The Player may remember where they were, but it's harder.)
 - Specialists attached to a Force can affect vision and other stats (not built yet).
 
-What later features add to this is in [Vision: later plans](../battlefield-maps.md#vision-later-plans).
+What later features add to this is in [Vision: later plans](../battle-map/battle-map.md#vision-later-plans).
 
 ## Strength
 

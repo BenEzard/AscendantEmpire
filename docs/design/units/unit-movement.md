@@ -18,7 +18,7 @@ A Unit has two separate movement pools:
 | `UnitInstance.CampaignMovementRemaining` | The campaign map | `CompiledUnitTemplate.CampaignMovementPoints` |
 | `BattleUnit.BattleMovementRemaining` | A battlefield map | `CompiledUnitTemplate.BattlefieldMovementPoints` |
 
-They are kept apart because they are spent on different maps against different costs, and a Unit drawn into a Battle still holds the campaign movement it will need once the Battle releases it. The battle pool exists only during a Battle, and each piece of a [divided Unit](../battlefield-maps.md#dividing-a-command-or-a-unit) has its own.
+They are kept apart because they are spent on different maps against different costs, and a Unit drawn into a Battle still holds the campaign movement it will need once the Battle releases it. The battle pool exists only during a Battle, and each piece of a [divided Unit](../battle-map/combat.md#dividing-a-command-or-a-unit) has its own.
 
 ### Representation
 
@@ -349,11 +349,11 @@ modifiers.
 - The Force pays for the step and moves onto the tile exactly as an ordinary step would.
 - The tile's battle map is generated if it has never had one, and reused if it has. If it can't be generated, the
   step is refused and nothing moves.
-- The attacker and every enemy Force on the tile, spotted or not, join the Battle (`BattleId`), which is what marks them as in battle — a Force in battle is refused any further campaign step. Each is given a deployment area but no battle map tile; see [battlefield-maps.md](../battlefield-maps.md#starting-positions--interim-placement).
+- The attacker and every enemy Force on the tile, spotted or not, join the Battle (`BattleId`), which is what marks them as in battle — a Force in battle is refused any further campaign step. Each is given a deployment area but no battle map tile; see [battle-map/combat.md](../battle-map/combat.md#starting-positions--interim-placement).
 - A `battle.Battle` is commenced with one participant per player, attacker first, each recording whether it had spotted the enemy (`HadSightAtCommencement`), and its history is recorded, all in the same transaction as the move.
 - A step onto a tile that already has an open Battle is refused. Joining it instead is COMM-4.
 
-Not built: there is no alliance model in battle, so any other player's Force is an enemy; fortifications don't trigger anything; and no battle turn queue is created (COMM-3). See [battlefield-maps.md](../battlefield-maps.md#triggering-a-battle).
+Not built: there is no alliance model in battle, so any other player's Force is an enemy; fortifications don't trigger anything; and no battle turn queue is created (COMM-3). See [battle-map/combat.md](../battle-map/combat.md#triggering-a-battle).
 
 ### Multi-turn move orders
 
@@ -491,7 +491,7 @@ shows the derived value read-only. Removing the column is tracked as **UD-53**.
 
 A deployed Force moves one tile at a time, through `POST /force-orders/battle-step` (`StepBattleForceHandler`). The request names any `BattleUnit` of the Force and one of the eight directions, and everything with troops left in that group moves with it. The Player steps the selected Force with the **numpad** or by **holding** one of the eight tiles around it, as on the campaign map.
 
-Each Unit in the group pays its own [cost](#tile-cost) from its own pool, in the same save as the move and its history. A Force can keep stepping until one of its Units cannot afford another step. [Splitting a deployed Force](../battlefield-maps.md#dividing-a-command-or-a-unit) also spends battle movement: 1 from every Unit in the group, on top of the cost of the step for those that move. When a Unit is cut into formations, each piece starts with what the Unit had left and pays for itself.
+Each Unit in the group pays its own [cost](#tile-cost) from its own pool, in the same save as the move and its history. A Force can keep stepping until one of its Units cannot afford another step. [Splitting a deployed Force](../battle-map/combat.md#dividing-a-command-or-a-unit) also spends battle movement: 1 from every Unit in the group, on top of the cost of the step for those that move. When a Unit is cut into formations, each piece starts with what the Unit had left and pays for itself.
 
 A step is refused, and nothing changes, when:
 
@@ -559,7 +559,7 @@ A half point does not buy half a move: on open ground, 6.5 is six tiles with 0.5
 
 **Built.** A battle is divided into rounds, and each player has one battle turn in each, normally starting with the attacker. During it they can move any of their Forces in any order, each as often as its movement allows. When a round opens, every Unit's movement points are restored (see [The pool](#the-pool--built)).
 
-**Design.** A Unit can **pass** instead of moving, which can increase its strength. See [battlefield-maps.md](../battlefield-maps.md#battle-flow) for round limits and objectives.
+**Design.** A Unit can **pass** instead of moving, which can increase its strength. See [battle-map/combat.md](../battle-map/combat.md#battle-flow) for round limits and objectives.
 
 ### Terrain
 
@@ -577,12 +577,12 @@ A half point does not buy half a move: on open ground, 6.5 is six tiles with 0.5
 
 - Campaign-map movement bonuses and penalties also apply on the battle map.
 - Passive fortifications (palisades, walls, moats, tank traps, horse sticks) block or slow movement, and roads
-  speed it up. See [battlefield-maps.md](../battlefield-maps.md#fortifications).
+  speed it up. See [battle-map/battle-map.md](../battle-map/battle-map.md#fortifications).
 
 ### Boundaries and the safe zone
 
 **Design.** A battlefield map carries a two-tile boundary on each side, taken from the neighbouring campaign tiles
-(see [battlefield-maps.md](../battlefield-maps.md#tile-boundaries-sourced-from-neighbouring-tiles)).
+(see [battle-map/battle-map.md](../battle-map/battle-map.md#tile-boundaries-sourced-from-neighbouring-tiles)).
 
 - Nobody can cross the red border between the central tile and the boundary, attacker or defender (**built**, in `StepBattleForceHandler`). Leaving the battlefield will need a retreat, which is not built.
 - Units placed within a boundary can attack into the central tile but may move only **within their boundary**.

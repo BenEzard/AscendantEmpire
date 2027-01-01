@@ -66,7 +66,7 @@ internal sealed class BattleEngagementService(
         try
         {
             // The battle map first, before anything is placed or saved. The generator returns straight away when the tile already has one, which is what "subsequent battles reuse it" in
-            // docs/design/battlefield-maps.md asks for. It commits on its own connection, so a failure further down leaves a finished map behind - harmless, since the next Battle here reuses it.
+            // docs/design/battle-map/battle-map.md asks for. It commits on its own connection, so a failure further down leaves a finished map behind - harmless, since the next Battle here reuses it.
             ServiceResult<int> battleMapResult = await mediator.Send(new GenerateBattleMapRequest(engagement.GameId, engagement.CampaignMapTileId), cancelToken);
 
             if (battleMapResult.HasSucceeded == false)
@@ -208,7 +208,7 @@ internal sealed class BattleEngagementService(
                 return ServiceResult<int>.Fail(commenceResult.Errors.Prepend(error));
             }
 
-            // Allies, ambushes and sharing vision come later: see "Vision: later plans" in docs/design/battlefield-maps.md.
+            // Allies, ambushes and sharing vision come later: see "Vision: later plans" in docs/design/battle-map/battle-map.md.
             // Still inside the one transaction, so a reveal that fails takes the Battle with it.
             if (tileOwnership.OwnedByPlayerId is int ownerPlayerId && sidePlayerIds.Contains(ownerPlayerId))
             {

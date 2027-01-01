@@ -22,11 +22,13 @@ is settled, some of it is still a working sketch with open questions called out 
 | [units/military-organisation.md](units/military-organisation.md) | Ranks and organisation hierarchies, the officer economy, and how Units and Commands are sized and led. Supersedes the former `units-and-formations.md`. |
 | [units/military-organisation-implementation-notes.md](units/military-organisation-implementation-notes.md) | The implementation notes and outstanding gaps behind the organisation model. |
 | [units/unit-support-and-supply.md](units/unit-support-and-supply.md) | Supply chains and the four support types: fuel, ammunition, food, and medical. |
-| [units/combat.md](units/combat.md) | How combat resolves between units. |
+| [units/combat.md](units/combat.md) | How a single attack resolves between units. |
 | [units/force-context-action-toolbar.md](units/force-context-action-toolbar.md) | The context action toolbar: how the backend decides what a selected Force can do, and how the frontend renders it. |
 | [campaign-map/](campaign-map/README.md) | The campaign map, split by topic: tile geography and biome, tile ownership, depletion of a biome's yields, replenishment, food yield, the support indicator, MapResources and their discovery, vision (sight & detection), and infrastructure. |
 | [intelligence-and-sightings.md](intelligence-and-sightings.md) | What a player learns while they are not looking: witnesses, tracks, fidelity, the report feed, and last-known-position intel. |
-| [battlefield-maps.md](battlefield-maps.md) | How battlefield maps are generated, fortifications, battle flow, objectives, and manoeuvres. |
+| [battle-map/battle-map.md](battle-map/battle-map.md) | The battle map itself: how it comes to exist, its boundaries, terrain, trees and altitude, and fortifications. |
+| [battle-map/combat.md](battle-map/combat.md) | How a battle runs: what starts it, deployment, splitting and merging, the troop cap, battle flow, ambushes, objectives, and manoeuvres. |
+| [battle-map/battle-map-interface.md](battle-map/battle-map-interface.md) | What the Player sees and does on the battle map. |
 | [units/unit-movement.md](units/unit-movement.md) | The source of truth for unit movement: campaign stepping, tile costs, carry and replenishment, and battle movement. |
 | [units/unit-mechanics.md](units/unit-mechanics.md) | Positioning/facing, tactics, fog of war, strength, and ranged attack. |
 | [settlements.md](settlements.md) | Settlement types, founding, construction, territory, and asset banks. |

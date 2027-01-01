@@ -63,7 +63,7 @@ internal class SplitBattleForceRequestValidator : Validator<SplitBattleForceRequ
 /// </summary>
 /// <remarks>
 /// Every piece pays the same for the split, whether it moves or stays. If any part cannot enter its tile, nothing changes. See "Dividing a Command or a unit" in
-/// <c>docs/design/battlefield-maps.md</c>.
+/// <c>docs/design/battle-map/combat.md</c>.
 /// </remarks>
 internal class SplitBattleForceHandler(
     ILogger<SplitBattleForceHandler> logger,

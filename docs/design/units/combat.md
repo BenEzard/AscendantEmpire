@@ -6,6 +6,8 @@ position before combat, see [unit-mechanics.md](unit-mechanics.md); for how Unit
 Commands, see [military-organisation.md](military-organisation.md), and for how a unit is designed
 from components, see [unit-design-system.md](../unit-design/unit-design-system.md).
 
+How a battle as a whole runs, from deployment to its objectives, is in [battle-map/combat.md](../battle-map/combat.md).
+
 > This is a working sketch of the resolution model. Several numbers are provisional and some steps
 > still have open questions called out inline.
 

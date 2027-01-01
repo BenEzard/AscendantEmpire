@@ -46,7 +46,7 @@ internal class SetBattleGroupsRequestValidator : Validator<SetBattleGroupsReques
 /// </summary>
 /// <remarks>
 /// It is free, needs no Turn, and can be repeated until everything is deployed. Only the <see cref="BattleUnit"/> rows are replaced: the Command and its Units never change, so no order is
-/// recorded. See "Dividing a Command or a unit" in <c>docs/design/battlefield-maps.md</c>.
+/// recorded. See "Dividing a Command or a unit" in <c>docs/design/battle-map/combat.md</c>.
 /// </remarks>
 internal class SetBattleGroupsHandler(ILogger<SetBattleGroupsHandler> logger, IDbContextFactory<AscendantEmpireContext> dbFactory, IMediator mediator)
     : IRequestHandler<SetBattleGroupsRequest, ServiceResultBase>

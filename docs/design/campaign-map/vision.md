@@ -276,4 +276,4 @@ ownership, and never starts or advances the occupation timer. See
 [tile-ownership.md](tile-ownership.md#the-attrition-timer).
 
 What happens when the ambush or recon is sprung is in
-[battlefield-maps.md](../battlefield-maps.md#ambush-and-recon-battles).
+[battle-map/combat.md](../battle-map/combat.md#ambush-and-recon-battles).

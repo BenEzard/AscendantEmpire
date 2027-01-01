@@ -6,7 +6,7 @@ looks and what interaction follows.
 
 This is the design for the toolbar as a whole. It offers **Split Force**, **Create Village**, **Establish Camp**, **Battle**, **Initiate Battle**, **Make Contact**, **Manage Cargo** and **Cancel Activity**, and is built to take more.
 
-The battle map has a toolbar of its own, with its own `BattleActionType`. Its actions arrive with the battle map, on each group of `GroupSteps`, and `BattleSplitRules` decides when a split is offered. Only the `ContextActionToolbar` strip and the split dialog are shared with this one. See [Dividing a Command or a unit](../battlefield-maps.md#dividing-a-command-or-a-unit).
+The battle map has a toolbar of its own, with its own `BattleActionType`. Its actions arrive with the battle map, on each group of `GroupSteps`, and `BattleSplitRules` decides when a split is offered. Only the `ContextActionToolbar` strip and the split dialog are shared with this one. See [Dividing a Command or a unit](../battle-map/combat.md#dividing-a-command-or-a-unit).
 
 ## Status
 

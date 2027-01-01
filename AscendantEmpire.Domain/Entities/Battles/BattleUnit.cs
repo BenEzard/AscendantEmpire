@@ -8,7 +8,7 @@ namespace AscendantEmpire.Domain.Entities.Battles;
 /// </summary>
 /// <remarks>
 /// The sizes, troops and wounded of a Unit's rows always add up to the Unit's own, so losses must be taken from both in one save. No row is the original:
-/// the Unit is whatever survives of all of them. See "Dividing a Command or a unit" in <c>docs/design/battlefield-maps.md</c>.
+/// the Unit is whatever survives of all of them. See "Dividing a Command or a unit" in <c>docs/design/battle-map/combat.md</c>.
 /// </remarks>
 public class BattleUnit
 {

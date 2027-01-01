@@ -177,7 +177,7 @@ Rows exist only for Players who have fought on the map. When a Battle commences,
 Indexes:
 - Non-unique on `(PlayerId, BattleMapIndexId)`
 
-**Who can see the battle map.** Only a Player who has fought on it. If one of the sides owns the campaign tile when the Battle starts, `BattleEngagementService` marks the whole map explored for them, attacking or defending. Owning means `OwnedByPlayerId`: a claim or an occupation is not enough. Every other side starts with only what it explored in an earlier Battle there. After that, each time a Player reads the map it explores whatever their Units on it can see ([Vision](#vision)). What allies and ambushers will see is designed in [battlefield-maps.md](design/battlefield-maps.md#vision-later-plans).
+**Who can see the battle map.** Only a Player who has fought on it. If one of the sides owns the campaign tile when the Battle starts, `BattleEngagementService` marks the whole map explored for them, attacking or defending. Owning means `OwnedByPlayerId`: a claim or an occupation is not enough. Every other side starts with only what it explored in an earlier Battle there. After that, each time a Player reads the map it explores whatever their Units on it can see ([Vision](#vision)). What allies and ambushers will see is designed in [battle-map/battle-map.md](design/battle-map/battle-map.md#vision-later-plans).
 
 ### Battle Map Generation (`BattleMapGenerator`)
 
@@ -340,15 +340,15 @@ What a Unit sees on a battle map is worked out on every read by `BattleFieldOfVi
 
 Heights are measured as for line of sight, but a tree doesn't raise the tile it stands on. Exploring is mutual and watching is not: a Unit on a cliff can watch troops below that cannot see it.
 
-**Who shares what.** Explored ground is shared by all of a Player's Forces. Watched ground, and the enemies on it, are shared only within a Command, so a Unit in no Command sees for itself alone. A Command or Unit [divided for the battle](design/battlefield-maps.md#dividing-a-command-or-a-unit) still shares them between all of its groups.
+**Who shares what.** Explored ground is shared by all of a Player's Forces. Watched ground, and the enemies on it, are shared only within a Command, so a Unit in no Command sees for itself alone. A Command or Unit [divided for the battle](design/battle-map/combat.md#dividing-a-command-or-a-unit) still shares them between all of its groups.
 
 | Endpoint | What it does |
 |---|---|
 | `GET /campaign-map/player/tiles/{x}/{y}/battle-map` | The battle map as the Player knows it. Explores what their Units see, then returns every tile, the Player's own Units on the map with their battle movement, what a step onto each explored tile around each of their groups would cost or why it would be refused ([What the client is told](design/units/unit-movement.md#what-the-client-is-told--built-1)), the actions each of those groups can take, those still waiting to be deployed with their deployment areas, Commands and groups, and an observer for each lone Unit and each group of a Command with its Watched tiles and the enemies on them. An unexplored tile is sent with nothing but its position. Answers `404` in the same words whether the tile has no battle map or the Player has not fought on it. |
 | `GET /campaign-map/player/battle-maps` | The campaign tiles whose battle map the Player can open. |
-| `POST /force-orders/deploy` | Puts one waiting Force onto a tile of its deployment area, for good, from where it sees. See [Deploying](design/battlefield-maps.md#deploying). |
+| `POST /force-orders/deploy` | Puts one waiting Force onto a tile of its deployment area, for good, from where it sees. See [Deploying](design/battle-map/combat.md#deploying). |
 | `POST /force-orders/battle-step` | Moves one deployed Force onto a neighbouring tile. Explores nothing itself: the next read of the battle map does. See [Stepping a Force on the battle map](design/units/unit-movement.md#stepping-a-force-on-the-battle-map--built). |
-| `POST /force-orders/battle-split` | Splits one deployed Force, between its Units and their formations, onto the tiles around it. See [Dividing a Command or a unit](design/battlefield-maps.md#dividing-a-command-or-a-unit). |
+| `POST /force-orders/battle-split` | Splits one deployed Force, between its Units and their formations, onto the tiles around it. See [Dividing a Command or a unit](design/battle-map/combat.md#dividing-a-command-or-a-unit). |
 | `GET /dev/battle-map-vision?x=&y=&battleX=&battleY=&sight=` | Development only. The whole battle map, marked with what a Unit of that Sight would watch from one tile. Saves nothing. |
 
 How the client draws it is in [Fog of War](fog-of-war.md#the-battle-map).

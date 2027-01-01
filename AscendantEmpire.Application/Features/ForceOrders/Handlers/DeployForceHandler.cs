@@ -40,7 +40,7 @@ internal class DeployForceRequestValidator : Validator<DeployForceRequest>
 /// Puts one group onto a free tile of its deployment area, for good.
 /// </summary>
 /// <remarks>
-/// It costs no movement and no <c>ForceOrder</c> is recorded. See "Deploying" in <c>docs/design/battlefield-maps.md</c>.
+/// It costs no movement and no <c>ForceOrder</c> is recorded. See "Deploying" in <c>docs/design/battle-map/combat.md</c>.
 /// </remarks>
 internal class DeployForceHandler(ILogger<DeployForceHandler> logger, IDbContextFactory<AscendantEmpireContext> dbFactory) : IRequestHandler<DeployForceRequest, ServiceResultBase>
 {
