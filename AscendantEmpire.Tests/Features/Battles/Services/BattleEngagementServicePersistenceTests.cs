@@ -169,8 +169,8 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
 
             _attackerId = attacker.Id;
             _defenderId = defender.Id;
-            _attackerCommandId = attacker.CommandId!.Value;
-            _defenderCommandId = defender.CommandId!.Value;
+            _attackerCommandId = attacker.CommandId;
+            _defenderCommandId = defender.CommandId;
         }
 
         // GenerateBattleMapHandler takes a context directly rather than a factory.

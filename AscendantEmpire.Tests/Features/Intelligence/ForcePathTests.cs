@@ -44,6 +44,7 @@ internal class ForcePathTests
             Id = id,
             GameId = 1,
             UnitInstanceId = unitInstanceId,
+            CommandId = TestUnits.OwnCommandIdOf(unitInstanceId),
             PlayerId = _PLAYER_ID,
             UnitTemplateId = _UNIT_TEMPLATE_ID,
             EventType = eventType,

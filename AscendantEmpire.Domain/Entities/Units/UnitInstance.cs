@@ -13,12 +13,10 @@ namespace AscendantEmpire.Domain.Entities.Units;
 /// <remarks>
 /// <para>
 /// The "Instance" suffix distinguishes the fielded thing from the <see cref="UnitTemplate"/> it was built from; both are Units in the design
-/// vocabulary and only one of them exists on a map. A Command — two or more Units under a shared command structure — is the sibling concept and
-/// takes no suffix, having no template to be distinguished from.
+/// vocabulary and only one of them exists on a map. A <see cref="Units.Command"/> takes no suffix, having no template to be distinguished from.
 /// </para>
 /// <para>
-/// A Unit and a Command are collectively a <b>Force</b>, which is a category rather than a type: see
-/// <c>docs/work-in-progress/unit-command-terminology.md</c>.
+/// Every Unit is in a Command, and the Command is the <b>Force</b>. A Unit is a building block inside one: see <c>docs/Terminology.md</c>.
 /// </para>
 /// </remarks>
 public class UnitInstance
@@ -158,14 +156,12 @@ public class UnitInstance
     public long CampaignMovementAtTurnStart { get; set; }
 
     /// <summary>
-    /// The <see cref="Units.Command"/> this Unit serves under, or null when it is operating alone.
+    /// The <see cref="Units.Command"/> this Unit is in, which may hold no other Unit.
     /// </summary>
     /// <remarks>
-    /// Null is the ordinary case, not an exceptional one: forming a Command costs an officer from a deliberately scarce pool, so most Units are
-    /// never in one. Units sharing a tile with a null <c>CommandId</c> are a "unit stack" — together by circumstance rather than under one
-    /// commander — and get none of a Command's shared vision or bonuses.
+    /// A new Unit that sets neither this nor <see cref="Command"/> compiles, and the foreign key then refuses the save.
     /// </remarks>
-    public int? CommandId { get; set; }
+    public int CommandId { get; set; }
 
     /// <summary>
     /// The Structure this Unit is building, or null when it is not building anything.
@@ -190,7 +186,7 @@ public class UnitInstance
     public Asset PopulationAsset { get; set; } = null!;
     public Player Nationality { get; set; } = null!;
     public CampaignMap CampaignMap { get; set; } = null!;
-    public Command? Command { get; set; }
+    public Command Command { get; set; } = null!;
     public StructureInstance? BuildingStructureInstance { get; set; }
     public Settlement? HomeSettlement { get; set; }
     public Battle? Battle { get; set; }

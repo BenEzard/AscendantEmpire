@@ -155,6 +155,20 @@ internal class ForceLifecycleWriterPersistenceTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("The database refuses a Unit with no Command, because every Force is a Command and the compiler cannot catch a Unit that forgets one.")]
+    public async Task ShouldRefuseAUnitWithNoCommandAsync()
+    {
+        UnitInstance unit = NewSettler(await FirstTileIdAsync());
+        unit.Command = null!;
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        context.UnitInstances.Add(unit);
+
+        DbUpdateException? exception = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+
+        Assert.That(exception!.InnerException?.Message, Does.Contain("FK_UnitInstances_Commands_CommandId"));
+    }
+
     [Test, Description("A destroyed Force's rows keep its id after the hard delete, because the column has no foreign key to clear it or block the delete.")]
     public async Task ShouldKeepAForcesIdOnItsHistoryAfterItIsDestroyedAsync()
     {
@@ -270,6 +284,7 @@ internal class ForceLifecycleWriterPersistenceTests : GameSqlServerTestBase
         {
             GameId = _gameId,
             UnitInstanceId = startingForce.Id,
+            CommandId = startingForce.CommandId,
             PlayerId = startingForce.PlayerId,
             UnitTemplateId = startingForce.UnitTemplateId,
             EventType = eventType,

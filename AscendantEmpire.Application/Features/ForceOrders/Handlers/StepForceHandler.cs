@@ -541,8 +541,7 @@ internal class StepForceHandler(
             logger.LogInformation("Unit Instance Id {UnitInstanceId} refused entry to {Tile}: {Refusal}", steppingUnit.Unit.Id, step.Target.Describe(), refusal.Reason);
         }
 
-        // The reason names no Unit, which only a Command needs.
-        return steppingUnit.Unit.CommandId is null ? refusal.Reason : $"{steppingUnit.Description}: {refusal.Reason}";
+        return $"{steppingUnit.Description}: {refusal.Reason}";
     }
 
     /// <summary>

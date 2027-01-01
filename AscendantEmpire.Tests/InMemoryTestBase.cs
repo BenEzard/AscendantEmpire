@@ -131,12 +131,12 @@ public abstract class InMemoryTestBase
                 if (entry.State is EntityState.Added or EntityState.Modified && IsCommandSaved(context, entry.Entity.CommandId) == false)
                 {
                     throw new InvalidOperationException(
-                        $"Unit Instance Id {entry.Entity.Id} names Command Id {entry.Entity.CommandId?.ToString() ?? "null"}, which does not exist. Build the Unit with TestUnits.WithCommand, and save any Command it shares.");
+                        $"Unit Instance Id {entry.Entity.Id} names Command Id {entry.Entity.CommandId}, which does not exist. Build the Unit with TestUnits.WithCommand, and save any Command it shares.");
                 }
             }
         }
 
-        private static bool IsCommandSaved(DbContext context, int? commandId)
+        private static bool IsCommandSaved(DbContext context, int commandId)
         {
             EntityEntry<Command>? tracked = context.ChangeTracker.Entries<Command>().FirstOrDefault(entry => entry.Entity.Id == commandId);
 

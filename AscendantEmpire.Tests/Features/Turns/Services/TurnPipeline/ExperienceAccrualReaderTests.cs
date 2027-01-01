@@ -250,6 +250,7 @@ internal class ExperienceAccrualReaderTests : InMemoryTestBase
             Id = _nextRowId++,
             GameId = _GAME_ID,
             UnitInstanceId = unitInstanceId,
+            CommandId = TestUnits.OwnCommandIdOf(unitInstanceId),
             PlayerId = _PLAYER_ID,
             UnitTemplateId = 1,
             EventType = eventType,

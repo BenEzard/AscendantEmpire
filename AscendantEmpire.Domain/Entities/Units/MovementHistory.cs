@@ -71,13 +71,13 @@ public class MovementHistory
     public int UnitTemplateId { get; set; }
 
     /// <summary>
-    /// The Command the Force was in when the event happened, or null when it was in none.
+    /// The Command the Unit was in when the event happened.
     /// </summary>
     /// <remarks>
-    /// A Unit in a Command is spotted through the Command, so the fold needs this to find who had spotted a Unit that has since been deleted. Not a foreign key, for the same reason as
-    /// <see cref="UnitInstanceId"/>.
+    /// A Unit is spotted through its Command, so the fold needs this to find who had spotted a Unit that has since been deleted. Not a foreign key, for the same reason as
+    /// <see cref="UnitInstanceId"/>, so it is <c>required</c>: the database would accept a forgotten one as 0.
     /// </remarks>
-    public int? CommandId { get; set; }
+    public required int CommandId { get; set; }
 
     public ForceHistoryEventType EventType { get; set; }
 

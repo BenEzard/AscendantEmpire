@@ -23,6 +23,7 @@ apart and joined by a single positional rule:
   formation's size — it only limits it.
 * **Officer** — a person with a permanent movement domain and a rank, grown from combat. Officers lead a Command from above its Units. There are none inside a Unit or its formations.
 * **Population cap** — how many officers of each rank a player may hold at once.
+* **Command** — what stands on a tile and moves as one `Force`. Every Unit is in exactly one, so a Unit by itself is a Command of one. A Command may have no commander.
 
 For **Commissioned** structures, the join between shape and seniority is **positional**: *tier N can be no larger than a Rank-N officer may lead*. It limits sizes only, and puts no officer in the tier. **Unled** structures never enter that join — see [Leadership model](#leadership-model).
 
@@ -97,7 +98,7 @@ The leadership model is **authored on the tag**, never on the player's structure
 lived on player-editable data, a player could toggle Infantry to Unled and walk out of the
 entire officer economy.
 
-`Command` is structurally unaffected: a Command's commander is external to its Units, so an unled scout can still sit inside a Command, and the *(max tiers)+1* top rank is unchanged.
+`Command` is structurally unaffected: a Command's commander is external to its Units, so an unled scout is in a Command like any other Unit, and the *(max tiers)+1* top rank is unchanged.
 
 **Counting towards the troop limit.** Every tag counts unless it says otherwise (`CountsTowardsCommandLimit`), and only an Unled tag may say otherwise, so no soldier organisation can be exempted. `settler` is exempt; `scout` counts. The limit itself is under [A Command's troop limit](#a-commands-troop-limit).
 
@@ -292,6 +293,7 @@ Two kinds of names are in play, and it matters which is which:
 location and authorised organisation; one instance built from a Unit Template. Its internal
 shape *is* the tiers of the OrganisationStructure the template points at.
 
+* Is a building block inside one Command, never a Force by itself.
 * Has one or more bottom-tier formations, and no officer of its own.
 * **Authorised Strength** — set at creation, bounded by the tier floor and rank ceiling.
 * **Current Strength** — falls with casualties.
@@ -304,19 +306,15 @@ shape *is* the tiers of the OrganisationStructure the template points at.
 * Bottom-tier formations persist through casualties, are not recalculated automatically, and
   may merge or disband during reorganisation (disbanded, merged, or critically depleted).
 
-**Command** — a collection of one or more `Units` operating under a shared command structure on
-the same Campaign Tile. This is the layer that consumes the **(max tiers)+1** top rank.
+**Command** — a collection of one or more `Units` operating under a shared command structure on the same Campaign Tile. Every Force is a Command. This is the layer the **(max tiers)+1** top rank is for.
 
-* Has one Command Commander, whose rank sets the **max total strength**, **max number of
-  Units**, and **max attached Specialists**.
+* Has at most one Command Commander, whose rank sets the **max total strength**, **max number of Units**, and **max attached Specialists**. It may have none, and a Command of only Unled Units never has one.
+* Several Commands of one player can stand on the same tile. Each is a Force of its own.
 * A Command's `Sight` is the **maximum** `Sight` of the Units within it — the best-placed pair of eyes
   sees for the whole Command, rather than their ranges being added together. See
   [Vision on the campaign map](../campaign-map/vision.md) for the full set of rules.
 * `Detection` sharing within a Command is designed but **not yet implemented** — Detection currently
   plays no part in what a player can see.
-
-**Unit Stack** — multiple `Units` on the same Campaign Tile that are **not** combined into a
-`Command`.
 
 ### Example tier labels (customisable per structure)
 

@@ -847,7 +847,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        return await context.UnitInstances.Where(unit => unit.Id == unitId).Select(unit => unit.CommandId!.Value).SingleAsync();
+        return await context.UnitInstances.Where(unit => unit.Id == unitId).Select(unit => unit.CommandId).SingleAsync();
     }
 
     private async Task<int> BattleUnitIdAsync(int unitId)

@@ -223,23 +223,6 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("A Unit with no Command is refused before anything is staged or a sequence is spent, along with any Unit beside it, so a path that forgets one fails loudly.")]
-    public async Task ShouldWriteNothingWhenAUnitHasNoCommandAsync([Values] bool isDuringATurn, [Values] bool isBesideAUnitInACommand)
-    {
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-
-        UnitInstance[] forces = isBesideAUnitInACommand ? [NewForce(), NewUnitWithoutACommand()] : [NewUnitWithoutACommand()];
-
-        ServiceResultBase result = await _writer.CreateAsync(context, forces, isDuringATurn ? _PLAYER_TURN_ID : null);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(result.HasSucceeded, Is.False);
-            Assert.That(context.ChangeTracker.Entries(), Is.Empty);
-            await _playerTurnService.DidNotReceive().AllocateSequenceAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
-        }
-    }
-
     [Test, Description("A Unit may join a Command that is already saved, naming it only by id, or bring a new one that has no id yet.")]
     public async Task ShouldCreateAUnitInASavedOrANewCommandAsync([Values] bool isCommandSaved)
     {

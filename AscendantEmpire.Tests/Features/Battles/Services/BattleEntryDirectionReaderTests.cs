@@ -95,6 +95,7 @@ internal class BattleEntryDirectionReaderTests : InMemoryTestBase
         {
             GameId = _GAME_ID,
             UnitInstanceId = unitId,
+            CommandId = TestUnits.OwnCommandIdOf(unitId),
             EventType = ForceHistoryEventType.Moved,
             FromCampaignMapTileId = fromTileId,
             CampaignMapTileId = _battleTileId,

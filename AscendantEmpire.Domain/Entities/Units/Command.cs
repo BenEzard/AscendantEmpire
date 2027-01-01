@@ -13,13 +13,11 @@ namespace AscendantEmpire.Domain.Entities.Units;
 /// <c>*Request</c> and handled by <c>*Handler</c> — so the name is free, but it is worth saying once.
 /// </para>
 /// <para>
-/// A Command and a <see cref="UnitInstance"/> are collectively a <b>Force</b>: whatever occupies a tile and moves as one. Force is a category
-/// rather than a type, so there is no shared base here — see <c>docs/work-in-progress/unit-command-terminology.md</c>.
+/// A Command is a <b>Force</b>: what occupies a tile and moves as one. Every <see cref="UnitInstance"/> is in exactly one, so a Unit by itself is a
+/// Command of one. See <c>docs/Terminology.md</c>.
 /// </para>
 /// <para>
-/// Forming a Command is always <b>deliberate</b>. A lone Unit is never automatically wrapped in one, because a Command consumes an officer of the
-/// <i>(max tiers)+1</i> top rank and that pool is deliberately scarce. A player may still choose to form one around a single Unit; the design
-/// permits it and it is simply rarely worth the officer.
+/// A Command may have no commander, so being in one costs no officer. A Command of only Unled Units never has one.
 /// </para>
 /// <para>
 /// <b>The commanding officer is deliberately absent.</b> The design gives a Command one Command Commander whose rank sets its maximum total

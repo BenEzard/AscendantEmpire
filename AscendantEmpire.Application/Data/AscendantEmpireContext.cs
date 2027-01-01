@@ -4048,15 +4048,13 @@ public class AscendantEmpireContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction)
                 .HasConstraintName("FK_UnitInstances_Player_NationalityPlayerId");
 
-            // Every new Unit is in a Command, which the lifecycle writer enforces while this is still nullable.
             entity.HasOne(e => e.Command)
                 .WithMany(c => c.Units)
                 .HasForeignKey(e => e.CommandId)
                 .OnDelete(DeleteBehavior.NoAction)
                 .HasConstraintName("FK_UnitInstances_Commands_CommandId");
 
-            entity.HasIndex(e => e.CommandId)
-                .HasFilter("[CommandId] IS NOT NULL");
+            entity.HasIndex(e => e.CommandId);
 
             // Most Units build nothing, hence nullable and filtered; unique because a Structure has one builder at most.
             entity.HasOne(e => e.BuildingStructureInstance)

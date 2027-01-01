@@ -111,7 +111,6 @@ internal class CreateCommandHandlerTests :GameSqlServerTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(unit.PlayerId, Is.EqualTo(_playerId));
-            Assert.That(unit.CommandId, Is.Not.Null, "A Unit recruited by itself is still in a Command.");
             Assert.That(unit.CampaignMapTileId, Is.EqualTo(_tileId));
             Assert.That(unit.UnitTemplateId, Is.EqualTo(_settlerTemplateId));
             Assert.That(unit.HealthyCount, Is.EqualTo(_TROOPS));

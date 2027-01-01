@@ -1201,7 +1201,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        return await context.UnitInstances.Where(unit => unit.Id == unitInstanceId).Select(unit => unit.CommandId!.Value).SingleAsync();
+        return await context.UnitInstances.Where(unit => unit.Id == unitInstanceId).Select(unit => unit.CommandId).SingleAsync();
     }
 
     /// <summary>Everything founding writes, as text, so a refusal can be shown to have changed none of it.</summary>

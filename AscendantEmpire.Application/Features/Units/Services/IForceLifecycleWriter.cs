@@ -67,7 +67,7 @@ public interface IForceLifecycleWriter
     /// be discarded.
     /// </para>
     /// </remarks>
-    /// <param name="forces">New, unsaved Forces. A Force that already has an id is refused, since it cannot be created twice, and so is a Unit with no Command. A new Command is saved with its Units.</param>
+    /// <param name="forces">New, unsaved Forces. A Force that already has an id is refused, since it cannot be created twice. A new Command is saved with its Units.</param>
     /// <param name="playerTurnId">The open Turn to record the creation against, or <see langword="null"/> for a placement outside any Turn.</param>
     Task<ServiceResultBase> CreateAsync(AscendantEmpireContext context, IReadOnlyCollection<UnitInstance> forces, int? playerTurnId, CancellationToken cancelToken = default);
 

@@ -6,17 +6,17 @@ Where a definition rules out a near-synonym, the ban is part of the definition. 
 
 ## Forces — what stands on a tile
 
-* `Unit` - one fielded body of soldiers, built from a single `Unit Template`, standing on one tile. Soldiers within a Unit were trained at the same time, in the same location, to the same template. A Unit moves as one on the Campaign Map and can separate into its constituent formations during a battle on a Battle Map. Modelled by the `UnitInstance` entity, whose suffix distinguishes the fielded thing from the `Unit Template` it was built from.
+* `Unit` - one fielded body of soldiers, built from a single `Unit Template`, standing on one tile. Soldiers within a Unit were trained at the same time, in the same location, to the same template. A Unit is a building block inside a `Command`: every Unit is in exactly one, and is never a `Force` by itself. It moves with its Command on the Campaign Map and can separate into its constituent formations during a battle on a Battle Map. Modelled by the `UnitInstance` entity, whose suffix distinguishes the fielded thing from the `Unit Template` it was built from.
 
-* `Command` - one or more `Units` operating under a shared command structure on a single Campaign Tile, led by a commanding officer whose rank bounds how many Units it may contain and how many `Specialists` may be attached. A Command is always **optional and deliberate**: a Unit standing alone is never *automatically* wrapped in a Command of one, because a Command consumes an officer from a deliberately scarce pool. A player may still choose to form one around a single Unit — the design permits it, it is simply rarely worth the officer.
+* `Command` - one or more `Units` operating under a shared command structure on a single Campaign Tile. A Unit by itself is a Command of one. A Command **may have no commander**, and one of only Unled Units never has one, so being in a Command costs no officer. Where there is a commander, their rank bounds how many Units it may contain and how many `Specialists` may be attached.
 
-* `Force` - the umbrella term for *either a Unit or a Command*: whatever occupies a tile and moves as one. It is a category, not a type - there is no Force entity, no base class and no polymorphic foreign key. In code it is the `RecordType` discriminator (`Unit` or `Command`, and note that `Structure` is a record type but not a Force) plus the flat projections that carry either, such as `ObservedForce` and `MapObserver`.
+* `Force` - whatever occupies a tile and moves as one, which is **always a `Command`**. It is a word, not a type: there is no Force entity, and the entity behind it is `Command`. Names such as `ObservedForce` and `ForceOrder` use it. A `Structure` is not a Force.
 
 * `troops` - the soldiers in a Unit. Lower case, a mass noun, and never a group: a Unit contains troops, it is not one. This is the sense in `HealthyTroops` and `InjuredTroops`, and in "a Force of 100 troops". **Never "individuals"**: that word was tried for the same thing and dropped, and identifiers still carrying it (`_HUMAN_FOOD_PER_INDIVIDUAL`) are to be brought back to "troop" when their file is next changed.
 
-> **Retired terms.** `Formation` (which meant a group of Units in some documents, a grouping inside a Unit in others, and a synonym for Unit in a third), `Contingent`, and `Troop` used as the name of a group. See [work-in-progress/unit-command-terminology.md](work-in-progress/unit-command-terminology.md) for the reasoning and the migration.
+> **Retired terms.** `Formation` (which meant a group of Units in some documents, a grouping inside a Unit in others, and a synonym for Unit in a third), `Contingent`, `Troop` used as the name of a group, and "unit stack". See [work-in-progress/unit-command-terminology.md](work-in-progress/unit-command-terminology.md) for the reasoning and the migration.
 >
-> Two survive as prose only, never as types. **"Unit stack"** means Units sharing a tile that are *not* under one Command. **"formation"**, lower-case, survives solely inside [military-organisation.md](design/units/military-organisation.md), where it is defined narrowly as a grouping of soldiers at one tier *inside* a Unit — a company, a platoon. That is a real thing the model needs a noun for and it is none of the four terms above, since "tier" names the level rather than what sits at it. It appears nowhere else.
+> One survives as prose only, never as a type. **"formation"**, lower-case, survives solely inside [military-organisation.md](design/units/military-organisation.md), where it is defined narrowly as a grouping of soldiers at one tier *inside* a Unit — a company, a platoon. That is a real thing the model needs a noun for and it is none of the four terms above, since "tier" names the level rather than what sits at it. It appears nowhere else.
 
 ## Vision — who sees what
 
@@ -26,7 +26,7 @@ Where a definition rules out a near-synonym, the ban is part of the definition. 
 
 * `Explored` - ground a Player has seen at least once, on either map. They know its terrain for good. The opposite is **unexplored**. Ground is **fully explored** when a Player knows all of a map's terrain, which says nothing about the enemies on it. Never "full vision" or "perfect vision" for this.
 
-* `Watched` - ground an Observer can see right now, on either map. It ends when the Observer leaves or its view is blocked. On the campaign map it is shared by all of a Player's Observers. On a battle map it belongs to one Command or lone Unit.
+* `Watched` - ground an Observer can see right now, on either map. It ends when the Observer leaves or its view is blocked. On the campaign map it is shared by all of a Player's Observers. On a battle map it belongs to one Command.
 
 * `Detection` - how well an Observer spots enemy Forces within its Sight. Structures detect as well as Forces do. Campaign map only: a battle map has no detection.
 

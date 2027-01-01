@@ -267,7 +267,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
             Assert.That(units, Has.Count.EqualTo(4));
             Assert.That(units.Take(2).Select(unit => unit.CommandId), Is.All.EqualTo(commandId));
             Assert.That(units[0].Command!.Name, Is.EqualTo(_COMMAND_NAME));
-            Assert.That(units[2].CommandId, Is.Not.Null.And.Not.EqualTo(commandId).And.EqualTo(units[3].CommandId));
+            Assert.That(units[2].CommandId, Is.Not.EqualTo(commandId).And.EqualTo(units[3].CommandId));
             Assert.That((units[2].Command!.Name, units[2].Command!.OwnerPlayerId, units[2].Command!.CampaignMapTileId), Is.EqualTo(((string?)null, _playerId, _tileId)));
             Assert.That(units.Select(unit => unit.CampaignMovementRemaining), Is.All.Zero, "Splitting takes the whole turn, from uncut Units too.");
         }
@@ -323,8 +323,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(units.Select(unit => unit.InitialStrength), Is.EqualTo(new[] { 30, 10, 10 }));
-            Assert.That(units[0].CommandId, Is.Not.Null);
-            Assert.That(units[1].CommandId, Is.Not.Null.And.Not.EqualTo(units[0].CommandId).And.EqualTo(units[2].CommandId));
+            Assert.That(units[1].CommandId, Is.Not.EqualTo(units[0].CommandId).And.EqualTo(units[2].CommandId));
             Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)null, units[0].CommandId)));
         }
     }
@@ -462,7 +461,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
             Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)null, commandId)));
             Assert.That(order.Participants.Select(participant => participant.UnitInstanceId), Is.EquivalentTo(units.Select(unit => unit.Id)));
             Assert.That(createdUnitIds, Is.EquivalentTo(newUnitIds));
-            Assert.That(units.Select(unit => unit.CommandId), Is.Unique.And.All.Not.Null);
+            Assert.That(units.Select(unit => unit.CommandId), Is.Unique);
             Assert.That(units.Select(unit => unit.CommandId), Is.SubsetOf(spotted.Select(row => row.CommandId)));
             Assert.That(spotted.Select(row => (row.PlayerId, row.SpottedAtRound, row.SpottedAtTurnSequence)), Is.All.EqualTo((_otherPlayerId, 1, 3)));
         }
@@ -519,7 +518,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         {
             Assert.That(units.Select(unit => unit.InitialStrength), Is.EqualTo(new[] { 50, 100, 50 }));
             Assert.That(units.Take(2).Select(unit => unit.CommandId), Is.All.EqualTo(commandId));
-            Assert.That(units[2].CommandId, Is.Not.Null.And.Not.EqualTo(commandId));
+            Assert.That(units[2].CommandId, Is.Not.EqualTo(commandId));
         }
     }
 
@@ -557,7 +556,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         List<PlayerSpottedForce> rows = await context.PlayerSpottedForces.AsNoTracking().Where(row => row.GameId == _gameId).ToListAsync();
-        IEnumerable<int?> resultingCommandIds = (await GetUnitsAsync()).Select(unit => unit.CommandId).Distinct();
+        IEnumerable<int> resultingCommandIds = (await GetUnitsAsync()).Select(unit => unit.CommandId).Distinct();
 
         using (Assert.EnterMultipleScope())
         {

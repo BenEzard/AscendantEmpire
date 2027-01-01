@@ -891,6 +891,7 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             {
                 GameId = gameId,
                 UnitInstanceId = unit.Id,
+                CommandId = unit.CommandId,
                 PlayerId = unit.PlayerId,
                 UnitTemplateId = unit.UnitTemplateId,
                 EventType = ForceHistoryEventType.Created,
@@ -902,6 +903,7 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             {
                 GameId = gameId,
                 UnitInstanceId = unit.Id,
+                CommandId = unit.CommandId,
                 PlayerId = unit.PlayerId,
                 UnitTemplateId = unit.UnitTemplateId,
                 EventType = ForceHistoryEventType.Moved,
@@ -1378,6 +1380,7 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
             BattleId = battle.Id,
             BattleUnitId = 1,
             UnitInstanceId = unit.Id,
+            CommandId = unit.CommandId,
             PlayerId = view.PlayerId,
             UnitTemplateId = unit.UnitTemplateId,
             FromBattleMapTileId = view.BattleMapId,

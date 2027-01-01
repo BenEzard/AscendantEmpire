@@ -61,7 +61,7 @@ internal class ForceSightingFoldService(
                 .ToListAsync(cancelToken);
 
             Dictionary<int, int> healthyTroopsByUnitInstanceId = livingForces.ToDictionary(force => force.Id, force => force.HealthyCount);
-            Dictionary<int, int?> commandIdByUnitInstanceId = rows.GroupBy(row => row.UnitInstanceId).ToDictionary(group => group.Key, group => group.MaxBy(row => row.TurnSequence)!.CommandId);
+            Dictionary<int, int> commandIdByUnitInstanceId = rows.GroupBy(row => row.UnitInstanceId).ToDictionary(group => group.Key, group => group.MaxBy(row => row.TurnSequence)!.CommandId);
 
             // A deleted Force keeps the Command its last row names.
             foreach (var force in livingForces)

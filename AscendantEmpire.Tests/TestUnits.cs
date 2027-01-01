@@ -17,14 +17,14 @@ internal static class TestUnits
     /// <param name="commandId">The Command to join, which the test saves itself. Null gives the Unit its own.</param>
     internal static UnitInstance WithCommand(UnitInstance unit, int? commandId = null)
     {
-        if (unit.CommandId is not null || unit.Command is not null)
+        if (unit.CommandId != 0 || unit.Command is not null)
         {
             throw new ArgumentException("The Unit already has a Command. Name it through commandId instead.", nameof(unit));
         }
 
-        if (commandId is not null)
+        if (commandId is int existingCommandId)
         {
-            unit.CommandId = commandId;
+            unit.CommandId = existingCommandId;
 
             return unit;
         }

@@ -455,10 +455,13 @@ internal class CombatSightingFoldServiceTests : GameSqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
+        int commandId = await context.UnitInstances.Where(unit => unit.Id == unitInstanceId).Select(unit => unit.CommandId).SingleAsync();
+
         context.MovementHistory.AddRange(moves.Select(move => new MovementHistory
         {
             GameId = _gameId,
             UnitInstanceId = unitInstanceId,
+            CommandId = commandId,
             PlayerId = _actingPlayerId,
             UnitTemplateId = _settlerTemplateId,
             EventType = ForceHistoryEventType.Moved,

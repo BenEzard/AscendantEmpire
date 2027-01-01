@@ -105,12 +105,9 @@ Two things had to be settled before any of it could be written, and both changed
   bare rank column now would invent a shape the real relationship may not want, and none of those limits are
   enforced anywhere regardless. It gains an officer reference when officers are modelled.
 - **The roadmap and `Terminology.md` said "two or more Units"; `military-organisation.md` says "one or more".**
-  The design doc wins. The "not wrapped in a Command of one" ruling was about *automatic* wrapping — a player
-  may still deliberately form a Command around a single Unit, it is just rarely worth the officer. Corrected in
-  both places.
+  The design doc wins: a Unit by itself is a Command of one.
 
-What landed: the `Command` entity (`units.Commands`), `UnitInstance.CommandId` nullable with a filtered index,
-and on `ForceOrder` a nullable `UnitInstanceId` beside a new nullable `CommandId`, with
+What exists: the `Command` entity (`units.Commands`), a required `UnitInstance.CommandId`, and on `ForceOrder` a nullable `UnitInstanceId` beside a new nullable `CommandId`, with
 `CK_ForceOrders_UnitOrCommandXor` and two filtered indexes. Migration `TM-6_AddCommandAndForceOrderTarget` is
 purely additive — no drop, no data loss — and its `AlterColumn` to nullable is safe because every existing row
 has a Unit and no Command, so the XOR holds the moment the constraint is added.
@@ -133,37 +130,25 @@ Outstanding and Ben's to run: applying `TM-6_AddCommandAndForceOrderTarget`, and
 | Term | Means | Status in code |
 |---|---|---|
 | **UnitInstance** | One fielded body of soldiers, built from one `UnitTemplate`, standing on one tile. | First-class entity (today misnamed `TroopInstance`). |
-| **Command** | Two or more Units under a shared command structure on one campaign tile, led by a commanding officer whose rank bounds its size and attached specialists. | Does not exist yet — stage 6. |
-| **Force** | Umbrella word for *"a Unit or a Command"*. **No entity, no base class, no polymorphic FK.** | A category over `RecordType`, plus flat projections that may carry the name. |
+| **Command** | One or more Units under a shared command structure on one campaign tile. Every Unit is in exactly one. It may have no commander; where it has one, their rank bounds its size and attached specialists. | First-class entity. |
+| **Force** | What occupies a tile and moves as one, which is always a Command. **No entity of its own.** | `Command`, plus flat projections that may carry the name. |
 | **troops** | Individual soldiers. Lower-case, mass noun, never a group. | Already correct in `HealthyTroops` / `InjuredTroops`. |
 
 **Retired outright:** `Formation`, `Contingent`, `Troop`-as-a-group, `Force` as a `RecordType` member,
-`TroopInstance`.
+`TroopInstance`, "unit stack".
 
-**Kept as prose only:** "unit stack", meaning Units sharing a tile that are *not* under one Command. Not a type.
-
-### Force is a category, not an enum member
-
-Worth stating precisely, because the two are easy to conflate and an earlier draft of this document did:
+### Force is not an enum member
 
 - **`RecordType`** says which kind of record this is: `Unit`, `Command` or `Structure`.
-- **Force** is the *category* covering `Unit` and `Command`. It has no enum member and no entity.
-- So "is this a Force?" is `RecordType is Unit or Command` — a test **over** the enum, never a member **of** it.
-  `Structure` is a `RecordType` and is not a Force, which is exactly why `RecordType` is the broader concept.
+- **Force** has no enum member and no entity. Every Force is a `Command`, and a `Unit` is a building block inside one.
 
-The "no type" rule is about the **domain**: no `Force` entity, no base class, no polymorphic foreign key. A
-*projection* that genuinely describes either kind may carry the umbrella name, because that is precisely what it
-describes — hence `ObservedForce` and `DTForceStub` at stage 4.
+A *projection* that describes a Force, or a Unit as part of one, may carry the name, as `ObservedForce` and `DTForceStub` do.
 
 ### Rulings taken
 
-1. **A lone Unit is not wrapped in a Command of one.** A Command consumes the *(max tiers)+1* top officer rank
-   (`PlayerOfficerRank.MAX_LEVEL`), so a Command per lone scout would need a Rank-6 officer each and would
-   destroy the officer scarcity the whole model rests on. Command stays optional — which is precisely why an
-   umbrella is needed at all.
+1. **Every Unit is in a Command, and a Unit by itself is a Command of one.** A Command may have no commander, so this costs no officer and leaves officers as scarce as they were. The database enforces it: `UnitInstance.CommandId` is required.
 
-2. **The umbrella is a word, not a type**, in the sense set out above. Where code must handle either, it takes a
-   **flat projection** plus the `RecordType` discriminator. See [Why a word is enough](#why-a-word-is-enough).
+2. **Force is a word, not a type**, in the sense set out above. See [Why a word is enough](#why-a-word-is-enough).
 
 3. **A Force order targets exactly one of a Unit or a Command** — nullable `UnitInstanceId` *and* nullable
    `CommandId` on the order row, with a check constraint enforcing exactly one non-null. Chosen over fanning a
@@ -437,7 +422,7 @@ constraints renamed to match. The `troops` schema is dropped. One migration.
 earlier stages are shaped as they are.
 
 - New `Command` entity: game, player, campaign tile, commanding officer, member Units.
-- `UnitInstance.CommandId`, nullable — a Unit under no Command is the ordinary case.
+- `UnitInstance.CommandId`, required — every Unit is in a Command.
 - `ForceOrder` gains nullable `CommandId` beside the now-nullable `UnitInstanceId`, with a check constraint
   `(UnitInstanceId IS NOT NULL AND CommandId IS NULL) OR (UnitInstanceId IS NULL AND CommandId IS NOT NULL)` —
   the same XOR shape `CK_Asset_GroupOrCategoryXor` already uses in the assets schema, so it is a pattern

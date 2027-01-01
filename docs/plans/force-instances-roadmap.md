@@ -175,11 +175,11 @@ the Command rather than fanning it out to members.
 
 | Route | Purpose |
 |---|---|
-| `POST /commands` | Form a Command from `unitInstanceIds[]` and an optional name. Validates: same tile, same player, same game, none already in a Command. |
+| `POST /commands` | Form a Command from `unitInstanceIds[]` and an optional name, taking each Unit out of the Command it is in. Validates: same tile, same player, same game. |
 | `GET /commands/{commandId}` | Read one, with its members. |
 | `POST /commands/{commandId}/units` | Join one or more Units standing on the same tile. |
-| `DELETE /commands/{commandId}/units/{unitInstanceId}` | Detach one Unit; it becomes a lone Force on the tile. |
-| `DELETE /commands/{commandId}` | Disband — every member becomes a lone Force. The row is deleted, not soft-deleted, until Phase 10 gives it a history worth preserving. |
+| `DELETE /commands/{commandId}/units/{unitInstanceId}` | Detach one Unit into a new Command of its own on the tile. |
+| `DELETE /commands/{commandId}` | Disband — every member gets a new Command of its own. The row is deleted, not soft-deleted, until Phase 10 gives it a history worth preserving. |
 
 ### Projection work in the same phase
 

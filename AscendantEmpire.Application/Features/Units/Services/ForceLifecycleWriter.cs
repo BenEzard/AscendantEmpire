@@ -112,16 +112,6 @@ internal class ForceLifecycleWriter(
             return ServiceResultBase.Fail(error);
         }
 
-        // A new Command has no id until it is saved with its Units, so either the id or the navigation will do.
-        int[] templateIdsWithoutACommand = [.. forces.Where(force => force.CommandId is null && force.Command is null).Select(force => force.UnitTemplateId)];
-
-        if (templateIdsWithoutACommand.Length > 0)
-        {
-            logger.LogError("Refused to create Units of Unit Template Ids {UnitTemplateIds}, because they are in no Command.", string.Join(", ", templateIdsWithoutACommand));
-
-            return ServiceResultBase.Fail("Every new Unit must be in a Command.");
-        }
-
         try
         {
             // Placed outside any Turn: nothing to stamp a row with, and nobody who could have watched. One ordinary save, and no transaction for it to need.
@@ -247,14 +237,9 @@ internal class ForceLifecycleWriter(
 
             await ForceOrderClearance.ClearUnitAsync(context, force.Id, cancelToken);
 
-            int? commandId = force.CommandId;
-
             context.UnitInstances.Remove(force);
 
-            if (commandId is int leftCommandId)
-            {
-                await RemoveCommandIfEmptyAsync(context, leftCommandId, cancelToken);
-            }
+            await RemoveCommandIfEmptyAsync(context, force.CommandId, cancelToken);
 
             return ServiceResultBase.Succeed();
         }

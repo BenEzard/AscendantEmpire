@@ -1445,6 +1445,7 @@ internal class ApplyResearchTests : InMemoryTestBase
             Id = 1,
             GameId = _GAME_ID,
             UnitInstanceId = 1,
+            CommandId = TestUnits.OwnCommandIdOf(1),
             PlayerId = _PLAYER_ID,
             UnitTemplateId = 1,
             EventType = ForceHistoryEventType.Moved,

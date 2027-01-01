@@ -782,7 +782,7 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("BattleUnitId")
                         .HasColumnType("int");
 
-                    b.Property<int?>("CommandId")
+                    b.Property<int>("CommandId")
                         .HasColumnType("int");
 
                     b.Property<int>("FromBattleMapTileId")
@@ -5838,7 +5838,7 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("CampaignMapTileId")
                         .HasColumnType("int");
 
-                    b.Property<int?>("CommandId")
+                    b.Property<int>("CommandId")
                         .HasColumnType("int");
 
                     b.Property<int>("EventType")
@@ -5915,7 +5915,7 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("CampaignMovementReplenishedOnRound")
                         .HasColumnType("int");
 
-                    b.Property<int?>("CommandId")
+                    b.Property<int>("CommandId")
                         .HasColumnType("int");
 
                     b.Property<int?>("ControlledSinceRound")
@@ -5968,8 +5968,7 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.HasIndex("CampaignMapTileId");
 
-                    b.HasIndex("CommandId")
-                        .HasFilter("[CommandId] IS NOT NULL");
+                    b.HasIndex("CommandId");
 
                     b.HasIndex("GameId");
 
@@ -8834,6 +8833,7 @@ namespace AscendantEmpire.Application.Migrations
                         .WithMany("Units")
                         .HasForeignKey("CommandId")
                         .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
                         .HasConstraintName("FK_UnitInstances_Commands_CommandId");
 
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", "Game")

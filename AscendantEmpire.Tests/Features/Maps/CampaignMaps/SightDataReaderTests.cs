@@ -214,6 +214,7 @@ internal class SightDataReaderTests : InMemoryTestBase
             {
                 GameId = _GAME_ID,
                 UnitInstanceId = _UNIT_IN_JUNGLE_ID,
+                CommandId = TestUnits.OwnCommandIdOf(_UNIT_IN_JUNGLE_ID),
                 PlayerId = _PLAYER_ID,
                 UnitTemplateId = _TEMPLATE_ID,
                 EventType = ForceHistoryEventType.Moved,
@@ -576,6 +577,7 @@ internal class SightDataReaderTests : InMemoryTestBase
         {
             GameId = _GAME_ID,
             UnitInstanceId = unitInstanceId,
+            CommandId = TestUnits.OwnCommandIdOf(unitInstanceId),
             PlayerId = playerId,
             UnitTemplateId = _TEMPLATE_ID,
             EventType = ForceHistoryEventType.Destroyed,

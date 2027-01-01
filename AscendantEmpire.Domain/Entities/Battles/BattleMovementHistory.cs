@@ -33,9 +33,12 @@ public class BattleMovementHistory
     public int UnitInstanceId { get; set; }
 
     /// <summary>
-    /// The Command the Unit was in, or null when it was in none.
+    /// The Command the Unit was in when it moved.
     /// </summary>
-    public int? CommandId { get; set; }
+    /// <remarks>
+    /// <c>required</c> because, with no foreign key, the database would accept a forgotten one as 0.
+    /// </remarks>
+    public required int CommandId { get; set; }
 
     /// <summary>
     /// Who owned the Unit when it moved.
