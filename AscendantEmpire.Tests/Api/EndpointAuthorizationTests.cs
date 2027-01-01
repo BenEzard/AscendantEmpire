@@ -198,7 +198,6 @@ public sealed class EndpointAuthorizationTests
         "GET /settlements/{settlementId}/buildings",
         "GET /settlements/{settlementId}/population",
         "GET /settlements/{settlementId}/asset-inputs",
-        "POST /settlements/{settlementId}/units",
         "POST /settlements/{settlementId}/commands",
 
         "GET /system/status",

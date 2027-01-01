@@ -23,13 +23,12 @@ export default function HierarchyNodeCard({ node }: { node: HierarchyNode }) {
   );
 }
 
-function RankInsignia({ rank }: { rank: CommandingRank }) {
-  const icon = rankIcon(rank.movementDomain, rank.level);
-  const title = rank.title ?? `Rank ${rank.level}`;
+function RankInsignia({ rank: { movementDomain, level, title } }: { rank: CommandingRank }) {
+  const icon = rankIcon(movementDomain, level);
 
   return icon == null ? null : (
     <Tooltip content={title}>
-      <span role="img" aria-label={title} className={`text-xl ${rankIconColourClass(rank.movementDomain)}`}>
+      <span role="img" aria-label={title} className={`text-xl ${rankIconColourClass(movementDomain)}`}>
         {createElement(icon, { "aria-hidden": true })}
       </span>
     </Tooltip>

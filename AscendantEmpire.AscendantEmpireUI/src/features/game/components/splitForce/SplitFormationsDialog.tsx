@@ -6,6 +6,7 @@ import { useSetBattleGroupsMutation, useSplitBattleForceMutation } from "@/featu
 import { useSplitFormationsMutation } from "@/features/game/hooks/useSplitForce";
 import type { ObservedForceTile } from "@/features/map/components/TileTypes";
 import FormationTree from "@/features/settlements/components/forces/FormationTree";
+import { NO_RANKS } from "@/features/settlements/components/forces/commandTroopLimit";
 import type { ForceOrganisation } from "@/features/settlements/components/forces/forceOrganisation";
 import {
   COMMAND_PATH,
@@ -18,6 +19,7 @@ import {
   type HierarchyNode,
 } from "@/features/settlements/components/forces/hierarchyTree";
 import type { UnlockedUnitTemplate } from "@/features/settlements/components/forces/unitTemplates";
+import { useRanksInUseQuery } from "@/features/settlements/hooks/useRanksInUse";
 
 import {
   createDivision,
@@ -76,6 +78,8 @@ export default function SplitFormationsDialog({ units, forceName, battlePieces, 
   const [chosenPlacements, setChosenPlacements] = useState(NO_PLACEMENTS);
   const [draggedForceId, setDraggedForceId] = useState<number | null>(null);
   const treesRef = useRef<HTMLDivElement>(null);
+  // Only the commander's insignia needs the ranks, so a split never waits for them.
+  const ranksQuery = useRanksInUseQuery(gameId, playerId);
 
   const troopsByPieceId = useMemo(() => pieceTroops(division), [division]);
 
@@ -185,7 +189,7 @@ export default function SplitFormationsDialog({ units, forceName, battlePieces, 
 
   function renderTree(force: ResultingForce, label: string): ReactNode {
     const hierarchyForces = toHierarchyForces(force);
-    const root = hierarchyForces.length === 1 ? buildForceNode(hierarchyForces[0]) : buildCommandTree(hierarchyForces);
+    const root = hierarchyForces.length === 1 ? buildForceNode(hierarchyForces[0]) : buildCommandTree(hierarchyForces, ranksQuery.data ?? NO_RANKS);
     const wholeIds = new Set(hierarchyForces.filter(({ organisation }) => organisation.kind === "unled").map(({ id }) => id));
 
     return (

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import type { ForceOrganisation } from "@/features/settlements/components/forces/forceOrganisation";
 import { toUnlockedUnitTemplates } from "@/features/settlements/components/forces/unitTemplates";
+import { officerRanks } from "@/features/settlements/components/forces/__tests__/officerRankFixtures";
 import { templateSummary } from "@/features/settlements/components/forces/__tests__/unitTemplateFixtures";
 
 import SplitFormationsDialog, { type DivisibleUnit } from "../SplitFormationsDialog";
@@ -15,18 +16,16 @@ const { splitFormations, setBattleGroups, splitBattleForce } = vi.hoisted(() => 
 
 vi.mock("@/features/game/api/playerBattleMapApi", () => ({ setBattleGroups, splitBattleForce }));
 vi.mock("@/features/game/api/splitForceApi", () => ({ splitFormations, splitForce: vi.fn(), getSplitForceOptions: vi.fn() }));
+vi.mock("@/features/game/advisors/military/militaryApi", () => ({ getOfficerRanks: async () => officerRanks("Land", [44, 220, 1000]) }));
 
 const [INFANTRY_TEMPLATE] = toUnlockedUnitTemplates([templateSummary(10, "Infantry")]);
 const [SETTLER_TEMPLATE] = toUnlockedUnitTemplates([templateSummary(20, "Settler")]);
 const INFANTRY: ForceOrganisation = {
   kind: "commissioned",
-  movementDomain: "Land",
   tiers: [
     { name: "Company", namePlural: "Companies", multiplier: 10, size: 10 },
     { name: "Platoon", namePlural: "Platoons", multiplier: 5, size: 50 },
   ],
-  rankTitles: ["Lieutenant", "Captain", "Major"],
-  rankMaxSoldiers: [44, 220, 1000],
 };
 const SETTLERS: ForceOrganisation = { kind: "unled", baseSize: 25, defaultSize: 200, maximumSize: 200, countsTowardsCommandLimit: false };
 
@@ -72,6 +71,12 @@ describe("SplitFormationsDialog", () => {
   beforeEach(() => {
     splitFormations.mockReset();
     splitFormations.mockResolvedValue(undefined);
+  });
+
+  it("shows the Command's commander, once the player's ranks have loaded", async () => {
+    renderDialog();
+
+    expect(await within(trees()[0]).findByRole("img", { name: "Captain" })).toBeInTheDocument();
   });
 
   it("opens on the Force as one tree, with nothing yet to split", () => {

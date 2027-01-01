@@ -1,14 +1,16 @@
-using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Settlements.Services;
+using AscendantEmpire.BackendContracts.Settlements.CreateCommand;
 
 using Microsoft.Extensions.Logging;
 
+using static AscendantEmpire.Application.Common.ServiceResultBase;
+
 namespace AscendantEmpire.Application.Features.Settlements.Handlers;
 
-public record CreateCommandRequest(int GameId, int PlayerId, int SettlementId, IReadOnlyCollection<UnitToRecruit> Units) : IRequest<ServiceResultBase>;
+public record CreateCommandRequest(int GameId, int PlayerId, int SettlementId, IReadOnlyCollection<UnitToRecruit> Units) : IRequest<ServiceResult<CreateCommandResult>>;
 
 internal class CreateCommandRequestValidator : Validator<CreateCommandRequest>
 {
@@ -42,9 +44,9 @@ internal class CreateCommandRequestValidator : Validator<CreateCommandRequest>
 internal class CreateCommandHandler(
     ILogger<CreateCommandHandler> logger,
     ISettlementRecruitmentService settlementRecruitmentService
-) : IRequestHandler<CreateCommandRequest, ServiceResultBase>
+) : IRequestHandler<CreateCommandRequest, ServiceResult<CreateCommandResult>>
 {
-    public async Task<ServiceResultBase> Handle(CreateCommandRequest request, CancellationToken cancelToken)
+    public async Task<ServiceResult<CreateCommandResult>> Handle(CreateCommandRequest request, CancellationToken cancelToken)
     {
         var validator = new CreateCommandRequestValidator();
         ValidationResult validationResult = validator.Validate(request);
@@ -54,7 +56,7 @@ internal class CreateCommandHandler(
             IEnumerable<string> errors = validationResult.Errors.Select(e => e.ErrorMessage);
             logger.LogWarning("Validation failed for {Request}: {Errors}", nameof(CreateCommandRequest), string.Join("; ", errors));
 
-            return ServiceResultBase.Fail(errors.Prepend($"Validation failed for {nameof(CreateCommandRequest)}."));
+            return ServiceResult<CreateCommandResult>.Fail(errors.Prepend($"Validation failed for {nameof(CreateCommandRequest)}."));
         }
 
         return await settlementRecruitmentService.RecruitCommandAsync(request.GameId, request.PlayerId, request.SettlementId, request.Units, cancelToken);

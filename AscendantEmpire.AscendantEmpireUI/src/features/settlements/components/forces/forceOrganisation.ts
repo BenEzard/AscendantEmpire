@@ -1,5 +1,4 @@
 import type { OrganisationStructure, OrganisationTag } from "@/features/game/advisors/military/militaryApi";
-import type { DomainType } from "@/features/unitdesign/types/UnitComponent";
 import { pluralise } from "@/util/pluralise";
 
 /** One tier of a commissioned organisation. Tier N can be no larger than rank N may lead. */
@@ -12,17 +11,12 @@ export interface OrganisationTierSize {
   size: number;
 }
 
-/** How a unit's Forces are sized and led. See docs/design/units/military-organisation.md. */
+/** How a unit's Forces are sized. See docs/design/units/military-organisation.md. */
 export type ForceOrganisation =
   | {
       kind: "commissioned";
-      movementDomain: DomainType | null;
       /** Smallest first, as the player has defined them. */
       tiers: readonly OrganisationTierSize[];
-      /** Index 0 is rank level 1. */
-      rankTitles: readonly string[];
-      /** The most troops each of those ranks may lead. Null is no limit. */
-      rankMaxSoldiers: readonly (number | null)[];
     }
   | { kind: "unled"; baseSize: number; defaultSize: number; maximumSize: number; countsTowardsCommandLimit: boolean };
 
@@ -43,7 +37,7 @@ export function toCommissionedOrganisation(structure: OrganisationStructure): Co
     tiers.push({ name, namePlural: namePlural ?? pluralise(name), multiplier, size });
   }
 
-  return { kind: "commissioned", movementDomain: structure.movementDomain, tiers, rankTitles: structure.rankTitles, rankMaxSoldiers: structure.rankMaxSoldiers };
+  return { kind: "commissioned", tiers };
 }
 
 export function toUnledOrganisation(tag: OrganisationTag): ForceOrganisation {
@@ -58,18 +52,31 @@ export function toUnledOrganisation(tag: OrganisationTag): ForceOrganisation {
   };
 }
 
-/** Every size a Force may be recruited at, smallest first: the tier sizes when commissioned, any multiple of the base when unled. */
-export function legalForceSizes(organisation: ForceOrganisation): readonly number[] {
-  if (organisation.kind === "commissioned") {
-    return organisation.tiers.map((tier) => tier.size);
+/** The size every other is a multiple of: the smallest formation when commissioned, the base when unled. Undefined when the player's officers can lead no formation. */
+export function smallestForceSize(organisation: ForceOrganisation): number | undefined {
+  return organisation.kind === "unled" ? organisation.baseSize : organisation.tiers[0]?.size;
+}
+
+/**
+ * Every size a Force may be recruited at, smallest first.
+ *
+ * The server has to agree: see CommandTroopLimits.IsCommissionedSizeAllowed and UnledSpawnRules.
+ *
+ * @param room The most troops it can bring to its Command, from `roomFor`.
+ */
+export function legalForceSizes(organisation: ForceOrganisation, room: number): readonly number[] {
+  const smallest = smallestForceSize(organisation);
+
+  if (smallest == null) {
+    return [];
   }
 
-  const { baseSize, maximumSize } = organisation;
+  const largest = organisation.kind === "unled" ? Math.min(organisation.maximumSize, room) : room;
 
-  return Array.from({ length: Math.floor(maximumSize / baseSize) }, (_unused, index) => (index + 1) * baseSize);
+  return Array.from({ length: Math.floor(largest / smallest) }, (_unused, index) => (index + 1) * smallest);
 }
 
 /** The size offered before the player chooses one. */
 export function defaultForceSize(organisation: ForceOrganisation): number {
-  return organisation.kind === "unled" ? organisation.defaultSize : (organisation.tiers[0]?.size ?? 0);
+  return organisation.kind === "unled" ? organisation.defaultSize : (smallestForceSize(organisation) ?? 0);
 }

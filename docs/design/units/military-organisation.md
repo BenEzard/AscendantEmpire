@@ -188,14 +188,14 @@ A Command can hold as many troops as the **highest rank the player has unlocked 
 
 The limit is the most the player could have a commander for. The [commander's rank](#officer) is a different question, asked of the same troops: the lowest rank that covers them.
 
-The rules are in `CommandTroopLimits`. Recruiting at a settlement enforces them, for a Unit recruited alone as well as for a Command. A Command already over the limit, because the player stopped using a rank, is left alone. The developer's spawn tool does not check the limit.
+The rules are in `CommandTroopLimits`. [Recruiting](../settlements.md#recruiting) at a settlement enforces them, and the dialog works out the same limit to offer only the sizes that fit. A Command already over the limit, because the player stopped using a rank, is left alone. The developer's spawn tool does not check the limit.
 
 ### Officer
 
 An Officer is a person and a type of **embedded** `Specialist`. Officers are not built: nothing saves one, and the client works out the commander's rank to show it.
 
 * Officers lead a `Command` in a **chain above its Units**, from the commander down through junior officers. Several Units can share an officer, and no Unit or formation has one of its own.
-* The **commander's rank** is the lowest rank in use that may lead all of the Command's troops, at full strength. Only troops that [count towards the limit](#leadership-model) are included. When no rank in use may lead so many, it is the most senior one. A Command of only Unled Units has no commander. Only the commander is shown, not the junior officers.
+* The **commander's rank** is the lowest rank in use that may lead all of the Command's troops, at full strength. Like the limit, it uses the ranks of the domain the designs move in. Only troops that [count towards the limit](#leadership-model) are included. When no rank in use may lead so many, it is the most senior one. A Command of only Unled Units has no commander. Only the commander is shown, not the junior officers.
 * Every officer has a **permanent movement domain** (Land / Sea / Air) — set at creation and not transferable. A player's officer roster therefore partitions naturally by domain, and officers lead Units of the matching domain.
 * An officer holds a **rank**, which is grown from combat (see
   [The officer economy](#the-officer-economy)).

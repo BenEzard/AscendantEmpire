@@ -14,6 +14,7 @@ using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
+using AscendantEmpire.BackendContracts.Settlements.CreateCommand;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Maps;
@@ -41,23 +42,11 @@ internal class SettlementRecruitmentService(
     private static readonly MoveDirection[] _ORTHOGONAL_DIRECTIONS = [MoveDirection.North, MoveDirection.East, MoveDirection.South, MoveDirection.West];
 
     /// <inheritdoc />
-    public Task<ServiceResultBase> RecruitUnitAsync(int gameId, int playerId, int settlementId, UnitToRecruit unit, CancellationToken cancelToken)
-    {
-        return RecruitAsync(gameId, playerId, settlementId, [unit], isCommand: false, cancelToken);
-    }
-
-    /// <inheritdoc />
-    public Task<ServiceResultBase> RecruitCommandAsync(int gameId, int playerId, int settlementId, IReadOnlyCollection<UnitToRecruit> units, CancellationToken cancelToken)
-    {
-        return RecruitAsync(gameId, playerId, settlementId, units, isCommand: true, cancelToken);
-    }
-
-    private async Task<ServiceResultBase> RecruitAsync(
+    public async Task<ServiceResult<CreateCommandResult>> RecruitCommandAsync(
         int gameId,
         int playerId,
         int settlementId,
         IReadOnlyCollection<UnitToRecruit> units,
-        bool isCommand,
         CancellationToken cancelToken)
     {
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
@@ -75,7 +64,7 @@ internal class SettlementRecruitmentService(
         {
             logger.LogWarning("Settlement Id {SettlementId} is not a finished one Player Id {PlayerId} holds in Game Id {GameId}.", settlementId, playerId, gameId);
 
-            return ServiceResultBase.NotFound($"Settlement {settlementId} was not found.");
+            return ServiceResult<CreateCommandResult>.NotFound($"Settlement {settlementId} was not found.");
         }
 
         if (settlement.Tier == SettlementTier.Camp)
@@ -83,15 +72,11 @@ internal class SettlementRecruitmentService(
             return Refuse(playerId, settlementId, ["A camp cannot recruit. A village or larger is needed."]);
         }
 
-        ServiceResult<OwnCampaignTurn> turnResult = await ownCampaignTurnService.GetOwnCampaignTurnAsync(
-            gameId,
-            playerId,
-            isCommand ? "recruit a command" : "recruit a unit",
-            cancelToken);
+        ServiceResult<OwnCampaignTurn> turnResult = await ownCampaignTurnService.GetOwnCampaignTurnAsync(gameId, playerId, "recruit a command", cancelToken);
 
         if (turnResult.HasSucceeded == false || turnResult.SuccessValue is null)
         {
-            return turnResult;
+            return new ServiceResult<CreateCommandResult> { StatusCode = turnResult.StatusCode, Errors = turnResult.Errors };
         }
 
         (int playerTurnId, int roundNumber) = turnResult.SuccessValue;
@@ -111,7 +96,7 @@ internal class SettlementRecruitmentService(
             {
                 logger.LogWarning("Unit Template Id {UnitTemplateId} is not one Player Id {PlayerId} can recruit.", templateId, playerId);
 
-                return ServiceResultBase.NotFound($"Unit template {templateId} is not one you can recruit.");
+                return ServiceResult<CreateCommandResult>.NotFound($"Unit template {templateId} is not one you can recruit.");
             }
         }
 
@@ -130,9 +115,11 @@ internal class SettlementRecruitmentService(
             if (sizeResult.HasSucceeded == false)
             {
                 // Among several Units, the player needs telling which one was refused.
-                return isCommand
-                    ? new ServiceResultBase { StatusCode = sizeResult.StatusCode, Errors = [.. sizeResult.Errors.Select(error => $"{template.DisplayName}: {error}")] }
-                    : sizeResult;
+                return new ServiceResult<CreateCommandResult>
+                {
+                    StatusCode = sizeResult.StatusCode,
+                    Errors = [.. sizeResult.Errors.Select(error => $"{template.DisplayName}: {error}")]
+                };
             }
         }
 
@@ -173,9 +160,7 @@ internal class SettlementRecruitmentService(
         }
 
         // Reached only through its Units, so it is saved with them or not at all.
-        Command? command = isCommand
-            ? new Command { GameId = gameId, OwnerPlayerId = playerId, CampaignMapTileId = settlement.CampaignMapTileId }
-            : null;
+        var command = new Command { GameId = gameId, OwnerPlayerId = playerId, CampaignMapTileId = settlement.CampaignMapTileId };
 
         int civiliansAssetId = await PopulationAssetCodes.GetCiviliansAssetIdAsync(context, cancelToken);
 
@@ -208,13 +193,18 @@ internal class SettlementRecruitmentService(
             logger.LogError("Could not create the {UnitCount} Unit(s) Player Id {PlayerId} recruited at Settlement Id {SettlementId}: {Errors}",
                 recruits.Count, playerId, settlementId, string.Join("; ", createResult.Errors));
 
-            return ServiceResultBase.Fail(createResult.Errors.Prepend(isCommand ? "The command could not be recruited." : "The unit could not be recruited."));
+            return ServiceResult<CreateCommandResult>.Fail(createResult.Errors.Prepend("The command could not be recruited."));
         }
 
         logger.LogInformation("Player Id {PlayerId} recruited Unit Instance Ids {UnitInstanceIds} at Settlement Id {SettlementId}, under Command Id {CommandId}.",
-            playerId, string.Join(", ", recruits.Select(recruit => recruit.Id)), settlementId, command?.Id);
+            playerId, string.Join(", ", recruits.Select(recruit => recruit.Id)), settlementId, command.Id);
 
-        return ServiceResultBase.Created();
+        var firstTemplate = templates[units.First().UnitTemplateId];
+
+        return ServiceResult<CreateCommandResult>.Created(new CreateCommandResult
+        {
+            ForceName = ForceNaming.Describe(command.Name, units.Count, firstTemplate.DisplayName, firstTemplate.OrganisationTag?.LeadershipModel)
+        });
     }
 
     /// <summary>
@@ -316,10 +306,10 @@ internal class SettlementRecruitmentService(
             && (CampaignTileTerrain.IsWater(target.BiomeIsWater, target.GeographyIsWater) || RiverMovementRules.Evaluate(riverEdges, direction).Along == RiverWidth.Large));
     }
 
-    private ServiceResultBase Refuse(int playerId, int settlementId, IReadOnlyCollection<string> reasons)
+    private ServiceResult<CreateCommandResult> Refuse(int playerId, int settlementId, IReadOnlyCollection<string> reasons)
     {
         logger.LogInformation("Refused Player Id {PlayerId} recruitment at Settlement Id {SettlementId}: {Reasons}", playerId, settlementId, string.Join("; ", reasons));
 
-        return ServiceResultBase.Fail(reasons);
+        return ServiceResult<CreateCommandResult>.Fail(reasons);
     }
 }

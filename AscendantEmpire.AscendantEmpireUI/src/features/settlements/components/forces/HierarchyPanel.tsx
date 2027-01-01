@@ -3,11 +3,14 @@ import { useMemo } from "react";
 import ForceSummary from "./ForceSummary";
 import FormationTree from "./FormationTree";
 import LevelToggles from "./LevelToggles";
+import type { RanksInUse } from "./commandTroopLimit";
 import { COMMAND_PATH, buildCommandTree, collapsibleLevels, withLevelCollapsed, type CollapseState, type HierarchyForce } from "./hierarchyTree";
 
 export interface HierarchyPanelProps {
   /** The Forces the Command is built from, in the order they were brought over from Recruitment Options. The same unit may appear more than once. */
   forces: readonly HierarchyForce[];
+  /** The player's officer ranks, for the commander's. */
+  ranks: RanksInUse;
   onRemoveForce: (forceId: number) => void;
   /** True while the Command is being sent, when its Forces can no longer be removed. */
   isLocked: boolean;
@@ -16,8 +19,8 @@ export interface HierarchyPanelProps {
 }
 
 /** The Command being recruited: a row of its Forces, over a tree of their formations as the player's Military Organisation divides them, with buttons to fold each level. */
-export default function HierarchyPanel({ forces, onRemoveForce, isLocked, collapse, onCollapseChange }: HierarchyPanelProps) {
-  const tree = useMemo(() => buildCommandTree(forces), [forces]);
+export default function HierarchyPanel({ forces, ranks, onRemoveForce, isLocked, collapse, onCollapseChange }: HierarchyPanelProps) {
+  const tree = useMemo(() => buildCommandTree(forces, ranks), [forces, ranks]);
   const levels = useMemo(() => collapsibleLevels(tree, collapse), [tree, collapse]);
 
   if (forces.length === 0) {

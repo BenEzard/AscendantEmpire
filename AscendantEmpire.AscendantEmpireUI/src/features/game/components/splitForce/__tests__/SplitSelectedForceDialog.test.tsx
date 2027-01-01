@@ -14,7 +14,7 @@ const { getPlayerTemplates, getOrganisationTags, getOrganisationStructure, getSp
 }));
 
 vi.mock("@/features/unitdesign/api/templatesApi", () => ({ getPlayerTemplates }));
-vi.mock("@/features/game/advisors/military/militaryApi", () => ({ getOrganisationTags, getOrganisationStructure }));
+vi.mock("@/features/game/advisors/military/militaryApi", () => ({ getOfficerRanks: async () => [], getOrganisationTags, getOrganisationStructure }));
 vi.mock("@/features/game/api/splitForceApi", () => ({ getSplitForceOptions, splitForce: vi.fn(), splitFormations: vi.fn() }));
 
 const SETTLERS = fieldUnit({ id: 2, unitTemplateId: SETTLER_TEMPLATE_ID, healthyTroops: 50, initialStrength: 50 });

@@ -2,14 +2,14 @@ import { useState } from "react";
 
 import { CollapsibleSection } from "@/components/ui";
 
-import CreateForcesDialog, { type CreateForcesMode } from "./CreateForcesDialog";
+import CreateForcesDialog from "./CreateForcesDialog";
 
 export interface ForcesPageProps {
   gameId: number | undefined;
   playerId: number | undefined;
   /** Null while no settlement is open. */
   settlementId: number | null;
-  /** Called once a Unit or Command has been recruited, with a message to tell the player so. */
+  /** Called once a Command has been recruited, with a message to tell the player so. */
   onUnitRecruited: (message: string) => void;
 }
 
@@ -22,7 +22,7 @@ type ForcesSection = "defenders" | "recruitment";
  */
 export default function ForcesPage({ gameId, playerId, settlementId, onUnitRecruited }: ForcesPageProps) {
   const [openSection, setOpenSection] = useState<ForcesSection | null>("recruitment");
-  const [createMode, setCreateMode] = useState<CreateForcesMode | null>(null);
+  const [isRecruiting, setIsRecruiting] = useState(false);
 
   function toggleSection(section: ForcesSection) {
     setOpenSection((open) => (open === section ? null : section));
@@ -35,16 +35,15 @@ export default function ForcesPage({ gameId, playerId, settlementId, onUnitRecru
       </CollapsibleSection>
       <CollapsibleSection title="Recruitment" isOpen={openSection === "recruitment"} onToggle={() => toggleSection("recruitment")}>
         <div className="flex flex-wrap gap-3">
-          <TileButton label="Recruit Unit" iconFileName="bowman.svg" onClick={() => setCreateMode("unit")} />
-          <TileButton label="Recruit Command" iconFileName="caesar.svg" onClick={() => setCreateMode("command")} />
+          <TileButton label="Recruit" iconFileName="caesar.svg" onClick={() => setIsRecruiting(true)} />
         </div>
       </CollapsibleSection>
       <CreateForcesDialog
-        mode={createMode}
+        open={isRecruiting}
         gameId={gameId}
         playerId={playerId}
         settlementId={settlementId}
-        onClose={() => setCreateMode(null)}
+        onClose={() => setIsRecruiting(false)}
         onUnitRecruited={onUnitRecruited}
       />
     </div>

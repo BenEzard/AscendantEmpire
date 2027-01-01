@@ -13,6 +13,7 @@ using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
+using AscendantEmpire.BackendContracts.Settlements.CreateCommand;
 using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
@@ -35,13 +36,13 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Tests.Features.Settlements;
 
 /// <summary>
-/// Tests for <see cref="CreateUnitHandler"/> and <see cref="CreateCommandHandler"/>, through the one service both recruit with: what a settlement recruits, and what it refuses.
+/// Tests for <see cref="CreateCommandHandler"/> and the service it recruits with: what a settlement recruits, and what it refuses.
 /// </summary>
 /// <remarks>
 /// On the containerised tier, because the real <see cref="ForceLifecycleWriter"/> allocates its sequence numbers with raw SQL.
 /// </remarks>
 [TestFixture]
-internal class CreateUnitHandlerTests : GameSqlServerTestBase
+internal class CreateCommandHandlerTests :GameSqlServerTestBase
 {
     private const int _MAP_WIDTH = 4;
     private const int _MAP_HEIGHT = 4;
@@ -68,7 +69,7 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
         await SeedGameAsync(mapWidth: _MAP_WIDTH, mapHeight: _MAP_HEIGHT, numberOfPlayers: 2);
 
         ServiceResult<int> setupResult = await _service.SetupGameAsync(
-            new SetupGameRequest(GalleryMapId: _galleryIndexId, GameName: "Create Unit Game", NumberOfPlayers: 2, BattleMapSize: 50, GenerationSeed: null),
+            new SetupGameRequest(GalleryMapId: _galleryIndexId, GameName: "Create Command Game", NumberOfPlayers: 2, BattleMapSize: 50, GenerationSeed: null),
             CancellationToken.None);
 
         Assert.That(setupResult.HasSucceeded, Is.True, () => string.Join("; ", setupResult.Errors));
@@ -110,6 +111,7 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(unit.PlayerId, Is.EqualTo(_playerId));
+            Assert.That(unit.CommandId, Is.Not.Null, "A Unit recruited by itself is still in a Command.");
             Assert.That(unit.CampaignMapTileId, Is.EqualTo(_tileId));
             Assert.That(unit.UnitTemplateId, Is.EqualTo(_settlerTemplateId));
             Assert.That(unit.HealthyCount, Is.EqualTo(_TROOPS));
@@ -183,11 +185,10 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
         await AssertRefusedAsync(settlementId, troops: 30, "25");
     }
 
-    [Test, Description("A commissioned Unit can be any whole number of the Player's own smallest formation that their highest rank can lead, alone or in a Command.")]
+    [Test, Description("A commissioned Unit can be any whole number of the Player's own smallest formation that their highest rank can lead.")]
     public async Task ShouldOnlyRecruitWholeFormationsUpToTheLimitAsync(
         [Values(10, 15)] int smallestFormation,
-        [Values(1, 2, PlayerOfficerRank.MAX_LEVEL)] int highestRank,
-        [Values] bool isCommand)
+        [Values(1, 2, PlayerOfficerRank.MAX_LEVEL)] int highestRank)
     {
         const int FORMATIONS_WHEN_UNLIMITED = 1_000;
 
@@ -202,7 +203,7 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
         {
             foreach (int troops in new[] { formations * smallestFormation, (formations * smallestFormation) + 1 })
             {
-                ServiceResultBase result = isCommand ? await HandleCommandAsync(settlementId, troops) : await HandleAsync(settlementId, troops);
+                ServiceResultBase result = await HandleAsync(settlementId, troops);
 
                 bool isAllowed = troops % smallestFormation == 0 && (limit is null || troops <= limit);
                 Assert.That(result.HasSucceeded, Is.EqualTo(isAllowed), () => $"{troops} troops, limit {limit}: {string.Join("; ", result.Errors)}");
@@ -398,6 +399,31 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("The answer carries the name the rest of the game gives the Force, so the message to the player cannot disagree with the map.")]
+    public async Task ShouldReturnTheNameTheForceIsShownByAsync([Values] LeadershipModel leadershipModel, [Values(1, 2)] int unitCount)
+    {
+        const int TROOPS_PER_UNIT = 20;
+
+        int settlementId = await SeedSettlementAsync();
+        int scoutTemplateId = await ReadScoutTemplateIdAsync();
+
+        if (leadershipModel == LeadershipModel.Commissioned)
+        {
+            await CommissionAsync(scoutTemplateId, smallestFormation: 10);
+        }
+        else
+        {
+            await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+            await context.Tags.Where(tag => tag.Code == "scout").ExecuteUpdateAsync(setters => setters.SetProperty(tag => tag.UnledMaxSize, TROOPS_PER_UNIT));
+        }
+
+        UnitToRecruit[] units = [.. Enumerable.Repeat(new UnitToRecruit(scoutTemplateId, TROOPS_PER_UNIT), unitCount)];
+
+        ServiceResult<CreateCommandResult> result = await HandleCommandAsync(settlementId, units);
+
+        Assert.That(result.SuccessValue?.ForceName, Is.EqualTo(ForceNaming.Describe(null, unitCount, "Scout", leadershipModel)), () => string.Join("; ", result.Errors));
+    }
+
     [Test, Description("One Unit refused refuses the whole Command, so the player is never left with half of what they asked for.")]
     public async Task ShouldRecruitNoneOfACommandWhenOneUnitIsRefusedAsync()
     {
@@ -473,21 +499,20 @@ internal class CreateUnitHandlerTests : GameSqlServerTestBase
         }
     }
 
-    private Task<ServiceResultBase> HandleAsync(int settlementId, int troops = _TROOPS)
+    /// <summary>Recruits a Command of one settler Unit.</summary>
+    private Task<ServiceResult<CreateCommandResult>> HandleAsync(int settlementId, int troops = _TROOPS)
     {
-        var handler = new CreateUnitHandler(NullLogger<CreateUnitHandler>.Instance, BuildRecruitmentService());
-
-        return handler.Handle(new CreateUnitRequest(_gameId, _playerId, settlementId, _settlerTemplateId, troops), CancellationToken.None);
+        return HandleCommandAsync(settlementId, [new UnitToRecruit(_settlerTemplateId, troops)]);
     }
 
-    private Task<ServiceResultBase> HandleCommandAsync(int settlementId, params int[] troops)
+    private Task<ServiceResult<CreateCommandResult>> HandleCommandAsync(int settlementId, params int[] troops)
     {
         UnitToRecruit[] units = [.. troops.Select(unitTroops => new UnitToRecruit(_settlerTemplateId, unitTroops))];
 
         return HandleCommandAsync(settlementId, units);
     }
 
-    private Task<ServiceResultBase> HandleCommandAsync(int settlementId, UnitToRecruit[] units)
+    private Task<ServiceResult<CreateCommandResult>> HandleCommandAsync(int settlementId, UnitToRecruit[] units)
     {
         var handler = new CreateCommandHandler(NullLogger<CreateCommandHandler>.Instance, BuildRecruitmentService());
 

@@ -1,5 +1,3 @@
-using AscendantEmpire.BackendContracts.Settlements.CreateUnit;
-
 namespace AscendantEmpire.BackendContracts.Settlements.CreateCommand;
 
 /// <summary>
@@ -8,5 +6,5 @@ namespace AscendantEmpire.BackendContracts.Settlements.CreateCommand;
 public record CreateCommandBody
 {
     /// <summary>The Units to recruit into it. The same template may appear more than once.</summary>
-    public IReadOnlyCollection<CreateUnitBody> Units { get; init; } = [];
+    public IReadOnlyCollection<CreateCommandUnit> Units { get; init; } = [];
 }

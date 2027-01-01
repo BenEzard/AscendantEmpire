@@ -505,17 +505,19 @@ most assets are `SettlementBank`, the two experience points are held per player 
 
 ## Recruiting
 
-A finished village or larger recruits Units from the Settlement Manager's Forces page, through `POST /settlements/{id}/units`. The Unit appears on the settlement's own tile, takes the settlement as its home (`UnitInstance.HomeSettlementId`), and cannot move until the player's next turn.
+A finished village or larger recruits Units from the Settlement Manager's Forces page, through `POST /settlements/{id}/commands`. They are always recruited as a **Command**, even when there is only one. The Command appears on the settlement's own tile, its Units take the settlement as their home (`UnitInstance.HomeSettlementId`), and it cannot move until the player's next turn.
 
 - **What can be recruited**: any Unit Template the player has unlocked or designed.
 - **At what size**: an unled Unit in multiples of its organisation's base size, up to its maximum; a commissioned one at any whole number of its smallest formation. One whose smallest formation is larger than its officer may lead (the rank's `MaxSoldiers`) cannot be recruited.
-- **How many troops**: no more than [the Command's troop limit](units/military-organisation.md#a-commands-troop-limit), which the player's highest officer rank sets. It covers the whole Command together, and a Unit recruited alone is held to it too. Settlers don't count towards it.
+- **How many troops**: no more than [the Command's troop limit](units/military-organisation.md#a-commands-troop-limit), which the player's highest officer rank sets. It covers the whole Command together. Settlers don't count towards it, so they can join a full Command.
 - **Ships** can only be recruited where they could sail away: with water beside the settlement, or on a Large river.
 - **A camp** cannot recruit.
 - **A Battle under way** on the settlement's tile stops recruiting, because a Unit cannot yet join one.
 - **A spotted enemy** on the settlement's tile stops recruiting too. An enemy the player has not spotted does not, since refusing would give it away.
 
-A **Command** is recruited through `POST /settlements/{id}/commands`, which takes the list of Units it is to hold. Every Unit is held to the rules above, and if any is refused none is recruited. One Unit is enough and unled Units may join, but every Unit must share a movement domain: land, sea, air or orbit. Water and BelowWater both count as sea here, so a fleet may include submarines.
+The request lists the Units the Command is to hold. If any is refused, none is recruited. Unled Units may join, but every Unit must share a movement domain: land, sea, air or orbit. Water and BelowWater both count as sea here, so a fleet may include submarines. The response gives the name the new Force is shown by.
+
+The dialog has one **Recruit** button. It recruits the selected Unit, or the Units added to the Command once there are any, leaving out one that is only selected. The size slider offers the sizes that fit in what is left of the troop limit, and shrinks as Units are added. When the limit is open-ended, the slider stops at the limit of the highest rank that has one. The dialog shows the Command's troops against its limit and how many don't count, and says why when a Unit no longer fits.
 
 > Recruiting is free: it takes neither people nor stockpile from the settlement, needs no officers, and has no limit per turn. No game rule limits how many Units a Command has, though one request may recruit at most 100.
 

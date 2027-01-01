@@ -38,7 +38,7 @@ Companion to:
 | Route | Does |
 |---|---|
 | `POST /units/temporary-dev-only/spawn` | spawns a Unit; explicitly a dev affordance |
-| `POST /settlements/{id}/units`, `POST /settlements/{id}/commands` | recruits a Unit, or a Command with all of its Units |
+| `POST /settlements/{id}/commands` | recruits a Command with all of its Units |
 | `GET /units/display` | display info for the player's Units |
 | `POST /force-orders/move` | multi-turn pathfound move order |
 | `POST /force-orders/step` | one immediate step onto an adjacent tile |

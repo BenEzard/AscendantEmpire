@@ -4,7 +4,6 @@ using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Settlements.Handlers;
 using AscendantEmpire.BackendContracts.Settlements.CreateCommand;
-using AscendantEmpire.BackendContracts.Settlements.CreateUnit;
 using AscendantEmpire.BackendContracts.Settlements.GetSettlementAssetInputs;
 using AscendantEmpire.BackendContracts.Settlements.GetSettlementBuildings;
 using AscendantEmpire.BackendContracts.Settlements.GetSettlementExpansionOrder;
@@ -234,52 +233,20 @@ public class SettlementsController : ControllerBase
     }
 
     /// <summary>
-    /// Recruit a Unit in one of the calling Player's finished Settlements, village or larger.
+    /// Recruit a Command of one or more Units in one of the calling Player's finished Settlements, village or larger.
     /// </summary>
     /// <remarks>
-    /// The Unit stands on the Settlement's own tile and cannot move until the Player's next Turn. It costs nothing yet. The size must be one the Unit's military organisation
-    /// allows, and a ship can only be recruited beside water or on a large river.
+    /// The Command stands on the Settlement's own tile and cannot move until the Player's next Turn. It costs nothing yet. Each Unit's size must be one its military
+    /// organisation allows, and together they must be within the Player's troop limit. Ships can only be recruited beside water or on a large river. If any Unit is refused,
+    /// none is recruited.
     /// </remarks>
-    /// <response code="201">The Unit was recruited</response>
-    /// <response code="400">Validation error, or the Settlement cannot recruit this Unit at this size</response>
-    /// <response code="403">The caller has not entered a game, or it is not their Turn</response>
-    /// <response code="404">No finished Settlement with this id that the Player holds, or no such template that they may recruit</response>
-    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
-    [HttpPost("{settlementId:int}/units")]
-    [ProducesResponseType(201)]
-    [ProducesResponseType(typeof(IApiErrorResult), 400)]
-    [ProducesResponseType(typeof(IApiErrorResult), 403)]
-    [ProducesResponseType(typeof(IApiErrorResult), 404)]
-    [ProducesResponseType(typeof(IApiErrorResult), 500)]
-    public async Task<IActionResult> CreateUnitAsync(
-        [FromServices] IMediator mediator,
-        int settlementId,
-        [FromBody] CreateUnitBody body,
-        CancellationToken cancelToken)
-    {
-        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
-        {
-            return contextError!;
-        }
-
-        ServiceResultBase response = await mediator.Send(new CreateUnitRequest(gameId, playerId, settlementId, body.UnitTemplateId, body.Troops), cancelToken);
-
-        return response.ToActionResult();
-    }
-
-    /// <summary>
-    /// Recruit a Command, with all of its Units, in one of the calling Player's finished Settlements, village or larger.
-    /// </summary>
-    /// <remarks>
-    /// Each Unit is held to the same rules as one recruited on its own, and if any is refused none is recruited.
-    /// </remarks>
-    /// <response code="201">The Command was recruited</response>
+    /// <response code="201">The Command was recruited. Returns the name its owner sees it by</response>
     /// <response code="400">Validation error, or the Settlement cannot recruit one of these Units at its size</response>
     /// <response code="403">The caller has not entered a game, or it is not their Turn</response>
     /// <response code="404">No finished Settlement with this id that the Player holds, or a template that they may not recruit</response>
     /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
     [HttpPost("{settlementId:int}/commands")]
-    [ProducesResponseType(201)]
+    [ProducesResponseType(typeof(CreateCommandResult), 201)]
     [ProducesResponseType(typeof(IApiErrorResult), 400)]
     [ProducesResponseType(typeof(IApiErrorResult), 403)]
     [ProducesResponseType(typeof(IApiErrorResult), 404)]
@@ -297,7 +264,7 @@ public class SettlementsController : ControllerBase
 
         UnitToRecruit[] units = [.. body.Units.Select(unit => new UnitToRecruit(unit.UnitTemplateId, unit.Troops))];
 
-        ServiceResultBase response = await mediator.Send(new CreateCommandRequest(gameId, playerId, settlementId, units), cancelToken);
+        ServiceResult<CreateCommandResult> response = await mediator.Send(new CreateCommandRequest(gameId, playerId, settlementId, units), cancelToken);
 
         return response.ToActionResult();
     }
