@@ -26,17 +26,12 @@ Military Advisor). Companion to [military-organisation.md](military-organisation
 
 ## Outstanding work
 
-1. **EF migration — done.** `20260724230206_UD-27_AddPlayerMilitaryOrganisation` creates the three `military`
-   tables and matches the current model (`dotnet ef migrations has-pending-model-changes` reports no pending
-   changes). It has been applied to the database. The SqlServer/Testcontainers tests can now run.
+1. **EF migration — done.** The `InitialCreate` migration creates the `military` tables.
 2. **Per-tier size ceiling.** The tier *depth* cap is enforced (tier count ≤ the domain's `max(1, ranks-1)`). The per-tier *size* rule ("a tier's soldier size ≤ the Rank-N `MaxSoldiers` ceiling") is enforced when a Unit is recruited at a settlement, but not when a structure is saved: the Organisation page only warns.
 3. **Fan-out ≥ 2 (the design's floor rule).** Only `multiplier ≥ 1` is enforced server-side; the design says a
    tier above tier 1 must group at least two of the tier below. *(Commissioned structures only — unled tags
    have no tiers, so the rule does not apply to them.)*
-4. **Structure ↔ domain coupling — done.** A `MilitaryOrganisationalGroup` tag now carries a `MovementDomain`
-   (migration `UD-28`, direct-on-the-tag). A hierarchy's tier depth is capped at `max(1, in-use ranks - 1)` for
-   that domain, and the Organisation table shows each tier's real rank title. Body↔tag domain consistency
-   (a body's default org tag must match the body's domain) is the deliberately-deferred follow-up.
+4. **Structure ↔ domain coupling — done.** A `MilitaryOrganisationalGroup` tag carries a `MovementDomain` directly on the tag. A hierarchy's tier depth is capped at `max(1, in-use ranks - 1)` for that domain, and the Organisation table shows each tier's real rank title. Body↔tag domain consistency (a body's default org tag must match the body's domain) is the deliberately-deferred follow-up.
 5. **Default structure per body/tag.** The design says a structure is seeded from the body component's default
    tag. Currently every tag with no saved structure returns the same generic "Infantry" default. Per-tag /
    per-body default derivation is not implemented. *(Closed for **unled** tags by the unled pass below — an
@@ -112,9 +107,6 @@ Carried debts from the `UnitInstance` FK swap (`UnitDesignId` → `UnitTemplateI
   compiled capability tag once capability grants exist (`tags-and-modifiers.md`, concept 3).
 - **`UnitDesign` still exists** and is still referenced by `PlayerUnitDesignState` and `CompiledDesignStats`.
   Only `UnitInstance` moved off it; retiring the entity is a separate cleanup.
-- **Migration `UD-30` deletes all existing `UnitInstance` rows** (and their orders/participants/movement
-  steps) — the ids it carried were design ids with no meaning as template ids. Dev-only data, but the
-  deletion is deliberate and irreversible.
 
 ## Questionable implementations (flagged for review)
 

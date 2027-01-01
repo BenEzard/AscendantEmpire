@@ -45,7 +45,7 @@ of the population dies.
 Units have a **morale** and a **discipline** stat:
 
 - **Discipline** is used when **defending** (e.g. it lets defenders target specific enemies with
-  fortifications — see [battle-map/battle-map.md](battle-map/battle-map.md#fortifications)).
+  fortifications — see [battle-map/battle-maps.md](battle-map/battle-maps.md#fortifications)).
 - **Morale** is used when **attacking**.
 
 ## Combat domains and unit capabilities

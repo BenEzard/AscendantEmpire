@@ -1543,7 +1543,7 @@ public class AscendantEmpireContext : DbContext
             entity.Property(x => x.CampaignMapId).ValueGeneratedNever();
 
             // River edges default to None in the database as well as in C#, because game setup copies tiles with a raw INSERT ... SELECT. The constraints are
-            // named so they never arrive as server-generated DF__ names (see TM-6_RenameStaleDefaultConstraints).
+            // named so they never arrive as server-generated DF__ names, which differ per database.
             entity.Property(x => x.SouthRiver).HasDefaultValue(RiverWidth.None, "DF_CampaignMap_SouthRiver");
             entity.Property(x => x.EastRiver).HasDefaultValue(RiverWidth.None, "DF_CampaignMap_EastRiver");
 
@@ -3946,8 +3946,8 @@ public class AscendantEmpireContext : DbContext
 
             entity.HasKey(x => x.Id);
 
-            // Deliberately no HasDefaultValue on LastAllocatedSequence. A database default arrives as an unnamed DF__ constraint, which is exactly what
-            // migration TM-6_RenameStaleDefaultConstraints had to go back and clean up; the C# default of 0 is written on insert and says the same thing.
+            // Deliberately no HasDefaultValue on LastAllocatedSequence. A database default arrives as an unnamed DF__ constraint, and the C# default
+            // of 0 is written on insert and says the same thing.
 
             entity.HasOne(x => x.TurnQueue)
                 .WithMany()

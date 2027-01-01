@@ -1,7 +1,7 @@
 # Campaign Map
 
 The campaign map is the strategic world map, made up of **tiles**. (The tactical maps generated for
-combat are covered separately in [battle-map/battle-map.md](../battle-map/battle-map.md).)
+combat are covered separately in [battle-map/battle-maps.md](../battle-map/battle-maps.md).)
 
 ## Properties of the campaign map
 

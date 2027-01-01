@@ -473,7 +473,6 @@ One row per tile that has ever been fed on, created on the first feed and kept t
 - Check constraint `CK_CampaignMapDepletion_TakenNonNegative` — all four `*Taken` columns `>= 0`. Extraction can never take more than is available, and regrowth floors at `0`, so a negative amount could only be a defect.
 - Index `IX_CampaignMapDepletion_GameId` — the game delete's filter.
 - Foreign keys `FK_CampaignMapDepletion_CampaignMap_CampaignMapId` and `FK_CampaignMapDepletion_GameIndex_GameId`, both `NoAction`: `GameDeleteExecutor` removes these rows in its own hand-ordered step.
-- Created by migration `20260916091723_CM-37_AddCampaignMapDepletion`.
 
 ### Columns read from the other tables
 

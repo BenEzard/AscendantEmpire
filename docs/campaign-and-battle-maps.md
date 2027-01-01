@@ -177,7 +177,7 @@ Rows exist only for Players who have fought on the map. When a Battle commences,
 Indexes:
 - Non-unique on `(PlayerId, BattleMapIndexId)`
 
-**Who can see the battle map.** Only a Player who has fought on it. If one of the sides owns the campaign tile when the Battle starts, `BattleEngagementService` marks the whole map explored for them, attacking or defending. Owning means `OwnedByPlayerId`: a claim or an occupation is not enough. Every other side starts with only what it explored in an earlier Battle there. After that, each time a Player reads the map it explores whatever their Units on it can see ([Vision](#vision)). What allies and ambushers will see is designed in [battle-map/battle-map.md](design/battle-map/battle-map.md#vision-later-plans).
+**Who can see the battle map.** Only a Player who has fought on it. If one of the sides owns the campaign tile when the Battle starts, `BattleEngagementService` marks the whole map explored for them, attacking or defending. Owning means `OwnedByPlayerId`: a claim or an occupation is not enough. Every other side starts with only what it explored in an earlier Battle there. After that, each time a Player reads the map it explores whatever their Units on it can see ([Vision](#vision)). What allies and ambushers will see is designed in [battle-map/battle-maps.md](design/battle-map/battle-maps.md#vision-later-plans).
 
 ### Battle Map Generation (`BattleMapGenerator`)
 
@@ -252,7 +252,7 @@ Shallow water is always `Coastal` and deep water always `Ocean`. Land takes the 
 
 ### Ground cover
 
-Every battle tile also has a battle-map biome from the `map.BattleMapBiomes` catalogue. Most tiles have the plain row of their campaign biome, which shares its number. The rest have a sub-biome scattered over it, such as Tall Grass on Grassland or Thicket in a forest, a [river](#rivers), a ford, or a [stream](#streams) and the lake or swamp at its end. Ground cover changes nothing yet: its effects on movement and sight are later work (BM-12).
+Every battle tile also has a battle-map biome from the `map.BattleMapBiomes` catalogue. Most tiles have the plain row of their campaign biome, which shares its number. The rest have a sub-biome scattered over it, such as Tall Grass on Grassland or Thicket in a forest, a [river](#rivers), a ford, or a [stream](#streams) and the lake or swamp at its end. What each costs to enter is in [Biomes](design/battle-map/battle-maps.md#biomes). It has no effect on sight yet.
 
 `LandscapeSubBiomes` places the sub-biomes. The landscape is cut into squares of 8 cells, and each square may hold one ragged, round patch. Each rule in `LandscapeSubBiomes.RULES` gives a sub-biome, the campaign biomes it may appear under, its share, its patch radius, its altitude range, and its setting:
 

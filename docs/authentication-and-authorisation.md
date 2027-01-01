@@ -233,7 +233,7 @@ This is the pattern to apply to other controllers.
 
 ### Database
 
-A migration `AddUsersAndAuth` creates the `auth` schema and table. Apply it with:
+The `InitialCreate` migration creates the `auth` schema and tables along with the rest of the database. Apply it with:
 
 ```
 dotnet ef database update --project AscendantEmpire.Application --startup-project AscendantEmpire.Api

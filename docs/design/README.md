@@ -26,7 +26,7 @@ is settled, some of it is still a working sketch with open questions called out 
 | [units/force-context-action-toolbar.md](units/force-context-action-toolbar.md) | The context action toolbar: how the backend decides what a selected Force can do, and how the frontend renders it. |
 | [campaign-map/](campaign-map/README.md) | The campaign map, split by topic: tile geography and biome, tile ownership, depletion of a biome's yields, replenishment, food yield, the support indicator, MapResources and their discovery, vision (sight & detection), and infrastructure. |
 | [intelligence-and-sightings.md](intelligence-and-sightings.md) | What a player learns while they are not looking: witnesses, tracks, fidelity, the report feed, and last-known-position intel. |
-| [battle-map/battle-map.md](battle-map/battle-map.md) | The battle map itself: how it comes to exist, its boundaries, terrain, trees and altitude, and fortifications. |
+| [battle-map/battle-maps.md](battle-map/battle-maps.md) | The battle map itself: how it comes to exist, its boundaries, terrain, trees and altitude, and fortifications. |
 | [battle-map/combat.md](battle-map/combat.md) | How a battle runs: what starts it, deployment, splitting and merging, the troop cap, battle flow, ambushes, objectives, and manoeuvres. |
 | [battle-map/battle-map-interface.md](battle-map/battle-map-interface.md) | What the Player sees and does on the battle map. |
 | [units/unit-movement.md](units/unit-movement.md) | The source of truth for unit movement: campaign stepping, tile costs, carry and replenishment, and battle movement. |

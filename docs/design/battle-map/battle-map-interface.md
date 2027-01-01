@@ -1,6 +1,6 @@
 # Battle Map Interface
 
-What the Player sees and does on the battle map. The rules behind it are in [combat.md](combat.md), and the map itself is in [battle-map.md](battle-map.md).
+What the Player sees and does on the battle map. The rules behind it are in [combat.md](combat.md), and the map itself is in [battle-maps.md](battle-maps.md).
 
 > This is a starting point. It holds the interface notes that were in `battlefield-maps.md`, and is to be filled in as the screen is designed.
 

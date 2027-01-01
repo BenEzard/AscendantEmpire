@@ -1,4 +1,6 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Domain.Entities.UnitDesigns;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -11,9 +13,8 @@ namespace AscendantEmpire.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Applying the migration history costs seconds per database, and most of that is one migration: <c>PopulateNumbersTable</c> writes 1,000,001 rows into
-/// <c>util.Numbers</c>. Paying that for every test in the containerised tier dominated the tier's runtime. Migrating once per assembly and restoring a
-/// backup per test gives each test the same pristine database — schema, migration history, seeded rows and identity seeds alike — for the cost of a file
+/// Applying the migrations costs seconds per database, and much of that is <c>InitialCreate</c> writing 1,000,001 rows into <c>util.Numbers</c>. Paying that for
+/// every test in the containerised tier dominated the tier's runtime. Migrating once per assembly and restoring a backup per test gives each test the same pristine database — schema, migration history, seeded rows and identity seeds alike — for the cost of a file
 /// copy inside the container.
 /// </para>
 /// <para>
@@ -126,6 +127,15 @@ internal static class SqlServerTemplateDatabase
         {
             // Apply all migrations so the schema matches production exactly. This is now the only place they run in the whole test assembly.
             await context.Database.MigrateAsync();
+
+            // No migration creates the tag types, and every tag a test writes needs one through FK_Tag_TagType_TagType.
+            context.TagTypeInfos.AddRange(Enum.GetValues<TagType>().Select(tagType => new TagTypeInfo
+            {
+                TagTypeId = tagType,
+                DisplayName = tagType.ToString(),
+                Description = tagType.ToString(),
+            }));
+            await context.SaveChangesAsync();
         }
 
         await ReadTemplateFileNamesAsync();

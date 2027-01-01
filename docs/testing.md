@@ -87,15 +87,9 @@ provider-specific mapping that only a real relational engine reproduces).
 Each tier-3 test still gets its **own** database, created before it runs and dropped after, so tests
 stay isolated and order-independent. What changed is how that database is built.
 
-Applying the migration history costs seconds per database, and most of it is one migration —
-`PopulateNumbersTable`, which writes 1,000,001 rows into `util.Numbers`. Paying that per test made the
-containerised tier roughly 4.8 seconds per test regardless of what the test actually did.
+Applying the migrations costs seconds per database, and much of that is `InitialCreate` writing 1,000,001 rows into `util.Numbers`. Paying that per test would dominate the containerised tier's runtime regardless of what each test actually did.
 
-Instead, `SqlServerTemplateDatabase` migrates a single **template** database the first time a tier-3
-test runs, shrinks its log, and backs it up once. `SqlServerTestBase` then restores that backup under a
-fresh GUID-named database for each test. A restore is a file copy inside the container, so the per-test
-cost drops to roughly 0.7 seconds while each test still sees an identical pristine database — same
-schema, same migration history, same seeded rows, same identity seeds.
+Instead, `SqlServerTemplateDatabase` migrates a single **template** database the first time a tier-3 test runs, adds the tag types (which the database seed owns, and every tag needs), shrinks its log, and backs it up once. `SqlServerTestBase` then restores that backup under a fresh GUID-named database for each test. A restore is a file copy inside the container, so the per-test cost drops to roughly 0.7 seconds while each test still sees an identical pristine database — same schema, same migration history, same seeded rows, same identity seeds.
 
 Two consequences worth knowing:
 

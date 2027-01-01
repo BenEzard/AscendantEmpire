@@ -1,8 +1,10 @@
 # Battle Map Combat
 
-How a battle on the battle map starts, deploys, is fought and ends. The map itself is in [battle-map.md](battle-map.md), and what the Player sees and clicks is in [battle-map-interface.md](battle-map-interface.md). How a single attack is worked out is in [units/combat.md](../units/combat.md).
+How a battle on the battle map starts, deploys, is fought and ends. The map itself is in [battle-maps.md](battle-maps.md), and what the Player sees and clicks is in [battle-map-interface.md](battle-map-interface.md). How a single attack is worked out is in [units/combat.md](../units/combat.md).
 
-> In this document, **Unit** means one fielded body of soldiers - the thing that is placed, moved and fought with on the battle map. Where several Units act under one commander, that is a **Command**; **Force** covers either. See [Terminology.md](../../Terminology.md).
+> In this document, **Unit** means one fielded body of soldiers - the thing that is placed, moved and fought with on the battle map. Where several Units act under one commander, that is a **Command**; **Force** covers either. See [Terminology.md](../../Terminology.md). 
+>
+> Claude: Always use the right term, and confirm if it looks like I've used the wrong one.
 
 ## Triggering a battle
 

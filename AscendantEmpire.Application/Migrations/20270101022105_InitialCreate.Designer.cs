@@ -13,15 +13,15 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace AscendantEmpire.Application.Migrations
 {
     [DbContext(typeof(AscendantEmpireContext))]
-    [Migration("20261031190522_CM-63_AddGeographyWaterTraversable")]
-    partial class CM63_AddGeographyWaterTraversable
+    [Migration("20270101022105_InitialCreate")]
+    partial class InitialCreate
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.9")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -45,6 +45,9 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Property<int>("AssetMetaCategoryId")
                         .HasColumnType("int");
+
+                    b.Property<long?>("CarryingWeight")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Code")
                         .IsRequired()
@@ -77,6 +80,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");
 
+                    b.Property<int>("StorageClassId")
+                        .HasColumnType("int");
+
                     b.Property<int>("StorageScope")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -95,6 +101,8 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.HasIndex("DisplayName");
 
+                    b.HasIndex("StorageClassId");
+
                     b.ToTable("Asset", "assets", t =>
                         {
                             t.HasCheckConstraint("CK_Asset_GroupOrCategoryXor", "([AssetGroupId] IS NOT NULL AND [AssetCategoryId] IS NULL) OR ([AssetGroupId] IS NULL AND [AssetCategoryId] IS NOT NULL)");
@@ -109,18 +117,40 @@ namespace AscendantEmpire.Application.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
                     b.Property<Guid>("NetworkKey")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("PlayerId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("SettlementId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UnitInstanceId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("PlayerId")
-                        .HasDatabaseName("IX_AssetBank_Player");
+                    b.HasIndex("SettlementId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AssetBank_Settlement")
+                        .HasFilter("[SettlementId] IS NOT NULL");
 
-                    b.ToTable("AssetBank", "assets");
+                    b.HasIndex("UnitInstanceId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AssetBank_UnitInstance")
+                        .HasFilter("[UnitInstanceId] IS NOT NULL");
+
+                    b.HasIndex("PlayerId", "Kind", "NetworkKey")
+                        .HasDatabaseName("IX_AssetBank_Player_Kind_NetworkKey");
+
+                    b.ToTable("AssetBank", "assets", t =>
+                        {
+                            t.HasCheckConstraint("CK_AssetBank_KindTargetXor", "([Kind] = 1 AND [SettlementId] IS NOT NULL AND [UnitInstanceId] IS NULL) OR ([Kind] = 2 AND [UnitInstanceId] IS NOT NULL AND [SettlementId] IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.AssetBankBalance", b =>
@@ -134,27 +164,16 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<long>("Quantity")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("ReservedQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.HasKey("AssetBankId", "AssetId");
 
                     b.HasIndex("AssetId");
 
                     b.ToTable("AssetBankBalance", "assets");
-                });
-
-            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.AssetBankSettlementMembership", b =>
-                {
-                    b.Property<int>("SettlementId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("AssetBankId")
-                        .HasColumnType("int");
-
-                    b.HasKey("SettlementId");
-
-                    b.HasIndex("AssetBankId")
-                        .HasDatabaseName("IX_AssetBankSettlementMembership_AssetBank");
-
-                    b.ToTable("AssetBankSettlementMembership", "assets");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.AssetCategory", b =>
@@ -276,6 +295,135 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("AssetMetaCategory", "assets");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerAssetProduction", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoundNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SettlementId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("LostQuantity")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ProducedQuantity")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("PlayerId", "RoundNumber", "AssetId", "SettlementId");
+
+                    b.HasIndex("AssetId")
+                        .HasDatabaseName("IX_PlayerAssetProduction_Asset");
+
+                    b.HasIndex("SettlementId")
+                        .HasDatabaseName("IX_PlayerAssetProduction_Settlement");
+
+                    b.ToTable("PlayerAssetProduction", "assets");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerAssetRoundTotal", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoundNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("GrandTotalQuantity")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("TotalWithoutReservesQuantity")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("PlayerId", "RoundNumber", "AssetId");
+
+                    b.HasIndex("AssetId")
+                        .HasDatabaseName("IX_PlayerAssetRoundTotal_Asset");
+
+                    b.ToTable("PlayerAssetRoundTotal", "assets");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerAssetUsage", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoundNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("UsedQuantity")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("PlayerId", "RoundNumber", "AssetId");
+
+                    b.HasIndex("AssetId")
+                        .HasDatabaseName("IX_PlayerAssetUsage_Asset");
+
+                    b.ToTable("PlayerAssetUsage", "assets");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerPopulationRation", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("NationalityPlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Ration")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerId", "AssetId", "NationalityPlayerId");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("NationalityPlayerId");
+
+                    b.ToTable("PlayerPopulationRation", "assets", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlayerPopulationRation_Ration", "[Ration] IN (25, 50, 75, 100, 125)");
+                        });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerStrategicReservePolicy", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DiversionPercent")
+                        .HasColumnType("int");
+
+                    b.Property<long>("TargetQuantity")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("PlayerId", "AssetId");
+
+                    b.HasIndex("AssetId")
+                        .HasDatabaseName("IX_PlayerStrategicReservePolicy_Asset");
+
+                    b.ToTable("PlayerStrategicReservePolicy", "assets", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlayerStrategicReservePolicy_DiversionPercent", "[DiversionPercent] >= 0 AND [DiversionPercent] <= 100");
+                        });
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerUnlockedAsset", b =>
                 {
                     b.Property<int>("PlayerId")
@@ -320,6 +468,131 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerUnlockedAssetMetaCategory", "assets");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PopulationSegment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssetBankId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ControlledSinceRound")
+                        .HasColumnType("int");
+
+                    b.Property<int>("HealthyCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("NationalityPlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SickCount")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("NationalityPlayerId");
+
+                    b.HasIndex("AssetBankId", "AssetId", "NationalityPlayerId", "ControlledSinceRound")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PopulationSegment_Group");
+
+                    b.ToTable("PopulationSegment", "assets", t =>
+                        {
+                            t.HasCheckConstraint("CK_PopulationSegment_CountsNonNegative", "[HealthyCount] >= 0 AND [SickCount] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.StorageClass", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StorageClass_Code");
+
+                    b.HasIndex("DisplayName")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StorageClass_DisplayName");
+
+                    b.ToTable("StorageClass", "assets");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.SupplySet", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("SupplyType")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SupplySet_Code");
+
+                    b.ToTable("SupplySet", "assets");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.SupplySetAsset", b =>
+                {
+                    b.Property<int>("SupplySetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("AmountPerUnit")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("RandomWeighting")
+                        .HasColumnType("int");
+
+                    b.HasKey("SupplySetId", "AssetId");
+
+                    b.HasIndex("AssetId")
+                        .HasDatabaseName("IX_SupplySetAsset_Asset");
+
+                    b.ToTable("SupplySetAsset", "assets");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.BackgroundProcessing.Processing", b =>
                 {
                     b.Property<int>("ProcessingId")
@@ -351,6 +624,9 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
+
+                    b.PrimitiveCollection<string>("Warnings")
+                        .HasColumnType("nvarchar(max)");
 
                     b.HasKey("ProcessingId");
 
@@ -389,6 +665,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<string>("GlobalBattleName")
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
+
+                    b.Property<int>("MovementReplenishedOnRound")
+                        .HasColumnType("int");
 
                     b.Property<int?>("OriginalTileOwnerId")
                         .HasColumnType("int");
@@ -492,6 +771,99 @@ namespace AscendantEmpire.Application.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleMovementHistory", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("BattleId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BattleUnitId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CommandId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FromBattleMapTileId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerTurnId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ToBattleMapTileId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TurnSequence")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UnitInstanceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UnitTemplateId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FromBattleMapTileId");
+
+                    b.HasIndex("GameId");
+
+                    b.HasIndex("PlayerId");
+
+                    b.HasIndex("PlayerTurnId");
+
+                    b.HasIndex("ToBattleMapTileId");
+
+                    b.HasIndex("UnitTemplateId");
+
+                    b.HasIndex("BattleId", "PlayerTurnId", "TurnSequence")
+                        .HasDatabaseName("IX_BattleMovementHistory_Battle_Turn_Sequence");
+
+                    b.ToTable("BattleMovementHistory", "battle");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleMovementWitness", b =>
+                {
+                    b.Property<int>("PlayerTurnId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TurnSequence")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("SawFrom")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("SawTo")
+                        .HasColumnType("bit");
+
+                    b.HasKey("PlayerTurnId", "TurnSequence", "PlayerId");
+
+                    b.HasIndex("GameId");
+
+                    b.HasIndex("PlayerId");
+
+                    b.ToTable("BattleMovementWitness", "battle", t =>
+                        {
+                            t.HasCheckConstraint("CK_BattleMovementWitness_SawEitherEnd", "[SawFrom] = 1 OR [SawTo] = 1");
+                        });
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleParticipant", b =>
                 {
                     b.Property<int>("BattleId")
@@ -502,6 +874,9 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Property<int>("ExitReason")
                         .HasColumnType("int");
+
+                    b.Property<bool>("HadSightAtCommencement")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("IsStillInBattle")
                         .HasColumnType("bit");
@@ -535,6 +910,48 @@ namespace AscendantEmpire.Application.Migrations
                     b.HasIndex("PlayerId", "IsStillInBattle");
 
                     b.ToTable("BattleParticipant", "battle");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleUnit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BattleGroupNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BattleId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BattleMapTileId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<long>("BattleMovementRemaining")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("HealthyCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InjuredCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Size")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UnitInstanceId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BattleId");
+
+                    b.HasIndex("UnitInstanceId");
+
+                    b.ToTable("BattleUnit", "battle");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.CampaignMap", b =>
@@ -710,6 +1127,10 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<bool>("ResearchOverflowEnabled")
                         .HasColumnType("bit");
 
+                    b.Property<string>("SetupOptions")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int>("TechnologyCustomisation")
                         .HasColumnType("int");
 
@@ -743,6 +1164,9 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Property<int>("CampaignMapOffsetId")
                         .HasColumnType("int");
+
+                    b.Property<long>("CampaignMapSeed")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -802,6 +1226,9 @@ namespace AscendantEmpire.Application.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<long?>("FirstWorkedQuantity")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("GameId")
                         .HasColumnType("int");
 
@@ -839,6 +1266,8 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.ToTable("MapResourceInstance", "game", t =>
                         {
+                            t.HasCheckConstraint("CK_MapResourceInstance_FirstWorkedQuantityPositive", "[FirstWorkedQuantity] IS NULL OR [FirstWorkedQuantity] > 0");
+
                             t.HasCheckConstraint("CK_MapResourceInstance_QuantityNonNegative", "[Quantity] IS NULL OR [Quantity] >= 0");
 
                             t.HasCheckConstraint("CK_MapResourceInstance_Slot", "[Slot] BETWEEN 1 AND 2");
@@ -921,12 +1350,6 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("CampaignOffsetId")
                         .HasColumnType("int");
 
-                    b.Property<string>("CultureName")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)")
-                        .UseCollation("Latin1_General_CI_AS");
-
                     b.Property<string>("Demonym")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -986,10 +1409,6 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.HasIndex("GameId", "CultureName")
-                        .IsUnique()
-                        .HasDatabaseName("UX_Player_Game_CultureName");
-
                     b.HasIndex("GameId", "Demonym")
                         .IsUnique()
                         .HasDatabaseName("UX_Player_Game_Demonym");
@@ -1035,6 +1454,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int?>("AltitudeLevel")
                         .HasColumnType("int");
 
+                    b.Property<int>("BattleMapBiomeTypeId")
+                        .HasColumnType("int");
+
                     b.Property<int>("BattleMapIndexId")
                         .HasColumnType("int");
 
@@ -1057,6 +1479,8 @@ namespace AscendantEmpire.Application.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("PlayerId", "BattleMapId");
+
+                    b.HasIndex("BattleMapBiomeTypeId");
 
                     b.HasIndex("BattleMapId");
 
@@ -1120,6 +1544,66 @@ namespace AscendantEmpire.Application.Migrations
                     b.HasIndex("PlayerId");
 
                     b.ToTable("PlayerCampaignMap", "game");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerEdicts", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ForceRation")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerId");
+
+                    b.ToTable("PlayerEdicts", "game", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlayerEdicts_ForceRation", "[ForceRation] IN (25, 50, 75, 100, 125)");
+                        });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerExtractionModifier", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("ExtractionMethod")
+                        .HasColumnType("int");
+
+                    b.Property<long>("FlatValue")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("PercentValue")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SourceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SourceType")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameId")
+                        .HasDatabaseName("IX_PlayerExtractionModifier_GameId");
+
+                    b.HasIndex("PlayerId", "SourceType", "SourceId", "ExtractionMethod")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlayerExtractionModifier_Player_Source_Method");
+
+                    b.ToTable("PlayerExtractionModifier", "game", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlayerExtractionModifier_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
+                        });
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerKnownForce", b =>
@@ -1294,6 +1778,94 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerKnownStructure", "game");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerKnownTileAsset", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CampaignMapId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Quantity")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("CampaignMapId");
+
+                    b.HasIndex("GameId")
+                        .HasDatabaseName("IX_PlayerKnownTileAsset_GameId");
+
+                    b.HasIndex("PlayerId", "CampaignMapId", "AssetId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlayerKnownTileAsset_Player_Tile_Asset");
+
+                    b.ToTable("PlayerKnownTileAsset", "game", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlayerKnownTileAsset_QuantityWholePositive", "[Quantity] > 0 AND [Quantity] % 1000 = 0");
+                        });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerLabourModifier", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BiomeTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("FlatValue")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("PercentValue")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SourceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SourceType")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BiomeTypeId");
+
+                    b.HasIndex("GameId")
+                        .HasDatabaseName("IX_PlayerLabourModifier_GameId");
+
+                    b.HasIndex("PlayerId", "SourceType", "SourceId", "BiomeTypeId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlayerLabourModifier_Player_Source_Biome");
+
+                    b.ToTable("PlayerLabourModifier", "game", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlayerLabourModifier_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
+                        });
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerMapResourceModifier", b =>
                 {
                     b.Property<int>("Id")
@@ -1350,6 +1922,8 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerMapResourceModifier", "game", t =>
                         {
                             t.HasCheckConstraint("CK_PlayerMapResourceModifier_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
+
+                            t.HasCheckConstraint("CK_PlayerMapResourceModifier_YieldBonusIsFlat", "[Target] <> 6 OR [PercentValue] = 0");
                         });
                 });
 
@@ -1415,7 +1989,7 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("MapResourceTypeId")
                         .HasColumnType("int");
 
-                    b.Property<int>("FirstSeenOnRound")
+                    b.Property<int?>("FirstSeenOnRound")
                         .HasColumnType("int");
 
                     b.Property<int>("GameId")
@@ -1432,6 +2006,99 @@ namespace AscendantEmpire.Application.Migrations
                     b.HasIndex("MapResourceTypeId");
 
                     b.ToTable("PlayerMapResourceTypeKnowledge", "game");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerMilestone", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MilestoneType")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReachedOnRound")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SettlementId")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerId", "MilestoneType");
+
+                    b.HasIndex("SettlementId")
+                        .HasDatabaseName("IX_PlayerMilestone_Settlement");
+
+                    b.ToTable("PlayerMilestone", "game");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerNotification", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("CampaignMapTileId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("NotificationType")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoundNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SubjectId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SubjectType")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampaignMapTileId");
+
+                    b.HasIndex("PlayerId");
+
+                    b.HasIndex("GameId", "PlayerId", "RoundNumber")
+                        .HasDatabaseName("IX_PlayerNotification_Game_Player_Round");
+
+                    b.HasIndex("GameId", "PlayerId", "RoundNumber", "NotificationType", "SubjectType", "SubjectId", "CampaignMapTileId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlayerNotification_Game_Player_Round_Type_Subject")
+                        .HasFilter("[SubjectId] IS NOT NULL");
+
+                    b.ToTable("PlayerNotification", "game");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerRelationship", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OtherPlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FirstContactRound")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerId", "OtherPlayerId");
+
+                    b.HasIndex("GameId")
+                        .HasDatabaseName("IX_PlayerRelationship_Game");
+
+                    b.HasIndex("OtherPlayerId");
+
+                    b.ToTable("PlayerRelationship", "game");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerReport", b =>
@@ -1604,7 +2271,101 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("PlayerReportPathTile", "game");
                 });
 
-            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSustenanceModifier", b =>
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSeenMapResource", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CampaignMapId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MapResourceTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Slot")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampaignMapId");
+
+                    b.HasIndex("GameId")
+                        .HasDatabaseName("IX_PlayerSeenMapResource_GameId");
+
+                    b.HasIndex("MapResourceTypeId");
+
+                    b.HasIndex("PlayerId", "CampaignMapId", "Slot")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlayerSeenMapResource_Player_Tile_Slot");
+
+                    b.ToTable("PlayerSeenMapResource", "game");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSpottedForce", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("AnsweredAtRound")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CommandId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SpottedAtRound")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SpottedAtTurnSequence")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SpottedOnPlayerTurnId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UnitInstanceId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SpottedOnPlayerTurnId");
+
+                    b.HasIndex("GameId", "PlayerId")
+                        .HasDatabaseName("IX_PlayerSpottedForce_Game_Player");
+
+                    b.HasIndex("PlayerId", "CommandId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlayerSpottedForce_Player_Command")
+                        .HasFilter("[CommandId] IS NOT NULL");
+
+                    b.HasIndex("PlayerId", "UnitInstanceId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PlayerSpottedForce_Player_Unit")
+                        .HasFilter("[UnitInstanceId] IS NOT NULL");
+
+                    b.ToTable("PlayerSpottedForce", "game", t =>
+                        {
+                            t.HasCheckConstraint("CK_PlayerSpottedForce_OneSubject", "([UnitInstanceId] IS NOT NULL AND [CommandId] IS NULL) OR ([UnitInstanceId] IS NULL AND [CommandId] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerYieldModifier", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -1641,15 +2402,15 @@ namespace AscendantEmpire.Application.Migrations
                     b.HasIndex("BiomeTypeId");
 
                     b.HasIndex("GameId")
-                        .HasDatabaseName("IX_PlayerSustenanceModifier_GameId");
+                        .HasDatabaseName("IX_PlayerYieldModifier_GameId");
 
                     b.HasIndex("PlayerId", "SourceType", "SourceId", "Resource", "BiomeTypeId")
                         .IsUnique()
-                        .HasDatabaseName("UX_PlayerSustenanceModifier_Player_Source_Resource_Biome");
+                        .HasDatabaseName("UX_PlayerYieldModifier_Player_Source_Resource_Biome");
 
-                    b.ToTable("PlayerSustenanceModifier", "game", t =>
+                    b.ToTable("PlayerYieldModifier", "game", t =>
                         {
-                            t.HasCheckConstraint("CK_PlayerSustenanceModifier_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
+                            t.HasCheckConstraint("CK_PlayerYieldModifier_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
                         });
                 });
 
@@ -1725,6 +2486,46 @@ namespace AscendantEmpire.Application.Migrations
                         .HasDatabaseName("IX_CampaignStructureInstances_Game_Owner_RemovedOn");
 
                     b.ToTable("StructureInstances", "game");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.TileAsset", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CampaignMapId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DroppedOnRound")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Quantity")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("GameId")
+                        .HasDatabaseName("IX_TileAsset_GameId");
+
+                    b.HasIndex("CampaignMapId", "AssetId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_TileAsset_Tile_Asset");
+
+                    b.ToTable("TileAsset", "game", t =>
+                        {
+                            t.HasCheckConstraint("CK_TileAsset_QuantityWholePositive", "[Quantity] > 0 AND [Quantity] % 1000 = 0");
+                        });
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Identity.RefreshSession", b =>
@@ -1827,7 +2628,6 @@ namespace AscendantEmpire.Application.Migrations
                         .HasDefaultValue(1);
 
                     b.Property<string>("PasswordHash")
-                        .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
@@ -1842,6 +2642,39 @@ namespace AscendantEmpire.Application.Migrations
                         .IsUnique();
 
                     b.ToTable("Users", "auth");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Identity.UserExternalLogin", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ProviderKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("ProviderType")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ProviderType", "ProviderKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_UserExternalLogin_ProviderType_ProviderKey");
+
+                    b.ToTable("UserExternalLogins", "auth");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Identity.UserPermission", b =>
@@ -1878,6 +2711,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("AltitudeLevel")
                         .HasColumnType("int");
 
+                    b.Property<int>("BattleMapBiomeTypeId")
+                        .HasColumnType("int");
+
                     b.Property<int>("BattleMapIndexId")
                         .HasColumnType("int");
 
@@ -1892,6 +2728,8 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BattleMapBiomeTypeId");
+
                     b.HasIndex("BattleMapIndexId");
 
                     b.HasIndex("BiomeTypeId");
@@ -1900,6 +2738,29 @@ namespace AscendantEmpire.Application.Migrations
                         .IsUnique();
 
                     b.ToTable("BattleMap", "battle");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMapBiome", b =>
+                {
+                    b.Property<int>("BattleMapBiomeTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MapEditorHtmlColor")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("MapEditorIcon")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("BattleMapBiomeTypeId");
+
+                    b.ToTable("BattleMapBiomes", "map");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMapIndex", b =>
@@ -1956,6 +2817,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<long?>("BaseHuntValue")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("BaseRiverFishValue")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("BaseStoneValue")
                         .HasColumnType("bigint");
 
@@ -1976,6 +2840,9 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Property<bool>("IsWater")
                         .HasColumnType("bit");
+
+                    b.Property<int>("LabourRequirement")
+                        .HasColumnType("int");
 
                     b.Property<string>("MapEditorHtmlColor")
                         .IsRequired()
@@ -2420,16 +3287,22 @@ namespace AscendantEmpire.Application.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
-                    b.Property<bool>("IsDiscoverableByDefault")
+                    b.Property<bool>("IsDistribution")
                         .HasColumnType("bit");
 
-                    b.Property<bool>("IsDistribution")
+                    b.Property<bool>("IsFoundOnSight")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsLockedUntilTechnology")
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsRenewable")
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsStratified")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsWaterResource")
                         .HasColumnType("bit");
 
                     b.Property<int>("MapResourceCategoryId")
@@ -2492,6 +3365,9 @@ namespace AscendantEmpire.Application.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<bool>("IsLockedUntilTechnology")
+                        .HasColumnType("bit");
+
                     b.Property<long>("QuantityMax")
                         .HasColumnType("bigint");
 
@@ -2549,6 +3425,11 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Property<bool>("InUse")
                         .HasColumnType("bit");
+
+                    b.Property<bool>("IsUnlocked")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<int>("Level")
                         .HasColumnType("int");
@@ -2620,6 +3501,10 @@ namespace AscendantEmpire.Application.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("NamePlural")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<int>("StructureId")
                         .HasColumnType("int");
 
@@ -2633,6 +3518,132 @@ namespace AscendantEmpire.Application.Migrations
                         .HasDatabaseName("UX_PlayerOrganisationStructureTier_Structure_TierIndex");
 
                     b.ToTable("PlayerOrganisationStructureTier", "military");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.Building", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<long>("BuildPointsRequired")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("CoExistInEmpire")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CoExistInSettlement")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Footprint")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ImagePath")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<long>("MaxHitPoints")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("MaxSettlementTier")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MinSettlementTier")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UpgradesFromBuildingId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Building_Code");
+
+                    b.HasIndex("UpgradesFromBuildingId");
+
+                    b.ToTable("Building", "settlement", t =>
+                        {
+                            t.HasCheckConstraint("CK_Building_BuildPointsRequired", "[BuildPointsRequired] >= 0");
+
+                            t.HasCheckConstraint("CK_Building_CoExist", "([CoExistInSettlement] IS NULL OR [CoExistInSettlement] >= 1) AND ([CoExistInEmpire] IS NULL OR [CoExistInEmpire] >= 1)");
+
+                            t.HasCheckConstraint("CK_Building_Footprint", "[Footprint] >= 0");
+
+                            t.HasCheckConstraint("CK_Building_MaxHitPoints", "[MaxHitPoints] > 0");
+
+                            t.HasCheckConstraint("CK_Building_TierRange", "[MaxSettlementTier] IS NULL OR [MaxSettlementTier] >= [MinSettlementTier]");
+                        });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.BuildingStorageGrant", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BuildingId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Capacity")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("StorageClassId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StorageClassId");
+
+                    b.HasIndex("BuildingId", "StorageClassId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_BuildingStorageGrant_Building_StorageClass");
+
+                    b.ToTable("BuildingStorageGrant", "settlement", t =>
+                        {
+                            t.HasCheckConstraint("CK_BuildingStorageGrant_Capacity", "[Capacity] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.PlayerUnlockedBuilding", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BuildingId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ObsoleteOnRound")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UnlockedOnRound")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerId", "BuildingId");
+
+                    b.HasIndex("BuildingId")
+                        .HasDatabaseName("IX_PlayerUnlockedBuilding_Building");
+
+                    b.ToTable("PlayerUnlockedBuilding", "settlement");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.Settlement", b =>
@@ -2659,8 +3670,11 @@ namespace AscendantEmpire.Application.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
-                    b.Property<int>("Population")
+                    b.Property<int?>("ParentSettlementId")
                         .HasColumnType("int");
+
+                    b.Property<long>("SpareWorkers")
+                        .HasColumnType("bigint");
 
                     b.Property<int>("StructureInstanceId")
                         .HasColumnType("int");
@@ -2672,6 +3686,8 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.HasIndex("FoundingPlayerId");
 
+                    b.HasIndex("ParentSettlementId");
+
                     b.HasIndex("StructureInstanceId")
                         .IsUnique()
                         .HasDatabaseName("UX_Settlement_StructureInstance");
@@ -2682,6 +3698,100 @@ namespace AscendantEmpire.Application.Migrations
                         .HasFilter("[Name] IS NOT NULL");
 
                     b.ToTable("Settlements", "settlement");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementBuilding", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<long>("BuildPointsProgress")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("BuildingId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("HitPoints")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SettlementId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BuildingId")
+                        .HasDatabaseName("IX_SettlementBuilding_Building");
+
+                    b.HasIndex("SettlementId", "BuildingId")
+                        .HasDatabaseName("IX_SettlementBuilding_Settlement_Building");
+
+                    b.ToTable("SettlementBuilding", "settlement", t =>
+                        {
+                            t.HasCheckConstraint("CK_SettlementBuilding_BuildPointsProgress", "[BuildPointsProgress] >= 0");
+
+                            t.HasCheckConstraint("CK_SettlementBuilding_HitPoints", "[HitPoints] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementExpansionTile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CampaignMapId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ExpansionOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Selection")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SettlementId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampaignMapId");
+
+                    b.HasIndex("SettlementId", "CampaignMapId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SettlementExpansionTile_Settlement_Tile");
+
+                    b.HasIndex("SettlementId", "ExpansionOrder")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SettlementExpansionTile_Settlement_Order")
+                        .HasFilter("[ExpansionOrder] IS NOT NULL");
+
+                    b.ToTable("SettlementExpansionTiles", "settlement");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementPopulationChange", b =>
+                {
+                    b.Property<int>("SettlementId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoundNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Arrivals")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Births")
+                        .HasColumnType("int");
+
+                    b.HasKey("SettlementId", "RoundNumber");
+
+                    b.ToTable("SettlementPopulationChange", "settlement");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Structures.Structure", b =>
@@ -3229,6 +4339,63 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("TechnologyGrant", "technology");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyMapResourceYieldGrant", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BiomeTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CampaignMapGeographyTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MapResourceTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("MaximumBonus")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("TechnologyId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BiomeTypeId");
+
+                    b.HasIndex("CampaignMapGeographyTypeId");
+
+                    b.HasIndex("MapResourceTypeId");
+
+                    b.HasIndex("TechnologyId", "MapResourceTypeId", "BiomeTypeId", "CampaignMapGeographyTypeId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_TechnologyMapResourceYieldGrant_Technology_Type_Biome_Geography");
+
+                    b.ToTable("TechnologyMapResourceYieldGrant", "technology", t =>
+                        {
+                            t.HasCheckConstraint("CK_TechnologyMapResourceYieldGrant_MaximumBonus", "[MaximumBonus] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyOfficerRankGrant", b =>
+                {
+                    b.Property<int>("TechnologyId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MovementDomain")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("int");
+
+                    b.HasKey("TechnologyId", "MovementDomain", "Level");
+
+                    b.ToTable("TechnologyOfficerRankGrant", "technology");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyPrerequisite", b =>
                 {
                     b.Property<int>("TechnologyId")
@@ -3248,6 +4415,82 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("TechnologyPrerequisite", "technology", t =>
                         {
                             t.HasCheckConstraint("CK_TechnologyPrerequisite_NotSelf", "[TechnologyId] <> [PrerequisiteTechnologyId]");
+                        });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyRequirement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BiomeTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CampaignMapGeographyTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RequiredCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TechnologyId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BiomeTypeId");
+
+                    b.HasIndex("CampaignMapGeographyTypeId");
+
+                    b.HasIndex("TechnologyId", "Kind", "BiomeTypeId", "CampaignMapGeographyTypeId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_TechnologyRequirement_Technology_Kind_Biome_Geography");
+
+                    b.ToTable("TechnologyRequirement", "technology", t =>
+                        {
+                            t.HasCheckConstraint("CK_TechnologyRequirement_RequiredCount", "[RequiredCount] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyYieldModifierGrant", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BiomeTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("FlatValue")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PercentValue")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Resource")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TechnologyId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BiomeTypeId");
+
+                    b.HasIndex("TechnologyId", "Resource", "BiomeTypeId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_TechnologyYieldModifierGrant_Technology_Resource_Biome");
+
+                    b.ToTable("TechnologyYieldModifierGrant", "technology", t =>
+                        {
+                            t.HasCheckConstraint("CK_TechnologyYieldModifierGrant_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
                         });
                 });
 
@@ -3447,6 +4690,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<long>("CampaignMovementPoints")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("CarryingCapacity")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("CompiledOnTurn")
                         .HasColumnType("int");
 
@@ -3454,6 +4700,18 @@ namespace AscendantEmpire.Application.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<long?>("FoodQuantity")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("FoodSupplySetId")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("FuelQuantity")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("FuelSupplySetId")
+                        .HasColumnType("int");
 
                     b.Property<long>("Hitpoints")
                         .HasColumnType("bigint");
@@ -3463,6 +4721,9 @@ namespace AscendantEmpire.Application.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<int?>("MovementClass")
+                        .HasColumnType("int");
+
                     b.Property<int>("MovementDomain")
                         .HasColumnType("int");
 
@@ -3471,6 +4732,12 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Property<long>("Power")
                         .HasColumnType("bigint");
+
+                    b.Property<long?>("RepairQuantity")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("RepairSupplySetId")
+                        .HasColumnType("int");
 
                     b.Property<long>("TotalDetection")
                         .HasColumnType("bigint");
@@ -3816,6 +5083,9 @@ namespace AscendantEmpire.Application.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<long?>("CarryingCapacity")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -3909,6 +5179,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<long>("Hitpoints")
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("MovementClass")
+                        .HasColumnType("int");
+
                     b.Property<int>("MovementDomain")
                         .HasColumnType("int");
 
@@ -3994,6 +5267,35 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("UnitComponentSlotRule", "unitdesigns");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.UnitDesigns.UnitComponentSupplyRequirement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<long>("Quantity")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SupplySetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UnitComponentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SupplySetId")
+                        .HasDatabaseName("IX_UnitComponentSupplyRequirement_SupplySet");
+
+                    b.HasIndex("UnitComponentId", "SupplySetId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_UnitComponentSupplyRequirement_Component_SupplySet");
+
+                    b.ToTable("UnitComponentSupplyRequirement", "unitdesigns");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.UnitDesigns.UnitComponentTag", b =>
                 {
                     b.Property<int>("UnitComponentId")
@@ -4052,6 +5354,31 @@ namespace AscendantEmpire.Application.Migrations
                     b.HasKey("UnitComponentId");
 
                     b.ToTable("UnitComponentWeapon", "unitdesigns");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.UnitDesigns.UnitComponentWeaponAmmunition", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UnitComponentWeaponId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("UnitComponentWeaponId", "AssetId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_UnitComponentWeaponAmmunition_Weapon_Asset");
+
+                    b.ToTable("UnitComponentWeaponAmmunition", "unitdesigns");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.UnitDesigns.UnitComponentWeaponDomainModifier", b =>
@@ -4432,6 +5759,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("CampaignMapTileId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CommandId")
+                        .HasColumnType("int");
+
                     b.Property<int>("EventType")
                         .HasColumnType("int");
 
@@ -4488,14 +5818,17 @@ namespace AscendantEmpire.Application.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int?>("BattleMapTileId")
+                    b.Property<int?>("BattleId")
                         .HasColumnType("int");
 
-                    b.Property<long>("BattleMovementRemaining")
-                        .HasColumnType("bigint");
+                    b.Property<int?>("BuildingStructureInstanceId")
+                        .HasColumnType("int");
 
                     b.Property<int>("CampaignMapTileId")
                         .HasColumnType("int");
+
+                    b.Property<long>("CampaignMovementAtTurnStart")
+                        .HasColumnType("bigint");
 
                     b.Property<long>("CampaignMovementRemaining")
                         .HasColumnType("bigint");
@@ -4506,10 +5839,19 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int?>("CommandId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ControlledSinceRound")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DeploymentArea")
+                        .HasColumnType("int");
+
                     b.Property<int>("GameId")
                         .HasColumnType("int");
 
                     b.Property<int>("HealthyCount")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("HomeSettlementId")
                         .HasColumnType("int");
 
                     b.Property<int>("InitialStrength")
@@ -4521,13 +5863,29 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<string>("Name")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("NationalityPlayerId")
+                        .HasColumnType("int");
+
                     b.Property<int>("PlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PopulationAssetId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("StarvedOnRound")
                         .HasColumnType("int");
 
                     b.Property<int>("UnitTemplateId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BattleId")
+                        .HasFilter("[BattleId] IS NOT NULL");
+
+                    b.HasIndex("BuildingStructureInstanceId")
+                        .IsUnique()
+                        .HasFilter("[BuildingStructureInstanceId] IS NOT NULL");
 
                     b.HasIndex("CampaignMapTileId");
 
@@ -4536,7 +5894,14 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.HasIndex("GameId");
 
+                    b.HasIndex("HomeSettlementId")
+                        .HasFilter("[HomeSettlementId] IS NOT NULL");
+
+                    b.HasIndex("NationalityPlayerId");
+
                     b.HasIndex("PlayerId");
+
+                    b.HasIndex("PopulationAssetId");
 
                     b.HasIndex("UnitTemplateId");
 
@@ -4571,11 +5936,19 @@ namespace AscendantEmpire.Application.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.StorageClass", "StorageClass")
+                        .WithMany("Assets")
+                        .HasForeignKey("StorageClassId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.Navigation("Category");
 
                     b.Navigation("Group");
 
                     b.Navigation("MetaCategory");
+
+                    b.Navigation("StorageClass");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.AssetBank", b =>
@@ -4587,7 +5960,23 @@ namespace AscendantEmpire.Application.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_AssetBank_Player_PlayerId");
 
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "Settlement")
+                        .WithOne()
+                        .HasForeignKey("AscendantEmpire.Domain.Entities.Assets.AssetBank", "SettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_AssetBank_Settlements_SettlementId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Units.UnitInstance", "UnitInstance")
+                        .WithOne()
+                        .HasForeignKey("AscendantEmpire.Domain.Entities.Assets.AssetBank", "UnitInstanceId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_AssetBank_UnitInstances_UnitInstanceId");
+
                     b.Navigation("Player");
+
+                    b.Navigation("Settlement");
+
+                    b.Navigation("UnitInstance");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.AssetBankBalance", b =>
@@ -4607,26 +5996,6 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Asset");
 
                     b.Navigation("Bank");
-                });
-
-            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.AssetBankSettlementMembership", b =>
-                {
-                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.AssetBank", "Bank")
-                        .WithMany("SettlementMemberships")
-                        .HasForeignKey("AssetBankId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "Settlement")
-                        .WithOne()
-                        .HasForeignKey("AscendantEmpire.Domain.Entities.Assets.AssetBankSettlementMembership", "SettlementId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired()
-                        .HasConstraintName("FK_AssetBankSettlementMembership_Settlements_SettlementId");
-
-                    b.Navigation("Bank");
-
-                    b.Navigation("Settlement");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.AssetCategory", b =>
@@ -4649,6 +6018,129 @@ namespace AscendantEmpire.Application.Migrations
                         .IsRequired();
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerAssetProduction", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetProduction_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetProduction_Player_PlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "Settlement")
+                        .WithMany()
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetProduction_Settlements_SettlementId");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("Player");
+
+                    b.Navigation("Settlement");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerAssetRoundTotal", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetRoundTotal_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetRoundTotal_Player_PlayerId");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerAssetUsage", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetUsage_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerAssetUsage_Player_PlayerId");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerPopulationRation", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerPopulationRation_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Nationality")
+                        .WithMany()
+                        .HasForeignKey("NationalityPlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerPopulationRation_Player_NationalityPlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerPopulationRation_Player_PlayerId");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("Nationality");
+
+                    b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerStrategicReservePolicy", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerStrategicReservePolicy_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerStrategicReservePolicy_Player_PlayerId");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("Player");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PlayerUnlockedAsset", b =>
@@ -4691,6 +6183,57 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("MetaCategory");
 
                     b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.PopulationSegment", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.AssetBank", "AssetBank")
+                        .WithMany("PopulationSegments")
+                        .HasForeignKey("AssetBankId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PopulationSegment_AssetBank_AssetBankId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PopulationSegment_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Nationality")
+                        .WithMany()
+                        .HasForeignKey("NationalityPlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PopulationSegment_Player_NationalityPlayerId");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("AssetBank");
+
+                    b.Navigation("Nationality");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.SupplySetAsset", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_SupplySetAsset_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.SupplySet", "SupplySet")
+                        .WithMany("Assets")
+                        .HasForeignKey("SupplySetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_SupplySetAsset_SupplySet_SupplySetId");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("SupplySet");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.Battle", b =>
@@ -4757,6 +6300,82 @@ namespace AscendantEmpire.Application.Migrations
                         .HasConstraintName("FK_BattleHistory_PlayerTurn_PlayerTurnId");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleMovementHistory", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Battles.Battle", null)
+                        .WithMany()
+                        .HasForeignKey("BattleId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_Battle_BattleId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMap", null)
+                        .WithMany()
+                        .HasForeignKey("FromBattleMapTileId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_BattleMap_FromBattleMapTileId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_Player_PlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Turns.PlayerTurn", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerTurnId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_PlayerTurn_PlayerTurnId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMap", null)
+                        .WithMany()
+                        .HasForeignKey("ToBattleMapTileId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_BattleMap_ToBattleMapTileId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.UnitDesigns.UnitTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("UnitTemplateId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementHistory_UnitTemplate_UnitTemplateId");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleMovementWitness", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementWitness_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementWitness_Player_PlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Turns.PlayerTurn", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerTurnId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_BattleMovementWitness_PlayerTurn_PlayerTurnId");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleParticipant", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Battles.Battle", "Battle")
@@ -4774,6 +6393,25 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Battle");
 
                     b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.BattleUnit", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Battles.Battle", "Battle")
+                        .WithMany()
+                        .HasForeignKey("BattleId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Units.UnitInstance", "UnitInstance")
+                        .WithMany()
+                        .HasForeignKey("UnitInstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Battle");
+
+                    b.Navigation("UnitInstance");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.CampaignMap", b =>
@@ -4992,6 +6630,13 @@ namespace AscendantEmpire.Application.Migrations
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerBattleMap", b =>
                 {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMapBiome", null)
+                        .WithMany()
+                        .HasForeignKey("BattleMapBiomeTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerBattleMap_BattleMapBiome_BattleMapBiomeTypeId");
+
                     b.HasOne("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMap", null)
                         .WithMany()
                         .HasForeignKey("BattleMapId")
@@ -5081,6 +6726,35 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Geography");
 
                     b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerEdicts", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithOne()
+                        .HasForeignKey("AscendantEmpire.Domain.Entities.Games.PlayerEdicts", "PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerEdicts_Player_PlayerId");
+
+                    b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerExtractionModifier", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerExtractionModifier_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerExtractionModifier_Player_PlayerId");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerKnownForce", b =>
@@ -5204,6 +6878,60 @@ namespace AscendantEmpire.Application.Migrations
                         .HasConstraintName("FK_PlayerKnownStructure_StructureInstances_StructureInstanceId");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerKnownTileAsset", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerKnownTileAsset_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.CampaignMap", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignMapId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerKnownTileAsset_CampaignMap_CampaignMapId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerKnownTileAsset_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerKnownTileAsset_Player_PlayerId");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerLabourModifier", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
+                        .WithMany()
+                        .HasForeignKey("BiomeTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_PlayerLabourModifier_CampaignBiome_BiomeTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerLabourModifier_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerLabourModifier_Player_PlayerId");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerMapResourceModifier", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
@@ -5292,6 +7020,73 @@ namespace AscendantEmpire.Application.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("FK_PlayerMapResourceTypeKnowledge_Player_PlayerId");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerMilestone", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerMilestone_Player_PlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "Settlement")
+                        .WithMany()
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_PlayerMilestone_Settlements_SettlementId");
+
+                    b.Navigation("Player");
+
+                    b.Navigation("Settlement");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerNotification", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.CampaignMap", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignMapTileId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_PlayerNotification_CampaignMap_CampaignMapTileId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerNotification_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerNotification_Player_PlayerId");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerRelationship", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerRelationship_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("OtherPlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerRelationship_Player_OtherPlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerRelationship_Player_PlayerId");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerReport", b =>
@@ -5400,27 +7195,81 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("PlayerReport");
                 });
 
-            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSustenanceModifier", b =>
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSeenMapResource", b =>
                 {
-                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.CampaignMap", null)
                         .WithMany()
-                        .HasForeignKey("BiomeTypeId")
+                        .HasForeignKey("CampaignMapId")
                         .OnDelete(DeleteBehavior.NoAction)
-                        .HasConstraintName("FK_PlayerSustenanceModifier_CampaignBiome_BiomeTypeId");
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerSeenMapResource_CampaignMap_CampaignMapId");
 
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
                         .WithMany()
                         .HasForeignKey("GameId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
-                        .HasConstraintName("FK_PlayerSustenanceModifier_GameIndex_GameId");
+                        .HasConstraintName("FK_PlayerSeenMapResource_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.MapResources.MapResourceType", null)
+                        .WithMany()
+                        .HasForeignKey("MapResourceTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerSeenMapResource_MapResourceType_MapResourceTypeId");
 
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
                         .WithMany()
                         .HasForeignKey("PlayerId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
-                        .HasConstraintName("FK_PlayerSustenanceModifier_Player_PlayerId");
+                        .HasConstraintName("FK_PlayerSeenMapResource_Player_PlayerId");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerSpottedForce", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerSpottedForce_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerSpottedForce_Player_PlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Turns.PlayerTurn", null)
+                        .WithMany()
+                        .HasForeignKey("SpottedOnPlayerTurnId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_PlayerSpottedForce_PlayerTurn_SpottedOnPlayerTurnId");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerYieldModifier", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
+                        .WithMany()
+                        .HasForeignKey("BiomeTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_PlayerYieldModifier_CampaignBiome_BiomeTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerYieldModifier_GameIndex_GameId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", null)
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerYieldModifier_Player_PlayerId");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.StructureInstance", b =>
@@ -5458,7 +7307,42 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Structure");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.TileAsset", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TileAsset_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.CampaignMap", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignMapId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TileAsset_CampaignMap_CampaignMapId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.GameIndex", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TileAsset_GameIndex_GameId");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Identity.RefreshSession", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Identity.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Identity.UserExternalLogin", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Identity.User", "User")
                         .WithMany()
@@ -5482,6 +7366,12 @@ namespace AscendantEmpire.Application.Migrations
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMap", b =>
                 {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMapBiome", "BattleMapBiome")
+                        .WithMany()
+                        .HasForeignKey("BattleMapBiomeTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("AscendantEmpire.Domain.Entities.Maps.BattleMaps.BattleMapIndex", "Index")
                         .WithMany()
                         .HasForeignKey("BattleMapIndexId")
@@ -5493,6 +7383,8 @@ namespace AscendantEmpire.Application.Migrations
                         .HasForeignKey("BiomeTypeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("BattleMapBiome");
 
                     b.Navigation("Biome");
 
@@ -5741,6 +7633,58 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Structure");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.Building", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Building", "UpgradesFrom")
+                        .WithMany()
+                        .HasForeignKey("UpgradesFromBuildingId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_Building_Building_UpgradesFromBuildingId");
+
+                    b.Navigation("UpgradesFrom");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.BuildingStorageGrant", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Building", "Building")
+                        .WithMany("StorageGrants")
+                        .HasForeignKey("BuildingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_BuildingStorageGrant_Building_BuildingId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.StorageClass", "StorageClass")
+                        .WithMany()
+                        .HasForeignKey("StorageClassId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_BuildingStorageGrant_StorageClass_StorageClassId");
+
+                    b.Navigation("Building");
+
+                    b.Navigation("StorageClass");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.PlayerUnlockedBuilding", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Building", "Building")
+                        .WithMany()
+                        .HasForeignKey("BuildingId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerUnlockedBuilding_Building_BuildingId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlayerUnlockedBuilding_Player_PlayerId");
+
+                    b.Navigation("Building");
+
+                    b.Navigation("Player");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.Settlement", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "FoundedBy")
@@ -5757,6 +7701,12 @@ namespace AscendantEmpire.Application.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_Settlements_GameIndex_GameId");
 
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "ParentSettlement")
+                        .WithMany()
+                        .HasForeignKey("ParentSettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_Settlements_Settlements_ParentSettlementId");
+
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.StructureInstance", "StructureInstance")
                         .WithMany()
                         .HasForeignKey("StructureInstanceId")
@@ -5768,7 +7718,63 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Navigation("Game");
 
+                    b.Navigation("ParentSettlement");
+
                     b.Navigation("StructureInstance");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementBuilding", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Building", "Building")
+                        .WithMany()
+                        .HasForeignKey("BuildingId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementBuilding_Building_BuildingId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "Settlement")
+                        .WithMany()
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementBuilding_Settlements_SettlementId");
+
+                    b.Navigation("Building");
+
+                    b.Navigation("Settlement");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementExpansionTile", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.CampaignMap", "CampaignMap")
+                        .WithMany()
+                        .HasForeignKey("CampaignMapId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementExpansionTiles_CampaignMap_CampaignMapId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "Settlement")
+                        .WithMany()
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementExpansionTiles_Settlements_SettlementId");
+
+                    b.Navigation("CampaignMap");
+
+                    b.Navigation("Settlement");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.SettlementPopulationChange", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "Settlement")
+                        .WithMany()
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_SettlementPopulationChange_Settlements_SettlementId");
+
+                    b.Navigation("Settlement");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Structures.StructureHistory", b =>
@@ -6005,6 +8011,51 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Technology");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyMapResourceYieldGrant", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
+                        .WithMany()
+                        .HasForeignKey("BiomeTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_TechnologyMapResourceYieldGrant_CampaignBiome_BiomeTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignGeography", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignMapGeographyTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_TechnologyMapResourceYieldGrant_CampaignGeography_CampaignMapGeographyTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.MapResources.MapResourceType", "MapResourceType")
+                        .WithMany()
+                        .HasForeignKey("MapResourceTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TechnologyMapResourceYieldGrant_MapResourceType_MapResourceTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Technologies.Technology", "Technology")
+                        .WithMany("MapResourceYieldGrants")
+                        .HasForeignKey("TechnologyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TechnologyMapResourceYieldGrant_Technology_TechnologyId");
+
+                    b.Navigation("MapResourceType");
+
+                    b.Navigation("Technology");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyOfficerRankGrant", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Technologies.Technology", "Technology")
+                        .WithMany("OfficerRankGrants")
+                        .HasForeignKey("TechnologyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TechnologyOfficerRankGrant_Technology_TechnologyId");
+
+                    b.Navigation("Technology");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyPrerequisite", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Technologies.Technology", "PrerequisiteTechnology")
@@ -6022,6 +8073,48 @@ namespace AscendantEmpire.Application.Migrations
                         .HasConstraintName("FK_TechnologyPrerequisite_Technology_TechnologyId");
 
                     b.Navigation("PrerequisiteTechnology");
+
+                    b.Navigation("Technology");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyRequirement", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
+                        .WithMany()
+                        .HasForeignKey("BiomeTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_TechnologyRequirement_CampaignBiome_BiomeTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignGeography", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignMapGeographyTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_TechnologyRequirement_CampaignGeography_CampaignMapGeographyTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Technologies.Technology", "Technology")
+                        .WithMany("Requirements")
+                        .HasForeignKey("TechnologyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TechnologyRequirement_Technology_TechnologyId");
+
+                    b.Navigation("Technology");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.TechnologyYieldModifierGrant", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignBiome", null)
+                        .WithMany()
+                        .HasForeignKey("BiomeTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_TechnologyYieldModifierGrant_CampaignBiome_BiomeTypeId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Technologies.Technology", "Technology")
+                        .WithMany("YieldModifierGrants")
+                        .HasForeignKey("TechnologyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_TechnologyYieldModifierGrant_Technology_TechnologyId");
 
                     b.Navigation("Technology");
                 });
@@ -6303,6 +8396,27 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Slot");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.UnitDesigns.UnitComponentSupplyRequirement", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.SupplySet", "SupplySet")
+                        .WithMany()
+                        .HasForeignKey("SupplySetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_UnitComponentSupplyRequirement_SupplySet_SupplySetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.UnitDesigns.UnitComponent", "UnitComponent")
+                        .WithMany("SupplyRequirements")
+                        .HasForeignKey("UnitComponentId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_UnitComponentSupplyRequirement_UnitComponent_UnitComponentId");
+
+                    b.Navigation("SupplySet");
+
+                    b.Navigation("UnitComponent");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.UnitDesigns.UnitComponentTag", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.UnitDesigns.Tag", "Tag")
@@ -6334,6 +8448,27 @@ namespace AscendantEmpire.Application.Migrations
                         .HasConstraintName("FK_UnitComponentWeapon_UnitComponent_UnitComponentId");
 
                     b.Navigation("UnitComponent");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.UnitDesigns.UnitComponentWeaponAmmunition", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_UnitComponentWeaponAmmunition_Asset_AssetId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.UnitDesigns.UnitComponentWeapon", "Weapon")
+                        .WithMany("Ammunition")
+                        .HasForeignKey("UnitComponentWeaponId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_UnitComponentWeaponAmmunition_UnitComponentWeapon_UnitComponentWeaponId");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("Weapon");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.UnitDesigns.UnitComponentWeaponDomainModifier", b =>
@@ -6549,6 +8684,18 @@ namespace AscendantEmpire.Application.Migrations
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.UnitInstance", b =>
                 {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Battles.Battle", "Battle")
+                        .WithMany()
+                        .HasForeignKey("BattleId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_UnitInstances_Battle_BattleId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.StructureInstance", "BuildingStructureInstance")
+                        .WithMany()
+                        .HasForeignKey("BuildingStructureInstanceId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_UnitInstances_StructureInstances_BuildingStructureInstanceId");
+
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.CampaignMap", "CampaignMap")
                         .WithMany()
                         .HasForeignKey("CampaignMapTileId")
@@ -6569,12 +8716,32 @@ namespace AscendantEmpire.Application.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_UnitInstances_GameIndex_GameId");
 
+                    b.HasOne("AscendantEmpire.Domain.Entities.Settlements.Settlement", "HomeSettlement")
+                        .WithMany()
+                        .HasForeignKey("HomeSettlementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_UnitInstances_Settlements_HomeSettlementId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Nationality")
+                        .WithMany()
+                        .HasForeignKey("NationalityPlayerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_UnitInstances_Player_NationalityPlayerId");
+
                     b.HasOne("AscendantEmpire.Domain.Entities.Games.Player", "Player")
                         .WithMany()
                         .HasForeignKey("PlayerId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("FK_UnitInstances_Player_PlayerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Assets.Asset", "PopulationAsset")
+                        .WithMany()
+                        .HasForeignKey("PopulationAssetId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_UnitInstances_Asset_PopulationAssetId");
 
                     b.HasOne("AscendantEmpire.Domain.Entities.UnitDesigns.UnitTemplate", "UnitTemplate")
                         .WithMany()
@@ -6583,13 +8750,23 @@ namespace AscendantEmpire.Application.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_UnitInstances_UnitTemplate_UnitTemplateId");
 
+                    b.Navigation("Battle");
+
+                    b.Navigation("BuildingStructureInstance");
+
                     b.Navigation("CampaignMap");
 
                     b.Navigation("Command");
 
                     b.Navigation("Game");
 
+                    b.Navigation("HomeSettlement");
+
+                    b.Navigation("Nationality");
+
                     b.Navigation("Player");
+
+                    b.Navigation("PopulationAsset");
 
                     b.Navigation("UnitTemplate");
                 });
@@ -6603,7 +8780,7 @@ namespace AscendantEmpire.Application.Migrations
                 {
                     b.Navigation("Balances");
 
-                    b.Navigation("SettlementMemberships");
+                    b.Navigation("PopulationSegments");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.AssetCategory", b =>
@@ -6621,6 +8798,16 @@ namespace AscendantEmpire.Application.Migrations
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.AssetMetaCategory", b =>
                 {
                     b.Navigation("Categories");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.StorageClass", b =>
+                {
+                    b.Navigation("Assets");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Assets.SupplySet", b =>
+                {
+                    b.Navigation("Assets");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Battles.Battle", b =>
@@ -6676,6 +8863,11 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Tiers");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Settlements.Building", b =>
+                {
+                    b.Navigation("StorageGrants");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Technologies.ExperienceType", b =>
                 {
                     b.Navigation("Technologies");
@@ -6691,7 +8883,15 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Navigation("Grants");
 
+                    b.Navigation("MapResourceYieldGrants");
+
+                    b.Navigation("OfficerRankGrants");
+
                     b.Navigation("Prerequisites");
+
+                    b.Navigation("Requirements");
+
+                    b.Navigation("YieldModifierGrants");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Turns.TurnQueue", b =>
@@ -6721,6 +8921,8 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Navigation("Supersedes");
 
+                    b.Navigation("SupplyRequirements");
+
                     b.Navigation("Tags");
 
                     b.Navigation("Weapon");
@@ -6738,6 +8940,8 @@ namespace AscendantEmpire.Application.Migrations
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.UnitDesigns.UnitComponentWeapon", b =>
                 {
+                    b.Navigation("Ammunition");
+
                     b.Navigation("DomainModifiers");
                 });
 

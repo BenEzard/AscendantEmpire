@@ -577,12 +577,12 @@ A half point does not buy half a move: on open ground, 6.5 is six tiles with 0.5
 
 - Campaign-map movement bonuses and penalties also apply on the battle map.
 - Passive fortifications (palisades, walls, moats, tank traps, horse sticks) block or slow movement, and roads
-  speed it up. See [battle-map/battle-map.md](../battle-map/battle-map.md#fortifications).
+  speed it up. See [battle-map/battle-maps.md](../battle-map/battle-maps.md#fortifications).
 
 ### Boundaries and the safe zone
 
 **Design.** A battlefield map carries a two-tile boundary on each side, taken from the neighbouring campaign tiles
-(see [battle-map/battle-map.md](../battle-map/battle-map.md#tile-boundaries-sourced-from-neighbouring-tiles)).
+(see [battle-map/battle-maps.md](../battle-map/battle-maps.md#tile-boundaries-sourced-from-neighbouring-tiles)).
 
 - Nobody can cross the red border between the central tile and the boundary, attacker or defender (**built**, in `StepBattleForceHandler`). Leaving the battlefield will need a retreat, which is not built.
 - Units placed within a boundary can attack into the central tile but may move only **within their boundary**.

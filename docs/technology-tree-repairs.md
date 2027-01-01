@@ -145,7 +145,7 @@ EXEC technology.DeleteTechnology @Code = 'SkinCanoe';
 
 This removes the technology from every Player who has discovered or is researching it, in every game, and leaves all other research alone. It throws if no technology has that code.
 
-The procedure is created by a migration and names each table that references `technology.Technology`. A new table with a foreign key to it needs a migration that updates the procedure with the full `CREATE OR ALTER PROCEDURE`, or deleting a technology that table references will fail.
+The procedure is created by the `InitialCreate` migration and names each table that references `technology.Technology`. A new table with a foreign key to it needs a migration that updates the procedure with the full `CREATE OR ALTER PROCEDURE`, or deleting a technology that table references will fail.
 
 ## Clearing the catalogue for a full reseed
 
