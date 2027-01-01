@@ -19,8 +19,8 @@ public interface IUndeployedUnit
 
     int? CommandId { get; }
 
-    /// <summary>The Player's own name for its Command, or null when it has none.</summary>
-    string? CommandName { get; }
+    /// <summary>The name of the whole Force it is in, ready to show.</summary>
+    string ForceName { get; }
 
     /// <summary>Which group of its divided Command or Unit it is in, or null when it is with the part that was not separated.</summary>
     int? BattleGroupNumber { get; }

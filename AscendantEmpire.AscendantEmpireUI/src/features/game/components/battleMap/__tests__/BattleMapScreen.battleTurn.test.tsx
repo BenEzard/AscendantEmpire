@@ -97,7 +97,7 @@ describe("BattleMapScreen battle turn", () => {
     renderScreen();
 
     fireEvent.click(await screen.findByRole("button", { name: "Notifications (1)" }));
-    fireEvent.click(screen.getByRole("button", { name: /Unit \(4\.5\/6\)$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Settler \(4\.5\/6\)$/ }));
     expect(screen.getByRole("button", { name: "Unit, 1 troops" })).toHaveAttribute("aria-pressed", "true");
 
     getCurrentBattleTurnMock.mockResolvedValue(ROMAN_TURN);
@@ -113,7 +113,7 @@ describe("BattleMapScreen battle turn", () => {
     renderScreen();
 
     fireEvent.click(await screen.findByRole("tab", { name: "Notifications" }));
-    fireEvent.click(screen.getByRole("button", { name: /Unit \(501\)$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Settler \(501\)$/ }));
 
     expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("Deployment");
     expect(scrollIntoView.mock.contexts).toEqual([screen.getByRole("region", { name: `${area} deployment` })]);

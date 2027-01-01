@@ -25,7 +25,7 @@ function renderDialog(units: readonly ObservedForceTile[]) {
 
   render(
     <QueryClientProvider client={queryClient}>
-      <SplitSelectedForceDialog units={units} gameId={1} playerId={1} onClose={vi.fn()} onSplit={vi.fn()} />
+      <SplitSelectedForceDialog units={units} forceName="Vanguard" gameId={1} playerId={1} onClose={vi.fn()} onSplit={vi.fn()} />
     </QueryClientProvider>,
   );
 }
@@ -53,10 +53,11 @@ describe("SplitSelectedForceDialog", () => {
   it.each([
     { force: "a lone commissioned unit", units: [PLATOON] },
     { force: "a Command", units: [PLATOON, SETTLERS] },
-  ])("divides $force as a tree", async ({ units }) => {
+  ])("divides $force as a tree, under the Force's name", async ({ units }) => {
     renderDialog(units);
 
     expect(await screen.findByRole("group", { name: "Force 1" })).toBeInTheDocument();
+    expect(screen.getByText("Split Force: Vanguard")).toBeInTheDocument();
   });
 
   it("says so when a unit's design is not among the player's own", async () => {

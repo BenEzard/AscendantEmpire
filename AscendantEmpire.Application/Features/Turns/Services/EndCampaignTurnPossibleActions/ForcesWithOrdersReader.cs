@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
+using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Turns;
@@ -33,6 +34,7 @@ internal sealed class ForcesWithOrdersReader(IDbContextFactory<AscendantEmpireCo
                 CommandName = unit.Command!.Name,
                 unit.UnitTemplateId,
                 TemplateName = unit.UnitTemplate.Compiled!.DisplayName,
+                unit.UnitTemplate.Compiled!.OrganisationTag!.LeadershipModel,
                 unit.HealthyCount,
                 unit.InjuredCount,
                 unit.InitialStrength,
@@ -54,7 +56,7 @@ internal sealed class ForcesWithOrdersReader(IDbContextFactory<AscendantEmpireCo
                 {
                     Category = InformationCategory.Military,
                     Type = PossibleActionType.ForceHasOrders,
-                    Description = force.Key.Kind == RecordType.Command ? strongest.CommandName ?? "Command" : strongest.TemplateName,
+                    Description = ForceNaming.Describe(strongest.CommandName, force.Count(), strongest.TemplateName, strongest.LeadershipModel),
                     Detail = force.Any(unit => unit.IsBuilding) ? _BUILDING_SETTLEMENT : _NO_MOVEMENT_POINTS,
                     Id = force.Key.Id,
                     Coord = strongest.Coord,

@@ -31,8 +31,8 @@ describe("buildBattleNotificationGroups", () => {
     const map = playerBattleMap({
       undeployedUnits: [
         undeployedUnit(501, "West"),
-        undeployedUnit(502, "North", { commandId: 9, commandName: "The Ninth" }),
-        undeployedUnit(503, "North", { commandId: 9, commandName: "The Ninth", battleGroupNumber: 1 }),
+        undeployedUnit(502, "North", { commandId: 9, forceName: "The Ninth" }),
+        undeployedUnit(503, "North", { commandId: 9, forceName: "The Ninth", battleGroupNumber: 1 }),
       ],
     });
 

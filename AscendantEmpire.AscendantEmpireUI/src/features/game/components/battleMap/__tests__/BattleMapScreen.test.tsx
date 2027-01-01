@@ -461,7 +461,7 @@ describe("BattleMapScreen", () => {
   });
 
   it("lists each group of a Command as one entry, with one Split for the whole Command", async () => {
-    const vanguard = { commandId: 9, commandName: "Vanguard" };
+    const vanguard = { commandId: 9, forceName: "Vanguard" };
     getPlayerBattleMapMock.mockResolvedValue(
       playerBattleMap({
         units: [],
@@ -489,7 +489,7 @@ describe("BattleMapScreen", () => {
     getPlayerBattleMapMock.mockResolvedValue(
       playerBattleMap({
         undeployedUnits: [
-          undeployedUnit(4, "West", { unitTemplateId: INFANTRY_TEMPLATE_ID, initialStrength: 50 }),
+          undeployedUnit(4, "West", { forceName: "Infantry Command", unitTemplateId: INFANTRY_TEMPLATE_ID, initialStrength: 50 }),
           undeployedUnit(5, "West", { unitTemplateId: INFANTRY_TEMPLATE_ID, initialStrength: 10 }),
           undeployedUnit(6, "West", { unitTemplateId: SETTLER_TEMPLATE_ID, initialStrength: 200 }),
           undeployedUnit(7, "West", { unitTemplateId: SETTLER_TEMPLATE_ID, initialStrength: 200, commandId: 9 }),
@@ -498,7 +498,7 @@ describe("BattleMapScreen", () => {
     );
     renderScreen({ unitNameByUnitTemplateId: new Map([[INFANTRY_TEMPLATE_ID, "Infantry"]]) });
 
-    fireEvent.click(await screen.findByRole("button", { name: "Split Infantry" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Split Infantry Command" }));
 
     expect(screen.getAllByRole("button", { name: /^Split/ })).toHaveLength(1);
     expect(screen.getByRole("dialog")).toHaveTextContent("4:50:null");
@@ -525,7 +525,7 @@ describe("BattleMapScreen", () => {
   });
 
   it("counts the entries still to deploy in each panel", async () => {
-    const vanguard = { commandId: 9, commandName: "Vanguard" };
+    const vanguard = { commandId: 9, forceName: "Vanguard" };
     getPlayerBattleMapMock.mockResolvedValue(
       playerBattleMap({
         undeployedUnits: [
@@ -664,7 +664,7 @@ describe("BattleMapScreen", () => {
   });
 
   it("deploys the whole entry where it is dropped, then selects it on the map", async () => {
-    const vanguard = { commandId: 9, commandName: "Vanguard" };
+    const vanguard = { commandId: 9, forceName: "Vanguard" };
     const waiting = [
       undeployedUnit(501, "West", vanguard),
       undeployedUnit(502, "West", vanguard),

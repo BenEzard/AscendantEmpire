@@ -5,6 +5,7 @@ function force(id: number): ObservedForceDto {
     id,
     recordType: 1,
     commandId: null,
+    forceName: "Settler",
     ownerPlayerId: 1,
     unitTemplateId: 1,
     healthyTroops: 50,

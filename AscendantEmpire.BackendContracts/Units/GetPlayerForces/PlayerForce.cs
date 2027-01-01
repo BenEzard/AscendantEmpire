@@ -14,6 +14,13 @@ public class PlayerForce
     /// </summary>
     /// <remarks>Set only by the by-location read, which is what the campaign map is drawn from.</remarks>
     public int? CommandId { get; set; }
+
+    /// <summary>
+    /// The name of the Force this Unit is in, as its owner sees it.
+    /// </summary>
+    /// <remarks>Set only by the by-location read. Unmasked here, so it can be the owner's own name for the Command, which no other Player may be sent.</remarks>
+    public string ForceName { get; set; } = string.Empty;
+
     public int PlayerId { get; set; }
     public int CampaignMapTileId { get; set; }
     public int CampaignXCoord { get; set; }

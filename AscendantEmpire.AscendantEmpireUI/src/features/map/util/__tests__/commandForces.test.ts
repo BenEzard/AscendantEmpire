@@ -6,6 +6,7 @@ function unit(overrides: Partial<ObservedForceTile>): ObservedForceTile {
     id: 1,
     recordType: 1,
     commandId: null,
+    forceName: "Settler",
     ownerPlayerId: 1,
     unitTemplateId: 1,
     healthyTroops: 50,

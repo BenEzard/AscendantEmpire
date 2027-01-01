@@ -9,7 +9,7 @@ public record UndeployedUnit : IUndeployedUnit
     public int UnitInstanceId { get; init; }
     public BattleDeploymentArea DeploymentArea { get; init; }
     public int? CommandId { get; init; }
-    public string? CommandName { get; init; }
+    public required string ForceName { get; init; }
     public int? BattleGroupNumber { get; init; }
     public int UnitTemplateId { get; init; }
     public int HealthyTroops { get; init; }

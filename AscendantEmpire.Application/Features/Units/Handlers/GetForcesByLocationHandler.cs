@@ -1,7 +1,9 @@
 ﻿using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Structures.Services;
+using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.BackendContracts.Units.GetPlayerForces;
@@ -83,6 +85,9 @@ internal class GetForcesByLocationHandler(
                     CampaignMovementRemaining = pu.CampaignMovementRemaining / (decimal)ScaledAmount.Scale,
                     CampaignMovementPoints = pu.UnitTemplate.Compiled!.CampaignMovementPoints / (decimal)ScaledAmount.Scale,
                 },
+                CommandName = pu.Command!.Name,
+                TemplateName = pu.UnitTemplate.Compiled!.DisplayName,
+                pu.UnitTemplate.Compiled!.OrganisationTag!.LeadershipModel,
                 Construction = pu.BuildingStructureInstance == null
                     ? null
                     : new ConstructionRow
@@ -102,9 +107,16 @@ internal class GetForcesByLocationHandler(
             })
             .ToListAsync(cancelToken);
 
-        foreach (var row in rows)
+        // A Command's Units all stand on one tile, so every one of them has been read.
+        foreach (var force in rows.GroupBy(row => ForceKey.Of(row.Force.UnitInstanceId, row.Force.CommandId)))
         {
-            row.Force.Building = DescribeBuilding(row.Construction);
+            int unitCount = force.Count();
+
+            foreach (var row in force)
+            {
+                row.Force.ForceName = ForceNaming.Describe(row.CommandName, unitCount, row.TemplateName, row.LeadershipModel);
+                row.Force.Building = DescribeBuilding(row.Construction);
+            }
         }
 
         List<PlayerForce> forces = [.. rows.Select(row => row.Force)];

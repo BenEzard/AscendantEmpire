@@ -3,7 +3,7 @@ import Tooltip from "@/components/ui/Tooltip";
 import ObservedForce from "@/features/map/components/ObservedForce";
 import { TILE_SIZE_PX } from "@/features/map/components/TileGrid";
 import type { ObservedForceTile } from "@/features/map/components/TileTypes";
-import { describeForceId, groupUnitsIntoForces, isSameForce } from "@/features/map/util/commandForces";
+import { groupUnitsIntoForces, isSameForce } from "@/features/map/util/commandForces";
 import type { ForceBuildingProgress } from "@/types/map/ForceBuildingProgress";
 import { formatCompactAmount } from "@/util/number";
 import { formatMovementPoints } from "../util/formatMovementPoints";
@@ -12,7 +12,7 @@ export interface ForceSelectionToolbarTile {
   x: number;
   y: number;
   /**
-   * The units to offer, one button each, with a border around those of a Command. Only ever the player's own — the caller
+   * The units to offer, one button each, with a border around those of a Force of several. Only ever the player's own — the caller
    * filters by ownership before building this, so an enemy force sharing the tile is drawn on the map but never selectable here.
    */
   forces: ObservedForceTile[];
@@ -88,7 +88,7 @@ function describeStatus(force: ObservedForceTile): string | null {
   return movement == null ? null : `${movement} MP`;
 }
 
-/** The accessible name for a unit's button, or for the group around a Command. */
+/** The accessible name for a unit's button, or for the group around a Force of several. */
 function buildForceLabel(force: ObservedForceTile, name: string): string {
   const movement = describeMovement(force);
   const movementSuffix = movement == null ? "" : `, ${movement} movement points`;
@@ -144,17 +144,17 @@ export default function ForceSelectionToolbar({
       {orderedForces.map((force) => {
         const isSelected = selectedForceIds?.has(force.id) ?? false;
         const isScrollTarget = force.id === scrollTargetForceId;
-        const isCommand = force.commandId != null;
         const units = tile.forces
           .filter((unit) => isSameForce(unit, force))
           .sort((a, b) => b.healthyTroops - a.healthyTroops || a.id - b.id);
+        const hasBorder = units.length > 1;
 
         return (
           <div
-            key={describeForceId(force)}
-            className={`force-selection-toolbar__group${isCommand ? " force-selection-toolbar__group--command" : ""}`}
-            role={isCommand ? "group" : undefined}
-            aria-label={isCommand ? buildForceLabel(force, describeForceId(force)) : undefined}
+            key={force.commandId == null ? `unit-${force.id}` : `command-${force.commandId}`}
+            className={`force-selection-toolbar__group${hasBorder ? " force-selection-toolbar__group--command" : ""}`}
+            role={hasBorder ? "group" : undefined}
+            aria-label={hasBorder ? buildForceLabel(force, force.forceName) : undefined}
             ref={isScrollTarget ? selectedEntryRef : undefined}>
             {units.map((unit) => {
               const status = describeStatus(unit);
@@ -170,7 +170,7 @@ export default function ForceSelectionToolbar({
                       aria-pressed={isSelected}
                       // ObservedForce is aria-hidden and the troop count alone says nothing, so without this the button
                       // has no accessible name at all.
-                      aria-label={buildForceLabel(unit, isCommand ? `Unit #${unit.id}` : describeForceId(unit))}
+                      aria-label={buildForceLabel(unit, hasBorder ? `Unit #${unit.id}` : force.forceName)}
                       // metaKey as well as ctrlKey: on macOS ctrl+click is the system context-menu gesture, so ⌘ is what
                       // a Mac player will reach for. Both are read here rather than in the hook so the DOM event stays
                       // inside the presenter.

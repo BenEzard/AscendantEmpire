@@ -10,6 +10,8 @@ import { useDivisibleUnits } from "./useDivisibleUnits";
 export interface SplitSelectedForceDialogProps {
   /** Every unit of the Force being split. Null closes the dialog. */
   units: readonly FieldedUnit[] | null;
+  /** The name of the Force being split, for the title. Undefined while the dialog is closed. */
+  forceName: string | undefined;
   /** Given when a Force is being divided for its battle. See `SplitFormationsDialog`. */
   battlePieces?: readonly BattlePiece[];
   /** Given when the Force is already on the battle map. See `SplitFormationsDialog`. */
@@ -30,6 +32,7 @@ export default function SplitSelectedForceDialog({ units, ...props }: SplitSelec
 
 function OpenSplitDialog({
   units,
+  forceName,
   battlePieces,
   ground,
   gameId,
@@ -67,6 +70,7 @@ function OpenSplitDialog({
   return (
     <SplitFormationsDialog
       units={divisibleUnits}
+      forceName={forceName}
       battlePieces={battlePieces}
       ground={ground}
       gameId={gameId}

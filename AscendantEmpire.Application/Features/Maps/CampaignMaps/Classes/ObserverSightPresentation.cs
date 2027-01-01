@@ -62,6 +62,7 @@ public static class ObserverSightPresentation
                     Id = force.Id,
                     RecordType = force.RecordType,
                     CommandId = force.CommandId,
+                    ForceName = force.ForceName,
                     OwnerPlayerId = force.OwnerPlayerId,
                     UnitTemplateId = force.UnitTemplateId,
                     HealthyTroops = force.HealthyTroops,

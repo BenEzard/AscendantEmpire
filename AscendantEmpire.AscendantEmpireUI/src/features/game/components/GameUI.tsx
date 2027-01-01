@@ -1006,6 +1006,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
         {/* Opened from the Split Force button on the context action toolbar. */}
         <SplitSelectedForceDialog
           units={splitDialogUnits}
+          forceName={splitDialogUnits?.[0]?.forceName}
           gameId={gameId ?? undefined}
           playerId={playerId ?? undefined}
           onClose={closeSplitDialog}

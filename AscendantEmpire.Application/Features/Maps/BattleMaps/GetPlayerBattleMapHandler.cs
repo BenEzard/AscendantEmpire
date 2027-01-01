@@ -9,6 +9,7 @@ using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Military;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Application.Options;
 using AscendantEmpire.BackendContracts.CampaignMaps;
@@ -103,7 +104,11 @@ internal sealed class GetPlayerBattleMapHandler(
                 UnitInstanceId = unit.UnitInstanceId,
                 DeploymentArea = unit.UnitInstance.DeploymentArea!.Value,
                 CommandId = unit.UnitInstance.CommandId,
-                CommandName = unit.UnitInstance.Command!.Name,
+                ForceName = ForceNaming.Describe(
+                    unit.UnitInstance.Command!.Name,
+                    unit.UnitInstance.Command.Units.Count(member => member.HealthyCount + member.InjuredCount > 0),
+                    unit.UnitInstance.UnitTemplate.Compiled!.DisplayName,
+                    unit.UnitInstance.UnitTemplate.Compiled.OrganisationTag!.LeadershipModel),
                 BattleGroupNumber = unit.BattleGroupNumber,
                 UnitTemplateId = unit.UnitInstance.UnitTemplateId,
                 HealthyTroops = unit.HealthyCount,
@@ -289,6 +294,10 @@ internal sealed class GetPlayerBattleMapHandler(
                 unit.UnitInstanceId,
                 unit.UnitInstance.PlayerId,
                 unit.UnitInstance.CommandId,
+                CommandName = unit.UnitInstance.Command!.Name,
+                CommandUnitCount = unit.UnitInstance.Command.Units.Count(member => member.HealthyCount + member.InjuredCount > 0),
+                TemplateName = unit.UnitInstance.UnitTemplate.Compiled!.DisplayName,
+                unit.UnitInstance.UnitTemplate.Compiled!.OrganisationTag!.LeadershipModel,
                 unit.BattleGroupNumber,
                 BattleMapTileId = unit.BattleMapTileId!.Value,
                 unit.UnitInstance.UnitTemplateId,
@@ -325,6 +334,7 @@ internal sealed class GetPlayerBattleMapHandler(
                 Y = terrain.Tiles[position].Y,
                 OwnerPlayerId = row.PlayerId,
                 CommandId = row.CommandId,
+                ForceName = ForceNaming.Describe(row.CommandName, row.CommandUnitCount, row.TemplateName, row.LeadershipModel),
                 BattleGroupNumber = row.BattleGroupNumber,
                 UnitTemplateId = row.UnitTemplateId,
                 HealthyTroops = row.HealthyCount,

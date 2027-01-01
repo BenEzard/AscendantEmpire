@@ -39,8 +39,3 @@ export function groupUnitsIntoForces(units: readonly ObservedForceTile[]): Obser
       return members.length === 1 ? first : summariseCommand(members);
     });
 }
-
-/** Names a Force for the player by the id that identifies it. */
-export function describeForceId(force: ObservedForceTile): string {
-  return force.commandId == null ? `Force #${force.id}` : `Command #${force.commandId}`;
-}

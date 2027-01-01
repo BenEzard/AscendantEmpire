@@ -47,6 +47,8 @@ export interface DivisibleUnit {
 export interface SplitFormationsDialogProps {
   /** Every unit of the Force. */
   units: readonly DivisibleUnit[];
+  /** The name of the Force, for the title. */
+  forceName: string | undefined;
   /** What is waiting to be deployed, as it is divided now. When given, the Force is divided for its battle only: it is free, keeps unled units whole, and can be undone. */
   battlePieces?: readonly BattlePiece[];
   /** Given when the Force is already on the battle map. Each unit's `id` is then its id in the battle, and unled units are kept whole. */
@@ -64,7 +66,7 @@ const DIALOG_WIDTH_PX = 1400;
 const NO_PLACEMENTS: Placements = new Map();
 
 /** Divides a Command, or a commissioned unit, by cutting its tree of formations into several. Nothing is sent until the player confirms. */
-export default function SplitFormationsDialog({ units, battlePieces, ground, gameId, playerId, onClose, onSplit, onSplitOnMap }: SplitFormationsDialogProps) {
+export default function SplitFormationsDialog({ units, forceName, battlePieces, ground, gameId, playerId, onClose, onSplit, onSplitOnMap }: SplitFormationsDialogProps) {
   const [initialDivision] = useState(() => createInitialDivision(units, battlePieces != null || ground != null, battlePieces));
   const [division, setDivision] = useState(initialDivision);
   const [collapseByForceId, setCollapseByForceId] = useState<ReadonlyMap<number, CollapseState>>(new Map());
@@ -210,7 +212,7 @@ export default function SplitFormationsDialog({ units, battlePieces, ground, gam
   return (
     <Modal
       open
-      title={dialogTitle("Split Force", units.length === 1 ? units[0].template.displayName : "Command")}
+      title={dialogTitle("Split Force", forceName)}
       onClose={closeUnlessSplitting}
       width={DIALOG_WIDTH_PX}
       scrollBody={ground != null}

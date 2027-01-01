@@ -1,6 +1,7 @@
 ﻿using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Diplomacy.Services;
 using AscendantEmpire.Application.Features.ForceOrders.Movement.Strategies;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Game.Services;
@@ -88,6 +89,7 @@ internal class PlayerCampaignMapExplorationTests : GameSqlServerTestBase
             .AddScoped<ICampaignOwnershipReader, CampaignOwnershipReader>()
             .AddScoped<ICoalitionResolver, SoloCoalitionResolver>()
             .AddScoped<ISpottedForceReader, SpottedForceReader>()
+            .AddScoped<IPlayerRelationshipReader, PlayerRelationshipReader>()
             .AddScoped<IMovementDomainStrategy, LandMovementStrategy>()
             .AddScoped<IMovementDomainStrategy, WaterMovementStrategy>()
             .AddScoped<IMovementDomainStrategy, BelowWaterMovementStrategy>()

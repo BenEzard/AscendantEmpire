@@ -40,7 +40,7 @@ function renderDialog(units: readonly DivisibleUnit[] = [PLATOON, SETTLER_UNIT],
 
   render(
     <QueryClientProvider client={queryClient}>
-      <SplitFormationsDialog units={units} battlePieces={battlePieces} gameId={1} playerId={1} onClose={onClose} onSplit={onSplit} />
+      <SplitFormationsDialog units={units} forceName="Vanguard" battlePieces={battlePieces} gameId={1} playerId={1} onClose={onClose} onSplit={onSplit} />
     </QueryClientProvider>,
   );
 
@@ -330,7 +330,7 @@ describe("SplitFormationsDialog", () => {
 
       render(
         <QueryClientProvider client={new QueryClient()}>
-          <SplitFormationsDialog units={units} ground={GROUND} gameId={1} playerId={1} onClose={onClose} onSplitOnMap={onSplitOnMap} />
+          <SplitFormationsDialog units={units} forceName="Vanguard" ground={GROUND} gameId={1} playerId={1} onClose={onClose} onSplitOnMap={onSplitOnMap} />
         </QueryClientProvider>,
       );
 

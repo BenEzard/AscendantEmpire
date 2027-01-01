@@ -31,6 +31,7 @@ function force(id: number): ObservedForceTile {
     id,
     recordType: 0,
     commandId: null,
+    forceName: "Settler",
     ownerPlayerId: 1,
     unitTemplateId: 3,
     healthyTroops: 10,

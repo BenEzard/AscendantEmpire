@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import type { OwnBattleMapUnit } from "@/features/game/api/playerBattleMapApi";
 import BattleForcesPanel from "../BattleForcesPanel";
 import BattleForceToolbar from "../BattleForceToolbar";
-import { ownUnit } from "./battleMapFixtures";
+import { ownUnit, undeployedUnit } from "./battleMapFixtures";
 
 const NAMES = new Map([
   [4, "Settler"],
@@ -16,22 +16,22 @@ const unitOf = (id: number, overrides: Partial<OwnBattleMapUnit>): OwnBattleMapU
 const TEMPLATE_MIXES = [4, 5, 6].flatMap((a) => [[a], ...[4, 5, 6].flatMap((b) => [[a, b], ...[4, 5, 6].map((c) => [a, b, c])])]);
 
 describe("BattleForceToolbar", () => {
-  it.each(TEMPLATE_MIXES.map((templates) => [templates]))("shows a Command of %j as one card for each template with its troops added up, and its least movement once", (templates) => {
+  it.each(TEMPLATE_MIXES.map((templates) => [templates]))("shows a Command of %j as one card for each template with its troops added up, and its least movement once, outside the cards only when it has several Units", (templates) => {
     const units = templates.map((unitTemplateId, index) =>
       unitOf(index + 1, { unitTemplateId, healthyTroops: 10 ** index, injuredTroops: 2 * 10 ** index, battleMovementRemaining: 3 - index }),
     );
-    render(<BattleForceToolbar units={units} unitNameByUnitTemplateId={NAMES} onShowUnit={vi.fn()} />);
+    render(<BattleForceToolbar units={units} ownPieces={units} unitNameByUnitTemplateId={NAMES} onShowUnit={vi.fn()} />);
 
     const expected = [...new Set(templates)].map((template) => {
       const ofType = units.filter((unit) => unit.unitTemplateId === template);
       const troops = ofType.reduce((sum, unit) => sum + unit.healthyTroops + unit.injuredTroops, 0);
 
-      return `${NAMES.get(template)}: ${troops} troops`;
+      return `${NAMES.get(template)}: ${troops} troops${units.length > 1 ? "" : ", 3 / 6 movement points"}`;
     });
 
     const movement = screen.getByText(/MP$/);
     expect(movement).toHaveTextContent(`${Math.min(...units.map((unit) => unit.battleMovementRemaining))} / 6 MP`);
-    expect(movement.closest("button")).toBeNull();
+    expect(movement.closest("button") == null).toBe(units.length > 1);
 
     expect(
       screen
@@ -61,16 +61,16 @@ describe("BattleForcesPanel", () => {
   };
 
   it.each([[[]], ...GROUPS.map((group) => [group])])("keeps every group together and apart from the selected one, with %j selected", (selected: number[]) => {
-    render(<BattleForcesPanel units={UNITS} selectedUnitIds={new Set(selected)} unitNameByUnitTemplateId={NAMES} />);
+    render(<BattleForcesPanel units={UNITS} ownPieces={UNITS} selectedUnitIds={new Set(selected)} unitNameByUnitTemplateId={NAMES} />);
 
     expect(groupsIn("Selected Force")).toEqual(GROUPS.filter((group) => group === selected));
     expect(groupsIn(selected.length > 0 ? "Other deployed Forces" : "Deployed Forces")).toEqual(GROUPS.filter((group) => group !== selected));
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it.each(GROUPS.map((group) => [group]))("shows the least movement of the group %j once, outside the cards only for a Command", (ids) => {
+  it.each(GROUPS.map((group) => [group]))("shows the least movement of the group %j once, outside the cards only for a Force of several Units", (ids) => {
     const group = UNITS.filter((unit) => ids.includes(unit.id)).map((unit) => ({ ...unit, battleMovementRemaining: unit.id }));
-    render(<BattleForcesPanel units={group} selectedUnitIds={new Set()} unitNameByUnitTemplateId={NAMES} />);
+    render(<BattleForcesPanel units={group} ownPieces={UNITS} selectedUnitIds={new Set()} unitNameByUnitTemplateId={NAMES} />);
 
     const movement = screen.getByText(/MP$/);
     expect(movement).toHaveTextContent(`${Math.min(...ids)} / 6 MP`);
@@ -78,8 +78,25 @@ describe("BattleForcesPanel", () => {
   });
 
   it("says when no Force is deployed", () => {
-    render(<BattleForcesPanel units={[]} selectedUnitIds={new Set()} />);
+    render(<BattleForcesPanel units={[]} ownPieces={[]} selectedUnitIds={new Set()} />);
 
     expect(screen.getByText("No Forces deployed.")).toBeInTheDocument();
+  });
+});
+
+describe("the border round a Force", () => {
+  it.each([
+    { force: "a Command of one Unit", others: [], hasBorder: false },
+    { force: "a Command of several Units", others: [unitOf(2, {})], hasBorder: true },
+    { force: "the one deployed Unit of a Command of several", others: [undeployedUnit(2, "West", { commandId: 9 })], hasBorder: true },
+  ])("is $hasBorder for $force, on the toolbar and in the panel", ({ others, hasBorder }) => {
+    const unit = unitOf(1, {});
+    const ownPieces = [unit, ...others];
+    render(<BattleForceToolbar units={[unit]} ownPieces={ownPieces} onShowUnit={vi.fn()} />);
+    render(<BattleForcesPanel units={[unit]} ownPieces={ownPieces} selectedUnitIds={new Set()} />);
+
+    const groups = [screen.getByRole("group", { name: "Selected force" }).firstElementChild, screen.getByRole("group", { name: "Command" })];
+
+    expect(groups.map((group) => group?.classList.contains("force-selection-toolbar__group--command"))).toEqual([hasBorder, hasBorder]);
   });
 });

@@ -1,6 +1,7 @@
 ﻿using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Diplomacy.Services;
 using AscendantEmpire.Application.Features.ForceOrders.Movement.Strategies;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Game.Services;
@@ -79,6 +80,7 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
             // A rival's Force is shown only once spotted, so which of them come back is decided by these.
             .AddScoped<ICoalitionResolver, SoloCoalitionResolver>()
             .AddScoped<ISpottedForceReader, SpottedForceReader>()
+            .AddScoped<IPlayerRelationshipReader, PlayerRelationshipReader>()
             .AddScoped<IMovementDomainStrategy, LandMovementStrategy>()
             .AddScoped<IMovementDomainStrategy, WaterMovementStrategy>()
             .AddScoped<IMovementDomainStrategy, BelowWaterMovementStrategy>()
@@ -536,6 +538,36 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
             reported.Where(force => force.CommandId == commandId).Select(force => force.Id),
             Is.EquivalentTo(rivalForces.Select(force => force.Id)),
             "Each names its Command, which is what the client groups them by.");
+    }
+
+    [Test, Description("A Player's own name for a Command is sent to them alone: anyone else gets the owner's faction, and not even that before they have met.")]
+    public async Task ShouldSendACommandsOwnNameOnlyToItsOwnerAsync([Values] bool hasMet, [Values(1, 2)] int unitCount)
+    {
+        int gameId = await SetupSecondGameAsync();
+        (Player viewer, List<UnitInstance> rivalForces) = await ParkRivalForcesOnTheViewerAsync(gameId, unitCount);
+        int commandId = await PutUnderACommandAsync(rivalForces);
+        await SpotAsync(gameId, viewer.Id, unitInstanceId: null, commandId: commandId);
+
+        int rivalId = rivalForces[0].PlayerId;
+        string rivalFaction;
+
+        await using (AscendantEmpireContext setup = await DbFactory.CreateDbContextAsync())
+        {
+            rivalFaction = await setup.Players.Where(player => player.Id == rivalId).Select(player => player.FactionName).SingleAsync();
+            await setup.Commands.Where(command => command.Id == commandId).ExecuteUpdateAsync(set => set.SetProperty(command => command.Name, "Ironsides"));
+            await setup.PlayerRelationships
+                .Where(relationship => relationship.PlayerId == viewer.Id && relationship.OtherPlayerId == rivalId)
+                .ExecuteUpdateAsync(set => set.SetProperty(relationship => relationship.FirstContactRound, hasMet ? 1 : null));
+        }
+
+        IEnumerable<string> namesSentToRival = (await ReportedForcesAsync(gameId, rivalId)).Where(force => force.CommandId == commandId).Select(force => force.ForceName);
+        IEnumerable<string> namesSentToViewer = (await ReportedForcesAsync(gameId, viewer.Id)).Where(force => force.CommandId == commandId).Select(force => force.ForceName);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(namesSentToRival, Is.EqualTo(Enumerable.Repeat("Ironsides", unitCount)));
+            Assert.That(namesSentToViewer, Is.EqualTo(Enumerable.Repeat(hasMet ? $"{rivalFaction} Force" : "Unknown Force", unitCount)));
+        }
     }
 
     /// <summary>

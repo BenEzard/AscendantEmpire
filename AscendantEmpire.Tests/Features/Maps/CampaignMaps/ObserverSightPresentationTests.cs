@@ -126,17 +126,19 @@ internal class ObserverSightPresentationTests
             TurnsToComplete = 1
         };
 
-        ObservedCampaignTile tile = TileWith(ownership: null) with { Forces = [new ObservedForce { Id = 5, Building = building }] };
+        ObservedCampaignTile tile = TileWith(ownership: null) with { Forces = [new ObservedForce { Id = 5, ForceName = "Settler", Building = building }] };
 
         Assert.That(MapOne(tile).Forces!.Single().Building, Is.EqualTo(building));
     }
 
-    [Test, Description("A Unit's Command reaches the client, rather than being dropped by the hand-written mapping and leaving a Command drawn as separate Forces.")]
-    public void ShouldCarryTheCommandIdThroughTheMapping()
+    [Test, Description("A Unit's Command and its Force's name reach the client, rather than being dropped by the hand-written mapping and leaving a Command drawn as separate Forces.")]
+    public void ShouldCarryTheCommandThroughTheMapping()
     {
-        ObservedCampaignTile tile = TileWith(ownership: null) with { Forces = [new ObservedForce { Id = 5, CommandId = 40 }] };
+        ObservedCampaignTile tile = TileWith(ownership: null) with { Forces = [new ObservedForce { Id = 5, CommandId = 40, ForceName = "Vanguard" }] };
 
-        Assert.That(MapOne(tile).Forces!.Single().CommandId, Is.EqualTo(40));
+        IForceStub force = MapOne(tile).Forces!.Single();
+
+        Assert.That((force.CommandId, force.ForceName), Is.EqualTo(((int?)40, "Vanguard")));
     }
 
     [Test, Description("A settlement's tier and id reach the client, rather than being dropped by the hand-written mapping and leaving the Settlement Manager without its title or its territory.")]

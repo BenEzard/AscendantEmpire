@@ -70,6 +70,7 @@ export type ObservedForceDto = {
   recordType: number;
   // The Command this Unit serves under, or null when it operates alone.
   commandId: number | null;
+  forceName: string;
   ownerPlayerId: number;
   healthyTroops: number;
   injuredTroops: number;
@@ -103,6 +104,7 @@ type ObservedForceWireDto = Partial<{
   id: number;
   recordType: number;
   commandId: number | null;
+  forceName: string;
   ownerPlayerId: number;
   unitTemplateId: number;
   healthyTroops: number;
@@ -182,6 +184,7 @@ function normalizeObservedForce(force: ObservedForceWireDto): ObservedForceDto {
     id: force.id ?? 0,
     recordType: force.recordType ?? 0,
     commandId: force.commandId ?? null,
+    forceName: force.forceName ?? "",
     ownerPlayerId: force.ownerPlayerId ?? 0,
     unitTemplateId: force.unitTemplateId ?? 0,
     healthyTroops: force.healthyTroops ?? 0,

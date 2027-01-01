@@ -2,6 +2,7 @@
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Diplomacy.Services;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
@@ -9,6 +10,7 @@ using AscendantEmpire.Application.Features.Structures.Handlers;
 using AscendantEmpire.Application.Features.Technologies.Classes;
 using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Features.Units.Handlers;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
@@ -65,7 +67,8 @@ internal class GetPlayerCampaignMapHandler(
     ICampaignOwnershipReader campaignOwnershipReader,
     IExperienceAllocator experienceAllocator,
     ICoalitionResolver coalitionResolver,
-    ISpottedForceReader spottedForceReader
+    ISpottedForceReader spottedForceReader,
+    IPlayerRelationshipReader relationshipReader
     ) : IRequestHandler<GetPlayerCampaignMapRequest, ServiceResult<IReadOnlyCollection<ObserverSight>>>
 {
     /// <summary>What uncovering ground nobody in the Game had seen is worth.</summary>
@@ -143,6 +146,7 @@ internal class GetPlayerCampaignMapHandler(
 
         Dictionary<int, List<PlayerStructure>> structuresByTileId = [];
         Dictionary<int, List<PlayerForce>> forcesByTileId = [];
+        IReadOnlyDictionary<int, string> metFactionNamesByPlayerId = new Dictionary<int, string>();
 
         if (campaignMapTileIds.Count > 0)
         {
@@ -175,6 +179,7 @@ internal class GetPlayerCampaignMapHandler(
             List<PlayerForce> seenForces = await KeepSpottedForcesAsync(request.GameId, thisPlayer.PlayerId, forceResult.SuccessValue!, cancelToken);
 
             forcesByTileId = seenForces.GroupBy(s => s.CampaignMapTileId).ToDictionary(g => g.Key, g => g.ToList());
+            metFactionNamesByPlayerId = await GetMetFactionNamesAsync(request.GameId, thisPlayer.PlayerId, seenForces, cancelToken);
 
             // Translate the world-map tile ids into the player's own map ids, which is what the exploration stamp is written against. Both maps are laid
             // out in the same row-major order, so a tile sits at the same position in each block and the two offsets are all that separate them.
@@ -274,6 +279,7 @@ internal class GetPlayerCampaignMapHandler(
                         Id = ot.UnitInstanceId,
                         RecordType = ot.RecordType,
                         CommandId = ot.CommandId,
+                        ForceName = ot.PlayerId == thisPlayer.PlayerId ? ot.ForceName : ForceNaming.DescribeForOthers(metFactionNamesByPlayerId.GetValueOrDefault(ot.PlayerId)),
                         OwnerPlayerId = ot.PlayerId,
                         UnitTemplateId = ot.UnitTemplateId,
                         HealthyTroops = ot.HealthyTroops,
@@ -394,6 +400,28 @@ internal class GetPlayerCampaignMapHandler(
         IReadOnlySet<int> spottedForceIds = await spottedForceReader.GetSpottedUnitIdsAsync(context, gameId, playerId, otherForceIds, cancelToken);
 
         return [.. forces.Where(force => alliedPlayerIds.Contains(force.PlayerId) || spottedForceIds.Contains(force.UnitInstanceId))];
+    }
+
+    /// <summary>
+    /// The factions of the other Players whose Forces are shown, leaving out any this Player has not met.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<int, string>> GetMetFactionNamesAsync(int gameId, int playerId, List<PlayerForce> forces, CancellationToken cancelToken)
+    {
+        int[] otherPlayerIds = [.. forces.Select(force => force.PlayerId).Where(id => id != playerId).Distinct()];
+
+        if (otherPlayerIds.Length == 0)
+        {
+            return new Dictionary<int, string>();
+        }
+
+        await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
+
+        IReadOnlySet<int> metPlayerIds = await relationshipReader.GetMetPlayerIdsAsync(context, gameId, playerId, cancelToken);
+        int[] metOwnerIds = [.. otherPlayerIds.Where(metPlayerIds.Contains)];
+
+        return await context.Players
+            .Where(player => metOwnerIds.Contains(player.Id))
+            .ToDictionaryAsync(player => player.Id, player => player.FactionName, cancelToken);
     }
 
     /// <summary>

@@ -12,7 +12,7 @@ A Force is drawn as one marker, with the icon of its unit with the most healthy 
 
 ### Deployment panel
 
-While the Player has undeployed units, the side panel has a **Deployment** tab, and opens at it as the map opens. Its `ForceDeploymentPanel` is headed by the Player's ruler, title first, and lists the units in one section for each area, headed by the area and how many entries it still has to deploy. Clicking a **Forces to deploy** notification opens the tab at that Force's section. A border surrounds each Command, or unit in no Command, and each of its groups is one entry inside; one that is not divided is a single group. An entry shows the unit's name and its healthy troops, as in "Settler (30)". A group of several units shows its largest unit's picture, the Command's name and their healthy troops together. An enemy's undeployed units are never sent to the Player.
+While the Player has undeployed units, the side panel has a **Deployment** tab, and opens at it as the map opens. Its `ForceDeploymentPanel` is headed by the Player's ruler, title first, and lists the units in one section for each area, headed by the area and how many entries it still has to deploy. Clicking a **Forces to deploy** notification opens the tab at that Force's section. A border surrounds each Command, or unit in no Command, and each of its groups is one entry inside; one that is not divided is a single group. An entry shows the Force's name and its healthy troops, as in "Settler (30)" or "Spearman Command (30)". The server sends the name, by the rule in [Force Selection Toolbar](../units/force-selection-toolbar.md#a-force-of-several-units-is-a-bordered-group). A group of several units shows its largest unit's picture and their healthy troops together. Once a Force is divided, a group of one unit shows that unit's own name instead, as in "Spearman (30)". Notifications for groups that need orders are named the same way. An enemy's undeployed units are never sent to the Player.
 
 The Player deploys by dragging an entry onto the map. What may be dropped where is in [Deploying](combat.md#deploying).
 
@@ -30,7 +30,9 @@ The rules are in [Dividing a Command or a unit](combat.md#dividing-a-command-or-
 
 ### Toolbars and movement
 
-These are described with the features they belong to: the selected Force, its movement and the tile it stands on in [What the client is told](../units/unit-movement.md#what-the-client-is-told--built), and the actions strip in [Force context action toolbar](../units/force-context-action-toolbar.md).
+On the toolbar and in the **Forces** tab, a border surrounds a Force of several units. The border depends on the whole Force, so a single unit split off a Command of several, or deployed before the rest, keeps it.
+
+The rest is described with the features it belongs to: the selected Force, its movement and the tile it stands on in [What the client is told](../units/unit-movement.md#what-the-client-is-told--built), and the actions strip in [Force context action toolbar](../units/force-context-action-toolbar.md).
 
 ## Ideas
 

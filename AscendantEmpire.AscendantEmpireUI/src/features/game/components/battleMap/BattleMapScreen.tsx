@@ -30,6 +30,7 @@ import type { ToastVariant } from "@/hooks/useToast";
 import type { BattleMapBiome } from "@/types/map/BattleMapBiome";
 import { apiErrorMessages } from "@/util/apiErrors";
 import { getBattleActionIcon } from "./battleActionRegistry";
+import { nameOfGroup } from "./battleForces";
 import BattleForcesPanel from "./BattleForcesPanel";
 import BattleForceToolbar from "./BattleForceToolbar";
 import BattleMapGrid, { type BattleMapGridUnit } from "./BattleMapGrid";
@@ -343,7 +344,8 @@ export default function BattleMapScreen({
     [draggedUnits, deploy],
   );
 
-  const waitingForces = useMemo(() => groupWaitingForces(map?.undeployedUnits ?? []), [map]);
+  const ownPieces = useMemo(() => (map ? [...map.units, ...map.undeployedUnits] : []), [map]);
+  const waitingForces = useMemo(() =>groupWaitingForces(map?.undeployedUnits ?? []), [map]);
   const waitingUnits = useMemo(() => waitingForces.flatMap((force) => force.units), [waitingForces]);
   const { divisibleUnits } = useDivisibleUnits(gameId, playerId, waitingUnits);
   const splittingForce = waitingForces.find((force) => force.key === splittingForceKey);
@@ -358,6 +360,7 @@ export default function BattleMapScreen({
       <ForceDeploymentPanel
         ruler={ruler}
         units={map?.undeployedUnits ?? []}
+        ownPieces={ownPieces}
         unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
         unitNameByUnitTemplateId={unitNameByUnitTemplateId}
         splittableForceKeys={new Set(waitingForces.filter((force) => canSplit(force, divisibleUnits)).map((force) => force.key))}
@@ -383,6 +386,7 @@ export default function BattleMapScreen({
     content: map && selection && (
       <BattleForcesPanel
         units={map.units}
+        ownPieces={ownPieces}
         selectedUnitIds={selection.selectedUnitIds}
         unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
         unitNameByUnitTemplateId={unitNameByUnitTemplateId}
@@ -522,6 +526,7 @@ export default function BattleMapScreen({
             <BattleTileToolbar tile={shownTile} groundName={shownGroundName} step={steps?.find((step) => step.x === shownTile?.x && step.y === shownTile.y)} />
             <BattleForceToolbar
               units={selectedUnits}
+              ownPieces={ownPieces}
               unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
               unitNameByUnitTemplateId={unitNameByUnitTemplateId}
               onShowUnit={scrollToUnit}
@@ -532,6 +537,7 @@ export default function BattleMapScreen({
 
       <SplitSelectedForceDialog
         units={splittingForce?.units ?? null}
+        forceName={splittingForce?.forceName}
         battlePieces={splittingForce?.pieces}
         gameId={gameId}
         playerId={playerId}
@@ -541,6 +547,7 @@ export default function BattleMapScreen({
       {map && selectedUnit && splittingUnits && (
         <SplitSelectedForceDialog
           units={splittingUnits}
+          forceName={nameOfGroup(splittingUnits, ownPieces, unitNameByUnitTemplateId)}
           ground={{ origin: selectedUnit, steps: steps ?? [], tiles: map.tiles, biomes: biomes ?? NO_BIOMES }}
           gameId={gameId}
           playerId={playerId}

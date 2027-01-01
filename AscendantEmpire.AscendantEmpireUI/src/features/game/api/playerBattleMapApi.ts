@@ -33,6 +33,8 @@ export interface OwnBattleMapUnit extends BattleMapUnit {
   unitInstanceId: number;
   /** The Command the Unit belongs to, or null when it stands alone. */
   commandId: number | null;
+  /** The name of the whole Force it is in, ready to show. */
+  forceName: string;
   /** Which group of its divided Command or Unit it is in, or null when it is with the part that was not separated. */
   battleGroupNumber: number | null;
   /** The movement it has left this battle round. */
@@ -89,8 +91,8 @@ export interface UndeployedUnit {
   unitInstanceId: number;
   deploymentArea: BattleDeploymentArea;
   commandId: number | null;
-  /** The player's own name for its Command, or null when it has none. */
-  commandName: string | null;
+  /** The name of the whole Force it is in, ready to show. */
+  forceName: string;
   /** Which group of its divided Command or Unit it is in, or null when it is with the part that was not separated. */
   battleGroupNumber: number | null;
   unitTemplateId: number;

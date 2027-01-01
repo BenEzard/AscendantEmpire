@@ -9,6 +9,7 @@ using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Turns;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 namespace AscendantEmpire.Tests.Features.Turns.Services;
 
@@ -47,6 +48,7 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
             DisplayName = "Settler",
             MapImagePath = "settler.png",
             BodyComponentId = 1,
+            OrganisationTag = new Tag { Code = "settler", DisplayName = "Settler", TagType = TagType.MilitaryOrganisationalGroup, LeadershipModel = LeadershipModel.Unled },
             CampaignMovementPoints = _CAMPAIGN_MOVEMENT_POINTS,
             BattlefieldMovementPoints = _BATTLEFIELD_MOVEMENT_POINTS
         });
@@ -155,6 +157,19 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
             Assert.That(action.InjuredCount, Is.EqualTo(15));
             Assert.That(action.InitialStrength, Is.EqualTo(200));
         });
+    }
+
+    [Test, Description("A Command is named after the Units it has, so one holding only settlers still reads as Settler.")]
+    public async Task ShouldNameACommandAfterItsUnits([Values(1, 2, 3)] int unitCount)
+    {
+        for (int id = 1; id <= unitCount; id++)
+        {
+            await AddForceAsync(id, campaignMovementRemaining: 1_000, commandId: 40);
+        }
+
+        PossibleAction action = (await new CampaignRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None)).Single();
+
+        Assert.That(action.Description, Is.EqualTo($"{(unitCount == 1 ? "Settler" : "Command")} (1/1)"));
     }
 
     [Test, Description("A Command with a spent Unit is left off the needs-orders list, because it can step only while all of its Units can.")]

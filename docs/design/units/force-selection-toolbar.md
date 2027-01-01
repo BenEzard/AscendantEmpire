@@ -95,11 +95,21 @@ standing, not the strength it was created at. The health bar already shows what 
 
 ## Decisions
 
-### A Command is a bordered group of Units
+### A Force of several Units is a bordered group
 
-Each Unit has its own button, with its own picture, strength, movement or building progress and name tooltip. A border surrounds the Units of one Command, strongest first; a lone Unit has none. The Command's name, total strength and lowest remaining movement are the group's accessible name, and are not shown on screen.
+Each Unit has its own button, with its own picture, strength, movement or building progress and name tooltip. A border surrounds the Units of a Force that has several, strongest first. A Force of one Unit has none, whether or not it is a Command. The Force's name, total strength and lowest remaining movement are the border's accessible name, and are not shown on screen. A Force of one Unit puts its name in its button's accessible name instead.
 
-The Command is still one Force. Clicking any of its Units selects all of them, and ctrl+clicking any adds or removes them all, because a Command moves together. It is ordered as one Force too, and every Unit in it fades when any one has no movement left, since that Unit holds the rest in place.
+The server names every Force, in `ForceNaming`, and sends it as `forceName`:
+
+| Force | Name |
+|---|---|
+| A Command the Player has named | That name |
+| Several Units | "Command" |
+| One commissioned Unit, in a Command or not | "Spearman Command" |
+| One unled Unit, in a Command or not | The Unit's own, such as "Settler" |
+| Another Player's | "Roman Force", or "Unknown Force" before the two have met |
+
+A Command is still one Force. Clicking any of its Units selects all of them, and ctrl+clicking any adds or removes them all, because a Command moves together. It is ordered as one Force too, and every Unit in it fades when any one has no movement left, since that Unit holds the rest in place.
 
 ### Only the player's own Forces
 

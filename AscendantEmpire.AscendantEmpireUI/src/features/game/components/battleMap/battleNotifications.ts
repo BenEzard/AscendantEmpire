@@ -2,7 +2,8 @@ import unitIconSrc from "@/assets/units/centurion_40px.png";
 import type { PlayerBattleMap } from "@/features/game/api/playerBattleMapApi";
 import { formatMovementPoints } from "@/features/game/util/formatMovementPoints";
 import { notificationGroupTypeMeta, type NotificationForceHealth, type NotificationGroup, type NotificationGroupType, type NotificationItem } from "@/features/notifications/types";
-import { groupWaitingForces, waitingForceKey } from "./waitingForces";
+import { nameOfGroup } from "./battleForces";
+import { groupWaitingForces,waitingForceKey } from "./waitingForces";
 
 interface TroopCounts {
   unitTemplateId: number;
@@ -17,7 +18,7 @@ export function buildBattleNotificationGroups(
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>,
   unitNameByUnitTemplateId?: ReadonlyMap<number, string>,
 ): NotificationGroup[] {
-  const unitNameOf = (unitTemplateId: number) => unitNameByUnitTemplateId?.get(unitTemplateId) ?? "Unit";
+  const ownPieces = [...map.units, ...map.undeployedUnits];
 
   const describeTroops = (units: readonly TroopCounts[]) => {
     const strongest = units.reduce((best, unit) => (unit.healthyTroops > best.healthyTroops ? unit : best));
@@ -30,15 +31,14 @@ export function buildBattleNotificationGroups(
     };
   };
 
-  const toDeploy = groupWaitingForces(map.undeployedUnits).map<NotificationItem>(({ key, units }) => {
+  const toDeploy = groupWaitingForces(map.undeployedUnits).map<NotificationItem>(({ key, forceName, units }) => {
     const waiting = map.undeployedUnits.find((unit) => waitingForceKey(unit) === key)!;
-    const name = waiting.commandId == null ? unitNameOf(waiting.unitTemplateId) : (waiting.commandName ?? "Command");
     const troops = describeTroops(units);
 
     return {
       ...troops,
       id: `battle-deploy:${key}`,
-      label: `${name} (${troops.health.healthy})`,
+      label: `${forceName} (${troops.health.healthy})`,
       action: { kind: "show-deployment", area: waiting.deploymentArea },
     };
   });
@@ -52,7 +52,7 @@ export function buildBattleNotificationGroups(
 
     // The Unit with the least movement left decides how far its group goes.
     const slowest = units.reduce((least, unit) => (unit.battleMovementRemaining < least.battleMovementRemaining ? unit : least));
-    const name = units.length > 1 ? "Command" : unitNameOf(slowest.unitTemplateId);
+    const name = nameOfGroup(units, ownPieces, unitNameByUnitTemplateId);
 
     return [
       {

@@ -251,7 +251,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("A waiting Unit is sent with its Command, that Command's name and its group, which is what the deployment panel lists it by.")]
+    [Test, Description("A waiting Unit is sent with its Command, the Player's own name for it and its group, which is what the deployment panel lists it by.")]
     public async Task ShouldSendTheGroupOfAnUndeployedUnitAsync()
     {
         await AddLaneAsync(_playerId, isCompleted: false);
@@ -266,7 +266,21 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
 
         IUndeployedUnit undeployed = (await ReadAsync()).UndeployedUnits.Single();
 
-        Assert.That((undeployed.UnitInstanceId, undeployed.CommandId, undeployed.CommandName, undeployed.BattleGroupNumber), Is.EqualTo((unitId, (int?)commandId, "Vanguard", (int?)2)));
+        Assert.That((undeployed.UnitInstanceId, undeployed.CommandId, undeployed.ForceName, undeployed.BattleGroupNumber), Is.EqualTo((unitId, (int?)commandId, "Vanguard", (int?)2)));
+    }
+
+    [Test, Description("A Unit is sent with its whole Force's name, on the map or waiting, counting its Command's other Units wherever they are but not those wiped out.")]
+    public async Task ShouldSendTheNameOfTheWholeForceAsync([Values] bool isInCommand, [Values] bool isDeployed, [Values] bool isOtherUnitDeployed, [Values] bool isOtherUnitAlive)
+    {
+        await AddLaneAsync(_playerId, isCompleted: false);
+        int commandId = await AddCommandAsync();
+        int unitId = await AddUnitAsync(_playerId, isDeployed ? BattleTileId(4, 9) : null, commandId: isInCommand ? commandId : null);
+        await AddUnitAsync(_playerId, isOtherUnitDeployed ? BattleTileId(5, 9) : null, commandId: commandId, healthy: isOtherUnitAlive ? 50 : 0);
+
+        PlayerBattleMapView view = await ReadAsync();
+        string forceName = isDeployed ? view.Units.Single(unit => unit.UnitInstanceId == unitId).ForceName : view.UndeployedUnits.Single(unit => unit.UnitInstanceId == unitId).ForceName;
+
+        Assert.That(forceName, Is.EqualTo(isInCommand && isOtherUnitAlive ? "Command" : "Settler"));
     }
 
     [Test, Description("An enemy is sent under the Force that sees it and no other, so the client cannot show it while another is selected.")]

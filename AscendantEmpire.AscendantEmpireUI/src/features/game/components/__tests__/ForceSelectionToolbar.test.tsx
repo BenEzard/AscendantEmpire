@@ -18,6 +18,7 @@ function force(overrides: Partial<ObservedForceTile> = {}): ObservedForceTile {
     id: 1,
     recordType: 1,
     commandId: null,
+    forceName: `Force #${overrides.id ?? 1}`,
     ownerPlayerId: 1,
     unitTemplateId: 1,
     healthyTroops: 80,
@@ -93,13 +94,13 @@ describe("ForceSelectionToolbar", () => {
   it("groups a Command's units, strongest first, each with its own figures, and leaves a lone unit outside", () => {
     renderToolbar({
       tile: tile([
-        force({ id: 1, commandId: 40, healthyTroops: 15, injuredTroops: 10, campaignMovementRemaining: 0.5 }),
-        force({ id: 2, commandId: 40, healthyTroops: 80, injuredTroops: 20, campaignMovementRemaining: 2 }),
+        force({ id: 1, commandId: 40, forceName: "Vanguard", healthyTroops: 15, injuredTroops: 10, campaignMovementRemaining: 0.5 }),
+        force({ id: 2, commandId: 40, forceName: "Vanguard", healthyTroops: 80, injuredTroops: 20, campaignMovementRemaining: 2 }),
         force({ id: 3 }),
       ]),
     });
 
-    const group = screen.getByRole("group", { name: "Command #40 — 95 healthy, 30 injured, 0.5 / 2 movement points" });
+    const group = screen.getByRole("group", { name: "Vanguard — 95 healthy, 30 injured, 0.5 / 2 movement points" });
     const names = within(group)
       .getAllByRole("button")
       .map((button) => button.getAttribute("aria-label"));
@@ -111,6 +112,15 @@ describe("ForceSelectionToolbar", () => {
     ]);
     expect(screen.getAllByRole("group")).toHaveLength(1);
     expect(group).not.toContainElement(screen.getByRole("button", { name: /Force #3/ }));
+  });
+
+  it.each([null, 40])("puts no border round a Force of one Unit, and names its button after the Force, with commandId %j", (commandId) => {
+    renderToolbar({ tile: tile([force({ id: 1, commandId, forceName: "Spearman Command" })]) });
+
+    expect(screen.queryByRole("group")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Spearman Command — / }).closest(".force-selection-toolbar__group")).not.toHaveClass(
+      "force-selection-toolbar__group--command",
+    );
   });
 
   it("presses every unit of a selected Command", () => {

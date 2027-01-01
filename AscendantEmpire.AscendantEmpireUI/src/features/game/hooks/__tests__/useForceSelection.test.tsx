@@ -53,6 +53,7 @@ function force(overrides: Partial<ObservedForceTile> = {}): ObservedForceTile {
     id: 1,
     recordType: 1,
     commandId: null,
+    forceName: "Settler",
     ownerPlayerId: THIS_PLAYER_ID,
     unitTemplateId: 1,
     healthyTroops: 50,

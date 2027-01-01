@@ -11,6 +11,7 @@ describe("groupWaitingForces", () => {
     expect(forces).toEqual([
       {
         key: "unit-1",
+        forceName: "Settler",
         units: [{ id: 1, unitTemplateId: 4, initialStrength: 50, healthyTroops: 35, injuredTroops: 5 }],
         pieces: [
           { unitInstanceId: 1, size: 30, battleGroupNumber: null },

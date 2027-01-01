@@ -14,6 +14,12 @@ public record ObservedForce
     public int? CommandId { get; init; }
 
     /// <summary>
+    /// The name of the Force this Unit is in.
+    /// </summary>
+    /// <remarks>A Force the observer doesn't own is named for its faction, or as unknown before first contact, so its owner's own name for it is never sent.</remarks>
+    public required string ForceName { get; init; }
+
+    /// <summary>
     /// The player who owns this Force.
     /// </summary>
     /// <remarks>

@@ -13,6 +13,11 @@ public interface IForceStub
     public int? CommandId { get; }
 
     /// <summary>
+    /// The name of the Force this Unit is in, ready to show. A Force the observing player does not own is named for its faction, or as unknown before first contact.
+    /// </summary>
+    public string ForceName { get; }
+
+    /// <summary>
     /// The player who owns this Force — ownership, not command.
     /// </summary>
     public int OwnerPlayerId { get; init; }

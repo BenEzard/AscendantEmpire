@@ -2,6 +2,7 @@ import { GiSplitArrows } from "react-icons/gi";
 import { Button, Tooltip } from "@/components/ui";
 import type { BattleDeploymentArea, UndeployedUnit } from "@/features/game/api/playerBattleMapApi";
 import ObservedForce from "@/features/map/components/ObservedForce";
+import { nameOfGroup, type OwnBattlePiece } from "./battleForces";
 import { waitingForceKey } from "./waitingForces";
 
 const PICTURE_SIZE_PX = 50;
@@ -13,6 +14,8 @@ export interface ForceDeploymentPanelProps {
   ruler: string | undefined;
   /** Everyone waiting to be deployed. */
   units: readonly UndeployedUnit[];
+  /** Everyone the player has in the battle, deployed or not. */
+  ownPieces: readonly OwnBattlePiece[];
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   unitNameByUnitTemplateId?: ReadonlyMap<number, string>;
   /** The Forces with something to divide, by `waitingForceKey`. */
@@ -49,6 +52,7 @@ interface AreaSectionProps extends Omit<ForceDeploymentPanelProps, "ruler"> {
 function AreaSection({
   area,
   units,
+  ownPieces,
   unitImageSrcByUnitTemplateId,
   unitNameByUnitTemplateId,
   splittableForceKeys,
@@ -66,8 +70,6 @@ function AreaSection({
 
   const entryCount = new Set(areaUnits.map((unit) => `${waitingForceKey(unit)}/${unit.battleGroupNumber}`)).size;
 
-  const unitNameOf = (unit: UndeployedUnit) => unitNameByUnitTemplateId?.get(unit.unitTemplateId) ?? "Unit";
-
   return (
     <section data-deployment-area={area} aria-label={`${area} deployment`}>
       <div>
@@ -75,9 +77,7 @@ function AreaSection({
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
         {[...groupUnits(areaUnits, waitingForceKey)].map(([forceKey, forceUnits]) => {
-          const [firstUnit] = forceUnits;
-          const commandName = firstUnit.commandName ?? "Command";
-          const forceName = firstUnit.commandId == null ? unitNameOf(firstUnit) : commandName;
+          const [{ forceName }] = forceUnits;
           const splitLabel = `Split ${forceName}`;
 
           return (
@@ -123,7 +123,7 @@ function AreaSection({
                         />
                       </div>
                       <span>
-                        {unitCount > 1 ? commandName : unitNameOf(largest)} ({healthyTroops})
+                        {nameOfGroup(groupedUnits, ownPieces, unitNameByUnitTemplateId)} ({healthyTroops})
                       </span>
                     </li>
                   );

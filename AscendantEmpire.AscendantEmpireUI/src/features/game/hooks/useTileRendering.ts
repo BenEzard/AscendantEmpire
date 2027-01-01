@@ -3,7 +3,7 @@ import { UNEXPLORED_FOG_COLOUR, UNWATCHED_HAZE_COLOUR } from "@/components/map/f
 import type { Biome, BiomeType } from "@/types/map/Biome";
 import type { CampaignMapGeographyType, Geography } from "@/types/map/Geography";
 import type { TileCell } from "@/features/map/components/TileTypes";
-import { describeForceId, groupUnitsIntoForces } from "@/features/map/util/commandForces";
+import { groupUnitsIntoForces } from "@/features/map/util/commandForces";
 import { describeTileOwnership } from "@/types/map/Ownership";
 
 interface UseTileRenderingOptions {
@@ -134,7 +134,7 @@ export function useTileRendering(opts: UseTileRenderingOptions) {
       // doesn't own, so an enemy standing here contributes nothing to the tooltip rather than a blank or a guess.
       const movementLines = groupUnitsIntoForces(t.forces ?? [])
         .filter((force) => force.campaignMovementRemaining != null && force.campaignMovementPoints != null)
-        .map((force) => `${describeForceId(force)}: ${force.campaignMovementRemaining} / ${force.campaignMovementPoints} MP`);
+        .map((force) => `${force.forceName}: ${force.campaignMovementRemaining} / ${force.campaignMovementPoints} MP`);
 
       return [`(${t.x}, ${t.y}); ${label}`, ...ownershipLines, ...movementLines].join("\n");
     },

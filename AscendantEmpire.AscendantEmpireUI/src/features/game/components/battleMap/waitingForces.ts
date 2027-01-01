@@ -6,6 +6,7 @@ import type { BattlePiece } from "@/features/game/components/splitForce/splitFor
 export interface WaitingForce {
   /** `command-9` or `unit-1`. */
   key: string;
+  forceName: string;
   /** One entry for each Unit, with its waiting pieces added together. `id` is the Unit's own, not the piece's. */
   units: FieldedUnit[];
   pieces: BattlePiece[];
@@ -35,7 +36,8 @@ export function groupWaitingForces(undeployed: readonly UndeployedUnit[]): Waiti
 
     return {
       key,
-      units: [...unitsById.values()],
+      forceName: waiting[0].forceName,
+      units:[...unitsById.values()],
       pieces: waiting.map(({ unitInstanceId, initialStrength, battleGroupNumber }) => ({ unitInstanceId, size: initialStrength, battleGroupNumber })),
     };
   });

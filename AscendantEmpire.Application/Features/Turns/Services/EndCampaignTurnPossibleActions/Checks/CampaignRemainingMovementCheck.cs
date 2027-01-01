@@ -1,7 +1,7 @@
 ﻿using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
+using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.BackendContracts.CampaignMaps;
-using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Turns;
 
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +33,7 @@ internal sealed class CampaignRemainingMovementCheck(
                 CommandName = unit.Command!.Name,
                 unit.UnitTemplateId,
                 TemplateName = unit.UnitTemplate.Compiled!.DisplayName,
+                unit.UnitTemplate.Compiled!.OrganisationTag!.LeadershipModel,
                 unit.CampaignMovementRemaining,
                 unit.UnitTemplate.Compiled!.CampaignMovementPoints,
                 unit.HealthyCount,
@@ -61,7 +62,7 @@ internal sealed class CampaignRemainingMovementCheck(
             {
                 var slowest = force.MinBy(unit => unit.CampaignMovementRemaining)!;
                 var strongest = force.MaxBy(unit => unit.HealthyCount)!;
-                string name = force.Key.Kind == RecordType.Command ? slowest.CommandName ?? "Command" : slowest.TemplateName;
+                string name = ForceNaming.Describe(slowest.CommandName, force.Count(), slowest.TemplateName, slowest.LeadershipModel);
 
                 return new PossibleAction
                 {

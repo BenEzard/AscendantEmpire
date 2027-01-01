@@ -6,6 +6,7 @@ using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Turns;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 namespace AscendantEmpire.Tests.Features.Turns.Services;
 
@@ -29,7 +30,14 @@ internal class ForcesWithOrdersReaderTests : InMemoryTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         context.UnitTemplates.Add(new UnitTemplate { Id = _TEMPLATE_ID, DisplayName = "Settler", MapImagePath = "settler.png", BodyComponentId = 1 });
-        context.CompiledUnitTemplates.Add(new CompiledUnitTemplate { UnitTemplateId = _TEMPLATE_ID, DisplayName = "Settler", MapImagePath = "settler.png", BodyComponentId = 1 });
+        context.CompiledUnitTemplates.Add(new CompiledUnitTemplate
+        {
+            UnitTemplateId = _TEMPLATE_ID,
+            DisplayName = "Settler",
+            MapImagePath = "settler.png",
+            BodyComponentId = 1,
+            OrganisationTag = new Tag { Code = "settler", DisplayName = "Settler", TagType = TagType.MilitaryOrganisationalGroup, LeadershipModel = LeadershipModel.Unled }
+        });
 
         context.CampaignMaps.Add(new CampaignMap
         {
@@ -126,5 +134,16 @@ internal class ForcesWithOrdersReaderTests : InMemoryTestBase
             Assert.That(force.Detail, Is.EqualTo("No movement points"));
             Assert.That(force.HealthyCount, Is.EqualTo(200));
         }
+    }
+
+    [Test, Description("A Command is named after the Units it has, so one holding only settlers still reads as Settler.")]
+    public async Task ShouldNameACommandAfterItsUnits([Values(1, 2, 3)] int unitCount)
+    {
+        for (int id = 1; id <= unitCount; id++)
+        {
+            await AddForceAsync(id, movementRemaining: 0, movementAtTurnStart: 0, commandId: 40);
+        }
+
+        Assert.That((await ReadAsync()).Single().Description, Is.EqualTo(unitCount == 1 ? "Settler" : "Command"));
     }
 }
