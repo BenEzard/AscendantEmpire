@@ -16,7 +16,7 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.ForceOrders.Handlers;
 
 /// <summary>
-/// A request to divide a Command, or a lone commissioned Unit, into groups for the Battle it is in.
+/// A request to divide a Command into groups for the Battle it is in.
 /// </summary>
 /// <param name="Groups">The groups. Together they hold everything of the Force still waiting to be deployed.</param>
 public record SetBattleGroupsRequest(int GameId, int PlayerId, IReadOnlyCollection<BattleGroup> Groups) : IRequest<ServiceResultBase>;

@@ -69,6 +69,7 @@ internal class GetPlayerForcesHandler(
             {
                 UnitInstanceId = pu.Id,
                 RecordType = RecordType.Unit,
+                CommandId = pu.CommandId,
                 PlayerId = pu.PlayerId,
                 CampaignMapTileId = pu.CampaignMapTileId,
                 CampaignXCoord = pu.CampaignMap.XCoord,

@@ -37,7 +37,7 @@ function forceAction(id: number, isHighPriority: boolean): PossibleAction {
     xCoord: 1,
     yCoord: 1,
     id,
-    recordTypeId: 1,
+    recordTypeId: 2,
     unitTemplateId: null,
     healthyCount: null,
     injuredCount: null,

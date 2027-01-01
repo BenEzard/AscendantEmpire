@@ -30,7 +30,7 @@ function force(id: number): ObservedForceTile {
   return {
     id,
     recordType: 0,
-    commandId: null,
+    commandId: 100 + id,
     forceName: "Settler",
     ownerPlayerId: 1,
     unitTemplateId: 3,

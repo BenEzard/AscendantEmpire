@@ -27,9 +27,6 @@ public enum AssetBankKind
     /// <summary>
     /// One Unit's cargo - what it is carrying - which is excluded from Empire totals and from Empire-wide spending until it is deposited.
     /// </summary>
-    /// <remarks>
-    /// Attached to a <c>UnitInstance</c> rather than to a Force, because Force is a category and not a type: a Force is either a Unit or a Command, with no
-    /// shared table for a single foreign key to hang on. A Command's pool is the network of its Units' banks.
-    /// </remarks>
+    /// <remarks>Attached to a <c>UnitInstance</c> rather than to its Command. A Command's pool is the network of its Units' banks.</remarks>
     Unit = 2
 }

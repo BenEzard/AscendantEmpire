@@ -10,10 +10,9 @@ public class PlayerForce
     public RecordType RecordType { get; set; }
 
     /// <summary>
-    /// The Command this Unit serves under, or <c>null</c> when it operates alone.
+    /// The Command this Unit is in.
     /// </summary>
-    /// <remarks>Set only by the by-location read, which is what the campaign map is drawn from.</remarks>
-    public int? CommandId { get; set; }
+    public int CommandId { get; set; }
 
     /// <summary>
     /// The name of the Force this Unit is in, as its owner sees it.

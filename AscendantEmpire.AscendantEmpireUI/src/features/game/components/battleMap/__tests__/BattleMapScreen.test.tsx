@@ -10,7 +10,7 @@ import {
   mockOrganisations,
 } from "@/features/game/components/splitForce/__tests__/splitFormationsFixtures";
 import BattleMapScreen, { type BattleMapScreenProps } from "../BattleMapScreen";
-import { ENEMY_OF_COMMAND, observer, ownUnit, playerBattleMap, SIZE, undeployedUnit } from "./battleMapFixtures";
+import { commandOf, ENEMY_OF_COMMAND, observer, ownUnit, playerBattleMap, SIZE, undeployedUnit } from "./battleMapFixtures";
 
 const { getPlayerTemplates, getOrganisationTags, getOrganisationStructure } = vi.hoisted(() => ({
   getPlayerTemplates: vi.fn(),
@@ -57,12 +57,12 @@ const getBattleMapVisionMock = vi.mocked(getBattleMapVision);
 const deployForceMock = vi.mocked(deployForce);
 const stepBattleForceMock = vi.mocked(stepBattleForce);
 
-const LONE_UNIT = "Settler, 1 troops";
+const COMMAND_OF_ONE = "Settler, 1 troops";
 const COMMAND_UNIT = "Settler, 2 troops";
 const ROMAN_ENEMY = "Rome: Spearman, 40 troops";
 const UNKNOWN_ENEMY = "An Unknown People: Spearman, 40 troops";
 
-const STEPS_OF_LONE_UNIT: BattleMapGroupSteps[] = [
+const STEPS_OF_COMMAND_OF_ONE: BattleMapGroupSteps[] = [
   {
     battleUnitIds: [1],
     steps: [
@@ -78,7 +78,7 @@ const STEPS_OF_LONE_UNIT: BattleMapGroupSteps[] = [
 /** Units 2 and 3 of the Command together on (4, 3), offered a split. */
 const splittableCommand = (disabledReasons: string[] = []) =>
   playerBattleMap({
-    units: [ownUnit(1, null, 1), ownUnit(2, 9, 4), ownUnit(3, 9, 4)],
+    units: [ownUnit(1, commandOf(1), 1), ownUnit(2, 9, 4), ownUnit(3, 9, 4)],
     groupSteps: [
       {
         battleUnitIds: [2, 3],
@@ -166,7 +166,7 @@ describe("BattleMapScreen", () => {
   it("opens with the Force's view already selected", async () => {
     renderScreen({ initialUnitId: 1 });
 
-    expect(await screen.findByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("button", { name: COMMAND_OF_ONE })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: ROMAN_ENEMY })).toBeInTheDocument();
     expect(getPlayerBattleMapMock).toHaveBeenCalledWith(12, 13, expect.anything());
   });
@@ -177,7 +177,7 @@ describe("BattleMapScreen", () => {
     getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [{ ...units[0], id: 501 }, { ...units[1], id: 1 }], observers }));
     renderScreen({ initialUnitId: 1 });
 
-    expect(await screen.findByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("button", { name: COMMAND_OF_ONE })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: COMMAND_UNIT })).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -186,7 +186,7 @@ describe("BattleMapScreen", () => {
     Element.prototype.scrollIntoView = scrollIntoView;
     renderScreen({ initialUnitId: 1 });
 
-    expect(await screen.findByRole("button", { name: LONE_UNIT })).toBe(scrollIntoView.mock.contexts[0]);
+    expect(await screen.findByRole("button", { name: COMMAND_OF_ONE })).toBe(scrollIntoView.mock.contexts[0]);
 
     fireEvent.click(screen.getByRole("button", { name: COMMAND_UNIT }));
     await act(() => queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX }));
@@ -203,7 +203,7 @@ describe("BattleMapScreen", () => {
   it("opens from the tile with explored ground under haze and no enemies", async () => {
     renderScreen();
 
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     expect(fogCount("unexplored")).toBe(1);
     expect(fogCount("unwatched")).toBe(SIZE * SIZE - 1);
@@ -221,13 +221,13 @@ describe("BattleMapScreen", () => {
 
   it("clears the selection on empty ground", async () => {
     renderScreen({ initialUnitId: 1 });
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     fireEvent.click(tileAt(0, 0));
 
     expect(screen.queryByRole("group", { name: "Selected force" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Spearman/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: COMMAND_OF_ONE })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("keeps the selection when an enemy is clicked", async () => {
@@ -236,11 +236,11 @@ describe("BattleMapScreen", () => {
     fireEvent.click(await screen.findByRole("button", { name: ROMAN_ENEMY }));
 
     expect(screen.getByRole("button", { name: ROMAN_ENEMY })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: COMMAND_OF_ONE })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows the selected Force with its movement, and borders only the tiles closed by their terrain", async () => {
-    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ groupSteps: STEPS_OF_LONE_UNIT }));
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ groupSteps: STEPS_OF_COMMAND_OF_ONE }));
     renderScreen({ initialUnitId: 1 });
 
     const toolbar = await screen.findByRole("group", { name: "Selected force" });
@@ -250,8 +250,8 @@ describe("BattleMapScreen", () => {
   });
 
   it.each([
-    ["a lone Unit", LONE_UNIT],
-    ["a Command", COMMAND_UNIT],
+    ["a Command of one Unit", COMMAND_OF_ONE],
+    ["a Command of several", COMMAND_UNIT],
   ])("brings %s back into view from its toolbar, and keeps it selected", async (_, unitName) => {
     renderScreen();
     fireEvent.click(await screen.findByRole("button", { name: unitName }));
@@ -267,7 +267,7 @@ describe("BattleMapScreen", () => {
 
   it("moves a Force to the selected section of the Forces tab as it is selected", async () => {
     renderScreen();
-    const lone = await screen.findByRole("button", { name: LONE_UNIT });
+    const lone = await screen.findByRole("button", { name: COMMAND_OF_ONE });
     fireEvent.click(screen.getByRole("button", { name: "Forces" }));
 
     expect(screen.queryByRole("region", { name: "Selected Force" })).not.toBeInTheDocument();
@@ -281,18 +281,18 @@ describe("BattleMapScreen", () => {
     ["what a step costs", 1, 2, "Grassland(1, 2)Height 0Costs 1.5 MP"],
     ["why a step cannot be afforded", 0, 3, "Grassland(0, 3)Height 0Settler #1: Too little movement."],
   ])("says %s when a tile beside the Force is clicked, and keeps the selection", async (_, x, y, text) => {
-    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ groupSteps: STEPS_OF_LONE_UNIT }));
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ groupSteps: STEPS_OF_COMMAND_OF_ONE }));
     renderScreen({ initialUnitId: 1 });
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     fireEvent.click(tileAt(x, y));
 
     expect(screen.getByRole("group", { name: "Selected tile" })).toHaveTextContent(text);
-    expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: COMMAND_OF_ONE })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("gives the reason for a tile an enemy stands on", async () => {
-    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ groupSteps: STEPS_OF_LONE_UNIT }));
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ groupSteps: STEPS_OF_COMMAND_OF_ONE }));
     renderScreen({ initialUnitId: 1 });
 
     fireEvent.click(await screen.findByRole("button", { name: ROMAN_ENEMY }));
@@ -301,9 +301,9 @@ describe("BattleMapScreen", () => {
   });
 
   it("says only that an unexplored tile is unexplored", async () => {
-    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [{ ...ownUnit(1, null, SIZE - 2), y: SIZE - 1 }] }));
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [{ ...ownUnit(1, commandOf(1), SIZE - 2), y: SIZE - 1 }] }));
     renderScreen({ initialUnitId: 1 });
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     fireEvent.click(tileAt(SIZE - 1, SIZE - 1));
 
@@ -312,28 +312,28 @@ describe("BattleMapScreen", () => {
 
   it("shows the tile the selected Force stands on, until one beside it is clicked", async () => {
     renderScreen({ initialUnitId: 1 });
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
     const selectedTile = () => screen.getByRole("group", { name: "Selected tile" });
 
     expect(selectedTile().textContent).toBe("Grassland(1, 3)Height 0");
     fireEvent.click(tileAt(1, 2));
     expect(selectedTile()).toHaveTextContent("(1, 2)");
-    fireEvent.click(screen.getByRole("button", { name: LONE_UNIT }));
+    fireEvent.click(screen.getByRole("button", { name: COMMAND_OF_ONE }));
     expect(selectedTile()).toHaveTextContent("(1, 3)");
   });
 
   it("goes back to the Force's own tile when it moves or another is selected", async () => {
     renderScreen({ initialUnitId: 1 });
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
     const selectedTile = () => screen.getByRole("group", { name: "Selected tile" });
 
     fireEvent.click(tileAt(1, 2));
     fireEvent.click(screen.getByRole("button", { name: COMMAND_UNIT }));
     expect(selectedTile()).toHaveTextContent("(4, 3)");
 
-    fireEvent.click(screen.getByRole("button", { name: LONE_UNIT }));
+    fireEvent.click(screen.getByRole("button", { name: COMMAND_OF_ONE }));
     fireEvent.click(tileAt(1, 2));
-    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [ownUnit(1, null, 2)] }));
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [ownUnit(1, commandOf(1), 2)] }));
     fireEvent.keyDown(window, { code: "Numpad6" });
 
     await waitFor(() => expect(selectedTile()).toHaveTextContent("(2, 3)"));
@@ -347,7 +347,7 @@ describe("BattleMapScreen", () => {
     getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: units.slice(1), observers: observers.slice(1) }));
     await act(() => queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX }));
 
-    await waitFor(() => expect(screen.queryByRole("button", { name: LONE_UNIT })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: COMMAND_OF_ONE })).not.toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /Spearman/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -362,13 +362,13 @@ describe("BattleMapScreen", () => {
     expect(props.onClose).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("button", { name: LONE_UNIT })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: COMMAND_OF_ONE })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows heights only when asked from the Legend tab, and keeps them when the tab changes", async () => {
     renderScreen();
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
     fireEvent.click(screen.getByRole("button", { name: "Forces" }));
 
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
@@ -393,7 +393,7 @@ describe("BattleMapScreen", () => {
   ])("keeps the legend in the side panel's last tab with %s waiting to deploy", async (_, overrides) => {
     getPlayerBattleMapMock.mockResolvedValue(playerBattleMap(overrides));
     renderScreen();
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     const lastTab = screen.getAllByRole("tab", { hidden: true }).at(-1)!;
     fireEvent.click(lastTab);
@@ -405,7 +405,7 @@ describe("BattleMapScreen", () => {
 
   it("checks the vision from a clicked tile", async () => {
     renderScreen({ isCheckingVision: true, initialUnitId: 1 });
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     fireEvent.change(screen.getByRole("spinbutton", { name: "Sight" }), { target: { value: "2" } });
     fireEvent.click(tileAt(4, 5));
@@ -414,20 +414,20 @@ describe("BattleMapScreen", () => {
     expect(getBattleMapVisionMock).toHaveBeenCalledExactlyOnceWith({ x: 12, y: 13, battleX: 4, battleY: 5, sight: 2 }, expect.anything());
     expect(fogCount("unwatched")).toBe(SIZE * SIZE - 3);
     expect(screen.queryByRole("button", { name: /Spearman/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: LONE_UNIT })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: COMMAND_OF_ONE })).toBeInTheDocument();
   });
 
   it("checks the vision from a clicked Unit's tile", async () => {
     renderScreen({ isCheckingVision: true });
 
-    fireEvent.click(await screen.findByRole("button", { name: LONE_UNIT }));
+    fireEvent.click(await screen.findByRole("button", { name: COMMAND_OF_ONE }));
 
     await waitFor(() => expect(getBattleMapVisionMock).toHaveBeenCalledWith(expect.objectContaining({ battleX: 1, battleY: 3 }), expect.anything()));
   });
 
   it("asks for nothing while the Sight is not usable", async () => {
     renderScreen({ isCheckingVision: true });
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     fireEvent.change(screen.getByRole("spinbutton", { name: "Sight" }), { target: { value: "" } });
     fireEvent.click(tileAt(4, 5));
@@ -437,7 +437,7 @@ describe("BattleMapScreen", () => {
 
   it("goes back to the Player's own view when the tool is turned off", async () => {
     const { update } = renderScreen({ isCheckingVision: true, initialUnitId: 1 });
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
     fireEvent.click(tileAt(4, 5));
     await waitFor(() => expect(fogCount("unexplored")).toBe(0));
 
@@ -445,7 +445,7 @@ describe("BattleMapScreen", () => {
 
     expect(fogCount("unexplored")).toBe(1);
     expect(screen.getByRole("button", { name: ROMAN_ENEMY })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: COMMAND_OF_ONE })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("lists waiting Forces in one section for each of their areas, and not on the map", async () => {
@@ -485,7 +485,7 @@ describe("BattleMapScreen", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("2:50:null 3:50:1 4:50:null");
   });
 
-  it("offers Split to a lone Unit with formations, and not to a single company or an unled Unit", async () => {
+  it("offers Split to a Command of one Unit with formations, and not to one of a single company or an unled Unit", async () => {
     getPlayerBattleMapMock.mockResolvedValue(
       playerBattleMap({
         undeployedUnits: [
@@ -504,7 +504,7 @@ describe("BattleMapScreen", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("4:50:null");
   });
 
-  it("lists each piece of a divided lone Unit as its own entry", async () => {
+  it("lists each piece of a divided Unit as its own entry", async () => {
     getPlayerBattleMapMock.mockResolvedValue(
       playerBattleMap({
         undeployedUnits: [
@@ -674,7 +674,7 @@ describe("BattleMapScreen", () => {
     getPlayerBattleMapMock.mockResolvedValue(
       playerBattleMap({
         units: [ownUnit(501, 9, 2), ownUnit(502, 9, 2)],
-        observers: [observer("Command", 9, 2, [ENEMY_OF_COMMAND])],
+        observers: [observer(9, 2, [ENEMY_OF_COMMAND])],
         undeployedUnits: waiting.slice(2),
       }),
     );
@@ -691,11 +691,11 @@ describe("BattleMapScreen", () => {
   });
 
   it("takes no drop on another Force or outside the area", async () => {
-    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [ownUnit(1, null, 2)], undeployedUnits: [undeployedUnit(501, "West")] }));
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [ownUnit(1, commandOf(1), 2)], undeployedUnits: [undeployedUnit(501, "West")] }));
     renderScreen();
 
     fireEvent.dragStart(await screen.findByRole("listitem"), { dataTransfer });
-    dropOn(screen.getByRole("button", { name: LONE_UNIT }));
+    dropOn(screen.getByRole("button", { name: COMMAND_OF_ONE }));
     dropOn(tileAt(4, 4));
 
     expect(deployForceMock).not.toHaveBeenCalled();
@@ -715,23 +715,23 @@ describe("BattleMapScreen", () => {
 
   it("steps the selected Force with the numpad, then shows what it sees from there", async () => {
     getPlayerBattleMapMock.mockResolvedValueOnce(playerBattleMap());
-    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [ownUnit(1, null, 2)], observers: [observer("Unit", 1, 2, [ENEMY_OF_COMMAND])] }));
+    getPlayerBattleMapMock.mockResolvedValue(playerBattleMap({ units: [ownUnit(1, commandOf(1), 2)], observers: [observer(commandOf(1), 2, [ENEMY_OF_COMMAND])] }));
     renderScreen({ initialUnitId: 1 });
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     fireEvent.keyDown(window, { code: "Numpad6" });
 
     expect(await screen.findByRole("button", { name: UNKNOWN_ENEMY })).toBeInTheDocument();
     expect(stepBattleForceMock).toHaveBeenCalledExactlyOnceWith({ battleUnitId: 1, direction: "East" });
     expect(screen.queryByRole("button", { name: ROMAN_ENEMY })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: COMMAND_OF_ONE })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("takes no second step until the map shows the first", async () => {
     let finishStep = () => {};
     stepBattleForceMock.mockImplementation(() => new Promise<void>((resolve) => (finishStep = resolve)));
     renderScreen({ initialUnitId: 1 });
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     fireEvent.keyDown(window, { code: "Numpad6" });
     await waitFor(() => expect(stepBattleForceMock).toHaveBeenCalledOnce());
@@ -743,17 +743,17 @@ describe("BattleMapScreen", () => {
 
   it("steps onto a neighbouring tile that is held, and keeps the selection", async () => {
     renderScreen({ initialUnitId: 1 });
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     await holdTile(0, 4);
 
     expect(stepBattleForceMock).toHaveBeenCalledExactlyOnceWith({ battleUnitId: 1, direction: "SouthWest" });
-    expect(screen.getByRole("button", { name: LONE_UNIT })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: COMMAND_OF_ONE })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("says when a held tile is too far away", async () => {
     const { props } = renderScreen({ initialUnitId: 1 });
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     await holdTile(1, 6);
 
@@ -764,7 +764,7 @@ describe("BattleMapScreen", () => {
   it("says why a step was refused", async () => {
     stepBattleForceMock.mockRejectedValue(new Error("Another force is already on that tile."));
     const { props } = renderScreen({ initialUnitId: 1 });
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     fireEvent.keyDown(window, { code: "Numpad6" });
 
@@ -777,7 +777,7 @@ describe("BattleMapScreen", () => {
     ["something covers the map", { initialUnitId: 1, isCovered: true }],
   ])("moves nothing with the numpad while %s", async (_, props) => {
     renderScreen(props);
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     fireEvent.keyDown(window, { code: "Numpad6" });
     await act(async () => {});
@@ -795,7 +795,7 @@ describe("BattleMapScreen", () => {
     expect(screen.queryByLabelText("Context action toolbar")).not.toBeInTheDocument();
 
     update({ isCheckingVision: false });
-    fireEvent.click(screen.getByRole("button", { name: LONE_UNIT }));
+    fireEvent.click(screen.getByRole("button", { name: COMMAND_OF_ONE }));
     expect(screen.queryByLabelText("Context action toolbar")).not.toBeInTheDocument();
   });
 
@@ -823,7 +823,7 @@ describe("BattleMapScreen", () => {
 
   it("shows no deployment panel once every Force is on the map", async () => {
     renderScreen();
-    await screen.findByRole("button", { name: LONE_UNIT });
+    await screen.findByRole("button", { name: COMMAND_OF_ONE });
 
     expect(screen.queryByRole("region", { name: / deployment$/ })).not.toBeInTheDocument();
   });

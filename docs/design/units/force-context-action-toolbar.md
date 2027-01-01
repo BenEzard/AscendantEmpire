@@ -31,11 +31,9 @@ deliberately left unsettled.
 
 ## Terminology
 
-Per [Terminology.md](../../Terminology.md), a **Force** is whatever occupies a tile and moves as one:
-either a single `Unit` (modelled by `UnitInstance`) or a `Command` of several. That is what the player
-selects and what this toolbar acts on, so everything here is named `Force*`.
+Per [Terminology.md](../../Terminology.md), a **Force** is whatever occupies a tile and moves as one, which is always a `Command`. A Unit by itself is a Command of one. That is what the player selects and what this toolbar acts on, so everything here is named `Force*`.
 
-Force is a category rather than a type — there is no Force entity — so the pipeline works on flat projections, one for each Unit. A selected Command is sent as all of its Units, and each is judged by itself. A strategy that needs to know a Unit serves beside others reads `CommandId` on the projections, as Split Force does.
+The pipeline works on flat projections, one for each Unit. A selected Command is sent as all of its Units, and each is judged by itself. A strategy that needs to know a Unit serves beside others reads `CommandId` on the projections, as Split Force does.
 
 ## Context: the surrounding code
 
@@ -468,11 +466,7 @@ The client cancels for one Force at a time, since the confirmation describes wha
 returned under an `{ actions: [...] }` envelope to match the existing `{ ranks }` / `{ tags }`
 convention. Enums serialise as their string names.
 
-The query parameter is named simply **`id`**, and carries the whole selection as a repeated parameter.
-It is deliberately not `unitInstanceId`: a Force is a *category*, not a type (see
-[Terminology.md](../../Terminology.md)), so while every fielded Force is a Unit today and these are
-`UnitInstance` ids, a Command is equally a Force and will arrive through the same parameter without a
-rename. Read it throughout as a Force instance id.
+The query parameter is named simply **`id`**, and carries the whole selection as a repeated parameter. The ids are `UnitInstance` ids: each selected Force is sent as all of its Units.
 
 ```
 actionType:      "SplitForce"

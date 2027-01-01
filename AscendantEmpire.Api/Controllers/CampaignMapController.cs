@@ -166,7 +166,7 @@ public class CampaignMapController : ControllerBase
     /// Get the battle map of one tile of the Campaign Map, as far as the Player knows it.
     /// </summary>
     /// <remarks>
-    /// Marks what the Player's Units on it can see as explored. Unexplored tiles carry only their position, and an enemy is sent only under the Commands and lone Units that can see it.
+    /// Marks what the Player's Units on it can see as explored. Unexplored tiles carry only their position, and an enemy is sent only under the Commands that can see it.
     /// </remarks>
     /// <response code="200">The Player's view of the battle map</response>
     /// <response code="400">Validation error, or the battle map could not be read</response>

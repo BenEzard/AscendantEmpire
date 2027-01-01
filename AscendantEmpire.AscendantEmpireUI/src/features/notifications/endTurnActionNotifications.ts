@@ -6,9 +6,7 @@ import unitIconSrc from "@/assets/units/centurion_40px.png";
 // Served from public/ rather than bundled as an import, because the resource catalogue seeds this same path as a Resource's IconPath.
 const SANDSTONE_BLOCK_ICON_SRC = "/resources/stone/sandstone-block_40px.png";
 
-// RecordType's numeric values, which the API sends as `recordTypeId`. They are persisted on the server, so they can be relied on not to move.
-const RECORD_TYPE_UNIT = 1;
-const RECORD_TYPE_COMMAND = 2;
+// RecordType's numeric value, which the API sends as `recordTypeId`. It is persisted on the server, so it can be relied on not to move.
 const RECORD_TYPE_STRUCTURE = 3;
 
 /**
@@ -42,7 +40,7 @@ function groupTypeFor(action: PossibleAction): NotificationGroupType {
     case "Military":
     case "DomesticManagement":
     default:
-      // Structures under military attention are the siege case; anything else military is a Force — a Unit or a Command — that still has orders to give.
+      // Structures under military attention are the siege case; anything else military is a Force that still has orders to give.
       return action.recordTypeId === RECORD_TYPE_STRUCTURE ? "city-under-siege" : "unit-needs-orders";
   }
 }
@@ -60,7 +58,7 @@ function actionFor(groupType: NotificationGroupType, action: PossibleAction): No
   }
 
   if (groupType === "unit-needs-orders" || groupType === "force-has-orders" || groupType === "force-in-peril") {
-    return { kind: "select-force", forceId: action.id, recordTypeId: action.recordTypeId };
+    return { kind: "select-force", forceId: action.id };
   }
 
   if (groupType === "battles" && action.xCoord != null && action.yCoord != null) {
@@ -81,9 +79,8 @@ function iconFor(
     case "force-in-peril": {
       // The generic soldier stands in until the display lookup arrives, or for a Force the server sent no template for.
       const templateImageSrc = action.unitTemplateId == null ? undefined : unitImageSrcByUnitTemplateId?.get(action.unitTemplateId);
-      const iconAlt = action.recordTypeId === RECORD_TYPE_COMMAND ? "Command" : "Unit";
 
-      return { iconSrc: templateImageSrc ?? unitIconSrc, iconAlt };
+      return { iconSrc: templateImageSrc ?? unitIconSrc, iconAlt: "Command" };
     }
 
     case "battles":
@@ -111,7 +108,7 @@ export function buildEndTurnActionGroups(actions: PossibleAction[], unitImageSrc
     const { iconSrc, iconAlt } = iconFor(groupType, action, unitImageSrcByUnitTemplateId);
 
     const item: NotificationItem = {
-      // The record id alone is not unique — a Unit and a Structure can share one, and one Force can raise more than one kind of action — so the id
+      // The record id alone is not unique — a Command and a Structure can share one, and one Force can raise more than one kind of action — so the id
       // carries the group and record type too. It also has to be stable across re-checks, or dismissing an item would not stick.
       id: `end-turn:${groupType}:${action.recordTypeId}:${action.id}`,
       label: action.description,
@@ -149,6 +146,3 @@ export function buildEndTurnActionGroups(actions: PossibleAction[], unitImageSrc
 
   return groups;
 }
-
-// Re-exported so the record type constants have one home, for whoever next needs to tell a Force from a Structure on the client.
-export { RECORD_TYPE_UNIT, RECORD_TYPE_COMMAND, RECORD_TYPE_STRUCTURE };

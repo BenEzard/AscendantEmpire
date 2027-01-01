@@ -8,7 +8,7 @@ export interface NotificationsHostProps {
   toolbarBottomPx: number;
   onPanTo: (x: number, y: number) => void;
   onOpenDialog: (dialog: "unit-orders" | "trade" | "city" | "research", payload?: unknown) => void;
-  onSelectForce: (x: number, y: number, forceId: number, recordTypeId: number) => void;
+  onSelectForce: (x: number, y: number, forceId: number) => void;
   onOpenIntroduction: (playerId: number) => void;
   onOpenBattleMap: (x: number, y: number) => void;
   onPanelOpenChange?: (open: boolean) => void;
@@ -39,7 +39,7 @@ export default function NotificationsHost({
 
         case "select-force":
           if (item.location) {
-            onSelectForce(item.location.x, item.location.y, item.action.forceId, item.action.recordTypeId);
+            onSelectForce(item.location.x, item.location.y, item.action.forceId);
           }
           break;
 

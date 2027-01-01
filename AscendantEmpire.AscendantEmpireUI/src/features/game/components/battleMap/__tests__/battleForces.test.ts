@@ -2,7 +2,7 @@ import { isInForceOfSeveralUnits, nameOfGroup, type OwnBattlePiece } from "../ba
 
 const UNIT_NAMES = new Map([[5, "Spearman"]]);
 
-const piece = (unitInstanceId: number, battleGroupNumber: number | null = null, commandId: number | null = 9): OwnBattlePiece => ({
+const piece = (unitInstanceId: number, battleGroupNumber: number | null = null, commandId = 9): OwnBattlePiece => ({
   unitInstanceId,
   commandId,
   battleGroupNumber,
@@ -10,7 +10,7 @@ const piece = (unitInstanceId: number, battleGroupNumber: number | null = null, 
   forceName: "Vanguard",
 });
 
-const OTHER_FORCES = [piece(90, 1, null), piece(91, 2, 8)];
+const OTHER_FORCES = [piece(90, 1, 7), piece(91, 2, 8)];
 
 describe("nameOfGroup", () => {
   it.each([
@@ -26,7 +26,6 @@ describe("nameOfGroup", () => {
 
 describe("isInForceOfSeveralUnits", () => {
   it.each([
-    { force: "a Unit in no Command", unit: piece(1, null, null), others: [], expected: false },
     { force: "a Command of one Unit", unit: piece(1), others: [], expected: false },
     { force: "a Command of one divided Unit", unit: piece(1), others: [piece(1, 1)], expected: false },
     { force: "a Command of several Units", unit: piece(1), others: [piece(2)], expected: true },

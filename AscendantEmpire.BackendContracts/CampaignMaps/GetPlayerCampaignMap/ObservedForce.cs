@@ -8,10 +8,10 @@ public record ObservedForce
     public RecordType RecordType { get; init; }
 
     /// <summary>
-    /// The Command this Unit serves under, or <c>null</c> when it operates alone.
+    /// The Command this Unit is in.
     /// </summary>
     /// <remarks>Not masked for a rival's Force: what is spotted is the Command, so the observer sees its Units as one Force.</remarks>
-    public int? CommandId { get; init; }
+    public int CommandId { get; init; }
 
     /// <summary>
     /// The name of the Force this Unit is in.

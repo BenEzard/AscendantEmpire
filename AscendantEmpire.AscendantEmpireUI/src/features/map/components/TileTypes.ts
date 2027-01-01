@@ -24,8 +24,8 @@ export type ObservedForceTile = {
   // Always a Unit's id. See groupUnitsIntoForces for a Command as one entry.
   id: number;
   recordType: number;
-  // The Command this Unit serves under, or null when it operates alone.
-  commandId: number | null;
+  // The Command this Unit is in.
+  commandId: number;
   // The name of the Force this Unit is in, ready to show. A rival's is named for its faction, or as unknown before first contact.
   forceName: string;
   ownerPlayerId: number;

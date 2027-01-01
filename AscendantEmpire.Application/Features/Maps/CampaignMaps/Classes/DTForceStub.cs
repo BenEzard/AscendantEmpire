@@ -7,7 +7,7 @@ public class DTForceStub : IForceStub
 {
     public int Id { get; set; }
     public RecordType RecordType { get; set; }
-    public int? CommandId { get; set; }
+    public int CommandId { get; set; }
     public required string ForceName { get; init; }
     public int OwnerPlayerId { get; init; }
     public int HealthyTroops { get; set; }

@@ -2,9 +2,9 @@ import type { UndeployedUnit } from "@/features/game/api/playerBattleMapApi";
 import type { FieldedUnit } from "@/features/game/components/splitForce/SplitFormationsDialog";
 import type { BattlePiece } from "@/features/game/components/splitForce/splitFormationsModel";
 
-/** A Command or a lone Unit with troops still to deploy. */
+/** A Command with troops still to deploy. */
 export interface WaitingForce {
-  /** `command-9` or `unit-1`. */
+  /** Such as `command-9`. */
   key: string;
   forceName: string;
   /** One entry for each Unit, with its waiting pieces added together. `id` is the Unit's own, not the piece's. */
@@ -12,8 +12,8 @@ export interface WaitingForce {
   pieces: BattlePiece[];
 }
 
-export function waitingForceKey({ commandId, unitInstanceId }: Pick<UndeployedUnit, "commandId" | "unitInstanceId">): string {
-  return commandId == null ? `unit-${unitInstanceId}` : `command-${commandId}`;
+export function waitingForceKey({ commandId }: Pick<UndeployedUnit, "commandId">): string {
+  return `command-${commandId}`;
 }
 
 /** Everything waiting to be deployed, by the Force it belongs to. */

@@ -11,7 +11,7 @@ function forceAction(overrides: Partial<PossibleAction> = {}): PossibleAction {
     xCoord: 3,
     yCoord: 4,
     id: 11,
-    recordTypeId: 1,
+    recordTypeId: 2,
     unitTemplateId: 5,
     healthyCount: 60,
     injuredCount: 15,
@@ -32,7 +32,7 @@ describe("buildEndTurnActionGroups", () => {
     const [group] = buildEndTurnActionGroups([forceAction()], new Map([[5, "/units/settler.png"]]));
 
     expect(group.items[0].iconSrc).toBe("/units/settler.png");
-    expect(group.items[0].iconAlt).toBe("Unit");
+    expect(group.items[0].iconAlt).toBe("Command");
   });
 
   it("falls back to the generic soldier while the template's image is unknown", () => {
@@ -44,7 +44,7 @@ describe("buildEndTurnActionGroups", () => {
   it("selects the Force on click, keeping its tile to pan to", () => {
     const [group] = buildEndTurnActionGroups([forceAction()]);
 
-    expect(group.items[0].action).toEqual({ kind: "select-force", forceId: 11, recordTypeId: 1 });
+    expect(group.items[0].action).toEqual({ kind: "select-force", forceId: 11 });
     expect(group.items[0].location).toEqual({ x: 3, y: 4 });
   });
 
@@ -79,7 +79,7 @@ describe("buildEndTurnActionGroups", () => {
 
     expect(peril?.label).toBe("Forces in peril");
     expect(peril?.items[0].isHighPriority).toBe(true);
-    expect(peril?.items[0].action).toEqual({ kind: "select-force", forceId: 11, recordTypeId: 1 });
+    expect(peril?.items[0].action).toEqual({ kind: "select-force", forceId: 11 });
     expect(peril?.items[0].location).toEqual({ x: 3, y: 4 });
     expect(orders?.items[0].isHighPriority).toBe(false);
     expect(peril?.items[0].id).not.toBe(orders?.items[0].id);
@@ -91,7 +91,7 @@ describe("buildEndTurnActionGroups", () => {
     expect(group.label).toBe("Forces have orders");
     expect(group.items[0].label).toBe("Settler");
     expect(group.items[0].detail).toBe("Building Settlement");
-    expect(group.items[0].action).toEqual({ kind: "select-force", forceId: 11, recordTypeId: 1 });
+    expect(group.items[0].action).toEqual({ kind: "select-force", forceId: 11 });
     expect(group.items[0].location).toEqual({ x: 3, y: 4 });
   });
 

@@ -11,7 +11,7 @@ export function fieldUnit(overrides: Partial<ObservedForceTile>): ObservedForceT
   return {
     id: 1,
     recordType: 1,
-    commandId: null,
+    commandId: 100 + (overrides.id ?? 1),
     forceName: "Infantry Command",
     ownerPlayerId: 1,
     unitTemplateId: INFANTRY_TEMPLATE_ID,

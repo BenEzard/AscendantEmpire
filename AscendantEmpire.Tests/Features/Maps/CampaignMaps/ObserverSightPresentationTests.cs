@@ -131,14 +131,14 @@ internal class ObserverSightPresentationTests
         Assert.That(MapOne(tile).Forces!.Single().Building, Is.EqualTo(building));
     }
 
-    [Test, Description("A Unit's Command and its Force's name reach the client, rather than being dropped by the hand-written mapping and leaving a Command drawn as separate Forces.")]
+    [Test, Description("A Unit's Command and its Force's name reach the client, rather than being dropped by the hand-written mapping and leaving every Unit on a tile drawn as one Force.")]
     public void ShouldCarryTheCommandThroughTheMapping()
     {
         ObservedCampaignTile tile = TileWith(ownership: null) with { Forces = [new ObservedForce { Id = 5, CommandId = 40, ForceName = "Vanguard" }] };
 
         IForceStub force = MapOne(tile).Forces!.Single();
 
-        Assert.That((force.CommandId, force.ForceName), Is.EqualTo(((int?)40, "Vanguard")));
+        Assert.That((force.CommandId, force.ForceName), Is.EqualTo((40, "Vanguard")));
     }
 
     [Test, Description("A settlement's tier and id reach the client, rather than being dropped by the hand-written mapping and leaving the Settlement Manager without its title or its territory.")]

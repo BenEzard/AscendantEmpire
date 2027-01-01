@@ -37,7 +37,6 @@ import ForceSelectionToolbar from "./ForceSelectionToolbar";
 import SettlementSelectionToolbar from "./SettlementSelectionToolbar";
 import TileToolbar, { type TileToolbarTile } from "./TileToolbar";
 import NotificationsHost from "@/features/notifications/NotificationsHost";
-import { RECORD_TYPE_COMMAND } from "@/features/notifications/endTurnActionNotifications";
 import { NotificationsProvider } from "@/features/notifications/useNotifications";
 import type { PlayerNotification } from "@/features/notifications/api/notificationsApi";
 import { usePlayerNotificationsQuery } from "@/features/notifications/hooks/useNotificationsQuery";
@@ -627,14 +626,14 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
 
   // Selects the notified force on its tile, exactly as clicking that force in the selection bar would after clicking the tile.
   const selectNotifiedForce = useCallback(
-    (x: number, y: number, forceId: number, recordTypeId: number) => {
+    (x: number, y: number, forceId: number) => {
       const cell = tiles2d?.[y]?.[x];
       if (cell == null) {
         return;
       }
 
       // The selection works in unit ids, and any unit of a Command selects the whole of it.
-      const unitId = recordTypeId === RECORD_TYPE_COMMAND ? cell.forces?.find((force) => force.commandId === forceId)?.id : forceId;
+      const unitId = cell.forces?.find((unit) => unit.commandId === forceId)?.id;
 
       returnToCampaignMap();
       selectForceFromTile(cell, unitId);

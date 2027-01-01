@@ -5,7 +5,7 @@ function unit(overrides: Partial<ObservedForceTile>): ObservedForceTile {
   return {
     id: 1,
     recordType: 1,
-    commandId: null,
+    commandId: 100 + (overrides.id ?? 1),
     forceName: "Settler",
     ownerPlayerId: 1,
     unitTemplateId: 1,
@@ -21,12 +21,12 @@ function unit(overrides: Partial<ObservedForceTile>): ObservedForceTile {
 }
 
 describe("groupUnitsIntoForces", () => {
-  it("sums a Command up under its strongest unit, and leaves lone units as they are", () => {
-    const lone = unit({ id: 9 });
+  it("sums a Command up under its strongest unit, and leaves a Command of one as it is, even when its unit has the other Command's id", () => {
+    const commandOfOne = unit({ id: 40 });
 
     const forces = groupUnitsIntoForces([
       unit({ id: 1, commandId: 40, unitTemplateId: 5, healthyTroops: 10, injuredTroops: 5, initialStrength: 20 }),
-      lone,
+      commandOfOne,
       unit({
         id: 2,
         commandId: 40,
@@ -51,7 +51,7 @@ describe("groupUnitsIntoForces", () => {
       campaignMovementRemaining: -1,
       campaignMovementPoints: 3,
     });
-    expect(forces[1]).toBe(lone);
+    expect(forces[1]).toBe(commandOfOne);
   });
 
   it("keeps an enemy Command's movement masked", () => {

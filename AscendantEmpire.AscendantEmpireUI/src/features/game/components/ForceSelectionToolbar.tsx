@@ -151,7 +151,7 @@ export default function ForceSelectionToolbar({
 
         return (
           <div
-            key={force.commandId == null ? `unit-${force.id}` : `command-${force.commandId}`}
+            key={force.commandId}
             className={`force-selection-toolbar__group${hasBorder ? " force-selection-toolbar__group--command" : ""}`}
             role={hasBorder ? "group" : undefined}
             aria-label={hasBorder ? buildForceLabel(force, force.forceName) : undefined}

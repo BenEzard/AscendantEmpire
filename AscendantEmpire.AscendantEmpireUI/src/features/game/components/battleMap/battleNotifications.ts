@@ -25,7 +25,6 @@ export function buildBattleNotificationGroups(
 
     return {
       iconSrc: unitImageSrcByUnitTemplateId?.get(strongest.unitTemplateId) ?? unitIconSrc,
-      iconAlt: units.length > 1 ? "Command" : "Unit",
       isHandled: false,
       health: totalHealth(units),
     };
@@ -38,6 +37,7 @@ export function buildBattleNotificationGroups(
     return {
       ...troops,
       id: `battle-deploy:${key}`,
+      iconAlt: forceName,
       label: `${forceName} (${troops.health.healthy})`,
       action: { kind: "show-deployment", area: waiting.deploymentArea },
     };
@@ -58,6 +58,7 @@ export function buildBattleNotificationGroups(
       {
         ...describeTroops(units),
         id: `battle-orders:${battleUnitIds[0]}`,
+        iconAlt: name,
         label: `${name} (${formatMovementPoints(slowest.battleMovementRemaining)}/${formatMovementPoints(slowest.battleMovementPoints)})`,
         action: { kind: "select-battle-unit", battleUnitId: slowest.id },
       },

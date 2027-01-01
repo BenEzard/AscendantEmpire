@@ -9,7 +9,7 @@ import type {
 
 export const SIZE = 8;
 
-export const ENEMY_OF_LONE_UNIT: BattleMapUnit = {
+export const ENEMY_OF_COMMAND_OF_ONE: BattleMapUnit = {
   id: 101,
   x: 2,
   y: 2,
@@ -20,9 +20,12 @@ export const ENEMY_OF_LONE_UNIT: BattleMapUnit = {
   initialStrength: 50,
 };
 
-export const ENEMY_OF_COMMAND: BattleMapUnit = { ...ENEMY_OF_LONE_UNIT, id: 102, x: 6, y: 6, ownerPlayerId: 30 };
+export const ENEMY_OF_COMMAND: BattleMapUnit = { ...ENEMY_OF_COMMAND_OF_ONE, id: 102, x: 6, y: 6, ownerPlayerId: 30 };
 
-export const ownUnit = (id: number, commandId: number | null, x: number): OwnBattleMapUnit => ({
+/** The Command of a Unit by itself. Never the Unit's own id, so that a test fails if the two are mixed up. */
+export const commandOf = (unitInstanceId: number) => 1000 + unitInstanceId;
+
+export const ownUnit = (id: number, commandId: number, x: number): OwnBattleMapUnit => ({
   id,
   x,
   y: 3,
@@ -33,7 +36,7 @@ export const ownUnit = (id: number, commandId: number | null, x: number): OwnBat
   initialStrength: 50,
   unitInstanceId: id,
   commandId,
-  forceName: commandId == null ? "Settler" : "Command",
+  forceName: commandId === commandOf(id) ? "Settler" : "Command",
   battleGroupNumber: null,
   battleMovementRemaining: 4.5,
   battleMovementPoints: 6,
@@ -43,7 +46,7 @@ export const undeployedUnit = (id: number, deploymentArea: BattleDeploymentArea,
   id,
   unitInstanceId: id,
   deploymentArea,
-  commandId: null,
+  commandId: commandOf(overrides.unitInstanceId ?? id),
   forceName: overrides.commandId == null ? "Settler" : "Command",
   battleGroupNumber: null,
   unitTemplateId: 4,
@@ -53,14 +56,14 @@ export const undeployedUnit = (id: number, deploymentArea: BattleDeploymentArea,
   ...overrides,
 });
 
-export const observer = (recordType: "Unit" | "Command", id: number, x: number, enemies: BattleMapUnit[]): BattleMapObserver => ({
-  recordType,
-  id,
+export const observer = (commandId: number, x: number, enemies: BattleMapUnit[]): BattleMapObserver => ({
+  recordType: "Command",
+  id: commandId,
   watchedTiles: [{ x, y: 3 }],
   enemies,
 });
 
-/** Lone Unit 1, and Units 2 and 3 in Command 9. Everything is explored but the south-east corner. */
+/** Unit 1 in a Command of one, and Units 2 and 3 in Command 9. Everything is explored but the south-east corner. */
 export const playerBattleMap = (overrides: Partial<PlayerBattleMap> = {}): PlayerBattleMap => ({
   battleId: null,
   size: SIZE,
@@ -76,8 +79,8 @@ export const playerBattleMap = (overrides: Partial<PlayerBattleMap> = {}): Playe
       hasTree: isExplored ? false : null,
     };
   }),
-  observers: [observer("Unit", 1, 1, [ENEMY_OF_LONE_UNIT]), observer("Command", 9, 4, [ENEMY_OF_COMMAND])],
-  units: [ownUnit(1, null, 1), ownUnit(2, 9, 4), ownUnit(3, 9, 5)],
+  observers: [observer(commandOf(1), 1, [ENEMY_OF_COMMAND_OF_ONE]), observer(9, 4, [ENEMY_OF_COMMAND])],
+  units: [ownUnit(1, commandOf(1), 1), ownUnit(2, 9, 4), ownUnit(3, 9, 5)],
   groupSteps: [],
   undeployedUnits: [],
   ...overrides,

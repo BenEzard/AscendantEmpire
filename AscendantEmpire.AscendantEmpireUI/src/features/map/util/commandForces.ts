@@ -1,8 +1,8 @@
 import type { ObservedForceTile } from "../components/TileTypes";
 
-/** Whether two units belong to the same Force: the same Command, or the very same lone unit. */
+/** Whether two units belong to the same Force, which is always a Command. */
 export function isSameForce(a: ObservedForceTile, b: ObservedForceTile): boolean {
-  return a.commandId == null ? a.id === b.id : a.commandId === b.commandId;
+  return a.commandId === b.commandId;
 }
 
 /** Shows a Command's units as one entry, under the id and picture of its strongest unit and with the movement of the unit that has least left. */
@@ -26,7 +26,7 @@ function summariseCommand(units: ObservedForceTile[]): ObservedForceTile {
 }
 
 /**
- * Turns the units on a tile into the Forces the player sees: one entry per Command, and one per lone unit.
+ * Turns the units on a tile into the Forces the player sees: one entry per Command.
  *
  * An entry's id is still a unit's id, so it can be looked up among the units it came from.
  */

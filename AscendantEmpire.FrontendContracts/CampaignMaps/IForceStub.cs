@@ -8,9 +8,9 @@ public interface IForceStub
     public RecordType RecordType { get; }
 
     /// <summary>
-    /// The Command this Unit serves under, or <c>null</c> when it operates alone. Units sharing one are drawn, selected and moved as one Force.
+    /// The Command this Unit is in. Units sharing one are drawn, selected and moved as one Force.
     /// </summary>
-    public int? CommandId { get; }
+    public int CommandId { get; }
 
     /// <summary>
     /// The name of the Force this Unit is in, ready to show. A Force the observing player does not own is named for its faction, or as unknown before first contact.

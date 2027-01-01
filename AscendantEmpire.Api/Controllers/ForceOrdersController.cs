@@ -471,7 +471,7 @@ public class ForceOrdersController : ControllerBase
     }
 
     /// <summary>
-    /// Divide a Command, or a lone commissioned Unit, into groups for the Battle it is in, or put it back together.
+    /// Divide a Command into groups for the Battle it is in, or put it back together.
     /// </summary>
     /// <remarks>
     /// The body lists the pieces of each group, which together hold everything of the Force still waiting to be deployed. It costs nothing, can be sent on anyone's turn and replaces the
@@ -501,7 +501,7 @@ public class ForceOrdersController : ControllerBase
     }
 
     /// <summary>
-    /// Put a Command, one of its groups or a lone Unit onto the battle map.
+    /// Put a Command, or one of its groups, onto the battle map.
     /// </summary>
     /// <remarks>
     /// Allowed only during the caller's own battle turn, on a free tile of the Force's own deployment area. It costs no movement and cannot be undone.
@@ -530,7 +530,7 @@ public class ForceOrdersController : ControllerBase
     }
 
     /// <summary>
-    /// Step a deployed Command, one of its groups or a lone Unit onto a neighbouring tile of the battle map.
+    /// Step a deployed Command, or one of its groups, onto a neighbouring tile of the battle map.
     /// </summary>
     /// <remarks>
     /// Allowed only during the caller's own battle turn, onto a free tile inside the red border. For now it costs no movement and the ground never blocks it.

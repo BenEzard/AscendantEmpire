@@ -1,7 +1,7 @@
 namespace AscendantEmpire.FrontendContracts.ForceOrders.SplitForce;
 
 /// <summary>
-/// The body of an order to divide a Command, or a lone commissioned Unit, into groups for the Battle it is in.
+/// The body of an order to divide a Command into groups for the Battle it is in.
 /// </summary>
 /// <remarks>
 /// The game and player come from the caller's game token. Troops and wounded are not sent, because the server shares them out.

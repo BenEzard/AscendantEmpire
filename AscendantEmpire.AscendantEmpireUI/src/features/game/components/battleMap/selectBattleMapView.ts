@@ -18,13 +18,9 @@ export function selectBattleMapView(map: PlayerBattleMap, selectedUnitId: number
     return NOTHING_SELECTED;
   }
 
-  const { commandId, unitInstanceId, battleGroupNumber } = selected;
-  const selectedUnits = map.units.filter(
-    (unit) =>
-      unit.battleGroupNumber === battleGroupNumber && (commandId == null ? unit.unitInstanceId === unitInstanceId : unit.commandId === commandId),
-  );
-  const recordType = commandId == null ? "Unit" : "Command";
-  const observer = map.observers.find((candidate) => candidate.recordType === recordType && candidate.id === (commandId ?? unitInstanceId));
+  const { commandId, battleGroupNumber } = selected;
+  const selectedUnits = map.units.filter((unit) => unit.commandId === commandId && unit.battleGroupNumber === battleGroupNumber);
+  const observer = map.observers.find((candidate) => candidate.recordType === "Command" && candidate.id === commandId);
 
   return {
     selectedUnitIds: new Set(selectedUnits.map((unit) => unit.id)),

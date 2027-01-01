@@ -31,8 +31,8 @@ export type BattleDeploymentArea = "North" | "East" | "South" | "West" | "Centre
 export interface OwnBattleMapUnit extends BattleMapUnit {
   /** The Unit itself, the same for each of its pieces. */
   unitInstanceId: number;
-  /** The Command the Unit belongs to, or null when it stands alone. */
-  commandId: number | null;
+  /** The Command the Unit is in. */
+  commandId: number;
   /** The name of the whole Force it is in, ready to show. */
   forceName: string;
   /** Which group of its divided Command or Unit it is in, or null when it is with the part that was not separated. */
@@ -90,7 +90,7 @@ export interface UndeployedUnit {
   /** The Unit itself, the same for each of its pieces. */
   unitInstanceId: number;
   deploymentArea: BattleDeploymentArea;
-  commandId: number | null;
+  commandId: number;
   /** The name of the whole Force it is in, ready to show. */
   forceName: string;
   /** Which group of its divided Command or Unit it is in, or null when it is with the part that was not separated. */
@@ -101,10 +101,10 @@ export interface UndeployedUnit {
   initialStrength: number;
 }
 
-/** One of the player's Commands or lone Units, with what it can see. The groups it is divided into share this view. */
+/** One of the player's Commands, with what it can see. The groups it is divided into share this view. */
 export interface BattleMapObserver {
-  recordType: "Unit" | "Command";
-  /** The Command's id, or the lone Unit's own. */
+  recordType: "Command";
+  /** The Command's id. */
   id: number;
   watchedTiles: BattleMapPosition[];
   enemies: BattleMapUnit[];

@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import type { OwnBattleMapUnit } from "@/features/game/api/playerBattleMapApi";
 import BattleForcesPanel from "../BattleForcesPanel";
 import BattleForceToolbar from "../BattleForceToolbar";
-import { ownUnit, undeployedUnit } from "./battleMapFixtures";
+import { commandOf, ownUnit, undeployedUnit } from "./battleMapFixtures";
 
 const NAMES = new Map([
   [4, "Settler"],
@@ -44,11 +44,11 @@ describe("BattleForceToolbar", () => {
 
 describe("BattleForcesPanel", () => {
   const UNITS = [
-    unitOf(1, { commandId: null }),
+    unitOf(1, { commandId: commandOf(1) }),
     unitOf(2, {}),
     unitOf(3, {}),
     unitOf(4, { battleGroupNumber: 1 }),
-    unitOf(5, { commandId: null, unitInstanceId: 1, battleGroupNumber: 1 }),
+    unitOf(5, { commandId: commandOf(1), unitInstanceId: 1, battleGroupNumber: 1 }),
   ];
   const GROUPS = [[1], [2, 3], [4], [5]];
 
@@ -74,7 +74,7 @@ describe("BattleForcesPanel", () => {
 
     const movement = screen.getByText(/MP$/);
     expect(movement).toHaveTextContent(`${Math.min(...ids)} / 6 MP`);
-    expect(movement.closest('[role="img"]') == null).toBe(group[0].commandId != null);
+    expect(movement.closest('[role="img"]') == null).toBe(group[0].commandId !== commandOf(1));
   });
 
   it("says when no Force is deployed", () => {

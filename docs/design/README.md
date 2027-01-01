@@ -70,9 +70,8 @@ A few terms recur throughout these documents:
   concrete assets belong to.
 - **Unit** — one fielded body of soldiers with the same equipment, training and nationality, built from
   a single Unit Template.
-- **Command** — one or more Units combined under a shared command structure on a single campaign tile. Every new Unit is in one, by itself or with others.
-- **Force** — the umbrella term for either a Unit or a Command: whatever occupies a tile and moves as
-  one. A category, not a type.
+- **Command** — one or more Units combined under a shared command structure on a single campaign tile. Every Unit is in exactly one, and a Unit by itself is a Command of one.
+- **Force** — whatever occupies a tile and moves as one, which is always a Command. A word, not a type.
 - **troops** — individual soldiers. A Unit contains troops; it is not one.
 - **Campaign Map** — the strategic world map made up of tiles.
 - **Battlefield Map** — the tactical map generated when a battle occurs on a campaign tile.

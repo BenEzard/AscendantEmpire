@@ -147,10 +147,7 @@ Forces carry assets, so that troops can capture things and carry them away. What
 Bank of its own — `Kind` of `Unit` — rather than a cargo table of its own, which would duplicate the
 balances, the drawdown, the group ordering and this exclusion rule.
 
-**The bank attaches to a `UnitInstance`, not to a Force.** Force is a *category* rather than a type: a Force
-is either a unit or a Command, with no shared base and no shared table, so there is nothing for a single
-foreign key to hang on. `ForceOrderParticipant` already resolves the same dichotomy down to a unit.
-`UX_AssetBank_UnitInstance`, filtered on the column being non-null, makes "one load per unit" a schema rule.
+**The bank attaches to a `UnitInstance`, not to its Command.** `UX_AssetBank_UnitInstance`, filtered on the column being non-null, makes "one load per unit" a schema rule.
 
 **Cargo is excluded from everything Empire-wide.** `GET /player/assets`, the ticker behind it, and every
 Empire-wide expense sum over settlement banks only. A technology funded out of a raiding party's loot would

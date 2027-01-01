@@ -1,5 +1,5 @@
 import { groupWaitingForces } from "../waitingForces";
-import { undeployedUnit } from "./battleMapFixtures";
+import { commandOf, undeployedUnit } from "./battleMapFixtures";
 
 describe("groupWaitingForces", () => {
   it("adds the waiting pieces of a Unit together", () => {
@@ -10,7 +10,7 @@ describe("groupWaitingForces", () => {
 
     expect(forces).toEqual([
       {
-        key: "unit-1",
+        key: `command-${commandOf(1)}`,
         forceName: "Settler",
         units: [{ id: 1, unitTemplateId: 4, initialStrength: 50, healthyTroops: 35, injuredTroops: 5 }],
         pieces: [
@@ -21,11 +21,11 @@ describe("groupWaitingForces", () => {
     ]);
   });
 
-  it("keeps a Command's Units together, apart from a lone Unit with the same id", () => {
+  it("keeps a Command's Units together, apart from a Command of one whose Unit has the same id as it", () => {
     const forces = groupWaitingForces([undeployedUnit(9, "West"), undeployedUnit(2, "West", { commandId: 9 }), undeployedUnit(3, "West", { commandId: 9 })]);
 
     expect(forces.map(({ key, units }) => [key, units.map((unit) => unit.id)])).toEqual([
-      ["unit-9", [9]],
+      [`command-${commandOf(9)}`, [9]],
       ["command-9", [2, 3]],
     ]);
   });
