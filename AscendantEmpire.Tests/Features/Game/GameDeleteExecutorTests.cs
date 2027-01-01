@@ -108,6 +108,37 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Officers go with their game, or the keys to their Commands, their Units and each other would refuse the delete.")]
+    public async Task ShouldRemoveTheGamesOfficersWhenItIsDeletedAsync()
+    {
+        int gameId = await SetupGameAsync("Doomed");
+
+        await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
+        {
+            UnitInstance unit = await arrange.UnitInstances.Where(u => u.GameId == gameId).OrderBy(u => u.Id).FirstAsync();
+            var commander = new CommandOfficer { CommandId = unit.CommandId, Level = 2 };
+
+            arrange.CommandOfficers.Add(new CommandOfficer
+            {
+                CommandId = unit.CommandId,
+                Level = 1,
+                SuperiorOfficer = commander,
+                Units = [new CommandOfficerUnit { UnitInstanceId = unit.Id, Troops = 10 }]
+            });
+            await arrange.SaveChangesAsync();
+        }
+
+        Processing job = await ExecuteDeleteAsync(gameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
+            Assert.That(await context.CommandOfficers.AnyAsync(officer => officer.Command.GameId == gameId), Is.False);
+        }
+    }
+
     [Test, Description("Movement history is purged with its game, and first, because its rows name the tiles, players, templates and turns later steps delete.")]
     public async Task ShouldRemoveTheGamesMovementHistoryWhenItIsDeletedAsync()
     {

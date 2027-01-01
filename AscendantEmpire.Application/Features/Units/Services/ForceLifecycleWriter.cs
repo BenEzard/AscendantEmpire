@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.Classes;
+using AscendantEmpire.Application.Features.Military;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Forces;
@@ -236,6 +237,8 @@ internal class ForceLifecycleWriter(
                 turnSequence: sequenceResult.SuccessValue.First));
 
             await ForceOrderClearance.ClearUnitAsync(context, force.Id, cancelToken);
+
+            await OfficerCasualties.RemoveWithUnitAsync(context, force, cancelToken);
 
             context.UnitInstances.Remove(force);
 

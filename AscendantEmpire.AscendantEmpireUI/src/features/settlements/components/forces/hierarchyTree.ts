@@ -1,9 +1,8 @@
-import type { OfficerRank } from "@/features/game/advisors/military/militaryApi";
 import { apportionByLargestRemainder, buildSplitAtoms } from "@/features/game/components/splitForce/splitForceModel";
 import { pluralise } from "@/util/pluralise";
 
-import { countTroops, type RanksInUse } from "./commandTroopLimit";
 import type { CommissionedOrganisation, ForceOrganisation } from "./forceOrganisation";
+import { toOfficerLines, type ChainOfficer, type OfficerLine } from "./officerChain";
 import type { UnlockedUnitTemplate } from "./unitTemplates";
 
 /** A Force being recruited, or one in the field being split, with the organisation it is sized by. */
@@ -17,9 +16,6 @@ export interface HierarchyForce {
   /** What is left of it in the field. Absent for recruits, who are at full strength. */
   current?: { troops: number; injured: number; initialStrength: number };
 }
-
-/** The rank of the officer commanding a Command. */
-export type CommandingRank = Pick<OfficerRank, "movementDomain" | "level" | "title">;
 
 export interface HierarchyNode {
   label: string;
@@ -35,8 +31,8 @@ export interface HierarchyNode {
   health?: { healthy: number; injured: number; initialStrength: number };
   /** Undefined for the Command itself, which is no one unit. */
   imageSrc: string | undefined;
-  /** Set only on the Command itself, and not when all of its Units are unled. A Unit has no officers. */
-  rank?: CommandingRank;
+  /** Set only on the Command itself, most senior rank first. */
+  officers?: readonly OfficerLine[];
   children: readonly HierarchyNode[];
   /** Set only on the node that is a whole Force. */
   forceId?: number;
@@ -47,8 +43,8 @@ export type ForceNode = HierarchyNode & { forceId: number };
 
 export type CommandNode = HierarchyNode & { children: readonly ForceNode[] };
 
-/** The whole Command: its commander over each Force, and each Force down to its smallest formations. */
-export function buildCommandTree(forces: readonly HierarchyForce[], ranks: RanksInUse): CommandNode {
+/** The whole Command: its officers over each Force, and each Force down to its smallest formations. */
+export function buildCommandTree(forces: readonly HierarchyForce[], officers: readonly ChainOfficer[]): CommandNode {
   const children = forces.map(buildForceNode);
 
   return {
@@ -56,7 +52,7 @@ export function buildCommandTree(forces: readonly HierarchyForce[], ranks: Ranks
     troops: children.reduce((total, child) => total + child.troops, 0),
     size: children.reduce((total, child) => total + child.size, 0),
     imageSrc: undefined,
-    rank: commanderRank(forces, ranks),
+    officers: toOfficerLines(officers, forces),
     children,
   };
 }
@@ -168,24 +164,6 @@ export function collapsibleLevels(tree: HierarchyNode, collapse: CollapseState):
   }
 
   return levels;
-}
-
-/** The lowest rank that may lead all of the Command's counted troops. Ranks differ by the domain a design moves in, so the most senior answer leads. */
-function commanderRank(forces: readonly HierarchyForce[], ranks: RanksInUse): CommandingRank | undefined {
-  const countedTroops = countTroops(forces);
-
-  const [mostSenior] = forces
-    .filter(({ organisation }) => organisation.kind === "commissioned")
-    .map(({ template }) => lowestRankFor(ranks.get(template.movementDomain) ?? [], countedTroops))
-    .filter((rank) => rank != null)
-    .sort((left, right) => right.level - left.level);
-
-  return mostSenior;
-}
-
-/** The most senior rank when none may lead so many. */
-function lowestRankFor(ranks: readonly OfficerRank[], troops: number): OfficerRank | undefined {
-  return ranks.find(({ maxSoldiers }) => maxSoldiers == null || maxSoldiers >= troops) ?? ranks.at(-1);
 }
 
 /**

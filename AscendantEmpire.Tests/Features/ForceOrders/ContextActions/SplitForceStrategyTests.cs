@@ -20,6 +20,8 @@ internal class SplitForceStrategyTests
     private const int _UNLED_MAX_SIZE = 200;
     private const long _FULL_CAMPAIGN_MOVEMENT = 1_000;
 
+    private static readonly ForceActionOfficer _commander = new(IsCommander: true, MaxSoldiers: 220);
+
     private SplitForceStrategy _strategy = null!;
 
     [SetUp]
@@ -92,14 +94,6 @@ internal class SplitForceStrategyTests
         Assert.That(result, Is.Null, "A force with no organisation tag should not be offered the split action at all.");
     }
 
-    [Test, Description("A Command can always be divided between its Units, so what each one's organisation allows does not matter.")]
-    public void ShouldAllowTheSplitOfACommandWhateverItsUnitsAre()
-    {
-        ForceActionAvailability? result = _strategy.Evaluate(CommandContext(CommissionedForce(initialStrength: 10)));
-
-        Assert.That(result!.IsEnabled, Is.True);
-    }
-
     [Test, Description("Splitting a Command costs every Unit in it a full turn, so one Unit short of movement blocks it.")]
     public void ShouldBlockTheSplitOfACommandWhenAUnitHasMoved()
     {
@@ -118,12 +112,28 @@ internal class SplitForceStrategyTests
         Assert.That(result!.DisabledReasons, Is.EqualTo(new[] { "Settler is in battle." }));
     }
 
-    [Test, Description("A platoon alone can be divided into its companies.")]
-    public void ShouldAllowTheSplitOfALoneCommissionedUnitWithSeveralFormations()
+    [Test, Description("Soldiers can only leave under a junior officer, so the split needs one who can lead the smallest part there is to cut: a company of 10, or a Unit of 15 that has none.")]
+    public void ShouldNeedAJuniorWhoCanLeadTheSmallestPart([Values] bool isPlatoon, [Values] bool hasComrades, [Values(null, 9, 10, 14, 15)] int? juniorLimit)
     {
-        ForceActionAvailability? result = _strategy.Evaluate(Context(CommissionedForce(initialStrength: 50)));
+        ForceActionContext context = Context(CommissionedForce(initialStrength: isPlatoon ? 50 : 15)) with
+        {
+            OtherForcesOnTile = hasComrades ? [CommissionedForce(initialStrength: 15) with { UnitInstanceId = 6 }] : [],
+            CommandOfficers = juniorLimit is null ? [_commander] : [_commander, new ForceActionOfficer(IsCommander: false, juniorLimit)]
+        };
 
-        Assert.That(result!.IsEnabled, Is.True);
+        ForceActionAvailability? result = _strategy.Evaluate(context);
+
+        string[] expectedReasons = juniorLimit >= (isPlatoon ? 10 : 15) ? [] : ["This force has no junior officer who can lead a second one."];
+        bool isHidden = isPlatoon == false && hasComrades == false;
+        Assert.That(result?.DisabledReasons, Is.EqualTo(isHidden ? null : expectedReasons));
+    }
+
+    [Test, Description("Settlers need no officer to leave, but any soldiers they leave behind need their commander.")]
+    public void ShouldLetUnledUnitsLeaveWithoutAJunior([Values] bool hasSoldiers, [Values] bool hasCommander)
+    {
+        ForceActionContext context = CommandContext(hasSoldiers ? CommissionedForce(initialStrength: 10) : Force()) with { CommandOfficers = hasCommander ? [_commander] : [] };
+
+        Assert.That(_strategy.Evaluate(context)!.IsEnabled, Is.EqualTo(hasCommander || hasSoldiers == false));
     }
 
     [Test, Description("A company alone is a single formation, and nothing the Player does this turn will change that, so the action is hidden.")]
@@ -159,10 +169,10 @@ internal class SplitForceStrategyTests
         };
     }
 
-    /// <summary>The Force beside another Unit of its own Command.</summary>
+    /// <summary>The Force beside settlers of its own Command, under a commander.</summary>
     private static ForceActionContext CommandContext(ForceActionForce force)
     {
-        return Context(force with { CommandId = 7 }) with { OtherForcesOnTile = [Force() with { UnitInstanceId = 6, CommandId = 7 }] };
+        return Context(force with { CommandId = 7 }) with { OtherForcesOnTile = [Force() with { UnitInstanceId = 6, CommandId = 7 }], CommandOfficers = [_commander] };
     }
 
     [Test, Description("A commissioned Unit whose tier sizes are unknown has no formations to cut along, so the action is hidden rather than greyed out.")]

@@ -14,6 +14,7 @@ using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
+using AscendantEmpire.Domain.Entities.Military;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Assets;
@@ -309,14 +310,22 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("A commissioned Unit's formations depend on the Player's own organisation, so its tier sizes are read from there.")]
-    public async Task ShouldReadTheTierSizesOfACommissionedUnitAsync()
+    [Test, Description("A split can cut any Unit of the Command and needs officers to lead the parts, so every comrade's tier sizes are read, and the limits of the Command's own officers.")]
+    public async Task ShouldReadTheTierSizesAndOfficersOfTheSelectedCommandAsync()
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
             Tag tag = await context.Tags.SingleAsync(t => t.Id == _ORGANISATION_TAG_ID);
             tag.LeadershipModel = LeadershipModel.Commissioned;
-            await AddForceAsync(context, unitInstanceId: 5);
+            context.Commands.Add(new Command { Id = 30, GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _TILE_ID });
+            await AddForceAsync(context, unitInstanceId: 5, commandId: 30);
+            await AddForceAsync(context, unitInstanceId: 6, commandId: 30);
+            await AddForceAsync(context, unitInstanceId: 7);
+
+            var commander = new CommandOfficer { CommandId = 30, Level = 2 };
+            context.CommandOfficers.AddRange(commander, new CommandOfficer { CommandId = 30, Level = 1, SuperiorOfficer = commander }, new CommandOfficer { CommandId = TestUnits.OwnCommandIdOf(7), Level = 3 });
+            context.PlayerOfficerRanks.Add(new PlayerOfficerRank { PlayerId = _PLAYER_ID, Level = 2, Title = "Captain", MaxSoldiers = 150, InUse = false });
+            await context.SaveChangesAsync();
         }
 
         _mediator
@@ -339,7 +348,15 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
 
         ForceActionContext? result = await BuildSingleAsync(5);
 
-        Assert.That(result!.SelectedForce.Organisation!.TierSizes, Is.EqualTo(new[] { 10, 50 }));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result!.SelectedForce.Organisation!.TierSizes, Is.EqualTo(new[] { 10, 50 }));
+            Assert.That(result.OtherForcesOnTile.Single(force => force.UnitInstanceId == 6).Organisation!.TierSizes, Is.EqualTo(new[] { 10, 50 }));
+            Assert.That(
+                result.CommandOfficers,
+                Is.EquivalentTo(new[] { new ForceActionOfficer(IsCommander: true, MaxSoldiers: 150), new ForceActionOfficer(IsCommander: false, MaxSoldiers: 44) }),
+                "A rank no longer in use keeps its limit, and one never saved has the default.");
+        }
     }
 
     [Test, Description("An unled Unit has no tiers, so nothing is read for it.")]

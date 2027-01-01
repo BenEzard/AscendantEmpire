@@ -36,7 +36,7 @@ internal static class CommandTroopLimits
     }
 
     /// <summary>The troops that use up the limit: every Unit's, except where its organisation is exempt.</summary>
-    /// <remarks>The client counts them the same way to find the commander's rank, in <c>hierarchyTree.ts</c>.</remarks>
+    /// <remarks>The client counts them the same way, in <c>commandTroopLimit.ts</c>.</remarks>
     /// <param name="units">Each Unit's organisation and its troops at full strength.</param>
     public static long CountTroops(IEnumerable<(Tag? OrganisationTag, int Troops)> units)
     {

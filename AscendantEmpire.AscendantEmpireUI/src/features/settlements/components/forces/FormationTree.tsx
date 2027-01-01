@@ -83,6 +83,8 @@ function TreeNode({ node, path, pieceId, collapse, onCollapseChange, editing }: 
           <ul className="flex items-start">
             {shownChildren.map((child, index) => {
               const childPieceId = child.forceId ?? pieceId;
+              // Cutting out a Force's only Unit would leave the same Force again.
+              const isWholeForce = child.forceId != null && node.children.length === 1;
 
               return (
                 <li key={childPath(path, child, index)} className={`relative px-1 ${childEditing == null ? "pt-1.5" : "pt-5"}`}>
@@ -90,7 +92,7 @@ function TreeNode({ node, path, pieceId, collapse, onCollapseChange, editing }: 
                     isFirst={index === 0}
                     isLast={index === shownChildren.length - 1}
                     label={child.label}
-                    onCut={childEditing == null || childPieceId == null ? undefined : () => childEditing.onCut(childPieceId, child.size)}
+                    onCut={childEditing == null || childPieceId == null || isWholeForce ? undefined : () => childEditing.onCut(childPieceId, child.size)}
                   />
                   <TreeNode
                     node={child}

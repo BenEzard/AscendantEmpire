@@ -10,6 +10,8 @@ export interface SplitSelectedForceDialogProps {
   units: readonly FieldedUnit[] | null;
   /** The name of the Force being split, for the title. Undefined while the dialog is closed. */
   forceName: string | undefined;
+  /** Given for a split on the campaign map. See `SplitFormationsDialog`. */
+  commandId?: number;
   /** Given when a Force is being divided for its battle. See `SplitFormationsDialog`. */
   battlePieces?: readonly BattlePiece[];
   /** Given when the Force is already on the battle map. See `SplitFormationsDialog`. */
@@ -31,6 +33,7 @@ export default function SplitSelectedForceDialog({ units, ...props }: SplitSelec
 function OpenSplitDialog({
   units,
   forceName,
+  commandId,
   battlePieces,
   ground,
   gameId,
@@ -53,6 +56,7 @@ function OpenSplitDialog({
     <SplitFormationsDialog
       units={divisibleUnits}
       forceName={forceName}
+      commandId={commandId}
       battlePieces={battlePieces}
       ground={ground}
       gameId={gameId}

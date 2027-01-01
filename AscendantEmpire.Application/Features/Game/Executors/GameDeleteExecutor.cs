@@ -331,6 +331,11 @@ internal sealed class GameDeleteExecutor(
                 .Where(b => b.UnitInstance.GameId == gameId)
                 .ExecuteDeleteAsync(cancellationToken)),
 
+            // An officer's links to units go with the officer.
+            ("command officers", () => purge.CommandOfficers
+                .Where(o => o.Command.GameId == gameId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
             // Units carry a CommandId, so they go before the commands.
             ("units", () => purge.UnitInstances
                 .Where(u => u.GameId == gameId)

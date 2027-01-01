@@ -2,10 +2,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import type { SplitFormationsRequest } from "@/features/game/api/splitForceApi";
+import type { SplitFormationsRequest, SplitOfficer } from "@/features/game/api/splitForceApi";
 import type { ForceOrganisation } from "@/features/settlements/components/forces/forceOrganisation";
 import { toUnlockedUnitTemplates } from "@/features/settlements/components/forces/unitTemplates";
-import { officerRanks } from "@/features/settlements/components/forces/__tests__/officerRankFixtures";
 import { templateSummary } from "@/features/settlements/components/forces/__tests__/unitTemplateFixtures";
 
 import SplitFormationsDialog, { type DivisibleUnit } from "../SplitFormationsDialog";
@@ -13,11 +12,15 @@ import type { BattlePiece } from "../splitFormationsModel";
 import type { SplitGround } from "../splitLocations";
 import { fieldUnit } from "./splitFormationsFixtures";
 
-const { splitFormations, setBattleGroups, splitBattleForce } = vi.hoisted(() => ({ splitFormations: vi.fn(), setBattleGroups: vi.fn(), splitBattleForce: vi.fn() }));
+const { splitFormations, getSplitOfficers, setBattleGroups, splitBattleForce } = vi.hoisted(() => ({
+  splitFormations: vi.fn(),
+  getSplitOfficers: vi.fn(),
+  setBattleGroups: vi.fn(),
+  splitBattleForce: vi.fn(),
+}));
 
 vi.mock("@/features/game/api/playerBattleMapApi", () => ({ setBattleGroups, splitBattleForce }));
-vi.mock("@/features/game/api/splitForceApi", () => ({ splitFormations }));
-vi.mock("@/features/game/advisors/military/militaryApi", () => ({ getOfficerRanks: async () => officerRanks("Land", [44, 220, 1000]) }));
+vi.mock("@/features/game/api/splitForceApi", () => ({ splitFormations, getSplitOfficers }));
 
 const [INFANTRY_TEMPLATE] = toUnlockedUnitTemplates([templateSummary(10, "Infantry")]);
 const [SETTLER_TEMPLATE] = toUnlockedUnitTemplates([templateSummary(20, "Settler")]);
@@ -33,14 +36,19 @@ const SETTLERS: ForceOrganisation = { kind: "unled", baseSize: 25, defaultSize: 
 const PLATOON: DivisibleUnit = { unit: fieldUnit({ id: 1 }), template: INFANTRY_TEMPLATE, organisation: INFANTRY };
 const SETTLER_UNIT: DivisibleUnit = { unit: fieldUnit({ id: 2 }), template: SETTLER_TEMPLATE, organisation: SETTLERS };
 
+const CAPTAIN: SplitOfficer = { id: 1, superiorOfficerId: null, movementDomain: "Land", level: 2, title: "Captain", maxSoldiers: 220, units: [] };
+const LIEUTENANTS = [2, 3].map(
+  (id): SplitOfficer => ({ id, superiorOfficerId: 1, movementDomain: "Land", level: 1, title: "Lieutenant", maxSoldiers: 44, units: [{ unitInstanceId: 1, troops: 25 }] }),
+);
+
 function renderDialog(units: readonly DivisibleUnit[] = [PLATOON, SETTLER_UNIT], battlePieces?: readonly BattlePiece[]) {
-  const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const onClose = vi.fn();
   const onSplit = vi.fn();
 
   render(
     <QueryClientProvider client={queryClient}>
-      <SplitFormationsDialog units={units} forceName="Vanguard" battlePieces={battlePieces} gameId={1} playerId={1} onClose={onClose} onSplit={onSplit} />
+      <SplitFormationsDialog units={units} forceName="Vanguard" commandId={101} battlePieces={battlePieces} gameId={1} playerId={1} onClose={onClose} onSplit={onSplit} />
     </QueryClientProvider>,
   );
 
@@ -72,12 +80,48 @@ describe("SplitFormationsDialog", () => {
   beforeEach(() => {
     splitFormations.mockReset();
     splitFormations.mockResolvedValue(undefined);
+    getSplitOfficers.mockReset();
+    getSplitOfficers.mockResolvedValue([CAPTAIN, ...LIEUTENANTS]);
   });
 
-  it("shows the Command's commander, once the player's ranks have loaded", async () => {
-    renderDialog();
+  it("gives each Force its officers as it is divided, a lone unit included", async () => {
+    const { user } = renderDialog();
 
-    expect(await within(trees()[0]).findByRole("img", { name: "Captain" })).toBeInTheDocument();
+    expect(await within(trees()[0]).findByText("Captain")).toBeInTheDocument();
+    expect(within(trees()[0]).getByText("Lieutenant ×2")).toBeInTheDocument();
+
+    await user.click(cutLine(trees()[0], "Company"));
+
+    expect(within(trees()[0]).getByText("Captain")).toBeInTheDocument();
+    expect(within(trees()[0]).getByText("Lieutenant")).toBeInTheDocument();
+    expect(within(trees()[1]).getByText("Lieutenant")).toBeInTheDocument();
+  });
+
+  it("splits only once every Force with soldiers has an officer, and says which has none", async () => {
+    getSplitOfficers.mockResolvedValue([CAPTAIN]);
+    const { user } = renderDialog();
+    await within(trees()[0]).findByText("Captain");
+
+    await user.click(cutLine(trees()[0], "Company"));
+
+    expect(within(trees()[0]).queryByText("No officer can lead this force")).not.toBeInTheDocument();
+    expect(within(trees()[1]).getByText("No officer can lead this force")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Split into 2 forces" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    await user.click(cutLine(trees()[0], "Settler group"));
+
+    expect(screen.getByRole("button", { name: "Split into 2 forces" })).toBeEnabled();
+  });
+
+  it("does not split while the officers cannot be read", async () => {
+    getSplitOfficers.mockRejectedValue(new Error("offline"));
+    const { user } = renderDialog();
+
+    await user.click(cutLine(trees()[0], "Company"));
+
+    expect(await screen.findByText("This force's officers could not be loaded.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Split into 2 forces" })).toBeDisabled();
   });
 
   it("opens on the Force as one tree, with nothing yet to split", () => {

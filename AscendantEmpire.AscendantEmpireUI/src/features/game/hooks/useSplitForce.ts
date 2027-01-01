@@ -1,8 +1,19 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { splitFormations, type SplitFormationsRequest } from "@/features/game/api/splitForceApi";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getSplitOfficers, splitFormations, type SplitFormationsRequest, type SplitOfficer } from "@/features/game/api/splitForceApi";
 import { playerCampaignTilesKey } from "@/features/map/hooks/useCampaignMapTiles";
 import { TILE_SUSTENANCE_KEY_PREFIX } from "@/features/map/hooks/useTileSustenance";
 import { TILE_SUPPORT_KEY_PREFIX } from "@/features/map/hooks/useTileSupportLevels";
+
+/** The officers a Command has to share out when it is split. Never cached past the dialog, because splits and losses both change them. Asks nothing without a Command. */
+export function useSplitOfficersQuery(commandId: number | undefined) {
+  return useQuery<SplitOfficer[], Error>({
+    queryKey: ["splitOfficers", commandId],
+    enabled: commandId != null,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    queryFn: () => getSplitOfficers(commandId!),
+  });
+}
 
 /**
  * Splits a force, and refreshes everything that changed.

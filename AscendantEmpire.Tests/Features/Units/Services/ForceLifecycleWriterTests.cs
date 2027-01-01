@@ -4,9 +4,11 @@ using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.Domain.Entities.Assets;
+using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Forces;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -390,6 +392,66 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
             Assert.That(await verify.Commands.AnyAsync(), Is.EqualTo(unitsLeft > 0));
             Assert.That(await verify.UnitInstances.CountAsync(unit => unit.CommandId == _COMMAND_ID), Is.EqualTo(unitsLeft));
         }
+    }
+
+    [Test, Description("An officer dies with the last Unit they lead, directly or through juniors, and a spare one with the last soldiers of all. Settlers outlive every officer.")]
+    public async Task ShouldRemoveTheOfficersLeftWithNobodyToLeadAsync([Values] bool isFirstLost, [Values] bool isSecondLost, [Values] bool areSettlersLost)
+    {
+        const int COMMANDER = 1;
+        const int LEADS_FIRST = 2;
+        const int LEADS_BOTH = 3;
+        const int SPARE = 4;
+
+        await SeedCommandAsync(unitCount: 3, troops: 100);
+        (int first, int second, int settlers) = (_FORCE_ID, _FORCE_ID + 1, _FORCE_ID + 2);
+
+        await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
+        {
+            seed.Tags.Add(new Tag { Id = 9, Code = "settler", DisplayName = "Settler", TagType = TagType.MilitaryOrganisationalGroup, LeadershipModel = LeadershipModel.Unled });
+            AddTemplate(seed, _TEMPLATE_ID, organisationTagId: null);
+            AddTemplate(seed, _TEMPLATE_ID + 1, organisationTagId: 9);
+            (await seed.UnitInstances.SingleAsync(unit => unit.Id == settlers)).UnitTemplateId = _TEMPLATE_ID + 1;
+
+            seed.CommandOfficers.AddRange(
+                new CommandOfficer { Id = COMMANDER, CommandId = _COMMAND_ID },
+                new CommandOfficer { Id = LEADS_FIRST, CommandId = _COMMAND_ID, SuperiorOfficerId = COMMANDER, Units = [new CommandOfficerUnit { UnitInstanceId = first, Troops = 50 }] },
+                new CommandOfficer
+                {
+                    Id = LEADS_BOTH,
+                    CommandId = _COMMAND_ID,
+                    SuperiorOfficerId = COMMANDER,
+                    Units = [new CommandOfficerUnit { UnitInstanceId = first, Troops = 50 }, new CommandOfficerUnit { UnitInstanceId = second, Troops = 100 }]
+                },
+                new CommandOfficer { Id = SPARE, CommandId = _COMMAND_ID, SuperiorOfficerId = COMMANDER });
+            await seed.SaveChangesAsync();
+        }
+
+        int[] lostIds = [.. new[] { (first, isFirstLost), (second, isSecondLost), (settlers, areSettlersLost) }.Where(unit => unit.Item2).Select(unit => unit.Item1)];
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            foreach (UnitInstance unit in await context.UnitInstances.Where(unit => lostIds.Contains(unit.Id)).ToListAsync())
+            {
+                await _writer.DestroyAsync(context, unit, _PLAYER_TURN_ID);
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+        int[] expected = isFirstLost && isSecondLost ? [] : isFirstLost ? [COMMANDER, LEADS_BOTH, SPARE] : [COMMANDER, LEADS_FIRST, LEADS_BOTH, SPARE];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await verify.CommandOfficers.Select(officer => officer.Id).ToListAsync(), Is.EquivalentTo(expected));
+            Assert.That(await verify.UnitInstances.AnyAsync(unit => unit.Id == settlers), Is.EqualTo(areSettlersLost == false));
+        }
+    }
+
+    private static void AddTemplate(AscendantEmpireContext context, int templateId, int? organisationTagId)
+    {
+        context.UnitTemplates.Add(new UnitTemplate { Id = templateId, DisplayName = "Test", MapImagePath = "test.png", BodyComponentId = 1 });
+        context.CompiledUnitTemplates.Add(new CompiledUnitTemplate { UnitTemplateId = templateId, DisplayName = "Test", MapImagePath = "test.png", BodyComponentId = 1, OrganisationTagId = organisationTagId });
     }
 
     [TestCase(true, Description = "A Unit whose removal cannot be recorded keeps its Command and every order row, even when the caller saves anyway.")]

@@ -186,6 +186,12 @@ internal class SettlementRecruitmentService(
             })
         ];
 
+        await OfficerChain.AppointAsync(
+            context,
+            command,
+            [.. recruits.Select(recruit => new UnitToLead(recruit, templates[recruit.UnitTemplateId].OrganisationTag, templates[recruit.UnitTemplateId].MovementDomain))],
+            cancelToken);
+
         ServiceResultBase createResult = await forceLifecycleWriter.CreateAsync(context, recruits, playerTurnId, cancelToken);
 
         if (createResult.HasSucceeded == false)

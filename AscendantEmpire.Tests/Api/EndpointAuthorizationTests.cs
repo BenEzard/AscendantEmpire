@@ -222,6 +222,7 @@ public sealed class EndpointAuthorizationTests
         "GET /force-orders/encounters",
         "POST /force-orders/encounters/answer",
         "GET /force-orders/actions",
+        "GET /force-orders/actions/split-force/officers",
         "GET /force-orders/actions/take-resources/options",
 
         "GET /turn/campaign",

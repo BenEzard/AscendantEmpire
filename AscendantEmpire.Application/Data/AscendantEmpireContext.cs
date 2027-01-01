@@ -524,6 +524,8 @@ public class AscendantEmpireContext : DbContext
 
     public DbSet<UnitInstance> UnitInstances { get; set; }
     public DbSet<Command> Commands { get; set; }
+    public DbSet<CommandOfficer> CommandOfficers { get; set; }
+    public DbSet<CommandOfficerUnit> CommandOfficerUnits { get; set; }
     public DbSet<ForceOrder> ForceOrders { get; set; }
     public DbSet<ForceOrderMovementStep> ForceOrderMovementSteps { get; set; }
     public DbSet<ForceOrderParticipant> ForceOrderParticipants { get; set; }
@@ -4179,6 +4181,48 @@ public class AscendantEmpireContext : DbContext
             entity.HasIndex(e => e.GameId);
             entity.HasIndex(e => e.OwnerPlayerId);
             entity.HasIndex(e => e.CampaignMapTileId);
+        });
+
+        modelBuilder.Entity<CommandOfficer>(entity =>
+        {
+            entity.ToTable("CommandOfficers", schema);
+
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.MovementDomain)
+                .HasConversion<int>()
+                .IsRequired();
+
+            entity.HasOne(e => e.Command)
+                .WithMany(c => c.Officers)
+                .HasForeignKey(e => e.CommandId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_CommandOfficers_Commands_CommandId");
+
+            entity.HasOne(e => e.SuperiorOfficer)
+                .WithMany()
+                .HasForeignKey(e => e.SuperiorOfficerId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_CommandOfficers_CommandOfficers_SuperiorOfficerId");
+        });
+
+        modelBuilder.Entity<CommandOfficerUnit>(entity =>
+        {
+            entity.ToTable("CommandOfficerUnits", schema);
+
+            entity.HasKey(e => new { e.CommandOfficerId, e.UnitInstanceId });
+
+            entity.HasOne(e => e.CommandOfficer)
+                .WithMany(o => o.Units)
+                .HasForeignKey(e => e.CommandOfficerId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_CommandOfficerUnits_CommandOfficers_CommandOfficerId");
+
+            entity.HasOne(e => e.UnitInstance)
+                .WithMany()
+                .HasForeignKey(e => e.UnitInstanceId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_CommandOfficerUnits_UnitInstances_UnitInstanceId");
         });
 
         modelBuilder.Entity<ForceOrder>(entity =>

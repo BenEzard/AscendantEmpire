@@ -5628,6 +5628,53 @@ namespace AscendantEmpire.Application.Migrations
                     b.ToTable("Commands", "units");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.CommandOfficer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CommandId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MovementDomain")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SuperiorOfficerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CommandId");
+
+                    b.HasIndex("SuperiorOfficerId");
+
+                    b.ToTable("CommandOfficers", "units");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.CommandOfficerUnit", b =>
+                {
+                    b.Property<int>("CommandOfficerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UnitInstanceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Troops")
+                        .HasColumnType("int");
+
+                    b.HasKey("CommandOfficerId", "UnitInstanceId");
+
+                    b.HasIndex("UnitInstanceId");
+
+                    b.ToTable("CommandOfficerUnits", "units");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.ForceOrder", b =>
                 {
                     b.Property<int>("Id")
@@ -8690,6 +8737,47 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("Player");
                 });
 
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.CommandOfficer", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Units.Command", "Command")
+                        .WithMany("Officers")
+                        .HasForeignKey("CommandId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_CommandOfficers_Commands_CommandId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Units.CommandOfficer", "SuperiorOfficer")
+                        .WithMany()
+                        .HasForeignKey("SuperiorOfficerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_CommandOfficers_CommandOfficers_SuperiorOfficerId");
+
+                    b.Navigation("Command");
+
+                    b.Navigation("SuperiorOfficer");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.CommandOfficerUnit", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Units.CommandOfficer", "CommandOfficer")
+                        .WithMany("Units")
+                        .HasForeignKey("CommandOfficerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_CommandOfficerUnits_CommandOfficers_CommandOfficerId");
+
+                    b.HasOne("AscendantEmpire.Domain.Entities.Units.UnitInstance", "UnitInstance")
+                        .WithMany()
+                        .HasForeignKey("UnitInstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_CommandOfficerUnits_UnitInstances_UnitInstanceId");
+
+                    b.Navigation("CommandOfficer");
+
+                    b.Navigation("UnitInstance");
+                });
+
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.ForceOrder", b =>
                 {
                     b.HasOne("AscendantEmpire.Domain.Entities.Units.Command", "Command")
@@ -9066,6 +9154,13 @@ namespace AscendantEmpire.Application.Migrations
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.Command", b =>
+                {
+                    b.Navigation("Officers");
+
+                    b.Navigation("Units");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.CommandOfficer", b =>
                 {
                     b.Navigation("Units");
                 });

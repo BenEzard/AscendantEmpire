@@ -17,15 +17,7 @@ namespace AscendantEmpire.Domain.Entities.Units;
 /// Command of one. See <c>docs/Terminology.md</c>.
 /// </para>
 /// <para>
-/// A Command may have no commander, so being in one costs no officer. A Command of only Unled Units never has one.
-/// </para>
-/// <para>
-/// <b>The commanding officer is deliberately absent.</b> The design gives a Command one Command Commander whose rank sets its maximum total
-/// strength, maximum number of Units and maximum attached Specialists — but neither <c>Officer</c> nor <c>Specialist</c> exists as an entity yet
-/// (<c>PlayerOfficerRank</c> is per-player rank <i>configuration</i>, not a person), so there is nothing to reference and none of those limits are
-/// enforced anywhere. When officers are modelled this entity gains an officer reference and the limits derive from that officer's rank. Adding a
-/// bare rank column now would invent a shape the real relationship may not want. See
-/// <c>docs/design/units/military-organisation-implementation-notes.md</c>, which parks the officer economy explicitly.
+/// Its <see cref="Officers"/> are appointed once, when it is created. A Command of only Unled Units has none, and so no commander.
 /// </para>
 /// </remarks>
 public class Command
@@ -65,4 +57,9 @@ public class Command
     /// Every member stands on the same campaign tile as the Command itself. Recruiting creates them together, and a campaign step moves all of them and the Command, or none.
     /// </remarks>
     public virtual ICollection<UnitInstance> Units { get; set; } = [];
+
+    /// <summary>
+    /// The chain of officers leading this Command. The commander is the one with no superior.
+    /// </summary>
+    public virtual ICollection<CommandOfficer> Officers { get; set; } = [];
 }

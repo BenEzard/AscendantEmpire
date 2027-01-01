@@ -2,7 +2,7 @@ import { toRanksInUse } from "../commandTroopLimit";
 import { toCommissionedOrganisation, type CommissionedOrganisation, type ForceOrganisation } from "../forceOrganisation";
 import {
   INITIAL_COLLAPSE_STATE,
-  buildCommandTree as buildCommandTreeWithRanks,
+  buildCommandTree as buildCommandTreeWithOfficers,
   buildForceNode,
   collapsibleLevels,
   isBranchCollapsed,
@@ -12,11 +12,12 @@ import {
   type HierarchyForce,
   type HierarchyNode,
 } from "../hierarchyTree";
+import { buildOfficerChain } from "../officerChain";
 import { toUnlockedUnitTemplates } from "../unitTemplates";
 import { officerRanks } from "./officerRankFixtures";
 import { templateSummary } from "./unitTemplateFixtures";
 
-const [SETTLER, SHIP] = toUnlockedUnitTemplates([templateSummary(1, "Settler"), templateSummary(2, "Ship", { movementDomain: "Water" })]);
+const [SETTLER] = toUnlockedUnitTemplates([templateSummary(1, "Settler")]);
 const INFANTRY: CommissionedOrganisation = {
   kind: "commissioned",
   tiers: [
@@ -25,16 +26,14 @@ const INFANTRY: CommissionedOrganisation = {
     { name: "Battalion", namePlural: "Battalions", multiplier: 2, size: 100 },
   ],
 };
-const RANKS = toRanksInUse(officerRanks("Land", [44, 220, 1000]));
 const SETTLERS: ForceOrganisation = { kind: "unled", baseSize: 25, defaultSize: 200, maximumSize: 200, countsTowardsCommandLimit: false };
-const SCOUTS: ForceOrganisation = { kind: "unled", baseSize: 1, defaultSize: 1, maximumSize: 10, countsTowardsCommandLimit: true };
 
 function force(organisation: ForceOrganisation, troops: number): HierarchyForce {
   return { id: 1, template: SETTLER, organisation, troops };
 }
 
-function buildCommandTree(forces: readonly HierarchyForce[], ranks = RANKS) {
-  return buildCommandTreeWithRanks(forces, ranks);
+function buildCommandTree(forces: readonly HierarchyForce[]) {
+  return buildCommandTreeWithOfficers(forces, []);
 }
 
 /** Staffs of 10 in Cohorts of 50, as loaded from the server with the given saved plurals. */
@@ -201,36 +200,11 @@ describe("buildCommandTree", () => {
     expect(battalion.children[0].children[0].children).toEqual([]);
   });
 
-  /** The last is over every limit, as when the player stops using a rank. */
-  it.each([
-    { troops: 44, level: 1, title: "Lieutenant" },
-    { troops: 45, level: 2, title: "Captain" },
-    { troops: 220, level: 2, title: "Captain" },
-    { troops: 221, level: 3, title: "Major" },
-    { troops: 1001, level: 3, title: "Major" },
-  ])("is led by the lowest rank that covers all $troops of its counted troops: $title", ({ troops, level, title }) => {
-    const rank = { movementDomain: "Land", level, title };
-
-    expect(buildCommandTree([force(INFANTRY, troops)]).rank).toMatchObject(rank);
-    expect(buildCommandTree([force(INFANTRY, troops - 4), force(SCOUTS, 4), force(SETTLERS, 200)]).rank).toMatchObject(rank);
-  });
-
-  /** The troop limit goes by the same domain, so the two cannot disagree. */
-  it("is led by a commander from the domain its designs move in, whatever their organisation, and the most senior where they differ", () => {
-    const ranks = toRanksInUse([...officerRanks("Land", [44, 220, 1000]), ...officerRanks("Water", [10, 20, null])]);
-    const ship = { ...force(INFANTRY, 20), template: SHIP };
-
-    expect(buildCommandTree([ship], ranks).rank).toMatchObject({ movementDomain: "Water", level: 2 });
-    expect(buildCommandTree([force(INFANTRY, 10), ship], ranks).rank).toMatchObject({ movementDomain: "Water", level: 3 });
-  });
-
   it("has officers only over its Units, never in one", () => {
-    const tree = buildCommandTree([10, 50, 100, 230].map((troops) => force(INFANTRY, troops)));
+    const forces = [10, 50, 100, 230].map((troops, index) => ({ ...force(INFANTRY, troops), id: index + 1 }));
+    const tree = buildCommandTreeWithOfficers(forces, buildOfficerChain(forces, toRanksInUse(officerRanks("Land", [44, 220, 1000]))));
 
-    expect(descendants(tree).filter(({ rank }) => rank != null)).toEqual([]);
-  });
-
-  it("has nobody in command of unled Units alone", () => {
-    expect(buildCommandTree([force(SETTLERS, 75), force(SCOUTS, 1)]).rank).toBeUndefined();
+    expect(tree.officers?.map(({ level }) => level)).toEqual([3, 2, 1]);
+    expect(descendants(tree).filter(({ officers }) => officers != null)).toEqual([]);
   });
 });

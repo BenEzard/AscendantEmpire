@@ -398,6 +398,39 @@ internal class CreateCommandHandlerTests :GameSqlServerTestBase
         }
     }
 
+    [Test, Description("A Command is saved with the officers its soldiers need under the ranks in use, and settlers alone have none.")]
+    public async Task ShouldAppointTheOfficersOfACommandAsync([Values] bool hasSoldiers)
+    {
+        const int SOLDIERS = 80;
+
+        int settlementId = await SeedSettlementAsync();
+        int scoutTemplateId = await ReadScoutTemplateIdAsync();
+        await CommissionAsync(scoutTemplateId, smallestFormation: 10);
+        await UnlockRanksAsync(DomainType.Land, highestRank: 2);
+
+        UnitToRecruit settlers = new(_settlerTemplateId, _TROOPS);
+        ServiceResultBase result = await HandleCommandAsync(settlementId, hasSoldiers ? [settlers, new UnitToRecruit(scoutTemplateId, SOLDIERS)] : [settlers]);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        List<CommandOfficer> officers = await context.CommandOfficers
+            .AsNoTracking()
+            .Include(officer => officer.Units)
+            .ThenInclude(led => led.UnitInstance)
+            .Where(officer => officer.Command.Units.Any(unit => unit.HomeSettlementId == settlementId))
+            .OrderByDescending(officer => officer.Level)
+            .ToListAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(officers.Select(officer => officer.Level), Is.EqualTo(hasSoldiers ? [2, 1, 1] : Array.Empty<int>()));
+            Assert.That(officers.Skip(1).Select(officer => officer.SuperiorOfficerId), Is.All.EqualTo(officers.FirstOrDefault()?.Id));
+            Assert.That(officers.SelectMany(officer => officer.Units).Select(led => led.UnitInstance.UnitTemplateId), Is.All.EqualTo(scoutTemplateId));
+            Assert.That(officers.SelectMany(officer => officer.Units).Sum(led => led.Troops), Is.EqualTo(hasSoldiers ? SOLDIERS : 0));
+        }
+    }
+
     [Test, Description("The answer carries the name the rest of the game gives the Force, so the message to the player cannot disagree with the map.")]
     public async Task ShouldReturnTheNameTheForceIsShownByAsync([Values] LeadershipModel leadershipModel, [Values(1, 2)] int unitCount)
     {

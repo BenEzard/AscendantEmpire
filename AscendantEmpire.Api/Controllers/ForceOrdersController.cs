@@ -471,6 +471,30 @@ public class ForceOrdersController : ControllerBase
     }
 
     /// <summary>
+    /// Get the officers of one of the caller's own Commands, who lead the Forces it is split into.
+    /// </summary>
+    /// <response code="200">The officers, with the troops each one leads. Empty for a Command of only unled Units</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">The Command is not in this game, or does not belong to the caller</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpGet("actions/split-force/officers")]
+    [ProducesResponseType(typeof(ISplitOfficers), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetSplitOfficersAsync([FromServices] IMediator mediator, [FromQuery] int commandId, CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResultBase.ServiceResult<SplitOfficers> response = await mediator.Send(new GetSplitOfficersRequest(gameId, playerId, commandId), cancelToken);
+
+        return response.ToActionResult(ISplitOfficers (officers) => officers);
+    }
+
+    /// <summary>
     /// Divide a Command into groups for the Battle it is in, or put it back together.
     /// </summary>
     /// <remarks>

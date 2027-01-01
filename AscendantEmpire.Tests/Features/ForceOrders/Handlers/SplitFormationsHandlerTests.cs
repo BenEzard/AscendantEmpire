@@ -6,6 +6,7 @@ using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Military;
 using AscendantEmpire.Application.Features.Military.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Services;
@@ -14,10 +15,12 @@ using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
 using AscendantEmpire.BackendContracts.Turns.GetCurrentCampaignTurn;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Military;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Assets;
 using AscendantEmpire.Domain.Enums.Forces;
+using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.EntityFrameworkCore;
@@ -198,7 +201,41 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         context.UnitInstances.Add(TestUnits.WithCommand(unit, commandId));
         await context.SaveChangesAsync();
 
+        if (commandId is null)
+        {
+            await SeedOfficersAsync(unit.CommandId);
+        }
+
         return unit.Id;
+    }
+
+    /// <summary>Officers enough to lead any split these tests make.</summary>
+    private async Task SeedOfficersAsync(int commandId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var commander = new CommandOfficer { CommandId = commandId, Level = PlayerOfficerRank.MAX_LEVEL };
+        context.CommandOfficers.AddRange([commander, .. Enumerable.Range(0, 3).Select(_ => new CommandOfficer { CommandId = commandId, Level = 1, SuperiorOfficer = commander })]);
+        context.CommandOfficers.AddRange(Enumerable.Range(0, 2).Select(_ => new CommandOfficer { CommandId = commandId, Level = 2, SuperiorOfficer = commander }));
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>Gives a Command the chain it would have been recruited with, in place of the seeded one.</summary>
+    private async Task AppointChainAsync(int commandId, int ranksInUse)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        await context.CommandOfficers.Where(officer => officer.CommandId == commandId && officer.SuperiorOfficerId != null).ExecuteDeleteAsync();
+        await context.CommandOfficers.Where(officer => officer.CommandId == commandId).ExecuteDeleteAsync();
+
+        Tag tag = await context.CompiledUnitTemplates.Where(c => c.UnitTemplateId == _settlerTemplateId).Select(c => c.OrganisationTag!).SingleAsync();
+        tag.CountsTowardsCommandLimit = true;
+
+        Command command = await context.Commands.Include(c => c.Units).SingleAsync(c => c.Id == commandId);
+        int?[] ceilings = [.. MilitaryOrganisationDefaults.RanksForDomain(DomainType.Land).Take(ranksInUse).Select(rank => rank.MaxSoldiers)];
+
+        command.Officers = OfficerChain.Build(DomainType.Land, ceilings, [.. command.Units.OrderBy(unit => unit.Id).Select(unit => new UnitToLead(unit, tag, DomainType.Land))]);
+        await context.SaveChangesAsync();
     }
 
     /// <summary>A named Command of Units of the sizes given.</summary>
@@ -213,6 +250,8 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
             await context.SaveChangesAsync();
             commandId = command.Id;
         }
+
+        await SeedOfficersAsync(commandId);
 
         List<int> unitIds = [];
 
@@ -583,6 +622,59 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
             .ToDictionaryAsync(balance => balance.Bank.UnitInstanceId!.Value, balance => balance.Quantity);
 
         Assert.That(quantityByUnitId, Is.EquivalentTo(new Dictionary<int, long> { [ids[0]] = 16_000, [ids[1]] = 7_000, [newUnitId] = 4_000 }));
+    }
+
+    [Test, Description("The officers a Command had are the ones its parts have: one commander each, everybody under a superior in their own Command, and every soldier still led.")]
+    public async Task ShouldShareTheOfficersBetweenTheNewCommandsAsync([Values(10, 30, 40)] int cutFromFirst, [Values(0, 10)] int cutFromSecond, [Values] bool isCommanderLeaving)
+    {
+        (int commandId, int[] ids) = await SeedCommandAsync(100, 50);
+        await AppointChainAsync(commandId, ranksInUse: 2);
+        List<CommandOfficer> before = await GetOfficersAsync();
+
+        SplitFormationsPiece[] remainder = [Kept(ids[0], 100 - cutFromFirst), Kept(ids[1], 50 - cutFromSecond)];
+        SplitFormationsPiece[] detachment = [Cut(ids[0], cutFromFirst), .. cutFromSecond > 0 && cutFromFirst + cutFromSecond <= 44 ? [Cut(ids[1], cutFromSecond)] : Array.Empty<SplitFormationsPiece>()];
+
+        if (detachment.Length == 1)
+        {
+            remainder[1] = Kept(ids[1], 50);
+        }
+
+        await SplitAsync(ids, isCommanderLeaving ? [detachment, remainder] : [remainder, detachment]);
+
+        List<CommandOfficer> after = await GetOfficersAsync();
+        List<UnitInstance> units = await GetUnitsAsync();
+        Dictionary<int, int> commandIdByOfficerId = after.ToDictionary(officer => officer.Id, officer => officer.CommandId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(after.Select(officer => (officer.Id, officer.Level)), Is.EqualTo(before.Select(officer => (officer.Id, officer.Level))));
+            Assert.That(after.Where(officer => officer.SuperiorOfficerId is null).Select(officer => officer.CommandId), Is.EquivalentTo(units.Select(unit => unit.CommandId).Distinct()));
+            Assert.That(after.Where(officer => officer.SuperiorOfficerId is not null).Select(officer => commandIdByOfficerId[officer.SuperiorOfficerId!.Value] == officer.CommandId), Is.All.True);
+
+            Assert.That(
+                after.SelectMany(officer => officer.Units.Select(led => (officer.CommandId, led.UnitInstanceId, led.Troops)))
+                    .GroupBy(led => (led.CommandId, led.UnitInstanceId))
+                    .Select(led => (led.Key.CommandId, led.Key.UnitInstanceId, led.Sum(part => part.Troops))),
+                Is.EquivalentTo(units.Select(unit => (unit.CommandId, unit.Id, unit.InitialStrength))));
+        }
+    }
+
+    [Test, Description("The split is refused for each Force no officer can lead, named as the dialog numbers it, whatever the toolbar said.")]
+    public async Task ShouldRefuseAForceWithNoOfficerToLeadItAsync()
+    {
+        (int commandId, int[] ids) = await SeedCommandAsync(10, 10, 10);
+        await AppointChainAsync(commandId, ranksInUse: 1);
+
+        ServiceResultBase result = await AssertRefusedAsync(ids, "No officer can lead force 2.", [Kept(ids[0], 10)], [Kept(ids[1], 10)], [Kept(ids[2], 10)]);
+
+        Assert.That(result.Errors, Has.Some.Contains("No officer can lead force 3."));
+    }
+
+    private async Task<List<CommandOfficer>> GetOfficersAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.CommandOfficers.AsNoTracking().Include(officer => officer.Units).Where(officer => officer.Command.GameId == _gameId).OrderBy(officer => officer.Id).ToListAsync();
     }
 
     [Test, Description("One group is the Force as it stands.")]

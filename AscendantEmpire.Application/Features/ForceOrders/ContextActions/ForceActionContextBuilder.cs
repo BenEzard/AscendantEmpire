@@ -59,7 +59,6 @@ internal sealed class ForceActionContextBuilder(
         }
 
         selectedForces = await HideUnmetTileOwnersAsync(context, gameId, playerId, selectedForces, cancelToken);
-        selectedForces = await WithTierSizesAsync(playerId, selectedForces, cancelToken);
 
         // Every tile the selection stands on. The selection bar can only offer Forces from one tile today, so this is virtually always a single id —
         // but grouping by tile costs nothing here and means a cross-tile selection would need no change to this builder.
@@ -70,6 +69,18 @@ internal sealed class ForceActionContextBuilder(
             .Where(force => occupiedTileIds.Contains(force.CampaignMapTileId))
             .Where(force => force.PlayerId == playerId)
             .ToListAsync(cancelToken);
+
+        HashSet<int> selectedCommandIds = [.. selectedForces.Select(force => force.CommandId)];
+        IReadOnlyDictionary<int, IReadOnlyCollection<int>> tierSizesByTagId = await ReadTierSizesAsync(
+            playerId,
+            forcesOnOccupiedTiles.Where(force => selectedCommandIds.Contains(force.CommandId)),
+            cancelToken);
+
+        selectedForces = selectedForces.ConvertAll(force => WithTierSizes(force, tierSizesByTagId));
+        forcesOnOccupiedTiles = forcesOnOccupiedTiles.ConvertAll(force => selectedCommandIds.Contains(force.CommandId) ? WithTierSizes(force, tierSizesByTagId) : force);
+
+        ILookup<int, ForceActionOfficer> officersByCommandId = (await CommandOfficerReader.ReadAsync(context, playerId, selectedCommandIds, cancelToken))
+            .ToLookup(officer => officer.CommandId, officer => new ForceActionOfficer(IsCommander: officer.SuperiorOfficerId is null, officer.MaxSoldiers));
 
         // What each occupied tile holds that this player could take from, judged by the one reader the options endpoint and the write path also go
         // through — so a resource the button offers is a resource the order can actually take.
@@ -127,7 +138,8 @@ internal sealed class ForceActionContextBuilder(
                         TileAssetsOnTile = pilesByTileId.TryGetValue(force.CampaignMapTileId, out IReadOnlyCollection<TileAssetPile>? piles) ? piles : [],
                         HasSpottedEnemyOnTile = tileIdsWithSpottedEnemy.Contains(force.CampaignMapTileId),
                         IsBattleUnderWayOnTile = tileIdsWithBattle.Contains(force.CampaignMapTileId),
-                        CanMakeContact = unmetPlayersInReachByTileId.ContainsKey(force.CampaignMapTileId)
+                        CanMakeContact = unmetPlayersInReachByTileId.ContainsKey(force.CampaignMapTileId),
+                        CommandOfficers = [.. officersByCommandId[force.CommandId]]
                     };
                 })
         ];
@@ -223,9 +235,9 @@ internal sealed class ForceActionContextBuilder(
     }
 
     /// <summary>
-    /// Fills in the formation sizes of each commissioned Force, reading each organisation once. One that cannot be read is left with none.
+    /// Reads the formation sizes of each commissioned organisation once. One that cannot be read has none.
     /// </summary>
-    private async Task<List<ForceActionForce>> WithTierSizesAsync(int playerId, List<ForceActionForce> forces, CancellationToken cancelToken)
+    private async Task<IReadOnlyDictionary<int, IReadOnlyCollection<int>>> ReadTierSizesAsync(int playerId, IEnumerable<ForceActionForce> forces, CancellationToken cancelToken)
     {
         int[] commissionedTagIds = [.. forces.Select(force => force.Organisation).OfType<ForceActionOrganisation>().Where(organisation => !organisation.IsUnled).Select(organisation => organisation.TagId).Distinct()];
 
@@ -236,9 +248,14 @@ internal sealed class ForceActionContextBuilder(
             sizesByTagId[tagId] = await FormationSizes.ReadAsync(mediator, playerId, tagId, cancelToken);
         }
 
-        return forces.ConvertAll(force => force.Organisation is ForceActionOrganisation organisation && sizesByTagId.TryGetValue(organisation.TagId, out IReadOnlyCollection<int>? tierSizes)
+        return sizesByTagId;
+    }
+
+    private static ForceActionForce WithTierSizes(ForceActionForce force, IReadOnlyDictionary<int, IReadOnlyCollection<int>> sizesByTagId)
+    {
+        return force.Organisation is ForceActionOrganisation organisation && sizesByTagId.TryGetValue(organisation.TagId, out IReadOnlyCollection<int>? tierSizes)
             ? force with { Organisation = organisation with { TierSizes = tierSizes } }
-            : force);
+            : force;
     }
 
     /// <summary>

@@ -65,6 +65,7 @@ internal class SplitFormationsRequestValidator : Validator<SplitFormationsReques
 /// Each Unit survives as the piece that keeps the original, and every other piece becomes a new Unit. Every resulting Force is a <see cref="Command"/>, and the
 /// first keeps the original, so a split never leaves a Command with no Units.
 /// </para>
+/// <para>Each group with commissioned Units leaves with one of the Command's own officers, so a split never creates or loses one.</para>
 /// <para>The rules are in <c>docs/design/units/military-organisation.md</c>, "Splitting and merging".</para>
 /// </remarks>
 internal class SplitFormationsHandler(
@@ -165,6 +166,20 @@ internal class SplitFormationsHandler(
         Command? originalCommand = units[0].Command;
         int originalCommandId = units[0].CommandId;
 
+        List<DividingOfficer> officers = [.. (await CommandOfficerReader.ReadAsync(context, request.PlayerId, [originalCommandId], cancelToken))
+            .Select(officer => new DividingOfficer(
+                officer.Id,
+                officer.SuperiorOfficerId,
+                officer.MaxSoldiers,
+                officer.Units.ToDictionary(led => led.UnitInstanceId, led => led.Troops)))];
+
+        OfficerAssignment assignment = OfficerDivision.Assign(officers, GetPiecesToLead(units, groups));
+
+        if (assignment.LeaderlessGroups.Count > 0)
+        {
+            return Refuse(unitIds, [.. assignment.LeaderlessGroups.Select(index => $"No officer can lead force {index + 1}.")]);
+        }
+
         await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancelToken);
 
         if (await UnitDivision.TryClaimAsync(context, units, cancelToken) == false)
@@ -181,6 +196,8 @@ internal class SplitFormationsHandler(
 
         if (recordResult.HasSucceeded)
         {
+            await AssignOfficersAsync(context, originalCommandId, officers, divided, assignment, cancelToken);
+
             // CreateAsync saves nothing when no Unit was cut, and a new Command needs its id below.
             await context.SaveChangesAsync(cancelToken);
 
@@ -346,6 +363,86 @@ internal class SplitFormationsHandler(
             foreach (UnitInstance unit in group)
             {
                 unit.Command = command;
+            }
+        }
+    }
+
+    /// <summary>What each group asks of its officer, before anything is divided.</summary>
+    private static List<List<PieceToLead>> GetPiecesToLead(List<UnitInstance> units, List<List<UnitPiece>> groups)
+    {
+        Dictionary<int, UnitInstance> unitsById = units.ToDictionary(unit => unit.Id);
+        HashSet<int> cutUnitIds = [.. groups.SelectMany(group => group).GroupBy(piece => piece.UnitInstanceId).Where(pieces => pieces.Count() > 1).Select(pieces => pieces.Key)];
+
+        return groups.ConvertAll(group => group.ConvertAll(piece =>
+        {
+            UnitInstance unit = unitsById[piece.UnitInstanceId];
+
+            // An unled Unit's pieces are sized by the troops it has left, but one that is not cut keeps its full strength.
+            return GetPieceToLead(unit, unit.Id, cutUnitIds.Contains(unit.Id) ? piece.Size : unit.InitialStrength);
+        }));
+    }
+
+    private static PieceToLead GetPieceToLead(UnitInstance unit, int originalUnitId, int fullStrength)
+    {
+        Tag? tag = GetOrganisationTag(unit);
+
+        return new PieceToLead(originalUnitId, (int)CommandTroopLimits.CountTroops([(tag, fullStrength)]), OfficerChain.IsCommissioned(tag));
+    }
+
+    /// <summary>
+    /// Moves every officer to the Command of the group they go with, and records the troops each one leads there.
+    /// </summary>
+    private static async Task AssignOfficersAsync(
+        AscendantEmpireContext context,
+        int originalCommandId,
+        List<DividingOfficer> officers,
+        DividedForce divided,
+        OfficerAssignment assignment,
+        CancellationToken cancelToken)
+    {
+        Dictionary<int, CommandOfficer> officersById = await context.CommandOfficers
+            .Include(officer => officer.Units)
+            .Where(officer => officer.CommandId == originalCommandId)
+            .ToDictionaryAsync(officer => officer.Id, cancelToken);
+
+        // A new Unit has no template loaded, so its organisation is read from the Unit it was cut from.
+        Dictionary<int, UnitInstance> originalsByNewUnitId = divided.CutUnits
+            .SelectMany(cut => cut.NewUnits.Select(newUnit => (newUnit.Id, cut.Original)))
+            .ToDictionary(pair => pair.Id, pair => pair.Original);
+
+        List<List<PieceToLead>> groups = [.. divided.Groups.Select(group => group.ConvertAll(unit =>
+        {
+            UnitInstance original = originalsByNewUnitId.GetValueOrDefault(unit.Id, unit);
+
+            return GetPieceToLead(original, original.Id, unit.InitialStrength);
+        }))];
+
+        ILookup<int, PieceLed> ledByOfficerId = OfficerDivision.DealTroops(officers, groups, assignment).ToLookup(led => led.OfficerId);
+
+        foreach ((int officerId, int groupIndex) in assignment.GroupIndexByOfficerId)
+        {
+            CommandOfficer officer = officersById[officerId];
+            officer.Command = divided.Groups[groupIndex][0].Command!;
+
+            if (assignment.LeaderIds[groupIndex] == officerId)
+            {
+                officer.SuperiorOfficerId = null;
+            }
+
+            Dictionary<int, int> troopsByUnitId = ledByOfficerId[officerId].ToDictionary(led => divided.Groups[groupIndex][led.PieceIndex].Id, led => led.Troops);
+
+            context.CommandOfficerUnits.RemoveRange(officer.Units.Where(led => troopsByUnitId.ContainsKey(led.UnitInstanceId) == false).ToList());
+
+            foreach ((int unitId, int troops) in troopsByUnitId)
+            {
+                if (officer.Units.FirstOrDefault(led => led.UnitInstanceId == unitId) is CommandOfficerUnit existing)
+                {
+                    existing.Troops = troops;
+                }
+                else
+                {
+                    officer.Units.Add(new CommandOfficerUnit { UnitInstanceId = unitId, Troops = troops });
+                }
             }
         }
     }

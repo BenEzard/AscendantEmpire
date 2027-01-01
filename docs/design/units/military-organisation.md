@@ -193,10 +193,16 @@ The rules are in `CommandTroopLimits`. [Recruiting](../settlements.md#recruiting
 
 ### Officer
 
-An Officer is a person and a type of **embedded** `Specialist`. Officers are not built: nothing saves one, and the client works out the commander's rank to show it.
+An Officer is a person and a type of **embedded** `Specialist`. Each one is saved with its Command as a `CommandOfficer`, along with the troops they lead directly, because officers are to gain experience individually.
 
-* Officers lead a `Command` in a **chain above its Units**, from the commander down through junior officers. Several Units can share an officer, and no Unit or formation has one of its own.
-* The **commander's rank** is the lowest rank in use that may lead all of the Command's troops, at full strength. Like the limit, it uses the ranks of the domain the designs move in. Only troops that [count towards the limit](#leadership-model) are included. When no rank in use may lead so many, it is the most senior one. A Command of only Unled Units has no commander. Only the commander is shown, not the junior officers.
+* Officers lead a `Command` in a **chain above its Units**, from the commander down through junior officers. Several Units can share an officer, an officer can lead parts of several Units, and no Unit or formation has one of its own.
+* The chain is worked out once, when the Command is created, from its troops at full strength. Only troops that [count towards the limit](#leadership-model) are included, so the same troops have the same chain however they are divided into Units. A Command of only Unled Units has no officers.
+* The **commander's rank** is the lowest rank in use that may lead all of those troops. When no rank in use may lead so many, it is the most senior one.
+* An officer leading more troops than the next rank down may has **junior officers** of that rank: the fewest who can lead them all, with the troops shared evenly. Each of those is given juniors by the same rule. With the default limits, 44 troops have a Lieutenant, 80 have a Captain over two Lieutenants, and 500 have a Major over three Captains and twelve Lieutenants.
+* The chain uses the ranks of the domain the designs move in. In a fleet of ships and submarines, the officers are the ships'.
+* An officer keeps their rank and its limit if the player stops using that rank.
+* Losses never lower a rank. An officer **dies when every Unit they lead is gone**, directly or through juniors. An officer who shares a Unit with others outlives the losses inside it, until the whole Unit is gone. The commander dies with the Command's last commissioned Unit, and any Unled Units left carry on without one.
+* A Command made without officers, before they were saved, shows none, and its commissioned Units cannot be split up.
 * Every officer has a **permanent movement domain** (Land / Sea / Air) — set at creation and not transferable. A player's officer roster therefore partitions naturally by domain, and officers lead Units of the matching domain.
 * An officer holds a **rank**, which is grown from combat (see
   [The officer economy](#the-officer-economy)).
@@ -308,7 +314,7 @@ shape *is* the tiers of the OrganisationStructure the template points at.
 
 **Command** — a collection of one or more `Units` operating under a shared command structure on the same Campaign Tile. Every Force is a Command. This is the layer the **(max tiers)+1** top rank is for.
 
-* Has at most one Command Commander, whose rank sets the **max total strength**, **max number of Units**, and **max attached Specialists**. It may have none, and a Command of only Unled Units never has one.
+* Has at most one Command Commander, whose rank sets the **max total strength**, **max number of Units**, and **max attached Specialists**, and who may have a chain of [junior officers](#officer). A Command of only Unled Units has neither.
 * Several Commands of one player can stand on the same tile. Each is a Force of its own.
 * A Command's `Sight` is the **maximum** `Sight` of the Units within it — the best-placed pair of eyes
   sees for the whole Command, rather than their ranges being added together. See
@@ -344,9 +350,20 @@ It costs every Unit of the Force its whole turn, and a Force in battle cannot be
 
 A Command is divided between its Units, and any of those Units can be cut in the same split. Each resulting Force is a Command, even one of a single Unit. The first keeps the original Command, with its name, and each of the others gets a new one.
 
+### Who leads each Force
+
+On the campaign map, every resulting Force with commissioned Units needs **one of the Command's own officers**, whose limit covers the Force's counted troops at full strength. A split never creates or loses an officer, so a Command with only one cannot divide its soldiers. A Force of only Unled Units needs nobody, so settlers can always leave. A split for a Battle ignores officers, because the parts come back together.
+
+The game decides who goes, in `OfficerDivision`:
+
+* The commander leads the largest Force, even when it is not the one that keeps the original Command.
+* Each other Force, largest first, gets the most junior officer left who can lead it. Between officers of the same rank, it is the one already leading the most of its troops.
+* Officers who lead no Force go with their nearest superior who does. An officer who leads one reports to nobody.
+* Officers keep those of their troops who are still with them, and the Force's leader takes over the rest directly.
+
 ### Commissioned
 
-Splitting detaches **whole formations**. Each piece can be any whole number of the smallest formation, whose size the player sets for each organisation. A split does not check for officers.
+Splitting detaches **whole formations**. Each piece can be any whole number of the smallest formation, whose size the player sets for each organisation.
 
 A Unit's formations are worked out from its size, which is its strength when recruited and not the troops it has left. It belongs to the smallest tier that can hold it, and is filled with full formations of the tier below, with any remainder as a last, smaller one. In a 10 / 50 / 100 structure a Unit of 90 is a Battalion of a full Platoon and a Platoon of 40, so a Unit that has given up a formation can be split again.
 

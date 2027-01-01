@@ -3,10 +3,10 @@ import { FaCircleCheck, FaPlus } from "react-icons/fa6";
 
 import { Alert, Button, Modal, dialogTitle } from "@/components/ui";
 import { useSetBattleGroupsMutation, useSplitBattleForceMutation } from "@/features/game/hooks/usePlayerBattleMap";
-import { useSplitFormationsMutation } from "@/features/game/hooks/useSplitForce";
+import { useSplitFormationsMutation, useSplitOfficersQuery } from "@/features/game/hooks/useSplitForce";
 import type { ObservedForceTile } from "@/features/map/components/TileTypes";
 import FormationTree from "@/features/settlements/components/forces/FormationTree";
-import { NO_RANKS } from "@/features/settlements/components/forces/commandTroopLimit";
+import { countTroops } from "@/features/settlements/components/forces/commandTroopLimit";
 import type { ForceOrganisation } from "@/features/settlements/components/forces/forceOrganisation";
 import {
   COMMAND_PATH,
@@ -18,9 +18,10 @@ import {
   type HierarchyForce,
   type HierarchyNode,
 } from "@/features/settlements/components/forces/hierarchyTree";
+import type { ChainOfficer } from "@/features/settlements/components/forces/officerChain";
 import type { UnlockedUnitTemplate } from "@/features/settlements/components/forces/unitTemplates";
-import { useRanksInUseQuery } from "@/features/settlements/hooks/useRanksInUse";
 
+import { divideOfficers, type PieceToLead } from "./officerDivision";
 import {
   createDivision,
   cutOut,
@@ -51,6 +52,8 @@ export interface SplitFormationsDialogProps {
   units: readonly DivisibleUnit[];
   /** The name of the Force, for the title. */
   forceName: string | undefined;
+  /** The Command being split on the campaign map, whose officers lead the Forces it becomes. Absent for a split in a battle, which needs no officers. */
+  commandId?: number;
   /** What is waiting to be deployed, as it is divided now. When given, the Force is divided for its battle only: it is free, keeps unled units whole, and can be undone. */
   battlePieces?: readonly BattlePiece[];
   /** Given when the Force is already on the battle map. Each unit's `id` is then its id in the battle, and unled units are kept whole. */
@@ -68,7 +71,18 @@ const DIALOG_WIDTH_PX = 1400;
 const NO_PLACEMENTS: Placements = new Map();
 
 /** Divides a Force by cutting its tree of formations, or of base groups for an unled unit, into several. Nothing is sent until the player confirms. */
-export default function SplitFormationsDialog({ units, forceName, battlePieces, ground, gameId, playerId, onClose, onSplit, onSplitOnMap }: SplitFormationsDialogProps) {
+export default function SplitFormationsDialog({
+  units,
+  forceName,
+  commandId,
+  battlePieces,
+  ground,
+  gameId,
+  playerId,
+  onClose,
+  onSplit,
+  onSplitOnMap,
+}: SplitFormationsDialogProps) {
   const [initialDivision] = useState(() => createInitialDivision(units, battlePieces != null || ground != null, battlePieces));
   const [division, setDivision] = useState(initialDivision);
   const [collapseByForceId, setCollapseByForceId] = useState<ReadonlyMap<number, CollapseState>>(new Map());
@@ -78,10 +92,14 @@ export default function SplitFormationsDialog({ units, forceName, battlePieces, 
   const [chosenPlacements, setChosenPlacements] = useState(NO_PLACEMENTS);
   const [draggedForceId, setDraggedForceId] = useState<number | null>(null);
   const treesRef = useRef<HTMLDivElement>(null);
-  // Only the commander's insignia needs the ranks, so a split never waits for them.
-  const ranksQuery = useRanksInUseQuery(gameId, playerId);
+  const isOnCampaignMap = battlePieces == null && ground == null;
+  const officersQuery = useSplitOfficersQuery(isOnCampaignMap ? commandId : undefined);
 
   const troopsByPieceId = useMemo(() => pieceTroops(division), [division]);
+  const groupOfficers = useMemo(
+    () => (officersQuery.data == null ? undefined : divideOfficers(officersQuery.data, toPiecesToLead(division, units))),
+    [officersQuery.data, division, units],
+  );
 
   const splitMutation = useSplitFormationsMutation(gameId, playerId, ({ groups }) => {
     onSplit?.(`Force split into ${groups.length} forces.`);
@@ -97,6 +115,7 @@ export default function SplitFormationsDialog({ units, forceName, battlePieces, 
   // Checked on every render, because the map can be fetched again while the dialog is open.
   const placements = ground == null ? NO_PLACEMENTS : resolvePlacements(chosenPlacements, forces, ground);
   const isUnplaced = ground != null && placements.size < forces.length;
+  const isAwaitingOfficers = isOnCampaignMap && (groupOfficers == null || groupOfficers.some(({ isLeaderless }) => isLeaderless));
   const hasNothingToSend = isForBattle ? division === initialDivision : forces.length < 2;
   const emptyPiece = forces.flatMap((force) => force.pieces).find((piece) => troopsByPieceId.get(piece.id)?.troops === 0);
   const emptiedUnit = units.find(({ unit }) => unit.id === emptyPiece?.unitInstanceId);
@@ -187,9 +206,10 @@ export default function SplitFormationsDialog({ units, forceName, battlePieces, 
     });
   }
 
-  function renderTree(force: ResultingForce, label: string): ReactNode {
+  function renderTree(force: ResultingForce, label: string, officers: readonly ChainOfficer[]): ReactNode {
     const hierarchyForces = toHierarchyForces(force);
-    const root = hierarchyForces.length === 1 ? buildForceNode(hierarchyForces[0]) : buildCommandTree(hierarchyForces, ranksQuery.data ?? NO_RANKS);
+    const needsOfficer = isOnCampaignMap && hierarchyForces.some(({ organisation }) => organisation.kind === "commissioned");
+    const root = hierarchyForces.length === 1 && !needsOfficer ? buildForceNode(hierarchyForces[0]) : buildCommandTree(hierarchyForces, officers);
     const wholeIds = new Set(hierarchyForces.filter(({ organisation }) => organisation.kind === "unled").map(({ id }) => id));
 
     return (
@@ -229,7 +249,7 @@ export default function SplitFormationsDialog({ units, forceName, battlePieces, 
           <Button variant="outline-secondary" onClick={onClose} disabled={isLocked}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={submit} disabled={hasNothingToSend || isUnplaced || emptyPiece != null || isLocked}>
+          <Button variant="primary" onClick={submit} disabled={hasNothingToSend || isUnplaced || isAwaitingOfficers || emptyPiece != null || isLocked}>
             {isLocked ? "Splitting…" : forces.length > 1 ? `Split into ${forces.length} forces` : isForBattle && !hasNothingToSend ? "Keep together" : "Split"}
           </Button>
         </div>
@@ -307,7 +327,10 @@ export default function SplitFormationsDialog({ units, forceName, battlePieces, 
                       )}
                     </div>
                   ) : null}
-                  {renderTree(force, label)}
+                  {forces.length > 1 && groupOfficers?.[index].isLeaderless ? (
+                    <div className="mb-2 text-center text-xs text-amber-700">No officer can lead this force</div>
+                  ) : null}
+                  {renderTree(force, label, groupOfficers?.[index].officers ?? [])}
                 </div>
               </Fragment>
             );
@@ -331,6 +354,7 @@ export default function SplitFormationsDialog({ units, forceName, battlePieces, 
           <Alert variant="warning">Nine is the most forces this can be split into, one for each tile.</Alert>
         ) : null}
         {emptiedUnit != null ? <Alert variant="warning">Too few of {emptiedUnit.template.displayName}'s troops are left to divide it that way.</Alert> : null}
+        {officersQuery.isError ? <Alert variant="danger">This force's officers could not be loaded.</Alert> : null}
         {refusal != null ? <Alert variant="danger">{refusal.message}</Alert> : null}
       </div>
     </Modal>
@@ -342,6 +366,33 @@ function withWholeUnits(node: HierarchyNode, wholeIds: ReadonlySet<number>): Hie
   const isWhole = node.forceId != null && wholeIds.has(node.forceId);
 
   return { ...node, children: isWhole ? [] : node.children.map((child) => withWholeUnits(child, wholeIds)) };
+}
+
+/** What each Force asks of its officer, at full strength. An unled unit is divided by the troops it has left, but one that is not cut keeps its full strength. */
+function toPiecesToLead(division: Division, units: readonly DivisibleUnit[]): PieceToLead[][] {
+  const allPieces = division.forces.flatMap(({ pieces }) => pieces);
+
+  return division.forces.map(({ pieces }) =>
+    pieces.flatMap(({ id, unitInstanceId, size }) => {
+      const owner = units.find(({ unit }) => unit.id === unitInstanceId);
+
+      if (owner == null) {
+        return [];
+      }
+
+      const { unit, organisation } = owner;
+      const isCut = allPieces.filter((piece) => piece.unitInstanceId === unitInstanceId).length > 1;
+
+      return [
+        {
+          id,
+          unitInstanceId,
+          countedTroops: countTroops([{ organisation, troops: isCut ? size : unit.initialStrength }]),
+          isCommissioned: organisation.kind === "commissioned",
+        },
+      ];
+    }),
+  );
 }
 
 function createInitialDivision(units: readonly DivisibleUnit[], isInBattle: boolean, battlePieces?: readonly BattlePiece[]): Division {

@@ -210,10 +210,13 @@ evaluates all of its rules and returns every failure.
 |---|---|---|
 | A lone commissioned Unit is several whole formations of the smallest tier | `InitialStrength` + the player's structure for the tag | **Hidden** (`null`) — structural, cannot change this turn |
 | A lone unled Unit has `Healthy + Injured >= 2 × UnledBaseSize` | tag + troop counts | Disabled: *"…is too small to split."* |
+| Unled Units can leave, or a junior officer can lead the smallest part that can be cut off | the Command's officers and every Unit's formations | Disabled: *"This force has no junior officer who can lead a second one."* |
 | Not in battle | Force | Disabled: *"…is in battle."* |
 | No campaign movement points spent this turn | Force vs. compiled template | Disabled: *"…has already moved this turn. Splitting requires a full turn."* |
 
-A Unit serving in a Command beside others skips the first two rules, because the Command can always be divided between its Units.
+A Unit serving in a Command beside others skips the first two rules, because the Command can be divided between its Units.
+
+The officer rule only needs the smallest part, because the commander can lead whatever stays behind. The exception is a Command from the developer's spawn tool with more troops than any rank may lead, where Split can be offered although no division can be confirmed.
 
 Note the last rule is *full* movement, not *any* movement — splitting costs the whole turn, so
 `CampaignMovementRemaining` must still be **at least** the template's `CampaignMovementPoints`. Because
@@ -238,6 +241,8 @@ path validates against, so the button and the handler cannot disagree about what
 
 A formation rejoins the Unit it was cut from when both are in the same tree. Two formations of a commissioned Unit without that Unit stay apart, as Units of their own. Each piece's card shows its health bar and the troops it would have, which the server works out again for itself. The figures on the formations inside a piece are approximate when it has losses, because rounding can move a soldier or so once one is cut out.
 
+On the campaign map, each tree with commissioned Units is headed by a card of the officers who would go with it: a line for each rank, with a tooltip saying what each officer leads. A tree that no officer can lead says so, and the split cannot be confirmed until every tree has one. `GET /force-orders/actions/split-force/officers?commandId=1` returns the officers of one of the player's own Commands, and 404 for anybody else's. The dialog shares them out by the [same rules as the server](military-organisation.md#who-leads-each-force). In a Battle no officers are shown.
+
 An unled Unit is a tree of its base groups, so a settler party of 100 is four groups of 25. Troops that don't fill a group ride on the last one, and groups in the same tree always join into one Unit, so no Force is ever smaller than a base group and only one carries the leftover.
 
 [`UnledSplitRules`](../../../AscendantEmpire.Application/Features/Units/Classes/UnledSplitRules.cs) owns
@@ -258,6 +263,7 @@ The dialog posts to `POST /force-orders/split-formations`: every Unit of the For
 - the Units are the player's own, it is the player's Turn, and this strategy allows the split, with a refusal in the words the disabled button would have shown;
 - they are every living Unit of one Force, and the pieces name exactly those Units;
 - each Unit's pieces add up to its size, follow its organisation, and each come away with some troops;
+- every resulting Force with commissioned Units has an officer who can lead it, with a refusal naming each one that has not;
 - no Unit has changed since it was read, so two requests sent together cannot divide the same troops twice.
 
 Each Unit survives as the piece that keeps the original. The other pieces are created through `IForceLifecycleWriter`, which records each in `MovementHistory` as a `Created` event, or a player watching the ground would never learn of them.

@@ -83,7 +83,15 @@ internal sealed record ForceActionContext
     /// Only what the Player can see counts, so this is false, not a hint, when the only people near are hidden.
     /// </remarks>
     public bool CanMakeContact { get; init; }
+
+    /// <summary>
+    /// The officers of the selected Force's Command. Empty for one of only unled Units.
+    /// </summary>
+    public IReadOnlyCollection<ForceActionOfficer> CommandOfficers { get; init; } = [];
 }
+
+/// <param name="MaxSoldiers">The most troops the officer may lead. Null means there is no limit.</param>
+internal sealed record ForceActionOfficer(bool IsCommander, int? MaxSoldiers);
 
 /// <summary>
 /// One Force as the context-action strategies see it: its current strength and movement, plus the parts of its compiled template that bear on
@@ -254,7 +262,7 @@ internal sealed record ForceActionOrganisation
     /// <summary>The largest a single unled Force may be; null otherwise.</summary>
     public required int? UnledMaxSize { get; init; }
 
-    /// <summary>The troops in one formation of each tier the Player may field, smallest first. Filled only for a selected commissioned Unit.</summary>
+    /// <summary>The troops in one formation of each tier the Player may field, smallest first. Filled only for the commissioned Units of a selected Command.</summary>
     public IReadOnlyCollection<int> TierSizes { get; init; } = [];
 
     /// <summary>Whether this tag's formations are unled, and so sized in whole multiples of <see cref="UnledBaseSize"/>.</summary>
