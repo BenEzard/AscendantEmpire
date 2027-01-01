@@ -310,7 +310,7 @@ internal class SettleForceHandler(
         }
         else
         {
-            await ForceOrderClearance.ClearAsync(context, force.Id, cancelToken);
+            await ForceOrderClearance.ClearUnitAsync(context, force.Id, cancelToken);
         }
 
         var structure = new StructureInstance

@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.ForceOrders.Classes;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Forces;
@@ -180,7 +181,7 @@ internal class ForceLifecycleWriter(
     }
 
     /// <summary>
-    /// Stages a Force's deletion and the row that says why it is gone.
+    /// Stages a Force's deletion and the row that says why it is gone, with its orders and the Command it was the last Unit of.
     /// </summary>
     /// <param name="pastParticiple">How the removal reads in a refusal - "destroyed", "absorbed".</param>
     /// <param name="action">The removal as a noun - "destruction", "absorption".</param>
@@ -213,15 +214,6 @@ internal class ForceLifecycleWriter(
                 return RefuseForMissingSequence(sequenceResult, action, [force.Id], playerTurnId);
             }
 
-            // The row is built before the Force is removed, while every value it copies is still to hand. It keeps the Force's id after the delete, since that column is not a foreign key.
-            context.MovementHistory.Add(BuildRow(
-                force,
-                eventType,
-                fromTileId: null,
-                tileId: entry.Property(f => f.CampaignMapTileId).CurrentValue,
-                playerTurnId: playerTurnId,
-                turnSequence: sequenceResult.SuccessValue.First));
-
             // The cargo bank goes with its carriers: its foreign key to the Unit would refuse the delete below.
             ServiceResultBase cargoResult = await assetBankProvisioningService.RemoveForUnitAsync(context, force.Id, cancelToken);
 
@@ -233,7 +225,26 @@ internal class ForceLifecycleWriter(
                 return ServiceResultBase.Fail(cargoResult.Errors.Prepend(cargoError));
             }
 
+            // Staged only once nothing can refuse the removal, and before the Force is removed, while every value it copies is still to hand. It keeps the Force's id after the delete, since that
+            // column is not a foreign key.
+            context.MovementHistory.Add(BuildRow(
+                force,
+                eventType,
+                fromTileId: null,
+                tileId: entry.Property(f => f.CampaignMapTileId).CurrentValue,
+                playerTurnId: playerTurnId,
+                turnSequence: sequenceResult.SuccessValue.First));
+
+            await ForceOrderClearance.ClearUnitAsync(context, force.Id, cancelToken);
+
+            int? commandId = force.CommandId;
+
             context.UnitInstances.Remove(force);
+
+            if (commandId is int leftCommandId)
+            {
+                await RemoveCommandIfEmptyAsync(context, leftCommandId, cancelToken);
+            }
 
             return ServiceResultBase.Succeed();
         }
@@ -243,6 +254,35 @@ internal class ForceLifecycleWriter(
 
             return ServiceResultBase.Fail($"An error occurred during the {action} of Unit Instance Id {force.Id}.");
         }
+    }
+
+    /// <summary>
+    /// Stages the deletion of a Command and its orders once no Unit is left in it.
+    /// </summary>
+    /// <remarks>
+    /// Membership is judged on the change tracker after loading the members into it, because several Units can be removed before one save and the database still returns those. A Unit with
+    /// no troops that is not being deleted is still a member.
+    /// </remarks>
+    private static async Task RemoveCommandIfEmptyAsync(AscendantEmpireContext context, int commandId, CancellationToken cancelToken)
+    {
+        await context.UnitInstances.Where(unit => unit.CommandId == commandId).LoadAsync(cancelToken);
+
+        // Local leaves out entities marked for deletion.
+        if (context.UnitInstances.Local.Any(unit => unit.CommandId == commandId))
+        {
+            return;
+        }
+
+        Command? emptiedCommand = await context.Commands.SingleOrDefaultAsync(command => command.Id == commandId, cancelToken);
+
+        if (emptiedCommand is null)
+        {
+            return;
+        }
+
+        await ForceOrderClearance.ClearCommandAsync(context, commandId, cancelToken);
+
+        context.Commands.Remove(emptiedCommand);
     }
 
     /// <summary>

@@ -1,5 +1,7 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Services;
+using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
@@ -20,7 +22,8 @@ namespace AscendantEmpire.Tests.Features.Units.Services;
 /// <remarks>
 /// <para>
 /// On the in-memory tier. The resolver reads and writes through LINQ and the change tracker only; the lifecycle writer is substituted, both because
-/// destroying a Force is its business rather than this one's and because the real writer needs an open Turn to allocate a sequence from.
+/// destroying a Force is its business rather than this one's and because the real writer needs an open Turn to allocate a sequence from. The exception is the
+/// test of an emptied Command, which only the real writer deletes.
 /// </para>
 /// <para>
 /// The arithmetic itself is pinned without a database in <c>StarvationCasualtyCalculatorTests</c>. What is tested here is the reading, the writing, and the
@@ -218,6 +221,57 @@ internal class StarvationUnderfedForceResolverTests : InMemoryTestBase
         Assert.That(force.HealthyCount + force.InjuredCount, Is.Zero, "The last wound had nobody healthy to take it, so it killed instead.");
 
         await _forceLifecycleWriter.Received(1).DestroyAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<UnitInstance>(), _PLAYER_TURN_ID, Arg.Any<CancellationToken>());
+    }
+
+    [Test, Description("Units of one Command starving in the same save take the Command with them only when none of its Units is left.")]
+    public async Task ShouldDeleteACommandStarvationEmptiesAsync([Values(1, 2, 3)] int starvingUnits, [Values] bool hasSurvivor)
+    {
+        const int commandId = 40;
+        int unitCount = starvingUnits + (hasSurvivor ? 1 : 0);
+
+        IPlayerTurnService playerTurnService = Substitute.For<IPlayerTurnService>();
+        playerTurnService.AllocateSequenceAsync(Arg.Any<AscendantEmpireContext>(), _PLAYER_TURN_ID, 1, Arg.Any<CancellationToken>())
+            .Returns(ServiceResultBase.ServiceResult<TurnSequenceBlock>.Succeed(new TurnSequenceBlock(1, 1)));
+
+        var resolver = new StarvationUnderfedForceResolver(
+            new ForceLifecycleWriter(
+                NullLogger<ForceLifecycleWriter>.Instance,
+                playerTurnService,
+                new AssetBankProvisioningService(NullLogger<AssetBankProvisioningService>.Instance, new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance))),
+            NullLogger<StarvationUnderfedForceResolver>.Instance);
+
+        for (int unitInstanceId = 1; unitInstanceId <= unitCount; unitInstanceId++)
+        {
+            await AddForceAsync(unitInstanceId, healthyCount: 0, injuredCount: 1);
+        }
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.Commands.Add(new Command { Id = commandId, GameId = _gameId, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _TILE_ID });
+
+        foreach (UnitInstance unit in await context.UnitInstances.ToListAsync())
+        {
+            unit.CommandId = commandId;
+        }
+
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        await resolver.ResolveAsync(
+            context,
+            gameId: _gameId,
+            playerId: _PLAYER_ID,
+            roundNumber: _ROUND_NUMBER,
+            playerTurnId: _PLAYER_TURN_ID,
+            results: [.. Enumerable.Range(1, starvingUnits).Select(unitInstanceId => WhollyUnfed(unitInstanceId, troops: 1))]);
+
+        await context.SaveChangesAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await context.UnitInstances.CountAsync(), Is.EqualTo(unitCount - starvingUnits));
+            Assert.That(await context.Commands.AnyAsync(), Is.EqualTo(hasSurvivor));
+        }
     }
 
     [Test, Description("A Force fed nothing Turn after Turn starves the whole way to nobody, rather than holding at a couple of individuals indefinitely.")]

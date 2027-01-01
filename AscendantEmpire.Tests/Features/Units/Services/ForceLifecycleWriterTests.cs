@@ -37,6 +37,7 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
     private const int _PLAYER_ID = 2;
     private const int _TEMPLATE_ID = 3;
     private const int _FORCE_ID = 4;
+    private const int _COMMAND_ID = 40;
     private const int _START_TILE_ID = 100;
     private const int _DESTINATION_TILE_ID = 101;
     private const int _PLAYER_TURN_ID = 5;
@@ -254,20 +255,14 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
     [Test, Description("A destroyed Unit's row keeps its Command, which is how the fold finds the players who had spotted it.")]
     public async Task ShouldRecordTheCommandOfADestroyedUnitAsync()
     {
-        const int commandId = 40;
+        await SeedCommandAsync(unitCount: 1, troops: 100);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        UnitInstance force = NewForce();
-        force.Id = _FORCE_ID;
-        force.CommandId = commandId;
-        context.UnitInstances.Add(force);
+        await _writer.DestroyAsync(context, await context.UnitInstances.SingleAsync(), _PLAYER_TURN_ID);
         await context.SaveChangesAsync();
 
-        await _writer.DestroyAsync(context, force, _PLAYER_TURN_ID);
-        await context.SaveChangesAsync();
-
-        Assert.That((await LoadHistoryAsync()).Single().CommandId, Is.EqualTo(commandId));
+        Assert.That((await LoadHistoryAsync()).Single().CommandId, Is.EqualTo(_COMMAND_ID));
     }
 
     [Test, Description("An absorbed builder is deleted like a destroyed Force, but its row says Absorbed, which is what keeps it from being reported as a loss.")]
@@ -339,6 +334,107 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
             Assert.That(await verify.AssetBanks.AnyAsync(), Is.False);
             Assert.That(await verify.AssetBankBalances.AnyAsync(), Is.False);
         }
+    }
+
+    [Test, Description("A Command lasts exactly as long as it has a Unit, however many leave in one save, and a Unit with no troops left still counts as one.")]
+    public async Task ShouldDeleteTheCommandOnlyWhenNoUnitIsLeftInItAsync(
+        [Values] bool isAbsorbed, [Values(1, 2)] int unitsRemoved, [Values(0, 1, 2)] int unitsLeft, [Values(0, 100)] int troopsLeft)
+    {
+        await SeedCommandAsync(unitsRemoved + unitsLeft, troopsLeft);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        foreach (UnitInstance unit in await context.UnitInstances.OrderBy(unit => unit.Id).Take(unitsRemoved).ToListAsync())
+        {
+            ServiceResultBase result = isAbsorbed
+                ? await _writer.AbsorbAsync(context, unit, _PLAYER_TURN_ID)
+                : await _writer.DestroyAsync(context, unit, _PLAYER_TURN_ID);
+
+            Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+        }
+
+        await context.SaveChangesAsync();
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await verify.Commands.AnyAsync(), Is.EqualTo(unitsLeft > 0));
+            Assert.That(await verify.UnitInstances.CountAsync(unit => unit.CommandId == _COMMAND_ID), Is.EqualTo(unitsLeft));
+        }
+    }
+
+    [TestCase(true, Description = "A Unit whose removal cannot be recorded keeps its Command and every order row, even when the caller saves anyway.")]
+    [TestCase(false, Description = "A Unit whose cargo cannot be disposed of keeps its Command and every order row, even when the caller saves anyway.")]
+    public async Task ShouldLeaveTheCommandAndItsOrdersWhenTheRemovalIsRefusedAsync(bool isRefusedByTheTurn)
+    {
+        await SeedCommandAsync(unitCount: 1, troops: 100);
+
+        await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
+        {
+            seed.ForceOrders.Add(new ForceOrder
+            {
+                GameId = _GAME_ID,
+                CommandId = _COMMAND_ID,
+                MovementSteps = [new ForceOrderMovementStep { CampaignMapTileId = _DESTINATION_TILE_ID }],
+                Participants = [new ForceOrderParticipant { UnitInstanceId = _FORCE_ID }]
+            });
+
+            await seed.SaveChangesAsync();
+        }
+
+        ForceLifecycleWriter writer = _writer;
+
+        if (isRefusedByTheTurn)
+        {
+            GivenTheTurnCannotAllocate();
+        }
+        else
+        {
+            IAssetBankProvisioningService refusingProvisioning = Substitute.For<IAssetBankProvisioningService>();
+            refusingProvisioning.RemoveForUnitAsync(Arg.Any<AscendantEmpireContext>(), _FORCE_ID, Arg.Any<CancellationToken>()).Returns(ServiceResultBase.Fail("Refused for the test."));
+
+            writer = new ForceLifecycleWriter(NullLogger<ForceLifecycleWriter>.Instance, _playerTurnService, refusingProvisioning);
+        }
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        ServiceResultBase result = await writer.DestroyAsync(context, await context.UnitInstances.SingleAsync(), _PLAYER_TURN_ID);
+
+        await context.SaveChangesAsync();
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(await verify.UnitInstances.AnyAsync(unit => unit.CommandId == _COMMAND_ID), Is.True);
+            Assert.That(await verify.Commands.AnyAsync(), Is.True);
+            Assert.That(await verify.ForceOrders.AnyAsync(), Is.True);
+            Assert.That(await verify.ForceOrderMovementSteps.AnyAsync(), Is.True);
+            Assert.That(await verify.ForceOrderParticipants.AnyAsync(), Is.True);
+            Assert.That(await LoadHistoryAsync(), Is.Empty, "A removal that did not happen is not recorded.");
+        }
+    }
+
+    /// <summary>Saves a Command of Units with consecutive ids from <see cref="_FORCE_ID"/>.</summary>
+    private async Task SeedCommandAsync(int unitCount, int troops)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.Commands.Add(new Command { Id = _COMMAND_ID, GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _START_TILE_ID });
+
+        for (int i = 0; i < unitCount; i++)
+        {
+            UnitInstance unit = NewForce();
+            unit.Id = _FORCE_ID + i;
+            unit.CommandId = _COMMAND_ID;
+            unit.HealthyCount = troops;
+
+            context.UnitInstances.Add(unit);
+        }
+
+        await context.SaveChangesAsync();
     }
 
     /// <summary>Makes the Turn refuse to allocate, as a Turn that has already been closed would.</summary>

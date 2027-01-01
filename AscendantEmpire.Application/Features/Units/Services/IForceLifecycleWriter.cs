@@ -80,7 +80,8 @@ public interface IForceLifecycleWriter
     /// a foreign key, so the end-of-turn fold can still follow the path of a Force that died before it ran.
     /// </para>
     /// <para>
-    /// The caller has to clear the Force's orders as well: <c>ForceOrders</c> does hold a foreign key to the Force, and the database will refuse the delete while any remain.
+    /// The Force's orders go with it, because <c>ForceOrders</c> does hold a foreign key to the Force and the database would refuse the delete. So does its Command, orders included, when no
+    /// other Unit is left in it. A Command that carries on keeps its own orders, and loses only the rows naming this Force.
     /// </para>
     /// <para>
     /// <b>Whatever the Force was carrying goes with it.</b> Its cargo bank and every balance in it are staged for deletion here, because there is no store on

@@ -1,6 +1,5 @@
 ﻿using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
-using AscendantEmpire.Application.Features.ForceOrders.Classes;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
@@ -381,8 +380,6 @@ internal class BuildingStructure(
 
         builder.BuildingStructureInstanceId = null;
 
-        await ForceOrderClearance.ClearAsync(db, builder.Id, CancellationToken.None);
-
         db.PlayerNotifications.Add(new PlayerNotification
         {
             GameId = context.GameId,
@@ -417,8 +414,7 @@ internal class BuildingStructure(
     /// <returns>Null on success, otherwise the failure to report.</returns>
     /// <remarks>
     /// <para>
-    /// The people are counted as the builder stands now, its wounded arriving as the Settlement's sick. The builder's order rows are cleared too, since a completed split's audit record still names it and its foreign key would refuse the deletion; all of it is
-    /// staged, so the order it is staged in does not matter.
+    /// The people are counted as the builder stands now, its wounded arriving as the Settlement's sick.
     /// </para>
     /// <para>
     /// A builder that cannot be removed is released instead and its people are not moved in: counted twice, or locked to a finished site nothing will process again,
@@ -438,8 +434,6 @@ internal class BuildingStructure(
 
             return $"Builder {builder.Id}: {string.Join("; ", absorbResult.Errors)}";
         }
-
-        await ForceOrderClearance.ClearAsync(db, builder.Id, CancellationToken.None);
 
         return null;
     }

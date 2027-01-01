@@ -1,10 +1,12 @@
 ﻿using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Game.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Settlements.Services;
 using AscendantEmpire.Application.Features.Structures.Services;
+using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.EndTurn;
 using AscendantEmpire.Application.Features.Units.Services;
@@ -560,28 +562,30 @@ internal class BuildingStructureTests : InMemoryTestBase
         }
     }
 
-    [Test, Description("A builder named on an earlier split's audit record is still removed on completion, because its participant rows are cleared before the deletion.")]
-    public async Task ShouldClearTheBuildersOrderRowsOnCompletionAsync()
+    [TestCase(false, Description = "A builder moving into its finished settlement takes its Command and orders with it, or every village founded would leave an empty Command behind.")]
+    [TestCase(true, Description = "A builder abandoning its settlement takes its Command and orders with it, just as one that finishes does.")]
+    public async Task ShouldDeleteTheBuildersCommandWhenItIsAbsorbedAsync(bool isAbandoning)
     {
+        const int commandId = 40;
+
         await SeedCatalogueAsync();
-        await SeedStructureAsync(id: 1, structureId: _ONE_TURN_STRUCTURE_ID, buildPointsProgress: 0);
+        await SeedStructureAsync(
+            id: 1,
+            structureId: isAbandoning ? _THREE_TURN_STRUCTURE_ID : _ONE_TURN_STRUCTURE_ID,
+            buildPointsProgress: 0,
+            builderHealthy: isAbandoning ? _BUILDER_HEALTHY / 4 : _BUILDER_HEALTHY);
         await SeedSettlementAsync(settlementId: 50, structureInstanceId: 1);
 
         await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
         {
-            seed.ForceOrders.Add(new ForceOrder
-            {
-                Id = 70,
-                GameId = _GAME_ID,
-                UnitInstanceId = 9_999,
-                OrderType = ForceOrderType.SplitForce,
-                OrderStatus = ForceOrderStatus.Completed,
-                TargetCampaignMapTileId = _TILE_ID,
-                Participants = [new ForceOrderParticipant { UnitInstanceId = BuilderIdOf(1), Role = ForceOrderParticipantRole.Result }]
-            });
+            seed.Commands.Add(new Command { Id = commandId, GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _TILE_ID });
+            seed.ForceOrders.Add(new ForceOrder { GameId = _GAME_ID, CommandId = commandId, Participants = [new ForceOrderParticipant { UnitInstanceId = BuilderIdOf(1) }] });
+            (await seed.UnitInstances.SingleAsync(unit => unit.Id == BuilderIdOf(1))).CommandId = commandId;
 
             await seed.SaveChangesAsync();
         }
+
+        GivenTheRealWriterAbsorbs();
 
         string summary = await _process.ProcessAsync(Context());
 
@@ -590,9 +594,28 @@ internal class BuildingStructureTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(summary, Is.Empty);
-            Assert.That(await context.ForceOrderParticipants.AnyAsync(p => p.UnitInstanceId == BuilderIdOf(1)), Is.False);
-            Assert.That(await context.ForceOrders.AnyAsync(o => o.Id == 70), Is.True, "Somebody else's order survives, minus the builder.");
+            Assert.That(await context.UnitInstances.AnyAsync(unit => unit.Id == BuilderIdOf(1)), Is.False);
+            Assert.That(await context.Commands.AnyAsync(), Is.False);
+            Assert.That(await context.ForceOrders.AnyAsync(), Is.False);
+            Assert.That(await context.ForceOrderParticipants.AnyAsync(), Is.False);
         }
+    }
+
+    /// <summary>Hands absorption to the real writer, with only its sequence allocation substituted, for what the stand-in does not do.</summary>
+    private void GivenTheRealWriterAbsorbs()
+    {
+        IPlayerTurnService playerTurnService = Substitute.For<IPlayerTurnService>();
+        playerTurnService.AllocateSequenceAsync(Arg.Any<AscendantEmpireContext>(), _PLAYER_TURN_ID, 1, Arg.Any<CancellationToken>())
+            .Returns(ServiceResultBase.ServiceResult<TurnSequenceBlock>.Succeed(new TurnSequenceBlock(1, 1)));
+
+        var realWriter = new ForceLifecycleWriter(
+            NullLogger<ForceLifecycleWriter>.Instance,
+            playerTurnService,
+            new AssetBankProvisioningService(NullLogger<AssetBankProvisioningService>.Instance, new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance)));
+
+        _forceLifecycleWriter
+            .AbsorbAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<UnitInstance>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(call => realWriter.AbsorbAsync(call.ArgAt<AscendantEmpireContext>(0), call.ArgAt<UnitInstance>(1), call.ArgAt<int>(2), call.ArgAt<CancellationToken>(3)));
     }
 
     [Test, Description("A builder that cannot be removed on completion is released rather than moved in, so its people are never counted twice nor left locked to a finished site.")]

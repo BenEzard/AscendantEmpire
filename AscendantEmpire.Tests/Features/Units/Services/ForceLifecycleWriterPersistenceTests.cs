@@ -192,6 +192,69 @@ internal class ForceLifecycleWriterPersistenceTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Every order row a removed Unit or emptied Command holds goes before it, or the foreign keys refuse the save, and orders whose Force carries on lose only the removed Units.")]
+    public async Task ShouldClearOnlyTheOrderRowsOfWhatIsRemovedAsync([Values] bool isAbsorbed, [Values(1, 2)] int unitsRemoved)
+    {
+        int playerTurnId = await OpenTurnAsync();
+        int tileId = await FirstTileIdAsync();
+
+        var command = new Command { GameId = _gameId, OwnerPlayerId = _playerId, CampaignMapTileId = tileId };
+        UnitInstance bystander = NewSettler(tileId);
+        UnitInstance[] units = [NewSettler(tileId), NewSettler(tileId)];
+
+        foreach (UnitInstance unit in units)
+        {
+            unit.Command = command;
+        }
+
+        ForceOrder commandOrder = NewOrder(tileId, units);
+        commandOrder.Command = command;
+
+        ForceOrder removedUnitsOrder = NewOrder(tileId, [units[0], bystander]);
+        removedUnitsOrder.UnitInstance = units[0];
+
+        ForceOrder bystandersOrder = NewOrder(tileId, [.. units, bystander]);
+        bystandersOrder.UnitInstance = bystander;
+
+        await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
+        {
+            seed.ForceOrders.AddRange(commandOrder, removedUnitsOrder, bystandersOrder);
+            await seed.SaveChangesAsync();
+        }
+
+        int[] removedIds = [.. units.Take(unitsRemoved).Select(unit => unit.Id)];
+        int[] survivorIds = [.. units.Skip(unitsRemoved).Select(unit => unit.Id)];
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            foreach (UnitInstance unit in await context.UnitInstances.Where(unit => removedIds.Contains(unit.Id)).ToListAsync())
+            {
+                ServiceResultBase result = isAbsorbed
+                    ? await RealWriter().AbsorbAsync(context, unit, playerTurnId)
+                    : await RealWriter().DestroyAsync(context, unit, playerTurnId);
+
+                Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        bool commandCarriesOn = survivorIds.Length > 0;
+        int[] expectedOrderIds = commandCarriesOn ? [commandOrder.Id, bystandersOrder.Id] : [bystandersOrder.Id];
+        List<ForceOrderParticipant> participants = await verify.ForceOrderParticipants.ToListAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await verify.Commands.AnyAsync(c => c.Id == command.Id), Is.EqualTo(commandCarriesOn));
+            Assert.That(await verify.ForceOrders.Select(order => order.Id).ToListAsync(), Is.EquivalentTo(expectedOrderIds));
+            Assert.That(await verify.ForceOrderMovementSteps.Select(step => step.ForceOrderId).ToListAsync(), Is.EquivalentTo(expectedOrderIds));
+            Assert.That(participants.Where(p => p.ForceOrderId == commandOrder.Id).Select(p => p.UnitInstanceId), Is.EquivalentTo(survivorIds));
+            Assert.That(participants.Where(p => p.ForceOrderId == bystandersOrder.Id).Select(p => p.UnitInstanceId), Is.EquivalentTo(survivorIds.Append(bystander.Id)));
+        }
+    }
+
     [TestCase(ForceHistoryEventType.Moved, false, Description = "A Moved row that does not say where the Force came from is refused, because the fold computes exit directions from it.")]
     [TestCase(ForceHistoryEventType.Created, true, Description = "A Created row naming a tile the Force came from is refused, since a Force that has just appeared stepped off nothing.")]
     public async Task ShouldRejectARowWhoseFromTileDoesNotMatchItsEventTypeAsync(ForceHistoryEventType eventType, bool hasFromTile)
@@ -347,6 +410,19 @@ internal class ForceLifecycleWriterPersistenceTests : GameSqlServerTestBase
             InitialStrength = _SETTLER_SIZE,
             HealthyCount = _SETTLER_SIZE,
             InjuredCount = 0
+        };
+    }
+
+    /// <summary>A new, unsaved order with one movement step, for the caller to issue to a Unit or a Command.</summary>
+    private ForceOrder NewOrder(int tileId, IReadOnlyCollection<UnitInstance> participants)
+    {
+        return new ForceOrder
+        {
+            GameId = _gameId,
+            OrderType = ForceOrderType.SplitForce,
+            OrderStatus = ForceOrderStatus.Completed,
+            MovementSteps = [new ForceOrderMovementStep { CampaignMapTileId = tileId }],
+            Participants = [.. participants.Select(unit => new ForceOrderParticipant { UnitInstance = unit, Role = ForceOrderParticipantRole.Result })]
         };
     }
 

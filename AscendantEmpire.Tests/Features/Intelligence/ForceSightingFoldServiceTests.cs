@@ -4,6 +4,8 @@ using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Intelligence.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Forces;
@@ -248,31 +250,43 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("A destroyed Unit is reported to those who had spotted its Command, since a Unit in a Command is only ever spotted through it.")]
-    public async Task ShouldReportADestroyedUnitToThoseWhoSpottedItsCommandAsync()
+    [Test, Description("A Command destroyed with its last Unit is still reported to those who had spotted it, because its history and its spotting outlive its row.")]
+    public async Task ShouldReportADestroyedCommandToThoseWhoSpottedItAsync()
     {
-        const int commandId = 999_998;
-
-        await SeedHistoryAsync(_DESTROYED_UNIT_INSTANCE_ID, (ForceHistoryEventType.Destroyed, From: null, To: (6, 1), Sequence: 1));
-        await SpotAsync(_DESTROYED_UNIT_INSTANCE_ID, spottedOnPlayerTurnId: null, spottedAtTurnSequence: 0);
+        await SpotSettlerAsync(spottedOnPlayerTurnId: null, spottedAtTurnSequence: 0);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        await context.MovementHistory
-            .Where(row => row.UnitInstanceId == _DESTROYED_UNIT_INSTANCE_ID)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.CommandId, commandId));
-        await context.PlayerSpottedForces
-            .Where(row => row.UnitInstanceId == _DESTROYED_UNIT_INSTANCE_ID)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.UnitInstanceId, (int?)null).SetProperty(row => row.CommandId, commandId));
+        var command = new Command { GameId = _gameId, OwnerPlayerId = _actingPlayerId, CampaignMapTileId = TileId(6, 1) };
+        context.Commands.Add(command);
+        await context.SaveChangesAsync();
 
+        await context.UnitInstances
+            .Where(unit => unit.Id == _settlerId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(unit => unit.CommandId, command.Id).SetProperty(unit => unit.CampaignMapTileId, TileId(6, 1)));
+        await context.PlayerSpottedForces
+            .Where(row => row.UnitInstanceId == _settlerId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.UnitInstanceId, (int?)null).SetProperty(row => row.CommandId, command.Id));
+
+        var writer = new ForceLifecycleWriter(
+            NullLogger<ForceLifecycleWriter>.Instance,
+            new PlayerTurnService(NullLogger<PlayerTurnService>.Instance, DbFactory),
+            new AssetBankProvisioningService(NullLogger<AssetBankProvisioningService>.Instance, new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance)));
+
+        ServiceResultBase result = await writer.DestroyAsync(context, await context.UnitInstances.SingleAsync(unit => unit.Id == _settlerId), _playerTurnId);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await context.SaveChangesAsync();
         await FoldAsync();
 
         PlayerReport report = await context.PlayerReports.SingleAsync(r => r.GameId == _gameId);
 
         using (Assert.EnterMultipleScope())
         {
+            Assert.That(await context.Commands.AnyAsync(c => c.Id == command.Id), Is.False, "The Command has to be gone for this test to mean anything.");
             Assert.That(report.RecipientPlayerId, Is.EqualTo(_watchingPlayerId));
-            Assert.That(report.SubjectUnitInstanceId, Is.EqualTo(_DESTROYED_UNIT_INSTANCE_ID));
+            Assert.That(report.SubjectUnitInstanceId, Is.EqualTo(_settlerId));
             Assert.That(report.DestroyedInView, Is.True);
         }
     }

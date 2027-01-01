@@ -157,12 +157,8 @@ internal class StarvationUnderfedForceResolver(
     }
 
     /// <summary>
-    /// Stages the removal of a Force starvation left with nobody, together with the orders that would otherwise hold it in the database.
+    /// Stages the removal of a Force starvation left with nobody, for gathering's save to commit.
     /// </summary>
-    /// <remarks>
-    /// The destruction is staged first and the orders cleared only once it has been accepted, so a refusal cannot leave a surviving Force stripped of its
-    /// orders. Neither step saves; both go into gathering's save along with everything else.
-    /// </remarks>
     /// <returns><see langword="true"/> when the Force was staged for removal.</returns>
     private async Task<bool> DestroyAsync(AscendantEmpireContext context, UnitInstance force, int? playerTurnId, CancellationToken cancelToken)
     {
@@ -191,47 +187,6 @@ internal class StarvationUnderfedForceResolver(
             return false;
         }
 
-        await ClearOrdersAsync(context, force.Id, cancelToken);
-
         return true;
-    }
-
-    /// <summary>
-    /// Stages the removal of everything holding a real foreign key to the Force, which the database would otherwise refuse the delete over.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Two tables point at <c>UnitInstances</c> and both are <c>NoAction</c>: the orders issued to the Force, and the participant rows naming it - which
-    /// include rows on <b>another</b> Force's order, where this one was a secondary party to a split or a combine. The movement steps of the Force's own
-    /// orders go too, for the same reason one rung further down.
-    /// </para>
-    /// <para>
-    /// TODO: an order belonging to another Force loses a participant here and is left describing a party that no longer exists. Cancelling or repairing such
-    /// an order is the right answer and needs the order types' own rules, which are not written yet.
-    /// </para>
-    /// <para>
-    /// TODO: the Force may have been the last member of its Command, leaving the Command with nobody. Disbanding an emptied Command waits on the officer
-    /// economy being modelled.
-    /// </para>
-    /// </remarks>
-    private static async Task ClearOrdersAsync(AscendantEmpireContext context, int unitInstanceId, CancellationToken cancelToken)
-    {
-        List<ForceOrder> orders = await context.ForceOrders
-            .Where(order => order.UnitInstanceId == unitInstanceId)
-            .ToListAsync(cancelToken);
-
-        int[] orderIds = [.. orders.Select(order => order.Id)];
-
-        List<ForceOrderMovementStep> steps = await context.ForceOrderMovementSteps
-            .Where(step => orderIds.Contains(step.ForceOrderId))
-            .ToListAsync(cancelToken);
-
-        List<ForceOrderParticipant> participants = await context.ForceOrderParticipants
-            .Where(participant => orderIds.Contains(participant.ForceOrderId) || participant.UnitInstanceId == unitInstanceId)
-            .ToListAsync(cancelToken);
-
-        context.ForceOrderMovementSteps.RemoveRange(steps);
-        context.ForceOrderParticipants.RemoveRange(participants);
-        context.ForceOrders.RemoveRange(orders);
     }
 }
