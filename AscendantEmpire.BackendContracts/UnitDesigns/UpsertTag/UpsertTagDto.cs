@@ -54,6 +54,11 @@ public record UpsertTagDto
     public int? UnledMaxSize { get; init; }
 
     /// <summary>
+    /// Whether troops of this organisation count towards a Command's troop limit. Defaults to true; only an Unled tag may set it to false.
+    /// </summary>
+    public bool CountsTowardsCommandLimit { get; init; } = true;
+
+    /// <summary>
     /// Whether the tag is system-created (seeded/built-in) rather than user-authored. Defaults to false.
     /// </summary>
     public bool SystemCreated { get; init; }

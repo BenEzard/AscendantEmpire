@@ -1,6 +1,8 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Military.Handlers;
 using AscendantEmpire.Application.Features.UnitComponents.Handlers;
+using AscendantEmpire.BackendContracts.Military.GetOrganisationTags;
 using AscendantEmpire.BackendContracts.UnitDesigns.BulkUpsertUnitComponents;
 using AscendantEmpire.BackendContracts.UnitDesigns.GetTags;
 using AscendantEmpire.BackendContracts.UnitDesigns.UpsertTag;
@@ -148,6 +150,63 @@ internal class TagHandlersTests : InMemoryTestBase
             Assert.That(result.SuccessValue.UnledDefaultSize, Is.EqualTo(200));
             Assert.That(result.SuccessValue.UnledMaxSize, Is.EqualTo(5000));
         }
+    }
+
+    [Test, Description("The troop limit setting survives create and update and reaches both tag lists, so an exemption is never silently dropped.")]
+    public async Task ShouldCarryTheTroopLimitSettingThroughCreateAndUpdateAsync([Values] bool countsAtFirst)
+    {
+        UpsertTagDto dto = BuildOrganisationDto("party", LeadershipModel.Unled, baseSize: 1, defaultSize: 1, maxSize: 1) with { CountsTowardsCommandLimit = countsAtFirst };
+        ServiceResult<TagView> created = await CreateAsync(dto);
+        (bool Catalogue, bool Organisation) listedAfterCreate = await ReadListedTroopLimitSettingsAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        var updateHandler = new UpdateTagHandler(new NullLogger<UpdateTagHandler>(), context);
+        ServiceResult<TagView> updated = await updateHandler.Handle(
+            new UpdateTagRequest(created.SuccessValue!.Id, dto with { CountsTowardsCommandLimit = !countsAtFirst }),
+            CancellationToken.None);
+        (bool Catalogue, bool Organisation) listedAfterUpdate = await ReadListedTroopLimitSettingsAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(created.SuccessValue.CountsTowardsCommandLimit, Is.EqualTo(countsAtFirst));
+            Assert.That(listedAfterCreate, Is.EqualTo((countsAtFirst, countsAtFirst)));
+            Assert.That(updated.SuccessValue!.CountsTowardsCommandLimit, Is.EqualTo(!countsAtFirst));
+            Assert.That(listedAfterUpdate, Is.EqualTo((!countsAtFirst, !countsAtFirst)));
+        }
+    }
+
+    private async Task<(bool Catalogue, bool Organisation)> ReadListedTroopLimitSettingsAsync()
+    {
+        ServiceResult<GetTagsResult> catalogue = await new GetTagsHandler(DbFactory).Handle(new GetTagsRequest(), CancellationToken.None);
+        ServiceResult<GetOrganisationTagsResult> organisation = await new GetOrganisationTagsHandler(DbFactory).Handle(new GetOrganisationTagsRequest(), CancellationToken.None);
+
+        return (catalogue.SuccessValue!.Tags.Single().CountsTowardsCommandLimit, organisation.SuccessValue!.Tags.Single().CountsTowardsCommandLimit);
+    }
+
+    [Test, Description("A bulk upsert overwrites the troop limit setting on a tag that already exists, which is how a re-seed corrects the settler.")]
+    public async Task ShouldOverwriteTheTroopLimitSettingOnBulkUpsertAsync([Values] bool counts)
+    {
+        var tag = new TagDto
+        {
+            Code = "party",
+            DisplayName = "Party",
+            TagType = TagType.MilitaryOrganisationalGroup,
+            LeadershipModel = LeadershipModel.Unled,
+            UnledBaseSize = 1,
+            UnledDefaultSize = 1,
+            UnledMaxSize = 1,
+            CountsTowardsCommandLimit = !counts,
+        };
+
+        foreach (TagDto payload in new[] { tag, tag with { CountsTowardsCommandLimit = counts } })
+        {
+            await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+            var handler = new BulkUpsertTagsHandler(new NullLogger<BulkUpsertTagsHandler>(), context);
+            ServiceResult<int> result = await handler.Handle(new BulkUpsertTagsRequest([payload]), CancellationToken.None);
+            Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+        }
+
+        Assert.That(await ReadListedTroopLimitSettingsAsync(), Is.EqualTo((counts, counts)));
     }
 
     [Test, Description("An unled tag missing any of its three sizes is rejected.")]

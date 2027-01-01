@@ -48,6 +48,7 @@ internal static class TagCatalogueUpserter
                 existingTag.UnledBaseSize = tagDto.UnledBaseSize;
                 existingTag.UnledDefaultSize = tagDto.UnledDefaultSize;
                 existingTag.UnledMaxSize = tagDto.UnledMaxSize;
+                existingTag.CountsTowardsCommandLimit = tagDto.CountsTowardsCommandLimit;
             }
             else
             {
@@ -62,6 +63,7 @@ internal static class TagCatalogueUpserter
                     UnledBaseSize = tagDto.UnledBaseSize,
                     UnledDefaultSize = tagDto.UnledDefaultSize,
                     UnledMaxSize = tagDto.UnledMaxSize,
+                    CountsTowardsCommandLimit = tagDto.CountsTowardsCommandLimit,
                 };
 
                 context.Tags.Add(tag);
@@ -117,6 +119,7 @@ internal static class TagCatalogueUpserter
             tag.UnledBaseSize,
             tag.UnledDefaultSize,
             tag.UnledMaxSize,
+            tag.CountsTowardsCommandLimit,
             tag.Code));
     }
 

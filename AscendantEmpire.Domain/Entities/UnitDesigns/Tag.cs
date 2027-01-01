@@ -69,6 +69,12 @@ public class Tag
     public int? UnledMaxSize { get; set; }
 
     /// <summary>
+    /// Whether troops of this organisation count towards the troop limit a commander's rank puts on a Command.
+    /// </summary>
+    /// <remarks>Only an unled organisation tag may turn this off, and a design under such a tag cannot have any attack.</remarks>
+    public bool CountsTowardsCommandLimit { get; set; } = true;
+
+    /// <summary>
     /// Whether this tag was created by the system (e.g. seeded/built-in) rather than authored by a user.
     /// Defaults to false for user-created tags.
     /// </summary>

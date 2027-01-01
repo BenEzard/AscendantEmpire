@@ -65,8 +65,8 @@ Implements the [Leadership model](military-organisation.md#leadership-model) add
 - Spawn validates unled sizing (`n × Base`, `≤ Max`); `GameSetupService` unlocks the starter templates
   (`SETTLER`, `SCOUT`) and auto-spawns a settler (`UnledDefaultSize`) and scout (1) per player at their
   start position.
-- **Not** implemented (doc-only for now): split/merge runtime, any unled combat/Command/veterancy
-  guardrails (see the armed-settler risk in the design doc's Future review).
+- A design whose tag doesn't count towards a Command's troop limit can't have any attack; `CompileUnitTemplateHandler` refuses it.
+- **Not** implemented (doc-only for now): split/merge runtime, any unled combat/veterancy guardrails.
 
 ### The starter units are hand-authored catalogue content
 

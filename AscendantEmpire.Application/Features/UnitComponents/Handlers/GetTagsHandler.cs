@@ -37,6 +37,7 @@ internal class GetTagsHandler(
                 UnledBaseSize = t.UnledBaseSize,
                 UnledDefaultSize = t.UnledDefaultSize,
                 UnledMaxSize = t.UnledMaxSize,
+                CountsTowardsCommandLimit = t.CountsTowardsCommandLimit,
                 SystemCreated = t.SystemCreated,
             })
             .ToListAsync(cancelToken);

@@ -57,4 +57,9 @@ public record TagDto
     /// null otherwise.
     /// </summary>
     public int? UnledMaxSize { get; init; }
+
+    /// <summary>
+    /// Whether troops of this organisation count towards a Command's troop limit. Defaults to true; only an Unled tag may set it to false.
+    /// </summary>
+    public bool CountsTowardsCommandLimit { get; init; } = true;
 }

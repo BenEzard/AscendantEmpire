@@ -37,6 +37,7 @@ internal class GetOrganisationTagsHandler(
                 UnledBaseSize = t.UnledBaseSize,
                 UnledDefaultSize = t.UnledDefaultSize,
                 UnledMaxSize = t.UnledMaxSize,
+                CountsTowardsCommandLimit = t.CountsTowardsCommandLimit,
             })
             .ToListAsync(cancelToken);
 

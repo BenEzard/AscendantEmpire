@@ -45,6 +45,9 @@ officer-free and what supplies their spawn size.
 | Unled Base (quantum) | 25 | 1 |
 | Unled Default | 100 | 1 |
 | Unled Max | 200 | 1 |
+| Counts Towards Troop Limit | **No** | Yes |
+
+Because settlers don't count towards a Command's troop limit, a settler design cannot have any attack: see [Leadership model](units/military-organisation.md#leadership-model).
 
 **Default is the spawn size.** A new game spawns each settler at 100 and each scout at 1. Change the
 Default in `TagSeedData` (or in the Tag manager) to change what players start with.

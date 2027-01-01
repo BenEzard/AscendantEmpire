@@ -71,11 +71,7 @@ A tag reaches a Unit Template through three sources, in increasing specificity (
 
 Players may keep many structures and tags, and different templates may use different ones.
 
-Beyond being a pointer, the tag carries a small amount of **authored** (catalogue-level,
-non-player-editable) data: its movement domain, its **leadership model**, and — for unled
-tags — the unled size values (see below). The tag is the right home for authored guardrails
-precisely *because* the player cannot edit it: per-player data (the structure's tiers) is
-where player freedom lives, and the tag is where the limits on that freedom live.
+Beyond being a pointer, the tag carries a small amount of **authored** (catalogue-level, non-player-editable) data: its movement domain, its **leadership model**, and — for unled tags — the unled size values and whether its troops **count towards a Command's troop limit** (see below). The tag is the right home for authored guardrails precisely *because* the player cannot edit it: per-player data (the structure's tiers) is where player freedom lives, and the tag is where the limits on that freedom live.
 
 ### Leadership model
 
@@ -109,10 +105,11 @@ The leadership model is **authored on the tag**, never on the player's structure
 lived on player-editable data, a player could toggle Infantry to Unled and walk out of the
 entire officer economy.
 
-`Command` is structurally unaffected: a Command's commander is external to its Units, so an
-unled scout can still sit inside a Command, and the *(max tiers)+1* top rank is unchanged.
-(Whether unled units *should* be allowed into Commands is an open balance question — see
-[Future review](#future-review).)
+`Command` is structurally unaffected: a Command's commander is external to its Units, so an unled scout can still sit inside a Command, and the *(max tiers)+1* top rank is unchanged.
+
+**Counting towards the troop limit.** Every tag counts unless it says otherwise (`CountsTowardsCommandLimit`), and only an Unled tag may say otherwise, so no soldier organisation can be exempted. `settler` is exempt; `scout` counts. Nothing applies a troop limit yet.
+
+A design whose tag is exempt **cannot have any attack**, whether from a fitted weapon or built into the body. It fails to compile, and the message names the organisation and each component that brings the attack. The rule runs one way only: a design without attack still counts unless its tag is exempt, so unarmed scouts count. An armed unled design whose tag counts, such as a sniper, is allowed. Changing the setting on a tag does not recheck existing designs until they are recompiled.
 
 ### Rank (OfficerClass)
 
@@ -450,19 +447,6 @@ experience, and auto-promotes when a slot frees.
 
 **Overload** (parked). A commander taking responsibility for another's orphaned soldiers when
 that officer dies — intentionally left out of the current model; revisit later.
-
-**The armed-settler hole** (known open risk — accepted for now). Because org tags derive from
-components, nothing stops a design of human body + `camping-goods` + swords + armour: it
-derives the `Settler` tag, is Unled, and can be 200 strong with **zero officer
-requirements** — sidestepping the officer economy. Banning weapons on unled templates is not
-an option (a sniper is unled *and* armed). The only committed guardrail today is the
-tag-authored `Max`. Candidate mechanical levers, deliberately **not** committed yet:
-
-* **Unled units cannot join a `Command`** — no shared vision/detection, no command bonuses.
-* **A leaderless combat malus** — unled units attack/defend at a penalty (number to be set
-  with combat resolution, alongside the existing 30% out-of-supply values).
-* **No veterancy growth / no academy feed** — closes the indirect officer-farm route, at the
-  cost of ruling out things like a veteran sniper corps.
 
 **Unled units and the promotion ceiling.** Do unled soldiers count toward `totalSoldiers` in
 `maxOfficers(rank) = floor(totalSoldiers / divisor[rank]) + perkBonus[rank]`? If they do,

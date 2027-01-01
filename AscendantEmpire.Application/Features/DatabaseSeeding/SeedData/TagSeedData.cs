@@ -120,6 +120,7 @@ internal static class TagSeedData
                 UnledBaseSize = 25,
                 UnledDefaultSize = 100,
                 UnledMaxSize = 200,
+                CountsTowardsCommandLimit = false,
             },
             new TagDto
             {

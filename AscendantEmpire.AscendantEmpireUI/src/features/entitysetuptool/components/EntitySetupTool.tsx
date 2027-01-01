@@ -190,6 +190,7 @@ export default function EntitySetupTool() {
         unledBaseSize: tag.unledBaseSize,
         unledDefaultSize: tag.unledDefaultSize,
         unledMaxSize: tag.unledMaxSize,
+        countsTowardsCommandLimit: tag.countsTowardsCommandLimit,
         systemCreated: tag.systemCreated,
       };
 

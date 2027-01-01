@@ -65,6 +65,7 @@ internal static class CatalogueExportProjections
             UnledBaseSize = tag.UnledBaseSize,
             UnledDefaultSize = tag.UnledDefaultSize,
             UnledMaxSize = tag.UnledMaxSize,
+            CountsTowardsCommandLimit = tag.CountsTowardsCommandLimit,
         };
     }
 

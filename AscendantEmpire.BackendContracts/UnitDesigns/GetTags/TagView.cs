@@ -49,6 +49,11 @@ public record TagView
     public int? UnledMaxSize { get; init; }
 
     /// <summary>
+    /// Whether troops of this organisation count towards a Command's troop limit.
+    /// </summary>
+    public required bool CountsTowardsCommandLimit { get; init; }
+
+    /// <summary>
     /// Whether the tag is system-created (seeded/built-in) rather than user-authored.
     /// </summary>
     public required bool SystemCreated { get; init; }

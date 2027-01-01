@@ -148,6 +148,7 @@ internal class UnitDesignSeedDataTests
                 tag.UnledBaseSize,
                 tag.UnledDefaultSize,
                 tag.UnledMaxSize,
+                tag.CountsTowardsCommandLimit,
                 tag.Code);
 
             Assert.That(errors, Is.Empty, string.Join("; ", errors));
@@ -199,6 +200,22 @@ internal class UnitDesignSeedDataTests
 
             Assert.That(organisationTagCodes, Has.Length.LessThanOrEqualTo(1),
                 $"Template '{template.Code}' resolves to competing organisation tags: {string.Join(", ", organisationTagCodes)}");
+        }
+    }
+
+    [Test, Description("No seeded template under a tag left out of the troop limit has a weapon, built in or fitted, since an attack would stop it compiling.")]
+    public void ShouldNotArmAnyTemplateLeftOutOfTheTroopLimit()
+    {
+        foreach (CatalogueTemplateDto template in _templates.Templates)
+        {
+            UnitComponentDto[] components = [.. template.SlotComponentCodes.Values.Append(template.BaseCode).Select(code => FindComponent(code)!)];
+            bool isExempt = components.SelectMany(component => component.TagCodes).Any(tagCode => FindTag(tagCode)!.CountsTowardsCommandLimit == false);
+
+            if (isExempt)
+            {
+                Assert.That(components.Where(component => component.Weapon is not null).Select(component => component.Code), Is.Empty,
+                    $"Template '{template.Code}' is left out of the troop limit but is armed.");
+            }
         }
     }
 

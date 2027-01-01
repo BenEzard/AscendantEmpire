@@ -165,7 +165,7 @@ internal class CompileUnitTemplateHandler(
         // template itself): a non-body component's organisation tag (e.g. camping-goods -> Settler)
         // overrides the body's default (e.g. human -> Infantry). More than one organisation tag at the
         // same precedence level is ambiguous, so the compile fails rather than guessing.
-        ServiceResult<int?> organisationTagResult = ResolveOrganisationTag(bodyComponent, template.Components);
+        ServiceResult<Tag?> organisationTagResult = ResolveOrganisationTag(bodyComponent, template.Components);
 
         if (organisationTagResult.HasSucceeded == false)
         {
@@ -176,12 +176,23 @@ internal class CompileUnitTemplateHandler(
             return ServiceResult<int>.Fail(organisationTagResult.Errors);
         }
 
+        Tag? organisationTag = organisationTagResult.SuccessValue;
+
+        // One-way: an unarmed design still counts unless its tag says otherwise.
+        if (organisationTag is { CountsTowardsCommandLimit: false } && HasAnyDamage(attack))
+        {
+            string error = BuildExemptAttackError(organisationTag, bodyComponent, template.Components);
+            logger.LogWarning("Troop limit exemption check failed for template {TemplateId}. Error: {Error}", request.UnitTemplateId, error);
+
+            return ServiceResult<int>.Fail(error);
+        }
+
         // Battle-map movement is derived here rather than authored on the body: power minus what the unit is carrying, floored at zero.
         long battlefieldMovementPoints = BattleMovementCalculator.CalculateBattlefieldMovementPoints(body.Power, carriedWeight);
 
         await UpsertSnapshotAsync(template, body, totalWeight: totalWeight, totalSight: totalSight, totalDetection: totalDetection,
             totalVisibility: totalVisibility, carryingCapacity: carryingCapacity, battlefieldMovementPoints: battlefieldMovementPoints, attack, resistance, snapshotComponents,
-            snapshotCapabilities, organisationTagResult.SuccessValue, request.CompiledOnTurn, cancelToken);
+            snapshotCapabilities, organisationTag?.Id, request.CompiledOnTurn, cancelToken);
 
         return ServiceResult<int>.Succeed(template.Id);
     }
@@ -191,7 +202,7 @@ internal class CompileUnitTemplateHandler(
     /// organisation tag beats the body's default; two organisation tags at the same precedence level fail.
     /// Succeeds with null when no component carries an organisation tag at all.
     /// </summary>
-    private static ServiceResult<int?> ResolveOrganisationTag(UnitComponent bodyComponent, ICollection<UnitTemplateComponent> fittedComponents)
+    private static ServiceResult<Tag?> ResolveOrganisationTag(UnitComponent bodyComponent, ICollection<UnitTemplateComponent> fittedComponents)
     {
         // Distinct by tag id — the same tag carried by two fitted components (or twice on the body) is
         // agreement, not ambiguity.
@@ -207,20 +218,38 @@ internal class CompileUnitTemplateHandler(
 
         if (fittedOrgTags.Count > 1)
         {
-            return ServiceResult<int?>.Fail(
+            return ServiceResult<Tag?>.Fail(
                 $"The template's fitted components carry more than one military organisation tag ({string.Join(", ", fittedOrgTags.Select(t => $"'{t.Code}'"))}) — the organisation is ambiguous.");
         }
 
         if (bodyOrgTags.Count > 1)
         {
-            return ServiceResult<int?>.Fail(
+            return ServiceResult<Tag?>.Fail(
                 $"The template's body carries more than one military organisation tag ({string.Join(", ", bodyOrgTags.Select(t => $"'{t.Code}'"))}) — the organisation is ambiguous.");
         }
 
         // Precedence: a fitted component's tag overrides the body's default.
-        int? organisationTagId = fittedOrgTags.FirstOrDefault()?.Id ?? bodyOrgTags.FirstOrDefault()?.Id;
+        return ServiceResult<Tag?>.Succeed(fittedOrgTags.FirstOrDefault() ?? bodyOrgTags.FirstOrDefault());
+    }
 
-        return ServiceResult<int?>.Succeed(organisationTagId);
+    /// <summary>
+    /// Names the organisation and every component that brings the attack, so the Player knows what to remove.
+    /// </summary>
+    private static string BuildExemptAttackError(Tag organisationTag, UnitComponent bodyComponent, ICollection<UnitTemplateComponent> fittedComponents)
+    {
+        IEnumerable<string> armedComponentNames = fittedComponents
+            .Select(fitted => fitted.UnitComponent)
+            .Prepend(bodyComponent)
+            .Where(component => component.Weapon is { } weapon && HasAnyDamage(weapon.Attack))
+            .Select(component => component.DisplayName)
+            .Distinct();
+
+        return $"{organisationTag.DisplayName} designs don't count towards a Command's troop limit, so they can't have any attack. Remove: {string.Join(", ", armedComponentNames)}.";
+    }
+
+    private static bool HasAnyDamage(DamageProfile profile)
+    {
+        return profile.Slash > 0 || profile.Pierce > 0 || profile.Crush > 0 || profile.Burn > 0 || profile.Poison > 0;
     }
 
     /// <summary>

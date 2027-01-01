@@ -67,6 +67,7 @@ internal class UpdateTagHandler(
         tag.UnledBaseSize = dto.UnledBaseSize;
         tag.UnledDefaultSize = dto.UnledDefaultSize;
         tag.UnledMaxSize = dto.UnledMaxSize;
+        tag.CountsTowardsCommandLimit = dto.CountsTowardsCommandLimit;
         tag.SystemCreated = dto.SystemCreated;
 
         await context.SaveChangesAsync(cancelToken);
@@ -93,6 +94,7 @@ internal class UpdateTagHandler(
             UnledBaseSize = tag.UnledBaseSize,
             UnledDefaultSize = tag.UnledDefaultSize,
             UnledMaxSize = tag.UnledMaxSize,
+            CountsTowardsCommandLimit = tag.CountsTowardsCommandLimit,
             SystemCreated = tag.SystemCreated,
         };
     }

@@ -59,6 +59,7 @@ internal class CreateTagHandler(
             UnledBaseSize = dto.UnledBaseSize,
             UnledDefaultSize = dto.UnledDefaultSize,
             UnledMaxSize = dto.UnledMaxSize,
+            CountsTowardsCommandLimit = dto.CountsTowardsCommandLimit,
             SystemCreated = dto.SystemCreated,
         };
 
@@ -87,6 +88,7 @@ internal class CreateTagHandler(
             UnledBaseSize = tag.UnledBaseSize,
             UnledDefaultSize = tag.UnledDefaultSize,
             UnledMaxSize = tag.UnledMaxSize,
+            CountsTowardsCommandLimit = tag.CountsTowardsCommandLimit,
             SystemCreated = tag.SystemCreated,
         };
     }

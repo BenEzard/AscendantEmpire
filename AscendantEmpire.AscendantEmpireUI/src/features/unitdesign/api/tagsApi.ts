@@ -24,6 +24,7 @@ interface TagViewWire {
   unledBaseSize: number | null;
   unledDefaultSize: number | null;
   unledMaxSize: number | null;
+  countsTowardsCommandLimit: boolean;
   systemCreated: boolean;
 }
 
@@ -40,6 +41,7 @@ function mapTagViewToModel(wire: TagViewWire): Tag {
     unledBaseSize: wire.unledBaseSize ?? null,
     unledDefaultSize: wire.unledDefaultSize ?? null,
     unledMaxSize: wire.unledMaxSize ?? null,
+    countsTowardsCommandLimit: wire.countsTowardsCommandLimit,
     systemCreated: wire.systemCreated,
   };
 }

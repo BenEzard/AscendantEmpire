@@ -52,6 +52,8 @@ export interface Tag {
   unledDefaultSize: number | null;
   /** The largest a single unled unit may be — the authored guardrail replacing the rank ceiling. */
   unledMaxSize: number | null;
+  /** Whether troops of this organisation count towards a Command's troop limit. Only an Unled tag may be false. */
+  countsTowardsCommandLimit: boolean;
   /** Whether the tag is system-created (seeded/built-in) rather than user-authored. Defaults to false. */
   systemCreated: boolean;
 }
@@ -94,11 +96,11 @@ export function validateTag(tag: Tag): TagFieldErrors {
 }
 
 /**
- * Nulls out every field that doesn't apply to the tag's current shape, enforcing the two conditional
+ * Resets every field that doesn't apply to the tag's current shape, enforcing the conditional
  * invariants the backend rejects payloads for:
  *
  *  - a movement domain and leadership model are only valid on a MilitaryOrganisationalGroup tag;
- *  - the three unled sizes are only valid while that tag's leadership model is Unled.
+ *  - the unled sizes, and not counting towards the troop limit, are only valid while that tag's leadership model is Unled.
  *
  * Written as a whole-tag normalisation rather than a per-transition clear so the invariant is stated
  * once and holds no matter which field was just edited. It is idempotent — normalising an already
@@ -115,6 +117,7 @@ export function normaliseTag(tag: Tag): Tag {
     unledBaseSize: unled ? tag.unledBaseSize : null,
     unledDefaultSize: unled ? tag.unledDefaultSize : null,
     unledMaxSize: unled ? tag.unledMaxSize : null,
+    countsTowardsCommandLimit: unled ? tag.countsTowardsCommandLimit : true,
   };
 }
 
@@ -131,6 +134,7 @@ export function createEmptyTag(): Tag {
     unledBaseSize: null,
     unledDefaultSize: null,
     unledMaxSize: null,
+    countsTowardsCommandLimit: true,
     systemCreated: false,
   };
 }

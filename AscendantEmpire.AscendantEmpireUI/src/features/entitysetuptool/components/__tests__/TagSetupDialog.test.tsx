@@ -108,6 +108,7 @@ describe("the commit gate", () => {
     await user.type(screen.getByPlaceholderText("base"), "10");
     await user.type(screen.getByPlaceholderText("default"), "20");
     await user.type(screen.getByPlaceholderText("max"), "100");
+    await user.click(screen.getByRole("checkbox", { name: "Counts Towards Troop Limit" }));
     await user.click(saveButton());
 
     expect(onCommit).toHaveBeenCalledTimes(1);
@@ -117,6 +118,7 @@ describe("the commit gate", () => {
       unledBaseSize: 10,
       unledDefaultSize: 20,
       unledMaxSize: 100,
+      countsTowardsCommandLimit: false,
     });
   });
 

@@ -20,6 +20,7 @@ function makeUnledTag(overrides: Partial<Tag> = {}): Tag {
     unledBaseSize: 10,
     unledDefaultSize: 20,
     unledMaxSize: 100,
+    countsTowardsCommandLimit: false,
     ...overrides,
   });
 }
@@ -141,6 +142,13 @@ describe("normaliseTag", () => {
     expect(normalised.unledBaseSize).toBeNull();
     expect(normalised.unledMaxSize).toBeNull();
   });
+
+  it.each<Partial<Tag>>([{ tagType: "Classification" }, { leadershipModel: "Commissioned" }, { leadershipModel: null }])(
+    "makes a tag count towards the troop limit again once it is no longer an Unled organisation: %o",
+    (overrides) => {
+      expect(normaliseTag(makeUnledTag(overrides)).countsTowardsCommandLimit).toBe(true);
+    },
+  );
 
   it("leaves the fields that are valid on every tag type untouched", () => {
     const normalised = normaliseTag(makeUnledTag({ tagType: "Movement", description: "Crosses water", systemCreated: true }));

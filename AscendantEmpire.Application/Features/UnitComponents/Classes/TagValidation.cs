@@ -63,7 +63,8 @@ internal static class TagValidation
             tag.LeadershipModel,
             tag.UnledBaseSize,
             tag.UnledDefaultSize,
-            tag.UnledMaxSize));
+            tag.UnledMaxSize,
+            tag.CountsTowardsCommandLimit));
 
         return errors;
     }
@@ -87,7 +88,7 @@ internal static class TagValidation
 
     /// <summary>
     /// Returns every problem with a tag's military-organisation fields — the movement domain, the leadership
-    /// model, and the unled sizing the model gates.
+    /// model, and the unled sizing and troop limit exemption the model gates.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -106,6 +107,7 @@ internal static class TagValidation
         int? unledBaseSize,
         int? unledDefaultSize,
         int? unledMaxSize,
+        bool countsTowardsCommandLimit,
         string? tagCode = null)
     {
         List<string> errors = [];
@@ -177,6 +179,13 @@ internal static class TagValidation
         else if (unledBaseSize.HasValue || unledDefaultSize.HasValue || unledMaxSize.HasValue)
         {
             errors.Add($"{prefix}Unled sizes can only be set on a tag whose LeadershipModel is Unled.");
+        }
+
+        bool isUnledOrganisation = tagType == TagType.MilitaryOrganisationalGroup && leadershipModel == LeadershipModel.Unled;
+
+        if (countsTowardsCommandLimit == false && isUnledOrganisation == false)
+        {
+            errors.Add($"{prefix}Only an Unled Military Organisational Group tag can be left out of a Command's troop limit.");
         }
 
         return errors;

@@ -622,6 +622,7 @@ internal class BulkUpsertComponentGraphTests : SqlServerTestBase
             UnledBaseSize = 25,
             UnledDefaultSize = 200,
             UnledMaxSize = 5000,
+            CountsTowardsCommandLimit = false,
         };
     }
 
@@ -671,6 +672,8 @@ internal class BulkUpsertComponentGraphTests : SqlServerTestBase
             Assert.That(roundTripped.UnledBaseSize, Is.EqualTo(25));
             Assert.That(roundTripped.UnledDefaultSize, Is.EqualTo(200));
             Assert.That(roundTripped.UnledMaxSize, Is.EqualTo(5000));
+            Assert.That(exported.CountsTowardsCommandLimit, Is.False, "The export projection carries the troop limit exemption.");
+            Assert.That(roundTripped.CountsTowardsCommandLimit, Is.False);
         }
     }
 

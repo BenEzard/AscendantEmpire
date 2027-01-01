@@ -300,6 +300,17 @@ export default function TagSetupDialog({ open, onCancel, initialTag, tagTypes, o
                         />
                       </div>
                     </FieldRow>
+
+                    <FieldRow label="Counts Towards Troop Limit">
+                      <input
+                        type="checkbox"
+                        aria-label="Counts Towards Troop Limit"
+                        title="Untick to leave these troops out of a Command's troop limit. Their designs then can't have any attack."
+                        disabled={!unledEnabled}
+                        checked={tag.countsTowardsCommandLimit}
+                        onChange={(e) => setTag((prev) => ({ ...prev, countsTowardsCommandLimit: e.target.checked }))}
+                      />
+                    </FieldRow>
                   </>
                 );
               })()}

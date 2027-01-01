@@ -5055,6 +5055,9 @@ namespace AscendantEmpire.Application.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<bool>("CountsTowardsCommandLimit")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Description")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");

@@ -304,6 +304,64 @@ internal class CompileUnitTemplateHandlerTests : SqlServerTestBase
         }
     }
 
+    [Test, Description("Only a design left out of the troop limit is refused for having an attack, whatever the damage type and wherever it comes from.")]
+    public async Task ShouldRefuseAnAttackOnlyWhenTheTagIsLeftOutOfTheTroopLimitAsync([Values] bool countsTowardsCommandLimit, [Values] bool attackIsOnBody)
+    {
+        await SeedAsync();
+
+        (string Name, DamageProfile Attack)[] cases =
+        [
+            ("None", new DamageProfile()),
+            (nameof(DamageProfile.Slash), new DamageProfile { Slash = 1 }),
+            (nameof(DamageProfile.Pierce), new DamageProfile { Pierce = 1 }),
+            (nameof(DamageProfile.Crush), new DamageProfile { Crush = 1 }),
+            (nameof(DamageProfile.Burn), new DamageProfile { Burn = 1 }),
+            (nameof(DamageProfile.Poison), new DamageProfile { Poison = 1 }),
+        ];
+
+        using (Assert.EnterMultipleScope())
+        {
+            foreach ((string name, DamageProfile attack) in cases)
+            {
+                await SetTroopLimitAndAttackAsync(countsTowardsCommandLimit, bodyAttack: attackIsOnBody ? attack : new DamageProfile(), weaponAttack: attackIsOnBody ? new DamageProfile() : attack);
+
+                ServiceResult<int> result = await CompileAsync(compiledOnTurn: 1);
+                bool shouldCompile = countsTowardsCommandLimit || name == "None";
+
+                Assert.That(result.HasSucceeded, Is.EqualTo(shouldCompile), name);
+
+                if (shouldCompile == false)
+                {
+                    string error = string.Join("; ", result.Errors);
+                    Assert.That(error, Does.Contain("Settler").And.Contain(attackIsOnBody ? "Test Body" : "Test Weapon"), name);
+                    Assert.That(error, Does.Not.Contain(attackIsOnBody ? "Test Weapon" : "Test Body"), name);
+                }
+            }
+        }
+    }
+
+    private async Task SetTroopLimitAndAttackAsync(bool countsTowardsCommandLimit, DamageProfile bodyAttack, DamageProfile weaponAttack)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Tag settler = await context.Tags.SingleAsync(tag => tag.Code == "settler");
+        settler.TagType = TagType.MilitaryOrganisationalGroup;
+        settler.LeadershipModel = LeadershipModel.Unled;
+        settler.CountsTowardsCommandLimit = countsTowardsCommandLimit;
+
+        List<UnitComponent> armedComponents = await context.UnitComponents
+            .Include(component => component.Weapon)
+            .Where(component => component.Weapon != null)
+            .ToListAsync();
+
+        foreach (UnitComponent component in armedComponents)
+        {
+            component.Weapon!.Attack = component.ComponentType == ComponentType.Body ? bodyAttack : weaponAttack;
+        }
+
+        await context.SaveChangesAsync();
+    }
+
     private static Tag BuildMovementTag(string code)
     {
         return new Tag { Code = code, DisplayName = code, TagType = TagType.Movement };
