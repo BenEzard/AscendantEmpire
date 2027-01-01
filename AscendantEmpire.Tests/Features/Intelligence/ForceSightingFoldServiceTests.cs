@@ -258,6 +258,7 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         int commandId = await ReadCommandIdAsync(context, _settlerId);
+        int populationAssetId = await context.UnitInstances.Where(unit => unit.Id == _settlerId).Select(unit => unit.PopulationAssetId).SingleAsync();
 
         context.UnitInstances.AddRange(Enumerable.Range(1, unitCount - 1).Select(_ => new UnitInstance
         {
@@ -266,6 +267,8 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
             CommandId = commandId,
             CampaignMapTileId = TileId(6, 1),
             UnitTemplateId = _settlerTemplateId,
+            PopulationAssetId = populationAssetId,
+            NationalityPlayerId = _actingPlayerId,
             InitialStrength = 10,
             HealthyCount = 10
         }));
