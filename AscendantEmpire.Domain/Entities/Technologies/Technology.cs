@@ -144,6 +144,16 @@ public sealed class Technology
     public ICollection<TechnologyMapResourceYieldGrant> MapResourceYieldGrants { get; set; } = [];
 
     /// <summary>
+    /// Which MapResourceTypes, or layers of them, discovering this Technology unlocks.
+    /// </summary>
+    public ICollection<TechnologyMapResourceUnlockGrant> MapResourceUnlockGrants { get; set; } = [];
+
+    /// <summary>
+    /// Which changes to Discovery Likelihood discovering this Technology grants.
+    /// </summary>
+    public ICollection<TechnologyMapResourceDiscoveryGrant> MapResourceDiscoveryGrants { get; set; } = [];
+
+    /// <summary>
     /// Which officer rank levels discovering this Technology unlocks.
     /// </summary>
     public ICollection<TechnologyOfficerRankGrant> OfficerRankGrants { get; set; } = [];

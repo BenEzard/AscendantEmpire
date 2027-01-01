@@ -5,7 +5,7 @@ using AscendantEmpire.Domain.Enums.Modifiers;
 namespace AscendantEmpire.Domain.Entities.Games;
 
 /// <summary>
-/// One modifier to one of a Player's values for a MapResourceType, granted by one source, for one Biome and Geography or for all of them.
+/// One modifier to one of a Player's values for a MapResourceType or a whole MapResourceCategory, granted by one source, for one Biome and Geography or for all of them.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,8 +27,8 @@ public class PlayerMapResourceModifier
     /// Surrogate key.
     /// </summary>
     /// <remarks>
-    /// The natural key includes the nullable <see cref="BiomeTypeId"/> and <see cref="CampaignMapGeographyTypeId"/>, which cannot be part of a primary key. Uniqueness is
-    /// enforced by the <c>UX_PlayerMapResourceModifier_Player_Source_Type_Target_Biome_Geography</c> index instead.
+    /// The natural key includes nullable columns, such as <see cref="BiomeTypeId"/>, which cannot be part of a primary key. Uniqueness is enforced by the
+    /// <c>UX_PlayerMapResourceModifier_Player_Source_Type_Category_Target_Biome_Geography</c> index instead.
     /// </remarks>
     public int Id { get; set; }
 
@@ -56,9 +56,17 @@ public class PlayerMapResourceModifier
     public int SourceId { get; set; }
 
     /// <summary>
-    /// The type whose value is modified (a <c>map.MapResourceType</c>).
+    /// The type whose value is modified (a <c>map.MapResourceType</c>), or <see langword="null"/> where <see cref="MapResourceCategoryId"/> is set. Exactly one of the two is.
     /// </summary>
-    public int MapResourceTypeId { get; set; }
+    public int? MapResourceTypeId { get; set; }
+
+    /// <summary>
+    /// The category whose types' values are modified (a <c>map.MapResourceCategory</c>), or <see langword="null"/> where <see cref="MapResourceTypeId"/> is set.
+    /// </summary>
+    /// <remarks>
+    /// Read for <see cref="MapResourceModifierTarget.DiscoveryLikelihood"/> only. Not expanded into types, so a type added to the category later is included.
+    /// </remarks>
+    public int? MapResourceCategoryId { get; set; }
 
     /// <summary>
     /// Which value is modified.

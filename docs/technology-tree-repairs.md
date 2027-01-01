@@ -61,6 +61,8 @@ new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "Acclimitisat
 | **`Requirements`** | Only where the technology waits for something in the world, such as a Settlement on a biome. See [Settlement requirements](#settlement-requirements). Never describe the rule in `Description` as well. |
 | **Acquisition costs and grants** | Leave empty. No Asset spending is modelled, and almost no grant target exists yet; the intent is carried as `Description` text instead. |
 | **`MapResourceYieldGrants`** | Only where the technology makes a Settlement's harvest of one MapResource better, as ThrowingStick does for Game Birds. Name the MapResourceType by code and give the most it adds, in whole percent. Bonuses from several technologies add up, so keep each one small. |
+| **`MapResourceUnlockGrants`** | Only where a MapResourceType, or a layer below its first, is locked until technology. Name the type by code, and the layer by number to unlock just that layer. The upsert refuses anything that is not locked. |
+| **`MapResourceDiscoveryGrants`** | Only where the technology makes MapResources easier (or harder) to find. Name a type or a category by code, never both, and give whole percentage points (`FlatValue`), a whole percentage of the base (`PercentValue`), or both. Grants to a type and to its category add together. The first technology to use this or an unlock also needs `SeededGrantTargets` extended, so the tests have what it names. |
 
 ## Prerequisite semantics
 
@@ -131,7 +133,7 @@ catalogue through `GET /technology`, so the database has to have been seeded wit
 seed is an idempotent upsert matched on `Code`, so re-running it renames or rewires a row rather than
 duplicating it, and never removes one added by hand.
 
-One consequence of that worth knowing: a technology's child collections — prerequisites, requirements, costs, grants, yield modifier grants, MapResource yield grants, officer rank grants and experience sources — are **replaced wholesale** by the upsert, not merged. Omitting a collection clears it.
+One consequence of that worth knowing: a technology's child collections — prerequisites, requirements, costs, grants, yield modifier grants, MapResource yield, unlock and discovery grants, officer rank grants and experience sources — are **replaced wholesale** by the upsert, not merged. Omitting a collection clears it.
 
 ## Removing a technology
 
@@ -145,7 +147,7 @@ EXEC technology.DeleteTechnology @Code = 'SkinCanoe';
 
 This removes the technology from every Player who has discovered or is researching it, in every game, and leaves all other research alone. It throws if no technology has that code.
 
-The procedure is created by the `InitialCreate` migration and names each table that references `technology.Technology`. A new table with a foreign key to it needs a migration that updates the procedure with the full `CREATE OR ALTER PROCEDURE`, or deleting a technology that table references will fail.
+The procedure is created by the `InitialCreate` migration, last replaced by `CM-102_AddMapResourceDiscoveryGrants`, and names each table that references `technology.Technology`. A new table with a foreign key to it needs a migration that updates the procedure with the full `CREATE OR ALTER PROCEDURE`, or deleting a technology that table references will fail.
 
 ## Clearing the catalogue for a full reseed
 
@@ -165,6 +167,8 @@ DELETE FROM technology.TechnologyExperienceType;
 DELETE FROM technology.TechnologyGrant;
 DELETE FROM technology.TechnologyYieldModifierGrant;
 DELETE FROM technology.TechnologyMapResourceYieldGrant;
+DELETE FROM technology.TechnologyMapResourceUnlockGrant;
+DELETE FROM technology.TechnologyMapResourceDiscoveryGrant;
 DELETE FROM technology.TechnologyOfficerRankGrant;
 DELETE FROM technology.TechnologyPrerequisite;
 DELETE FROM technology.TechnologyRequirement;

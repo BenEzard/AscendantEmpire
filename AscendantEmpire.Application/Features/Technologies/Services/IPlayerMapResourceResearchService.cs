@@ -3,16 +3,22 @@ using AscendantEmpire.Application.Data;
 namespace AscendantEmpire.Application.Features.Technologies.Services;
 
 /// <summary>
-/// Marks the MapResourceTypes a Player's discovered technologies grant them as researched, which is what lets them extract a type that requires it.
+/// Applies what a Player's discovered technologies do for MapResources: researching types so they can be extracted, unlocking types and layers so they can be found, and
+/// changing how likely a find is.
 /// </summary>
 /// <remarks>
-/// Convergent and one-way, like <see cref="IPlayerAssetUnlockService"/>: it never clears or restamps a type already researched, so a grant authored later reaches a
-/// Player who already holds the technology at their next discovery. Obsolete grants are not applied.
+/// <para>
+/// Research is one-way, like <see cref="IPlayerAssetUnlockService"/>: it never clears or restamps a type already researched. Obsolete grants are not applied.
+/// </para>
+/// <para>
+/// Unlocks and likelihood modifiers are kept equal to the catalogue, like <see cref="IPlayerTechnologyYieldModifierService"/>: a retuned grant replaces what the Player holds
+/// and a withdrawn one is taken away. Either way, a change to the catalogue reaches a Player who already holds the technology at their next discovery.
+/// </para>
 /// </remarks>
 internal interface IPlayerMapResourceResearchService
 {
     /// <summary>
-    /// Stamps every type one Player's discoveries now grant, adding a row for a type they have none for.
+    /// Brings one Player's researched types, unlocks and likelihood modifiers into line with their discoveries.
     /// </summary>
     /// <param name="context">The context to work in, so this joins the caller's unit of work. The caller saves.</param>
     /// <param name="roundNumber">The Round stamped on each newly researched type.</param>

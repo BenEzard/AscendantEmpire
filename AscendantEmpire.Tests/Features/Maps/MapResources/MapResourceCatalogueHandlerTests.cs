@@ -383,6 +383,34 @@ internal class MapResourceCatalogueHandlerTests : SqlServerTestBase
         }
     }
 
+    [Test, Description("A type or category named by a technology's unlock or likelihood grant is refused with a message, rather than failing on the foreign key.")]
+    public async Task ShouldRefuseToDeleteWhatADiscoveryGrantNamesAsync([Values] bool isUnlock)
+    {
+        await PutAsync(Catalogue([Category("Food"), Category("Metals")], [Berry()]));
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            var technology = new Technology { Code = "Surveying", DisplayName = "Surveying", IconPath = string.Empty, Era = TechnologyEra.Stone, SortOrder = 1, DirectedRequired = 2 };
+            int typeId = await context.MapResourceTypes.Select(type => type.Id).SingleAsync();
+            int emptyCategoryId = await context.MapResourceCategories.Where(category => category.Code == "Metals").Select(category => category.Id).SingleAsync();
+
+            context.Add(isUnlock
+                ? new TechnologyMapResourceUnlockGrant { Technology = technology, MapResourceTypeId = typeId }
+                : new TechnologyMapResourceDiscoveryGrant { Technology = technology, MapResourceTypeId = typeId, FlatValue = 50 });
+            context.Add(new TechnologyMapResourceDiscoveryGrant { Technology = technology, MapResourceCategoryId = emptyCategoryId, FlatValue = 50 });
+            await context.SaveChangesAsync();
+        }
+
+        ServiceResultBase type = await DeleteTypeAsync("Berry");
+        ServiceResultBase category = await DeleteCategoryAsync("Metals");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(type.Errors, Has.Some.Contains("a technology unlocks it or changes its Discovery Likelihood"));
+            Assert.That(category.Errors, Has.Some.Contains("changes its Discovery Likelihood"));
+        }
+    }
+
     [Test, Description("Deleting a type that does not exist is a 404.")]
     public async Task ShouldReportAMissingTypeAsNotFoundAsync()
     {

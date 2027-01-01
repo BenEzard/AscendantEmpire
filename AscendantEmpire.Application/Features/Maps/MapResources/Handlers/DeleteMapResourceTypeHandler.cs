@@ -13,8 +13,8 @@ public record DeleteMapResourceTypeRequest(string Code) : IRequest<ServiceResult
 /// Deletes a MapResourceType and everything it owns, as long as nothing outside the catalogue uses it.
 /// </summary>
 /// <remarks>
-/// A type placed on a gallery map, known to any game, or given a yield bonus by a technology is refused with a message saying where it is used, rather than left
-/// to fail on a foreign key. Its yields, habitats, scenarios and layers go with it (they cascade).
+/// A type placed on a gallery map, known to any game, or named by a technology's grant is refused with a message saying where it is used, rather than left to fail on
+/// a foreign key. Its yields, habitats, scenarios and layers go with it (they cascade).
 /// </remarks>
 internal class DeleteMapResourceTypeHandler(
     AscendantEmpireContext context
@@ -39,6 +39,9 @@ internal class DeleteMapResourceTypeHandler(
 
         bool hasTechnologyBonus = await context.TechnologyMapResourceYieldGrants.AnyAsync(grant => grant.MapResourceTypeId == type.Id, cancellationToken);
 
+        bool hasDiscoveryGrant = await context.TechnologyMapResourceUnlockGrants.AnyAsync(grant => grant.MapResourceTypeId == type.Id, cancellationToken)
+            || await context.TechnologyMapResourceDiscoveryGrants.AnyAsync(grant => grant.MapResourceTypeId == type.Id, cancellationToken);
+
         List<string> uses = [];
 
         if (placements != 0)
@@ -54,6 +57,11 @@ internal class DeleteMapResourceTypeHandler(
         if (hasTechnologyBonus)
         {
             uses.Add("a technology grants a yield bonus to it");
+        }
+
+        if (hasDiscoveryGrant)
+        {
+            uses.Add("a technology unlocks it or changes its Discovery Likelihood");
         }
 
         if (uses.Count != 0)

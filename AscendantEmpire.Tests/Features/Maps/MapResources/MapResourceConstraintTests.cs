@@ -222,6 +222,19 @@ internal class MapResourceConstraintTests : SqlServerTestBase
         Assert.That(async () => await context.SaveChangesAsync(), Throws.InstanceOf<DbUpdateException>());
     }
 
+    [Test, Description("A modifier names exactly one of a type and a category.")]
+    public async Task ShouldAllowAModifierOnlyForOneTargetAsync([Values] bool namesType, [Values] bool namesCategory)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        PlayerMapResourceModifier modifier = BuildModifier(flatValue: 1_000);
+        modifier.MapResourceTypeId = namesType ? _catalogue.BerryTypeId : null;
+        modifier.MapResourceCategoryId = namesCategory ? await context.MapResourceCategories.Select(category => category.Id).FirstAsync() : null;
+        context.PlayerMapResourceModifiers.Add(modifier);
+
+        Assert.That(async () => await context.SaveChangesAsync(), namesType == namesCategory ? Throws.InstanceOf<DbUpdateException>() : Throws.Nothing);
+    }
+
     [TestCase(MapResourceSwitchKind.Discovery, false, false, Description = "A discovery switch names neither an Asset nor a layer.")]
     [TestCase(MapResourceSwitchKind.YieldAsset, true, false, Description = "A yield switch names the Asset it switches.")]
     [TestCase(MapResourceSwitchKind.SurveyLayer, false, true, Description = "A survey switch names the layer it switches.")]

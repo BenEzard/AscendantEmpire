@@ -5,7 +5,9 @@ using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Enums.Games;
+using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Modifiers;
 using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Tests.Features.Maps.CampaignMaps;
@@ -18,8 +20,8 @@ namespace AscendantEmpire.Tests.Features.Maps.MapResources;
 /// Tests for <see cref="PlayerMapResourceDiscoveryService"/>: which tiles are searched, by whom, and what a find writes.
 /// </summary>
 /// <remarks>
-/// In-memory: LINQ reads and adds only. Every Likelihood is 0 or 1, so no test depends on where a draw falls; the draw itself is pinned by
-/// <see cref="MapResourceDiscoveryRulesTests"/>.
+/// In-memory: LINQ reads and adds only. Every Likelihood is 0 or 1, or is searched over many Rounds, so no test depends on where a draw falls; the draw itself is pinned
+/// by <see cref="MapResourceDiscoveryRulesTests"/>.
 /// </remarks>
 [TestFixture]
 internal sealed class PlayerMapResourceDiscoveryServiceTests : InMemoryTestBase
@@ -29,6 +31,7 @@ internal sealed class PlayerMapResourceDiscoveryServiceTests : InMemoryTestBase
     private const int _OTHER_PLAYER_ID = 102;
     private const int _ROUND = 3;
     private const int _UNIT_ID = 1;
+    private const int _CATEGORY_ID = 1;
 
     private const int _DEPOSIT_X = 5;
     private const int _DEPOSIT_Y = 4;
@@ -127,6 +130,51 @@ internal sealed class PlayerMapResourceDiscoveryServiceTests : InMemoryTestBase
         await DiscoverOnStepAsync(OwnUnitOnDeposit(), bystander);
 
         Assert.That((await ReadKnownAsync()).Select(known => known.MapResourceInstanceId), Is.EqualTo(new[] { seenByMover }));
+    }
+
+    [Test, Description("Modifiers to a type and to its category add together for every layer, and one to another type, another category or another Player does nothing.")]
+    public async Task ShouldAddTypeAndCategoryModifiersAsync([Values] bool isForType, [Values] bool isForCategory, [Values] bool isBuried)
+    {
+        int typeId = await AddTypeAsync(isFoundOnSight: false, likelihood: isBuried ? 0 : 1, layers: isBuried ? 2 : 0);
+        await AddInstanceAsync(typeId, quantity: isBuried ? null : 1_000, layerQuantities: isBuried ? [0, 1_000] : null);
+
+        // The base is certain, and it takes both halves of the penalty to make it impossible, so neither outcome rests on where the draw falls.
+        await AddLikelihoodModifiersAsync(
+            (_PLAYER_ID, isForType ? typeId : typeId + 1, null),
+            (_PLAYER_ID, null, isForCategory ? _CATEGORY_ID : _CATEGORY_ID + 1),
+            (_OTHER_PLAYER_ID, typeId, null));
+
+        int instances = await DiscoverManyRoundsAsync();
+
+        Assert.That(instances, Is.EqualTo(isForType && isForCategory ? 0 : 1));
+    }
+
+    [Test, Description("A locked type, or a locked layer, is found once the Player holds the switch that opens it.")]
+    public async Task ShouldFindWhatASwitchUnlocksAsync([Values] bool isLayer, [Values] bool isUnlocked)
+    {
+        int typeId = await AddTypeAsync(isFoundOnSight: false, likelihood: 1, isLocked: !isLayer, layers: 2, isSecondLayerLocked: isLayer);
+        await AddInstanceAsync(typeId, quantity: null, layerQuantities: [0, 1_000]);
+
+        if (isUnlocked)
+        {
+            await using AscendantEmpireContext seeding = await DbFactory.CreateDbContextAsync();
+            seeding.PlayerMapResourceSwitches.Add(new PlayerMapResourceSwitch
+            {
+                GameId = _GAME_ID,
+                PlayerId = _PLAYER_ID,
+                SourceType = ModifierSourceType.Technology,
+                SourceId = 1,
+                Kind = isLayer ? MapResourceSwitchKind.SurveyLayer : MapResourceSwitchKind.Discovery,
+                MapResourceTypeId = typeId,
+                LayerNumber = isLayer ? 2 : null,
+                IsEnabled = true
+            });
+            await seeding.SaveChangesAsync();
+        }
+
+        await DiscoverForRoundAsync(_ROUND, OwnUnitOnDeposit());
+
+        Assert.That(await ReadKnownAsync(), Has.Count.EqualTo(isUnlocked ? 1 : 0));
     }
     #endregion
 
@@ -280,6 +328,41 @@ internal sealed class PlayerMapResourceDiscoveryServiceTests : InMemoryTestBase
         await context.SaveChangesAsync();
     }
 
+    /// <summary>
+    /// Searches over enough Rounds that only an impossible find is missed, and returns how many instances were found.
+    /// </summary>
+    private async Task<int> DiscoverManyRoundsAsync()
+    {
+        for (int round = _ROUND; round < _ROUND + 30; round++)
+        {
+            await DiscoverForRoundAsync(round, OwnUnitOnDeposit());
+        }
+
+        return (await ReadKnownAsync()).Count;
+    }
+
+    /// <summary>
+    /// Adds a modifier of half the scale off the Likelihood for each target given.
+    /// </summary>
+    private async Task AddLikelihoodModifiersAsync(params (int PlayerId, int? TypeId, int? CategoryId)[] targets)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        context.PlayerMapResourceModifiers.AddRange(targets.Select(target => new PlayerMapResourceModifier
+        {
+            GameId = _GAME_ID,
+            PlayerId = target.PlayerId,
+            SourceType = ModifierSourceType.Technology,
+            SourceId = 1,
+            MapResourceTypeId = target.TypeId,
+            MapResourceCategoryId = target.CategoryId,
+            Target = MapResourceModifierTarget.DiscoveryLikelihood,
+            FlatValue = -500
+        }));
+
+        await context.SaveChangesAsync();
+    }
+
     private async Task WorkOutLayerAsync(int instanceId, int layerNumber)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -302,7 +385,7 @@ internal sealed class PlayerMapResourceDiscoveryServiceTests : InMemoryTestBase
     }
 
     /// <param name="layers">How many layers a stratified type has, every deeper one certain to be found, or 0 for a type without layers.</param>
-    private async Task<int> AddTypeAsync(bool isFoundOnSight, int likelihood = 0, bool isLocked = false, int layers = 0)
+    private async Task<int> AddTypeAsync(bool isFoundOnSight, int likelihood = 0, bool isLocked = false, int layers = 0, bool isSecondLayerLocked = false)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -310,12 +393,18 @@ internal sealed class PlayerMapResourceDiscoveryServiceTests : InMemoryTestBase
         {
             Code = "TestType",
             DisplayName = "Test Type",
-            MapResourceCategoryId = 1,
+            MapResourceCategoryId = _CATEGORY_ID,
             IsFoundOnSight = isFoundOnSight,
             IsLockedUntilTechnology = isLocked,
             DiscoveryLikelihood = likelihood,
             IsStratified = layers > 0,
-            Layers = [.. Enumerable.Range(1, layers).Select(number => new MapResourceTypeLayer { LayerNumber = number, AssetId = 1, DiscoveryLikelihood = number == 1 ? null : 1 })]
+            Layers = [.. Enumerable.Range(1, layers).Select(number => new MapResourceTypeLayer
+            {
+                LayerNumber = number,
+                AssetId = 1,
+                DiscoveryLikelihood = number == 1 ? null : 1,
+                IsLockedUntilTechnology = isSecondLayerLocked && number == 2
+            })]
         };
 
         context.MapResourceTypes.Add(type);

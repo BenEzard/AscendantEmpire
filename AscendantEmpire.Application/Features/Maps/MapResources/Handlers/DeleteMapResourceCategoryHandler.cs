@@ -10,7 +10,7 @@ namespace AscendantEmpire.Application.Features.Maps.MapResources.Handlers;
 public record DeleteMapResourceCategoryRequest(string Code) : IRequest<ServiceResultBase>;
 
 /// <summary>
-/// Deletes an empty MapResourceCategory. One with types in it is refused: move or delete the types first.
+/// Deletes an empty MapResourceCategory. One with types in it is refused, as is one a technology or a Player's modifier names.
 /// </summary>
 internal class DeleteMapResourceCategoryHandler(
     AscendantEmpireContext context
@@ -30,6 +30,14 @@ internal class DeleteMapResourceCategoryHandler(
         if (types != 0)
         {
             return ServiceResultBase.Fail($"Category {category.Code} cannot be deleted: it still has {types} MapResourceType(s).");
+        }
+
+        bool hasLikelihoodModifier = await context.TechnologyMapResourceDiscoveryGrants.AnyAsync(grant => grant.MapResourceCategoryId == category.Id, cancellationToken)
+            || await context.PlayerMapResourceModifiers.AnyAsync(modifier => modifier.MapResourceCategoryId == category.Id, cancellationToken);
+
+        if (hasLikelihoodModifier)
+        {
+            return ServiceResultBase.Fail($"Category {category.Code} cannot be deleted: a technology or a game in progress changes its Discovery Likelihood.");
         }
 
         context.MapResourceCategories.Remove(category);

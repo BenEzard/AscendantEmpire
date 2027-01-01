@@ -327,7 +327,7 @@ internal sealed class PlayerTechnologyYieldModifierService(
 
     private sealed record GrantRow(int TechnologyId, TileResource Resource, BiomeType? BiomeTypeId, long FlatValue, long PercentValue);
 
-    private readonly record struct MapResourceBonusKey(int TechnologyId, int MapResourceTypeId, BiomeType? Biome, CampaignMapGeographyType? Geography);
+    private readonly record struct MapResourceBonusKey(int TechnologyId, int? MapResourceTypeId, BiomeType? Biome, CampaignMapGeographyType? Geography);
 
     private sealed record MapResourceGrantRow(MapResourceBonusKey Key, long MaximumBonus);
 }

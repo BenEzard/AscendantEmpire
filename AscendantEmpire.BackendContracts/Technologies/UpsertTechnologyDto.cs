@@ -120,6 +120,16 @@ public record UpsertTechnologyDto
     public IReadOnlyCollection<UpsertTechnologyMapResourceYieldGrantDto> MapResourceYieldGrants { get; init; } = [];
 
     /// <summary>
+    /// The MapResourceTypes, or layers of them, discovering it unlocks.
+    /// </summary>
+    public IReadOnlyCollection<UpsertTechnologyMapResourceUnlockGrantDto> MapResourceUnlockGrants { get; init; } = [];
+
+    /// <summary>
+    /// The changes to Discovery Likelihood discovering it grants.
+    /// </summary>
+    public IReadOnlyCollection<UpsertTechnologyMapResourceDiscoveryGrantDto> MapResourceDiscoveryGrants { get; init; } = [];
+
+    /// <summary>
     /// The officer rank levels discovering it unlocks.
     /// </summary>
     /// <remarks>Replaced wholesale like the other grant collections, so an empty collection clears them.</remarks>

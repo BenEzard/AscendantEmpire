@@ -68,6 +68,14 @@ internal sealed class MapResourceDiscoveryRulesTests
         Assert.That(MapResourceDiscoveryRules.ChanceOfDiscovery(likelihood, rolls), Is.EqualTo(expected).Within(1e-9));
     }
 
+    [TestCase(0.1, 50, 500, 0.2, Description = "The percentage points and the share of the base are both added.")]
+    [TestCase(0.9, 500, 0, 1.0, Description = "Never above certain.")]
+    [TestCase(0.1, -500, 0, 0.0, Description = "Never below impossible.")]
+    public void ShouldModifyTheLikelihood(decimal likelihood, long flatValue, long percentValue, double expected)
+    {
+        Assert.That(MapResourceDiscoveryRules.ModifyLikelihood(likelihood, flatValue, percentValue), Is.EqualTo(expected).Within(1e-9));
+    }
+
     [Test, Description("A better search in the same Round tests the same draw, so stepping back and forth cannot re-roll, and a new Round draws again.")]
     public void ShouldDrawOncePerRound()
     {

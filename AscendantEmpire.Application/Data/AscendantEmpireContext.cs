@@ -32,6 +32,11 @@ namespace AscendantEmpire.Application.Data;
 
 public class AscendantEmpireContext : DbContext
 {
+    /// <summary>
+    /// The check that a row names exactly one of a MapResourceType and a MapResourceCategory.
+    /// </summary>
+    private const string _TYPE_OR_CATEGORY_SQL = "([MapResourceTypeId] IS NULL AND [MapResourceCategoryId] IS NOT NULL) OR ([MapResourceTypeId] IS NOT NULL AND [MapResourceCategoryId] IS NULL)";
+
     #region Battle Schema
     public DbSet<Battle> Battles { get; set; }
     public DbSet<BattleParticipant> BattleParticipants { get; set; }
@@ -461,6 +466,8 @@ public class AscendantEmpireContext : DbContext
     /// </summary>
     public DbSet<TechnologyYieldModifierGrant> TechnologyYieldModifierGrants { get; set; }
     public DbSet<TechnologyMapResourceYieldGrant> TechnologyMapResourceYieldGrants { get; set; }
+    public DbSet<TechnologyMapResourceUnlockGrant> TechnologyMapResourceUnlockGrants { get; set; }
+    public DbSet<TechnologyMapResourceDiscoveryGrant> TechnologyMapResourceDiscoveryGrants { get; set; }
 
     /// <summary>
     /// Which officer rank levels each Technology unlocks when discovered - the catalogue <c>PlayerOfficerRank.IsUnlocked</c> is derived from.
@@ -2879,6 +2886,7 @@ public class AscendantEmpireContext : DbContext
             entity.ToTable("PlayerMapResourceModifier", schema, table =>
             {
                 table.HasCheckConstraint("CK_PlayerMapResourceModifier_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
+                table.HasCheckConstraint("CK_PlayerMapResourceModifier_OneTarget", _TYPE_OR_CATEGORY_SQL);
 
                 // MaximumYieldBonus has a base of 0, so a percentage of it would do nothing.
                 table.HasCheckConstraint("CK_PlayerMapResourceModifier_YieldBonusIsFlat", $"[Target] <> {(int)MapResourceModifierTarget.MaximumYieldBonus} OR [PercentValue] = 0");
@@ -2904,6 +2912,12 @@ public class AscendantEmpireContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction)
                 .HasConstraintName("FK_PlayerMapResourceModifier_MapResourceType_MapResourceTypeId");
 
+            entity.HasOne<MapResourceCategory>()
+                .WithMany()
+                .HasForeignKey(e => e.MapResourceCategoryId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_PlayerMapResourceModifier_MapResourceCategory_MapResourceCategoryId");
+
             // Optional: a null Biome is a modifier to every Biome.
             entity.HasOne<CampaignBiome>()
                 .WithMany()
@@ -2920,12 +2934,12 @@ public class AscendantEmpireContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction)
                 .HasConstraintName("FK_PlayerMapResourceModifier_CampaignGeography_CampaignMapGeographyTypeId");
 
-            // A source grants a Player at most one modifier per type, target, Biome and Geography. HasFilter(null) so the null (every Biome / every Geography) rows collide
-            // too - see UX_PlayerYieldModifier_Player_Source_Resource_Biome.
-            entity.HasIndex(e => new { e.PlayerId, e.SourceType, e.SourceId, e.MapResourceTypeId, e.Target, e.BiomeTypeId, e.CampaignMapGeographyTypeId })
+            // A source grants a Player at most one modifier per type or category, target, Biome and Geography. HasFilter(null) so the null rows collide too - see
+            // UX_PlayerYieldModifier_Player_Source_Resource_Biome.
+            entity.HasIndex(e => new { e.PlayerId, e.SourceType, e.SourceId, e.MapResourceTypeId, e.MapResourceCategoryId, e.Target, e.BiomeTypeId, e.CampaignMapGeographyTypeId })
                 .IsUnique()
                 .HasFilter(null)
-                .HasDatabaseName("UX_PlayerMapResourceModifier_Player_Source_Type_Target_Biome_Geography");
+                .HasDatabaseName("UX_PlayerMapResourceModifier_Player_Source_Type_Category_Target_Biome_Geography");
 
             // The game delete's filter.
             entity.HasIndex(e => e.GameId)
@@ -5442,6 +5456,65 @@ public class AscendantEmpireContext : DbContext
                 .IsUnique()
                 .HasFilter(null)
                 .HasDatabaseName("UX_TechnologyMapResourceYieldGrant_Technology_Type_Biome_Geography");
+        });
+
+        modelBuilder.Entity<TechnologyMapResourceUnlockGrant>(entity =>
+        {
+            // Layer 1 has no lock of its own.
+            entity.ToTable("TechnologyMapResourceUnlockGrant", schema, table => table.HasCheckConstraint("CK_TechnologyMapResourceUnlockGrant_LayerNumber", "[LayerNumber] >= 2"));
+
+            entity.HasKey(e => e.Id);
+
+            entity.HasOne(e => e.Technology)
+                .WithMany(e => e.MapResourceUnlockGrants)
+                .HasForeignKey(e => e.TechnologyId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TechnologyMapResourceUnlockGrant_Technology_TechnologyId");
+
+            entity.HasOne<MapResourceType>()
+                .WithMany()
+                .HasForeignKey(e => e.MapResourceTypeId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TechnologyMapResourceUnlockGrant_MapResourceType_MapResourceTypeId");
+
+            entity.HasIndex(e => new { e.TechnologyId, e.MapResourceTypeId, e.LayerNumber })
+                .IsUnique()
+                .HasFilter(null)
+                .HasDatabaseName("UX_TechnologyMapResourceUnlockGrant_Technology_Type_Layer");
+        });
+
+        modelBuilder.Entity<TechnologyMapResourceDiscoveryGrant>(entity =>
+        {
+            entity.ToTable("TechnologyMapResourceDiscoveryGrant", schema, table =>
+            {
+                table.HasCheckConstraint("CK_TechnologyMapResourceDiscoveryGrant_HasValue", "[FlatValue] <> 0 OR [PercentValue] <> 0");
+                table.HasCheckConstraint("CK_TechnologyMapResourceDiscoveryGrant_OneTarget", _TYPE_OR_CATEGORY_SQL);
+            });
+
+            entity.HasKey(e => e.Id);
+
+            entity.HasOne(e => e.Technology)
+                .WithMany(e => e.MapResourceDiscoveryGrants)
+                .HasForeignKey(e => e.TechnologyId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TechnologyMapResourceDiscoveryGrant_Technology_TechnologyId");
+
+            entity.HasOne<MapResourceType>()
+                .WithMany()
+                .HasForeignKey(e => e.MapResourceTypeId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TechnologyMapResourceDiscoveryGrant_MapResourceType_MapResourceTypeId");
+
+            entity.HasOne<MapResourceCategory>()
+                .WithMany()
+                .HasForeignKey(e => e.MapResourceCategoryId)
+                .OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_TechnologyMapResourceDiscoveryGrant_MapResourceCategory_MapResourceCategoryId");
+
+            entity.HasIndex(e => new { e.TechnologyId, e.MapResourceTypeId, e.MapResourceCategoryId })
+                .IsUnique()
+                .HasFilter(null)
+                .HasDatabaseName("UX_TechnologyMapResourceDiscoveryGrant_Technology_Type_Category");
         });
 
         #region TechnologyOfficerRankGrant

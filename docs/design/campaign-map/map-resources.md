@@ -131,9 +131,7 @@ onto it. Berries have no Desert row and no water Geography rows, so they never g
 
 ### Placing MapResources in the map editor
 
-MapResources are placed on a gallery map's tiles in the map editor, which lists MapResourceTypes
-grouped by **MapResourceCategory** (Food, Metals, Wood...). A category only arranges the editor's
-list; nothing in play reads it.
+MapResources are placed on a gallery map's tiles in the map editor, which lists MapResourceTypes grouped by **MapResourceCategory** (Food, Metals, Wood...). In play, a category is read only for modifiers to [discovery likelihood](#the-roll).
 
 To place one, choose it from the MapResources palette's dropdown and click a tile. It takes the
 tile's first free slot, and a dialog opens to set its starting quantity or pin a Distribution
@@ -141,10 +139,7 @@ scenario (either left empty is decided per game), or to delete it. A tile is ref
 has no habitat for its Biome and Geography, when it already holds that type, or when both slots are
 taken. Clicking a tile that already holds the chosen type opens its dialog instead.
 
-The categories and types themselves are edited in the editor's **MapResource Type Manager** (the
-MapResources palette button). A type's and a category's code is its fixed key once saved. Deleting a
-type is refused while any map places it or any game uses it, and deleting a category is refused while
-it has types. The database seed creates the categories only: a type's Assets must exist first.
+The categories and types themselves are edited in the editor's **MapResource Type Manager** (the MapResources palette button). A type's and a category's code is its fixed key once saved. Deleting a type is refused while any map places it, any game uses it or any technology's grant names it. Deleting a category is refused while it has types, or while a technology's grant or a Player's modifier names it. The database seed creates the categories only: a type's Assets must exist first.
 
 **Timber is pre-assigned.** Generating a map gives every Forest, Jungle and Woodland tile a Timber
 placement, in the tile's first free slot, with no quantity and no pinned scenario. The editor's Biome
@@ -173,7 +168,7 @@ repair; the rest are a catalogue the type's own validator should have refused.
 
 On an **owned** tile (within a Player's territory), the **owner's** modifiers raise these values, representing good management (e.g. from tech advances, different for each MapResourceType). Unowned tiles use the table's values, whoever is on them. Biome yields differ: there each Player's own modifiers apply on any tile — see [tile-yield.md](tile-yield.md#the-yield).
 
-Modifiers are held in their own table, in the same shape as `game.PlayerYieldModifier`: one row per Player, source, MapResourceType, value changed (`MaximumQuantity`, `GrowthPercentage`, `SpreadLikelihood`, the `EstimationFuzzyFactor` and discovery likelihood of [Discovery](#discovery), and `MaximumYieldBonus`), Biome (nullable, meaning every Biome) and **Geography (nullable, meaning every Geography)**, each with a `FlatValue` and a `PercentValue`. As with sustenance, a Player's values are always derived from the modifiers they currently hold. For a value that is itself a percentage, `FlatValue` is in percentage points.
+Modifiers are held in their own table, in the same shape as `game.PlayerYieldModifier`: one row per Player, source, MapResourceType or MapResourceCategory (exactly one of the two), value changed (`MaximumQuantity`, `GrowthPercentage`, `SpreadLikelihood`, the `EstimationFuzzyFactor` and discovery likelihood of [Discovery](#discovery), and `MaximumYieldBonus`), Biome (nullable, meaning every Biome) and **Geography (nullable, meaning every Geography)**, each with a `FlatValue` and a `PercentValue`. As with sustenance, a Player's values are always derived from the modifiers they currently hold. For a value that is itself a percentage, `FlatValue` is in percentage points. Only discovery likelihood reads a modifier to a category.
 
 `MaximumYieldBonus` is the most a Settlement's harvest can give above the normal yield. It has no base in the catalogue, so it is always 0 without a modifier, and its modifiers carry a `FlatValue` only. Technologies grant it, and the harvest is the only thing that reads it — see "The yield bonus" in [settlements.md](../settlements.md#mapresources-on-the-territory).
 
@@ -382,6 +377,8 @@ A type **locked** for the Player is never found, and nor is an instance with not
 - There is **one draw per Player, instance, layer and round**. A better search later in the round tests the same draw against a better chance, so stepping back and forth gains nothing.
 - A failure tells the Player nothing.
 
+A Player's [modifiers](#player-modifiers) change the discovery likelihood of every layer before the roll. Those for the type and those for its category add together, as `Base + Base × ΣPercentValue + ΣFlatValue`, and the result is held between 0% and 100%. Technologies grant them.
+
 The rules are `MapResourceDiscoveryRules`, and the pass is `IPlayerMapResourceDiscoveryService`.
 
 ### Finding a stratified deposit
@@ -481,9 +478,9 @@ this order:
 1. Any **off** row wins. A mechanic that forbids something (a taboo, a treaty) overrides the tech
    that allowed it, for as long as the Player holds it.
 2. Otherwise any **on** row turns it on.
-3. Otherwise the default applies: off for a MapResourceType or a layer that is **Locked until
-   technology** and on for any other, or the yielded Asset's own default. Layer 1 has no lock of its
-   own, since it is locked through its type. No technology grants either switch yet.
+3. Otherwise the default applies: off for a MapResourceType or a layer that is **Locked until technology** and on for any other, or the yielded Asset's own default. Layer 1 has no lock of its own, since it is locked through its type.
+
+A technology can unlock a type, or one layer of it, for the Player who discovers it. That reveals nothing by itself: the deposit must then be [found](#discovery) in the normal way, even on explored ground. See [technology.md](../technology.md#catalogue) for the grants.
 
 A type that is off for a Player is **closed** to them. It cannot be discovered, harvested, taken or fed
 from, and it leaves their map even where they had already discovered it, so it gives no sign that it is

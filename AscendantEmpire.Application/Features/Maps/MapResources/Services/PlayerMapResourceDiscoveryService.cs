@@ -7,6 +7,7 @@ using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Domain.Enums.Settlements;
 
@@ -114,6 +115,11 @@ internal sealed class PlayerMapResourceDiscoveryService(ISightDataReader sightDa
             .SelectMany(view => view.SeenTiles, (view, tile) => (tile.CampaignMapId, view.Observer))
             .ToLookup(pair => pair.CampaignMapId, pair => pair.Observer);
 
+        List<LikelihoodModifier> modifiers = await context.PlayerMapResourceModifiers
+            .Where(modifier => modifier.GameId == ground.GameId && modifier.PlayerId == playerId && modifier.Target == MapResourceModifierTarget.DiscoveryLikelihood)
+            .Select(modifier => new LikelihoodModifier(modifier.MapResourceTypeId, modifier.MapResourceCategoryId, modifier.FlatValue, modifier.PercentValue))
+            .ToListAsync(cancelToken);
+
         List<Candidate> finds = [];
 
         foreach (Candidate candidate in candidates)
@@ -149,13 +155,20 @@ internal sealed class PlayerMapResourceDiscoveryService(ISightDataReader sightDa
                     return true;
                 }
 
-                decimal likelihood = layer <= 1
+                decimal baseLikelihood = layer <= 1
                     ? deposit.DiscoveryLikelihood
                     : layers.Single(row => row.LayerNumber == layer).DiscoveryLikelihood ?? 0;
 
+                LikelihoodModifier[] applied = [.. modifiers.Where(modifier => modifier.TypeId == deposit.TypeId || modifier.CategoryId == deposit.CategoryId)];
+
+                double likelihood = MapResourceDiscoveryRules.ModifyLikelihood(
+                    baseLikelihood,
+                    flatValue: applied.Sum(modifier => modifier.FlatValue),
+                    percentValue: applied.Sum(modifier => modifier.PercentValue));
+
                 double rolls = CountRolls(ground, playerId, deposit.CampaignMapId, observersByTile[deposit.CampaignMapId]);
 
-                return MapResourceDiscoveryRules.IsDiscovered(ground.GameSeed, deposit.InstanceId, playerId, ground.RoundNumber, layer, (double)likelihood, rolls);
+                return MapResourceDiscoveryRules.IsDiscovered(ground.GameSeed, deposit.InstanceId, playerId, ground.RoundNumber, layer, likelihood, rolls);
             }
         }
 
@@ -207,7 +220,7 @@ internal sealed class PlayerMapResourceDiscoveryService(ISightDataReader sightDa
                 && (type.IsDistribution == false
                     || context.MapResourceInstanceAmounts.Any(amount => amount.MapResourceInstanceId == instance.Id && amount.Amount > 0))
             orderby instance.Id
-            select new Candidate(instance.Id, instance.CampaignMapId, instance.Slot, type.Id, type.IsStratified, type.IsFoundOnSight, type.DiscoveryLikelihood))
+            select new Candidate(instance.Id, instance.CampaignMapId, instance.Slot, type.Id, type.MapResourceCategoryId, type.IsStratified, type.IsFoundOnSight, type.DiscoveryLikelihood))
             .ToListAsync(cancelToken);
     }
 
@@ -383,7 +396,12 @@ internal sealed class PlayerMapResourceDiscoveryService(ISightDataReader sightDa
 
     private sealed record WorkedTile(int PlayerId, int CampaignMapId);
 
-    private sealed record Candidate(int InstanceId, int CampaignMapId, byte Slot, int TypeId, bool IsStratified, bool IsFoundOnSight, decimal DiscoveryLikelihood);
+    private sealed record Candidate(int InstanceId, int CampaignMapId, byte Slot, int TypeId, int CategoryId, bool IsStratified, bool IsFoundOnSight, decimal DiscoveryLikelihood);
+
+    /// <summary>
+    /// One of a Player's modifiers to Discovery Likelihood, for either a type or a category.
+    /// </summary>
+    private sealed record LikelihoodModifier(int? TypeId, int? CategoryId, long FlatValue, long PercentValue);
 
     /// <param name="DiscoveryLikelihood">The layer's own, or null for the first, which uses its type's.</param>
     private sealed record LayerRow(int InstanceId, int LayerNumber, long Quantity, decimal? DiscoveryLikelihood);

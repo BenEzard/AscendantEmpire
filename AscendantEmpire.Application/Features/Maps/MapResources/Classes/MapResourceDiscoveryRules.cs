@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Helpers.Randomness;
+using AscendantEmpire.Application.Helpers.ScaledNumerics;
 
 namespace AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 
@@ -58,6 +59,16 @@ internal static class MapResourceDiscoveryRules
         double structures = watchers.Where(watcher => watcher.HealthyTroops is null).Sum(structure => DistanceFactor(structure.Distance));
 
         return (detection * Math.Sqrt(troops / _TROOPS_PER_ROLL)) + structures + workingSettlements;
+    }
+
+    /// <summary>
+    /// A Likelihood with a Player's modifiers applied, held between impossible and certain.
+    /// </summary>
+    /// <param name="flatValue">The sum of the modifiers' percentage points, scaled by <see cref="ScaledPercent.Scale"/>.</param>
+    /// <param name="percentValue">The sum of the modifiers' shares of the base, scaled by <see cref="ScaledPercent.Scale"/>.</param>
+    internal static double ModifyLikelihood(decimal likelihood, long flatValue, long percentValue)
+    {
+        return (double)Math.Clamp(likelihood + (((likelihood * percentValue) + flatValue) / ScaledPercent.Scale), 0m, 1m);
     }
 
     internal static double ChanceOfDiscovery(double likelihood, double rolls)

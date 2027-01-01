@@ -68,12 +68,14 @@ internal class TechnologyMapResourceYieldGrantConstraintTests : SqlServerTestBas
         Assert.That(async () => await context.SaveChangesAsync(), Throws.InstanceOf<DbUpdateException>());
     }
 
-    [Test, Description("Deleting a Technology takes its yield bonuses with it, which the foreign key would otherwise refuse.")]
-    public async Task ShouldDeleteATechnologyThatGrantsABonusAsync()
+    [Test, Description("Deleting a Technology takes its MapResource grants with it, which the foreign keys would otherwise refuse.")]
+    public async Task ShouldDeleteATechnologyWithMapResourceGrantsAsync()
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         context.TechnologyMapResourceYieldGrants.Add(BuildGrant(maximumBonus: 100));
+        context.TechnologyMapResourceUnlockGrants.Add(new TechnologyMapResourceUnlockGrant { TechnologyId = _technologyId, MapResourceTypeId = _mapResourceTypeId });
+        context.TechnologyMapResourceDiscoveryGrants.Add(new TechnologyMapResourceDiscoveryGrant { TechnologyId = _technologyId, MapResourceTypeId = _mapResourceTypeId, FlatValue = 50 });
         await context.SaveChangesAsync();
 
         await context.Database.ExecuteSqlAsync($"EXEC technology.DeleteTechnology @Code = {_TECHNOLOGY_CODE}");
@@ -82,6 +84,8 @@ internal class TechnologyMapResourceYieldGrantConstraintTests : SqlServerTestBas
         {
             Assert.That(await context.Technologies.AnyAsync(technology => technology.Id == _technologyId), Is.False);
             Assert.That(await context.TechnologyMapResourceYieldGrants.AnyAsync(grant => grant.TechnologyId == _technologyId), Is.False);
+            Assert.That(await context.TechnologyMapResourceUnlockGrants.AnyAsync(grant => grant.TechnologyId == _technologyId), Is.False);
+            Assert.That(await context.TechnologyMapResourceDiscoveryGrants.AnyAsync(grant => grant.TechnologyId == _technologyId), Is.False);
         }
     }
 

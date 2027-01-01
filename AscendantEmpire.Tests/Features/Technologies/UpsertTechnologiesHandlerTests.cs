@@ -855,6 +855,58 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
         await AssertRejectedAsync(WithYieldBonuses(YieldBonus("game-birds", percent: 10, BiomeType.Desert)), "game-birds on Desert");
     }
 
+    [Test, Description("MapResource unlocks and likelihood grants are scaled on the way in and replaced wholesale, so a later upsert retunes one, drops another and adds a third.")]
+    public async Task ShouldReplaceMapResourceDiscoveryGrantsWholesaleAsync()
+    {
+        await AddDiscoveryTypesAsync();
+        int typeId = await _context.MapResourceTypes.Where(type => type.Code == "locked").Select(type => type.Id).SingleAsync();
+        int categoryId = await _context.MapResourceCategories.Where(category => category.Code == "GrantTargets.locked").Select(category => category.Id).SingleAsync();
+
+        await UpsertAsync([WithUnlocks(Unlock("locked")) with { MapResourceDiscoveryGrants = [Likelihood("locked", flat: 5), Likelihood(category: "GrantTargets.open", flat: 1)] }]);
+        await UpsertAsync([WithUnlocks(Unlock("locked", layer: 2)) with { MapResourceDiscoveryGrants = [Likelihood("locked", flat: 7), Likelihood(category: "GrantTargets.locked", percent: -50)] }]);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(_context.TechnologyMapResourceUnlockGrants.Select(grant => new { grant.MapResourceTypeId, grant.LayerNumber }), Is.EquivalentTo(new[] { new { MapResourceTypeId = typeId, LayerNumber = (int?)2 } }));
+            Assert.That(
+                _context.TechnologyMapResourceDiscoveryGrants.Select(grant => new { grant.MapResourceTypeId, grant.MapResourceCategoryId, grant.FlatValue, grant.PercentValue }),
+                Is.EquivalentTo(new[]
+                {
+                    new { MapResourceTypeId = (int?)typeId, MapResourceCategoryId = (int?)null, FlatValue = 70L, PercentValue = 0L },
+                    new { MapResourceTypeId = (int?)null, MapResourceCategoryId = (int?)categoryId, FlatValue = 0L, PercentValue = -500L }
+                }));
+        }
+    }
+
+    [TestCaseSource(nameof(PointlessDiscoveryGrants))]
+    public async Task ShouldRefuseAMapResourceDiscoveryGrantThatDoesNothingAsync(UpsertTechnologyDto technology, string fragment)
+    {
+        await AddDiscoveryTypesAsync();
+
+        await AssertRejectedAsync(technology, fragment);
+    }
+
+    private static IEnumerable<TestCaseData> PointlessDiscoveryGrants()
+    {
+        yield return Case(WithUnlocks(Unlock("dodo")), "dodo", "An unlock of an unknown type.");
+        yield return Case(WithUnlocks(Unlock("open")), "not locked", "An unlock of a type that is not locked.");
+        yield return Case(WithUnlocks(Unlock("locked", layer: 1)), "locked layer 1", "An unlock of a layer that is not locked.");
+        yield return Case(WithUnlocks(Unlock("locked", layer: 9)), "locked layer 9", "An unlock of a layer the type lacks.");
+        yield return Case(WithUnlocks(Unlock("locked"), Unlock("LOCKED")), "more than once", "The same unlock twice.");
+        yield return Case(WithLikelihoods(Likelihood("dodo", flat: 1)), "dodo", "A likelihood grant to an unknown type.");
+        yield return Case(WithLikelihoods(Likelihood(category: "dodo", flat: 1)), "dodo", "A likelihood grant to an unknown category.");
+        yield return Case(WithLikelihoods(Likelihood("obvious", flat: 1)), "found on sight", "A likelihood grant to a type that is never rolled for.");
+        yield return Case(WithLikelihoods(Likelihood(flat: 1)), "exactly one", "A likelihood grant to nothing.");
+        yield return Case(WithLikelihoods(Likelihood("open", "GrantTargets.open", flat: 1)), "exactly one", "A likelihood grant to both a type and a category.");
+        yield return Case(WithLikelihoods(Likelihood("open")), "neither a flat nor a percentage", "A likelihood grant with no value.");
+        yield return Case(WithLikelihoods(Likelihood("open", flat: 1), Likelihood("OPEN", percent: 1)), "more than once", "The same likelihood target twice.");
+
+        static TestCaseData Case(UpsertTechnologyDto technology, string fragment, string description)
+        {
+            return new TestCaseData(technology, fragment).SetDescription(description).SetArgDisplayNames(description);
+        }
+    }
+
     [Test, Description("An authored rank grant is stored against its technology, which is how a technology comes to mean more army rather than only more text.")]
     public async Task ShouldStoreTheRankGrantWhenTheTechnologyIsUpsertedAsync()
     {
@@ -1369,6 +1421,40 @@ internal class UpsertTechnologiesHandlerTests : InMemoryTestBase
     private static UpsertTechnologyMapResourceYieldGrantDto YieldBonus(string mapResourceTypeCode, int percent, BiomeType? biome = null)
     {
         return new UpsertTechnologyMapResourceYieldGrantDto { MapResourceTypeCode = mapResourceTypeCode, BiomeTypeId = biome, MaximumBonusPercent = percent };
+    }
+
+    private static UpsertTechnologyDto WithUnlocks(params UpsertTechnologyMapResourceUnlockGrantDto[] grants)
+    {
+        return Technology("Stone.Alpha", "Alpha") with { MapResourceUnlockGrants = grants };
+    }
+
+    private static UpsertTechnologyDto WithLikelihoods(params UpsertTechnologyMapResourceDiscoveryGrantDto[] grants)
+    {
+        return Technology("Stone.Alpha", "Alpha") with { MapResourceDiscoveryGrants = grants };
+    }
+
+    private static UpsertTechnologyMapResourceUnlockGrantDto Unlock(string type, int? layer = null)
+    {
+        return new UpsertTechnologyMapResourceUnlockGrantDto { MapResourceTypeCode = type, LayerNumber = layer };
+    }
+
+    private static UpsertTechnologyMapResourceDiscoveryGrantDto Likelihood(string? type = null, string? category = null, int flat = 0, int percent = 0)
+    {
+        return new UpsertTechnologyMapResourceDiscoveryGrantDto { MapResourceTypeCode = type, MapResourceCategoryCode = category, FlatValue = flat, PercentValue = percent };
+    }
+
+    /// <summary>
+    /// Adds a type that is locked along with its second layer, one that is rolled for, and one that is always found on sight.
+    /// </summary>
+    private async Task AddDiscoveryTypesAsync()
+    {
+        await AddMapResourceTypeAsync("open");
+        await AddMapResourceTypeAsync("obvious", BiomeType.Forest, type => type.IsFoundOnSight = true);
+        await AddMapResourceTypeAsync("locked", BiomeType.Forest, type =>
+        {
+            type.IsLockedUntilTechnology = true;
+            type.Layers = [new MapResourceTypeLayer { LayerNumber = 1 }, new MapResourceTypeLayer { LayerNumber = 2, IsLockedUntilTechnology = true }];
+        });
     }
 
     private async Task AddMapResourceTypeAsync(string code, params BiomeType[] habitatBiomes)

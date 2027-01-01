@@ -203,6 +203,8 @@ internal class UpsertTechnologiesHandler(
         await SyncGrantsAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
         await SyncYieldModifierGrantsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
         await SyncMapResourceYieldGrantsAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
+        await SyncMapResourceUnlockGrantsAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
+        await SyncMapResourceDiscoveryGrantsAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
         await SyncOfficerRankGrantsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
         await SyncExperienceTypesAsync(plan, existingTechnologies, lookups, touchedTechnologyIds, cancellationToken);
         await SyncRequirementsAsync(plan, existingTechnologies, touchedTechnologyIds, cancellationToken);
@@ -217,7 +219,8 @@ internal class UpsertTechnologiesHandler(
 
         logger.LogInformation(
             "Upserted {TechnologyCount} technologies, {CostCount} acquisition costs, {PrerequisiteCount} prerequisites, {RequirementCount} requirements, {GrantCount} grants, "
-            + "{ModifierGrantCount} modifier grants, {MapResourceYieldGrantCount} MapResource yield grants, {RankGrantCount} officer rank grants, {ExperienceCount} experience mappings.",
+            + "{ModifierGrantCount} modifier grants, {MapResourceYieldGrantCount} MapResource yield grants, {MapResourceUnlockGrantCount} MapResource unlocks, "
+            + "{MapResourceDiscoveryGrantCount} MapResource discovery grants, {RankGrantCount} officer rank grants, {ExperienceCount} experience mappings.",
             plan.Length,
             plan.Sum(item => item.Dto.AcquisitionCosts.Count),
             plan.Sum(item => item.Dto.Prerequisites.Count),
@@ -225,6 +228,8 @@ internal class UpsertTechnologiesHandler(
             plan.Sum(item => item.Dto.Grants.Count),
             plan.Sum(item => item.Dto.YieldModifierGrants.Count),
             plan.Sum(item => item.Dto.MapResourceYieldGrants.Count),
+            plan.Sum(item => item.Dto.MapResourceUnlockGrants.Count),
+            plan.Sum(item => item.Dto.MapResourceDiscoveryGrants.Count),
             plan.Sum(item => item.Dto.OfficerRankGrants.Count),
             plan.Sum(item => item.Dto.ExperienceTypeCodes.Count));
 
@@ -411,6 +416,48 @@ internal class UpsertTechnologiesHandler(
             errors.Add($"Technology grants a MapResource yield bonus that is not above 0: {string.Join(", ", worthlessMapResourceYieldGrants)}");
         }
 
+        string[] duplicateMapResourceUnlocks = [.. plan
+            .Where(item => item.Dto.MapResourceUnlockGrants
+                .GroupBy(grant => new { TypeCode = grant.MapResourceTypeCode.ToUpperInvariant(), grant.LayerNumber })
+                .Any(group => group.Count() > 1))
+            .Select(item => item.Dto.Code)];
+
+        if (duplicateMapResourceUnlocks.Length > 0)
+        {
+            errors.Add($"Technology unlocks the same MapResourceType or layer more than once: {string.Join(", ", duplicateMapResourceUnlocks)}");
+        }
+
+        // Mirrors CK_TechnologyMapResourceDiscoveryGrant_OneTarget.
+        string[] mistargetedDiscoveryGrants = [.. plan
+            .Where(item => item.Dto.MapResourceDiscoveryGrants.Any(grant => grant.MapResourceTypeCode is null == grant.MapResourceCategoryCode is null))
+            .Select(item => item.Dto.Code)];
+
+        if (mistargetedDiscoveryGrants.Length > 0)
+        {
+            errors.Add($"Technology changes Discovery Likelihood without naming exactly one of a MapResourceType and a category: {string.Join(", ", mistargetedDiscoveryGrants)}");
+        }
+
+        // Mirrors CK_TechnologyMapResourceDiscoveryGrant_HasValue.
+        string[] valuelessDiscoveryGrants = [.. plan
+            .Where(item => item.Dto.MapResourceDiscoveryGrants.Any(grant => grant.FlatValue == 0 && grant.PercentValue == 0))
+            .Select(item => item.Dto.Code)];
+
+        if (valuelessDiscoveryGrants.Length > 0)
+        {
+            errors.Add($"Technology changes Discovery Likelihood with neither a flat nor a percentage part: {string.Join(", ", valuelessDiscoveryGrants)}");
+        }
+
+        string[] duplicateDiscoveryGrants = [.. plan
+            .Where(item => item.Dto.MapResourceDiscoveryGrants
+                .GroupBy(grant => new { TypeCode = grant.MapResourceTypeCode?.ToUpperInvariant(), CategoryCode = grant.MapResourceCategoryCode?.ToUpperInvariant() })
+                .Any(group => group.Count() > 1))
+            .Select(item => item.Dto.Code)];
+
+        if (duplicateDiscoveryGrants.Length > 0)
+        {
+            errors.Add($"Technology changes the Discovery Likelihood of the same MapResourceType or category more than once: {string.Join(", ", duplicateDiscoveryGrants)}");
+        }
+
         // The API accepts any number for an enum, and the reconcile throws on a kind it cannot count.
         string[] undefinedRequirementKinds = [.. plan
             .Where(item => item.Dto.Requirements.Any(requirement => !Enum.IsDefined(requirement.Kind)))
@@ -580,6 +627,42 @@ internal class UpsertTechnologiesHandler(
             errors.Add($"Yield bonus(es) name terrain the MapResourceType has no habitat on: {string.Join(", ", uninhabitableYieldBonuses)}");
         }
 
+        string[] unknownDiscoveryTypes = [.. DiscoveryTypeCodesIn(plan).Where(code => !lookups.DiscoveryTypes.ContainsKey(code))];
+
+        if (unknownDiscoveryTypes.Length > 0)
+        {
+            errors.Add($"Unknown MapResourceType code(s) in an unlock or likelihood grant: {string.Join(", ", unknownDiscoveryTypes)}. The MapResourceTypes catalogue must be seeded first.");
+        }
+
+        string[] unknownCategories = [.. MapResourceCategoryCodesIn(plan).Where(code => !lookups.MapResourceCategories.ContainsKey(code))];
+
+        if (unknownCategories.Length > 0)
+        {
+            errors.Add($"Unknown MapResourceCategory code(s) in a likelihood grant: {string.Join(", ", unknownCategories)}. The MapResourceTypes catalogue must be seeded first.");
+        }
+
+        string[] needlessUnlocks = [.. plan
+            .SelectMany(item => item.Dto.MapResourceUnlockGrants)
+            .Where(grant => lookups.DiscoveryTypes.TryGetValue(grant.MapResourceTypeCode, out DiscoveryType? type) && !type.HasLock(grant.LayerNumber))
+            .Select(grant => grant.LayerNumber is null ? grant.MapResourceTypeCode : $"{grant.MapResourceTypeCode} layer {grant.LayerNumber}")
+            .Distinct()];
+
+        if (needlessUnlocks.Length > 0)
+        {
+            errors.Add($"Unlock(s) name a MapResourceType or layer that is not locked until technology: {string.Join(", ", needlessUnlocks)}");
+        }
+
+        string[] unrolledLikelihoods = [.. plan
+            .SelectMany(item => item.Dto.MapResourceDiscoveryGrants)
+            .Where(grant => grant.MapResourceTypeCode is not null && lookups.DiscoveryTypes.TryGetValue(grant.MapResourceTypeCode, out DiscoveryType? type) && !type.IsEverRolledFor)
+            .Select(grant => grant.MapResourceTypeCode!)
+            .Distinct()];
+
+        if (unrolledLikelihoods.Length > 0)
+        {
+            errors.Add($"Likelihood grant(s) name a MapResourceType that is always found on sight: {string.Join(", ", unrolledLikelihoods)}");
+        }
+
         string[] unknownRequirementBiomes = [.. plan
             .SelectMany(item => item.Dto.Requirements)
             .Where(requirement => requirement.BiomeTypeId is not null && !lookups.RequirementBiomes.Contains(requirement.BiomeTypeId.Value))
@@ -645,6 +728,9 @@ internal class UpsertTechnologiesHandler(
             .SelectMany(item => item.Dto.MapResourceYieldGrants)
             .Select(grant => grant.MapResourceTypeCode)
             .Distinct()];
+
+        string[] discoveryTypeCodes = DiscoveryTypeCodesIn(plan);
+        string[] mapResourceCategoryCodes = MapResourceCategoryCodesIn(plan);
 
         string[] experienceTypeCodes = [.. plan
             .SelectMany(item => item.Dto.ExperienceTypeCodes)
@@ -714,6 +800,26 @@ internal class UpsertTechnologiesHandler(
                                 && ExtractionRateCalculator.BASE_STRIP_RATES.ContainsKey(mapResourceType.ExtractionMethod),
                             [.. mapResourceType.Habitats.Select(habitat => new HabitatScope(habitat.BiomeTypeId, habitat.CampaignMapGeographyTypeId))]),
                         _CODE_COMPARER),
+            DiscoveryTypes: discoveryTypeCodes.Length == 0
+                ? []
+                : (await context.MapResourceTypes
+                    .AsNoTracking()
+                    .Include(mapResourceType => mapResourceType.Layers)
+                    .Where(mapResourceType => discoveryTypeCodes.Contains(mapResourceType.Code))
+                    .ToListAsync(cancellationToken))
+                    .ToDictionary(
+                        mapResourceType => mapResourceType.Code,
+                        mapResourceType => new DiscoveryType(
+                            mapResourceType.Id,
+                            mapResourceType.IsLockedUntilTechnology,
+                            mapResourceType.IsFoundOnSight,
+                            mapResourceType.Layers.ToDictionary(layer => layer.LayerNumber, layer => layer.IsLockedUntilTechnology)),
+                        _CODE_COMPARER),
+            MapResourceCategories: mapResourceCategoryCodes.Length == 0
+                ? []
+                : await context.MapResourceCategories
+                    .Where(category => mapResourceCategoryCodes.Contains(category.Code))
+                    .ToDictionaryAsync(category => category.Code, category => category.Id, _CODE_COMPARER, cancellationToken),
             ExperienceTypes: experienceTypeCodes.Length == 0
                 ? []
                 : await context.ExperienceTypes
@@ -785,6 +891,23 @@ internal class UpsertTechnologiesHandler(
             .Where(grant => grant.TargetType == targetType)
             .Select(grant => grant.TargetCode)
             .Distinct();
+    }
+
+    private static string[] DiscoveryTypeCodesIn(TechnologyPlan[] plan)
+    {
+        return [.. plan
+            .SelectMany(item => item.Dto.MapResourceUnlockGrants.Select(grant => grant.MapResourceTypeCode)
+                .Concat(item.Dto.MapResourceDiscoveryGrants.Select(grant => grant.MapResourceTypeCode).OfType<string>()))
+            .Distinct()];
+    }
+
+    private static string[] MapResourceCategoryCodesIn(TechnologyPlan[] plan)
+    {
+        return [.. plan
+            .SelectMany(item => item.Dto.MapResourceDiscoveryGrants)
+            .Select(grant => grant.MapResourceCategoryCode)
+            .OfType<string>()
+            .Distinct()];
     }
 
     /// <summary>
@@ -1077,6 +1200,88 @@ internal class UpsertTechnologiesHandler(
     }
 
     /// <summary>
+    /// Replaces each requested Technology's MapResource unlocks. The grant is all key, so there is nothing to update.
+    /// </summary>
+    private async Task SyncMapResourceUnlockGrantsAsync(
+        TechnologyPlan[] plan,
+        Dictionary<string, Technology> technologiesByCode,
+        ReferenceLookups lookups,
+        int[] touchedTechnologyIds,
+        CancellationToken cancellationToken)
+    {
+        List<TechnologyMapResourceUnlockGrant> stored = touchedTechnologyIds.Length == 0
+            ? []
+            : await context.TechnologyMapResourceUnlockGrants
+                .Where(grant => touchedTechnologyIds.Contains(grant.TechnologyId))
+                .ToListAsync(cancellationToken);
+
+        foreach (TechnologyPlan item in plan)
+        {
+            Technology technology = technologiesByCode[item.Dto.Code];
+
+            HashSet<(int MapResourceTypeId, int? LayerNumber)> desired =
+                [.. item.Dto.MapResourceUnlockGrants.Select(grant => (lookups.DiscoveryTypes[grant.MapResourceTypeCode].Id, grant.LayerNumber))];
+
+            List<TechnologyMapResourceUnlockGrant> current = [.. stored.Where(grant => grant.TechnologyId == technology.Id && technology.Id != 0)];
+
+            context.TechnologyMapResourceUnlockGrants.RemoveRange(current.Where(grant => !desired.Contains((grant.MapResourceTypeId, grant.LayerNumber))));
+
+            foreach ((int mapResourceTypeId, int? layerNumber) in desired.Where(key => !current.Any(grant => (grant.MapResourceTypeId, grant.LayerNumber) == key)))
+            {
+                technology.MapResourceUnlockGrants.Add(new TechnologyMapResourceUnlockGrant { MapResourceTypeId = mapResourceTypeId, LayerNumber = layerNumber });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Replaces each requested Technology's changes to Discovery Likelihood, scaling the whole numbers the request carries.
+    /// </summary>
+    /// <remarks>
+    /// Keyed on the unique index minus the Technology, so a retuned grant is updated in place rather than deleted and reinserted.
+    /// </remarks>
+    private async Task SyncMapResourceDiscoveryGrantsAsync(
+        TechnologyPlan[] plan,
+        Dictionary<string, Technology> technologiesByCode,
+        ReferenceLookups lookups,
+        int[] touchedTechnologyIds,
+        CancellationToken cancellationToken)
+    {
+        List<TechnologyMapResourceDiscoveryGrant> stored = touchedTechnologyIds.Length == 0
+            ? []
+            : await context.TechnologyMapResourceDiscoveryGrants
+                .Where(grant => touchedTechnologyIds.Contains(grant.TechnologyId))
+                .ToListAsync(cancellationToken);
+
+        foreach (TechnologyPlan item in plan)
+        {
+            Technology technology = technologiesByCode[item.Dto.Code];
+
+            Dictionary<(int? TypeId, int? CategoryId), UpsertTechnologyMapResourceDiscoveryGrantDto> desired = item.Dto.MapResourceDiscoveryGrants
+                .ToDictionary(grant => (
+                    grant.MapResourceTypeCode is null ? (int?)null : lookups.DiscoveryTypes[grant.MapResourceTypeCode].Id,
+                    grant.MapResourceCategoryCode is null ? (int?)null : lookups.MapResourceCategories[grant.MapResourceCategoryCode]));
+
+            List<TechnologyMapResourceDiscoveryGrant> current = [.. stored.Where(grant => grant.TechnologyId == technology.Id && technology.Id != 0)];
+
+            context.TechnologyMapResourceDiscoveryGrants.RemoveRange(current.Where(grant => !desired.ContainsKey((grant.MapResourceTypeId, grant.MapResourceCategoryId))));
+
+            foreach (((int? typeId, int? categoryId), UpsertTechnologyMapResourceDiscoveryGrantDto dto) in desired)
+            {
+                TechnologyMapResourceDiscoveryGrant? grant = current.FirstOrDefault(existing => existing.MapResourceTypeId == typeId && existing.MapResourceCategoryId == categoryId);
+
+                if (grant is null)
+                {
+                    grant = new TechnologyMapResourceDiscoveryGrant { MapResourceTypeId = typeId, MapResourceCategoryId = categoryId };
+                    technology.MapResourceDiscoveryGrants.Add(grant);
+                }
+
+                grant.FlatValue = ScaledPercent.FromWholePercent(dto.FlatValue).RawValue;
+                grant.PercentValue = ScaledPercent.FromWholePercent(dto.PercentValue).RawValue;
+            }
+        }
+    }
+
+    /// <summary>
     /// Replaces each requested Technology's requirements.
     /// </summary>
     /// <remarks>
@@ -1280,6 +1485,22 @@ internal class UpsertTechnologiesHandler(
     }
 
     /// <summary>
+    /// A MapResourceType an unlock or likelihood grant names, with what decides whether the grant could do anything.
+    /// </summary>
+    private sealed record DiscoveryType(int Id, bool IsLocked, bool IsFoundOnSight, IReadOnlyDictionary<int, bool> LayerLocks)
+    {
+        /// <summary>
+        /// Found on sight covers only the surface, so a deeper layer is still rolled for.
+        /// </summary>
+        public bool IsEverRolledFor => !IsFoundOnSight || LayerLocks.Keys.Any(layerNumber => layerNumber > 1);
+
+        public bool HasLock(int? layerNumber)
+        {
+            return layerNumber is null ? IsLocked : LayerLocks.GetValueOrDefault(layerNumber.Value);
+        }
+    }
+
+    /// <summary>
     /// Code-to-id maps for everything a cost, grant or experience mapping can point at.
     /// </summary>
     private sealed record ReferenceLookups(
@@ -1289,6 +1510,8 @@ internal class UpsertTechnologiesHandler(
         Dictionary<string, int> UnitTemplates,
         Dictionary<string, int> MapResourceTypes,
         Dictionary<string, YieldBonusType> YieldBonusTypes,
+        Dictionary<string, DiscoveryType> DiscoveryTypes,
+        Dictionary<string, int> MapResourceCategories,
         Dictionary<string, int> ExperienceTypes,
         HashSet<(BiomeType Biome, TileResource Resource)> YieldBases,
         HashSet<BiomeType> RequirementBiomes,

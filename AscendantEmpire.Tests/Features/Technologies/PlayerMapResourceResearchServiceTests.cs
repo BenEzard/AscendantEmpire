@@ -3,6 +3,7 @@ using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.Technologies;
+using AscendantEmpire.Domain.Enums.MapResources;
 using AscendantEmpire.Domain.Enums.Technologies;
 
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace AscendantEmpire.Tests.Features.Technologies;
 
 /// <summary>
-/// Tests for <see cref="PlayerMapResourceResearchService"/>: that a Player's discovered technologies research the MapResourceTypes they grant.
+/// Tests for <see cref="PlayerMapResourceResearchService"/>: that a Player holds the research, unlocks and likelihood modifiers their discovered technologies grant.
 /// </summary>
 /// <remarks>
 /// On the in-memory tier: the service is LINQ reads and tracked writes. It never saves, so the test commits on its behalf.
@@ -59,6 +60,58 @@ internal class PlayerMapResourceResearchServiceTests : InMemoryTestBase
         };
 
         Assert.That(researchedOnRounds, Is.EqualTo(expected));
+    }
+
+    [Test, Description("A discovered technology's unlocks and likelihood modifiers are held once each, a retuned grant replaces what is held, and a withdrawn one is taken away.")]
+    public async Task ShouldKeepDiscoveryGrantsInLineWithTheCatalogueAsync([Values] bool isDiscovered)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        var service = new PlayerMapResourceResearchService(NullLogger<PlayerMapResourceResearchService>.Instance);
+
+        var typeUnlock = new TechnologyMapResourceUnlockGrant { TechnologyId = _TECHNOLOGY_ID, MapResourceTypeId = _TYPE_ID };
+        var layerUnlock = new TechnologyMapResourceUnlockGrant { TechnologyId = _TECHNOLOGY_ID, MapResourceTypeId = _TYPE_ID, LayerNumber = 2 };
+        var typeLikelihood = new TechnologyMapResourceDiscoveryGrant { TechnologyId = _TECHNOLOGY_ID, MapResourceTypeId = _TYPE_ID, FlatValue = 50 };
+        var categoryLikelihood = new TechnologyMapResourceDiscoveryGrant { TechnologyId = _TECHNOLOGY_ID, MapResourceCategoryId = 1, PercentValue = 50 };
+
+        context.AddRange(typeUnlock, layerUnlock, typeLikelihood, categoryLikelihood);
+        context.PlayerTechnologies.Add(new PlayerTechnology
+        {
+            GameId = _GAME_ID,
+            PlayerId = _PLAYER_ID,
+            TechnologyId = _TECHNOLOGY_ID,
+            Status = isDiscovered ? TechnologyStatus.Discovered : TechnologyStatus.Available
+        });
+        await context.SaveChangesAsync();
+
+        await AssertHeldAsync([(MapResourceSwitchKind.Discovery, null), (MapResourceSwitchKind.SurveyLayer, 2)], [(_TYPE_ID, null, 50, 0), (null, 1, 0, 50)]);
+
+        categoryLikelihood.PercentValue = 80;
+        await context.SaveChangesAsync();
+
+        await AssertHeldAsync([(MapResourceSwitchKind.Discovery, null), (MapResourceSwitchKind.SurveyLayer, 2)], [(_TYPE_ID, null, 50, 0), (null, 1, 0, 80)]);
+
+        context.RemoveRange(typeUnlock, typeLikelihood);
+        await context.SaveChangesAsync();
+
+        await AssertHeldAsync([(MapResourceSwitchKind.SurveyLayer, 2)], [(null, 1, 0, 80)]);
+
+        async Task AssertHeldAsync((MapResourceSwitchKind, int?)[] switches, (int?, int?, long, long)[] modifiers)
+        {
+            await service.ReconcileAsync(context, _GAME_ID, _PLAYER_ID, _CURRENT_ROUND, CancellationToken.None);
+            await context.SaveChangesAsync();
+
+            await using AscendantEmpireContext readContext = await DbFactory.CreateDbContextAsync();
+            List<PlayerMapResourceSwitch> heldSwitches = await readContext.PlayerMapResourceSwitches.Where(row => row.IsEnabled).ToListAsync();
+            List<PlayerMapResourceModifier> heldModifiers = await readContext.PlayerMapResourceModifiers.Where(row => row.Target == MapResourceModifierTarget.DiscoveryLikelihood).ToListAsync();
+
+            using (Assert.EnterMultipleScope())
+            {
+                Assert.That(heldSwitches.Select(row => (row.Kind, row.LayerNumber)), Is.EquivalentTo(isDiscovered ? switches : []));
+                Assert.That(
+                    heldModifiers.Select(row => (row.MapResourceTypeId, row.MapResourceCategoryId, row.FlatValue, row.PercentValue)),
+                    Is.EquivalentTo(isDiscovered ? modifiers : []));
+            }
+        }
     }
 
     private async Task SeedAsync(bool isDiscovered, KnowledgeBefore before)

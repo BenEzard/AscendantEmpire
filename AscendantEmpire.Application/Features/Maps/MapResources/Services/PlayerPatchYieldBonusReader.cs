@@ -12,8 +12,8 @@ internal sealed class PlayerPatchYieldBonusReader : IPlayerPatchYieldBonusReader
     public async Task<PlayerPatchYieldBonuses> GetBonusesAsync(AscendantEmpireContext context, int playerId, CancellationToken cancelToken = default)
     {
         return new PlayerPatchYieldBonuses(await context.PlayerMapResourceModifiers
-            .Where(modifier => modifier.PlayerId == playerId && modifier.Target == MapResourceModifierTarget.MaximumYieldBonus)
-            .Select(modifier => new PatchYieldBonus(modifier.MapResourceTypeId, modifier.BiomeTypeId, modifier.CampaignMapGeographyTypeId, modifier.FlatValue))
+            .Where(modifier => modifier.PlayerId == playerId && modifier.Target == MapResourceModifierTarget.MaximumYieldBonus && modifier.MapResourceTypeId != null)
+            .Select(modifier => new PatchYieldBonus(modifier.MapResourceTypeId!.Value,modifier.BiomeTypeId, modifier.CampaignMapGeographyTypeId, modifier.FlatValue))
             .ToListAsync(cancelToken));
     }
 }

@@ -1,5 +1,7 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Enums.MapResources;
+using AscendantEmpire.Domain.Enums.Modifiers;
 using AscendantEmpire.Domain.Enums.Technologies;
 
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +23,19 @@ internal sealed class PlayerMapResourceResearchService(ILogger<PlayerMapResource
             .Where(row => row.PlayerId == playerId && row.Status == TechnologyStatus.Discovered)
             .Select(row => row.TechnologyId)];
 
+        await ResearchTypesAsync(context, discoveredTechnologyIds, gameId, playerId, roundNumber, cancellationToken);
+        await ReconcileUnlocksAsync(context, discoveredTechnologyIds, gameId, playerId, cancellationToken);
+        await ReconcileLikelihoodModifiersAsync(context, discoveredTechnologyIds, gameId, playerId, cancellationToken);
+    }
+
+    private async Task ResearchTypesAsync(
+        AscendantEmpireContext context,
+        HashSet<int> discoveredTechnologyIds,
+        int gameId,
+        int playerId,
+        int roundNumber,
+        CancellationToken cancellationToken)
+    {
         var typeGrants = await context.TechnologyGrants
             .AsNoTracking()
             .Where(grant => grant.TargetType == TechnologyGrantTargetType.MapResourceType && grant.GrantEffect == TechnologyGrantEffect.Unlock)
@@ -73,4 +88,85 @@ internal sealed class PlayerMapResourceResearchService(ILogger<PlayerMapResource
                 roundNumber);
         }
     }
+
+    private static async Task ReconcileUnlocksAsync(
+        AscendantEmpireContext context,
+        HashSet<int> discoveredTechnologyIds,
+        int gameId,
+        int playerId,
+        CancellationToken cancellationToken)
+    {
+        UnlockKey[] grants = await context.TechnologyMapResourceUnlockGrants
+            .Select(grant => new UnlockKey(grant.TechnologyId, grant.MapResourceTypeId, grant.LayerNumber))
+            .ToArrayAsync(cancellationToken);
+
+        HashSet<UnlockKey> wanted = [.. grants.Where(grant => discoveredTechnologyIds.Contains(grant.TechnologyId))];
+
+        Dictionary<UnlockKey, PlayerMapResourceSwitch> held = await context.PlayerMapResourceSwitches
+            .Where(row => row.PlayerId == playerId && row.SourceType == ModifierSourceType.Technology)
+            .Where(row => row.Kind == MapResourceSwitchKind.Discovery || row.Kind == MapResourceSwitchKind.SurveyLayer)
+            .ToDictionaryAsync(row => new UnlockKey(row.SourceId, row.MapResourceTypeId, row.LayerNumber), cancellationToken);
+
+        context.PlayerMapResourceSwitches.RemoveRange(held.Where(row => wanted.Contains(row.Key) == false).Select(row => row.Value));
+
+        context.PlayerMapResourceSwitches.AddRange(wanted.Where(key => held.ContainsKey(key) == false).Select(key => new PlayerMapResourceSwitch
+        {
+            GameId = gameId,
+            PlayerId = playerId,
+            SourceType = ModifierSourceType.Technology,
+            SourceId = key.TechnologyId,
+            Kind = key.LayerNumber is null ? MapResourceSwitchKind.Discovery : MapResourceSwitchKind.SurveyLayer,
+            MapResourceTypeId = key.MapResourceTypeId,
+            LayerNumber = key.LayerNumber,
+            IsEnabled = true
+        }));
+    }
+
+    private static async Task ReconcileLikelihoodModifiersAsync(
+        AscendantEmpireContext context,
+        HashSet<int> discoveredTechnologyIds,
+        int gameId,
+        int playerId,
+        CancellationToken cancellationToken)
+    {
+        var grants = await context.TechnologyMapResourceDiscoveryGrants
+            .Select(grant => new { Key = new LikelihoodKey(grant.TechnologyId, grant.MapResourceTypeId, grant.MapResourceCategoryId), grant.FlatValue, grant.PercentValue })
+            .ToArrayAsync(cancellationToken);
+
+        var wanted = grants
+            .Where(grant => discoveredTechnologyIds.Contains(grant.Key.TechnologyId))
+            .ToDictionary(grant => grant.Key);
+
+        Dictionary<LikelihoodKey, PlayerMapResourceModifier> held = await context.PlayerMapResourceModifiers
+            .Where(row => row.PlayerId == playerId && row.SourceType == ModifierSourceType.Technology && row.Target == MapResourceModifierTarget.DiscoveryLikelihood)
+            .ToDictionaryAsync(row => new LikelihoodKey(row.SourceId, row.MapResourceTypeId, row.MapResourceCategoryId), cancellationToken);
+
+        context.PlayerMapResourceModifiers.RemoveRange(held.Where(row => wanted.ContainsKey(row.Key) == false).Select(row => row.Value));
+
+        foreach (var grant in wanted.Values)
+        {
+            if (held.TryGetValue(grant.Key, out PlayerMapResourceModifier? modifier) == false)
+            {
+                modifier = new PlayerMapResourceModifier
+                {
+                    GameId = gameId,
+                    PlayerId = playerId,
+                    SourceType = ModifierSourceType.Technology,
+                    SourceId = grant.Key.TechnologyId,
+                    MapResourceTypeId = grant.Key.MapResourceTypeId,
+                    MapResourceCategoryId = grant.Key.MapResourceCategoryId,
+                    Target = MapResourceModifierTarget.DiscoveryLikelihood
+                };
+
+                context.PlayerMapResourceModifiers.Add(modifier);
+            }
+
+            modifier.FlatValue = grant.FlatValue;
+            modifier.PercentValue = grant.PercentValue;
+        }
+    }
+
+    private readonly record struct UnlockKey(int TechnologyId, int MapResourceTypeId, int? LayerNumber);
+
+    private readonly record struct LikelihoodKey(int TechnologyId, int? MapResourceTypeId, int? MapResourceCategoryId);
 }
