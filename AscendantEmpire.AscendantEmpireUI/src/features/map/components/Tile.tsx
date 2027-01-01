@@ -1,5 +1,6 @@
 // src/features/map-gallery/components/Tile.tsx
 import React from "react";
+import { GiCrossedSwords } from "react-icons/gi";
 import type { Geography } from "@/types/map/Geography";
 import type { TileAssetMarker, TileCell, TileMapResourceMarker } from "./TileTypes";
 import AssetIconImage from "@/components/assets/AssetIconImage";
@@ -12,6 +13,7 @@ import ObservedStructure from "./ObservedStructure";
 import ObservedForce from "./ObservedForce";
 import KnownForceMarker from "./KnownForceMarker";
 import KnownStructureMarker from "./KnownStructureMarker";
+import { hasBattleOnTile } from "@/features/map/util/battleOnTile";
 import { groupUnitsIntoForces } from "@/features/map/util/commandForces";
 import { structureImageSrc } from "@/features/map/util/structureImages";
 import type { KnownForce, KnownStructure } from "@/features/intelligence/api/intelligenceApi";
@@ -179,13 +181,15 @@ const Tile = React.memo(function Tile({
   const knownTileAssets = tile.isExplored && tileAssets != null && tileAssets.length > 0 ? tileAssets : null;
   const tileAssetsTitle =
     knownTileAssets != null ? `Dropped: ${knownTileAssets.map((marker) => `${marker.quantity.toLocaleString()} ${marker.name}`).join(", ")}` : null;
-  const titleWithMapResources = [title, mapResourcesTitle, tileAssetsTitle].filter(Boolean).join("\n") || undefined;
+  const hasVisibleBattle = isObserved && hasBattleOnTile(tile);
+  const battleTitle = hasVisibleBattle ? "Battle in progress" : null;
+  const fullTitle = [title, battleTitle, mapResourcesTitle, tileAssetsTitle].filter(Boolean).join("\n") || undefined;
 
   return (
     <div
       className={combinedClassName}
       role={clickable ? "button" : undefined}
-      title={titleWithMapResources}
+      title={fullTitle}
       onPointerDown={(event) => startHold(event, onHold && (() => onHold(tile)))}
       onPointerEnter={() => {
         // Only entering is reported. Leaving one tile is always entering another, or leaving the map, which the grid reports itself — so reporting leaves
@@ -239,6 +243,11 @@ const Tile = React.memo(function Tile({
       ) : null}
       {knownForcesToDraw ? (
         <KnownForceMarker knownForces={knownForcesToDraw} currentRoundNumber={currentRoundNumber} unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId} />
+      ) : null}
+      {hasVisibleBattle ? (
+        <span className="tile-battle" aria-hidden>
+          <GiCrossedSwords />
+        </span>
       ) : null}
     </div>
   );

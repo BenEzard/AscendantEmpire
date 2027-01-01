@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/api/http";
 import { getCurrentBattleTurn, postEndBattleTurn, type CurrentBattleTurn, type EndBattleTurnOutcome } from "@/features/game/api/turnApi";
+import { playerCampaignTilesKey } from "@/features/map/hooks/useCampaignMapTiles";
 import { campaignPossibleActionsKey } from "./useCampaignPossibleActions";
 import { PLAYER_BATTLE_MAP_KEY_PREFIX } from "./usePlayerBattleMap";
 
@@ -11,7 +12,7 @@ const CURRENT_BATTLE_TURN_KEY_PREFIX = ["currentBattleTurn"] as const;
 export const battleTurnKey = ({ roundNumber, playerId }: CurrentBattleTurn) => `${roundNumber}-${playerId}`;
 
 /**
- * Whose turn it is on a Battle, refreshing the battle map whenever that changes.
+ * Whose turn it is on a Battle, refreshing the battle and campaign maps whenever that changes.
  *
  * Read when the map opens and when the window regains focus, and deliberately not polled. `turn` is null when the Battle is over or not one the player is fighting,
  * which the server answers with a 404, so that is not reported as an error.
@@ -37,10 +38,13 @@ export function useBattleTurn(gameId: number | undefined, playerId: number | und
   useEffect(() => {
     if (previousTurnKey.current != null && previousTurnKey.current !== turnKey) {
       queryClient.invalidateQueries({ queryKey: PLAYER_BATTLE_MAP_KEY_PREFIX });
+
+      // The turn may have finished the Battle, which the campaign map marks.
+      queryClient.invalidateQueries({ queryKey: playerCampaignTilesKey(gameId, playerId) });
     }
 
     previousTurnKey.current = turnKey;
-  }, [queryClient, turnKey]);
+  }, [queryClient, gameId, playerId, turnKey]);
 
   return { turn, error: isOver ? null : query.error, refetch: query.refetch };
 }

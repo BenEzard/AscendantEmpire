@@ -1,5 +1,6 @@
 import { fireEvent, render } from "@testing-library/react";
 import type { Geography } from "@/types/map/Geography";
+import type { TileOwnership, TileOwnershipStatus } from "@/types/map/Ownership";
 import Tile from "../Tile";
 import type { TileAssetMarker, TileCell, TileMapResourceMarker } from "../TileTypes";
 
@@ -105,6 +106,24 @@ describe("Tile dropped assets", () => {
     expect(container.querySelector(".tile-assets")).toBeNull();
     expect(container.querySelector(".tile")).toHaveAttribute("title", "(3, 4); Grassland, Flat");
   });
+});
+
+describe("Tile battle icon", () => {
+  const STATUSES: TileOwnershipStatus[] = ["Unknown", "Unclaimed", "Claimed", "Owned", "Occupied", "Disputed", "Abandoned"];
+
+  /** The tiles cache keeps what was last seen, so a battle on ground nobody is watching must not be drawn as if it were still going. */
+  it.each(STATUSES.flatMap((status) => [true, false].map((isObserved) => ({ status, isObserved }))))(
+    "is drawn and named only for a battle in sight: $status, observed $isObserved",
+    ({ status, isObserved }) => {
+      const tile = { ...TILE, ownership: { status } as TileOwnership };
+      const { container } = render(<Tile tile={tile} sizePx={50} geography={GEOGRAPHY} isObserved={isObserved} title="(3, 4)" />);
+
+      const isDrawn = status === "Disputed" && isObserved;
+
+      expect(container.querySelector(".tile-battle") != null).toBe(isDrawn);
+      expect(container.querySelector(".tile")).toHaveAttribute("title", isDrawn ? "(3, 4)\nBattle in progress" : "(3, 4)");
+    },
+  );
 });
 
 describe("Tile double click", () => {

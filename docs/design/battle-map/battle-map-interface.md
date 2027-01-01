@@ -6,6 +6,12 @@ What the Player sees and does on the battle map. The rules behind it are in [com
 
 ## Built today
 
+### Opening a battle from the campaign map
+
+A campaign tile with a battle being fought on it shows crossed swords in its top-left corner, and "Battle in progress" in its tooltip. The Player sees them on any tile in sight, whoever is fighting. The client draws them from the tile's [Disputed](../campaign-map/tile-ownership.md) status, so they go when the battle ends.
+
+Double-clicking the tile opens the battle. If the Player has no units in it, an alert says "You're not part of this battle" instead. A battle comes before a settlement on the same tile, so the Settlement Manager cannot be opened by double-clicking until the battle is over.
+
 ### Markers
 
 A Force is drawn as one marker, with the icon of its unit with the most healthy troops and a health bar for the whole Force.

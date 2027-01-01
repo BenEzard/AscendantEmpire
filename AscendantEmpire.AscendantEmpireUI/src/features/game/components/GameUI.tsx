@@ -24,6 +24,7 @@ import CreateSettlementDialog from "./CreateSettlementDialog";
 import ReplaceStructureDialog from "./ReplaceStructureDialog";
 import SettlementManagerDialog from "./SettlementManagerDialog";
 import { ownedSettlementOnTile } from "./ownedSettlementOnTile";
+import { tileDoubleClickTarget } from "./tileDoubleClickTarget";
 import SplitSelectedForceDialog from "./splitForce/SplitSelectedForceDialog";
 import ManageResourcesDialog from "./ManageResourcesDialog";
 import { describeFounding } from "@/features/game/hooks/useSettleForce";
@@ -660,10 +661,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     [visionActiveTool, setSelectedTile, sendVisionRequest, selectForceFromTile],
   );
 
-  // --- Tile double click: open the player's own settlement standing there ---
-  // Gated on live sight for the same reason the tile only draws a structure while it is watched: the tiles cache keeps whatever
-  // was last seen, so without this a remembered settlement on fogged ground would open a dialog over nothing the player can see.
-  // Anything else — bare ground, a rival's city — does nothing at all, and the double click is simply the two clicks it is made of.
+  // --- Tile double click: open the battle there, or else the player's own settlement ---
+  // Gated on live sight: the tiles cache keeps whatever was last seen, which may no longer be there.
   const openSettlementManager = useCallback((settlement: ObservedStructureTile) => {
     if (settlement.settlementName != null) {
       setManagedSettlement({ id: settlement.settlementId, name: settlement.settlementName, tier: settlement.settlementTier });
@@ -676,12 +675,23 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
         return;
       }
 
-      const settlement = ownedSettlementOnTile(t, playerId);
-      if (settlement != null) {
-        openSettlementManager(settlement);
+      const target = tileDoubleClickTarget(t, playerId);
+
+      switch (target.kind) {
+        case "battle":
+          showBattleMap({ x: t.x, y: t.y, unitId: target.unitId });
+          break;
+        case "othersBattle":
+          openToast("You're not part of this battle", "warning");
+          break;
+        case "settlement":
+          openSettlementManager(target.settlement);
+          break;
+        case "nothing":
+          break;
       }
     },
-    [isTileObserved, playerId, openSettlementManager],
+    [isTileObserved, playerId, showBattleMap, openToast, openSettlementManager],
   );
 
   const closeSettlementManager = useCallback(() => setManagedSettlement(null), []);

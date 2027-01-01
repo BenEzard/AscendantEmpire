@@ -5,6 +5,7 @@ import { ApiError } from "@/api/http";
 import { getPlayerBattleMap } from "@/features/game/api/playerBattleMapApi";
 import { getCurrentBattleTurn, postEndBattleTurn, type CurrentBattleTurn, type PossibleAction } from "@/features/game/api/turnApi";
 import { campaignPossibleActionsKey } from "@/features/game/hooks/useCampaignPossibleActions";
+import { playerCampaignTilesKey } from "@/features/map/hooks/useCampaignMapTiles";
 import BattleMapScreen from "../BattleMapScreen";
 import { playerBattleMap, undeployedUnit } from "./battleMapFixtures";
 
@@ -148,6 +149,22 @@ describe("BattleMapScreen battle turn", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "End Battle Turn" })).not.toBeInTheDocument());
     expect(screen.queryByText(/battle turn$/)).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { change: "passes to another player", read: () => Promise.resolve(ROMAN_TURN) },
+    { change: "ends with the Battle", read: () => Promise.reject(new ApiError("Battle Id 42 has no battle Turn in progress.", 404, undefined)) },
+  ])("has the campaign map, which marks battles, read again when the turn $change", async ({ read }) => {
+    const tilesKey = playerCampaignTilesKey(1, 10);
+    queryClient.setQueryData(tilesKey, { tiles: [] });
+    renderScreen();
+    await findEndButton();
+    expect(queryClient.getQueryState(tilesKey)?.isInvalidated).toBe(false);
+
+    getCurrentBattleTurnMock.mockImplementation(read);
+    await refocusWindow();
+
+    await waitFor(() => expect(queryClient.getQueryState(tilesKey)?.isInvalidated).toBe(true));
   });
 
   it("offers a retry when the turn cannot be read", async () => {

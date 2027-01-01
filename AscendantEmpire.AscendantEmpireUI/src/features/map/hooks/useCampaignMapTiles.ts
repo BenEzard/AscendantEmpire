@@ -9,11 +9,12 @@ import {
 
 export const playerCampaignTilesKey = (gameId: number | undefined, playerId: number | undefined) => ["playerCampaignTiles", gameId, playerId] as const;
 
+/** Refetched on every focus, however fresh, because another player can start or finish a battle while this tab sits in the background. */
 export function usePlayerCampaignMapTilesQuery(gameId: number | undefined, playerId: number | undefined, enabled: boolean) {
   return useQuery<CampaignMapTilesResponse, Error>({
     queryKey: playerCampaignTilesKey(gameId, playerId),
     enabled: enabled && gameId != null && playerId != null,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: "always",
     queryFn: async () => {
       if (gameId == null) throw new Error("gameId is null");
       if (playerId == null) throw new Error("playerId is null");
