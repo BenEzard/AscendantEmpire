@@ -4048,7 +4048,7 @@ public class AscendantEmpireContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction)
                 .HasConstraintName("FK_UnitInstances_Player_NationalityPlayerId");
 
-            // A Unit under no Command is the ordinary case, so this is nullable and its index is filtered.
+            // Every new Unit is in a Command, which the lifecycle writer enforces while this is still nullable.
             entity.HasOne(e => e.Command)
                 .WithMany(c => c.Units)
                 .HasForeignKey(e => e.CommandId)
@@ -4254,8 +4254,7 @@ public class AscendantEmpireContext : DbContext
             entity.HasIndex(e => e.DefendTargetStructureInstanceId);
             entity.HasIndex(x => new { x.UnitInstanceId, x.OrderStatus });
 
-            // Filtered, because exactly one half of the target pair is populated on any given row: an unfiltered index over CommandId would be
-            // mostly nulls for as long as Commands are rarer than lone Units, which the officer economy makes permanent rather than temporary.
+            // Filtered, because exactly one half of the target pair is populated on any given row.
             entity.HasIndex(e => e.CommandId)
                 .HasFilter("[CommandId] IS NOT NULL");
 

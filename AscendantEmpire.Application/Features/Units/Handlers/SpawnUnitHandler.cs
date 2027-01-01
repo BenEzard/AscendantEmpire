@@ -172,6 +172,7 @@ internal class SpawnUnitHandler(
             CampaignMovementAtTurnStart = compiledTemplate.CampaignMovementPoints,
 
             CampaignMovementReplenishedOnRound = currentRoundNumber,
+            Command = new Command { GameId = gameInfo.GameId, OwnerPlayerId = thisPlayer.PlayerId, CampaignMapTileId = targetTile.CampaignMapId },
         };
 
         // Recorded against whichever Turn is open, whoever's it is: a Unit spawned mid-game appears in the intelligence feeds like any other Force coming into existence. A Game with no open

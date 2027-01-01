@@ -316,7 +316,8 @@ internal class CancelForceActivityHandlerTests : GameSqlServerTestBase
             new OwnCampaignTurnService(NullLogger<OwnCampaignTurnService>.Instance, _campaignTurnService),
             contextActionService,
             new ForceLifecycleWriter(NullLogger<ForceLifecycleWriter>.Instance, BuildPlayerTurnService(), provisioningService),
-            _structureLifecycleWriter);
+            _structureLifecycleWriter,
+            Substitute.For<ISpottingService>());
 
         ServiceResult<SettleForceResult> result = await handler.Handle(new SettleForceRequest(_gameId, _playerId, unitInstanceId, tier, name), CancellationToken.None);
 

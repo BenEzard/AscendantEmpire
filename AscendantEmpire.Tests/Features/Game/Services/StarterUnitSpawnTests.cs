@@ -55,6 +55,29 @@ internal class StarterUnitSpawnTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Every starting Unit has a Command to itself, matching its owner, game and tile, so each can move and be spotted on its own.")]
+    public async Task ShouldPutEveryStarterUnitInACommandOfItsOwnAsync()
+    {
+        await SeedGameAsync(mapWidth: 2, mapHeight: 2, numberOfPlayers: 2);
+
+        ServiceResultBase.ServiceResult<int> result = await _service.SetupGameAsync(BuildRequest(numberOfPlayers: 2), CancellationToken.None);
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        List<UnitInstance> units = await verify.UnitInstances.Include(u => u.Command).Where(u => u.GameId == result.SuccessValue).ToListAsync();
+
+        Assert.That(units, Is.Not.Empty);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                units.Select(unit => (unit.Command?.OwnerPlayerId, unit.Command?.GameId, unit.Command?.CampaignMapTileId)),
+                Is.EqualTo(units.Select(unit => ((int?)unit.PlayerId, (int?)unit.GameId, (int?)unit.CampaignMapTileId))));
+            Assert.That(units.Select(unit => unit.CommandId), Is.Unique);
+        }
+    }
+
     [Test, Description("Game setup spawns a settler (tag default size) and a scout (1) for every player at their start position, all healthy.")]
     public async Task SetupSpawnsStarterUnitsForEveryPlayerAsync()
     {

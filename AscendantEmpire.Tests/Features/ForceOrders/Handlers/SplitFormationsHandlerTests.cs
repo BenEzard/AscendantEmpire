@@ -274,37 +274,45 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("A Unit by itself is in no Command, so the original Command goes to the first group that has two.")]
-    public async Task ShouldKeepTheCommandForTheFirstGroupWithSeveralUnitsAsync()
+    [Test, Description("Every group is a Force, so each ends in one Command of its own and the first keeps the original, whether its Units are whole, cut or the remainder of a cut one.")]
+    public async Task ShouldPutEveryGroupInItsOwnCommandAsync([Values(0, 1, 2)] int remainderPosition, [Values] bool isFirstOtherCut, [Values] bool isSecondOtherCut)
     {
-        (int commandId, int[] ids) = await SeedCommandAsync(10, 10, 10);
+        const int WHOLE = 10;
+        const int COMPANY = 10;
+        const int PLATOON = 50;
 
-        await SplitAsync(ids, [Kept(ids[0], 10)], [Kept(ids[1], 10), Kept(ids[2], 10)]);
+        (int commandId, int[] ids) = await SeedCommandAsync([PLATOON, .. new[] { isFirstOtherCut, isSecondOtherCut }.Where(isCut => isCut == false).Select(_ => WHOLE)]);
+        var wholeUnitIds = new Queue<int>(ids.Skip(1));
 
-        List<UnitInstance> units = await GetUnitsAsync();
+        List<SplitFormationsPiece[]> groups = [.. new[] { isFirstOtherCut, isSecondOtherCut }
+            .Select(isCut => isCut ? new[] { Cut(ids[0], COMPANY), Cut(ids[0], COMPANY) } : [Kept(wholeUnitIds.Dequeue(), WHOLE)])];
+        int cutTroops = groups.SelectMany(group => group).Where(piece => piece.KeepsOriginal == false).Sum(piece => piece.Size);
+        groups.Insert(remainderPosition, [Kept(ids[0], PLATOON - cutTroops)]);
 
-        Assert.That(units.Select(unit => unit.CommandId), Is.EqualTo(new int?[] { null, commandId, commandId }));
-    }
-
-    [Test, Description("Past orders refer to the Command, so its row outlives its last Unit.")]
-    public async Task ShouldKeepTheCommandRowWhenEveryUnitEndsUpAloneAsync()
-    {
-        (int commandId, int[] ids) = await SeedCommandAsync(10, 10);
-
-        await SplitAsync(ids, [Kept(ids[0], 10)], [Kept(ids[1], 10)]);
+        await SplitAsync(ids, [.. groups]);
 
         List<UnitInstance> units = await GetUnitsAsync();
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(units.Select(unit => unit.CommandId), Is.All.Null);
-            Assert.That(await context.Commands.AnyAsync(command => command.Id == commandId), Is.True);
+            Assert.That(
+                units.GroupBy(unit => unit.CommandId).Select(force => string.Join(",", force.Select(unit => unit.InitialStrength))),
+                Is.EquivalentTo(groups.Select(group => string.Join(",", group.Select(piece => piece.Size)))),
+                "The Units sharing a Command are exactly the groups.");
+            Assert.That(
+                units.Where(unit => unit.CommandId == commandId).Select(unit => unit.InitialStrength),
+                Is.EqualTo(groups[0].Select(piece => piece.Size)),
+                "The first group has the original Command.");
+            Assert.That(
+                units.Select(unit => (unit.Command?.OwnerPlayerId, unit.Command?.GameId, unit.Command?.CampaignMapTileId)),
+                Is.All.EqualTo(((int?)_playerId, (int?)_gameId, (int?)_tileId)));
+            Assert.That(await context.Commands.AnyAsync(command => command.GameId == _gameId && command.Units.Any() == false), Is.False, "No Command is left empty.");
         }
     }
 
-    [Test, Description("Companies cut from one platoon stay separate Units, so two in one Force need a Command.")]
-    public async Task ShouldPutTwoCompaniesCutFromALonePlatoonInANewCommandAsync()
+    [Test, Description("Companies cut from one platoon stay separate Units that share their group's Command.")]
+    public async Task ShouldKeepTwoCompaniesInOneGroupSeparateAsync()
     {
         int platoonId = await SeedUnitAsync(size: 50);
 
@@ -316,25 +324,9 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(units.Select(unit => unit.InitialStrength), Is.EqualTo(new[] { 30, 10, 10 }));
-            Assert.That(units[0].CommandId, Is.Null);
-            Assert.That(units[1].CommandId, Is.Not.Null.And.EqualTo(units[2].CommandId));
+            Assert.That(units[0].CommandId, Is.Not.Null);
+            Assert.That(units[1].CommandId, Is.Not.Null.And.Not.EqualTo(units[0].CommandId).And.EqualTo(units[2].CommandId));
             Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)platoonId, (int?)null)));
-        }
-    }
-
-    [Test, Description("Companies sent off separately are Forces of their own, in no Command.")]
-    public async Task ShouldLeaveSeparateCompaniesOutOfAnyCommandAsync()
-    {
-        int platoonId = await SeedUnitAsync(size: 50);
-
-        await SplitAsync([platoonId], [Kept(platoonId, 30)], [Cut(platoonId, 10)], [Cut(platoonId, 10)]);
-
-        List<UnitInstance> units = await GetUnitsAsync();
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(units, Has.Count.EqualTo(3));
-            Assert.That(units.Select(unit => unit.CommandId), Is.All.Null);
         }
     }
 
@@ -473,9 +465,8 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
             Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo((loneUnitId, commandId)));
             Assert.That(order.Participants.Select(participant => participant.UnitInstanceId), Is.EquivalentTo(units.Select(unit => unit.Id)));
             Assert.That(createdUnitIds, Is.EquivalentTo(newUnitIds));
-            Assert.That(
-                units.Select(unit => unit.CommandId is null ? ((int?)null, (int?)unit.Id) : (unit.CommandId, null)),
-                Is.SubsetOf(spotted.Select(row => (row.CommandId, row.UnitInstanceId))));
+            Assert.That(units.Select(unit => unit.CommandId), Is.Unique.And.All.Not.Null);
+            Assert.That(units.Select(unit => unit.CommandId), Is.SubsetOf(spotted.Select(row => row.CommandId)));
             Assert.That(spotted.Select(row => (row.PlayerId, row.SpottedAtRound, row.SpottedAtTurnSequence)), Is.All.EqualTo((_otherPlayerId, 1, 3)));
         }
     }
@@ -531,7 +522,8 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(units.Select(unit => unit.InitialStrength), Is.EqualTo(new[] { 50, 100, 50 }));
-            Assert.That(units.Select(unit => unit.CommandId), Is.EqualTo(new int?[] { commandId, commandId, null }));
+            Assert.That(units.Take(2).Select(unit => unit.CommandId), Is.All.EqualTo(commandId));
+            Assert.That(units[2].CommandId, Is.Not.Null.And.Not.EqualTo(commandId));
         }
     }
 
@@ -551,7 +543,6 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
             Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)null, (int?)commandId)));
             Assert.That(order.Participants.Where(p => p.Role == ForceOrderParticipantRole.Primary).Select(p => p.UnitInstanceId), Is.EqualTo(new[] { ids[0] }));
             Assert.That(order.Participants.Where(p => p.Role == ForceOrderParticipantRole.Result).Select(p => p.UnitInstanceId), Is.EquivalentTo(new[] { ids[1], units[2].Id }));
-            Assert.That(units[2].CommandId, Is.EqualTo(commandId), "The first group with two Units keeps the Command, new Units included.");
         }
     }
 
@@ -570,10 +561,11 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         List<PlayerSpottedForce> rows = await context.PlayerSpottedForces.AsNoTracking().Where(row => row.GameId == _gameId).ToListAsync();
+        IEnumerable<int?> resultingCommandIds = (await GetUnitsAsync()).Select(unit => unit.CommandId).Distinct();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(rows.Select(row => (row.CommandId, row.UnitInstanceId)), Is.EquivalentTo(new (int?, int?)[] { (commandId, null), (null, ids[2]), (null, ids[3]) }));
+            Assert.That(rows.Select(row => row.CommandId), Is.EquivalentTo(resultingCommandIds));
             Assert.That(rows.Select(row => (row.PlayerId, row.SpottedAtRound, row.SpottedAtTurnSequence)), Is.All.EqualTo((_otherPlayerId, 1, 3)));
         }
     }

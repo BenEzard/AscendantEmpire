@@ -28,7 +28,7 @@ namespace AscendantEmpire.Application.Features.ForceOrders.Handlers;
 /// A request to divide a Force into several where it stands.
 /// </summary>
 /// <param name="UnitInstanceIds">Every Unit of the Force.</param>
-/// <param name="Groups">The Forces to produce. The first with two or more Units keeps the original Command.</param>
+/// <param name="Groups">The Forces to produce. The first keeps the original Command.</param>
 public record SplitFormationsRequest(
     int GameId,
     int PlayerId,
@@ -63,8 +63,8 @@ internal class SplitFormationsRequestValidator : Validator<SplitFormationsReques
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each Unit survives as the piece that keeps the original, and every other piece becomes a new Unit. The original <see cref="Command"/> row is never deleted,
-/// even with no Units left, because past orders refer to it.
+/// Each Unit survives as the piece that keeps the original, and every other piece becomes a new Unit. Every resulting Force is a <see cref="Command"/>, and the
+/// first keeps the original, so a split never leaves a Command with no Units.
 /// </para>
 /// <para>The rules are in <c>docs/design/units/military-organisation.md</c>, "Splitting and merging".</para>
 /// </remarks>
@@ -335,7 +335,7 @@ internal class SplitFormationsHandler(
     }
 
     /// <summary>
-    /// Puts every group of two or more Units in a Command, the first of them in the original one, and leaves lone Units in none.
+    /// Puts every group in a Command: the first in the original one, and each of the others in a new one.
     /// </summary>
     private static void AssignCommands(List<UnitInstance>[] groups, Command? originalCommand)
     {
@@ -343,13 +343,8 @@ internal class SplitFormationsHandler(
 
         foreach (List<UnitInstance> group in groups)
         {
-            Command? command = null;
-
-            if (group.Count > 1)
-            {
-                command = unusedCommand ?? new Command { GameId = group[0].GameId, OwnerPlayerId = group[0].PlayerId, CampaignMapTileId = group[0].CampaignMapTileId };
-                unusedCommand = null;
-            }
+            Command command = unusedCommand ?? new Command { GameId = group[0].GameId, OwnerPlayerId = group[0].PlayerId, CampaignMapTileId = group[0].CampaignMapTileId };
+            unusedCommand = null;
 
             foreach (UnitInstance unit in group)
             {

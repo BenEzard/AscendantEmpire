@@ -396,11 +396,12 @@ internal class ForceLifecycleWriterPersistenceTests : GameSqlServerTestBase
         return await context.CampaignMaps.Where(t => t.GameId == _gameId).OrderBy(t => t.CampaignMapId).Select(t => t.CampaignMapId).FirstAsync();
     }
 
-    /// <summary>A new, unsaved settler belonging to the first player.</summary>
+    /// <summary>A new, unsaved settler belonging to the first player, in a new Command of its own.</summary>
     private UnitInstance NewSettler(int tileId)
     {
         return new UnitInstance
         {
+            Command = new Command { GameId = _gameId, OwnerPlayerId = _playerId, CampaignMapTileId = tileId },
             GameId = _gameId,
             PlayerId = _playerId,
             PopulationAssetId = _civiliansAssetId,

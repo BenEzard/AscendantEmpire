@@ -241,7 +241,9 @@ internal class MakeContactHandlerTests : GameSqlServerTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _gameId, PlayerId = _playerId, UnitInstanceId = unitInstanceId, SpottedAtRound = 1 });
+        int? commandId = await context.UnitInstances.Where(unit => unit.Id == unitInstanceId).Select(unit => unit.CommandId).SingleAsync();
+
+        context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _gameId, PlayerId = _playerId, CommandId = commandId, SpottedAtRound = 1 });
         await context.SaveChangesAsync();
     }
 
@@ -265,7 +267,10 @@ internal class MakeContactHandlerTests : GameSqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        var rows = await context.PlayerSpottedForces.Where(s => s.PlayerId == _playerId).Select(s => new { s.UnitInstanceId, s.AnsweredAtRound }).ToListAsync();
+        var rows = await context.PlayerSpottedForces
+            .Where(s => s.PlayerId == _playerId)
+            .Select(s => new { UnitInstanceId = context.UnitInstances.Where(unit => unit.CommandId == s.CommandId).Select(unit => (int?)unit.Id).Single(), s.AnsweredAtRound })
+            .ToListAsync();
 
         return [.. rows.Select(row => (row.UnitInstanceId, row.AnsweredAtRound))];
     }

@@ -174,7 +174,7 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        UnitInstance[] forces = [NewForce(), NewForce()];
+        UnitInstance[] forces = [NewForce(NewCommand()), NewForce(NewCommand())];
 
         ServiceResultBase result = await _writer.CreateAsync(context, forces, playerTurnId: null);
 
@@ -194,7 +194,7 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        ServiceResultBase result = await _writer.CreateAsync(context, [NewForce()], _PLAYER_TURN_ID);
+        ServiceResultBase result = await _writer.CreateAsync(context, [NewForce(NewCommand())], _PLAYER_TURN_ID);
 
         await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
 
@@ -211,7 +211,7 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        UnitInstance existingForce = NewForce();
+        UnitInstance existingForce = NewForce(NewCommand());
         existingForce.Id = _FORCE_ID;
 
         ServiceResultBase result = await _writer.CreateAsync(context, [existingForce], playerTurnId: null);
@@ -220,6 +220,49 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
         {
             Assert.That(result.HasSucceeded, Is.False);
             Assert.That(context.ChangeTracker.Entries(), Is.Empty);
+        }
+    }
+
+    [Test, Description("A Unit with no Command is refused before anything is staged or a sequence is spent, along with any Unit beside it, so a path that forgets one fails loudly.")]
+    public async Task ShouldWriteNothingWhenAUnitHasNoCommandAsync([Values] bool isDuringATurn, [Values] bool isBesideAUnitInACommand)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance[] forces = isBesideAUnitInACommand ? [NewForce(NewCommand()), NewForce()] : [NewForce()];
+
+        ServiceResultBase result = await _writer.CreateAsync(context, forces, isDuringATurn ? _PLAYER_TURN_ID : null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(context.ChangeTracker.Entries(), Is.Empty);
+            await _playerTurnService.DidNotReceive().AllocateSequenceAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Test, Description("A Unit may join a Command that is already saved, naming it only by id, or bring a new one that has no id yet.")]
+    public async Task ShouldCreateAUnitInASavedOrANewCommandAsync([Values] bool isCommandSaved)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Command command = NewCommand();
+        UnitInstance force = NewForce(isCommandSaved ? null : command);
+
+        if (isCommandSaved)
+        {
+            context.Commands.Add(command);
+            await context.SaveChangesAsync();
+            force.CommandId = command.Id;
+        }
+
+        ServiceResultBase result = await _writer.CreateAsync(context, [force], playerTurnId: null);
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+            Assert.That((await verify.UnitInstances.SingleAsync()).CommandId, Is.EqualTo((await verify.Commands.SingleAsync()).Id));
         }
     }
 
@@ -444,11 +487,17 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
             .Returns(ServiceResult<TurnSequenceBlock>.Fail($"Player Turn Id {_PLAYER_TURN_ID} does not exist or has already ended."));
     }
 
+    private static Command NewCommand()
+    {
+        return new Command { GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _START_TILE_ID };
+    }
+
     /// <summary>A new, unsaved Force on the start tile.</summary>
-    private static UnitInstance NewForce()
+    private static UnitInstance NewForce(Command? command = null)
     {
         return new UnitInstance
         {
+            Command = command,
             GameId = _GAME_ID,
             PlayerId = _PLAYER_ID,
             CampaignMapTileId = _START_TILE_ID,

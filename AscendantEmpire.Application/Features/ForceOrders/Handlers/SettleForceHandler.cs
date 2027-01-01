@@ -4,6 +4,8 @@ using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.ForceOrders.Classes;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
@@ -73,7 +75,8 @@ internal class SettleForceHandler(
     IOwnCampaignTurnService ownCampaignTurnService,
     IForceContextActionService contextActionService,
     IForceLifecycleWriter forceLifecycleWriter,
-    IStructureLifecycleWriter structureLifecycleWriter
+    IStructureLifecycleWriter structureLifecycleWriter,
+    ISpottingService spottingService
 ) : IRequestHandler<SettleForceRequest, ServiceResult<SettleForceResult>>
 {
     public async Task<ServiceResult<SettleForceResult>> Handle(SettleForceRequest request, CancellationToken cancelToken)
@@ -141,6 +144,18 @@ internal class SettleForceHandler(
         }
 
         (int playerTurnId, int roundNumber) = turnResult.SuccessValue;
+
+        // A builder takes no orders, so it would hold the rest of its Command in place. A Unit with no troops left is still a member.
+        bool sharesCommand = force.CommandId is int commandId
+            && await context.UnitInstances.AnyAsync(unit => unit.CommandId == commandId && unit.Id != force.Id, cancelToken);
+
+        if (sharesCommand)
+        {
+            logger.LogInformation("Refused to found a {Tier} with Unit Instance Id {UnitInstanceId}, which shares Command Id {CommandId} with other Units.",
+                request.Tier, force.Id, force.CommandId);
+
+            return ServiceResult<SettleForceResult>.Fail("These settlers are in a command with other units. Split them off before founding a settlement.");
+        }
 
         // The rules themselves, re-run.
         ServiceResult<ForceActionAvailability> availabilityResult = await contextActionService.EvaluateActionAsync(
@@ -407,6 +422,7 @@ internal class SettleForceHandler(
     /// </summary>
     /// <remarks>
     /// The split-off builder takes the founder's movement, so it builds this Turn with what the founder had - the same input the opening rate was worked out from.
+    /// It gets a Command of its own, spotted by everyone who had spotted the founder's.
     /// </remarks>
     private async Task<ServiceResultBase> SetUpBuilderAsync(
         AscendantEmpireContext context,
@@ -442,10 +458,22 @@ internal class SettleForceHandler(
             CampaignMovementAtTurnStart = founder.CampaignMovementAtTurnStart,
             CampaignMovementReplenishedOnRound = founder.CampaignMovementReplenishedOnRound,
             Name = null,
-            CommandId = null,
+            Command = new Command { GameId = founder.GameId, OwnerPlayerId = founder.PlayerId, CampaignMapTileId = founder.CampaignMapTileId },
             BuildingStructureInstanceId = structureInstanceId
         };
 
-        return await forceLifecycleWriter.CreateAsync(context, [builder], playerTurnId, cancelToken);
+        ServiceResultBase createResult = await forceLifecycleWriter.CreateAsync(context, [builder], playerTurnId, cancelToken);
+
+        if (createResult.HasSucceeded)
+        {
+            await spottingService.CopySpottingAsync(
+                context,
+                founder.GameId,
+                ForceKey.Of(founder.Id, founder.CommandId),
+                [ForceKey.Of(builder.Id, builder.CommandId)],
+                cancelToken);
+        }
+
+        return createResult;
     }
 }

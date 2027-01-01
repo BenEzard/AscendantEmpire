@@ -387,7 +387,7 @@ internal class CreateCommandHandlerTests :GameSqlServerTestBase
         Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.Created), () => string.Join("; ", result.Errors));
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        Command command = await context.Commands.AsNoTracking().Include(c => c.Units).SingleAsync(c => c.GameId == _gameId);
+        Command command = await context.Commands.AsNoTracking().Include(c => c.Units).SingleAsync(c => c.Units.Any(unit => unit.HomeSettlementId == settlementId));
 
         using (Assert.EnterMultipleScope())
         {
@@ -438,7 +438,7 @@ internal class CreateCommandHandlerTests :GameSqlServerTestBase
             Assert.That(result.StatusCode, Is.EqualTo(ServiceResultStatus.GenericError));
             Assert.That(result.Errors, Has.All.StartsWith("Settler: "), "The refusal names the Unit at fault.");
             Assert.That(await context.UnitInstances.AnyAsync(u => u.HomeSettlementId == settlementId), Is.False);
-            Assert.That(await context.Commands.AnyAsync(c => c.GameId == _gameId), Is.False);
+            Assert.That(await context.Commands.AnyAsync(c => c.GameId == _gameId && c.Units.Any() == false), Is.False, "No empty Command is left behind.");
         }
     }
 

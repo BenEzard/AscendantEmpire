@@ -344,7 +344,7 @@ It costs every Unit of the Force its whole turn, and a Force in battle cannot be
 
 ### A Command
 
-A Command is divided between its Units, and any of those Units can be cut in the same split. Each resulting Force of two or more Units is a Command, and a Unit left by itself is in none.
+A Command is divided between its Units, and any of those Units can be cut in the same split. Each resulting Force is a Command, even one of a single Unit. The first keeps the original Command, with its name, and each of the others gets a new one.
 
 ### Commissioned
 

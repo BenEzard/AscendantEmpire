@@ -264,7 +264,7 @@ The dialog posts to `POST /force-orders/split-formations`: every Unit of the For
 
 Each Unit survives as the piece that keeps the original. The other pieces are created through `IForceLifecycleWriter`, which records each in `MovementHistory` as a `Created` event, or a player watching the ground would never learn of them.
 
-The first resulting Force with two or more Units keeps the original Command, any other such Force gets a new one, and a Unit left by itself is in none. A Command that a split leaves with no Units stays as a row, because past orders refer to it. One whose last Unit is destroyed or absorbed is deleted instead, along with its orders. Everyone who could see the original Force can see each resulting one, and every Unit's movement is spent. One completed `ForceOrder` is written against the original Force, with the first resulting Force's Units as `Primary` participants and the others as `Result`.
+The first resulting Force keeps the original Command and every other gets a new one, even a Unit by itself, so a split never leaves a Command empty. A Command whose last Unit is destroyed or absorbed is deleted, along with its orders. Everyone who could see the original Force can see each resulting one, and every Unit's movement is spent. One completed `ForceOrder` is written against the original Force, with the first resulting Force's Units as `Primary` participants and the others as `Result`.
 
 ## The settlement strategies — Create Village and Establish Camp (UD-56)
 

@@ -33,6 +33,8 @@ name sent for one that is not named, so the rule cannot be sidestepped by a clie
 
 **One settler, not a selection.** A settlement takes one name and one founding cohort, so there is nowhere to put a second of either; a selection of several forces is turned away rather than pooled.
 
+**Settlers sharing a Command split off first.** Founding acts on one Unit, and a builder has to stay put, so settlers in a Command with other Units are refused and the player is told to split them off. A Unit with no troops left still counts as one of the others. The server refuses this before anything changes.
+
 The order is judged by re-running the very strategy that rendered the button, so a refusal's wording is
 the one the disabled button would have shown. The rules themselves — the capability, the troop minimum,
 the terrain, the movement — are in
@@ -62,9 +64,9 @@ settlement row records only who *founded* it, which never changes.
 
 ### What the founding costs
 
-A **village** takes everyone who founds it, however many they are: the whole force becomes its builder, and its standing orders are cleared.
+A **village** takes everyone who founds it, however many they are: the whole force becomes its builder in the Command it already has, and its standing orders are cleared.
 
-A **camp** is a party that stopped rather than a force that ended, so a column strong enough to spare them drops one off and marches on. When the force holds at least **twice the camp minimum** — 50, for a minimum of 25 — exactly 25 are split off into a new force on the same tile, which builds the camp, and the rest keep their movement and their orders. Below that, the whole force builds the camp like a village.
+A **camp** is a party that stopped rather than a force that ended, so a column strong enough to spare them drops one off and marches on. When the force holds at least **twice the camp minimum** — 50, for a minimum of 25 — exactly 25 are split off into a new force on the same tile, which builds the camp, and the rest keep their Command, their movement and their orders. The new force has a Command of its own, spotted by every player who had spotted the party it left. Below that, the whole force builds the camp like a village.
 
 The threshold is twice the minimum because that is the same as saying *the founders only split off when
 what remains could still found another camp*. That is what settles the boundary: at exactly 50 the

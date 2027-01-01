@@ -857,7 +857,7 @@ internal class GameSetupService(
                 UnlockedOnRound = 0,
             }));
 
-            // One unit of each starter template, at the player's start tile, at its tag's default size, all healthy, raised from the player's own civilians.
+            // One unit of each starter template in a Command of its own, at the player's start tile, at its tag's default size, all healthy, raised from the player's own civilians.
             startingForces.AddRange(startersToSpawn.Select(starter => new UnitInstance
             {
                 GameId = gameId,
@@ -875,6 +875,7 @@ internal class GameSetupService(
                 // Setup opens the Queue on the first Round and StartGameAsync runs that Round's start-of-Turn pipeline straight afterwards.
                 // Stamping the starters as already granted for it is what stops them being handed a second allowance before anybody has played.
                 CampaignMovementReplenishedOnRound = _FIRST_ROUND_NUMBER,
+                Command = new Command { GameId = gameId, OwnerPlayerId = player.Id, CampaignMapTileId = startTile.CampaignMapId },
             }));
         }
 

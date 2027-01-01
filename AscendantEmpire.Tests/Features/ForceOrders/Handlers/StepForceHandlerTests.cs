@@ -12,6 +12,7 @@ using AscendantEmpire.Application.Features.Maps.CampaignMaps.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
@@ -27,6 +28,7 @@ using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Technologies;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 using AscendantEmpire.Tests.Features.Maps.CampaignMaps;
 
 using Microsoft.EntityFrameworkCore;
@@ -295,7 +297,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
     }
 
     /// <summary>Compiles the template with a movement domain and allowance, defaulting to a land Force with a full turn's movement.</summary>
-    private async Task CompileTemplateAsync(DomainType movementDomain = DomainType.Land, long campaignMovementPoints = _CAMPAIGN_MOVEMENT_POINTS)
+    private async Task CompileTemplateAsync(DomainType movementDomain = DomainType.Land, long campaignMovementPoints = _CAMPAIGN_MOVEMENT_POINTS, Tag? organisationTag = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -306,7 +308,8 @@ internal class StepForceHandlerTests : InMemoryTestBase
             MapImagePath = "warrior.png",
             BodyComponentId = 1,
             MovementDomain = movementDomain,
-            CampaignMovementPoints = campaignMovementPoints
+            CampaignMovementPoints = campaignMovementPoints,
+            OrganisationTag = organisationTag
         });
 
         await context.SaveChangesAsync();
@@ -720,6 +723,24 @@ internal class StepForceHandlerTests : InMemoryTestBase
             Assert.That(result.Errors, Has.One.StartsWith($"Warrior #{_FORCE_ID}: "));
             Assert.That(result.Errors, Has.One.StartsWith($"Warrior #{_OTHER_MEMBER_ID}: "));
         }
+    }
+
+    [Test, Description("With one Unit there is nobody else to be at fault, so a refusal calls it what the map does.")]
+    public async Task ShouldNameACommandOfOneUnitAsTheMapDoesAsync([Values(null, "First Army")] string? commandName, [Values] LeadershipModel leadershipModel)
+    {
+        await CompileTemplateAsync(organisationTag: new Tag { Code = "warrior", DisplayName = "Warrior", TagType = TagType.MilitaryOrganisationalGroup, LeadershipModel = leadershipModel });
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.Commands.Add(new Command { Id = _COMMAND_ID, GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = TileId(_START_X, _START_Y), Name = commandName });
+            await context.SaveChangesAsync();
+        }
+
+        await AddForceAsync(commandId: _COMMAND_ID, name: null);
+
+        ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.North);
+
+        Assert.That(result.Errors.Single(), Does.StartWith($"{ForceNaming.Describe(commandName, unitCount: 1, "Warrior", leadershipModel)}: "));
     }
 
     [Test, Description("A Command attacks with every Unit in it, each already moved and paid for.")]

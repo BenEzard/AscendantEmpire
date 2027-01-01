@@ -257,16 +257,11 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        var command = new Command { GameId = _gameId, OwnerPlayerId = _actingPlayerId, CampaignMapTileId = TileId(6, 1) };
-        context.Commands.Add(command);
-        await context.SaveChangesAsync();
+        int? commandId = await ReadCommandIdAsync(context, _settlerId);
 
         await context.UnitInstances
             .Where(unit => unit.Id == _settlerId)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(unit => unit.CommandId, command.Id).SetProperty(unit => unit.CampaignMapTileId, TileId(6, 1)));
-        await context.PlayerSpottedForces
-            .Where(row => row.UnitInstanceId == _settlerId)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.UnitInstanceId, (int?)null).SetProperty(row => row.CommandId, command.Id));
+            .ExecuteUpdateAsync(setters => setters.SetProperty(unit => unit.CampaignMapTileId, TileId(6, 1)));
 
         var writer = new ForceLifecycleWriter(
             NullLogger<ForceLifecycleWriter>.Instance,
@@ -284,7 +279,8 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(await context.Commands.AnyAsync(c => c.Id == command.Id), Is.False, "The Command has to be gone for this test to mean anything.");
+            Assert.That(commandId, Is.Not.Null);
+            Assert.That(await context.Commands.AnyAsync(command => command.Id == commandId), Is.False, "The Command has to be gone for this test to mean anything.");
             Assert.That(report.RecipientPlayerId, Is.EqualTo(_watchingPlayerId));
             Assert.That(report.SubjectUnitInstanceId, Is.EqualTo(_settlerId));
             Assert.That(report.DestroyedInView, Is.True);
@@ -531,18 +527,26 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         int roundNumber = await context.PlayerTurns.Where(turn => turn.Id == _playerTurnId).Select(turn => turn.RoundNumber).SingleAsync();
+        int? commandId = await ReadCommandIdAsync(context, unitInstanceId);
 
         context.PlayerSpottedForces.Add(new PlayerSpottedForce
         {
             GameId = _gameId,
             PlayerId = _watchingPlayerId,
-            UnitInstanceId = unitInstanceId,
+            UnitInstanceId = commandId is null ? unitInstanceId : null,
+            CommandId = commandId,
             SpottedAtRound = roundNumber - roundsEarlier,
             SpottedOnPlayerTurnId = spottedOnPlayerTurnId,
             SpottedAtTurnSequence = spottedAtTurnSequence
         });
 
         await context.SaveChangesAsync();
+    }
+
+    /// <summary>The Command a Unit is in, or null when no such Unit exists.</summary>
+    private static Task<int?> ReadCommandIdAsync(AscendantEmpireContext context, int unitInstanceId)
+    {
+        return context.UnitInstances.Where(unit => unit.Id == unitInstanceId).Select(unit => unit.CommandId).SingleOrDefaultAsync();
     }
 
     /// <summary>Gives a Player an earlier sighting of the acting Player's Settler.</summary>
@@ -581,10 +585,13 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
+        int? commandId = await ReadCommandIdAsync(context, unitInstanceId);
+
         context.MovementHistory.AddRange(events.Select(historyEvent => new MovementHistory
         {
             GameId = _gameId,
             UnitInstanceId = unitInstanceId,
+            CommandId = commandId,
             PlayerId = ownerPlayerId,
             UnitTemplateId = _settlerTemplateId,
             EventType = historyEvent.EventType,

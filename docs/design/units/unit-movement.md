@@ -320,12 +320,12 @@ for supply chains and the other support types.
 A Command moves as one Force: a step takes every Unit in it, and the Command's own tile, together or not at all. It moves at the speed of its **slowest** Unit — `MIN(members)`, derived on read rather than stored.
 
 - Each Unit pays its own movement domain's cost for the tile, from its own remaining movement. A Command holds one domain, so today that is the same price for every Unit.
-- The step is refused whole, naming each Unit at fault, if any Unit has no troops, has no movement left, is in battle, is building, cannot enter the tile, or would be held there too long.
+- The step is refused whole, naming each Unit at fault, or the Force where it holds one Unit, if any Unit has no troops, has no movement left, is in battle, is building, cannot enter the tile, or would be held there too long.
 - Each Unit gets its own `Moved` history row. The rows of one step share a turn sequence number, and spotting rolls once, for the Command.
 - Stepping onto a spotted enemy attacks with every Unit in the Command.
 - The map and the needs-orders list each show a Command as one Force: its total troops, its lowest remaining movement and its strongest Unit's picture. A spotted enemy Command is shown the same way, with its movement masked.
 - The selection bar shows each Unit of a Command, with [a border around them](force-selection-toolbar.md#a-command-is-a-bordered-group-of-units), and selects them together.
-- Founding a settlement and cancelling an activity act on a single Unit, so the client offers them to a Command only while it holds one Unit.
+- Founding a settlement and cancelling an activity act on a single Unit, so the client offers them to a Command only while it holds one Unit. The server also refuses a founding by a Unit that shares its Command.
 
 **Design, not built.** Where a Unit cannot enter a tile, the player can **separate** it from the Command and move the rest.
 

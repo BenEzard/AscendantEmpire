@@ -300,7 +300,7 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
         await setup.SaveChangesAsync();
 
         // Spotted, so the masking is what decides the answer rather than the rival being hidden altogether.
-        await SpotAsync(gameId, viewer.Id, unitInstanceId: rivalForce.Id, commandId: null);
+        await SpotAsync(gameId, viewer.Id, rivalForce.CommandId);
 
         ServiceResultBase.ServiceResult<IReadOnlyCollection<ObserverSight>> result =
             await _mediator.Send(new GetPlayerCampaignMapRequest(gameId, viewer.Id, LoadWholeMap: true));
@@ -378,7 +378,7 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
 
         await setup.SaveChangesAsync();
 
-        await SpotAsync(gameId, viewer.Id, unitInstanceId: rivalBuilder.Id, commandId: null);
+        await SpotAsync(gameId, viewer.Id, rivalBuilder.CommandId);
 
         ServiceResultBase.ServiceResult<IReadOnlyCollection<ObserverSight>> result =
             await _mediator.Send(new GetPlayerCampaignMapRequest(gameId, viewer.Id));
@@ -503,7 +503,7 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
         int gameId = await SetupSecondGameAsync();
         (Player viewer, List<UnitInstance> rivalForces) = await ParkRivalForcesOnTheViewerAsync(gameId, count: 1);
 
-        await SpotAsync(gameId, viewer.Id, unitInstanceId: rivalForces[0].Id, commandId: null);
+        await SpotAsync(gameId, viewer.Id, rivalForces[0].CommandId);
 
         List<ObservedForce> reported = await ReportedForcesAsync(gameId, viewer.Id);
 
@@ -530,7 +530,7 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
         (Player viewer, List<UnitInstance> rivalForces) = await ParkRivalForcesOnTheViewerAsync(gameId, count: 2);
 
         int commandId = await PutUnderACommandAsync(rivalForces);
-        await SpotAsync(gameId, viewer.Id, unitInstanceId: null, commandId: commandId);
+        await SpotAsync(gameId, viewer.Id, commandId);
 
         List<ObservedForce> reported = await ReportedForcesAsync(gameId, viewer.Id);
 
@@ -546,7 +546,7 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
         int gameId = await SetupSecondGameAsync();
         (Player viewer, List<UnitInstance> rivalForces) = await ParkRivalForcesOnTheViewerAsync(gameId, unitCount);
         int commandId = await PutUnderACommandAsync(rivalForces);
-        await SpotAsync(gameId, viewer.Id, unitInstanceId: null, commandId: commandId);
+        await SpotAsync(gameId, viewer.Id, commandId);
 
         int rivalId = rivalForces[0].PlayerId;
         string rivalFaction;
@@ -607,11 +607,11 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
         return command.Id;
     }
 
-    private async Task SpotAsync(int gameId, int playerId, int? unitInstanceId, int? commandId)
+    private async Task SpotAsync(int gameId, int playerId, int? commandId)
     {
         await using AscendantEmpireContext setup = await DbFactory.CreateDbContextAsync();
 
-        setup.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = gameId, PlayerId = playerId, UnitInstanceId = unitInstanceId, CommandId = commandId, SpottedAtRound = 1 });
+        setup.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = gameId, PlayerId = playerId, CommandId = commandId, SpottedAtRound = 1 });
 
         await setup.SaveChangesAsync();
     }

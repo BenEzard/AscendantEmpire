@@ -453,8 +453,9 @@ internal class StructureSightingFoldServiceTests : GameSqlServerTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         int roundNumber = await context.PlayerTurns.Where(turn => turn.Id == _playerTurnId).Select(turn => turn.RoundNumber).SingleAsync();
+        int? commandId = await context.UnitInstances.Where(unit => unit.Id == _settlerId).Select(unit => unit.CommandId).SingleAsync();
 
-        context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _gameId, PlayerId = _watchingPlayerId, UnitInstanceId = _settlerId, SpottedAtRound = roundNumber });
+        context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _gameId, PlayerId = _watchingPlayerId, CommandId = commandId, SpottedAtRound = roundNumber });
 
         await context.SaveChangesAsync();
     }

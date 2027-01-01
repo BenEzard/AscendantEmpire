@@ -11,6 +11,7 @@ using AscendantEmpire.Application.Features.Maps.CampaignMaps.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps;
@@ -21,6 +22,7 @@ using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -137,10 +139,14 @@ internal class StepForceHandler(
             return ServiceResult<StepForceResult>.Fail(error);
         }
 
+        ForceMovementProfile forceProfile = profilesByTemplateId[force.UnitTemplateId];
+        string forceName = ForceNaming.Describe(force.Command?.Name, units.Count, forceProfile.TemplateName, forceProfile.LeadershipModel);
+
+        // A Unit by itself goes by the Force's name. Among several, the player needs telling which one is at fault.
         List<SteppingUnit> steppingUnits =
         [
             .. units.Select(unit => (Unit: unit, Profile: profilesByTemplateId[unit.UnitTemplateId]))
-                .Select(entry => new SteppingUnit(entry.Unit, entry.Profile, DescribeUnit(entry.Unit, entry.Profile.TemplateName)))
+                .Select(entry => new SteppingUnit(entry.Unit, entry.Profile, units.Count == 1 ? forceName : DescribeUnit(entry.Unit, entry.Profile.TemplateName)))
         ];
 
         ServiceResult<StepForceResult>? readinessRefusal = RefuseIfAnyUnitCannot(steppingUnits, GetReadinessRefusal);
@@ -247,7 +253,7 @@ internal class StepForceHandler(
         }
 
         // Who is already standing on the tile decides whether this is a move or an attack. Both reads come before anything is staged, so refusing here leaves nothing to undo.
-        ServiceResult<StepForceResult>? battleRefusal = await ValidateNoBattleIsUnderWayAsync(context, request, force, targetTile.CampaignMapId, target, cancelToken);
+        ServiceResult<StepForceResult>? battleRefusal = await ValidateNoBattleIsUnderWayAsync(context, request, force, forceName, targetTile.CampaignMapId, target, cancelToken);
         if (battleRefusal is not null)
         {
             return battleRefusal;
@@ -272,7 +278,7 @@ internal class StepForceHandler(
 
         if (moveResult.HasSucceeded == false)
         {
-            string error = $"{DescribeForce(force)} could not be moved, because the step could not be recorded.";
+            string error = $"{forceName} could not be moved, because the step could not be recorded.";
             logger.LogWarning("{Error} Unit Instance Id {UnitInstanceId}. Errors: {Errors}", error, force.Id, string.Join("; ", moveResult.Errors));
             return ServiceResult<StepForceResult>.Fail(moveResult.Errors.Prepend(error));
         }
@@ -294,7 +300,7 @@ internal class StepForceHandler(
 
         if (spottingResult.HasSucceeded == false)
         {
-            string error = $"{DescribeForce(force)} could not be moved, because who saw the step could not be worked out.";
+            string error = $"{forceName} could not be moved, because who saw the step could not be worked out.";
             logger.LogWarning("{Error} Unit Instance Id {UnitInstanceId}. Errors: {Errors}", error, force.Id, string.Join("; ", spottingResult.Errors));
             return ServiceResult<StepForceResult>.Fail(spottingResult.Errors.Prepend(error));
         }
@@ -332,7 +338,7 @@ internal class StepForceHandler(
 
             if (battleResult.HasSucceeded == false)
             {
-                string error = $"{DescribeForce(force)} could not attack {target.Describe()}.";
+                string error = $"{forceName} could not attack {target.Describe()}.";
                 logger.LogWarning("{Error} Unit Instance Id {UnitInstanceId}. Errors: {Errors}", error, force.Id, string.Join("; ", battleResult.Errors));
                 return ServiceResult<StepForceResult>.Fail(battleResult.Errors.Prepend(error));
             }
@@ -480,6 +486,7 @@ internal class StepForceHandler(
         AscendantEmpireContext context,
         StepForceRequest request,
         UnitInstance force,
+        string forceName,
         int targetTileId,
         MovementTargetTile target,
         CancellationToken cancelToken)
@@ -495,7 +502,7 @@ internal class StepForceHandler(
 
         // TODO COMM-4: Join the Battle through IBattleLifecycleWriter.JoinAsync rather than refusing the step. A Player already fighting there reinforces their side; one allied with neither
         // side enters as a new one, placed on the battle map edge matching their step direction.
-        string error = $"A battle is already under way on {target.Describe()}, so {DescribeForce(force)} cannot enter it yet.";
+        string error = $"A battle is already under way on {target.Describe()}, so {forceName} cannot enter it yet.";
         logger.LogInformation("Unit Instance Id {UnitInstanceId} refused entry to {Tile}: a Battle is already under way there.", force.Id, target.Describe());
 
         return ServiceResult<StepForceResult>.Fail(error);
@@ -713,6 +720,7 @@ internal class StepForceHandler(
                 compiled.MovementDomain,
                 compiled.CampaignMovementPoints,
                 compiled.DisplayName,
+                LeadershipModel = compiled.OrganisationTag == null ? null : compiled.OrganisationTag.LeadershipModel,
                 TagCodes = compiled.Capabilities.Select(capability => capability.TagCode).ToList()
             })
             .ToDictionaryAsync(
@@ -721,21 +729,9 @@ internal class StepForceHandler(
                     row.MovementDomain,
                     row.CampaignMovementPoints,
                     row.DisplayName,
+                    row.LeadershipModel,
                     SwimmingRules.AddLearnedTags(row.TagCodes, hasDiscoveredSwimming)),
                 cancelToken);
-    }
-
-    /// <summary>
-    /// Names a Force for a player-facing message, preferring the name it was given over its bare id. A Unit in a Command is named as the Command.
-    /// </summary>
-    private static string DescribeForce(UnitInstance force)
-    {
-        if (force.Command is Command command)
-        {
-            return string.IsNullOrWhiteSpace(command.Name) ? $"Command #{command.Id}" : command.Name;
-        }
-
-        return string.IsNullOrWhiteSpace(force.Name) ? $"Force #{force.Id}" : force.Name;
     }
 
     /// <summary>
@@ -758,6 +754,12 @@ internal class StepForceHandler(
     /// <param name="MovementDomain">Which terrain it can cross, and so which movement strategy judges its steps.</param>
     /// <param name="CampaignMovementPoints">Its full allowance for a turn, raw on the Scale 1,000 convention.</param>
     /// <param name="TemplateName">The template's display name.</param>
+    /// <param name="LeadershipModel">How its organisation is led, which decides how a Force of one Unit is named.</param>
     /// <param name="TagCodes">Its compiled capabilities, plus what its Player has learned.</param>
-    private sealed record ForceMovementProfile(DomainType MovementDomain, long CampaignMovementPoints, string TemplateName, IReadOnlyCollection<string> TagCodes);
+    private sealed record ForceMovementProfile(
+        DomainType MovementDomain,
+        long CampaignMovementPoints,
+        string TemplateName,
+        LeadershipModel? LeadershipModel,
+        IReadOnlyCollection<string> TagCodes);
 }

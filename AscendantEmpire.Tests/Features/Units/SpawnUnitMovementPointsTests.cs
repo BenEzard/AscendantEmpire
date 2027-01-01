@@ -121,6 +121,47 @@ internal class SpawnUnitMovementPointsTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Units spawned one after another are separate Forces, even on one tile, so each has a Command of its own matching its owner, game and tile.")]
+    public async Task ShouldPutEachSpawnedUnitInACommandOfItsOwnAsync()
+    {
+        int gameId = await SetupGameAsync();
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Player player = await context.Players.Where(p => p.GameId == gameId).OrderBy(p => p.Id).FirstAsync();
+        int settlerTemplateId = (await context.UnitTemplates.SingleAsync(t => t.Code == "SETTLER")).Id;
+        int[] unitIdsBefore = await context.UnitInstances.Where(u => u.GameId == gameId).Select(u => u.Id).ToArrayAsync();
+
+        for (int i = 0; i < 2; i++)
+        {
+            ServiceResultBase result = await _mediator.Send(new SpawnUnitRequest(
+                GameId: gameId,
+                PlayerId: player.Id,
+                XCoord: 2,
+                YCoord: 1,
+                UnitTemplateId: settlerTemplateId,
+                InitialStrength: _SETTLER_SPAWN_SIZE,
+                HealthyCount: _SETTLER_SPAWN_SIZE,
+                InjuredCount: 0));
+
+            Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+        }
+
+        List<UnitInstance> spawned = await context.UnitInstances
+            .AsNoTracking()
+            .Include(u => u.Command)
+            .Where(u => u.GameId == gameId && unitIdsBefore.Contains(u.Id) == false)
+            .ToListAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                spawned.Select(unit => (unit.Command?.OwnerPlayerId, unit.Command?.GameId, unit.Command?.CampaignMapTileId)),
+                Is.EqualTo(spawned.Select(unit => ((int?)unit.PlayerId, (int?)unit.GameId, (int?)unit.CampaignMapTileId))));
+            Assert.That(spawned.Select(unit => unit.CommandId), Is.Unique.And.Exactly(2).Items);
+        }
+    }
+
     [Test, Description("A spawned Unit starts with the campaign movement of its template's compiled snapshot and is stamped for the current Round, rather than sitting at the column defaults of zero.")]
     public async Task SpawnGivesTheUnitItsTemplatesFullMovementAsync()
     {

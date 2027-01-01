@@ -315,6 +315,62 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("A builder split off is a Force of its own, in a new Command spotted by whoever had spotted the party; a party that stays whole keeps its Command.")]
+    public async Task ShouldLeaveTheBuilderInACommandOfItsOwnAsync([Values(SettlementTier.Camp, SettlementTier.Village)] SettlementTier tier, [Values(1, 4)] int campsWorthOfTroops)
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        int settlerId = await SeedSettlerAsync(healthyCount: _CAMP_MINIMUM_TROOPS * campsWorthOfTroops);
+        int commandId = await ReadCommandIdAsync(settlerId);
+
+        await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
+        {
+            arrange.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _gameId, PlayerId = _otherPlayerId, CommandId = commandId, SpottedAtRound = 1, SpottedAtTurnSequence = 3 });
+            await arrange.SaveChangesAsync();
+        }
+
+        ServiceResult<SettleForceResult> result = await HandleAsync(settlerId, tier, tier == SettlementTier.Village ? "Riverhold" : null);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance builder = await context.UnitInstances.Include(unit => unit.Command).SingleAsync(unit => unit.GameId == _gameId && unit.BuildingStructureInstanceId != null);
+        List<PlayerSpottedForce> spotted = await context.PlayerSpottedForces.Where(row => row.GameId == _gameId).ToListAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(builder.CommandId == commandId, Is.EqualTo(builder.Id == settlerId), "Only a builder split off gets a new Command.");
+            Assert.That(await ReadCommandIdAsync(settlerId), Is.EqualTo(commandId));
+            Assert.That(
+                (builder.Command?.OwnerPlayerId, builder.Command?.GameId, builder.Command?.CampaignMapTileId),
+                Is.EqualTo(((int?)_playerId, (int?)_gameId, (int?)_tileId)));
+            Assert.That(spotted.Select(row => row.CommandId), Is.EquivalentTo(new int?[] { commandId, builder.CommandId }.Distinct()));
+            Assert.That(spotted.Select(row => (row.PlayerId, row.SpottedAtRound, row.SpottedAtTurnSequence)), Is.All.EqualTo((_otherPlayerId, 1, 3)));
+        }
+    }
+
+    [Test, Description("Settlers sharing a Command have to be split off first, and a refusal changes nothing; a companion with no troops left is still in the Command.")]
+    public async Task ShouldRefuseSettlersSharingACommandAsync([Values(SettlementTier.Camp, SettlementTier.Village)] SettlementTier tier, [Values(0, 1, 100)] int companionTroops)
+    {
+        int playerTurnId = await OpenFirstPlayerTurnAsync(_gameId);
+        ItIsThisPlayersTurn(playerTurnId, roundNumber: 1);
+
+        int settlerId = await SeedSettlerAsync();
+        await SeedSettlerAsync(healthyCount: companionTroops, commandId: await ReadCommandIdAsync(settlerId));
+        string before = await DescribeGameAsync(playerTurnId);
+
+        ServiceResult<SettleForceResult> result = await HandleAsync(settlerId, tier, tier == SettlementTier.Village ? "Riverhold" : null);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.HasSucceeded, Is.False);
+            Assert.That(result.Errors, Has.One.Contains("Split them off"));
+            Assert.That(await DescribeGameAsync(playerTurnId), Is.EqualTo(before));
+        }
+    }
+
     [Test, Description("The settlers split off to build a camp are the same people as the column they left, so the cohort's status, nationality and control clock carry into the builder.")]
     public async Task ShouldCarryTheCohortIntoTheCampBuilderAsync()
     {
@@ -1130,15 +1186,55 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             new OwnCampaignTurnService(NullLogger<OwnCampaignTurnService>.Instance, _campaignTurnService),
             _contextActionService,
             new ForceLifecycleWriter(NullLogger<ForceLifecycleWriter>.Instance, playerTurnService, provisioningService),
-            new StructureLifecycleWriter(NullLogger<StructureLifecycleWriter>.Instance, playerTurnService));
+            new StructureLifecycleWriter(NullLogger<StructureLifecycleWriter>.Instance, playerTurnService),
+            new SpottingService(
+                NullLogger<SpottingService>.Instance,
+                Substitute.For<ISightDataReader>(),
+                Substitute.For<IFieldOfViewService>(),
+                Substitute.For<IWitnessService>(),
+                Substitute.For<ICoalitionResolver>()));
 
         return await handler.Handle(new SettleForceRequest(_gameId, _playerId, unitInstanceId, tier, name), CancellationToken.None);
+    }
+
+    private async Task<int> ReadCommandIdAsync(int unitInstanceId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.UnitInstances.Where(unit => unit.Id == unitInstanceId).Select(unit => unit.CommandId!.Value).SingleAsync();
+    }
+
+    /// <summary>Everything founding writes, as text, so a refusal can be shown to have changed none of it.</summary>
+    private async Task<string> DescribeGameAsync(int playerTurnId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var units = await context.UnitInstances
+            .Where(unit => unit.GameId == _gameId)
+            .OrderBy(unit => unit.Id)
+            .Select(unit => new { unit.Id, unit.CommandId, unit.HealthyCount, unit.InjuredCount, unit.BuildingStructureInstanceId, unit.CampaignMovementRemaining })
+            .ToListAsync();
+        int commandCount = await context.Commands.CountAsync();
+        int settlementCount = await context.Settlements.CountAsync();
+        int structureCount = await context.StructureInstances.CountAsync();
+        int structureHistoryCount = await context.StructureHistory.CountAsync();
+        int movementHistoryCount = await context.MovementHistory.CountAsync();
+        int lastSequence = await context.PlayerTurns.Where(turn => turn.Id == playerTurnId).Select(turn => turn.LastAllocatedSequence).SingleAsync();
+
+        return string.Join("; ", [.. units.Select(unit => unit.ToString()), $"{commandCount}, {settlementCount}, {structureCount}, {structureHistoryCount}, {movementHistoryCount}, {lastSequence}"]);
     }
 
     /// <summary>A settler standing on the fixture's tile with a full turn's movement, saved and ready to settle.</summary>
     /// <param name="healthyCount">Defaults to the whole settler. Varied by the tests that pin which pool a camp's founders are taken from.</param>
     /// <param name="tileId">Defaults to the fixture's tile. Varied by the tests that need two settlements standing at once.</param>
-    private async Task<int> SeedSettlerAsync(int? playerId = null, int? healthyCount = null, int injuredCount = 0, int? tileId = null, long? campaignMovementRemaining = null)
+    /// <param name="commandId">The Command to join. Defaults to a new one of its own.</param>
+    private async Task<int> SeedSettlerAsync(
+        int? playerId = null,
+        int? healthyCount = null,
+        int injuredCount = 0,
+        int? tileId = null,
+        long? campaignMovementRemaining = null,
+        int? commandId = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -1151,6 +1247,8 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             PopulationAssetId = _civiliansAssetId,
             NationalityPlayerId = playerId ?? _playerId,
             CampaignMapTileId = tileId ?? _tileId,
+            CommandId = commandId,
+            Command = commandId is null ? new Command { GameId = _gameId, OwnerPlayerId = playerId ?? _playerId, CampaignMapTileId = tileId ?? _tileId } : null,
             UnitTemplateId = _settlerTemplateId,
             InitialStrength = healthy + injuredCount,
             HealthyCount = healthy,

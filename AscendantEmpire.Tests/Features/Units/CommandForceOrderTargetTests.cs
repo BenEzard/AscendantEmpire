@@ -85,7 +85,7 @@ internal class CommandForceOrderTargetTests : GameSqlServerTestBase
         };
     }
 
-    [Test, Description("An order issued to a single Unit is the ordinary case and must save, because most Units never join a Command.")]
+    [Test, Description("An order may name a single Unit and no Command, so it must save.")]
     public async Task ShouldSaveTheOrderWhenOnlyTheUnitIsTargetedAsync()
     {
         int gameId = await SetUpGameAsync();
@@ -168,17 +168,5 @@ internal class CommandForceOrderTargetTests : GameSqlServerTestBase
 
         Assert.That(reloaded.Units, Has.Count.EqualTo(1));
         Assert.That(reloaded.Units.Single().CommandId, Is.EqualTo(commandId));
-    }
-
-    [Test, Description("A Unit with no Command is ordinary, so the membership round-trips as null rather than a coerced default.")]
-    public async Task ShouldLeaveTheUnitUnattachedWhenNoCommandIsSetAsync()
-    {
-        int gameId = await SetUpGameAsync();
-
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-
-        UnitInstance unit = await FirstUnitAsync(context, gameId);
-
-        Assert.That(unit.CommandId, Is.Null);
     }
 }
