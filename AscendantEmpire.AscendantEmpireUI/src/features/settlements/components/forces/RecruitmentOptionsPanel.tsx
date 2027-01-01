@@ -2,10 +2,11 @@ import { useMemo } from "react";
 
 import { domainIcons } from "@/components/game/domainIcons";
 import { DOMAIN_TYPE_LABELS } from "@/components/game/domainLabels";
-import { HintIcon, ToolbarExclusiveButtons, WholeNumberSlider, inputClass, type ToolbarExclusiveItem } from "@/components/ui";
+import { HintIcon, ToolbarExclusiveButtons, inputClass, type ToolbarExclusiveItem } from "@/components/ui";
 import ComponentCard from "@/features/unitdesign/ComponentCard";
 import { DOMAIN_TYPES } from "@/features/unitdesign/types/UnitComponent";
 
+import TroopsInput from "./TroopsInput";
 import UnitTemplateInformation from "./UnitTemplateInformation";
 import { filterUnitTemplates, type UnitDomainFilter, type UnitTemplateFilter, type UnlockedUnitTemplate } from "./unitTemplates";
 
@@ -27,7 +28,7 @@ export interface RecruitmentOptionsPanelProps {
   sizingError: string | null;
   /** Whether the selected unit's sizes are still on their way. */
   isLoadingSizes: boolean;
-  /** Why the slider cannot be moved, where nothing is wrong. Shown as a tooltip icon. */
+  /** Why the size cannot be changed, where nothing is wrong. Shown as a tooltip icon. */
   sizingHint?: string;
 }
 
@@ -109,18 +110,8 @@ export default function RecruitmentOptionsPanel({
         {sizingError != null ? <span className="text-sm text-red-700">{sizingError}</span> : null}
         {isLoadingSizes ? <span className="text-sm text-slate-500">Loading your military organisation…</span> : null}
         <HintIcon hint={sizingHint} />
-        <div className="w-80">
-          {/* Notched by size rather than counted in troops, because a commissioned unit's sizes are not evenly spaced. */}
-          <WholeNumberSlider
-            ariaLabel="Troops"
-            min={0}
-            max={Math.max(forceSizes.length - 1, 0)}
-            value={Math.max(forceSizes.indexOf(troops), 0)}
-            formatValue={(index) => (forceSizes.length === 0 ? "—" : `${forceSizes[index]} troops`)}
-            disabled={forceSizes.length < 2}
-            onChange={(index) => onTroopsChange(forceSizes[index])}
-          />
-        </div>
+        {/* Keyed so that a warning about one unit's size goes when another is picked. */}
+        <TroopsInput key={selectedTemplateId} forceSizes={forceSizes} troops={troops} onTroopsChange={onTroopsChange} />
       </div>
     </div>
   );

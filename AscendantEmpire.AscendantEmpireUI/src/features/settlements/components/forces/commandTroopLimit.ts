@@ -55,7 +55,7 @@ export function roomFor(template: DesignDomain, organisation: ForceOrganisation,
   return limit == null ? highestLimit(ranks.get(template.movementDomain) ?? []) : room;
 }
 
-/** The slider has to end somewhere when the top rank has no limit, so it ends at what the rank below may lead. */
+/** The sizes on offer have to end somewhere when the top rank has no limit, so they end at what the rank below may lead. */
 function highestLimit(ranks: readonly OfficerRank[]): number {
   return Math.max(0, ...ranks.map(({ maxSoldiers }) => maxSoldiers ?? 0));
 }

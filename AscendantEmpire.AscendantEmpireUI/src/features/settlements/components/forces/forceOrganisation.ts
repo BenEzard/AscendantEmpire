@@ -76,6 +76,11 @@ export function legalForceSizes(organisation: ForceOrganisation, room: number): 
   return Array.from({ length: Math.floor(largest / smallest) }, (_unused, index) => (index + 1) * smallest);
 }
 
+/** The wanted number of troops rounded down to one of `sizes`, or the smallest of them when it is below them all. Zero when there are none. */
+export function largestSizeWithin(sizes: readonly number[], wantedTroops: number): number {
+  return sizes.filter((size) => size <= wantedTroops).at(-1) ?? sizes[0] ?? 0;
+}
+
 /** The size offered before the player chooses one. */
 export function defaultForceSize(organisation: ForceOrganisation): number {
   return organisation.kind === "unled" ? organisation.defaultSize : (smallestForceSize(organisation) ?? 0);

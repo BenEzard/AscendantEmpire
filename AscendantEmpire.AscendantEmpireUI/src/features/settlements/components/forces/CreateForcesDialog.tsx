@@ -9,7 +9,7 @@ import { useUnlockedUnitTemplatesQuery } from "@/features/settlements/hooks/useU
 import HierarchyPanel from "./HierarchyPanel";
 import RecruitmentOptionsPanel from "./RecruitmentOptionsPanel";
 import { NO_RANKS, countTroops, roomFor, troopLimitFor, type RanksInUse } from "./commandTroopLimit";
-import { defaultForceSize, legalForceSizes, smallestForceSize } from "./forceOrganisation";
+import { defaultForceSize, largestSizeWithin, legalForceSizes, smallestForceSize } from "./forceOrganisation";
 import { INITIAL_COLLAPSE_STATE, type HierarchyForce } from "./hierarchyTree";
 import { canLeadTogether } from "./officerChain";
 import { NO_UNIT_TEMPLATE_FILTER, type UnlockedUnitTemplate } from "./unitTemplates";
@@ -54,7 +54,7 @@ function OpenCreateForcesDialog({ gameId, playerId, settlementId, onClose, onUni
   // Held here because folding a section away unmounts it.
   const [filter, setFilter] = useState(NO_UNIT_TEMPLATE_FILTER);
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(null);
-  // Null until the player moves the slider, so the default follows once the organisation loads.
+  // Null until the player chooses a size, so the default follows once the organisation loads.
   const [chosenTroops, setChosenTroops] = useState<number | null>(null);
   const [hierarchyForces, setHierarchyForces] = useState<readonly HierarchyForce[]>([]);
   const [nextForceId, setNextForceId] = useState(1);
@@ -88,7 +88,7 @@ function OpenCreateForcesDialog({ gameId, playerId, settlementId, onClose, onUni
   const forceSizes = useMemo(() => (organisation == null ? [] : legalForceSizes(organisation, room)), [organisation, room]);
   const wantedTroops = chosenTroops ?? (organisation == null ? 0 : defaultForceSize(organisation));
   // The room shrinks as Units are added, so what was wanted may no longer fit.
-  const troops = forceSizes.filter((size) => size <= wantedTroops).at(-1) ?? forceSizes[0] ?? 0;
+  const troops = largestSizeWithin(forceSizes, wantedTroops);
 
   const selectedForce: HierarchyForce | null =
     selectedTemplate == null || organisation == null || forceSizes.length === 0 ? null : { id: nextForceId, template: selectedTemplate, organisation, troops };
