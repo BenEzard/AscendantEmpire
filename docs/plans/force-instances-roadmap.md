@@ -27,9 +27,9 @@ Companion to:
 |---|---|---|
 | `units.UnitInstances` | game, player, tile, template, `InitialStrength`, `HealthyCount`, `InjuredCount`, `CampaignMovementRemaining`, `Name`, `CommandId` | authorised strength, veterancy, stance, facing, supply, concurrency token, creation turn |
 | `units.Commands` | game, owner, tile, `Name` | a commander, limits on what it may hold |
-| `units.ForceOrders` | the order, its target (`UnitInstanceId` XOR `CommandId`), progress, debug fields | nothing reads or cancels them over HTTP |
+| `units.ForceOrders` | the order, the Command it is given to, progress, debug fields | nothing reads or cancels them over HTTP |
 | `units.ForceOrderMovementSteps` | the planned path | — |
-| `units.ForceOrderParticipants` | `UnitInstanceId` + `Primary`/`Secondary`/`Result` role | a `CommandId` arm — the same nullable pair `ForceOrder` already got |
+| `units.ForceOrderParticipants` | `UnitInstanceId` + `Primary`/`Secondary`/`Result` role | — |
 | `military.PlayerOfficerRank` | per-player, per-domain rank ladder: title, `MaxSoldiers`, `MaxSpecialists` | the promotion-cap divisor and perk bonus |
 | `military.PlayerOrganisationStructure(+Tier)` | per-player commissioned hierarchies | nothing runtime references them |
 
@@ -208,18 +208,7 @@ Whether a Command has a `HomeSettlementId` of its own, as above. The others are 
 
 ### Column changes
 
-**Outstanding, and not needed by splitting.** A split lists every resulting Unit as a participant, so the existing non-null column serves it as it stands.
-
-`units.ForceOrderParticipants`:
-
-| Column | Type | Why |
-|---|---|---|
-| `UnitInstanceId` | `int?` (was `int`) | Becomes nullable, paired with `CommandId` under a `CK_ForceOrderParticipants_UnitOrCommandXor` check constraint. Same shape as `ForceOrders`, same reasoning: a participant is a **Force**, and combining or splitting Commands is exactly the case that needs it. |
-| `CommandId` | `int?` | |
-
-Converting an existing non-null column to a nullable pair with a XOR constraint is safe here for the same reason
-it was safe on `ForceOrders`: every existing row has a Unit and no Command, so the constraint holds the instant
-it is added.
+None. An order is given to a Command, and `units.ForceOrderParticipants` names the Units involved, because a split records which Units ended up where.
 
 ### Endpoints
 
@@ -535,9 +524,7 @@ scaffolded `DropColumn`/`AddColumn` pair silently destroys the data in the colum
 committing, not assumed — as `TM-6_RenameTroopInstanceToUnitInstance` had to be corrected by hand after EF
 scaffolded a destructive `DropTable`/`CreateTable`.
 
-**Tests.** Follow the tiering in [testing.md](../testing.md). Note that Phase 3's XOR constraint and Phase 10's
-filtered index are **invisible to the in-memory provider**, which ignores constraints entirely — those need tier
-3, exactly as `CommandForceOrderTargetTests` did for the `ForceOrders` XOR.
+**Tests.** Follow the tiering in [testing.md](../testing.md). Note that Phase 10's filtered index is **invisible to the in-memory provider**, which ignores constraints entirely, so it needs tier 3.
 
 ---
 

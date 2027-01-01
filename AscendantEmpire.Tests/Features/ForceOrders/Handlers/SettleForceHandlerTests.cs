@@ -1285,7 +1285,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         return standing.Id;
     }
 
-    /// <summary>A standing move order for the settler, with a participant row and a movement step, so the deletion has all three to clear.</summary>
+    /// <summary>A standing move order for the settler's Command, with a participant row and a movement step, so the deletion has all three to clear.</summary>
     private async Task<int> SeedMoveOrderAsync(int unitInstanceId)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -1293,7 +1293,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         var order = new ForceOrder
         {
             GameId = _gameId,
-            UnitInstanceId = unitInstanceId,
+            CommandId = await ReadCommandIdAsync(unitInstanceId),
             OrderType = ForceOrderType.Move,
             OrderStatus = ForceOrderStatus.Pending,
             TargetCampaignMapTileId = _tileId

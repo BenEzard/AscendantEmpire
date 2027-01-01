@@ -51,13 +51,12 @@ internal class GetForceOrdersHandler(
 
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
-        bool unitExistsForPlayer = await context.UnitInstances.AnyAsync(t =>
-                t.Id == request.UnitInstanceId 
-                && t.GameId == request.GameId 
-                && t.PlayerId == request.PlayerId,
-                cancelToken);
+        int? commandId = await context.UnitInstances
+            .Where(unit => unit.Id == request.UnitInstanceId && unit.GameId == request.GameId && unit.PlayerId == request.PlayerId)
+            .Select(unit => (int?)unit.CommandId)
+            .SingleOrDefaultAsync(cancelToken);
 
-        if (!unitExistsForPlayer)
+        if (commandId is null)
         {
             string error = $"Unit Instance Id {request.UnitInstanceId} was not found for Player Id {request.PlayerId} in Game Id {request.GameId}.";
             logger.LogWarning("Unit Instance Id {UnitInstanceId} was not found for Player Id {PlayerId} in Game Id {GameId}.",
@@ -71,14 +70,13 @@ internal class GetForceOrdersHandler(
         List<ForceOrder> orders = await context.ForceOrders
             .AsNoTracking()
             .Where(o => o.GameId == request.GameId)
-            .Where(o => o.UnitInstanceId == request.UnitInstanceId)
+            .Where(o => o.CommandId == commandId)
             .OrderByDescending(o => o.CreatedTurnNumber)
             .ThenByDescending(o => o.Id)
             .Select(o => new ForceOrder
             {
                 Id = o.Id,
                 GameId = o.GameId,
-                UnitInstanceId = o.UnitInstanceId,
                 CommandId = o.CommandId,
                 OrderType = o.OrderType,
                 OrderStatus = o.OrderStatus,

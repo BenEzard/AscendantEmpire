@@ -221,18 +221,12 @@ internal class ForceLifecycleWriterPersistenceTests : GameSqlServerTestBase
             unit.Command = command;
         }
 
-        ForceOrder commandOrder = NewOrder(tileId, units);
-        commandOrder.Command = command;
-
-        ForceOrder removedUnitsOrder = NewOrder(tileId, [units[0], bystander]);
-        removedUnitsOrder.UnitInstance = units[0];
-
-        ForceOrder bystandersOrder = NewOrder(tileId, [.. units, bystander]);
-        bystandersOrder.UnitInstance = bystander;
+        ForceOrder commandOrder = NewOrder(command, tileId, units);
+        ForceOrder bystandersOrder = NewOrder(bystander.Command, tileId, [.. units, bystander]);
 
         await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
         {
-            seed.ForceOrders.AddRange(commandOrder, removedUnitsOrder, bystandersOrder);
+            seed.ForceOrders.AddRange(commandOrder, bystandersOrder);
             await seed.SaveChangesAsync();
         }
 
@@ -428,12 +422,13 @@ internal class ForceLifecycleWriterPersistenceTests : GameSqlServerTestBase
         });
     }
 
-    /// <summary>A new, unsaved order with one movement step, for the caller to issue to a Unit or a Command.</summary>
-    private ForceOrder NewOrder(int tileId, IReadOnlyCollection<UnitInstance> participants)
+    /// <summary>A new, unsaved order with one movement step.</summary>
+    private ForceOrder NewOrder(Command command, int tileId, IReadOnlyCollection<UnitInstance> participants)
     {
         return new ForceOrder
         {
             GameId = _gameId,
+            Command = command,
             OrderType = ForceOrderType.SplitForce,
             OrderStatus = ForceOrderStatus.Completed,
             MovementSteps = [new ForceOrderMovementStep { CampaignMapTileId = tileId }],

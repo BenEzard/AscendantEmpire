@@ -324,7 +324,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         {
             Assert.That(units.Select(unit => unit.InitialStrength), Is.EqualTo(new[] { 30, 10, 10 }));
             Assert.That(units[1].CommandId, Is.Not.EqualTo(units[0].CommandId).And.EqualTo(units[2].CommandId));
-            Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)null, units[0].CommandId)));
+            Assert.That(order.CommandId, Is.EqualTo(units[0].CommandId));
         }
     }
 
@@ -458,7 +458,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         {
             Assert.That(newUnitIds, Has.Length.EqualTo(2));
             Assert.That((order.OrderType, order.OrderStatus), Is.EqualTo((ForceOrderType.SplitForce, ForceOrderStatus.Completed)));
-            Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)null, (int?)commandId)));
+            Assert.That(order.CommandId, Is.EqualTo(commandId));
             Assert.That(order.Participants.Select(participant => participant.UnitInstanceId), Is.EquivalentTo(units.Select(unit => unit.Id)));
             Assert.That(createdUnitIds, Is.EquivalentTo(newUnitIds));
             Assert.That(units.Select(unit => unit.CommandId), Is.Unique);
@@ -535,7 +535,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That((order.OrderType, order.OrderStatus), Is.EqualTo((ForceOrderType.SplitForce, ForceOrderStatus.Completed)));
-            Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)null, (int?)commandId)));
+            Assert.That(order.CommandId, Is.EqualTo(commandId));
             Assert.That(order.Participants.Where(p => p.Role == ForceOrderParticipantRole.Primary).Select(p => p.UnitInstanceId), Is.EqualTo(new[] { ids[0] }));
             Assert.That(order.Participants.Where(p => p.Role == ForceOrderParticipantRole.Result).Select(p => p.UnitInstanceId), Is.EquivalentTo(new[] { ids[1], units[2].Id }));
         }

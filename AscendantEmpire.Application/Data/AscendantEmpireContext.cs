@@ -4204,22 +4204,11 @@ public class AscendantEmpireContext : DbContext
             entity.Property(t => t.CancellationReason)
                 .HasMaxLength(500);
 
-            entity.HasOne(e => e.UnitInstance)
-                .WithMany(t => t.Orders)
-                .HasForeignKey(e => e.UnitInstanceId)
-                .OnDelete(DeleteBehavior.NoAction);
-
             entity.HasOne(e => e.Command)
                 .WithMany()
                 .HasForeignKey(e => e.CommandId)
                 .OnDelete(DeleteBehavior.NoAction)
                 .HasConstraintName("FK_ForceOrders_Commands_CommandId");
-
-            // An order targets a Force, which is either a Unit or a Command and never both or neither. The database is what guarantees that,
-            // because nothing else can: the two columns are nullable so that either may be absent, and only a constraint can say "exactly one".
-            entity.ToTable(table => table.HasCheckConstraint(
-                "CK_ForceOrders_UnitOrCommandXor",
-                "([UnitInstanceId] IS NOT NULL AND [CommandId] IS NULL) OR ([UnitInstanceId] IS NULL AND [CommandId] IS NOT NULL)"));
 
             entity.HasMany(e => e.MovementSteps)
                 .WithOne(e => e.ForceOrder)
@@ -4227,8 +4216,6 @@ public class AscendantEmpireContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction);
 
             entity.HasIndex(e => e.GameId);
-            entity.HasIndex(e => e.UnitInstanceId);
-            entity.HasIndex(e => new { e.GameId, e.UnitInstanceId, e.OrderStatus });
             entity.HasIndex(e => new { e.GameId, e.OrderStatus });
             entity.HasIndex(e => new { e.GameId, e.OrderType, e.OrderStatus });
             entity.HasIndex(e => e.TargetCampaignMapTileId);
@@ -4241,14 +4228,8 @@ public class AscendantEmpireContext : DbContext
 
             entity.HasIndex(e => e.DefendTargetUnitInstanceId);
             entity.HasIndex(e => e.DefendTargetStructureInstanceId);
-            entity.HasIndex(x => new { x.UnitInstanceId, x.OrderStatus });
-
-            // Filtered, because exactly one half of the target pair is populated on any given row.
-            entity.HasIndex(e => e.CommandId)
-                .HasFilter("[CommandId] IS NOT NULL");
-
-            entity.HasIndex(x => new { x.CommandId, x.OrderStatus })
-                .HasFilter("[CommandId] IS NOT NULL");
+            entity.HasIndex(e => e.CommandId);
+            entity.HasIndex(e => new { e.CommandId, e.OrderStatus });
         });
 
         modelBuilder.Entity<ForceOrderMovementStep>(entity =>

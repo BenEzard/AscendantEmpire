@@ -190,5 +190,4 @@ public class UnitInstance
     public StructureInstance? BuildingStructureInstance { get; set; }
     public Settlement? HomeSettlement { get; set; }
     public Battle? Battle { get; set; }
-    public virtual ICollection<ForceOrder> Orders { get; set; } = [];
 }

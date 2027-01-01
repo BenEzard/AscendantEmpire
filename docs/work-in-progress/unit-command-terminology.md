@@ -16,12 +16,10 @@ Tracked as **TM-6**.
 | 4 | The umbrella projections — `ObservedTroop` / `ITroopStub` / `DTTroopStub` → `*Force*` | TM-6 | **Done** — `76fc52a` |
 | 5a | `TroopOrder*` → `ForceOrder*`, `/force-orders`, schema collapse | TM-6 | **Done** — `d55c541` |
 | 5b | The remaining `Troop`-named types (`PlayerForce`, `UnitDisplayInfo`, …) | TM-6 | **Done** — `2c7a7f5` |
-| 6 | `Command` entity + the nullable-pair order target (**feature work, not a rename**) | TM-6 | **Done** — schema only |
+| 6 | `Command` entity + the Command as the order target (**feature work, not a rename**) | TM-6 | **Done** — schema only |
 | 7 | Docs — retire Formation, rewrite `Terminology.md`, reconcile the design set | TM-6 | **Done** |
 
-Stages 1–5 and 7 are terminology only: no behaviour changes, and the proof is an unchanged test count. Stage 6
-is the first stage that adds a game concept, is excluded from the TM-6 pass, and gets its own ticket — see
-[Why Command comes last](#why-command-comes-last).
+Stages 1–5 and 7 are terminology only: no behaviour changes, and the proof is an unchanged test count. Stage 6 is the first stage that adds a game concept, is excluded from the TM-6 pass, and gets its own ticket.
 
 ### Outcome
 
@@ -107,15 +105,7 @@ Two things had to be settled before any of it could be written, and both changed
 - **The roadmap and `Terminology.md` said "two or more Units"; `military-organisation.md` says "one or more".**
   The design doc wins: a Unit by itself is a Command of one.
 
-What exists: the `Command` entity (`units.Commands`), a required `UnitInstance.CommandId`, and on `ForceOrder` a nullable `UnitInstanceId` beside a new nullable `CommandId`, with
-`CK_ForceOrders_UnitOrCommandXor` and two filtered indexes. Migration `TM-6_AddCommandAndForceOrderTarget` is
-purely additive — no drop, no data loss — and its `AlterColumn` to nullable is safe because every existing row
-has a Unit and no Command, so the XOR holds the moment the constraint is added.
-
-`CommandForceOrderTargetTests` is tier 3 and the fixture exists for its two rejection cases: both target columns
-are nullable, so nothing in the type system can express "exactly one", and the in-memory provider ignores
-constraints entirely and would pass while proving nothing. They confirmed the constraint is really created and
-really enforced, not merely scaffolded.
+What exists: the `Command` entity (`units.Commands`), and a required `CommandId` on both `UnitInstance` and `ForceOrder`.
 
 **Not built**: forming a Command from separate Forces, joining one, and the officer-derived limits on its Units and Specialists. A Command is recruited whole at a settlement (F-64), unled Units included and within its troop limit (F-88), and can be split in the field (F-72). It moves and is spotted as one Force, and the client groups its Units on their `CommandId`: the map shows them as one, and the selection bar puts a border around them. The context actions other than Split Force judge its Units separately.
 
@@ -150,11 +140,7 @@ A *projection* that describes a Force, or a Unit as part of one, may carry the n
 
 2. **Force is a word, not a type**, in the sense set out above. See [Why a word is enough](#why-a-word-is-enough).
 
-3. **A Force order targets exactly one of a Unit or a Command** — nullable `UnitInstanceId` *and* nullable
-   `CommandId` on the order row, with a check constraint enforcing exactly one non-null. Chosen over fanning a
-   Command's order out to its member Units: "a Command moves as one" is a rule, and the nullable pair makes the
-   model *state* it rather than making it something that has to be kept true across split, casualties and
-   partial movement.
+3. **A Force order is given to a Command, never to a Unit.** `ForceOrder.CommandId` is required. Chosen over fanning the order out to the Command's Units: "a Command moves as one" is a rule, and one row makes the model *state* it rather than making it something that has to be kept true across split, casualties and partial movement.
 
 4. **`CommanderId` never means "owner".** It is populated today as `CommanderId = ot.PlayerId`
    (`GetPlayerCampaignMapHandler.cs:235`), so the name already lies. Once a Command has a real commanding
@@ -423,18 +409,9 @@ earlier stages are shaped as they are.
 
 - New `Command` entity: game, player, campaign tile, commanding officer, member Units.
 - `UnitInstance.CommandId`, required — every Unit is in a Command.
-- `ForceOrder` gains nullable `CommandId` beside the now-nullable `UnitInstanceId`, with a check constraint
-  `(UnitInstanceId IS NOT NULL AND CommandId IS NULL) OR (UnitInstanceId IS NULL AND CommandId IS NOT NULL)` —
-  the same XOR shape `CK_Asset_GroupOrCategoryXor` already uses in the assets schema, so it is a pattern
-  the codebase has rather than a new idea. Filtered indexes on each half.
+- `ForceOrder.CommandId`, required — every order is given to a Command.
 - `RecordType.Command` starts being emitted; the map, vision, movement and toolbar projections gain their
   Command arms.
-
-### Why Command comes last
-
-Stage 3 names the order's foreign key `UnitInstanceId` rather than `ForceId` precisely so stage 6 adds
-`CommandId` *beside* it. Naming it `ForceId` now would produce a column that claims to point at either and in
-fact points at one — the silent-wrong-meaning failure this whole exercise exists to remove.
 
 ## Stage 7 — docs
 

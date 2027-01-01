@@ -89,6 +89,25 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         }
     }
 
+    [Test, Description("Orders go with their game, and before the Commands and Units they name, or the foreign keys would refuse the delete.")]
+    public async Task ShouldRemoveTheGamesForceOrdersWhenItIsDeletedAsync()
+    {
+        int gameId = await SetupGameAsync("Doomed");
+
+        await SeedForceOrderAsync(gameId);
+
+        Processing job = await ExecuteDeleteAsync(gameId);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(job.Status, Is.EqualTo(ProcessingStatus.Complete), job.ErrorMessage);
+            Assert.That(await context.ForceOrders.AnyAsync(order => order.GameId == gameId), Is.False);
+            Assert.That(await context.Commands.AnyAsync(command => command.GameId == gameId), Is.False);
+        }
+    }
+
     [Test, Description("Movement history is purged with its game, and first, because its rows name the tiles, players, templates and turns later steps delete.")]
     public async Task ShouldRemoveTheGamesMovementHistoryWhenItIsDeletedAsync()
     {
@@ -854,6 +873,28 @@ public class GameDeleteExecutorTests : GameSqlServerTestBase
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         return await context.Players.Where(p => p.GameId == gameId).Select(p => p.Id).OrderBy(id => id).FirstAsync();
+    }
+
+    /// <summary>
+    /// Gives a starting Unit's Command an order with a movement step and a participant, so every foreign key an order has is in use.
+    /// </summary>
+    private async Task SeedForceOrderAsync(int gameId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance unit = await context.UnitInstances.Where(u => u.GameId == gameId).OrderBy(u => u.Id).FirstAsync();
+
+        context.ForceOrders.Add(new ForceOrder
+        {
+            GameId = gameId,
+            CommandId = unit.CommandId,
+            OrderType = ForceOrderType.Move,
+            OrderStatus = ForceOrderStatus.Pending,
+            MovementSteps = [new ForceOrderMovementStep { CampaignMapTileId = unit.CampaignMapTileId }],
+            Participants = [new ForceOrderParticipant { UnitInstanceId = unit.Id, Role = ForceOrderParticipantRole.Primary }]
+        });
+
+        await context.SaveChangesAsync();
     }
 
     /// <summary>

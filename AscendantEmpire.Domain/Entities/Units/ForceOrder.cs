@@ -9,25 +9,13 @@ public class ForceOrder
     public int GameId { get; set; }
 
     /// <summary>
-    /// The <see cref="UnitInstance"/> this order was issued to, or null when it was issued to a <see cref="Units.Command"/> instead.
+    /// The <see cref="Units.Command"/> this order was issued to.
     /// </summary>
     /// <remarks>
-    /// Exactly one of <see cref="UnitInstanceId"/> and <see cref="CommandId"/> is populated, enforced by the database check constraint
-    /// <c>CK_ForceOrders_UnitOrCommandXor</c>. An order targets a <b>Force</b>, and a Force is either a Unit or a Command.
+    /// An order is given to a Force, which is always a Command, and never to one of its Units. A Command moves as one, and a single order row against it states that; a row for each Unit
+    /// would have to be kept in step by hand across splits, casualties and partial movement. <see cref="Participants"/> names the Units involved.
     /// </remarks>
-    public int? UnitInstanceId { get; set; }
-
-    /// <summary>
-    /// The <see cref="Units.Command"/> this order was issued to, or null when it was issued to a single <see cref="UnitInstance"/>.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The nullable pair was chosen over fanning a Command's order out to its member Units. "A Command moves as one" is a rule, and one order row
-    /// against the Command <i>states</i> it; fanning out would make it something that has to be kept true by hand across splits, casualties and
-    /// partial movement.
-    /// </para>
-    /// </remarks>
-    public int? CommandId { get; set; }
+    public int CommandId { get; set; }
 
     public ForceOrderType OrderType { get; set; }
 
@@ -85,9 +73,7 @@ public class ForceOrder
     public string? FailureReason { get; set; }
     public string? CancellationReason { get; set; }
 
-    public virtual UnitInstance? UnitInstance { get; set; }
-
-    public virtual Command? Command { get; set; }
+    public virtual Command Command { get; set; } = null!;
 
     public virtual ICollection<ForceOrderMovementStep> MovementSteps { get; set; } = [];
     public virtual ICollection<ForceOrderParticipant> Participants { get; set; } = [];

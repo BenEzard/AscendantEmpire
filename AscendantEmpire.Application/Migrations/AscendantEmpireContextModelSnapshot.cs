@@ -5640,7 +5640,7 @@ namespace AscendantEmpire.Application.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
-                    b.Property<int?>("CommandId")
+                    b.Property<int>("CommandId")
                         .HasColumnType("int");
 
                     b.Property<int?>("CompletedTurnNumber")
@@ -5692,9 +5692,6 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int?>("TradeTargetStructureInstanceId")
                         .HasColumnType("int");
 
-                    b.Property<int?>("UnitInstanceId")
-                        .HasColumnType("int");
-
                     b.Property<decimal>("WorkCompleted")
                         .ValueGeneratedOnAdd()
                         .HasPrecision(18, 3)
@@ -5707,8 +5704,7 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CommandId")
-                        .HasFilter("[CommandId] IS NOT NULL");
+                    b.HasIndex("CommandId");
 
                     b.HasIndex("DefendTargetStructureInstanceId");
 
@@ -5726,23 +5722,13 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.HasIndex("TradeTargetStructureInstanceId");
 
-                    b.HasIndex("UnitInstanceId");
-
-                    b.HasIndex("CommandId", "OrderStatus")
-                        .HasFilter("[CommandId] IS NOT NULL");
+                    b.HasIndex("CommandId", "OrderStatus");
 
                     b.HasIndex("GameId", "OrderStatus");
 
-                    b.HasIndex("UnitInstanceId", "OrderStatus");
-
                     b.HasIndex("GameId", "OrderType", "OrderStatus");
 
-                    b.HasIndex("GameId", "UnitInstanceId", "OrderStatus");
-
-                    b.ToTable("ForceOrders", "units", t =>
-                        {
-                            t.HasCheckConstraint("CK_ForceOrders_UnitOrCommandXor", "([UnitInstanceId] IS NOT NULL AND [CommandId] IS NULL) OR ([UnitInstanceId] IS NULL AND [CommandId] IS NOT NULL)");
-                        });
+                    b.ToTable("ForceOrders", "units");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.ForceOrderMovementStep", b =>
@@ -8710,16 +8696,10 @@ namespace AscendantEmpire.Application.Migrations
                         .WithMany()
                         .HasForeignKey("CommandId")
                         .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
                         .HasConstraintName("FK_ForceOrders_Commands_CommandId");
 
-                    b.HasOne("AscendantEmpire.Domain.Entities.Units.UnitInstance", "UnitInstance")
-                        .WithMany("Orders")
-                        .HasForeignKey("UnitInstanceId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
                     b.Navigation("Command");
-
-                    b.Navigation("UnitInstance");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.ForceOrderMovementStep", b =>
@@ -9095,11 +9075,6 @@ namespace AscendantEmpire.Application.Migrations
                     b.Navigation("MovementSteps");
 
                     b.Navigation("Participants");
-                });
-
-            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Units.UnitInstance", b =>
-                {
-                    b.Navigation("Orders");
                 });
 #pragma warning restore 612, 618
         }

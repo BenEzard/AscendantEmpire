@@ -3,8 +3,6 @@ using AscendantEmpire.Domain.Entities.Units;
 
 using Microsoft.EntityFrameworkCore;
 
-using System.Linq.Expressions;
-
 namespace AscendantEmpire.Application.Features.ForceOrders.Classes;
 
 /// <summary>
@@ -12,13 +10,12 @@ namespace AscendantEmpire.Application.Features.ForceOrders.Classes;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <c>units.ForceOrders</c> holds a real foreign key to both <c>UnitInstance</c> and <c>Command</c>, and <c>units.ForceOrderParticipants</c> one to <c>UnitInstance</c>, all with
-/// <c>NoAction</c>. The database refuses to delete a Unit or Command that any of them still names, so they have to go first - including the completed audit rows a split leaves behind.
+/// <c>units.ForceOrders</c> holds a real foreign key to <c>Command</c>, and <c>units.ForceOrderParticipants</c> one to <c>UnitInstance</c>, both with <c>NoAction</c>. The database
+/// refuses to delete a Unit or Command that either still names, so they have to go first - including the completed audit rows a split leaves behind.
 /// </para>
 /// <para>
-/// <b>An order issued to what is being cleared is deleted whole</b> - its movement steps, its participants and the order itself - because nothing is left to carry it out. An order
-/// issued to <i>another</i> Force, or to the Unit's own Command, that merely listed the Unit as a participant keeps going, minus that participant: cancelling somebody else's order
-/// because one of its members settled would be a surprise the player never asked for.
+/// <b>Clearing a Command deletes its orders whole</b> - their movement steps, their participants and the orders themselves - because nothing is left to carry them out. Clearing a Unit
+/// removes only the participant rows naming it. The orders are its Command's or another Force's, and they keep going without it.
 /// </para>
 /// <para>
 /// TODO: an order that loses a participant here is left describing a party that no longer exists. Cancelling or repairing such an order is the right answer and needs the order types'
@@ -32,8 +29,6 @@ internal static class ForceOrderClearance
 {
     public static async Task ClearUnitAsync(AscendantEmpireContext context, int unitInstanceId, CancellationToken cancelToken)
     {
-        await RemoveOrdersAsync(context, order => order.UnitInstanceId == unitInstanceId, cancelToken);
-
         ForceOrderParticipant[] participations = await context.ForceOrderParticipants
             .Where(participant => participant.UnitInstanceId == unitInstanceId)
             .ToArrayAsync(cancelToken);
@@ -41,14 +36,9 @@ internal static class ForceOrderClearance
         context.ForceOrderParticipants.RemoveRange(participations);
     }
 
-    public static Task ClearCommandAsync(AscendantEmpireContext context, int commandId, CancellationToken cancelToken)
+    public static async Task ClearCommandAsync(AscendantEmpireContext context, int commandId, CancellationToken cancelToken)
     {
-        return RemoveOrdersAsync(context, order => order.CommandId == commandId, cancelToken);
-    }
-
-    private static async Task RemoveOrdersAsync(AscendantEmpireContext context, Expression<Func<ForceOrder, bool>> isIssuedToTarget, CancellationToken cancelToken)
-    {
-        ForceOrder[] orders = await context.ForceOrders.Where(isIssuedToTarget).ToArrayAsync(cancelToken);
+        ForceOrder[] orders = await context.ForceOrders.Where(order => order.CommandId == commandId).ToArrayAsync(cancelToken);
 
         if (orders.Length == 0)
         {
