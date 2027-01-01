@@ -2325,7 +2325,7 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int?>("AnsweredAtRound")
                         .HasColumnType("int");
 
-                    b.Property<int?>("CommandId")
+                    b.Property<int>("CommandId")
                         .HasColumnType("int");
 
                     b.Property<int>("GameId")
@@ -2343,9 +2343,6 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int?>("SpottedOnPlayerTurnId")
                         .HasColumnType("int");
 
-                    b.Property<int?>("UnitInstanceId")
-                        .HasColumnType("int");
-
                     b.HasKey("Id");
 
                     b.HasIndex("SpottedOnPlayerTurnId");
@@ -2355,18 +2352,9 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.HasIndex("PlayerId", "CommandId")
                         .IsUnique()
-                        .HasDatabaseName("UX_PlayerSpottedForce_Player_Command")
-                        .HasFilter("[CommandId] IS NOT NULL");
+                        .HasDatabaseName("UX_PlayerSpottedForce_Player_Command");
 
-                    b.HasIndex("PlayerId", "UnitInstanceId")
-                        .IsUnique()
-                        .HasDatabaseName("UX_PlayerSpottedForce_Player_Unit")
-                        .HasFilter("[UnitInstanceId] IS NOT NULL");
-
-                    b.ToTable("PlayerSpottedForce", "game", t =>
-                        {
-                            t.HasCheckConstraint("CK_PlayerSpottedForce_OneSubject", "([UnitInstanceId] IS NOT NULL AND [CommandId] IS NULL) OR ([UnitInstanceId] IS NULL AND [CommandId] IS NOT NULL)");
-                        });
+                    b.ToTable("PlayerSpottedForce", "game");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Games.PlayerYieldModifier", b =>

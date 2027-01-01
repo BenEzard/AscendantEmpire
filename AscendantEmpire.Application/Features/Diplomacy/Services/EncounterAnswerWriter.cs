@@ -1,6 +1,4 @@
 using AscendantEmpire.Application.Data;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Domain.Entities.Games;
 
 using Microsoft.EntityFrameworkCore;
@@ -15,25 +13,21 @@ internal class EncounterAnswerWriter : IEncounterAnswerWriter
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var enemies = await context.UnitInstances
-            .AsNoTracking()
+        List<int> enemyCommandIds = await context.UnitInstances
             .Where(unit => unit.GameId == gameId && unit.CampaignMapTileId == campaignMapTileId && unit.PlayerId != playerId && unit.HealthyCount + unit.InjuredCount > 0)
-            .Select(unit => new { unit.Id, unit.CommandId })
+            .Select(unit => unit.CommandId)
+            .Distinct()
             .ToListAsync(cancelToken);
 
-        HashSet<ForceKey> enemyForces = [.. enemies.Select(enemy => ForceKey.Of(enemy.Id, enemy.CommandId))];
-
-        if (enemyForces.Count == 0)
+        if (enemyCommandIds.Count == 0)
         {
             return 0;
         }
 
         // Tracked, because the answer is written onto them.
-        List<PlayerSpottedForce> spottedForces = await context.PlayerSpottedForces
-            .Where(row => row.GameId == gameId && row.PlayerId == playerId)
+        List<PlayerSpottedForce> spottedHere = await context.PlayerSpottedForces
+            .Where(row => row.GameId == gameId && row.PlayerId == playerId && enemyCommandIds.Contains(row.CommandId))
             .ToListAsync(cancelToken);
-
-        List<PlayerSpottedForce> spottedHere = spottedForces.FindAll(row => enemyForces.Contains(SpottedForceReader.KeyOf(row)));
 
         foreach (PlayerSpottedForce spottedForce in spottedHere)
         {

@@ -48,7 +48,7 @@ internal class ReconcileSpottedForcesTests : InMemoryTestBase
         _spottingService.ReconcileRoundAsync(Arg.Any<AscendantEmpireContext>(), _GAME_ID, _ROUND, Arg.Any<CancellationToken>())
             .Returns(call =>
             {
-                call.Arg<AscendantEmpireContext>().PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = 2, UnitInstanceId = 1, SpottedAtRound = _ROUND });
+                call.Arg<AscendantEmpireContext>().PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = 2, CommandId = 1, SpottedAtRound = _ROUND });
                 return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Succeed([]);
             });
 
@@ -88,7 +88,7 @@ internal class ReconcileSpottedForcesTests : InMemoryTestBase
         _spottingService.ReconcileRoundAsync(Arg.Any<AscendantEmpireContext>(), _GAME_ID, _ROUND, Arg.Any<CancellationToken>())
             .Returns(call =>
             {
-                call.Arg<AscendantEmpireContext>().PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = 2, UnitInstanceId = 1, SpottedAtRound = _ROUND });
+                call.Arg<AscendantEmpireContext>().PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = 2, CommandId = 1, SpottedAtRound = _ROUND });
                 return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Fail("No geometry.");
             });
 

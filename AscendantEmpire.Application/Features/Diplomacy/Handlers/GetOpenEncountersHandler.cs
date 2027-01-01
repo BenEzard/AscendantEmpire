@@ -108,15 +108,15 @@ internal class GetOpenEncountersHandler(
             .Select(unit => new TileUnit(unit.Id, unit.CommandId, unit.PlayerId, unit.CampaignMapTileId, unit.BuildingStructureInstanceId != null))
             .ToListAsync(cancelToken);
 
-        Dictionary<ForceKey, bool> isAnsweredByForce = spottedForces.ToDictionary(SpottedForceReader.KeyOf, row => row.AnsweredAtRound is not null);
+        Dictionary<int, bool> isAnsweredByCommandId = spottedForces.ToDictionary(row => row.CommandId, row => row.AnsweredAtRound is not null);
 
         return [.. units
             .GroupBy(unit => unit.CampaignMapTileId)
             .Select(tile => new SharedTile(
                 CampaignMapTileId: tile.Key,
                 OwnUnits: [.. tile.Where(unit => unit.PlayerId == request.PlayerId)],
-                SpottedEnemies: [.. tile.Where(unit => !friendlyPlayerIds.Contains(unit.PlayerId) && isAnsweredByForce.ContainsKey(unit.Force))]))
-            .Where(tile => tile.SpottedEnemies.Any(enemy => !isAnsweredByForce[enemy.Force]))
+                SpottedEnemies: [.. tile.Where(unit => !friendlyPlayerIds.Contains(unit.PlayerId) && isAnsweredByCommandId.ContainsKey(unit.CommandId))]))
+            .Where(tile => tile.SpottedEnemies.Any(enemy => !isAnsweredByCommandId[enemy.CommandId]))
             .OrderBy(tile => tile.CampaignMapTileId)];
     }
 
@@ -139,16 +139,16 @@ internal class GetOpenEncountersHandler(
         IReadOnlyCollection<PlayerSpottedForce> sightingsOfPlayer = await spottedForceReader.GetSpottedRowsAsync(
             context,
             request.GameId,
-            [.. sharedTiles.SelectMany(tile => tile.SpottedEnemies).Select(enemy => enemy.PlayerId).Distinct()],
-            [.. sharedTiles.SelectMany(tile => tile.OwnUnits).Select(own => own.Force).Distinct()],
+            playerIds: [.. sharedTiles.SelectMany(tile => tile.SpottedEnemies).Select(enemy => enemy.PlayerId).Distinct()],
+            commandIds: [.. sharedTiles.SelectMany(tile => tile.OwnUnits).Select(own => own.CommandId).Distinct()],
             cancelToken);
 
-        HashSet<(int PlayerId, ForceKey Force)> spottedByEnemy = [.. sightingsOfPlayer.Select(row => (row.PlayerId, SpottedForceReader.KeyOf(row)))];
+        HashSet<(int PlayerId, int CommandId)> spottedByEnemy = [.. sightingsOfPlayer.Select(row => (row.PlayerId, row.CommandId))];
 
         return [.. sharedTiles.Select(tile =>
         {
             int[] enemyPlayerIds = [.. tile.SpottedEnemies.Select(enemy => enemy.PlayerId).Distinct().Order()];
-            bool isSpottedByEnemy = enemyPlayerIds.Any(enemyPlayerId => tile.OwnUnits.Any(own => spottedByEnemy.Contains((enemyPlayerId, own.Force))));
+            bool isSpottedByEnemy = enemyPlayerIds.Any(enemyPlayerId => tile.OwnUnits.Any(own => spottedByEnemy.Contains((enemyPlayerId, own.CommandId))));
 
             return new Encounter
             {
@@ -164,10 +164,7 @@ internal class GetOpenEncountersHandler(
         })];
     }
 
-    private sealed record TileUnit(int Id, int? CommandId, int PlayerId, int CampaignMapTileId, bool IsBuilding)
-    {
-        public ForceKey Force => ForceKey.Of(Id, CommandId);
-    }
+    private sealed record TileUnit(int Id, int CommandId, int PlayerId, int CampaignMapTileId, bool IsBuilding);
 
     private sealed record SharedTile(int CampaignMapTileId, IReadOnlyCollection<TileUnit> OwnUnits, IReadOnlyCollection<TileUnit> SpottedEnemies);
 }

@@ -251,13 +251,25 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
     }
 
     [Test, Description("A Command destroyed with its last Unit is still reported to those who had spotted it, because its history and its spotting outlive its row.")]
-    public async Task ShouldReportADestroyedCommandToThoseWhoSpottedItAsync()
+    public async Task ShouldReportADestroyedCommandToThoseWhoSpottedItAsync([Values(1, 3)] int unitCount)
     {
         await SpotSettlerAsync(spottedOnPlayerTurnId: null, spottedAtTurnSequence: 0);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         int commandId = await ReadCommandIdAsync(context, _settlerId);
+
+        context.UnitInstances.AddRange(Enumerable.Range(1, unitCount - 1).Select(_ => new UnitInstance
+        {
+            GameId = _gameId,
+            PlayerId = _actingPlayerId,
+            CommandId = commandId,
+            CampaignMapTileId = TileId(6, 1),
+            UnitTemplateId = _settlerTemplateId,
+            InitialStrength = 10,
+            HealthyCount = 10
+        }));
+        await context.SaveChangesAsync();
 
         await context.UnitInstances
             .Where(unit => unit.Id == _settlerId)
@@ -268,21 +280,27 @@ internal class ForceSightingFoldServiceTests : GameSqlServerTestBase
             new PlayerTurnService(NullLogger<PlayerTurnService>.Instance, DbFactory),
             new AssetBankProvisioningService(NullLogger<AssetBankProvisioningService>.Instance, new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance)));
 
-        ServiceResultBase result = await writer.DestroyAsync(context, await context.UnitInstances.SingleAsync(unit => unit.Id == _settlerId), _playerTurnId);
+        int[] unitIds = await context.UnitInstances.Where(unit => unit.CommandId == commandId).Select(unit => unit.Id).ToArrayAsync();
 
-        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+        foreach (int unitId in unitIds)
+        {
+            ServiceResultBase result = await writer.DestroyAsync(context, await context.UnitInstances.SingleAsync(unit => unit.Id == unitId), _playerTurnId);
 
-        await context.SaveChangesAsync();
+            Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+            await context.SaveChangesAsync();
+        }
+
         await FoldAsync();
 
-        PlayerReport report = await context.PlayerReports.SingleAsync(r => r.GameId == _gameId);
+        List<PlayerReport> reports = await context.PlayerReports.Where(r => r.GameId == _gameId).ToListAsync();
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(await context.Commands.AnyAsync(command => command.Id == commandId), Is.False, "The Command has to be gone for this test to mean anything.");
-            Assert.That(report.RecipientPlayerId, Is.EqualTo(_watchingPlayerId));
-            Assert.That(report.SubjectUnitInstanceId, Is.EqualTo(_settlerId));
-            Assert.That(report.DestroyedInView, Is.True);
+            Assert.That(unitIds, Has.Length.EqualTo(unitCount));
+            Assert.That(reports.Select(report => report.SubjectUnitInstanceId), Is.EquivalentTo(unitIds));
+            Assert.That(reports.Select(report => (report.RecipientPlayerId, report.DestroyedInView)), Is.All.EqualTo((_watchingPlayerId, true)));
         }
     }
 

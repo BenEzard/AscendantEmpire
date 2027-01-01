@@ -10,7 +10,7 @@ namespace AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 /// One step of a Force, as the spotting rolls need it.
 /// </summary>
 /// <param name="TurnSequence">The move's own sequence, so a Force spotted on arrival counts as seen at the step that brought it.</param>
-internal sealed record SpottingStep(int GameId, int ActingPlayerId, int PlayerTurnId, int RoundNumber, int TurnSequence, ForceKey MovedForce, Coord Destination);
+internal sealed record SpottingStep(int GameId, int ActingPlayerId, int PlayerTurnId, int RoundNumber, int TurnSequence, int MovedCommandId, Coord Destination);
 
 /// <summary>
 /// Keeps <c>PlayerSpottedForce</c> true: rolls for enemy Forces in each coalition's Sight, and clears those that have left it.
@@ -46,11 +46,11 @@ internal interface ISpottingService
     /// <summary>
     /// Gives every Force a split left behind the original's spotting, with the same stamp and answer, so splitting never hides a Force.
     /// </summary>
-    /// <param name="original">The Force as it was before the split. It may be among <paramref name="resultingForces"/>, and keeps the rows it has.</param>
+    /// <param name="originalCommandId">The Force as it was before the split. It may be among <paramref name="resultingCommandIds"/>, and keeps the rows it has.</param>
     Task CopySpottingAsync(
         AscendantEmpireContext context,
         int gameId,
-        ForceKey original,
-        IReadOnlyCollection<ForceKey> resultingForces,
+        int originalCommandId,
+        IReadOnlyCollection<int> resultingCommandIds,
         CancellationToken cancelToken = default);
 }

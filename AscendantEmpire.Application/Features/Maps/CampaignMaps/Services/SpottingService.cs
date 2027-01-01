@@ -41,12 +41,12 @@ internal class SpottingService(
 
         long gameSeed = await GetGameSeedAsync(context, gameId, cancelToken);
         IReadOnlyCollection<VisionCoalition> coalitions = await coalitionResolver.ResolveAsync(context, gameId, cancelToken);
-        Dictionary<ForceKey, List<PlayerSpottedForce>> rowsByForce = await GetRowsByForceAsync(context, gameId, cancelToken);
+        Dictionary<int, List<PlayerSpottedForce>> rowsByCommandId = await GetRowsByCommandIdAsync(context, gameId, cancelToken);
         var stamp = new SpotStamp(roundNumber, PlayerTurnId: null, TurnSequence: 0);
 
         // A Player in no coalition watches nothing, so nothing they had spotted is still in their Sight.
         HashSet<int> watchingPlayerIds = [.. coalitions.SelectMany(coalition => coalition.MemberPlayerIds)];
-        RemoveRows(context, rowsByForce, (_, row) => watchingPlayerIds.Contains(row.PlayerId) == false);
+        RemoveRows(context, rowsByCommandId, (_, row) => watchingPlayerIds.Contains(row.PlayerId) == false);
 
         List<ObserverFieldOfView> allViews = [];
 
@@ -62,11 +62,11 @@ internal class SpottingService(
             IReadOnlyCollection<ObserverFieldOfView> views = viewsResult.SuccessValue!;
             allViews.AddRange(views);
 
-            Dictionary<ForceKey, List<CandidateUnit>> forcesInSight = await GetEnemyForcesInSightAsync(context, gameId, coalition, views, cancelToken);
+            Dictionary<int, List<CandidateUnit>> unitsInSightByCommandId = await GetEnemyForcesInSightAsync(context, gameId, coalition, views, cancelToken);
 
-            RemoveRows(context, rowsByForce, (force, row) => forcesInSight.ContainsKey(force) == false && coalition.MemberPlayerIds.Contains(row.PlayerId));
+            RemoveRows(context, rowsByCommandId, (commandId, row) => unitsInSightByCommandId.ContainsKey(commandId) == false && coalition.MemberPlayerIds.Contains(row.PlayerId));
 
-            await RollForForcesInSightAsync(context, gameId, gameSeed, geometry, coalition, forcesInSight, views, rowsByForce, stamp, cancelToken);
+            await RollForForcesInSightAsync(context, gameId, gameSeed, geometry, coalition, unitsInSightByCommandId, views, rowsByCommandId, stamp, cancelToken);
         }
 
         return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Succeed(allViews);
@@ -90,12 +90,12 @@ internal class SpottingService(
         long gameSeed = await GetGameSeedAsync(context, step.GameId, cancelToken);
         IReadOnlyCollection<VisionCoalition> coalitions = await coalitionResolver.ResolveAsync(context, step.GameId, cancelToken);
         VisionCoalition? actingCoalition = coalitions.FirstOrDefault(coalition => coalition.MemberPlayerIds.Contains(step.ActingPlayerId));
-        Dictionary<ForceKey, List<PlayerSpottedForce>> rowsByForce = await GetRowsByForceAsync(context, step.GameId, cancelToken);
+        Dictionary<int, List<PlayerSpottedForce>> rowsByCommandId = await GetRowsByCommandIdAsync(context, step.GameId, cancelToken);
         var stamp = new SpotStamp(step.RoundNumber, step.PlayerTurnId, step.TurnSequence);
 
-        List<CandidateUnit> moverUnits = await GetForceUnitsAsync(context, step.GameId, step.MovedForce, cancelToken);
+        List<CandidateUnit> moverUnits = await GetForceUnitsAsync(context, step.GameId, step.MovedCommandId, cancelToken);
 
-        ServiceResultBase moverResult = await RollForMoverAsync(context, step, geometry, gameSeed, actingCoalition, moverUnits, rowsByForce, stamp, cancelToken);
+        ServiceResultBase moverResult = await RollForMoverAsync(context, step, geometry, gameSeed, actingCoalition, moverUnits, rowsByCommandId, stamp, cancelToken);
 
         if (moverResult.HasSucceeded == false)
         {
@@ -117,9 +117,9 @@ internal class SpottingService(
         }
 
         IReadOnlyCollection<ObserverFieldOfView> views = viewsResult.SuccessValue!;
-        Dictionary<ForceKey, List<CandidateUnit>> forcesInSight = await GetEnemyForcesInSightAsync(context, step.GameId, actingCoalition, views, cancelToken);
+        Dictionary<int, List<CandidateUnit>> unitsInSightByCommandId = await GetEnemyForcesInSightAsync(context, step.GameId, actingCoalition, views, cancelToken);
 
-        await RollForForcesInSightAsync(context, step.GameId, gameSeed, geometry, actingCoalition, forcesInSight, views, rowsByForce, stamp, cancelToken);
+        await RollForForcesInSightAsync(context, step.GameId, gameSeed, geometry, actingCoalition, unitsInSightByCommandId, views, rowsByCommandId, stamp, cancelToken);
 
         return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Succeed(views);
     }
@@ -128,27 +128,25 @@ internal class SpottingService(
     public async Task CopySpottingAsync(
         AscendantEmpireContext context,
         int gameId,
-        ForceKey original,
-        IReadOnlyCollection<ForceKey> resultingForces,
+        int originalCommandId,
+        IReadOnlyCollection<int> resultingCommandIds,
         CancellationToken cancelToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(resultingForces);
+        ArgumentNullException.ThrowIfNull(resultingCommandIds);
 
-        IQueryable<PlayerSpottedForce> rows = context.PlayerSpottedForces.AsNoTracking().Where(row => row.GameId == gameId);
+        List<PlayerSpottedForce> originalRows = await context.PlayerSpottedForces
+            .AsNoTracking()
+            .Where(row => row.GameId == gameId && row.CommandId == originalCommandId)
+            .ToListAsync(cancelToken);
 
-        rows = original.Kind == RecordType.Command ? rows.Where(row => row.CommandId == original.Id) : rows.Where(row => row.UnitInstanceId == original.Id);
-
-        List<PlayerSpottedForce> originalRows = await rows.ToListAsync(cancelToken);
-
-        context.PlayerSpottedForces.AddRange(resultingForces
-            .Where(force => force != original)
-            .SelectMany(force => originalRows.Select(row => new PlayerSpottedForce
+        context.PlayerSpottedForces.AddRange(resultingCommandIds
+            .Where(commandId => commandId != originalCommandId)
+            .SelectMany(commandId => originalRows.Select(row => new PlayerSpottedForce
             {
                 GameId = gameId,
                 PlayerId = row.PlayerId,
-                UnitInstanceId = force.Kind == RecordType.Unit ? force.Id : null,
-                CommandId = force.Kind == RecordType.Command ? force.Id : null,
+                CommandId = commandId,
                 SpottedAtRound = row.SpottedAtRound,
                 SpottedOnPlayerTurnId = row.SpottedOnPlayerTurnId,
                 SpottedAtTurnSequence = row.SpottedAtTurnSequence,
@@ -166,7 +164,7 @@ internal class SpottingService(
         long gameSeed,
         VisionCoalition? actingCoalition,
         List<CandidateUnit> moverUnits,
-        Dictionary<ForceKey, List<PlayerSpottedForce>> rowsByForce,
+        Dictionary<int, List<PlayerSpottedForce>> rowsByCommandId,
         SpotStamp stamp,
         CancellationToken cancelToken)
     {
@@ -188,7 +186,7 @@ internal class SpottingService(
         if (witnessResult.HasSucceeded == false || witnessResult.SuccessValue is null)
         {
             const string error = "Could not work out who could see the Force that stepped.";
-            logger.LogWarning("Could not work out who could see Force {ForceKind} {ForceId} step in Game Id {GameId}.", step.MovedForce.Kind, step.MovedForce.Id, step.GameId);
+            logger.LogWarning("Could not work out who could see Command Id {CommandId} step in Game Id {GameId}.", step.MovedCommandId, step.GameId);
             return ServiceResultBase.Fail(witnessResult.Errors.Prepend(error));
         }
 
@@ -210,7 +208,7 @@ internal class SpottingService(
         }
 
         TemplateTraits traits = await GetTemplateTraitsAsync(context, moverUnits, cancelToken);
-        SpottingSubject subject = BuildSubject(step.MovedForce, moverUnits, destinationTerrain, traits);
+        SpottingSubject subject = BuildSubject(step.MovedCommandId, moverUnits, destinationTerrain, traits);
 
         foreach (WitnessingCoalition witnessing in witnessingCoalitions)
         {
@@ -218,7 +216,7 @@ internal class SpottingService(
 
             SpottingWatcher[] watchers = [.. witnessing.Witnesses.Select(witness => new SpottingWatcher(witness.RecordType, witness.HealthyTroops, witness.Detection, witness.Distance))];
 
-            ShareOrRollSpotting(context, step.GameId, gameSeed, coalition, subject, watchers, rowsByForce, stamp);
+            ShareOrRollSpotting(context, step.GameId, gameSeed, coalition, subject, watchers, rowsByCommandId, stamp);
         }
 
         return ServiceResultBase.Succeed();
@@ -233,13 +231,13 @@ internal class SpottingService(
         long gameSeed,
         CampaignMapGeometry geometry,
         VisionCoalition coalition,
-        Dictionary<ForceKey, List<CandidateUnit>> forcesInSight,
+        Dictionary<int, List<CandidateUnit>> unitsInSightByCommandId,
         IReadOnlyCollection<ObserverFieldOfView> views,
-        Dictionary<ForceKey, List<PlayerSpottedForce>> rowsByForce,
+        Dictionary<int, List<PlayerSpottedForce>> rowsByCommandId,
         SpotStamp stamp,
         CancellationToken cancelToken)
     {
-        if (forcesInSight.Count == 0)
+        if (unitsInSightByCommandId.Count == 0)
         {
             return;
         }
@@ -260,9 +258,9 @@ internal class SpottingService(
             }
         }
 
-        TemplateTraits traits = await GetTemplateTraitsAsync(context, forcesInSight.Values.SelectMany(units => units), cancelToken);
+        TemplateTraits traits = await GetTemplateTraitsAsync(context, unitsInSightByCommandId.Values.SelectMany(units => units), cancelToken);
 
-        foreach ((ForceKey key, List<CandidateUnit> units) in forcesInSight)
+        foreach ((int commandId, List<CandidateUnit> units) in unitsInSightByCommandId)
         {
             int tileId = units[0].CampaignMapTileId;
             List<(ObserverFieldOfView View, SightTerrain Tile)> watchersOfTile = watchersByTileId[tileId];
@@ -277,9 +275,9 @@ internal class SpottingService(
                     geometry.GetDistance(entry.View.Observer.Location, location)))
             ];
 
-            SpottingSubject subject = BuildSubject(key, units, watchersOfTile[0].Tile, traits);
+            SpottingSubject subject = BuildSubject(commandId, units, watchersOfTile[0].Tile, traits);
 
-            ShareOrRollSpotting(context, gameId, gameSeed, coalition, subject, watchers, rowsByForce, stamp);
+            ShareOrRollSpotting(context, gameId, gameSeed, coalition, subject, watchers, rowsByCommandId, stamp);
         }
     }
 
@@ -297,15 +295,13 @@ internal class SpottingService(
         VisionCoalition coalition,
         SpottingSubject subject,
         IReadOnlyCollection<SpottingWatcher> watchers,
-        Dictionary<ForceKey, List<PlayerSpottedForce>> rowsByForce,
+        Dictionary<int, List<PlayerSpottedForce>> rowsByCommandId,
         SpotStamp stamp)
     {
-        var key = new ForceKey(subject.Kind, subject.Id);
-
-        if (rowsByForce.TryGetValue(key, out List<PlayerSpottedForce>? forceRows) == false)
+        if (rowsByCommandId.TryGetValue(subject.CommandId, out List<PlayerSpottedForce>? forceRows) == false)
         {
             forceRows = [];
-            rowsByForce[key] = forceRows;
+            rowsByCommandId[subject.CommandId] = forceRows;
         }
 
         List<PlayerSpottedForce> spottedBy = [.. forceRows.Where(row => coalition.MemberPlayerIds.Contains(row.PlayerId))];
@@ -342,8 +338,7 @@ internal class SpottingService(
             {
                 GameId = gameId,
                 PlayerId = memberPlayerId,
-                UnitInstanceId = key.Kind == RecordType.Unit ? key.Id : null,
-                CommandId = key.Kind == RecordType.Command ? key.Id : null,
+                CommandId = subject.CommandId,
                 SpottedAtRound = spottedAt.Round,
                 SpottedOnPlayerTurnId = spottedAt.PlayerTurnId,
                 SpottedAtTurnSequence = spottedAt.TurnSequence
@@ -357,21 +352,21 @@ internal class SpottingService(
     /// <summary>
     /// The Game's spotted rows, grouped by the Force they are about, so each Force's rows are found without scanning every row.
     /// </summary>
-    private static async Task<Dictionary<ForceKey, List<PlayerSpottedForce>>> GetRowsByForceAsync(AscendantEmpireContext context, int gameId, CancellationToken cancelToken)
+    private static async Task<Dictionary<int, List<PlayerSpottedForce>>> GetRowsByCommandIdAsync(AscendantEmpireContext context, int gameId, CancellationToken cancelToken)
     {
         List<PlayerSpottedForce> rows = await context.PlayerSpottedForces.Where(row => row.GameId == gameId).ToListAsync(cancelToken);
 
-        return rows.GroupBy(SpottedForceReader.KeyOf).ToDictionary(group => group.Key, group => group.ToList());
+        return rows.GroupBy(row => row.CommandId).ToDictionary(group => group.Key, group => group.ToList());
     }
 
     /// <summary>
     /// Deletes the rows that match, and drops them from the index so later decisions in the same pass do not count them.
     /// </summary>
-    private static void RemoveRows(AscendantEmpireContext context, Dictionary<ForceKey, List<PlayerSpottedForce>> rowsByForce, Func<ForceKey, PlayerSpottedForce, bool> shouldRemove)
+    private static void RemoveRows(AscendantEmpireContext context, Dictionary<int, List<PlayerSpottedForce>> rowsByCommandId, Func<int, PlayerSpottedForce, bool> shouldRemove)
     {
-        foreach ((ForceKey force, List<PlayerSpottedForce> forceRows) in rowsByForce)
+        foreach ((int commandId, List<PlayerSpottedForce> forceRows) in rowsByCommandId)
         {
-            List<PlayerSpottedForce> removed = [.. forceRows.Where(row => shouldRemove(force, row))];
+            List<PlayerSpottedForce> removed = [.. forceRows.Where(row => shouldRemove(commandId, row))];
 
             context.PlayerSpottedForces.RemoveRange(removed);
             forceRows.RemoveAll(removed.Contains);
@@ -407,7 +402,7 @@ internal class SpottingService(
     /// <summary>
     /// Every living Force of a Player outside the coalition standing on a tile the coalition sees, grouped into Forces.
     /// </summary>
-    private static async Task<Dictionary<ForceKey, List<CandidateUnit>>> GetEnemyForcesInSightAsync(
+    private static async Task<Dictionary<int, List<CandidateUnit>>> GetEnemyForcesInSightAsync(
         AscendantEmpireContext context,
         int gameId,
         VisionCoalition coalition,
@@ -441,7 +436,7 @@ internal class SpottingService(
             .ToListAsync(cancelToken);
 
         return units
-            .GroupBy(unit => ForceKey.Of(unit.Id, unit.CommandId))
+            .GroupBy(unit => unit.CommandId)
             .ToDictionary(group => group.Key, group => group.ToList());
     }
 
@@ -449,13 +444,11 @@ internal class SpottingService(
     /// The step has paid for itself in memory but not yet saved, so a Unit the context is tracking is read for its points as they now stand. Reading the
     /// database alone would show the step's first move as taking no actions.
     /// </remarks>
-    private static async Task<List<CandidateUnit>> GetForceUnitsAsync(AscendantEmpireContext context, int gameId, ForceKey force, CancellationToken cancelToken)
+    private static async Task<List<CandidateUnit>> GetForceUnitsAsync(AscendantEmpireContext context, int gameId, int commandId, CancellationToken cancelToken)
     {
-        IQueryable<UnitInstance> units = context.UnitInstances.AsNoTracking().Where(unit => unit.GameId == gameId);
-
-        units = force.Kind == RecordType.Command ? units.Where(unit => unit.CommandId == force.Id) : units.Where(unit => unit.Id == force.Id);
-
-        List<CandidateUnit> candidates = await units
+        List<CandidateUnit> candidates = await context.UnitInstances
+            .AsNoTracking()
+            .Where(unit => unit.GameId == gameId && unit.CommandId == commandId)
             .Where(unit => unit.HealthyCount + unit.InjuredCount > 0)
             .Select(unit => new CandidateUnit(
                 unit.Id,
@@ -498,7 +491,7 @@ internal class SpottingService(
         return new TemplateTraits(visibilityByTemplateId, conspicuousTemplateIds);
     }
 
-    private static SpottingSubject BuildSubject(ForceKey key, List<CandidateUnit> units, SightTerrain terrain, TemplateTraits traits)
+    private static SpottingSubject BuildSubject(int commandId, List<CandidateUnit> units, SightTerrain terrain, TemplateTraits traits)
     {
         SpottingUnit[] spottingUnits =
         [
@@ -510,7 +503,7 @@ internal class SpottingService(
                 ForceActivity.TookNoActions(unit.CampaignMovementRemaining, unit.CampaignMovementAtTurnStart)))
         ];
 
-        return new SpottingSubject(key.Kind, key.Id, terrain.BiomeType, terrain.GeographyType, spottingUnits);
+        return new SpottingSubject(commandId, terrain.BiomeType, terrain.GeographyType, spottingUnits);
     }
 
     private static async Task<long> GetGameSeedAsync(AscendantEmpireContext context, int gameId, CancellationToken cancelToken)
@@ -528,7 +521,7 @@ internal class SpottingService(
 
     private sealed record CandidateUnit(
         int Id,
-        int? CommandId,
+        int CommandId,
         int CampaignMapTileId,
         int HealthyTroops,
         int InjuredTroops,

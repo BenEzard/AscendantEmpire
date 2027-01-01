@@ -2,7 +2,6 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Military;
 using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitForce;
@@ -99,7 +98,7 @@ internal class SetBattleGroupsHandler(ILogger<SetBattleGroupsHandler> logger, ID
             return new ServiceResultBase { StatusCode = ServiceResultStatus.Forbidden, Errors = [$"Unit Instance Id {otherPlayersUnit.Id} does not belong to you."] };
         }
 
-        if (units.Select(unit => ForceKey.Of(unit.Id, unit.CommandId)).Distinct().Count() != 1)
+        if (units.Select(unit => unit.CommandId).Distinct().Count() != 1)
         {
             return Refuse(unitIds, ["Only the units of one force can be divided into groups."]);
         }

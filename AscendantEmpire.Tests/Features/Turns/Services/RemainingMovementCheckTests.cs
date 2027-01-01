@@ -211,6 +211,7 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
         Assert.Multiple(() =>
         {
             Assert.That(action.Description, Is.EqualTo("Settler (2/3)"));
+            Assert.That((action.RecordTypeId, action.Id), Is.EqualTo(((int)RecordType.Command, TestUnits.OwnCommandIdOf(8))));
             Assert.That(action.UnitTemplateId, Is.EqualTo(_TEMPLATE_ID));
         });
     }
@@ -273,11 +274,11 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
         await AddForceAsync(7, commandId: _COMMAND_ID);
         await AddForceAsync(8, commandId: _COMMAND_ID);
         await AddForceAsync(9, commandId: _COMMAND_ID);
-        await AddBattleAsync(TurnQueueParticipantStatus.TakingTurn, BuildBattleUnit(7, 3_000), BuildBattleUnit(8, 0), BuildBattleUnit(9, 3_000, groupNumber: 1));
+        await AddBattleAsync(TurnQueueParticipantStatus.TakingTurn, BuildBattleUnit(7, 3_000), BuildBattleUnit(8, 0), BuildBattleUnit(9, 2_000, groupNumber: 1));
 
         IReadOnlyList<PossibleAction> actions = await GetForOnlyBattleAsync();
 
-        Assert.That(actions.Select(action => action.Id), Is.EqualTo(new[] { 9 }));
+        Assert.That(actions.Select(action => action.Description), Is.EqualTo(new[] { "Settler (2/3)" }));
     }
 
     /// <summary>What ending the battle Turn reports, in a test with one Battle.</summary>

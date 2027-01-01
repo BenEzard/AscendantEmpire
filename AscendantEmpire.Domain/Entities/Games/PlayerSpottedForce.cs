@@ -5,9 +5,8 @@ namespace AscendantEmpire.Domain.Entities.Games;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Hiding is the default: an enemy Force in a Player's Sight is shown only while a row here says that Player has spotted it. A Force is a Command, or a Unit in
-/// no Command, so exactly one of <see cref="UnitInstanceId"/> and <see cref="CommandId"/> is set. A Unit inside a Command is spotted exactly when its
-/// Command is. See "Detection" in <c>docs/design/campaign-map/vision.md</c>.
+/// Hiding is the default: an enemy Force in a Player's Sight is shown only while a row here says that Player has spotted it. A Force is a
+/// Command, so a Unit is spotted exactly when its Command is. See "Detection" in <c>docs/design/campaign-map/vision.md</c>.
 /// </para>
 /// <para>
 /// One row per Player rather than per coalition, so shared vision needs no reference to an alliance that may later break: a roll made for a coalition writes
@@ -15,7 +14,7 @@ namespace AscendantEmpire.Domain.Entities.Games;
 /// left every Sight of that Player, or once that Player is in no coalition.
 /// </para>
 /// <para>
-/// The Force ids are plain columns with no foreign key, like <c>PlayerKnownForce.UnitInstanceId</c>: a Force starved, worn down or absorbed during end-of-Turn
+/// <see cref="CommandId"/> is a plain column with no foreign key, like <c>PlayerKnownForce.UnitInstanceId</c>: a Force starved, worn down or absorbed during end-of-Turn
 /// processing is deleted before the sighting reports run, and those reports still need to know who had spotted it. A deleted Force is in nobody's Sight, so
 /// the next start-of-Round reconcile removes its rows.
 /// </para>
@@ -36,14 +35,9 @@ public class PlayerSpottedForce
     public int PlayerId { get; set; }
 
     /// <summary>
-    /// The spotted Force when it is a Unit in no Command.
+    /// The spotted Force.
     /// </summary>
-    public int? UnitInstanceId { get; set; }
-
-    /// <summary>
-    /// The spotted Force when it is a Command.
-    /// </summary>
-    public int? CommandId { get; set; }
+    public required int CommandId { get; set; }
 
     public int SpottedAtRound { get; set; }
 

@@ -35,7 +35,7 @@ internal class TurnServicePipelineTests : InMemoryTestBase
 
     private static PlayerSpottedForce SpottedForce()
     {
-        return new PlayerSpottedForce { GameId = 1, PlayerId = 2, UnitInstanceId = 1, SpottedAtRound = 1 };
+        return new PlayerSpottedForce { GameId = 1, PlayerId = 2, CommandId = 1, SpottedAtRound = 1 };
     }
 
     [Test, Description("A step that throws answers with a reference found in the log, never the exception, because the end-turn route passes this text to the Player.")]

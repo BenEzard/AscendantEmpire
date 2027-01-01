@@ -1,12 +1,9 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Diplomacy.Classes;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Technologies.Classes;
 using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Domain.Entities.Games;
-using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Notifications;
 
 using Microsoft.EntityFrameworkCore;
@@ -128,18 +125,17 @@ internal class FirstContactService(IExperienceAllocator experienceAllocator, ILo
             .Where(row => row.GameId == contact.GameId && introducedPlayerIds.Contains(row.PlayerId))
             .ToListAsync(cancelToken);
 
-        HashSet<(int PlayerId, ForceKey Force)> alreadySpotted = [.. existing.Select(row => (row.PlayerId, SpottedForceReader.KeyOf(row)))];
+        HashSet<(int PlayerId, int CommandId)> alreadySpotted = [.. existing.Select(row => (row.PlayerId, row.CommandId))];
 
         foreach (int otherPlayerId in introducedPlayerIds)
         {
-            foreach (ForceKey force in contact.RevealedForces.Distinct().Where(force => !alreadySpotted.Contains((otherPlayerId, force))))
+            foreach (int commandId in contact.RevealedCommandIds.Distinct().Where(commandId => !alreadySpotted.Contains((otherPlayerId, commandId))))
             {
                 context.PlayerSpottedForces.Add(new PlayerSpottedForce
                 {
                     GameId = contact.GameId,
                     PlayerId = otherPlayerId,
-                    UnitInstanceId = force.Kind == RecordType.Unit ? force.Id : null,
-                    CommandId = force.Kind == RecordType.Command ? force.Id : null,
+                    CommandId = commandId,
                     SpottedAtRound = contact.RoundNumber,
                     SpottedOnPlayerTurnId = contact.PlayerTurnId,
                     SpottedAtTurnSequence = 0

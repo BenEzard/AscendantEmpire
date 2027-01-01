@@ -4,7 +4,6 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Battles.Classes;
 using AscendantEmpire.Application.Features.Maps.BattleMaps;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
@@ -359,11 +358,16 @@ internal sealed class BattleEngagementService(
         IReadOnlyCollection<UnitInstance> defenders,
         CancellationToken cancelToken)
     {
-        HashSet<ForceKey> attackingForces = [.. attackers.Select(attacker => ForceKey.Of(attacker.Id, attacker.CommandId))];
-        HashSet<ForceKey> defendingForces = [.. defenders.Select(defender => ForceKey.Of(defender.Id, defender.CommandId))];
+        HashSet<int> attackingCommandIds = [.. attackers.Select(attacker => attacker.CommandId)];
+        HashSet<int> defendingCommandIds = [.. defenders.Select(defender => defender.CommandId)];
         int[] sidePlayerIds = [attackerPlayerId, .. defenders.Select(defender => defender.PlayerId).Distinct()];
 
-        IReadOnlyCollection<PlayerSpottedForce> savedRows = await spottedForceReader.GetSpottedRowsAsync(context, gameId, sidePlayerIds, [.. attackingForces, .. defendingForces], cancelToken);
+        IReadOnlyCollection<PlayerSpottedForce> savedRows = await spottedForceReader.GetSpottedRowsAsync(
+            context,
+            gameId,
+            playerIds: sidePlayerIds,
+            commandIds: [.. attackingCommandIds, .. defendingCommandIds],
+            cancelToken);
 
         IEnumerable<PlayerSpottedForce> stagedRows = context.PlayerSpottedForces.Local.Where(row => row.GameId == gameId);
 
@@ -371,10 +375,9 @@ internal sealed class BattleEngagementService(
 
         foreach (PlayerSpottedForce row in savedRows.Concat(stagedRows))
         {
-            ForceKey spotted = SpottedForceReader.KeyOf(row);
-            HashSet<ForceKey> enemyForces = row.PlayerId == attackerPlayerId ? defendingForces : attackingForces;
+            HashSet<int> enemyCommandIds = row.PlayerId == attackerPlayerId ? defendingCommandIds : attackingCommandIds;
 
-            if (sidePlayerIds.Contains(row.PlayerId) && enemyForces.Contains(spotted))
+            if (sidePlayerIds.Contains(row.PlayerId) && enemyCommandIds.Contains(row.CommandId))
             {
                 playerIdsWithSight.Add(row.PlayerId);
             }

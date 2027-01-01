@@ -294,7 +294,7 @@ internal class StepForceHandler(
         }
 
         // Rolled before either save below, so what the step spots commits with the step itself, stamped at the move's own sequence.
-        var spottingStep = new SpottingStep(request.GameId, request.PlayerId, playerTurnId, roundNumber, moveResult.SuccessValue, ForceKey.Of(force.Id, force.CommandId), destination!);
+        var spottingStep = new SpottingStep(request.GameId, request.PlayerId, playerTurnId, roundNumber, moveResult.SuccessValue, MovedCommandId: force.CommandId, destination!);
 
         ServiceResult<IReadOnlyCollection<ObserverFieldOfView>> spottingResult = await spottingService.RollOnStepAsync(context, spottingStep, cancelToken);
 

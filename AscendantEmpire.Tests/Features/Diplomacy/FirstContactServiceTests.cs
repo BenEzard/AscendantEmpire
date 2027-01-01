@@ -1,11 +1,9 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Diplomacy.Services;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Technologies.Classes;
 using AscendantEmpire.Application.Features.Technologies.Services;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Technologies;
-using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Notifications;
 using AscendantEmpire.Tests.Features.Turns.Services;
@@ -27,7 +25,7 @@ namespace AscendantEmpire.Tests.Features.Diplomacy;
 internal class FirstContactServiceTests : PlayerTurnTestBase
 {
     private const int _CONTACT_ROUND = 4;
-    private const int _FORCE_ID = 900;
+    private const int _COMMAND_ID = 900;
 
     private readonly FirstContactService _service = new(new ExperienceAllocator(NullLogger<ExperienceAllocator>.Instance), NullLogger<FirstContactService>.Instance);
 
@@ -105,8 +103,7 @@ internal class FirstContactServiceTests : PlayerTurnTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(spotted.PlayerId, Is.EqualTo(SecondPlayerId));
-            Assert.That(spotted.UnitInstanceId, Is.EqualTo(_FORCE_ID));
-            Assert.That(spotted.CommandId, Is.Null);
+            Assert.That(spotted.CommandId, Is.EqualTo(_COMMAND_ID));
             Assert.That(spotted.SpottedAtRound, Is.EqualTo(_CONTACT_ROUND));
             Assert.That(spotted.SpottedOnPlayerTurnId, Is.EqualTo(_playerTurnId));
             Assert.That(spotted.AnsweredAtRound, Is.Null);
@@ -120,7 +117,7 @@ internal class FirstContactServiceTests : PlayerTurnTestBase
 
         await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
         {
-            seed.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = GameId, PlayerId = SecondPlayerId, UnitInstanceId = _FORCE_ID, SpottedAtRound = 2 });
+            seed.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = GameId, PlayerId = SecondPlayerId, CommandId = _COMMAND_ID, SpottedAtRound = 2 });
             await seed.SaveChangesAsync();
         }
 
@@ -201,7 +198,7 @@ internal class FirstContactServiceTests : PlayerTurnTestBase
 
     private FirstContact Contact(params int[] otherPlayerIds)
     {
-        return new FirstContact(GameId, FirstPlayerId, otherPlayerIds, [new ForceKey(RecordType.Unit, _FORCE_ID)], _CONTACT_ROUND, _playerTurnId);
+        return new FirstContact(GameId, FirstPlayerId, OtherPlayerIds: otherPlayerIds, RevealedCommandIds: [_COMMAND_ID], _CONTACT_ROUND, _playerTurnId);
     }
 
     private async Task<ServiceResult<IReadOnlyCollection<int>>> IntroduceAsync(params int[] otherPlayerIds)

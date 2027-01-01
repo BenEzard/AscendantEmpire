@@ -34,7 +34,7 @@ one more tile, provided nothing impedes the line of sight.
 - A **Command's** Sight is the **maximum** Sight of the Units within it. A Command does not add its
   members' Sight together.
 - A Unit or Command standing on a tile with a **Structure** sees `MAX(own Sight, Structure Sight)`.
-- Two Units, or a Unit and a Command, standing on the same tile **do not** share Sight or Detection.
+- Two Commands standing on the same tile **do not** share Sight or Detection.
   They observe independently; neither lends the other its range.
 
 > **Implementation note.** Every Unit and every Structure is emitted as its own map observer, and the
@@ -156,7 +156,7 @@ Each spotting records the round and the turn sequence it happened at. That is wh
 
 The roll is deterministic, seeded from the round, the observing Player and the Force, so re-running a pass never changes a result already reported.
 
-What is spotted is the **Force**: a Unit in no Command, or a whole Command. Spotting any Unit in a Command spots the Command, so its Units are shown or hidden together.
+What is spotted is the **Force**, which is a whole Command, whether it has one Unit or several. Spotting any Unit in a Command spots the Command, so its Units are shown or hidden together.
 
 Splitting never hides anybody: every Force a split leaves behind is spotted by each Player who had spotted the original, with the same stamp and the same answer on a shared tile. Settlers who leave a party to build a camp are spotted in the same way.
 

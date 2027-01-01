@@ -11,10 +11,9 @@ namespace AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 internal sealed record SpottingUnit(int HealthyTroops, int InjuredTroops, long TotalVisibility, bool IsConspicuous, bool TookNoActions);
 
 /// <summary>
-/// A Force being rolled for: a Command, or a Unit in no Command, and the tile it stands on.
+/// A Force being rolled for, and the tile it stands on.
 /// </summary>
-/// <param name="Kind"><see cref="RecordType.Unit"/> or <see cref="RecordType.Command"/>.</param>
-internal sealed record SpottingSubject(RecordType Kind, int Id, BiomeType BiomeType, CampaignMapGeographyType GeographyType, IReadOnlyCollection<SpottingUnit> Units);
+internal sealed record SpottingSubject(int CommandId, BiomeType BiomeType, CampaignMapGeographyType GeographyType, IReadOnlyCollection<SpottingUnit> Units);
 
 /// <summary>
 /// One Observer of the rolling coalition that has the Force in Sight.
@@ -163,7 +162,8 @@ internal static class SpottingRules
     {
         ArgumentNullException.ThrowIfNull(subject);
 
-        double draw = GameRandom.Create(gameSeed, RandomPurpose.Spotting, roundNumber, coalitionKey, (long)subject.Kind, subject.Id).NextDouble();
+        // The record type stays in the seed, because dropping it would change the rolls of games under way.
+        double draw = GameRandom.Create(gameSeed, RandomPurpose.Spotting, roundNumber, coalitionKey, (long)RecordType.Command, subject.CommandId).NextDouble();
 
         return draw < ChanceOfBeingSpotted(subject, watchers);
     }

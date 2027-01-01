@@ -4,7 +4,6 @@ using AscendantEmpire.Application.Features.Assets.Classes;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.Diplomacy.Classes;
 using AscendantEmpire.Application.Features.Diplomacy.Services;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
@@ -252,14 +251,14 @@ internal sealed class ForceActionContextBuilder(
         IReadOnlyCollection<int> occupiedTileIds,
         CancellationToken cancelToken)
     {
-        IReadOnlySet<ForceKey> spotted = await spottedForceReader.GetSpottedAsync(context, gameId, playerId, cancelToken);
+        IReadOnlySet<int> spottedCommandIds = await spottedForceReader.GetSpottedCommandIdsAsync(context, gameId, playerId, cancelToken);
 
         var enemies = await context.UnitInstances
             .AsNoTracking()
             .Where(unit => unit.GameId == gameId && occupiedTileIds.Contains(unit.CampaignMapTileId) && unit.PlayerId != playerId && unit.HealthyCount + unit.InjuredCount > 0)
-            .Select(unit => new { unit.Id, unit.CommandId, unit.CampaignMapTileId })
+            .Select(unit => new { unit.CommandId, unit.CampaignMapTileId })
             .ToListAsync(cancelToken);
 
-        return enemies.Where(enemy => spotted.Contains(ForceKey.Of(enemy.Id, enemy.CommandId))).Select(enemy => enemy.CampaignMapTileId).ToHashSet();
+        return enemies.Where(enemy => spottedCommandIds.Contains(enemy.CommandId)).Select(enemy => enemy.CampaignMapTileId).ToHashSet();
     }
 }

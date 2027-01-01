@@ -1,8 +1,6 @@
 using AscendantEmpire.Application.Data;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Units;
-using AscendantEmpire.Domain.Enums;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -12,17 +10,14 @@ namespace AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 internal class SpottedForceReader : ISpottedForceReader
 {
     /// <inheritdoc />
-    public async Task<IReadOnlySet<ForceKey>> GetSpottedAsync(AscendantEmpireContext context, int gameId, int playerId, CancellationToken cancelToken = default)
+    public async Task<IReadOnlySet<int>> GetSpottedCommandIdsAsync(AscendantEmpireContext context, int gameId, int playerId, CancellationToken cancelToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var rows = await context.PlayerSpottedForces
-            .AsNoTracking()
+        return await context.PlayerSpottedForces
             .Where(row => row.GameId == gameId && row.PlayerId == playerId)
-            .Select(row => new { row.UnitInstanceId, row.CommandId })
-            .ToListAsync(cancelToken);
-
-        return rows.Select(row => KeyOf(row.UnitInstanceId, row.CommandId)).ToHashSet();
+            .Select(row => row.CommandId)
+            .ToHashSetAsync(cancelToken);
     }
 
     /// <inheritdoc />
@@ -36,9 +31,9 @@ internal class SpottedForceReader : ISpottedForceReader
             return new HashSet<int>();
         }
 
-        IReadOnlySet<ForceKey> spotted = await GetSpottedAsync(context, gameId, playerId, cancelToken);
+        IReadOnlySet<int> spottedCommandIds = await GetSpottedCommandIdsAsync(context, gameId, playerId, cancelToken);
 
-        if (spotted.Count == 0)
+        if (spottedCommandIds.Count == 0)
         {
             return new HashSet<int>();
         }
@@ -49,7 +44,7 @@ internal class SpottedForceReader : ISpottedForceReader
             .Select(unit => new { unit.Id, unit.CommandId })
             .ToListAsync(cancelToken);
 
-        return units.Where(unit => spotted.Contains(ForceKey.Of(unit.Id, unit.CommandId))).Select(unit => unit.Id).ToHashSet();
+        return units.Where(unit => spottedCommandIds.Contains(unit.CommandId)).Select(unit => unit.Id).ToHashSet();
     }
 
     /// <inheritdoc />
@@ -57,20 +52,16 @@ internal class SpottedForceReader : ISpottedForceReader
         AscendantEmpireContext context,
         int gameId,
         IReadOnlyCollection<int> playerIds,
-        IReadOnlyCollection<ForceKey> forces,
+        IReadOnlyCollection<int> commandIds,
         CancellationToken cancelToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(playerIds);
-        ArgumentNullException.ThrowIfNull(forces);
-
-        int[] unitIds = [.. forces.Where(force => force.Kind == RecordType.Unit).Select(force => force.Id)];
-        int[] commandIds = [.. forces.Where(force => force.Kind == RecordType.Command).Select(force => force.Id)];
+        ArgumentNullException.ThrowIfNull(commandIds);
 
         return await context.PlayerSpottedForces
             .AsNoTracking()
-            .Where(row => row.GameId == gameId && playerIds.Contains(row.PlayerId))
-            .Where(row => (row.UnitInstanceId != null && unitIds.Contains(row.UnitInstanceId.Value)) || (row.CommandId != null && commandIds.Contains(row.CommandId.Value)))
+            .Where(row => row.GameId == gameId && playerIds.Contains(row.PlayerId) && commandIds.Contains(row.CommandId))
             .ToListAsync(cancelToken);
     }
 
@@ -98,20 +89,8 @@ internal class SpottedForceReader : ISpottedForceReader
             return enemies;
         }
 
-        IReadOnlySet<ForceKey> spotted = await GetSpottedAsync(context, gameId, playerId, cancelToken);
+        IReadOnlySet<int> spottedCommandIds = await GetSpottedCommandIdsAsync(context, gameId, playerId, cancelToken);
 
-        return enemies.Any(enemy => spotted.Contains(ForceKey.Of(enemy.Id, enemy.CommandId))) ? enemies : [];
-    }
-
-    internal static ForceKey KeyOf(PlayerSpottedForce row)
-    {
-        ArgumentNullException.ThrowIfNull(row);
-
-        return KeyOf(row.UnitInstanceId, row.CommandId);
-    }
-
-    private static ForceKey KeyOf(int? unitInstanceId, int? commandId)
-    {
-        return commandId is int id ? new ForceKey(RecordType.Command, id) : new ForceKey(RecordType.Unit, unitInstanceId!.Value);
+        return enemies.Any(enemy => spottedCommandIds.Contains(enemy.CommandId)) ? enemies : [];
     }
 }

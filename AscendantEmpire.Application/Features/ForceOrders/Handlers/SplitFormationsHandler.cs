@@ -4,7 +4,6 @@ using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Assets.Services;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Military;
 using AscendantEmpire.Application.Features.Turns.Services;
@@ -164,7 +163,7 @@ internal class SplitFormationsHandler(
 
         // Read before the split changes which Command anybody is in.
         Command? originalCommand = units[0].Command;
-        ForceKey originalForce = ForceKey.Of(units[0].Id, units[0].CommandId);
+        int originalCommandId = units[0].CommandId;
 
         await using IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancelToken);
 
@@ -200,11 +199,11 @@ internal class SplitFormationsHandler(
         await spottingService.CopySpottingAsync(
             context,
             request.GameId,
-            originalForce,
-            [.. divided.Groups.Select(group => ForceKey.Of(group[0].Id, group[0].CommandId))],
+            originalCommandId: originalCommandId,
+            resultingCommandIds: [.. divided.Groups.Select(group => group[0].CommandId)],
             cancelToken);
 
-        context.ForceOrders.Add(BuildOrder(units[0], originalForce, divided.Groups, roundNumber));
+        context.ForceOrders.Add(BuildOrder(units[0], originalCommandId, divided.Groups, roundNumber));
 
         await context.SaveChangesAsync(cancelToken);
         await transaction.CommitAsync(cancelToken);
@@ -237,7 +236,7 @@ internal class SplitFormationsHandler(
         List<UnitInstance> units,
         CancellationToken cancelToken)
     {
-        if (units.Select(unit => ForceKey.Of(unit.Id, unit.CommandId)).Distinct().Count() != 1)
+        if (units.Select(unit => unit.CommandId).Distinct().Count() != 1)
         {
             return false;
         }
@@ -369,15 +368,12 @@ internal class SplitFormationsHandler(
     }
 
     /// <summary>The completed order the split is remembered by, written against the original Force.</summary>
-    private static ForceOrder BuildOrder(UnitInstance anyOriginalUnit, ForceKey originalForce, List<UnitInstance>[] groups, int roundNumber)
+    private static ForceOrder BuildOrder(UnitInstance anyOriginalUnit, int originalCommandId, List<UnitInstance>[] groups, int roundNumber)
     {
-        bool wasCommand = originalForce.Kind == Domain.Enums.RecordType.Command;
-
         return new ForceOrder
         {
             GameId = anyOriginalUnit.GameId,
-            UnitInstanceId = wasCommand ? null : originalForce.Id,
-            CommandId = wasCommand ? originalForce.Id : null,
+            CommandId = originalCommandId,
             OrderType = ForceOrderType.SplitForce,
             OrderStatus = ForceOrderStatus.Completed,
             TargetCampaignMapTileId = anyOriginalUnit.CampaignMapTileId,

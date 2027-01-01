@@ -426,7 +426,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
     public async Task ShouldRecordTheSplitOfALoneUnledUnitAsync()
     {
         int settlerId = await SeedLoneUnledUnitAsync(troops: 100);
-        int? commandId = (await GetUnitsAsync()).Single().CommandId;
+        int commandId = (await GetUnitsAsync()).Single().CommandId;
 
         await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
         {
@@ -458,7 +458,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         {
             Assert.That(newUnitIds, Has.Length.EqualTo(2));
             Assert.That((order.OrderType, order.OrderStatus), Is.EqualTo((ForceOrderType.SplitForce, ForceOrderStatus.Completed)));
-            Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)null, commandId)));
+            Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)null, (int?)commandId)));
             Assert.That(order.Participants.Select(participant => participant.UnitInstanceId), Is.EquivalentTo(units.Select(unit => unit.Id)));
             Assert.That(createdUnitIds, Is.EquivalentTo(newUnitIds));
             Assert.That(units.Select(unit => unit.CommandId), Is.Unique);

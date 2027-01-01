@@ -192,7 +192,7 @@ internal class SpottingRulesTests
 
     private static SpottingSubject Subject(BiomeType biome, CampaignMapGeographyType geography, params SpottingUnit[] units)
     {
-        return new SpottingSubject(units.Length > 1 ? RecordType.Command : RecordType.Unit, Id: 1, biome, geography, units);
+        return new SpottingSubject(CommandId: 1, biome, geography, units);
     }
 
     private static SpottingWatcher Watcher(int healthyTroops, int distance, long detection = _DETECTION)

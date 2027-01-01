@@ -92,12 +92,12 @@ internal class ContactReachReader(
         var units = await context.UnitInstances
             .AsNoTracking()
             .Where(unit => unit.GameId == gameId && nearbyTileIds.Contains(unit.CampaignMapTileId) && unit.HealthyCount + unit.InjuredCount > 0 && unmetPlayerIds.Contains(unit.PlayerId))
-            .Select(unit => new { unit.Id, unit.CommandId, unit.PlayerId, unit.CampaignMapTileId })
+            .Select(unit => new { unit.CommandId, unit.PlayerId, unit.CampaignMapTileId })
             .ToListAsync(cancelToken);
 
-        IReadOnlySet<ForceKey> spotted = units.Count == 0 ? new HashSet<ForceKey>() : await spottedForceReader.GetSpottedAsync(context, gameId, playerId, cancelToken);
+        IReadOnlySet<int> spottedCommandIds = units.Count == 0 ? new HashSet<int>() : await spottedForceReader.GetSpottedCommandIdsAsync(context, gameId, playerId, cancelToken);
 
-        return units.ToLookup(unit => unit.CampaignMapTileId, unit => new ReachForce(unit.PlayerId, spotted.Contains(ForceKey.Of(unit.Id, unit.CommandId))));
+        return units.ToLookup(unit => unit.CampaignMapTileId, unit => new ReachForce(unit.PlayerId, spottedCommandIds.Contains(unit.CommandId)));
     }
 
     /// <summary>

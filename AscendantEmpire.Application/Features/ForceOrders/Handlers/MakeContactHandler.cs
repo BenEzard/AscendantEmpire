@@ -2,7 +2,6 @@ using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Diplomacy.Services;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.BackendContracts.ForceOrders.MakeContact;
@@ -129,7 +128,7 @@ internal class MakeContactHandler(
                 GameId: request.GameId,
                 InitiatorPlayerId: request.PlayerId,
                 OtherPlayerIds: playersToMeet,
-                RevealedForces: [.. units.Select(unit => ForceKey.Of(unit.Id, unit.CommandId)).Distinct()],
+                RevealedCommandIds: [.. units.Select(unit => unit.CommandId).Distinct()],
                 RoundNumber: turn.RoundNumber,
                 PlayerTurnId: turn.PlayerTurnId),
             cancelToken);
@@ -174,7 +173,7 @@ internal class MakeContactHandler(
         var enemies = await context.UnitInstances
             .AsNoTracking()
             .Where(unit => unit.GameId == request.GameId && unit.CampaignMapTileId == campaignMapTileId && unit.PlayerId != request.PlayerId && unit.HealthyCount + unit.InjuredCount > 0)
-            .Select(unit => new { unit.Id, unit.CommandId, unit.PlayerId })
+            .Select(unit => new { unit.CommandId, unit.PlayerId })
             .ToListAsync(cancelToken);
 
         if (enemies.Count == 0)
@@ -182,11 +181,11 @@ internal class MakeContactHandler(
             return new HashSet<int>();
         }
 
-        IReadOnlySet<ForceKey> spotted = await spottedForceReader.GetSpottedAsync(context, request.GameId, request.PlayerId, cancelToken);
+        IReadOnlySet<int> spottedCommandIds = await spottedForceReader.GetSpottedCommandIdsAsync(context, request.GameId, request.PlayerId, cancelToken);
         IReadOnlySet<int> unmetPlayerIds = await relationshipReader.GetUnmetPlayerIdsAsync(context, request.GameId, request.PlayerId, cancelToken);
 
         return enemies
-            .Where(enemy => unmetPlayerIds.Contains(enemy.PlayerId) && spotted.Contains(ForceKey.Of(enemy.Id, enemy.CommandId)))
+            .Where(enemy => unmetPlayerIds.Contains(enemy.PlayerId) && spottedCommandIds.Contains(enemy.CommandId))
             .Select(enemy => enemy.PlayerId)
             .ToHashSet();
     }

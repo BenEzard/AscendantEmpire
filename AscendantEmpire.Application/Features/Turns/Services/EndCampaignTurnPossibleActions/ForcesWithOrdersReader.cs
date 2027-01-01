@@ -1,5 +1,4 @@
 using AscendantEmpire.Application.Data;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.Domain.Enums;
@@ -46,7 +45,7 @@ internal sealed class ForcesWithOrdersReader(IDbContextFactory<AscendantEmpireCo
 
         // One Unit is enough to hold its whole Command, which steps only while all of its Units can.
         return [.. units
-            .GroupBy(unit => ForceKey.Of(unit.Id, unit.CommandId))
+            .GroupBy(unit => unit.CommandId)
             .Where(force => force.Any(unit => unit.IsBuilding || unit.IsRecovering))
             .Select(force =>
             {
@@ -58,9 +57,9 @@ internal sealed class ForcesWithOrdersReader(IDbContextFactory<AscendantEmpireCo
                     Type = PossibleActionType.ForceHasOrders,
                     Description = ForceNaming.Describe(strongest.CommandName, force.Count(), strongest.TemplateName, strongest.LeadershipModel),
                     Detail = force.Any(unit => unit.IsBuilding) ? _BUILDING_SETTLEMENT : _NO_MOVEMENT_POINTS,
-                    Id = force.Key.Id,
+                    Id = force.Key,
                     Coord = strongest.Coord,
-                    RecordTypeId = (int)force.Key.Kind,
+                    RecordTypeId = (int)RecordType.Command,
                     UnitTemplateId = strongest.UnitTemplateId,
                     HealthyCount = force.Sum(unit => unit.HealthyCount),
                     InjuredCount = force.Sum(unit => unit.InjuredCount),

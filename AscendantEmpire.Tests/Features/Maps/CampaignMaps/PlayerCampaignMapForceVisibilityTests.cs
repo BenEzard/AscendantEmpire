@@ -607,7 +607,7 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
         return command.Id;
     }
 
-    private async Task SpotAsync(int gameId, int playerId, int? commandId)
+    private async Task SpotAsync(int gameId, int playerId, int commandId)
     {
         await using AscendantEmpireContext setup = await DbFactory.CreateDbContextAsync();
 

@@ -8,7 +8,7 @@ public interface IOwnBattleMapUnit : IBattleMapUnit
     /// <summary>The Unit itself, the same for each of its pieces.</summary>
     int UnitInstanceId { get; }
 
-    int? CommandId { get; }
+    int CommandId { get; }
 
     /// <summary>The name of the whole Force it is in, ready to show.</summary>
     string ForceName { get; }

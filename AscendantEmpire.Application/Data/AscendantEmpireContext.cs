@@ -2391,9 +2391,7 @@ public class AscendantEmpireContext : DbContext
 
         modelBuilder.Entity<PlayerSpottedForce>(entity =>
         {
-            entity.ToTable("PlayerSpottedForce", schema, table => table.HasCheckConstraint(
-                "CK_PlayerSpottedForce_OneSubject",
-                "([UnitInstanceId] IS NOT NULL AND [CommandId] IS NULL) OR ([UnitInstanceId] IS NULL AND [CommandId] IS NOT NULL)"));
+            entity.ToTable("PlayerSpottedForce", schema);
 
             entity.HasKey(e => e.Id);
 
@@ -2418,15 +2416,8 @@ public class AscendantEmpireContext : DbContext
 
             // No foreign key to the Force: the end-of-Turn reports read these rows after the pipeline may have deleted it. See the entity's remarks.
 
-            // Filtered, because SQL Server counts nulls as equal in a unique index and every row leaves one of the two columns null.
-            entity.HasIndex(e => new { e.PlayerId, e.UnitInstanceId })
-                .IsUnique()
-                .HasFilter("[UnitInstanceId] IS NOT NULL")
-                .HasDatabaseName("UX_PlayerSpottedForce_Player_Unit");
-
             entity.HasIndex(e => new { e.PlayerId, e.CommandId })
                 .IsUnique()
-                .HasFilter("[CommandId] IS NOT NULL")
                 .HasDatabaseName("UX_PlayerSpottedForce_Player_Command");
 
             entity.HasIndex(e => new { e.GameId, e.PlayerId })

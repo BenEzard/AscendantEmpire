@@ -1,5 +1,4 @@
 using AscendantEmpire.Application.Data;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 
 using static AscendantEmpire.Application.Common.ServiceResultBase;
 
@@ -8,13 +7,13 @@ namespace AscendantEmpire.Application.Features.Diplomacy.Services;
 /// <summary>
 /// One Player introducing themselves to others.
 /// </summary>
-/// <param name="RevealedForces">The Forces that made contact, which each of the others can see from now on.</param>
+/// <param name="RevealedCommandIds">The Forces that made contact, which each of the others can see from now on.</param>
 /// <param name="PlayerTurnId">The initiator's open Turn.</param>
 internal sealed record FirstContact(
     int GameId,
     int InitiatorPlayerId,
     IReadOnlyCollection<int> OtherPlayerIds,
-    IReadOnlyCollection<ForceKey> RevealedForces,
+    IReadOnlyCollection<int> RevealedCommandIds,
     int RoundNumber,
     int PlayerTurnId);
 

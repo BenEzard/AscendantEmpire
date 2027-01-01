@@ -1,7 +1,6 @@
 ﻿using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
@@ -108,7 +107,7 @@ internal class GetForcesByLocationHandler(
             .ToListAsync(cancelToken);
 
         // A Command's Units all stand on one tile, so every one of them has been read.
-        foreach (var force in rows.GroupBy(row => ForceKey.Of(row.Force.UnitInstanceId, row.Force.CommandId)))
+        foreach (var force in rows.GroupBy(row => row.Force.CommandId))
         {
             int unitCount = force.Count();
 

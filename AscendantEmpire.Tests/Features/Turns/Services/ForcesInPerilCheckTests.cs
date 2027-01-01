@@ -25,6 +25,7 @@ internal class ForcesInPerilCheckTests : InMemoryTestBase
     private const int _PLAYER_ID = 1;
     private const int _TILE_ID = 40;
     private const int _TEMPLATE_ID = 5;
+    private const int _COMMAND_ID = 30;
 
     [SetUp]
     public async Task SetUpFixture()
@@ -63,24 +64,27 @@ internal class ForcesInPerilCheckTests : InMemoryTestBase
             OwnedBy = null
         });
 
-        foreach (int id in new[] { 7, 8 })
-        {
-            context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
-            {
-                Id = id,
-                GameId = _GAME_ID,
-                PlayerId = _PLAYER_ID,
-                CampaignMapTileId = _TILE_ID,
-                UnitTemplateId = _TEMPLATE_ID,
-                Name = "Alpha",
-                InitialStrength = 1,
-                HealthyCount = 0,
-                InjuredCount = 1,
-                BuildingStructureInstanceId = id == 8 ? 900 : null
-            }));
-        }
+        context.UnitInstances.Add(TestUnits.WithCommand(BuildUnit(7)));
+        context.UnitInstances.Add(TestUnits.WithCommand(BuildUnit(8, buildingStructureInstanceId: 900)));
 
         await context.SaveChangesAsync();
+    }
+
+    private static UnitInstance BuildUnit(int id, int? buildingStructureInstanceId = null)
+    {
+        return new UnitInstance
+        {
+            Id = id,
+            GameId = _GAME_ID,
+            PlayerId = _PLAYER_ID,
+            CampaignMapTileId = _TILE_ID,
+            UnitTemplateId = _TEMPLATE_ID,
+            Name = "Alpha",
+            InitialStrength = 1,
+            HealthyCount = 0,
+            InjuredCount = 1,
+            BuildingStructureInstanceId = buildingStructureInstanceId
+        };
     }
 
     private ForcesInPerilCheck Check(params int[] perilForceIds)
@@ -106,8 +110,8 @@ internal class ForcesInPerilCheckTests : InMemoryTestBase
             Assert.That(action.Type, Is.EqualTo(PossibleActionType.ForceInPeril));
             Assert.That(action.IsHighPriority, Is.True);
             Assert.That(action.Description, Is.EqualTo("Starvation imminent."));
-            Assert.That(action.Id, Is.EqualTo(7));
-            Assert.That(action.RecordTypeId, Is.EqualTo((int)RecordType.Unit));
+            Assert.That(action.Id, Is.EqualTo(TestUnits.OwnCommandIdOf(7)));
+            Assert.That(action.RecordTypeId, Is.EqualTo((int)RecordType.Command));
             Assert.That(action.UnitTemplateId, Is.EqualTo(_TEMPLATE_ID));
             Assert.That(action.XCoord, Is.EqualTo(3));
             Assert.That(action.YCoord, Is.EqualTo(4));
@@ -122,7 +126,26 @@ internal class ForcesInPerilCheckTests : InMemoryTestBase
     {
         IReadOnlyList<PossibleAction> actions = await Check(7, 8).EvaluateAsync(Context(), CancellationToken.None);
 
-        Assert.That(actions.Select(action => action.Id), Is.EqualTo(new[] { 7, 8 }));
+        Assert.That(actions.Select(action => action.Id), Is.EqualTo(new[] { TestUnits.OwnCommandIdOf(7), TestUnits.OwnCommandIdOf(8) }));
+    }
+
+    [Test, Description("A Command is warned about once however many of its Units are in peril, and with only their strength, because the rest of it will survive.")]
+    public async Task ShouldRaiseACommandOnceWithTheStrengthOfItsUnitsInPeril([Values(1, 2, 3)] int perilCount)
+    {
+        int[] unitIds = [11, 12, 13];
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.Commands.Add(new Command { Id = _COMMAND_ID, GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _TILE_ID });
+            await context.SaveChangesAsync();
+
+            context.UnitInstances.AddRange(unitIds.Select(id => TestUnits.WithCommand(BuildUnit(id), _COMMAND_ID)));
+            await context.SaveChangesAsync();
+        }
+
+        PossibleAction action = (await Check(unitIds[..perilCount]).EvaluateAsync(Context(), CancellationToken.None)).Single();
+
+        Assert.That((action.Id, action.HealthyCount, action.InjuredCount, action.InitialStrength), Is.EqualTo((_COMMAND_ID, (int?)0, (int?)perilCount, (int?)perilCount)));
     }
 
     [Test, Description("Nothing is raised when the reader finds no Force in peril.")]

@@ -1,9 +1,7 @@
 using AscendantEmpire.Application.Data;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Units;
-using AscendantEmpire.Domain.Enums;
 
 namespace AscendantEmpire.Tests.Features.Maps.CampaignMaps;
 
@@ -18,17 +16,17 @@ internal class SpottedForceReaderTests : InMemoryTestBase
 
     private readonly SpottedForceReader _reader = new();
 
-    [Test, Description("Every spotted Command comes back as a Force key, so a reader can match a Unit through its Command.")]
-    public async Task ShouldReturnCommandKeysAsync()
+    [Test, Description("Every spotted Command comes back by id, so a reader can match a Unit through its Command.")]
+    public async Task ShouldReturnSpottedCommandIdsAsync()
     {
         await AddRowAsync(_PLAYER_ID, commandId: 5);
         await AddRowAsync(_PLAYER_ID, commandId: 9);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        IReadOnlySet<ForceKey> spotted = await _reader.GetSpottedAsync(context, _GAME_ID, _PLAYER_ID);
+        IReadOnlySet<int> spotted = await _reader.GetSpottedCommandIdsAsync(context, _GAME_ID, _PLAYER_ID);
 
-        Assert.That(spotted, Is.EquivalentTo(new[] { new ForceKey(RecordType.Command, 5), new ForceKey(RecordType.Command, 9) }));
+        Assert.That(spotted, Is.EquivalentTo(new[] { 5, 9 }));
     }
 
     [Test, Description("Another Player's spotting is theirs alone; it never shows a Force to this Player.")]
@@ -38,7 +36,7 @@ internal class SpottedForceReaderTests : InMemoryTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        IReadOnlySet<ForceKey> spotted = await _reader.GetSpottedAsync(context, _GAME_ID, _PLAYER_ID);
+        IReadOnlySet<int> spotted = await _reader.GetSpottedCommandIdsAsync(context, _GAME_ID, _PLAYER_ID);
 
         Assert.That(spotted, Is.Empty);
     }
@@ -60,12 +58,6 @@ internal class SpottedForceReaderTests : InMemoryTestBase
         IReadOnlySet<int> spotted = await _reader.GetSpottedUnitIdsAsync(context, _GAME_ID, _PLAYER_ID, [5, 6, 7, 8]);
 
         Assert.That(spotted, Is.EquivalentTo(new[] { 5, 6, 7 }));
-    }
-
-    [Test, Description("A Unit is its Command as a Force.")]
-    public void ShouldResolveAUnitToItsForce()
-    {
-        Assert.That(ForceKey.Of(unitInstanceId: 5, commandId: 9), Is.EqualTo(new ForceKey(RecordType.Command, 9)));
     }
 
     private async Task AddUnitAsync(int id, int? commandId = null)

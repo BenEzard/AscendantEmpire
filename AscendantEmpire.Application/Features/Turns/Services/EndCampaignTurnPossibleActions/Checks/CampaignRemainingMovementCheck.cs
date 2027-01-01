@@ -1,7 +1,7 @@
 ﻿using AscendantEmpire.Application.Data;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.BackendContracts.CampaignMaps;
+using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Turns;
 
 using Microsoft.EntityFrameworkCore;
@@ -56,7 +56,7 @@ internal sealed class CampaignRemainingMovementCheck(
 
         // A Command steps only while every one of its Units can.
         return [.. units
-            .GroupBy(unit => ForceKey.Of(unit.Id, unit.CommandId))
+            .GroupBy(unit => unit.CommandId)
             .Where(force => force.All(unit => unit.CanStep))
             .Select(force =>
             {
@@ -69,9 +69,9 @@ internal sealed class CampaignRemainingMovementCheck(
                     Category = InformationCategory.Military,
                     Type = PossibleActionType.ForceNeedsOrders,
                     Description = ForceMovementDescription.Describe(name, slowest.CampaignMovementRemaining, slowest.CampaignMovementPoints),
-                    Id = force.Key.Id,
+                    Id = force.Key,
                     Coord = slowest.Coord,
-                    RecordTypeId = (int)force.Key.Kind,
+                    RecordTypeId = (int)RecordType.Command,
                     UnitTemplateId = strongest.UnitTemplateId,
                     HealthyCount = force.Sum(unit => unit.HealthyCount),
                     InjuredCount = force.Sum(unit => unit.InjuredCount),

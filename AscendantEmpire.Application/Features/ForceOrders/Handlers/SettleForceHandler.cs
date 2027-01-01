@@ -4,7 +4,6 @@ using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.ForceOrders.Classes;
 using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Structures.Services;
@@ -469,8 +468,8 @@ internal class SettleForceHandler(
             await spottingService.CopySpottingAsync(
                 context,
                 founder.GameId,
-                ForceKey.Of(founder.Id, founder.CommandId),
-                [ForceKey.Of(builder.Id, builder.CommandId)],
+                originalCommandId: founder.CommandId,
+                resultingCommandIds: [builder.CommandId],
                 cancelToken);
         }
 

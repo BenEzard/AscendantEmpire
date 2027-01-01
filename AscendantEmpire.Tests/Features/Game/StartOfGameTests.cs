@@ -279,7 +279,7 @@ public class StartOfGameTests : GameSqlServerTestBase
                 int gameIdArgument = call.ArgAt<int>(1);
                 int lastPlayerId = await context.Players.Where(p => p.GameId == gameIdArgument).MaxAsync(p => p.Id);
 
-                context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = gameIdArgument, PlayerId = lastPlayerId, UnitInstanceId = 1, SpottedAtRound = 1 });
+                context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = gameIdArgument, PlayerId = lastPlayerId, CommandId = 1, SpottedAtRound = 1 });
 
                 return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Succeed([]);
             });

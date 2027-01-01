@@ -241,7 +241,7 @@ internal class MakeContactHandlerTests : GameSqlServerTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        int? commandId = await context.UnitInstances.Where(unit => unit.Id == unitInstanceId).Select(unit => unit.CommandId).SingleAsync();
+        int commandId = await context.UnitInstances.Where(unit => unit.Id == unitInstanceId).Select(unit => unit.CommandId).SingleAsync();
 
         context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _gameId, PlayerId = _playerId, CommandId = commandId, SpottedAtRound = 1 });
         await context.SaveChangesAsync();

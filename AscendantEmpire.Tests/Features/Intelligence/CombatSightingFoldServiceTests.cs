@@ -361,7 +361,7 @@ internal class CombatSightingFoldServiceTests : GameSqlServerTestBase
 
         int roundNumber = await context.PlayerTurns.Where(turn => turn.Id == _playerTurnId).Select(turn => turn.RoundNumber).SingleAsync();
         int[] otherPlayerIds = await context.Players.Where(p => p.GameId == _gameId && p.Id != _actingPlayerId).Select(p => p.Id).ToArrayAsync();
-        int? commandId = await context.UnitInstances.Where(unit => unit.Id == _settlerId).Select(unit => unit.CommandId).SingleAsync();
+        int commandId = await context.UnitInstances.Where(unit => unit.Id == _settlerId).Select(unit => unit.CommandId).SingleAsync();
 
         context.PlayerSpottedForces.AddRange(otherPlayerIds.Select(playerId => new PlayerSpottedForce { GameId = _gameId, PlayerId = playerId, CommandId = commandId, SpottedAtRound = roundNumber }));
 

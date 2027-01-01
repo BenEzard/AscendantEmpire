@@ -6,7 +6,6 @@ using AscendantEmpire.Application.Features.ForceOrders.ContextActions;
 using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Military;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Classes;
@@ -15,6 +14,7 @@ using AscendantEmpire.Application.Options;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerBattleMap;
 using AscendantEmpire.Domain.Entities.Battles;
+using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Battle;
 using AscendantEmpire.Domain.Enums.Maps;
 
@@ -69,9 +69,9 @@ internal sealed class GetPlayerBattleMapHandler(
 
         BattleMapTerrain terrain = terrainResult.SuccessValue!;
         List<UnitOnMap> units = await ReadUnitsAsync(context, request.GameId, terrain, cancelToken);
-        ILookup<ForceKey, BattleSight> sightsByObserver = GetSights(terrain, units.Where(unit => unit.Details.OwnerPlayerId == request.PlayerId));
-        Dictionary<ForceKey, HashSet<int>> watchedByObserver = sightsByObserver.ToDictionary(sights => sights.Key, sights => sights.SelectMany(sight => sight.Watched).ToHashSet());
-        int[] exploredPositions = [.. sightsByObserver.SelectMany(sights => sights).SelectMany(sight => sight.Explored).Distinct()];
+        ILookup<int, BattleSight> sightsByCommandId = GetSights(terrain, units.Where(unit => unit.Details.OwnerPlayerId == request.PlayerId));
+        Dictionary<int, HashSet<int>> watchedByCommandId = sightsByCommandId.ToDictionary(sights => sights.Key, sights => sights.SelectMany(sight => sight.Watched).ToHashSet());
+        int[] exploredPositions = [.. sightsByCommandId.SelectMany(sights => sights).SelectMany(sight => sight.Explored).Distinct()];
 
         ServiceResult<int> exploreResult = await ExploreAsync(context, request, terrain, exploredPositions, cancelToken);
 
@@ -122,17 +122,17 @@ internal sealed class GetPlayerBattleMapHandler(
             BattleId = battleId,
             Size = terrain.Grid.Size,
             Tiles = [.. terrain.Tiles.Select(tile => ToPlayerTile(tile, exploredTileIds.Contains(tile.Id)))],
-            Observers = [.. watchedByObserver.Select(watched => new BattleMapObserver
+            Observers = [.. watchedByCommandId.Select(watched => new BattleMapObserver
             {
-                RecordType = watched.Key.Kind,
-                Id = watched.Key.Id,
+                RecordType = RecordType.Command,
+                Id = watched.Key,
                 WatchedTiles = [.. watched.Value.Order().Select(position => new Coord(terrain.Tiles[position].X, terrain.Tiles[position].Y))],
                 Enemies = [.. units
                     .Where(unit => unit.Details.OwnerPlayerId != request.PlayerId && watched.Value.Contains(unit.Position))
                     .Select(unit => ToEnemy(unit.Details))]
             })],
             Units = [.. units.Where(unit => unit.Details.OwnerPlayerId == request.PlayerId).Select(unit => unit.Details)],
-            GroupSteps = await GetGroupStepsAsync(context, request.PlayerId, terrain, units, watchedByObserver, exploredTileIds, isOwnTurn, cancelToken),
+            GroupSteps = await GetGroupStepsAsync(context, request.PlayerId, terrain, units, watchedByCommandId, exploredTileIds, isOwnTurn, cancelToken),
             UndeployedUnits = undeployedUnits
         });
     }
@@ -148,7 +148,7 @@ internal sealed class GetPlayerBattleMapHandler(
         int playerId,
         BattleMapTerrain terrain,
         List<UnitOnMap> units,
-        Dictionary<ForceKey, HashSet<int>> watchedByObserver,
+        Dictionary<int, HashSet<int>> watchedByCommandId,
         HashSet<int> exploredTileIds,
         bool isOwnTurn,
         CancellationToken cancelToken)
@@ -167,11 +167,11 @@ internal sealed class GetPlayerBattleMapHandler(
         List<BattleMapGroupSteps> groupSteps = [];
         Dictionary<int, string> faultsByBattleUnitId = [];
 
-        foreach (var group in ownUnits.GroupBy(unit => (Force: ForceKey.Of(unit.Details.UnitInstanceId, unit.Details.CommandId), unit.Details.BattleGroupNumber, unit.Position)))
+        foreach (var group in ownUnits.GroupBy(unit => (unit.Details.CommandId, unit.Details.BattleGroupNumber, unit.Position)))
         {
             BattleMapTerrainTile origin = terrain.Tiles[group.Key.Position];
             BattleUnit[] members = [.. group.Select(unit => battleUnitsById[unit.Details.Id])];
-            HashSet<int> watched = watchedByObserver[group.Key.Force];
+            HashSet<int> watched = watchedByCommandId[group.Key.CommandId];
             HashSet<int> occupied = [.. units.Where(unit => unit.Details.OwnerPlayerId == playerId || watched.Contains(unit.Position)).Select(unit => unit.Position)];
             List<BattleMapStep> steps = [];
 
@@ -353,12 +353,12 @@ internal sealed class GetPlayerBattleMapHandler(
     /// <summary>
     /// What each Unit sees, under the Force that shares it. The groups of a divided Force come under the same one.
     /// </summary>
-    private ILookup<ForceKey, BattleSight> GetSights(BattleMapTerrain terrain, IEnumerable<UnitOnMap> ownUnits)
+    private ILookup<int, BattleSight> GetSights(BattleMapTerrain terrain, IEnumerable<UnitOnMap> ownUnits)
     {
         int multiplier = gameSettings.Value.BattleMapSettings.BattlefieldSightMultiplier;
 
         return ownUnits.ToLookup(
-            unit => ForceKey.Of(unit.Details.UnitInstanceId, unit.Details.CommandId),
+            unit => unit.Details.CommandId,
             unit => BattleFieldOfView.GetSight(
                 terrain.Grid,
                 unit.Position,

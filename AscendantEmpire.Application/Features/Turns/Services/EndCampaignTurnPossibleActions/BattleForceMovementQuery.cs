@@ -1,5 +1,4 @@
 using AscendantEmpire.Application.Data;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPossibleActions.Checks;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps;
@@ -20,7 +19,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPos
 internal static class BattleForceMovementQuery
 {
     /// <summary>
-    /// One action for each Unit that could still move in a Battle.
+    /// One action for each Unit that could still move in a Battle, naming the Command it is in.
     /// </summary>
     public static async Task<IReadOnlyList<PossibleAction>> GetForBattleAsync(AscendantEmpireContext context, int gameId, int playerId, int battleId, CancellationToken cancelToken)
     {
@@ -93,7 +92,7 @@ internal static class BattleForceMovementQuery
 
         // A group steps only while every one of its Units can.
         var movableUnits = battleUnits
-            .GroupBy(t => (t.BattleId, Force: ForceKey.Of(t.Id, t.CommandId), t.BattleGroupNumber))
+            .GroupBy(t => (t.BattleId, t.CommandId, t.BattleGroupNumber))
             .Where(group => group.All(t => t.CanStep))
             .SelectMany(group => group);
 
@@ -103,9 +102,9 @@ internal static class BattleForceMovementQuery
                 Category = InformationCategory.Military,
                 Type = PossibleActionType.ForceNeedsOrders,
                 Description = ForceMovementDescription.Describe(t.TemplateName, t.BattleMovementRemaining, t.BattlefieldMovementPoints),
-                Id = t.Id,
+                Id = t.CommandId,
                 Coord = t.Coord,
-                RecordTypeId = (int)RecordType.Unit, // TODO: Determine whether this is a Unit or a Command
+                RecordTypeId = (int)RecordType.Command,
                 UnitTemplateId = t.UnitTemplateId,
                 HealthyCount = t.HealthyCount,
                 InjuredCount = t.InjuredCount,

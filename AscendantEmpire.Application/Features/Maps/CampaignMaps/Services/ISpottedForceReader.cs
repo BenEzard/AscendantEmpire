@@ -1,5 +1,4 @@
 using AscendantEmpire.Application.Data;
-using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Units;
 
@@ -14,23 +13,23 @@ namespace AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 internal interface ISpottedForceReader
 {
     /// <summary>
-    /// The Forces the Player has spotted, as Units in no Command and as Commands.
+    /// The Commands the Player has spotted.
     /// </summary>
-    Task<IReadOnlySet<ForceKey>> GetSpottedAsync(AscendantEmpireContext context, int gameId, int playerId, CancellationToken cancelToken = default);
+    Task<IReadOnlySet<int>> GetSpottedCommandIdsAsync(AscendantEmpireContext context, int gameId, int playerId, CancellationToken cancelToken = default);
 
     /// <summary>
-    /// Which of the given Units the Player has spotted, each through its own Force, so every member of a spotted Command counts.
+    /// Which of the given Units the Player has spotted, each through its own Command, so every member of a spotted Command counts.
     /// </summary>
     Task<IReadOnlySet<int>> GetSpottedUnitIdsAsync(AscendantEmpireContext context, int gameId, int playerId, IReadOnlyCollection<int> unitInstanceIds, CancellationToken cancelToken = default);
 
     /// <summary>
-    /// The spotted rows of the given Players for the given Forces, with their stamps, for callers that need to know when as well as whether.
+    /// The spotted rows of the given Players for the given Commands, with their stamps, for callers that need to know when as well as whether.
     /// </summary>
     Task<IReadOnlyCollection<PlayerSpottedForce>> GetSpottedRowsAsync(
         AscendantEmpireContext context,
         int gameId,
         IReadOnlyCollection<int> playerIds,
-        IReadOnlyCollection<ForceKey> forces,
+        IReadOnlyCollection<int> commandIds,
         CancellationToken cancelToken = default);
 
     /// <summary>

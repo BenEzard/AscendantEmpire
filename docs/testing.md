@@ -234,7 +234,7 @@ some circumstance — `Should<Outcome>` on its own is fine; don't pad it with an
 
 ### Every saved Unit is in a Command
 
-Build a Unit that goes into a database with `TestUnits.WithCommand(unit)`, which puts it in a new Command of its own. For several Units in one Command, save the Command first and pass its id: `TestUnits.WithCommand(unit, commandId)`. Set a fixed Unit id before the call; `TestUnits.OwnCommandIdOf(unitId)` then gives its Command's id. A Unit's Force is its Command, so spotted rows, orders and `ForceKey` values name the Command, never the Unit. A Unit that forgets its Command still compiles, with a `CommandId` of 0: `InMemoryTestBase` refuses to save a Unit whose Command does not exist, and on SQL Server the foreign key does. `MovementHistory` and `BattleMovementHistory` rows have no such check, so give them their Unit's real Command id.
+Build a Unit that goes into a database with `TestUnits.WithCommand(unit)`, which puts it in a new Command of its own. For several Units in one Command, save the Command first and pass its id: `TestUnits.WithCommand(unit, commandId)`. Set a fixed Unit id before the call; `TestUnits.OwnCommandIdOf(unitId)` then gives its Command's id. A Unit's Force is its Command, so spotted rows and orders name the Command, never the Unit. A Unit that forgets its Command still compiles, with a `CommandId` of 0: `InMemoryTestBase` refuses to save a Unit whose Command does not exist, and on SQL Server the foreign key does. `MovementHistory`, `BattleMovementHistory` and `PlayerSpottedForce` rows have no such check, so give them their Unit's real Command id.
 
 ### Naming inside the fixture
 

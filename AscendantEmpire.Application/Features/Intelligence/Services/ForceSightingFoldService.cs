@@ -69,8 +69,6 @@ internal class ForceSightingFoldService(
                 commandIdByUnitInstanceId[force.Id] = force.CommandId;
             }
 
-            Dictionary<int, ForceKey> forceKeyByUnitInstanceId = unitInstanceIds.Distinct().ToDictionary(id => id, id => ForceKey.Of(id, commandIdByUnitInstanceId[id]));
-
             int roundNumber = await context.PlayerTurns
                 .Where(turn => turn.Id == playerTurnId)
                 .Select(turn => turn.RoundNumber)
@@ -121,7 +119,7 @@ internal class ForceSightingFoldService(
                     playerTurnId,
                     roundNumber,
                     [.. ownerPaths],
-                    forceKeyByUnitInstanceId,
+                    commandIdByUnitInstanceId,
                     witnessResult.SuccessValue,
                     cancelToken);
 
@@ -181,25 +179,25 @@ internal class ForceSightingFoldService(
         int playerTurnId,
         int roundNumber,
         IReadOnlyCollection<ForcePath> paths,
-        Dictionary<int, ForceKey> forceKeyByUnitInstanceId,
+        Dictionary<int, int> commandIdByUnitInstanceId,
         IReadOnlyDictionary<long, IReadOnlyCollection<WitnessingCoalition>> witnessesByProbeKey,
         CancellationToken cancelToken)
     {
         int[] witnessingPlayerIds = [.. witnessesByProbeKey.Values.SelectMany(coalitions => coalitions).SelectMany(coalition => coalition.MemberPlayerIds).Distinct()];
-        ForceKey[] forces = [.. paths.Select(path => forceKeyByUnitInstanceId[path.UnitInstanceId]).Distinct()];
+        int[] commandIds = [.. paths.Select(path => commandIdByUnitInstanceId[path.UnitInstanceId]).Distinct()];
 
-        IReadOnlyCollection<PlayerSpottedForce> rows = witnessingPlayerIds.Length == 0 || forces.Length == 0
+        IReadOnlyCollection<PlayerSpottedForce> rows = witnessingPlayerIds.Length == 0 || commandIds.Length == 0
             ? []
-            : await spottedForceReader.GetSpottedRowsAsync(context, gameId, witnessingPlayerIds, forces, cancelToken);
+            : await spottedForceReader.GetSpottedRowsAsync(context, gameId, playerIds: witnessingPlayerIds, commandIds: commandIds, cancelToken);
 
-        ILookup<(int PlayerId, ForceKey Force), PlayerSpottedForce> rowsBySpotter = rows.ToLookup(row => (row.PlayerId, SpottedForceReader.KeyOf(row)));
+        ILookup<(int PlayerId, int CommandId), PlayerSpottedForce> rowsBySpotter = rows.ToLookup(row => (row.PlayerId, row.CommandId));
 
         // Every probe keeps its key, if only with nobody, since the fold looks each step up.
         Dictionary<long, IReadOnlyCollection<WitnessingCoalition>> kept = witnessesByProbeKey.Keys.ToDictionary(probeKey => probeKey, _ => (IReadOnlyCollection<WitnessingCoalition>)[]);
 
         foreach (ForcePath path in paths)
         {
-            ForceKey force = forceKeyByUnitInstanceId[path.UnitInstanceId];
+            int commandId = commandIdByUnitInstanceId[path.UnitInstanceId];
 
             foreach (ForceStep step in path.Steps)
             {
@@ -211,7 +209,7 @@ internal class ForceSightingFoldService(
                 kept[step.ProbeKey] =
                 [
                     .. coalitions.Where(coalition => coalition.MemberPlayerIds.Any(playerId =>
-                        rowsBySpotter[(playerId, force)].Any(row => WasSpottedBy(row, roundNumber, playerTurnId, step.TurnSequence))))
+                        rowsBySpotter[(playerId, commandId)].Any(row => WasSpottedBy(row, roundNumber, playerTurnId, step.TurnSequence))))
                 ];
             }
         }

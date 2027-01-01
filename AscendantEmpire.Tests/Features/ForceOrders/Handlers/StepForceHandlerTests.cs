@@ -690,7 +690,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
         await _playerTurnService.Received(1).AllocateSequenceAsync(Arg.Any<AscendantEmpireContext>(), _PLAYER_TURN_ID, 1, Arg.Any<CancellationToken>());
         await _spottingService.Received(1).RollOnStepAsync(
             Arg.Any<AscendantEmpireContext>(),
-            Arg.Is<SpottingStep>(step => step.MovedForce == new ForceKey(RecordType.Command, _COMMAND_ID)),
+            Arg.Is<SpottingStep>(step => step.MovedCommandId == _COMMAND_ID),
             Arg.Any<CancellationToken>());
     }
 
@@ -908,7 +908,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
 
         await StepAsync(MoveDirection.East);
 
-        var expected = new SpottingStep(_GAME_ID, _PLAYER_ID, _PLAYER_TURN_ID, RoundNumber: 1, _TURN_SEQUENCE, new ForceKey(RecordType.Command, TestUnits.OwnCommandIdOf(_FORCE_ID)), new Coord(_START_X + 1, _START_Y));
+        var expected = new SpottingStep(_GAME_ID, _PLAYER_ID, _PLAYER_TURN_ID, RoundNumber: 1, _TURN_SEQUENCE, MovedCommandId: TestUnits.OwnCommandIdOf(_FORCE_ID), new Coord(_START_X + 1, _START_Y));
 
         await _spottingService.Received(1).RollOnStepAsync(Arg.Any<AscendantEmpireContext>(), expected, Arg.Any<CancellationToken>());
     }
