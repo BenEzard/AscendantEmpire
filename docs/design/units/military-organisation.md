@@ -75,9 +75,9 @@ that then need special-casing everywhere. Instead, each MilitaryOrganisation tag
 | | **Commissioned** | **Unled** |
 | --- | --- | --- |
 | Officers | in the Command above the Unit, never inside it | none |
-| Legal sizes | only the authored tier sizes (10 / 50 / 100 / …) | any `n × Base`, up to `Max` |
-| Why | each tier is limited by the rank of the same number | nothing constrains the grouping |
-| Size bound | rank ceiling, per tier | tag-authored `Max` |
+| Legal sizes | any whole number of the smallest formation, up to the [Command's troop limit](#a-commands-troop-limit) | any `n × Base`, up to `Max` |
+| Why | a Unit can hold several formations, but its commander has to be able to lead it | nothing constrains the grouping |
+| Size bound | the Command's troop limit for the Unit, and the rank ceiling for each tier | tag-authored `Max` |
 | Splitting | detach whole formations | peel off quanta (see [Splitting and merging](#splitting-and-merging)) |
 | Officer economy | full participant | outside it entirely: no roster slots, no population-cap consumption, no Command Experience, no ascension |
 
@@ -99,7 +99,7 @@ entire officer economy.
 
 `Command` is structurally unaffected: a Command's commander is external to its Units, so an unled scout can still sit inside a Command, and the *(max tiers)+1* top rank is unchanged.
 
-**Counting towards the troop limit.** Every tag counts unless it says otherwise (`CountsTowardsCommandLimit`), and only an Unled tag may say otherwise, so no soldier organisation can be exempted. `settler` is exempt; `scout` counts. Nothing applies a troop limit yet.
+**Counting towards the troop limit.** Every tag counts unless it says otherwise (`CountsTowardsCommandLimit`), and only an Unled tag may say otherwise, so no soldier organisation can be exempted. `settler` is exempt; `scout` counts. The limit itself is under [A Command's troop limit](#a-commands-troop-limit).
 
 A design whose tag is exempt **cannot have any attack**, whether from a fitted weapon or built into the body. It fails to compile, and the message names the organisation and each component that brings the attack. The rule runs one way only: a design without attack still counts unless its tag is exempt, so unarmed scouts count. An armed unled design whose tag counts, such as a sniper, is allowed. Changing the setting on a tag does not recheck existing designs until they are recompiled.
 
@@ -111,7 +111,7 @@ Rank is an attribute of an **individual officer** — their seniority — not of
 * A rank's **title is `rank × movement domain`** — the same underlying Rank 6 reads
   "General" for Land and "Admiral" for Sea. Titles are player-editable, for free, at any time.
 * Rank supplies two **limits**, held in the OfficerClass table:
-  * **Max soldiers (hard ceiling)** — the most troops an officer of this rank may lead, and so the most the tier of the same number may be sized to. This is a *ceiling*, not a definition (see [Size model](#size-model--operative-vs-ceiling)).
+  * **Max soldiers (hard ceiling)** — the most troops an officer of this rank may lead, and so the most the tier of the same number may be sized to. This is a *ceiling*, not a definition (see [Size model](#size-model--operative-vs-ceiling)). The highest rank the player has unlocked and in use also sets [a Command's troop limit](#a-commands-troop-limit).
   * **Max attached specialists** — how many specialists an officer of this rank may have attached.
 
 **Ladder height = (max tiers) + 1.** With a maximum of 5 tiers, the rank ladder must be 6 tall: five ranks to limit the tiers of a maximally-deep Unit, plus one more for the commander of a `Command` of several such Units. This is exactly why the table has 6 rows.
@@ -150,8 +150,11 @@ For **Commissioned** structures the **constraint is enforced against the tier** 
 
 ```
 Commissioned:  structure.tier[N].operativeSize  ≤  rank[N].maxSoldiers
+               unit.size = n × structure.tier[1].operativeSize,  n ≥ 1,  unit.size ≤ the Command's troop limit
 Unled:         unit.size = n × tag.Base,  n ≥ 1,  tag.Base ≤ unit.size ≤ tag.Max
 ```
+
+A Commissioned Unit does not have to match a tier. With a smallest formation of 10 and a limit of 44 it can be 10, 20, 30 or 40, and with a smallest formation of 15 it can be 15 or 30. When the smallest formation is larger than the limit, the Unit has no legal size. Recruiting does not apply this yet and takes only the tier sizes.
 
 The player may adjust a Commissioned tier's operative size **within the range** up to its
 rank ceiling. The ceiling must live on the rank (which the player cannot edit per-structure)
@@ -174,6 +177,18 @@ The Military Organisation page shows unled tags read-only.
 * The old `UnitComponentBody.MinimumUnitSize` / `MaximumUnitSize` fields are **removed** —
   size bounds now come from the structure tier and rank ceiling (Commissioned) or the tag's
   authored `Base`/`Max` (Unled), never from the body component.
+
+### A Command's troop limit
+
+A Command can hold as many troops as the **highest rank the player has unlocked and in use** may lead, which is 44 at Rank 1. Rank 6 has no ceiling, so it gives no limit.
+
+* **It covers the whole Command**, in any mix of Units, and applies even when the Command has no commander.
+* **What counts:** every Unit at full strength, except those whose organisation [does not count](#leadership-model).
+* **Which ranks:** those of the domain the Command's designs move in, not the domain on their organisation tags. A ship crewed by infantry uses the sea ranks. A fleet of ships and submarines uses the lower of its two limits.
+
+The limit is the most the player could have a commander for. The [commander's rank](#officer) is a different question, asked of the same troops: the lowest rank that covers them.
+
+The rules are in `CommandTroopLimits`. Nothing enforces the limit yet.
 
 ### Officer
 

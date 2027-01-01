@@ -905,6 +905,23 @@ internal class MilitaryHandlersTests : InMemoryTestBase
         Assert.That(ceilings, Is.EqualTo(new int?[] { MilitaryOrganisationDefaults.RanksForDomain(DomainType.NearEarthOrbit)[0].MaxSoldiers }));
     }
 
+    [Test, Description("A Command's limit is read from the ladder of each domain it moves in and no other, so a fleet uses the lower of its two.")]
+    public async Task ShouldReadACommandsLimitFromTheDomainsItMovesInAsync()
+    {
+        await SeedGameAndPlayerAsync();
+        await SeedPlayerRankCeilingsAsync(DomainType.Land, 40);
+        await SeedPlayerRankCeilingsAsync(DomainType.Water, 50, 300);
+        await SeedPlayerRankCeilingsAsync(DomainType.BelowWater, 60, 200);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await CommandTroopLimits.ReadLimitAsync(context, _playerId, [DomainType.Water], CancellationToken.None), Is.EqualTo(300));
+            Assert.That(await CommandTroopLimits.ReadLimitAsync(context, _playerId, [DomainType.Water, DomainType.BelowWater], CancellationToken.None), Is.EqualTo(200));
+        }
+    }
+
     [Test, Description("A tag with no movement domain has no ladder to check against, so its structure saves unchecked rather than being refused for a ceiling that does not exist.")]
     public async Task ShouldSucceedWhenTheTagHasNoMovementDomainAsync()
     {
