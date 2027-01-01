@@ -77,7 +77,7 @@ internal class UnitTemplateNameLookupTests : InMemoryTestBase
     /// <summary>
     /// Builds a minimal fielded Unit for a template. Only the template link matters here; the rest is filler the entity requires.
     /// </summary>
-    private static UnitInstance BuildUnit(int templateId) => new()
+    private static UnitInstance BuildUnit(int templateId) => TestUnits.WithCommand(new UnitInstance
     {
         GameId = GAME_ID,
         PlayerId = PLAYER_ID,
@@ -85,7 +85,7 @@ internal class UnitTemplateNameLookupTests : InMemoryTestBase
         UnitTemplateId = templateId,
         InitialStrength = 10,
         HealthyCount = 10,
-    };
+    });
 
     [Test, Description("A name no design of the player's holds comes back unmatched.")]
     public async Task PlayerLookupReturnsNullForAnUnusedNameAsync()

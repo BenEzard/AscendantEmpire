@@ -240,22 +240,16 @@ internal class StarvationUnderfedForceResolverTests : InMemoryTestBase
                 new AssetBankProvisioningService(NullLogger<AssetBankProvisioningService>.Instance, new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance))),
             NullLogger<StarvationUnderfedForceResolver>.Instance);
 
-        for (int unitInstanceId = 1; unitInstanceId <= unitCount; unitInstanceId++)
-        {
-            await AddForceAsync(unitInstanceId, healthyCount: 0, injuredCount: 1);
-        }
-
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         context.Commands.Add(new Command { Id = commandId, GameId = _gameId, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _TILE_ID });
-
-        foreach (UnitInstance unit in await context.UnitInstances.ToListAsync())
-        {
-            unit.CommandId = commandId;
-        }
-
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
+
+        for (int unitInstanceId = 1; unitInstanceId <= unitCount; unitInstanceId++)
+        {
+            await AddForceAsync(unitInstanceId, healthyCount: 0, injuredCount: 1, commandId: commandId);
+        }
 
         await resolver.ResolveAsync(
             context,
@@ -381,11 +375,11 @@ internal class StarvationUnderfedForceResolverTests : InMemoryTestBase
         return await reader.UnitInstances.SingleAsync(force => force.Id == unitInstanceId);
     }
 
-    private async Task AddForceAsync(int unitInstanceId, int healthyCount, int injuredCount)
+    private async Task AddForceAsync(int unitInstanceId, int healthyCount, int injuredCount, int? commandId = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        UnitInstance unit = new()
         {
             Id = unitInstanceId,
             GameId = _gameId,
@@ -395,8 +389,9 @@ internal class StarvationUnderfedForceResolverTests : InMemoryTestBase
             InitialStrength = healthyCount + injuredCount,
             HealthyCount = healthyCount,
             InjuredCount = injuredCount
-        });
+        };
 
+        context.UnitInstances.Add(TestUnits.WithCommand(unit, commandId));
         await context.SaveChangesAsync();
     }
 

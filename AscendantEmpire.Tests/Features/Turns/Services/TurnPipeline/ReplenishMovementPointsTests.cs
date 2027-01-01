@@ -261,7 +261,7 @@ internal class ReplenishMovementPointsTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
         {
             Id = unitInstanceId,
             GameId = gameId,
@@ -274,7 +274,7 @@ internal class ReplenishMovementPointsTests : InMemoryTestBase
             InjuredCount = injuredCount,
             CampaignMovementRemaining = campaignMovementRemaining,
             CampaignMovementReplenishedOnRound = replenishedOnRound
-        });
+        }));
 
         await context.SaveChangesAsync();
     }

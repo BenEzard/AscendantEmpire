@@ -169,7 +169,7 @@ internal class GetForcesByLocationHandlerTests : InMemoryTestBase
 
     private static UnitInstance BuildForce(int id, int? buildingStructureInstanceId)
     {
-        return new UnitInstance
+        return TestUnits.WithCommand(new UnitInstance
         {
             Id = id,
             GameId = _GAME_ID,
@@ -181,6 +181,6 @@ internal class GetForcesByLocationHandlerTests : InMemoryTestBase
             InjuredCount = 0,
             CampaignMovementRemaining = _ALLOWANCE,
             BuildingStructureInstanceId = buildingStructureInstanceId
-        };
+        });
     }
 }

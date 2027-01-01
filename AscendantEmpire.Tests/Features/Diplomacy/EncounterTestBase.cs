@@ -58,7 +58,7 @@ internal abstract class EncounterTestBase : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
         {
             Id = unitInstanceId,
             GameId = GAME_ID,
@@ -68,7 +68,7 @@ internal abstract class EncounterTestBase : InMemoryTestBase
             InitialStrength = 10,
             HealthyCount = healthyCount,
             BuildingStructureInstanceId = buildingStructureInstanceId
-        });
+        }));
 
         await context.SaveChangesAsync();
     }
@@ -81,7 +81,7 @@ internal abstract class EncounterTestBase : InMemoryTestBase
         {
             GameId = GAME_ID,
             PlayerId = playerId,
-            UnitInstanceId = unitInstanceId,
+            CommandId = TestUnits.OwnCommandIdOf(unitInstanceId),
             SpottedAtRound = 1,
             AnsweredAtRound = answeredAtRound
         });
@@ -102,7 +102,10 @@ internal abstract class EncounterTestBase : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        return await context.PlayerSpottedForces.Where(row => row.PlayerId == PLAYER_ID && row.UnitInstanceId == unitInstanceId).Select(row => row.AnsweredAtRound).SingleAsync();
+        return await context.PlayerSpottedForces
+            .Where(row => row.PlayerId == PLAYER_ID && row.CommandId == TestUnits.OwnCommandIdOf(unitInstanceId))
+            .Select(row => row.AnsweredAtRound)
+            .SingleAsync();
     }
 
     private static CampaignMap BuildTile(int campaignMapId, int x)

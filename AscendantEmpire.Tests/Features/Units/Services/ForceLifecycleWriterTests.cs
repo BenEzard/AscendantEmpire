@@ -174,7 +174,7 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        UnitInstance[] forces = [NewForce(NewCommand()), NewForce(NewCommand())];
+        UnitInstance[] forces = [NewForce(), NewForce()];
 
         ServiceResultBase result = await _writer.CreateAsync(context, forces, playerTurnId: null);
 
@@ -194,7 +194,7 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        ServiceResultBase result = await _writer.CreateAsync(context, [NewForce(NewCommand())], _PLAYER_TURN_ID);
+        ServiceResultBase result = await _writer.CreateAsync(context, [NewForce()], _PLAYER_TURN_ID);
 
         await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
 
@@ -211,7 +211,7 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        UnitInstance existingForce = NewForce(NewCommand());
+        UnitInstance existingForce = NewForce();
         existingForce.Id = _FORCE_ID;
 
         ServiceResultBase result = await _writer.CreateAsync(context, [existingForce], playerTurnId: null);
@@ -228,7 +228,7 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        UnitInstance[] forces = isBesideAUnitInACommand ? [NewForce(NewCommand()), NewForce()] : [NewForce()];
+        UnitInstance[] forces = isBesideAUnitInACommand ? [NewForce(), NewUnitWithoutACommand()] : [NewUnitWithoutACommand()];
 
         ServiceResultBase result = await _writer.CreateAsync(context, forces, isDuringATurn ? _PLAYER_TURN_ID : null);
 
@@ -245,15 +245,17 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        Command command = NewCommand();
-        UnitInstance force = NewForce(isCommandSaved ? null : command);
+        int? savedCommandId = null;
 
         if (isCommandSaved)
         {
+            Command command = new() { GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _START_TILE_ID };
             context.Commands.Add(command);
             await context.SaveChangesAsync();
-            force.CommandId = command.Id;
+            savedCommandId = command.Id;
         }
+
+        UnitInstance force = TestUnits.WithCommand(NewUnitWithoutACommand(), savedCommandId);
 
         ServiceResultBase result = await _writer.CreateAsync(context, [force], playerTurnId: null);
 
@@ -469,12 +471,11 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
 
         for (int i = 0; i < unitCount; i++)
         {
-            UnitInstance unit = NewForce();
+            UnitInstance unit = NewUnitWithoutACommand();
             unit.Id = _FORCE_ID + i;
-            unit.CommandId = _COMMAND_ID;
             unit.HealthyCount = troops;
 
-            context.UnitInstances.Add(unit);
+            context.UnitInstances.Add(TestUnits.WithCommand(unit, _COMMAND_ID));
         }
 
         await context.SaveChangesAsync();
@@ -487,17 +488,17 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
             .Returns(ServiceResult<TurnSequenceBlock>.Fail($"Player Turn Id {_PLAYER_TURN_ID} does not exist or has already ended."));
     }
 
-    private static Command NewCommand()
+    /// <summary>A new, unsaved Force on the start tile, in a new Command of its own.</summary>
+    private static UnitInstance NewForce()
     {
-        return new Command { GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _START_TILE_ID };
+        return TestUnits.WithCommand(NewUnitWithoutACommand());
     }
 
-    /// <summary>A new, unsaved Force on the start tile.</summary>
-    private static UnitInstance NewForce(Command? command = null)
+    /// <summary>A new, unsaved Unit, for the guard that refuses one and for tests that choose its id or Command themselves.</summary>
+    private static UnitInstance NewUnitWithoutACommand()
     {
         return new UnitInstance
         {
-            Command = command,
             GameId = _GAME_ID,
             PlayerId = _PLAYER_ID,
             CampaignMapTileId = _START_TILE_ID,
@@ -513,10 +514,10 @@ internal class ForceLifecycleWriterTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        UnitInstance force = NewForce();
+        UnitInstance force = NewUnitWithoutACommand();
         force.Id = _FORCE_ID;
 
-        context.UnitInstances.Add(force);
+        context.UnitInstances.Add(TestUnits.WithCommand(force));
         await context.SaveChangesAsync();
     }
 

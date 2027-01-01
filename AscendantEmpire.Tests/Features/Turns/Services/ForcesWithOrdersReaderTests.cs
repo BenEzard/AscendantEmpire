@@ -23,12 +23,14 @@ internal class ForcesWithOrdersReaderTests : InMemoryTestBase
     private const int _PLAYER_ID = 1;
     private const int _TILE_ID = 40;
     private const int _TEMPLATE_ID = 5;
+    private const int _COMMAND_ID = 40;
 
     [SetUp]
     public async Task SetUpFixture()
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
+        context.Commands.Add(new Command { Id = _COMMAND_ID, GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _TILE_ID });
         context.UnitTemplates.Add(new UnitTemplate { Id = _TEMPLATE_ID, DisplayName = "Settler", MapImagePath = "settler.png", BodyComponentId = 1 });
         context.CompiledUnitTemplates.Add(new CompiledUnitTemplate
         {
@@ -62,7 +64,7 @@ internal class ForcesWithOrdersReaderTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        UnitInstance unit = new()
         {
             Id = id,
             GameId = _GAME_ID,
@@ -75,10 +77,10 @@ internal class ForcesWithOrdersReaderTests : InMemoryTestBase
             CampaignMovementRemaining = movementRemaining,
             CampaignMovementAtTurnStart = movementAtTurnStart,
             BuildingStructureInstanceId = buildingStructureInstanceId,
-            CommandId = commandId,
             BattleId = battleId
-        });
+        };
 
+        context.UnitInstances.Add(TestUnits.WithCommand(unit, commandId));
         await context.SaveChangesAsync();
     }
 
@@ -102,8 +104,8 @@ internal class ForcesWithOrdersReaderTests : InMemoryTestBase
             Assert.That(force.Type, Is.EqualTo(PossibleActionType.ForceHasOrders));
             Assert.That(force.Description, Is.EqualTo("Settler"));
             Assert.That(force.Detail, Is.EqualTo(expectedDetail));
-            Assert.That(force.Id, Is.EqualTo(7));
-            Assert.That(force.RecordTypeId, Is.EqualTo((int)RecordType.Unit));
+            Assert.That(force.Id, Is.EqualTo(TestUnits.OwnCommandIdOf(7)));
+            Assert.That(force.RecordTypeId, Is.EqualTo((int)RecordType.Command));
             Assert.That((force.XCoord, force.YCoord), Is.EqualTo(((int?)3, (int?)4)));
         }
     }
@@ -122,14 +124,14 @@ internal class ForcesWithOrdersReaderTests : InMemoryTestBase
     [Test, Description("A Command held back by one recovering Unit is listed once, under its own id and with its total strength.")]
     public async Task ShouldListACommandAsOneForce()
     {
-        await AddForceAsync(7, movementRemaining: 1_000, movementAtTurnStart: 1_000, commandId: 40);
-        await AddForceAsync(8, movementRemaining: -500, movementAtTurnStart: -500, commandId: 40);
+        await AddForceAsync(7, movementRemaining: 1_000, movementAtTurnStart: 1_000, commandId: _COMMAND_ID);
+        await AddForceAsync(8, movementRemaining: -500, movementAtTurnStart: -500, commandId: _COMMAND_ID);
 
         PossibleAction force = (await ReadAsync()).Single();
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(force.Id, Is.EqualTo(40));
+            Assert.That(force.Id, Is.EqualTo(_COMMAND_ID));
             Assert.That(force.RecordTypeId, Is.EqualTo((int)RecordType.Command));
             Assert.That(force.Detail, Is.EqualTo("No movement points"));
             Assert.That(force.HealthyCount, Is.EqualTo(200));
@@ -141,7 +143,7 @@ internal class ForcesWithOrdersReaderTests : InMemoryTestBase
     {
         for (int id = 1; id <= unitCount; id++)
         {
-            await AddForceAsync(id, movementRemaining: 0, movementAtTurnStart: 0, commandId: 40);
+            await AddForceAsync(id, movementRemaining: 0, movementAtTurnStart: 0, commandId: _COMMAND_ID);
         }
 
         Assert.That((await ReadAsync()).Single().Description, Is.EqualTo(unitCount == 1 ? "Settler" : "Command"));

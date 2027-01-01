@@ -91,7 +91,7 @@ internal class InitiateBattleHandlerTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
         {
             Id = unitInstanceId,
             GameId = _GAME_ID,
@@ -104,7 +104,7 @@ internal class InitiateBattleHandlerTests : InMemoryTestBase
             InitialStrength = 100,
             HealthyCount = 100,
             InjuredCount = 0
-        });
+        }));
 
         await context.SaveChangesAsync();
     }
@@ -113,7 +113,7 @@ internal class InitiateBattleHandlerTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = byPlayerId, UnitInstanceId = unitInstanceId, SpottedAtRound = 1 });
+        context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = byPlayerId, CommandId = TestUnits.OwnCommandIdOf(unitInstanceId), SpottedAtRound = 1 });
 
         await context.SaveChangesAsync();
     }

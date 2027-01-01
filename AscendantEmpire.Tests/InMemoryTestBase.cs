@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Domain.Entities.Units;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -61,7 +62,7 @@ public abstract class InMemoryTestBase
             // sake - UpsertTechnologiesHandler's sort order re-order, say. Demoted to a log entry so such a handler can still be exercised for everything
             // else it decides; what the transaction is there to guarantee is pinned on SqlServerTestBase instead.
             .ConfigureWarnings(warnings => warnings.Log(InMemoryEventId.TransactionIgnoredWarning))
-            .AddInterceptors(new RowVersionInterceptor())
+            .AddInterceptors(new RowVersionInterceptor(), new UnitCommandInterceptor())
             .Options;
 
         DbFactory = new TestDbContextFactory<AscendantEmpireContext>(options);
@@ -94,6 +95,53 @@ public abstract class InMemoryTestBase
         // Drop the store so its rows don't sit in the shared root for the rest of the run.
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
         await context.Database.EnsureDeletedAsync();
+    }
+
+    /// <summary>
+    /// Refuses to save a Unit whose Command is missing, standing in for the foreign key this provider does not enforce.
+    /// </summary>
+    /// <remarks>
+    /// Units with no Command, or sharing the id of one that was never saved, would be grouped into one Force or dropped by a join, and a test could pass for the wrong reason.
+    /// </remarks>
+    private sealed class UnitCommandInterceptor : SaveChangesInterceptor
+    {
+        public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
+        {
+            RefuseUnitsWithoutACommand(eventData.Context);
+            return base.SavingChanges(eventData, result);
+        }
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            RefuseUnitsWithoutACommand(eventData.Context);
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+
+        private static void RefuseUnitsWithoutACommand(DbContext? context)
+        {
+            if (context is null)
+            {
+                return;
+            }
+
+            foreach (EntityEntry<UnitInstance> entry in context.ChangeTracker.Entries<UnitInstance>())
+            {
+                if (entry.State is EntityState.Added or EntityState.Modified && IsCommandSaved(context, entry.Entity.CommandId) == false)
+                {
+                    throw new InvalidOperationException(
+                        $"Unit Instance Id {entry.Entity.Id} names Command Id {entry.Entity.CommandId?.ToString() ?? "null"}, which does not exist. Build the Unit with TestUnits.WithCommand, and save any Command it shares.");
+                }
+            }
+        }
+
+        private static bool IsCommandSaved(DbContext context, int? commandId)
+        {
+            EntityEntry<Command>? tracked = context.ChangeTracker.Entries<Command>().FirstOrDefault(entry => entry.Entity.Id == commandId);
+
+            return tracked is null ? context.Set<Command>().Any(command => command.Id == commandId) : tracked.State != EntityState.Deleted;
+        }
     }
 
     /// <summary>

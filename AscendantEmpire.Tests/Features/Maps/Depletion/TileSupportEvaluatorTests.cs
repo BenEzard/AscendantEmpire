@@ -443,7 +443,7 @@ internal class TileSupportEvaluatorTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
         {
             Id = unitInstanceId,
             GameId = _GAME_ID,
@@ -454,7 +454,7 @@ internal class TileSupportEvaluatorTests : InMemoryTestBase
             InitialStrength = Math.Max(troops + injured, 1),
             HealthyCount = troops,
             InjuredCount = injured
-        });
+        }));
 
         await context.SaveChangesAsync();
     }

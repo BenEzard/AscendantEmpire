@@ -181,14 +181,13 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        var unit = new UnitInstance
+        UnitInstance unit = new()
         {
             GameId = _gameId,
             PlayerId = playerId ?? _playerId,
             PopulationAssetId = _civiliansAssetId,
             NationalityPlayerId = playerId ?? _playerId,
             CampaignMapTileId = _tileId,
-            CommandId = commandId,
             UnitTemplateId = _settlerTemplateId,
             InitialStrength = size,
             HealthyCount = healthy ?? size - injured,
@@ -196,7 +195,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
             CampaignMovementRemaining = 2_000
         };
 
-        context.UnitInstances.Add(unit);
+        context.UnitInstances.Add(TestUnits.WithCommand(unit, commandId));
         await context.SaveChangesAsync();
 
         return unit.Id;
@@ -326,7 +325,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
             Assert.That(units.Select(unit => unit.InitialStrength), Is.EqualTo(new[] { 30, 10, 10 }));
             Assert.That(units[0].CommandId, Is.Not.Null);
             Assert.That(units[1].CommandId, Is.Not.Null.And.Not.EqualTo(units[0].CommandId).And.EqualTo(units[2].CommandId));
-            Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)platoonId, (int?)null)));
+            Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)null, units[0].CommandId)));
         }
     }
 
@@ -393,12 +392,12 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         Assert.That(units.Select(unit => unit.HealthyCount), Is.EqualTo(new[] { 100, 125, 25 }));
     }
 
-    [Test, Description("A lone unled Unit divides the same way in or out of a Command: no troops, wounded or cargo are created or lost, and the leftover troops stay with one group.")]
-    public async Task ShouldShareOutALoneUnledUnitAsync([Values] bool isInCommand, [Values(100, 115)] int troops, [Values(0, 13)] int injured)
+    [Test, Description("Dividing a lone unled Unit creates and loses no troops, wounded or cargo, and the leftover troops stay with one group.")]
+    public async Task ShouldShareOutALoneUnledUnitAsync([Values(100, 115)] int troops, [Values(0, 13)] int injured)
     {
         const long CARGO_PER_HEALTHY_TROOP = 400;
 
-        int settlerId = await SeedLoneUnledUnitAsync(isInCommand, troops, injured);
+        int settlerId = await SeedLoneUnledUnitAsync(troops, injured);
         await SeedCargoAsync(settlerId, (troops - injured) * CARGO_PER_HEALTHY_TROOP);
 
         await SplitAsync([settlerId], [Kept(settlerId, 25)], [Cut(settlerId, 25), Cut(settlerId, 25)], [Cut(settlerId, troops - 75)]);
@@ -424,12 +423,11 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("In or out of a Command, the order names the original Force, every new Unit has a Created row, and whoever had spotted the Force has spotted each part.")]
-    public async Task ShouldRecordTheSplitOfALoneUnledUnitAsync([Values] bool isInCommand)
+    [Test, Description("The order names the original Force, every new Unit has a Created row, and whoever had spotted the Force has spotted each part.")]
+    public async Task ShouldRecordTheSplitOfALoneUnledUnitAsync()
     {
-        int settlerId = await SeedLoneUnledUnitAsync(isInCommand, troops: 100);
+        int settlerId = await SeedLoneUnledUnitAsync(troops: 100);
         int? commandId = (await GetUnitsAsync()).Single().CommandId;
-        int? loneUnitId = isInCommand ? null : settlerId;
 
         await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
         {
@@ -437,7 +435,6 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
             {
                 GameId = _gameId,
                 PlayerId = _otherPlayerId,
-                UnitInstanceId = loneUnitId,
                 CommandId = commandId,
                 SpottedAtRound = 1,
                 SpottedAtTurnSequence = 3
@@ -462,7 +459,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         {
             Assert.That(newUnitIds, Has.Length.EqualTo(2));
             Assert.That((order.OrderType, order.OrderStatus), Is.EqualTo((ForceOrderType.SplitForce, ForceOrderStatus.Completed)));
-            Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo((loneUnitId, commandId)));
+            Assert.That((order.UnitInstanceId, order.CommandId), Is.EqualTo(((int?)null, commandId)));
             Assert.That(order.Participants.Select(participant => participant.UnitInstanceId), Is.EquivalentTo(units.Select(unit => unit.Id)));
             Assert.That(createdUnitIds, Is.EquivalentTo(newUnitIds));
             Assert.That(units.Select(unit => unit.CommandId), Is.Unique.And.All.Not.Null);
@@ -500,13 +497,12 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         }
     }
 
-    /// <summary>A settler party by itself, in a Command of its own or in none.</summary>
-    private async Task<int> SeedLoneUnledUnitAsync(bool isInCommand, int troops, int injured = 0)
+    /// <summary>A settler party by itself, in a Command of its own.</summary>
+    private async Task<int> SeedLoneUnledUnitAsync(int troops, int injured = 0)
     {
         await SetLeadershipAsync(LeadershipModel.Unled);
-        int? commandId = isInCommand ? (await SeedCommandAsync()).CommandId : null;
 
-        return await SeedUnitAsync(troops, injured: injured, commandId: commandId);
+        return await SeedUnitAsync(troops, injured: injured);
     }
 
     [Test, Description("Base groups have no commanders to keep them apart, so those sent to one Force become one Unit.")]

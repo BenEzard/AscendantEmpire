@@ -238,7 +238,7 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
                 Size = 50,
                 HealthyCount = 50,
                 BattleMovementRemaining = 6_000,
-                UnitInstance = new UnitInstance
+                UnitInstance = TestUnits.WithCommand(new UnitInstance
                 {
                     GameId = _gameId,
                     PlayerId = _playerId,
@@ -250,7 +250,7 @@ internal class DeployForceRaceTests : GameSqlServerTestBase
                     UnitTemplateId = templateId,
                     InitialStrength = 50,
                     HealthyCount = 50
-                }
+                })
             })
         ];
 

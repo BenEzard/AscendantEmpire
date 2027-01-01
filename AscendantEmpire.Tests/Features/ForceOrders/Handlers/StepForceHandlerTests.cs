@@ -92,6 +92,9 @@ internal class StepForceHandlerTests : InMemoryTestBase
 
     private const int _COMMAND_ID = 40;
 
+    /// <summary>How a refusal names the stepping Force.</summary>
+    private const string _FORCE_NAME = "Warrior Command";
+
     /// <summary>The Unit serving beside the stepping Force in a Command.</summary>
     private const int _OTHER_MEMBER_ID = 8;
 
@@ -330,7 +333,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        UnitInstance unit = new()
         {
             Id = unitInstanceId,
             GameId = _GAME_ID,
@@ -343,14 +346,14 @@ internal class StepForceHandlerTests : InMemoryTestBase
             HealthyCount = healthyCount,
             InjuredCount = 0,
             CampaignMovementRemaining = campaignMovementRemaining,
-            BuildingStructureInstanceId = buildingStructureInstanceId,
-            CommandId = commandId
-        });
+            BuildingStructureInstanceId = buildingStructureInstanceId
+        };
 
+        context.UnitInstances.Add(TestUnits.WithCommand(unit, commandId));
         await context.SaveChangesAsync();
     }
 
-    /// <summary>Records that the stepping Player has spotted a Force: a Unit in no Command, or a Command when one is given.</summary>
+    /// <summary>Records that the stepping Player has spotted a Force: the Command given, or the Unit's own.</summary>
     private async Task SpotAsync(int unitInstanceId = _ENEMY_FORCE_ID, int? commandId = null)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
@@ -359,8 +362,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
         {
             GameId = _GAME_ID,
             PlayerId = _PLAYER_ID,
-            UnitInstanceId = commandId is null ? unitInstanceId : null,
-            CommandId = commandId,
+            CommandId = commandId ?? TestUnits.OwnCommandIdOf(unitInstanceId),
             SpottedAtRound = 1,
             SpottedOnPlayerTurnId = null,
             SpottedAtTurnSequence = 0
@@ -435,7 +437,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(southEast.HasSucceeded, Is.False, "South-east is mountain, which nothing can cross.");
-            Assert.That(southEast.Errors.Single(), Is.EqualTo("Mountain terrain cannot be entered."));
+            Assert.That(southEast.Errors.Single(), Is.EqualTo($"{_FORCE_NAME}: Mountain terrain cannot be entered."));
         }
     }
 
@@ -523,7 +525,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.HasSucceeded, Is.False);
-            Assert.That(result.Errors.Single(), Is.EqualTo("Mountain terrain cannot be entered."));
+            Assert.That(result.Errors.Single(), Is.EqualTo($"{_FORCE_NAME}: Mountain terrain cannot be entered."));
             Assert.That(unmoved.CampaignMovementRemaining, Is.EqualTo(_CAMPAIGN_MOVEMENT_POINTS), "A refused step costs nothing.");
         }
     }
@@ -906,7 +908,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
 
         await StepAsync(MoveDirection.East);
 
-        var expected = new SpottingStep(_GAME_ID, _PLAYER_ID, _PLAYER_TURN_ID, RoundNumber: 1, _TURN_SEQUENCE, new ForceKey(RecordType.Unit, _FORCE_ID), new Coord(_START_X + 1, _START_Y));
+        var expected = new SpottingStep(_GAME_ID, _PLAYER_ID, _PLAYER_TURN_ID, RoundNumber: 1, _TURN_SEQUENCE, new ForceKey(RecordType.Command, TestUnits.OwnCommandIdOf(_FORCE_ID)), new Coord(_START_X + 1, _START_Y));
 
         await _spottingService.Received(1).RollOnStepAsync(Arg.Any<AscendantEmpireContext>(), expected, Arg.Any<CancellationToken>());
     }
@@ -1001,7 +1003,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
                 {
                     GameId = _GAME_ID,
                     PlayerId = _OTHER_PLAYER_ID,
-                    UnitInstanceId = _FORCE_ID,
+                    CommandId = TestUnits.OwnCommandIdOf(_FORCE_ID),
                     SpottedAtRound = 1,
                     SpottedOnPlayerTurnId = _PLAYER_TURN_ID,
                     SpottedAtTurnSequence = _TURN_SEQUENCE
@@ -1131,6 +1133,13 @@ internal class StepForceHandlerTests : InMemoryTestBase
         const int secondUnitId = _ENEMY_FORCE_ID + 1;
 
         await GivenALandForceAsync();
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            context.Commands.Add(new Command { Id = commandId, GameId = _GAME_ID, OwnerPlayerId = _OTHER_PLAYER_ID, CampaignMapTileId = TileId(_START_X + 1, _START_Y) });
+            await context.SaveChangesAsync();
+        }
+
         await AddForceAsync(playerId: _OTHER_PLAYER_ID, x: _START_X + 1, unitInstanceId: _ENEMY_FORCE_ID, commandId: commandId);
         await AddForceAsync(playerId: _OTHER_PLAYER_ID, x: _START_X + 1, unitInstanceId: secondUnitId, commandId: commandId);
         await SpotAsync(commandId: commandId);
@@ -1305,7 +1314,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
         ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
 
         bool canSwim = status == TechnologyStatus.Discovered && technologyPlayerId == _PLAYER_ID;
-        Assert.That(result.Errors, Is.EqualTo(canSwim ? [] : new[] { SwimmingRules.NOT_LEARNED_MESSAGE }));
+        Assert.That(result.Errors, Is.EqualTo(canSwim ? [] : new[] { $"{_FORCE_NAME}: {SwimmingRules.NOT_LEARNED_MESSAGE}" }));
     }
 
     [Test, Description("Only an amphibious Unit crosses a Large river, so the step is refused and costs and records nothing.")]
@@ -1321,7 +1330,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.HasSucceeded, Is.False);
-            Assert.That(result.Errors.Single(), Is.EqualTo("Cannot cross a large river."));
+            Assert.That(result.Errors.Single(), Is.EqualTo($"{_FORCE_NAME}: Cannot cross a large river."));
             Assert.That(unmoved.CampaignMapTileId, Is.EqualTo(TileId(_START_X, _START_Y)));
             Assert.That(unmoved.CampaignMovementRemaining, Is.EqualTo(_CAMPAIGN_MOVEMENT_POINTS));
             Assert.That(await LoadHistoryAsync(), Is.Empty);
@@ -1435,7 +1444,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.HasSucceeded, Is.False);
-            Assert.That(result.Errors.Single(), Is.EqualTo("Can only sail along a large river."));
+            Assert.That(result.Errors.Single(), Is.EqualTo($"{_FORCE_NAME}: Can only sail along a large river."));
         }
     }
 

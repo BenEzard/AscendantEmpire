@@ -159,7 +159,7 @@ internal class HealTroopsTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
         {
             Id = _FORCE_ID,
             GameId = _GAME_ID,
@@ -171,7 +171,7 @@ internal class HealTroopsTests : InMemoryTestBase
             InjuredCount = injuredCount,
             StarvedOnRound = starvedOnRound,
             BattleId = battleId
-        });
+        }));
 
         await context.SaveChangesAsync();
     }

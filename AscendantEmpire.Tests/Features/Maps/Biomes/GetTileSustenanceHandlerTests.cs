@@ -568,7 +568,7 @@ internal class GetTileSustenanceHandlerTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
         {
             Id = 1,
             GameId = _GAME_ID,
@@ -578,7 +578,7 @@ internal class GetTileSustenanceHandlerTests : InMemoryTestBase
             InitialStrength = troops,
             HealthyCount = troops,
             InjuredCount = 0
-        });
+        }));
 
         await context.SaveChangesAsync();
     }

@@ -558,7 +558,7 @@ internal class SightDataReaderTests : InMemoryTestBase
 
     private static UnitInstance NewUnit(int id, int playerId, int x, int y, int healthyCount)
     {
-        return new UnitInstance
+        return TestUnits.WithCommand(new UnitInstance
         {
             Id = id,
             GameId = _GAME_ID,
@@ -567,7 +567,7 @@ internal class SightDataReaderTests : InMemoryTestBase
             UnitTemplateId = _TEMPLATE_ID,
             InitialStrength = healthyCount,
             HealthyCount = healthyCount
-        };
+        });
     }
 
     private static MovementHistory NewDestroyedRow(int unitInstanceId, int playerId, int x, int y, int playerTurnId, int turnSequence)

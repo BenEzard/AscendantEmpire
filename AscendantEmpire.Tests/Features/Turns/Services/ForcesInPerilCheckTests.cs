@@ -65,7 +65,7 @@ internal class ForcesInPerilCheckTests : InMemoryTestBase
 
         foreach (int id in new[] { 7, 8 })
         {
-            context.UnitInstances.Add(new UnitInstance
+            context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
             {
                 Id = id,
                 GameId = _GAME_ID,
@@ -77,7 +77,7 @@ internal class ForcesInPerilCheckTests : InMemoryTestBase
                 HealthyCount = 0,
                 InjuredCount = 1,
                 BuildingStructureInstanceId = id == 8 ? 900 : null
-            });
+            }));
         }
 
         await context.SaveChangesAsync();

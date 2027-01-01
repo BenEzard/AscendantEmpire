@@ -566,8 +566,6 @@ internal class BuildingStructureTests : InMemoryTestBase
     [TestCase(true, Description = "A builder abandoning its settlement takes its Command and orders with it, just as one that finishes does.")]
     public async Task ShouldDeleteTheBuildersCommandWhenItIsAbsorbedAsync(bool isAbandoning)
     {
-        const int commandId = 40;
-
         await SeedCatalogueAsync();
         await SeedStructureAsync(
             id: 1,
@@ -578,9 +576,12 @@ internal class BuildingStructureTests : InMemoryTestBase
 
         await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
         {
-            seed.Commands.Add(new Command { Id = commandId, GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _TILE_ID });
-            seed.ForceOrders.Add(new ForceOrder { GameId = _GAME_ID, CommandId = commandId, Participants = [new ForceOrderParticipant { UnitInstanceId = BuilderIdOf(1) }] });
-            (await seed.UnitInstances.SingleAsync(unit => unit.Id == BuilderIdOf(1))).CommandId = commandId;
+            seed.ForceOrders.Add(new ForceOrder
+            {
+                GameId = _GAME_ID,
+                CommandId = TestUnits.OwnCommandIdOf(BuilderIdOf(1)),
+                Participants = [new ForceOrderParticipant { UnitInstanceId = BuilderIdOf(1) }]
+            });
 
             await seed.SaveChangesAsync();
         }
@@ -1365,7 +1366,7 @@ internal class BuildingStructureTests : InMemoryTestBase
 
         if (withBuilder)
         {
-            context.UnitInstances.Add(new UnitInstance
+            context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
             {
                 Id = BuilderIdOf(id),
                 GameId = _GAME_ID,
@@ -1381,7 +1382,7 @@ internal class BuildingStructureTests : InMemoryTestBase
                 InjuredCount = builderInjured,
                 CampaignMovementRemaining = builderMovementRemaining,
                 BuildingStructureInstanceId = id
-            });
+            }));
         }
 
         await context.SaveChangesAsync();

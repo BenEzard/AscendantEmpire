@@ -427,7 +427,7 @@ internal class AssetBankCargoServiceTests : InMemoryTestBase
     /// <summary>A fielded Force, saved, so it has the id a cargo bank is keyed on.</summary>
     private static async Task<UnitInstance> AddUnitAsync(AscendantEmpireContext context)
     {
-        var unit = new UnitInstance
+        UnitInstance unit = TestUnits.WithCommand(new UnitInstance
         {
             GameId = _GAME_ID,
             PlayerId = _PLAYER_ID,
@@ -435,7 +435,7 @@ internal class AssetBankCargoServiceTests : InMemoryTestBase
             UnitTemplateId = 1,
             InitialStrength = 100,
             HealthyCount = 100
-        };
+        });
 
         context.UnitInstances.Add(unit);
         await context.SaveChangesAsync();

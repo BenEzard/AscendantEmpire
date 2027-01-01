@@ -83,6 +83,7 @@ internal class SplitBattleForceHandlerTests : InMemoryTestBase
         AddTemplate(context, _HORSEMAN_ID, "Horseman", MovementClass.Mounted, LeadershipModel.Unled);
         context.CampaignMaps.Add(BattleMapTestData.NewCampaignTile(_GAME_ID, _CAMPAIGN_TILE_ID, x: 1, y: 1));
         context.PlayerTurns.Add(new PlayerTurn { Id = _PLAYER_TURN_ID, TurnQueueId = 1, PlayerId = _PLAYER_ID, RoundNumber = 1 });
+        context.Commands.Add(new Command { Id = _COMMAND_ID, GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _CAMPAIGN_TILE_ID });
         context.GameIndex.Add(BattleMapTestData.NewGame(_GAME_ID, _MAP_SIZE));
         context.BattleMapIndex.Add(BattleMapTestData.NewIndex(1, _CAMPAIGN_TILE_ID, _FIRST_TILE_ID));
         context.BattleMap.AddRange(BattleMapTestData.NewBattleTiles(1, _FIRST_TILE_ID, _MAP_SIZE));
@@ -360,18 +361,19 @@ internal class SplitBattleForceHandlerTests : InMemoryTestBase
             HealthyCount = healthy,
             InjuredCount = injured,
             BattleMovementRemaining = movement,
-            UnitInstance = new UnitInstance
-            {
-                Id = unitId,
-                GameId = _GAME_ID,
-                PlayerId = playerId,
-                CommandId = commandId,
-                BattleId = _BATTLE_ID,
-                UnitTemplateId = templateId,
-                InitialStrength = size,
-                HealthyCount = healthy,
-                InjuredCount = injured
-            }
+            UnitInstance = TestUnits.WithCommand(
+                new UnitInstance
+                {
+                    Id = unitId,
+                    GameId = _GAME_ID,
+                    PlayerId = playerId,
+                    BattleId = _BATTLE_ID,
+                    UnitTemplateId = templateId,
+                    InitialStrength = size,
+                    HealthyCount = healthy,
+                    InjuredCount = injured
+                },
+                commandId)
         };
     }
 

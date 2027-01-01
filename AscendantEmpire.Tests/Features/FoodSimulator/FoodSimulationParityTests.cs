@@ -680,7 +680,7 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
             }
         }
 
-        var settler = new UnitInstance
+        UnitInstance settler = TestUnits.WithCommand(new UnitInstance
         {
             GameId = _gameId,
             PlayerId = _playerId,
@@ -692,7 +692,7 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
             HealthyCount = scenario.StartingTroops,
             CampaignMovementRemaining = _MOVEMENT_POINTS_RAW,
             CampaignMovementAtTurnStart = _MOVEMENT_POINTS_RAW
-        };
+        });
 
         context.UnitInstances.Add(settler);
         await context.SaveChangesAsync();

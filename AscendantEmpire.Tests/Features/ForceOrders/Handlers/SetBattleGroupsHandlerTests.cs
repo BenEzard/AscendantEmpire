@@ -48,6 +48,7 @@ internal class SetBattleGroupsHandlerTests : InMemoryTestBase
 
         AddTemplate(context, _COMMISSIONED_ID, LeadershipModel.Commissioned);
         AddTemplate(context, _UNLED_ID, LeadershipModel.Unled);
+        context.Commands.AddRange(new[] { _COMMAND_ID, _OTHER_COMMAND_ID }.Select(id => new Command { Id = id, GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID }));
 
         await context.SaveChangesAsync();
 
@@ -183,7 +184,6 @@ internal class SetBattleGroupsHandlerTests : InMemoryTestBase
     [TestCase("1:50,2:50|", ServiceResultStatus.GenericError, Description = "A group with nobody in it could not be deployed.")]
     [TestCase("1:50,2:50|1:0", ServiceResultStatus.GenericError, Description = "A piece needs a size.")]
     [TestCase("1:50,2:50|4:50", ServiceResultStatus.GenericError, Description = "A group never spans two Commands.")]
-    [TestCase("1:50,2:50|5:50", ServiceResultStatus.GenericError, Description = "A group never spans two Forces.")]
     [TestCase("5:30|5:10", ServiceResultStatus.GenericError, Description = "Pieces that fall short would lose soldiers.")]
     [TestCase("5:45|5:5", ServiceResultStatus.GenericError, Description = "Nothing smaller than the smallest formation can be cut.")]
     [TestCase("8:30|8:20", ServiceResultStatus.GenericError, Description = "An unled Unit only moves whole in a battle.")]
@@ -199,8 +199,8 @@ internal class SetBattleGroupsHandlerTests : InMemoryTestBase
             BuildUnit(3),
             BuildUnit(4, commandId: _OTHER_COMMAND_ID),
             BuildUnit(5, commandId: null),
-            BuildUnit(6, commandId: 7, battleId: null),
-            BuildUnit(7, commandId: 8, playerId: _OTHER_PLAYER_ID),
+            BuildUnit(6, commandId: null, battleId: null),
+            BuildUnit(7, commandId: null, playerId: _OTHER_PLAYER_ID),
             BuildUnit(8, commandId: null, templateId: _UNLED_ID),
             BuildUnit(9, commandId: null, healthy: 3));
 
@@ -300,17 +300,18 @@ internal class SetBattleGroupsHandlerTests : InMemoryTestBase
         int injured = 0,
         int templateId = _COMMISSIONED_ID)
     {
-        return new UnitInstance
+        UnitInstance unit = new()
         {
             Id = id,
             GameId = _GAME_ID,
             PlayerId = playerId,
-            CommandId = commandId,
             BattleId = battleId,
             UnitTemplateId = templateId,
             InitialStrength = 50,
             HealthyCount = healthy,
             InjuredCount = injured
         };
+
+        return TestUnits.WithCommand(unit, commandId);
     }
 }

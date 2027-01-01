@@ -216,7 +216,7 @@ internal class ContactReachReaderTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
         {
             Id = 50,
             GameId = _GAME_ID,
@@ -225,9 +225,9 @@ internal class ContactReachReaderTests : InMemoryTestBase
             UnitTemplateId = 1,
             InitialStrength = 10,
             HealthyCount = 10
-        });
+        }));
 
-        context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = _PLAYER_ID, UnitInstanceId = 50, SpottedAtRound = 1 });
+        context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = _PLAYER_ID, CommandId = TestUnits.OwnCommandIdOf(50), SpottedAtRound = 1 });
 
         await context.SaveChangesAsync();
     }

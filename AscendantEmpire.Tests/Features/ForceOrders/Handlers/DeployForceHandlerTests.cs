@@ -62,6 +62,7 @@ internal class DeployForceHandlerTests : InMemoryTestBase
             ]
         });
 
+        context.Commands.Add(new Command { Id = _COMMAND_ID, GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _CAMPAIGN_TILE_ID });
         context.UnitTemplates.Add(new UnitTemplate { Id = _TEMPLATE_ID, DisplayName = "Settler", MapImagePath = "unit.png", BodyComponentId = 1 });
         context.CompiledUnitTemplates.Add(new CompiledUnitTemplate { UnitTemplateId = _TEMPLATE_ID, DisplayName = "Settler", MapImagePath = "unit.png", BodyComponentId = 1 });
 
@@ -179,18 +180,19 @@ internal class DeployForceHandlerTests : InMemoryTestBase
             BattleMapTileId = tileId,
             Size = 50,
             HealthyCount = healthy,
-            UnitInstance = new UnitInstance
-            {
-                Id = unitId,
-                GameId = _GAME_ID,
-                PlayerId = playerId,
-                CommandId = commandId,
-                BattleId = _BATTLE_ID,
-                DeploymentArea = BattleDeploymentArea.West,
-                UnitTemplateId = _TEMPLATE_ID,
-                InitialStrength = 50,
-                HealthyCount = healthy
-            }
+            UnitInstance = TestUnits.WithCommand(
+                new UnitInstance
+                {
+                    Id = unitId,
+                    GameId = _GAME_ID,
+                    PlayerId = playerId,
+                    BattleId = _BATTLE_ID,
+                    DeploymentArea = BattleDeploymentArea.West,
+                    UnitTemplateId = _TEMPLATE_ID,
+                    InitialStrength = 50,
+                    HealthyCount = healthy
+                },
+                commandId)
         };
     }
 

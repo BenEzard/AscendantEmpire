@@ -198,7 +198,7 @@ internal class BattleTurnHandlerTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
         {
             Id = id,
             GameId = _GAME_ID,
@@ -209,7 +209,7 @@ internal class BattleTurnHandlerTests : InMemoryTestBase
             Name = "Alpha",
             InitialStrength = 100,
             HealthyCount = 100
-        });
+        }));
 
         context.BattleUnits.AddRange(Enumerable.Range(0, pieceCount).Select(index => new BattleUnit
         {

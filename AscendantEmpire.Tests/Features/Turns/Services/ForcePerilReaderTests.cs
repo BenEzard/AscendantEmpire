@@ -70,7 +70,7 @@ internal class ForcePerilReaderTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
         {
             Id = id,
             GameId = _GAME_ID,
@@ -82,7 +82,7 @@ internal class ForcePerilReaderTests : InMemoryTestBase
             InitialStrength = 10,
             HealthyCount = healthyCount,
             InjuredCount = injuredCount
-        });
+        }));
 
         await context.SaveChangesAsync();
     }

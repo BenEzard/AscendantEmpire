@@ -26,6 +26,7 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
     private const int _PLAYER_ID = 1;
     private const int _TILE_ID = 40;
     private const int _TEMPLATE_ID = 5;
+    private const int _COMMAND_ID = 40;
     private const long _CAMPAIGN_MOVEMENT_POINTS = 1_000;
     private const long _BATTLEFIELD_MOVEMENT_POINTS = 3_000;
 
@@ -34,6 +35,7 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
+        context.Commands.Add(new Command { Id = _COMMAND_ID, GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _TILE_ID });
         context.UnitTemplates.Add(new UnitTemplate
         {
             Id = _TEMPLATE_ID,
@@ -84,7 +86,7 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        UnitInstance unit = new()
         {
             Id = id,
             GameId = _GAME_ID,
@@ -96,10 +98,10 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
             HealthyCount = healthyCount,
             InjuredCount = injuredCount,
             CampaignMovementRemaining = campaignMovementRemaining,
-            BuildingStructureInstanceId = buildingStructureInstanceId,
-            CommandId = commandId
-        });
+            BuildingStructureInstanceId = buildingStructureInstanceId
+        };
 
+        context.UnitInstances.Add(TestUnits.WithCommand(unit, commandId));
         await context.SaveChangesAsync();
     }
 
@@ -121,9 +123,9 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
         {
             Assert.That(action.Description, Is.EqualTo("Settler (0.5/1)"));
             Assert.That(action.Type, Is.EqualTo(PossibleActionType.ForceNeedsOrders));
-            Assert.That(action.Id, Is.EqualTo(7));
+            Assert.That(action.Id, Is.EqualTo(TestUnits.OwnCommandIdOf(7)));
             Assert.That(action.UnitTemplateId, Is.EqualTo(_TEMPLATE_ID));
-            Assert.That(action.RecordTypeId, Is.EqualTo((int)RecordType.Unit));
+            Assert.That(action.RecordTypeId, Is.EqualTo((int)RecordType.Command));
             Assert.That(action.XCoord, Is.EqualTo(3));
             Assert.That(action.YCoord, Is.EqualTo(4));
         });
@@ -137,20 +139,20 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
 
         IReadOnlyList<PossibleAction> actions = await new CampaignRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);
 
-        Assert.That(actions.Select(action => action.Id), Is.EqualTo(new[] { 8 }));
+        Assert.That(actions.Select(action => action.Id), Is.EqualTo(new[] { TestUnits.OwnCommandIdOf(8) }));
     }
 
     [Test, Description("A Command is listed once, under its own id, with its total strength and the movement of the Unit that has least left.")]
     public async Task ShouldListACommandAsOneForce()
     {
-        await AddForceAsync(7, campaignMovementRemaining: 1_000, healthyCount: 60, injuredCount: 15, commandId: 40);
-        await AddForceAsync(8, campaignMovementRemaining: 500, commandId: 40);
+        await AddForceAsync(7, campaignMovementRemaining: 1_000, healthyCount: 60, injuredCount: 15, commandId: _COMMAND_ID);
+        await AddForceAsync(8, campaignMovementRemaining: 500, commandId: _COMMAND_ID);
 
         PossibleAction action = (await new CampaignRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None)).Single();
 
         Assert.Multiple(() =>
         {
-            Assert.That(action.Id, Is.EqualTo(40));
+            Assert.That(action.Id, Is.EqualTo(_COMMAND_ID));
             Assert.That(action.RecordTypeId, Is.EqualTo((int)RecordType.Command));
             Assert.That(action.Description, Is.EqualTo("Command (0.5/1)"));
             Assert.That(action.HealthyCount, Is.EqualTo(160));
@@ -164,7 +166,7 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
     {
         for (int id = 1; id <= unitCount; id++)
         {
-            await AddForceAsync(id, campaignMovementRemaining: 1_000, commandId: 40);
+            await AddForceAsync(id, campaignMovementRemaining: 1_000, commandId: _COMMAND_ID);
         }
 
         PossibleAction action = (await new CampaignRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None)).Single();
@@ -175,8 +177,8 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
     [Test, Description("A Command with a spent Unit is left off the needs-orders list, because it can step only while all of its Units can.")]
     public async Task ShouldLeaveOffACommandWithASpentUnit()
     {
-        await AddForceAsync(7, campaignMovementRemaining: 1_000, commandId: 40);
-        await AddForceAsync(8, campaignMovementRemaining: 0, commandId: 40);
+        await AddForceAsync(7, campaignMovementRemaining: 1_000, commandId: _COMMAND_ID);
+        await AddForceAsync(8, campaignMovementRemaining: 0, commandId: _COMMAND_ID);
 
         IReadOnlyList<PossibleAction> actions = await new CampaignRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);
 
@@ -268,9 +270,9 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
     [Test, Description("A group with a spent Unit is left off, because it can step only while all of its Units can, but the Command's other groups are not held back.")]
     public async Task ShouldLeaveOffABattleGroupWithASpentUnit()
     {
-        await AddForceAsync(7, commandId: 40);
-        await AddForceAsync(8, commandId: 40);
-        await AddForceAsync(9, commandId: 40);
+        await AddForceAsync(7, commandId: _COMMAND_ID);
+        await AddForceAsync(8, commandId: _COMMAND_ID);
+        await AddForceAsync(9, commandId: _COMMAND_ID);
         await AddBattleAsync(TurnQueueParticipantStatus.TakingTurn, BuildBattleUnit(7, 3_000), BuildBattleUnit(8, 0), BuildBattleUnit(9, 3_000, groupNumber: 1));
 
         IReadOnlyList<PossibleAction> actions = await GetForOnlyBattleAsync();

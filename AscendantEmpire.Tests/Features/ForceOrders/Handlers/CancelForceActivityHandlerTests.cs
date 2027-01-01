@@ -337,7 +337,7 @@ internal class CancelForceActivityHandlerTests : GameSqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        var settler = new UnitInstance
+        UnitInstance settler = TestUnits.WithCommand(new UnitInstance
         {
             GameId = _gameId,
             PlayerId = _playerId,
@@ -349,7 +349,7 @@ internal class CancelForceActivityHandlerTests : GameSqlServerTestBase
             HealthyCount = healthyCount,
             InjuredCount = 0,
             CampaignMovementRemaining = _STARTING_MOVEMENT
-        };
+        });
 
         context.UnitInstances.Add(settler);
         await context.SaveChangesAsync();

@@ -399,9 +399,8 @@ internal class ForceLifecycleWriterPersistenceTests : GameSqlServerTestBase
     /// <summary>A new, unsaved settler belonging to the first player, in a new Command of its own.</summary>
     private UnitInstance NewSettler(int tileId)
     {
-        return new UnitInstance
+        return TestUnits.WithCommand(new UnitInstance
         {
-            Command = new Command { GameId = _gameId, OwnerPlayerId = _playerId, CampaignMapTileId = tileId },
             GameId = _gameId,
             PlayerId = _playerId,
             PopulationAssetId = _civiliansAssetId,
@@ -411,7 +410,7 @@ internal class ForceLifecycleWriterPersistenceTests : GameSqlServerTestBase
             InitialStrength = _SETTLER_SIZE,
             HealthyCount = _SETTLER_SIZE,
             InjuredCount = 0
-        };
+        });
     }
 
     /// <summary>A new, unsaved order with one movement step, for the caller to issue to a Unit or a Command.</summary>

@@ -235,7 +235,7 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
         int? commandId = null,
         int? initialStrength = null)
     {
-        context.UnitInstances.Add(new UnitInstance
+        UnitInstance unit = new()
         {
             Id = unitInstanceId,
             GameId = _GAME_ID,
@@ -244,13 +244,14 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             BattleId = battleId,
             UnitTemplateId = unitTemplateId,
             Name = name,
-            CommandId = commandId,
             InitialStrength = initialStrength ?? healthyCount + injuredCount,
             HealthyCount = healthyCount,
             InjuredCount = injuredCount,
             CampaignMovementRemaining = campaignMovementRemaining,
             BuildingStructureInstanceId = buildingStructureInstanceId
-        });
+        };
+
+        context.UnitInstances.Add(TestUnits.WithCommand(unit, commandId));
 
         await context.SaveChangesAsync();
     }
@@ -295,6 +296,7 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
     {
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
+            context.Commands.Add(new Command { Id = 30, GameId = _GAME_ID, OwnerPlayerId = _PLAYER_ID, CampaignMapTileId = _TILE_ID });
             await AddForceAsync(context, unitInstanceId: 5, commandId: 30, initialStrength: 200);
         }
 
@@ -444,7 +446,7 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
 
             if (isSpotted)
             {
-                context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = _PLAYER_ID, UnitInstanceId = 6, SpottedAtRound = 1 });
+                context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = _PLAYER_ID, CommandId = TestUnits.OwnCommandIdOf(6), SpottedAtRound = 1 });
                 await context.SaveChangesAsync();
             }
         }
@@ -462,7 +464,7 @@ internal class ForceActionContextBuilderTests : InMemoryTestBase
             await AddForceAsync(context, unitInstanceId: 5);
             await AddForceAsync(context, unitInstanceId: 6, playerId: _OTHER_PLAYER_ID, campaignMapTileId: _OTHER_TILE_ID);
 
-            context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = _PLAYER_ID, UnitInstanceId = 6, SpottedAtRound = 1 });
+            context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = _PLAYER_ID, CommandId = TestUnits.OwnCommandIdOf(6), SpottedAtRound = 1 });
             await context.SaveChangesAsync();
         }
 

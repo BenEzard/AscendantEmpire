@@ -232,6 +232,10 @@ some circumstance — `Should<Outcome>` on its own is fine; don't pad it with an
 > no description. Bring them into line when you're already editing them; a sweeping rename for its own
 > sake isn't worth the churn.
 
+### Every saved Unit is in a Command
+
+Build a Unit that goes into a database with `TestUnits.WithCommand(unit)`, which puts it in a new Command of its own. For several Units in one Command, save the Command first and pass its id: `TestUnits.WithCommand(unit, commandId)`. Set a fixed Unit id before the call; `TestUnits.OwnCommandIdOf(unitId)` then gives its Command's id. A Unit's Force is its Command, so spotted rows, orders and `ForceKey` values name the Command, never the Unit. `InMemoryTestBase` refuses to save a Unit whose Command does not exist, and on SQL Server the foreign key refuses a Command id that does not exist.
+
 ### Naming inside the fixture
 
 The project-wide rules in [CLAUDE.md](../CLAUDE.md) apply to test code too: private fields start with an

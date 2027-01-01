@@ -1090,7 +1090,7 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        var force = new UnitInstance
+        UnitInstance force = TestUnits.WithCommand(new UnitInstance
         {
             GameId = _gameId,
             PlayerId = playerId ?? _playerId,
@@ -1102,7 +1102,7 @@ internal class TakeResourcesHandlerTests : GameSqlServerTestBase
             HealthyCount = healthyCount,
             InjuredCount = injuredCount,
             CampaignMovementRemaining = _STARTING_MOVEMENT
-        };
+        });
 
         context.UnitInstances.Add(force);
         await context.SaveChangesAsync();

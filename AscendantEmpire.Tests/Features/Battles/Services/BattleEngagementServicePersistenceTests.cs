@@ -84,6 +84,8 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
     private int _targetTileId;
     private int _attackerId;
     private int _defenderId;
+    private int _attackerCommandId;
+    private int _defenderCommandId;
 
     private IMediator _mediator = null!;
 
@@ -167,6 +169,8 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
 
             _attackerId = attacker.Id;
             _defenderId = defender.Id;
+            _attackerCommandId = attacker.CommandId!.Value;
+            _defenderCommandId = defender.CommandId!.Value;
         }
 
         // GenerateBattleMapHandler takes a context directly rather than a factory.
@@ -420,7 +424,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
     {
         await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
         {
-            seed.PlayerSpottedForces.Add(Spotting(_attackingPlayerId, _defenderId));
+            seed.PlayerSpottedForces.Add(Spotting(_attackingPlayerId, _defenderCommandId));
             await seed.SaveChangesAsync();
         }
 
@@ -428,7 +432,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             RealBattleWriter(),
             _playerTurnId,
             MoveDirection.East,
-            context => context.PlayerSpottedForces.Add(Spotting(_defendingPlayerId, _attackerId)));
+            context => context.PlayerSpottedForces.Add(Spotting(_defendingPlayerId, _attackerCommandId)));
 
         Assert.That(result.HasSucceeded, Is.True, () => FailureOf(result));
 
@@ -450,7 +454,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
     {
         await using (AscendantEmpireContext seed = await DbFactory.CreateDbContextAsync())
         {
-            seed.PlayerSpottedForces.Add(Spotting(_attackingPlayerId, _defenderId));
+            seed.PlayerSpottedForces.Add(Spotting(_attackingPlayerId, _defenderCommandId));
             await seed.SaveChangesAsync();
         }
 
@@ -618,13 +622,13 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
         return view.BiomeTypeId == BiomeType.Unknown && view.AltitudeLevel == null && view.FirstSeenOnTurnId == null && view.LastSeenOnTurnId == null;
     }
 
-    private PlayerSpottedForce Spotting(int playerId, int unitInstanceId)
+    private PlayerSpottedForce Spotting(int playerId, int commandId)
     {
         return new PlayerSpottedForce
         {
             GameId = _gameId,
             PlayerId = playerId,
-            UnitInstanceId = unitInstanceId,
+            CommandId = commandId,
             SpottedAtRound = _roundNumber,
             SpottedOnPlayerTurnId = null,
             SpottedAtTurnSequence = 0
@@ -659,7 +663,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
     /// <summary>A new, unsaved settler with a full turn and a bit of movement.</summary>
     private UnitInstance NewSettler(int playerId, int tileId, int settlerTemplateId)
     {
-        return new UnitInstance
+        return TestUnits.WithCommand(new UnitInstance
         {
             GameId = _gameId,
             PlayerId = playerId,
@@ -671,7 +675,7 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             HealthyCount = _SETTLER_SIZE,
             InjuredCount = 0,
             CampaignMovementRemaining = _STARTING_MOVEMENT
-        };
+        });
     }
 
     private async Task<int> TileIdAsync(AscendantEmpireContext context, int x, int y)

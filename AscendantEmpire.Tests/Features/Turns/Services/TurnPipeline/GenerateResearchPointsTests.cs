@@ -476,7 +476,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
         {
             Id = unitInstanceId,
             GameId = gameId,
@@ -489,7 +489,7 @@ internal class GenerateResearchPointsTests : InMemoryTestBase
             InitialStrength = healthyCount + injuredCount,
             HealthyCount = healthyCount,
             InjuredCount = injuredCount
-        });
+        }));
 
         await context.SaveChangesAsync();
     }

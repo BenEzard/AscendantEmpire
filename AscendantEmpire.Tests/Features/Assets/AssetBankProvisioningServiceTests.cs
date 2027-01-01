@@ -395,7 +395,7 @@ internal class AssetBankProvisioningServiceTests : InMemoryTestBase
     /// <summary>A fielded Unit, saved, so it has the id a cargo bank is keyed on.</summary>
     private static async Task<UnitInstance> AddUnitAsync(AscendantEmpireContext context)
     {
-        UnitInstance unit = BuildUnit();
+        UnitInstance unit = TestUnits.WithCommand(BuildUnit());
         context.UnitInstances.Add(unit);
 
         await context.SaveChangesAsync();

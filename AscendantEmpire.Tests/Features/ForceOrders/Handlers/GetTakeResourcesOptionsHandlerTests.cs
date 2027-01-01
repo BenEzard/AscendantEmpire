@@ -576,7 +576,7 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
         int campaignMapTileId = _TILE_ID,
         long campaignMovementRemaining = _CAMPAIGN_MOVEMENT_POINTS)
     {
-        context.UnitInstances.Add(new UnitInstance
+        context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
         {
             Id = unitInstanceId,
             GameId = _GAME_ID,
@@ -587,7 +587,7 @@ internal class GetTakeResourcesOptionsHandlerTests : InMemoryTestBase
             HealthyCount = healthyCount,
             InjuredCount = injuredCount,
             CampaignMovementRemaining = campaignMovementRemaining
-        });
+        }));
 
         await context.SaveChangesAsync();
     }

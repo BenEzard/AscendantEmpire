@@ -269,7 +269,7 @@ internal class UnitTemplateOverwriteTests : SqlServerTestBase
         context.Assets.Add(civilians);
         await context.SaveChangesAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
         {
             GameId = _gameId,
             PlayerId = _playerId,
@@ -279,7 +279,7 @@ internal class UnitTemplateOverwriteTests : SqlServerTestBase
             UnitTemplateId = templateId,
             InitialStrength = 10,
             HealthyCount = 10,
-        });
+        }));
         await context.SaveChangesAsync();
     }
 

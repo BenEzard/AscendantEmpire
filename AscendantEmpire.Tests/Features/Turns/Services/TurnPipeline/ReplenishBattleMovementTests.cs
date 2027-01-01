@@ -62,7 +62,7 @@ internal class ReplenishBattleMovementTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        context.UnitInstances.Add(TestUnits.WithCommand(new UnitInstance
         {
             Id = id,
             GameId = _GAME_ID,
@@ -72,7 +72,7 @@ internal class ReplenishBattleMovementTests : InMemoryTestBase
             UnitTemplateId = unitTemplateId,
             InitialStrength = 100,
             HealthyCount = 100
-        });
+        }));
 
         context.BattleUnits.Add(new BattleUnit { Id = id, BattleId = battleId, UnitInstanceId = id, Size = 100, HealthyCount = 100, BattleMovementRemaining = battleMovementRemaining });
 

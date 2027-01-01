@@ -1240,15 +1240,13 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
 
         int healthy = healthyCount ?? _SETTLER_SIZE;
 
-        var settler = new UnitInstance
+        UnitInstance settler = new()
         {
             GameId = _gameId,
             PlayerId = playerId ?? _playerId,
             PopulationAssetId = _civiliansAssetId,
             NationalityPlayerId = playerId ?? _playerId,
             CampaignMapTileId = tileId ?? _tileId,
-            CommandId = commandId,
-            Command = commandId is null ? new Command { GameId = _gameId, OwnerPlayerId = playerId ?? _playerId, CampaignMapTileId = tileId ?? _tileId } : null,
             UnitTemplateId = _settlerTemplateId,
             InitialStrength = healthy + injuredCount,
             HealthyCount = healthy,
@@ -1257,7 +1255,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             CampaignMovementAtTurnStart = _STARTING_MOVEMENT
         };
 
-        context.UnitInstances.Add(settler);
+        context.UnitInstances.Add(TestUnits.WithCommand(settler, commandId));
         await context.SaveChangesAsync();
 
         return settler.Id;

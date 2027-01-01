@@ -341,7 +341,7 @@ internal class CreateCommandHandlerTests :GameSqlServerTestBase
 
         await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
         {
-            var enemy = new UnitInstance
+            UnitInstance enemy = TestUnits.WithCommand(new UnitInstance
             {
                 GameId = _gameId,
                 PlayerId = _otherPlayerId,
@@ -351,14 +351,14 @@ internal class CreateCommandHandlerTests :GameSqlServerTestBase
                 UnitTemplateId = _settlerTemplateId,
                 InitialStrength = _TROOPS,
                 HealthyCount = _TROOPS
-            };
+            });
 
             context.UnitInstances.Add(enemy);
             await context.SaveChangesAsync();
 
             if (isSpotted)
             {
-                context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _gameId, PlayerId = _playerId, UnitInstanceId = enemy.Id, SpottedAtRound = _ROUND_NUMBER });
+                context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _gameId, PlayerId = _playerId, CommandId = enemy.CommandId, SpottedAtRound = _ROUND_NUMBER });
                 await context.SaveChangesAsync();
             }
         }

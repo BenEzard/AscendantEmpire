@@ -239,7 +239,7 @@ internal class GetTileSupportLevelsHandlerTests : InMemoryTestBase
 
     private static UnitInstance BuildForce(int id, int playerId, int tileId, int troops)
     {
-        return new UnitInstance
+        return TestUnits.WithCommand(new UnitInstance
         {
             Id = id,
             GameId = _GAME_ID,
@@ -249,7 +249,7 @@ internal class GetTileSupportLevelsHandlerTests : InMemoryTestBase
             InitialStrength = troops,
             HealthyCount = troops,
             InjuredCount = 0
-        };
+        });
     }
 
     private static SightTerrain BuildSeenTile(int x, int y)

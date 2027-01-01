@@ -44,6 +44,7 @@ internal class SpottingServiceTests : InMemoryTestBase
     private const int _WATCHER_PLAYER_ID = 2;
     private const int _PLAIN_TEMPLATE_ID = 10;
     private const int _CONSPICUOUS_TEMPLATE_ID = 11;
+    private const int _COMMAND_ID = 30;
 
     private SightTerrainGrid _grid = null!;
     private FakeSightDataReader _reader = null!;
@@ -84,6 +85,7 @@ internal class SpottingServiceTests : InMemoryTestBase
             VerticalWrap = false
         });
 
+        context.Commands.Add(new Command { Id = _COMMAND_ID, GameId = _GAME_ID, OwnerPlayerId = _MOVER_PLAYER_ID });
         context.CompiledUnitTemplateCapabilities.Add(new CompiledUnitTemplateCapability { CompiledUnitTemplateId = _CONSPICUOUS_TEMPLATE_ID, TagCode = CapabilityTagCodes.CONSPICUOUS, DisplayName = "Conspicuous" });
 
         await context.SaveChangesAsync();
@@ -102,8 +104,8 @@ internal class SpottingServiceTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(row.PlayerId, Is.EqualTo(_WATCHER_PLAYER_ID));
-            Assert.That(row.UnitInstanceId, Is.EqualTo(1));
-            Assert.That(row.CommandId, Is.Null);
+            Assert.That(row.CommandId, Is.EqualTo(TestUnits.OwnCommandIdOf(1)));
+            Assert.That(row.UnitInstanceId, Is.Null);
             Assert.That(row.SpottedAtRound, Is.EqualTo(_ROUND));
             Assert.That(row.SpottedOnPlayerTurnId, Is.Null);
             Assert.That(row.SpottedAtTurnSequence, Is.Zero);
@@ -123,7 +125,7 @@ internal class SpottingServiceTests : InMemoryTestBase
         await ReconcileAsync();
         List<PlayerSpottedForce> second = await RowsAsync();
 
-        Assert.That(second.Select(row => (row.Id, row.UnitInstanceId, row.SpottedAtRound)), Is.EquivalentTo(first.Select(row => (row.Id, row.UnitInstanceId, row.SpottedAtRound))));
+        Assert.That(second.Select(row => (row.Id, row.CommandId, row.SpottedAtRound)), Is.EquivalentTo(first.Select(row => (row.Id, row.CommandId, row.SpottedAtRound))));
     }
 
     [Test, Description("Both passes hand back the views they rolled with, a step's with the moved Unit at its destination, so other passes can share them.")]
@@ -133,7 +135,7 @@ internal class SpottingServiceTests : InMemoryTestBase
         await AddForceAsync(id: 1, _MOVER_PLAYER_ID, x: 1, y: 1, _PLAIN_TEMPLATE_ID);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        var step = new SpottingStep(_GAME_ID, _MOVER_PLAYER_ID, _PLAYER_TURN_ID, _ROUND, _TURN_SEQUENCE, new ForceKey(RecordType.Unit, 1), new Coord(2, 1));
+        var step = new SpottingStep(_GAME_ID, _MOVER_PLAYER_ID, _PLAYER_TURN_ID, _ROUND, _TURN_SEQUENCE, new ForceKey(RecordType.Command, TestUnits.OwnCommandIdOf(1)), new Coord(2, 1));
 
         ServiceResult<IReadOnlyCollection<ObserverFieldOfView>> result = isStep
             ? await _service.RollOnStepAsync(context, step)
@@ -169,7 +171,7 @@ internal class SpottingServiceTests : InMemoryTestBase
     {
         _reader.Observers.Add(SightTestData.Unit(id: 500, _WATCHER_PLAYER_ID, x: 0, y: 0, sightRange: 1));
         await AddForceAsync(id: 1, _MOVER_PLAYER_ID, x: 8, y: 6, _PLAIN_TEMPLATE_ID);
-        await AddRowAsync(_WATCHER_PLAYER_ID, unitInstanceId: 1, commandId: null, round: 2);
+        await AddRowAsync(_WATCHER_PLAYER_ID, TestUnits.OwnCommandIdOf(1), round: 2);
 
         await ReconcileAsync();
 
@@ -181,7 +183,7 @@ internal class SpottingServiceTests : InMemoryTestBase
     {
         _reader.Observers.Add(SightTestData.Unit(id: 500, _WATCHER_PLAYER_ID, x: 2, y: 2, sightRange: 3));
         await AddForceAsync(id: 1, _MOVER_PLAYER_ID, x: 3, y: 2, _PLAIN_TEMPLATE_ID);
-        await AddRowAsync(_WATCHER_PLAYER_ID, unitInstanceId: 1, commandId: null, round: 2);
+        await AddRowAsync(_WATCHER_PLAYER_ID, TestUnits.OwnCommandIdOf(1), round: 2);
 
         await ReconcileAsync();
 
@@ -194,7 +196,7 @@ internal class SpottingServiceTests : InMemoryTestBase
     public async Task ShouldRemoveRowsForAForceThatNoLongerExistsAsync()
     {
         _reader.Observers.Add(SightTestData.Unit(id: 500, _WATCHER_PLAYER_ID, x: 2, y: 2, sightRange: 3));
-        await AddRowAsync(_WATCHER_PLAYER_ID, unitInstanceId: 77, commandId: null, round: 2);
+        await AddRowAsync(_WATCHER_PLAYER_ID, commandId: 77, round: 2);
 
         await ReconcileAsync();
 
@@ -206,7 +208,7 @@ internal class SpottingServiceTests : InMemoryTestBase
     {
         const int departedPlayerId = 3;
         await AddForceAsync(id: 1, _MOVER_PLAYER_ID, x: 3, y: 2, _PLAIN_TEMPLATE_ID);
-        await AddRowAsync(departedPlayerId, unitInstanceId: 1, commandId: null, round: 2);
+        await AddRowAsync(departedPlayerId, TestUnits.OwnCommandIdOf(1), round: 2);
 
         await ReconcileAsync();
 
@@ -217,8 +219,8 @@ internal class SpottingServiceTests : InMemoryTestBase
     public async Task ShouldSpotACommandAsOneForceAsync()
     {
         _reader.Observers.Add(SightTestData.Unit(id: 500, _WATCHER_PLAYER_ID, x: 2, y: 2, sightRange: 3));
-        await AddForceAsync(id: 1, _MOVER_PLAYER_ID, x: 3, y: 2, _PLAIN_TEMPLATE_ID, commandId: 30);
-        await AddForceAsync(id: 2, _MOVER_PLAYER_ID, x: 3, y: 2, _CONSPICUOUS_TEMPLATE_ID, commandId: 30);
+        await AddForceAsync(id: 1, _MOVER_PLAYER_ID, x: 3, y: 2, _PLAIN_TEMPLATE_ID, commandId: _COMMAND_ID);
+        await AddForceAsync(id: 2, _MOVER_PLAYER_ID, x: 3, y: 2, _CONSPICUOUS_TEMPLATE_ID, commandId: _COMMAND_ID);
 
         await ReconcileAsync();
 
@@ -226,7 +228,7 @@ internal class SpottingServiceTests : InMemoryTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(row.CommandId, Is.EqualTo(30));
+            Assert.That(row.CommandId, Is.EqualTo(_COMMAND_ID));
             Assert.That(row.UnitInstanceId, Is.Null);
         }
     }
@@ -244,7 +246,7 @@ internal class SpottingServiceTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(row.PlayerId, Is.EqualTo(_WATCHER_PLAYER_ID));
-            Assert.That(row.UnitInstanceId, Is.EqualTo(1));
+            Assert.That(row.CommandId, Is.EqualTo(TestUnits.OwnCommandIdOf(1)));
             Assert.That(row.SpottedAtRound, Is.EqualTo(_ROUND));
             Assert.That(row.SpottedOnPlayerTurnId, Is.EqualTo(_PLAYER_TURN_ID));
             Assert.That(row.SpottedAtTurnSequence, Is.EqualTo(_TURN_SEQUENCE));
@@ -261,7 +263,7 @@ internal class SpottingServiceTests : InMemoryTestBase
     {
         const long startingPoints = 2_000;
         var tower = new SpottingWatcher(RecordType.Structure, HealthyTroops: null, SightingFidelityRules.STRUCTURE_DETECTION, Distance: 1);
-        double draw = GameRandom.Create(99, RandomPurpose.Spotting, _ROUND, _WATCHER_PLAYER_ID, (long)RecordType.Unit, 1).NextDouble();
+        double draw = GameRandom.Create(99, RandomPurpose.Spotting, _ROUND, _WATCHER_PLAYER_ID, (long)RecordType.Command, TestUnits.OwnCommandIdOf(1)).NextDouble();
 
         int troops = Enumerable.Range(1, 2_000).FirstOrDefault(count => ChanceFor(count, tookNoActions: false) > draw && ChanceFor(count, tookNoActions: true) <= draw);
 
@@ -276,7 +278,7 @@ internal class SpottingServiceTests : InMemoryTestBase
             UnitInstance mover = await context.UnitInstances.SingleAsync(unit => unit.Id == 1);
             mover.CampaignMovementRemaining = startingPoints - 1_000;
 
-            var step = new SpottingStep(_GAME_ID, _MOVER_PLAYER_ID, _PLAYER_TURN_ID, _ROUND, _TURN_SEQUENCE, new ForceKey(RecordType.Unit, 1), new Coord(5, 4));
+            var step = new SpottingStep(_GAME_ID, _MOVER_PLAYER_ID, _PLAYER_TURN_ID, _ROUND, _TURN_SEQUENCE, new ForceKey(RecordType.Command, TestUnits.OwnCommandIdOf(1)), new Coord(5, 4));
             ServiceResultBase result = await _service.RollOnStepAsync(context, step);
 
             Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
@@ -288,7 +290,7 @@ internal class SpottingServiceTests : InMemoryTestBase
 
         double ChanceFor(int count, bool tookNoActions)
         {
-            var subject = new SpottingSubject(RecordType.Unit, 1, BiomeType.Grassland, CampaignMapGeographyType.Flat, [new SpottingUnit(count, 0, TotalVisibility: 0, IsConspicuous: false, tookNoActions)]);
+            var subject = new SpottingSubject(RecordType.Command, TestUnits.OwnCommandIdOf(1), BiomeType.Grassland, CampaignMapGeographyType.Flat, [new SpottingUnit(count, 0, TotalVisibility: 0, IsConspicuous: false, tookNoActions)]);
 
             return SpottingRules.ChanceOfBeingSpotted(subject, [tower]);
         }
@@ -330,7 +332,7 @@ internal class SpottingServiceTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(row.PlayerId, Is.EqualTo(_MOVER_PLAYER_ID));
-            Assert.That(row.UnitInstanceId, Is.EqualTo(2));
+            Assert.That(row.CommandId, Is.EqualTo(TestUnits.OwnCommandIdOf(2)));
             Assert.That(row.SpottedOnPlayerTurnId, Is.EqualTo(_PLAYER_TURN_ID));
         }
     }
@@ -340,13 +342,13 @@ internal class SpottingServiceTests : InMemoryTestBase
     {
         _reader.Observers.Add(SightTestData.Unit(id: 1, _MOVER_PLAYER_ID, x: 1, y: 1, sightRange: 0));
         _reader.Observers.Add(SightTestData.Unit(id: 2, _MOVER_PLAYER_ID, x: 1, y: 1, sightRange: 2));
-        await AddForceAsync(id: 1, _MOVER_PLAYER_ID, x: 1, y: 1, _PLAIN_TEMPLATE_ID, commandId: 30);
-        await AddForceAsync(id: 2, _MOVER_PLAYER_ID, x: 1, y: 1, _PLAIN_TEMPLATE_ID, commandId: 30);
+        await AddForceAsync(id: 1, _MOVER_PLAYER_ID, x: 1, y: 1, _PLAIN_TEMPLATE_ID, commandId: _COMMAND_ID);
+        await AddForceAsync(id: 2, _MOVER_PLAYER_ID, x: 1, y: 1, _PLAIN_TEMPLATE_ID, commandId: _COMMAND_ID);
         await AddForceAsync(id: 3, _WATCHER_PLAYER_ID, x: 6, y: 5, _CONSPICUOUS_TEMPLATE_ID);
 
-        await RollOnStepAsync(new ForceKey(RecordType.Command, 30), x: 5, y: 4);
+        await RollOnStepAsync(new ForceKey(RecordType.Command, _COMMAND_ID), x: 5, y: 4);
 
-        Assert.That((await RowsAsync()).Single().UnitInstanceId, Is.EqualTo(3));
+        Assert.That((await RowsAsync()).Single().CommandId, Is.EqualTo(TestUnits.OwnCommandIdOf(3)));
     }
 
     [Test, Description("A Force already spotted is not rolled for again on a step, so its original stamp survives.")]
@@ -354,7 +356,7 @@ internal class SpottingServiceTests : InMemoryTestBase
     {
         _reader.Observers.Add(SightTestData.Structure(id: 600, _WATCHER_PLAYER_ID, x: 5, y: 5, sightRange: 2));
         await AddForceAsync(id: 1, _MOVER_PLAYER_ID, x: 5, y: 4, _CONSPICUOUS_TEMPLATE_ID);
-        await AddRowAsync(_WATCHER_PLAYER_ID, unitInstanceId: 1, commandId: null, round: 3);
+        await AddRowAsync(_WATCHER_PLAYER_ID, TestUnits.OwnCommandIdOf(1), round: 3);
 
         await RollOnStepAsync(movedUnitInstanceId: 1, x: 5, y: 4);
 
@@ -383,7 +385,7 @@ internal class SpottingServiceTests : InMemoryTestBase
                 context,
                 _GAME_ID,
                 new ForceKey(RecordType.Command, 5),
-                [new ForceKey(RecordType.Command, 5), new ForceKey(RecordType.Command, 6), new ForceKey(RecordType.Unit, 9)]);
+                [new ForceKey(RecordType.Command, 5), new ForceKey(RecordType.Command, 6), new ForceKey(RecordType.Command, 9)]);
 
             await context.SaveChangesAsync();
         }
@@ -396,7 +398,7 @@ internal class SpottingServiceTests : InMemoryTestBase
             Assert.That(rows, Has.Count.EqualTo(6));
             Assert.That(StampsOf(row => row.CommandId == 5), Is.EquivalentTo(expected));
             Assert.That(StampsOf(row => row.CommandId == 6 && row.UnitInstanceId is null), Is.EquivalentTo(expected));
-            Assert.That(StampsOf(row => row.UnitInstanceId == 9 && row.CommandId is null), Is.EquivalentTo(expected));
+            Assert.That(StampsOf(row => row.CommandId == 9 && row.UnitInstanceId is null), Is.EquivalentTo(expected));
         }
 
         IEnumerable<(int, int, int?, int, int?)> StampsOf(Func<PlayerSpottedForce, bool> isForce)
@@ -418,7 +420,7 @@ internal class SpottingServiceTests : InMemoryTestBase
 
     private Task RollOnStepAsync(int movedUnitInstanceId, int x, int y)
     {
-        return RollOnStepAsync(new ForceKey(RecordType.Unit, movedUnitInstanceId), x, y);
+        return RollOnStepAsync(new ForceKey(RecordType.Command, TestUnits.OwnCommandIdOf(movedUnitInstanceId)), x, y);
     }
 
     private async Task RollOnStepAsync(ForceKey movedForce, int x, int y)
@@ -438,7 +440,7 @@ internal class SpottingServiceTests : InMemoryTestBase
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
-        context.UnitInstances.Add(new UnitInstance
+        UnitInstance unit = new()
         {
             Id = id,
             GameId = _GAME_ID,
@@ -447,15 +449,15 @@ internal class SpottingServiceTests : InMemoryTestBase
             UnitTemplateId = templateId,
             InitialStrength = troops,
             HealthyCount = troops,
-            CommandId = commandId,
             CampaignMovementRemaining = movementPoints,
             CampaignMovementAtTurnStart = movementPoints
-        });
+        };
 
+        context.UnitInstances.Add(TestUnits.WithCommand(unit, commandId));
         await context.SaveChangesAsync();
     }
 
-    private async Task AddRowAsync(int playerId, int? unitInstanceId, int? commandId, int round)
+    private async Task AddRowAsync(int playerId, int commandId, int round)
     {
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
@@ -463,7 +465,6 @@ internal class SpottingServiceTests : InMemoryTestBase
         {
             GameId = _GAME_ID,
             PlayerId = playerId,
-            UnitInstanceId = unitInstanceId,
             CommandId = commandId,
             SpottedAtRound = round
         });
