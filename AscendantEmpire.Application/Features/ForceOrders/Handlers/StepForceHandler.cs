@@ -115,7 +115,7 @@ internal class StepForceHandler(
         // Tracked, not AsNoTracking: these are the rows the step writes back to. The current tile comes with them, because its coordinates are what the direction is applied to.
         UnitInstance? force = await context.UnitInstances
             .Include(f => f.CampaignMap)
-            .Include(f => f.Command!.Units)
+            .Include(f => f.Command.Units)
             .FirstOrDefaultAsync(f => f.Id == request.UnitInstanceId && f.GameId == request.GameId, cancelToken);
 
         ServiceResult<StepForceResult>? forceRefusal = ValidateForce(request, force);
@@ -125,7 +125,7 @@ internal class StepForceHandler(
         }
 
         // ValidateForce has already established that the Force exists; the null-forgiving operator only tells the compiler so.
-        List<UnitInstance> units = force!.Command is null ? [force] : [.. force.Command.Units.OrderBy(unit => unit.Id)];
+        List<UnitInstance> units = [.. force!.Command.Units.OrderBy(unit => unit.Id)];
 
         IReadOnlyDictionary<int, ForceMovementProfile> profilesByTemplateId = await GetMovementProfilesAsync(context, request.PlayerId, [.. units.Select(unit => unit.UnitTemplateId)], cancelToken);
 
@@ -140,7 +140,7 @@ internal class StepForceHandler(
         }
 
         ForceMovementProfile forceProfile = profilesByTemplateId[force.UnitTemplateId];
-        string forceName = ForceNaming.Describe(force.Command?.Name, units.Count, forceProfile.TemplateName, forceProfile.LeadershipModel);
+        string forceName = ForceNaming.Describe(force.Command.Name, units.Count, forceProfile.TemplateName, forceProfile.LeadershipModel);
 
         // A Unit by itself goes by the Force's name. Among several, the player needs telling which one is at fault.
         List<SteppingUnit> steppingUnits =
@@ -288,10 +288,7 @@ internal class StepForceHandler(
             steppingUnit.Unit.CampaignMovementRemaining -= ScaledAmount.FromDecimal(GetStepCost(steppingUnit, step)).RawValue;
         }
 
-        if (force.Command is not null)
-        {
-            force.Command.CampaignMapTileId = targetTile.CampaignMapId;
-        }
+        force.Command.CampaignMapTileId = targetTile.CampaignMapId;
 
         // Rolled before either save below, so what the step spots commits with the step itself, stamped at the move's own sequence.
         var spottingStep = new SpottingStep(request.GameId, request.PlayerId, playerTurnId, roundNumber, moveResult.SuccessValue, MovedCommandId: force.CommandId, destination!);

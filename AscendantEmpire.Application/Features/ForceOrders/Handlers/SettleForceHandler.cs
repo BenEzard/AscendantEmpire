@@ -145,8 +145,7 @@ internal class SettleForceHandler(
         (int playerTurnId, int roundNumber) = turnResult.SuccessValue;
 
         // A builder takes no orders, so it would hold the rest of its Command in place. A Unit with no troops left is still a member.
-        bool sharesCommand = force.CommandId is int commandId
-            && await context.UnitInstances.AnyAsync(unit => unit.CommandId == commandId && unit.Id != force.Id, cancelToken);
+        bool sharesCommand = await context.UnitInstances.AnyAsync(unit => unit.CommandId == force.CommandId && unit.Id != force.Id, cancelToken);
 
         if (sharesCommand)
         {

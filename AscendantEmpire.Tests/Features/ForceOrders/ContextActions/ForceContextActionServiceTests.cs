@@ -61,6 +61,7 @@ internal class ForceContextActionServiceTests
                 UnitInstanceId = forceId,
                 PlayerId = _PLAYER_ID,
                 CampaignMapTileId = 112,
+                CommandId = 7,
                 DisplayName = $"Settler #{forceId}",
                 HealthyCount = 100,
                 InjuredCount = 0,

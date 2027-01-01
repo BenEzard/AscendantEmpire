@@ -17,7 +17,7 @@ public interface IUndeployedUnit
     /// <summary>The part of the map the Unit may be deployed in.</summary>
     BattleDeploymentArea DeploymentArea { get; }
 
-    int? CommandId { get; }
+    int CommandId { get; }
 
     /// <summary>The name of the whole Force it is in, ready to show.</summary>
     string ForceName { get; }

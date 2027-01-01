@@ -228,7 +228,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("Pieces of a lone Unit stand separately but share what they see, as the groups of a Command do.")]
+    [Test, Description("Pieces of one Unit stand separately but share what they see, because they are all in its Command.")]
     public async Task ShouldShareWatchedGroundBetweenPiecesOfALoneUnitAsync()
     {
         int unitId = await AddUnitAsync(_playerId, x: 4, y: 9);
@@ -266,7 +266,7 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
 
         IUndeployedUnit undeployed = (await ReadAsync()).UndeployedUnits.Single();
 
-        Assert.That((undeployed.UnitInstanceId, undeployed.CommandId, undeployed.ForceName, undeployed.BattleGroupNumber), Is.EqualTo((unitId, (int?)commandId, "Vanguard", (int?)2)));
+        Assert.That((undeployed.UnitInstanceId, undeployed.CommandId, undeployed.ForceName, undeployed.BattleGroupNumber), Is.EqualTo((unitId, commandId, "Vanguard", (int?)2)));
     }
 
     [Test, Description("A Unit is sent with its whole Force's name, on the map or waiting, counting its Command's other Units wherever they are but not those wiped out.")]

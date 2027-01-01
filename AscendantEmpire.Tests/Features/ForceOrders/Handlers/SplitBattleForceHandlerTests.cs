@@ -210,13 +210,22 @@ internal class SplitBattleForceHandlerTests : InMemoryTestBase
     }
 
     [Test, Description("A new group does not take the number of one still waiting to be deployed, or the two would become one Force.")]
-    public async Task ShouldNotReuseTheNumberOfAWaitingGroupAsync()
+    public async Task ShouldNotReuseTheNumberOfAWaitingGroupAsync([Values] bool isCommandOfOneUnit)
     {
-        await AddPiecesAsync(BuildPiece(1), BuildPiece(2), BuildPiece(3, isDeployed: false, groupNumber: 1));
+        BattleUnit first = BuildPiece(1);
 
-        await SplitAsync(Part(null, 501), Part(MoveDirection.East, 502));
+        if (isCommandOfOneUnit)
+        {
+            await AddPiecesAsync(first, new BattleUnit { Id = 599, BattleId = _BATTLE_ID, UnitInstance = first.UnitInstance, BattleGroupNumber = 1, Size = 20, HealthyCount = 20 });
+            await SplitAsync(CutPart(null, (501, 30)), CutPart(MoveDirection.East, (501, 20)));
+        }
+        else
+        {
+            await AddPiecesAsync(first, BuildPiece(2), BuildPiece(3, isDeployed: false, groupNumber: 1));
+            await SplitAsync(Part(null, 501), Part(MoveDirection.East, 502));
+        }
 
-        Assert.That((await ReadPiecesAsync()).Select(piece => piece.GroupNumber), Is.EqualTo(new int?[] { null, 2, 1 }));
+        Assert.That((await ReadPiecesAsync()).Select(piece => piece.GroupNumber), Is.EquivalentTo(new int?[] { null, 1, 2 }));
     }
 
     [Test, Description("Ground is judged for each part, so one that is closed to horses can still be entered by those on foot.")]

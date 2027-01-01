@@ -1,7 +1,7 @@
 namespace AscendantEmpire.FrontendContracts.ForceOrders.DeployForce;
 
 /// <summary>
-/// The body of an order to put a Command, one of its groups or a lone Unit onto the battle map.
+/// The body of an order to put a Command, or one of its groups, onto the battle map.
 /// </summary>
 /// <remarks>
 /// The game and player come from the caller's game token.

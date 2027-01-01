@@ -41,6 +41,7 @@ internal class TakeResourcesStrategyTests
             UnitInstanceId = unitInstanceId,
             PlayerId = 1,
             CampaignMapTileId = 112,
+            CommandId = 7,
             DisplayName = "Warrior",
             HealthyCount = healthyCount,
             InjuredCount = 0,

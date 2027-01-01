@@ -162,7 +162,7 @@ The player's own forces are never hidden by this: a force always sees the tile i
 A battle map has the same three states, with its own sight rules ([Vision](campaign-and-battle-maps.md#vision)) and its own read, `GetPlayerBattleMapHandler`. Exploring is a side effect of that read too: it stamps `FirstSeenOnTurnId` on `game.PlayerBattleMap` for whatever the player's Units can see, then builds the response.
 
 - **Explored** belongs to the player. A tile's biome, height and tree are null until they have explored it.
-- **Watched** belongs to an observer: one of the player's Commands, or a Unit in no Command. Each observer carries its own `watchedTiles` and the enemies standing on them. Its Units can explore higher ground without watching it, so a tile may be explored by this read and still be missing from `watchedTiles`.
+- **Watched** belongs to an observer: one of the player's Commands. Each observer carries its own `watchedTiles` and the enemies standing on them. Its Units can explore higher ground without watching it, so a tile may be explored by this read and still be missing from `watchedTiles`.
 
 The client keeps the observers apart, unlike on the campaign map, because Forces do not share what they watch on a battle map. `selectBattleMapView` takes the observer of the selected Force and nothing else, so an enemy one Force can see is not drawn while another is selected. With nothing selected, no ground is watched and no enemies are drawn.
 

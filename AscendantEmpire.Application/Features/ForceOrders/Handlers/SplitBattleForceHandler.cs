@@ -374,15 +374,13 @@ internal class SplitBattleForceHandler(
     }
 
     /// <summary>
-    /// The lowest numbers that no group of the Command, or of the Unit in no Command, has, including those still waiting to be deployed.
+    /// The lowest numbers that no group of the Command has, including those still waiting to be deployed.
     /// </summary>
     private static async Task<int[]> GetFreeGroupNumbersAsync(AscendantEmpireContext context, BattleUnit member, int count, CancellationToken cancelToken)
     {
-        int? commandId = member.UnitInstance.CommandId;
-
         HashSet<int> takenNumbers = await context.BattleUnits
             .Where(unit => unit.BattleId == member.BattleId && unit.BattleGroupNumber != null)
-            .Where(unit => commandId == null ? unit.UnitInstanceId == member.UnitInstanceId : unit.UnitInstance.CommandId == commandId)
+            .Where(unit => unit.UnitInstance.CommandId == member.UnitInstance.CommandId)
             .Select(unit => unit.BattleGroupNumber!.Value)
             .ToHashSetAsync(cancelToken);
 

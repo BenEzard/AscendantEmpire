@@ -19,7 +19,7 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.ForceOrders.Handlers;
 
 /// <summary>
-/// A request to step a Command, one of its groups or a lone Unit onto one of the eight tiles next to it on the battle map.
+/// A request to step a Command, or one of its groups, onto one of the eight tiles next to it on the battle map.
 /// </summary>
 /// <param name="BattleUnitId">Any <see cref="BattleUnit"/> of the group. The rest of the group moves with it.</param>
 public record StepBattleForceRequest(int GameId, int PlayerId, int BattleUnitId, MoveDirection Direction) : IRequest<ServiceResultBase>;

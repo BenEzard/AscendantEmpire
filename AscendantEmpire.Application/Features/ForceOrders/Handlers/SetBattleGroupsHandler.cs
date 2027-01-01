@@ -50,7 +50,7 @@ internal class SetBattleGroupsRequestValidator : Validator<SetBattleGroupsReques
 internal class SetBattleGroupsHandler(ILogger<SetBattleGroupsHandler> logger, IDbContextFactory<AscendantEmpireContext> dbFactory, IMediator mediator)
     : IRequestHandler<SetBattleGroupsRequest, ServiceResultBase>
 {
-    private sealed record UnitToDivide(int Id, int PlayerId, int? CommandId, int? BattleId, string Name, Tag? OrganisationTag);
+    private sealed record UnitToDivide(int Id, int PlayerId, int CommandId, int? BattleId, string Name, Tag? OrganisationTag);
 
     private sealed record PlacedPiece(int? GroupNumber, UnitPiece Piece);
 
@@ -108,12 +108,10 @@ internal class SetBattleGroupsHandler(ILogger<SetBattleGroupsHandler> logger, ID
             return Refuse(unitIds, ["This force is not in a battle."]);
         }
 
-        int firstUnitId = units[0].Id;
-        int? commandId = units[0].CommandId;
+        int commandId = units[0].CommandId;
 
         List<BattleUnit> battleUnits = await context.BattleUnits
-            .Where(battleUnit => battleUnit.BattleId == battleId)
-            .Where(battleUnit => commandId == null ? battleUnit.UnitInstanceId == firstUnitId : battleUnit.UnitInstance.CommandId == commandId)
+            .Where(battleUnit => battleUnit.BattleId == battleId && battleUnit.UnitInstance.CommandId == commandId)
             .OrderBy(battleUnit => battleUnit.Id)
             .ToListAsync(cancelToken);
 

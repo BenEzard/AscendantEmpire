@@ -97,8 +97,7 @@ internal sealed record ForceActionForce
 
     public required int CampaignMapTileId { get; init; }
 
-    /// <summary>The Command the Unit serves in, or null when it is in none.</summary>
-    public int? CommandId { get; init; }
+    public required int CommandId { get; init; }
 
     /// <summary>The Unit's full size, which sets a commissioned Unit's formations whatever it has lost since.</summary>
     public int InitialStrength { get; init; }

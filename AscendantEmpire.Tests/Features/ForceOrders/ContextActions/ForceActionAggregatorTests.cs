@@ -30,6 +30,7 @@ internal class ForceActionAggregatorTests
                 UnitInstanceId = forceId,
                 PlayerId = 1,
                 CampaignMapTileId = 112,
+                CommandId = 7,
                 DisplayName = displayName,
                 HealthyCount = 100,
                 InjuredCount = 0,

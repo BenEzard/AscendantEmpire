@@ -30,6 +30,7 @@ internal class CancelActivityStrategyTests
                 UnitInstanceId = 5,
                 PlayerId = 1,
                 CampaignMapTileId = 112,
+                CommandId = 7,
                 DisplayName = "Settler",
                 HealthyCount = 100,
                 InjuredCount = 0,

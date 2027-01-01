@@ -14,7 +14,7 @@ public interface IPlayerBattleMapView
     /// <summary>Every tile, row by row from the north-west corner.</summary>
     IReadOnlyCollection<IPlayerBattleMapTile> Tiles { get; }
 
-    /// <summary>What each of the Player's Commands and lone Units can see now.</summary>
+    /// <summary>What each of the Player's Commands can see now.</summary>
     IReadOnlyCollection<IBattleMapObserver> Observers { get; }
 
     /// <summary>All the Player's own Units on the map.</summary>

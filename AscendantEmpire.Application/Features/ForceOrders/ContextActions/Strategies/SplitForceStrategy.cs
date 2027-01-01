@@ -25,7 +25,7 @@ internal sealed class SplitForceStrategy : IForceActionStrategy
         ArgumentNullException.ThrowIfNull(context);
 
         ForceActionForce force = context.SelectedForce;
-        bool isInLargerCommand = force.CommandId is int commandId && context.OtherForcesOnTile.Any(other => other.CommandId == commandId);
+        bool isInLargerCommand = context.OtherForcesOnTile.Any(other => other.CommandId == force.CommandId);
 
         List<string> reasons = [];
 

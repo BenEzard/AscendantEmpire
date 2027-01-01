@@ -241,12 +241,10 @@ internal class SplitFormationsHandler(
             return false;
         }
 
-        int firstUnitId = units[0].Id;
-        int? commandId = units[0].CommandId;
+        int commandId = units[0].CommandId;
 
         List<int> livingUnitIds = await context.UnitInstances
-            .Where(unit => commandId == null ? unit.Id == firstUnitId : unit.CommandId == commandId)
-            .Where(unit => unit.HealthyCount + unit.InjuredCount > 0)
+            .Where(unit => unit.CommandId == commandId && unit.HealthyCount + unit.InjuredCount > 0)
             .Select(unit => unit.Id)
             .ToListAsync(cancelToken);
 

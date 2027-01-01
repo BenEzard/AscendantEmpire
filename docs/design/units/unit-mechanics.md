@@ -35,7 +35,7 @@ The battle map has the campaign map's three states, unexplored, explored and Wat
 - **Hiding:** a Unit can hide just behind a hill, or in a valley until an enemy reaches the edge or looks from high enough.
 - **No detection:** an enemy on a Watched tile is always shown. The [spotting roll](../campaign-map/vision.md#spotting) belongs to the campaign map only.
 - **Explored ground** is shared by all of a Player's Forces and kept for good. The owner of the campaign tile starts with the whole battle map explored, which shows the ground but not the enemies on it.
-- **Watched ground** is shared only within a Command. A Unit in no Command sees only for itself, so what is drawn depends on which Force is selected, and with nothing selected no enemies are shown. (E.g. an Egyptian cavalry Unit on a hilltop sees two enemies in the valley. When the Player switches to an *unaffiliated* Egyptian infantry Unit, those enemies are no longer shown. The Player may remember where they were, but it's harder.)
+- **Watched ground** is shared only within a Command, so what is drawn depends on which Force is selected, and with nothing selected no enemies are shown. (E.g. an Egyptian cavalry Unit on a hilltop sees two enemies in the valley. When the Player switches to an Egyptian infantry Unit in *another Command*, those enemies are no longer shown. The Player may remember where they were, but it's harder.)
 - Specialists attached to a Force can affect vision and other stats (not built yet).
 
 What later features add to this is in [Vision: later plans](../battle-map/battle-maps.md#vision-later-plans).

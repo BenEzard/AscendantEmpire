@@ -196,7 +196,7 @@ Ground that passes the first two steps is **explored**: the Player sees the terr
 - **Hilltops** see furthest. **Valleys** hide what is in them until somebody reaches the edge, or looks from high enough.
 - **A rise of one level** is enough to hide a Force behind it from Units on flat ground.
 - **Attacking uphill** means advancing on troops that may not be visible yet.
-- A watched enemy is only shown to the Command or lone Unit that sees it. See [What a Command does in battle](combat.md#what-a-command-does-in-battle).
+- A watched enemy is only shown to the Command that sees it. See [What a Command does in battle](combat.md#what-a-command-does-in-battle).
 
 Night and weather are to reduce the range in step 1. See [Vision: later plans](#vision-later-plans).
 

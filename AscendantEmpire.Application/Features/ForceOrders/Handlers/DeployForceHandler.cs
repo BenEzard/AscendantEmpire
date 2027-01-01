@@ -5,7 +5,6 @@ using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Battles.Classes;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Domain.Entities.Battles;
-using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Battle;
 
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +15,7 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Application.Features.ForceOrders.Handlers;
 
 /// <summary>
-/// A request to put a Command, one of its groups or a lone Unit onto the battle map.
+/// A request to put a Command, or one of its groups, onto the battle map.
 /// </summary>
 /// <param name="BattleUnitIds">Every <see cref="BattleUnit"/> waiting in the group.</param>
 public record DeployForceRequest(int GameId, int PlayerId, IReadOnlyCollection<int> BattleUnitIds, int X, int Y) : IRequest<ServiceResultBase>;
@@ -149,11 +148,10 @@ internal class DeployForceHandler(ILogger<DeployForceHandler> logger, IDbContext
     private static async Task<bool> IsWholeGroupAsync(AscendantEmpireContext context, List<BattleUnit> pieces, CancellationToken cancelToken)
     {
         BattleUnit first = pieces[0];
-        UnitInstance firstUnit = first.UnitInstance;
 
         List<int> groupIds = await context.BattleUnits
             .Where(piece => piece.BattleId == first.BattleId && piece.BattleGroupNumber == first.BattleGroupNumber)
-            .Where(piece => firstUnit.CommandId == null ? piece.UnitInstanceId == firstUnit.Id : piece.UnitInstance.CommandId == firstUnit.CommandId)
+            .Where(piece => piece.UnitInstance.CommandId == first.UnitInstance.CommandId)
             .Where(piece => piece.BattleMapTileId == null && piece.HealthyCount + piece.InjuredCount > 0)
             .Select(piece => piece.Id)
             .ToListAsync(cancelToken);

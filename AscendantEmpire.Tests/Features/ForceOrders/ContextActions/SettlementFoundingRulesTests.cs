@@ -30,6 +30,7 @@ internal class SettlementFoundingRulesTests
             UnitInstanceId = 5,
             PlayerId = 1,
             CampaignMapTileId = 112,
+            CommandId = 7,
             DisplayName = "Settler",
             HealthyCount = healthyCount,
             InjuredCount = 0,

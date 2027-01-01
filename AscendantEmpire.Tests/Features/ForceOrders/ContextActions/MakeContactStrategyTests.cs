@@ -20,6 +20,7 @@ internal class MakeContactStrategyTests
                 UnitInstanceId = 5,
                 PlayerId = 1,
                 CampaignMapTileId = 112,
+                CommandId = 7,
                 DisplayName = "Warrior",
                 HealthyCount = 50,
                 InjuredCount = 0,

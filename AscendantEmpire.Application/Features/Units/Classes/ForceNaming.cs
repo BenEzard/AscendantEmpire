@@ -16,7 +16,7 @@ internal static class ForceNaming
     /// <remarks>
     /// Never send this to another Player, because it can be the owner's own name for the Command. Use <see cref="DescribeForOthers"/>.
     /// </remarks>
-    /// <param name="unitCount">The Units in the Force with troops left. Anything below two is a single Unit, including a Unit in no Command.</param>
+    /// <param name="unitCount">The Units in the Force with troops left. Anything below two is a single Unit.</param>
     /// <param name="unitName">The name of the Unit's design, used only when it is the single Unit.</param>
     /// <param name="leadershipModel">How the Unit's organisation tag says it is led. Only an unled Unit has no officers.</param>
     public static string Describe(string? commandName, int unitCount, string unitName, LeadershipModel? leadershipModel)
