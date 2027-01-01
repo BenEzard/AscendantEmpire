@@ -1,89 +1,329 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Maps.MapResources.Classes;
+using AscendantEmpire.Application.Features.Settlements.Classes;
+using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Settlements;
+using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Settlements;
 
 using Microsoft.EntityFrameworkCore;
-
-using static AscendantEmpire.Application.Common.ServiceResultBase;
 
 namespace AscendantEmpire.Application.Features.Maps.MapResources.Services;
 
 /// <inheritdoc cref="IPlayerMapResourceDiscoveryService"/>
-internal sealed class PlayerMapResourceDiscoveryService : IPlayerMapResourceDiscoveryService
+/// <remarks>
+/// Logs nothing about what is or is not found, since a log is one more place an undiscovered deposit could show.
+/// </remarks>
+internal sealed class PlayerMapResourceDiscoveryService(ISightDataReader sightDataReader) : IPlayerMapResourceDiscoveryService
 {
     /// <summary>
-    /// The Round anything known before the Game begins is stamped with, matching the Round its instances are created on.
+    /// What the draw is keyed on for an instance that has no layers.
     /// </summary>
-    private const int _SETUP_ROUND = 0;
+    private const int _NO_LAYER = 0;
 
-    /// <summary>
-    /// The layer of a stratified instance a Player sees without surveying.
-    /// </summary>
-    /// <remarks>
-    /// The switch rules make layer 1 on by default and every deeper layer off, so a Player who has surveyed nothing has still seen the surface.
-    /// </remarks>
-    private const int _SURFACE_LAYER = 1;
-
-    public async Task<ServiceResult<int>> SeedDefaultDiscoveriesAsync(
+    /// <inheritdoc/>
+    public async Task DiscoverForRoundAsync(
         AscendantEmpireContext context,
         int gameId,
-        IReadOnlyCollection<int> playerIds,
-        CancellationToken cancellationToken)
+        int roundNumber,
+        IReadOnlyCollection<ObserverFieldOfView> views,
+        CancellationToken cancelToken = default)
     {
-        if (playerIds.Count == 0)
+        SearchGround? ground = await ReadGroundAsync(context, gameId, roundNumber, cancelToken);
+
+        if (ground is null)
         {
-            return ServiceResult<int>.Succeed(0);
+            return;
         }
 
-        List<InstanceToSeed> instances = await ReadDefaultDiscoverableAsync(context, gameId, cancellationToken);
+        ILookup<int, ObserverFieldOfView> viewsByPlayer = views.ToLookup(view => view.Observer.PlayerId);
+        int[] playerIds = [.. viewsByPlayer.Select(group => group.Key).Union(ground.WorkedTiles.Select(tile => tile.PlayerId)).Order()];
 
-        // A Game whose map carries no MapResources, or only hidden ones, is a success with nothing to record.
-        if (instances.Count == 0)
+        foreach (int playerId in playerIds)
         {
-            return ServiceResult<int>.Succeed(0);
+            ObserverFieldOfView[] ownViews = [.. viewsByPlayer[playerId]];
+            HashSet<int> reach = [.. TilesIn(ownViews), .. ground.WorkedTiles.Where(tile => tile.PlayerId == playerId).Select(tile => tile.CampaignMapId)];
+
+            await DiscoverAsync(context, ground, playerId, ownViews, reach, cancelToken);
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task DiscoverOnStepAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        int playerId,
+        int roundNumber,
+        IReadOnlyCollection<int> movedUnitIds,
+        IReadOnlyCollection<ObserverFieldOfView> views,
+        CancellationToken cancelToken = default)
+    {
+        ObserverFieldOfView[] ownViews = [.. views.Where(view => view.Observer.PlayerId == playerId)];
+        HashSet<int> reach = [.. TilesIn(ownViews.Where(view => view.Observer.RecordType == RecordType.Unit && movedUnitIds.Contains(view.Observer.Id)))];
+
+        if (reach.Count == 0)
+        {
+            return;
         }
 
-        List<PlayerKnownMapResource> rows = [];
+        SearchGround? ground = await ReadGroundAsync(context, gameId, roundNumber, cancelToken);
 
-        foreach (InstanceToSeed instance in instances)
+        if (ground is not null)
         {
-            foreach (int playerId in playerIds)
+            await DiscoverAsync(context, ground, playerId, ownViews, reach, cancelToken);
+        }
+    }
+
+    private static IEnumerable<int> TilesIn(IEnumerable<ObserverFieldOfView> views)
+    {
+        return views.SelectMany(view => view.SeenTiles).Select(tile => tile.CampaignMapId);
+    }
+
+    private static async Task DiscoverAsync(
+        AscendantEmpireContext context,
+        SearchGround ground,
+        int playerId,
+        IReadOnlyCollection<ObserverFieldOfView> ownViews,
+        IReadOnlyCollection<int> reach,
+        CancellationToken cancelToken)
+    {
+        MapResourceAvailability availability = await MapResourceAvailability.ReadAsync(context, ground.GameId, playerId, cancelToken);
+
+        List<Candidate> candidates = await ReadCandidatesAsync(context, ground.GameId, reach, [.. availability.UnavailableTypeIds], cancelToken);
+
+        if (candidates.Count == 0)
+        {
+            return;
+        }
+
+        int[] instanceIds = [.. candidates.Select(candidate => candidate.InstanceId)];
+
+        Dictionary<int, PlayerKnownMapResource> knownByInstance = await context.PlayerKnownMapResources
+            .Where(known => known.GameId == ground.GameId && known.PlayerId == playerId && instanceIds.Contains(known.MapResourceInstanceId))
+            .ToDictionaryAsync(known => known.MapResourceInstanceId, cancelToken);
+
+        ILookup<int, LayerRow> layersByInstance = await ReadLayersAsync(context, [.. candidates.Where(candidate => candidate.IsStratified).Select(candidate => candidate.InstanceId)], cancelToken);
+
+        ILookup<int, SightObserver> observersByTile = ownViews
+            .SelectMany(view => view.SeenTiles, (view, tile) => (tile.CampaignMapId, view.Observer))
+            .ToLookup(pair => pair.CampaignMapId, pair => pair.Observer);
+
+        List<Candidate> finds = [];
+
+        foreach (Candidate candidate in candidates)
+        {
+            PlayerKnownMapResource? known = knownByInstance.GetValueOrDefault(candidate.InstanceId);
+            LayerRow[] layers = [.. layersByInstance[candidate.InstanceId]];
+
+            int? layerNumber = candidate.IsStratified
+                ? MapResourceDiscoveryRules.LayerToObserve(
+                    [.. layers.Select(layer => new DiscoverableLayer(layer.LayerNumber, layer.Quantity > 0, availability.IsLayerLocked(candidate.TypeId, layer.LayerNumber)))],
+                    known?.DeepestLayerSurveyed ?? 0)
+                : known is null ? _NO_LAYER : null;
+
+            if (layerNumber is null || IsFound(candidate, layerNumber.Value) == false)
             {
-                rows.Add(new PlayerKnownMapResource
+                continue;
+            }
+
+            if (known is null)
+            {
+                known = new PlayerKnownMapResource { GameId = ground.GameId, PlayerId = playerId, MapResourceInstanceId = candidate.InstanceId, DiscoveredOnRound = ground.RoundNumber };
+                context.PlayerKnownMapResources.Add(known);
+            }
+
+            known.DeepestLayerSurveyed = candidate.IsStratified ? layerNumber : null;
+            finds.Add(candidate);
+
+            bool IsFound(Candidate deposit, int layer)
+            {
+                // A buried layer is never obvious, whatever its type's surface is.
+                if (deposit.IsFoundOnSight && layer <= 1)
                 {
-                    GameId = gameId,
-                    PlayerId = playerId,
-                    MapResourceInstanceId = instance.InstanceId,
-                    DiscoveredOnRound = _SETUP_ROUND,
-                    DeepestLayerSurveyed = instance.IsStratified ? _SURFACE_LAYER : null
-                });
+                    return true;
+                }
+
+                decimal likelihood = layer <= 1
+                    ? deposit.DiscoveryLikelihood
+                    : layers.Single(row => row.LayerNumber == layer).DiscoveryLikelihood ?? 0;
+
+                double rolls = CountRolls(ground, playerId, deposit.CampaignMapId, observersByTile[deposit.CampaignMapId]);
+
+                return MapResourceDiscoveryRules.IsDiscovered(ground.GameSeed, deposit.InstanceId, playerId, ground.RoundNumber, layer, (double)likelihood, rolls);
             }
         }
 
-        context.PlayerKnownMapResources.AddRange(rows);
-        await context.SaveChangesAsync(cancellationToken);
+        await RecordFirstSightsAsync(context, ground, playerId, [.. finds.Select(find => find.TypeId).Distinct()], cancelToken);
+        await RememberAsync(context, ground.GameId, playerId, finds, cancelToken);
+    }
 
-        return ServiceResult<int>.Succeed(rows.Count);
+    /// <remarks>
+    /// Units on a Settlement tile are left out, because the Settlement already searches through the tiles it works.
+    /// </remarks>
+    private static double CountRolls(SearchGround ground, int playerId, int campaignMapId, IEnumerable<SightObserver> observers)
+    {
+        Coord location = ground.Geometry.GetCoord(campaignMapId);
+
+        DiscoveryWatcher[] watchers = [.. observers
+            .Where(observer => observer.RecordType == RecordType.Structure || ground.SettlementLocations.Contains(observer.Location) == false)
+            .Select(observer => new DiscoveryWatcher(
+                observer.RecordType == RecordType.Structure ? null : observer.HealthyTroops ?? 0,
+                observer.Detection,
+                ground.Geometry.GetDistance(observer.Location, location)))];
+
+        return MapResourceDiscoveryRules.CountRolls(watchers, ground.WorkedTiles.Count(tile => tile.PlayerId == playerId && tile.CampaignMapId == campaignMapId));
     }
 
     /// <summary>
-    /// The Game's instances whose type needs no finding, each saying whether it has layers.
+    /// The instances in reach that hold something, of a type open to the Player, whether or not they already know them.
     /// </summary>
     /// <remarks>
-    /// Query syntax for the join: an instance carries no navigation to its type, so this is a genuine join between two tables rather than a projection
-    /// through a mapped relationship. The same join is written the same way in <c>MapResourceInstantiationService.ReadPlacementsAsync</c>.
+    /// Exhausted means what it does to <c>GetPlayerMapResourcesHandler</c>, so nothing is found that the map would then not show. Query syntax because an instance has
+    /// no navigation to its type.
     /// </remarks>
-    private static async Task<List<InstanceToSeed>> ReadDefaultDiscoverableAsync(AscendantEmpireContext context, int gameId, CancellationToken cancellationToken)
+    private static async Task<List<Candidate>> ReadCandidatesAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        IReadOnlyCollection<int> reach,
+        IReadOnlyCollection<int> unavailableTypeIds,
+        CancellationToken cancelToken)
     {
         return await (
-            from instance in context.MapResourceInstances.AsNoTracking()
+            from instance in context.MapResourceInstances
             join type in context.MapResourceTypes on instance.MapResourceTypeId equals type.Id
-            where instance.GameId == gameId && type.IsDiscoverableByDefault
-            select new InstanceToSeed(instance.Id, type.IsStratified))
-            .ToListAsync(cancellationToken);
+            where instance.GameId == gameId
+                && reach.Contains(instance.CampaignMapId)
+                && unavailableTypeIds.Contains(type.Id) == false
+                && (instance.Quantity == null || instance.Quantity > 0)
+                && (type.IsDistribution == false
+                    || context.MapResourceInstanceAmounts.Any(amount => amount.MapResourceInstanceId == instance.Id && amount.Amount > 0))
+            orderby instance.Id
+            select new Candidate(instance.Id, instance.CampaignMapId, instance.Slot, type.Id, type.IsStratified, type.IsFoundOnSight, type.DiscoveryLikelihood))
+            .ToListAsync(cancelToken);
+    }
+
+    private static async Task<ILookup<int, LayerRow>> ReadLayersAsync(AscendantEmpireContext context, IReadOnlyCollection<int> instanceIds, CancellationToken cancelToken)
+    {
+        if (instanceIds.Count == 0)
+        {
+            return Enumerable.Empty<LayerRow>().ToLookup(layer => layer.InstanceId);
+        }
+
+        List<LayerRow> layers = await (
+            from layer in context.MapResourceInstanceLayers
+            join instance in context.MapResourceInstances on layer.MapResourceInstanceId equals instance.Id
+            join typeLayer in context.MapResourceTypeLayers
+                on new { instance.MapResourceTypeId, layer.LayerNumber } equals new { typeLayer.MapResourceTypeId, typeLayer.LayerNumber }
+            where instanceIds.Contains(instance.Id)
+            select new LayerRow(instance.Id, layer.LayerNumber, layer.Quantity, typeLayer.DiscoveryLikelihood))
+            .ToListAsync(cancelToken);
+
+        return layers.ToLookup(layer => layer.InstanceId);
+    }
+
+    private static async Task RecordFirstSightsAsync(AscendantEmpireContext context, SearchGround ground, int playerId, IReadOnlyCollection<int> typeIds, CancellationToken cancelToken)
+    {
+        if (typeIds.Count == 0)
+        {
+            return;
+        }
+
+        Dictionary<int, PlayerMapResourceTypeKnowledge> knowledgeByType = await context.PlayerMapResourceTypeKnowledge
+            .Where(knowledge => knowledge.GameId == ground.GameId && knowledge.PlayerId == playerId && typeIds.Contains(knowledge.MapResourceTypeId))
+            .ToDictionaryAsync(knowledge => knowledge.MapResourceTypeId, cancelToken);
+
+        foreach (int typeId in typeIds)
+        {
+            if (knowledgeByType.TryGetValue(typeId, out PlayerMapResourceTypeKnowledge? knowledge) == false)
+            {
+                knowledge = new PlayerMapResourceTypeKnowledge { GameId = ground.GameId, PlayerId = playerId, MapResourceTypeId = typeId };
+                context.PlayerMapResourceTypeKnowledge.Add(knowledge);
+            }
+
+            knowledge.FirstSeenOnRound ??= ground.RoundNumber;
+        }
     }
 
     /// <summary>
-    /// One instance every Player starts out knowing, and whether its type holds its quantity in layers.
+    /// Puts the finds on the Player's map.
     /// </summary>
-    private sealed record InstanceToSeed(int InstanceId, bool IsStratified);
+    /// <remarks>
+    /// Not left to the next read of the map, which remembers only what is in sight by then: the Observer may have moved on, and a find is never made twice.
+    /// </remarks>
+    private static async Task RememberAsync(AscendantEmpireContext context, int gameId, int playerId, IReadOnlyCollection<Candidate> finds, CancellationToken cancelToken)
+    {
+        if (finds.Count == 0)
+        {
+            return;
+        }
+
+        int[] tileIds = [.. finds.Select(find => find.CampaignMapId).Distinct()];
+
+        Dictionary<(int CampaignMapId, byte Slot), PlayerSeenMapResource> seenByPlace = await context.PlayerSeenMapResources
+            .Where(seen => seen.GameId == gameId && seen.PlayerId == playerId && tileIds.Contains(seen.CampaignMapId))
+            .ToDictionaryAsync(seen => (seen.CampaignMapId, seen.Slot), cancelToken);
+
+        foreach (Candidate find in finds)
+        {
+            if (seenByPlace.TryGetValue((find.CampaignMapId, find.Slot), out PlayerSeenMapResource? seen) == false)
+            {
+                seen = new PlayerSeenMapResource { GameId = gameId, PlayerId = playerId, CampaignMapId = find.CampaignMapId, Slot = find.Slot };
+                context.PlayerSeenMapResources.Add(seen);
+            }
+
+            seen.MapResourceTypeId = find.TypeId;
+        }
+    }
+
+    /// <summary>
+    /// What every Player's search of the Game shares, or <see langword="null"/> where the Game does not exist.
+    /// </summary>
+    private async Task<SearchGround?> ReadGroundAsync(AscendantEmpireContext context, int gameId, int roundNumber, CancellationToken cancelToken)
+    {
+        CampaignMapGeometry? geometry = await sightDataReader.GetGeometryAsync(context, gameId, cancelToken);
+
+        if (geometry is null)
+        {
+            return null;
+        }
+
+        long gameSeed = await context.GameIndex.Where(game => game.Id == gameId).Select(game => game.GenerationSeed).SingleAsync(cancelToken);
+
+        IQueryable<Settlement> settlements = context.Settlements
+            .WhereComplete()
+            .Where(settlement => settlement.GameId == gameId && settlement.StructureInstance.RemovedOnTurnId == null);
+
+        List<int> settlementTileIds = await settlements.Select(settlement => settlement.StructureInstance.CampaignMapTileId).ToListAsync(cancelToken);
+
+        List<WorkedTile> workedTiles = await settlements
+            .Join(
+                context.SettlementExpansionTiles.Where(tile => tile.Status == SettlementExpansionStatus.Harvested || tile.Status == SettlementExpansionStatus.PartiallyHarvested),
+                settlement => settlement.Id,
+                tile => tile.SettlementId,
+                (settlement, tile) => new { settlement.StructureInstance.OwnedByPlayerId, tile.SettlementId, tile.CampaignMapId, tile.CampaignMap.OwnedBySettlementId })
+            .Where(tile => tile.OwnedBySettlementId == tile.SettlementId)
+            .Select(tile => new WorkedTile(tile.OwnedByPlayerId, tile.CampaignMapId))
+            .ToListAsync(cancelToken);
+
+        return new SearchGround(gameId, roundNumber, gameSeed, geometry, settlementTileIds.Select(geometry.GetCoord).ToHashSet(), workedTiles);
+    }
+
+    /// <param name="SettlementLocations">Where every Player's completed Settlements stand.</param>
+    private sealed record SearchGround(
+        int GameId,
+        int RoundNumber,
+        long GameSeed,
+        CampaignMapGeometry Geometry,
+        IReadOnlySet<Coord> SettlementLocations,
+        IReadOnlyCollection<WorkedTile> WorkedTiles);
+
+    private sealed record WorkedTile(int PlayerId, int CampaignMapId);
+
+    private sealed record Candidate(int InstanceId, int CampaignMapId, byte Slot, int TypeId, bool IsStratified, bool IsFoundOnSight, decimal DiscoveryLikelihood);
+
+    /// <param name="DiscoveryLikelihood">The layer's own, or null for the first, which uses its type's.</param>
+    private sealed record LayerRow(int InstanceId, int LayerNumber, long Quantity, decimal? DiscoveryLikelihood);
 }

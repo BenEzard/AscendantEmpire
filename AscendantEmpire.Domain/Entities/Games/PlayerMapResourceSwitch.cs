@@ -17,8 +17,8 @@ namespace AscendantEmpire.Domain.Entities.Games;
 ///   <item><description>any row with <see cref="IsEnabled"/> <see langword="false"/> wins, so a mechanic that forbids something (a taboo, a treaty) overrides the tech that
 ///   allowed it;</description></item>
 ///   <item><description>otherwise any row with <see cref="IsEnabled"/> <see langword="true"/> turns it on;</description></item>
-///   <item><description>otherwise the default applies: the type's <c>IsDiscoverableByDefault</c>, the yield's <c>IsEnabledByDefault</c>, or, for a layer, on for layer 1
-///   and off for every deeper one.</description></item>
+///   <item><description>otherwise the default applies: off for a type or layer with <c>IsLockedUntilTechnology</c> and on for any other, or the
+///   yield's <c>IsEnabledByDefault</c>.</description></item>
 /// </list>
 /// </para>
 /// <para>

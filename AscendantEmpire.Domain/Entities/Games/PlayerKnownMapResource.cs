@@ -10,8 +10,8 @@ namespace AscendantEmpire.Domain.Entities.Games;
 /// <c>docs/design/campaign-map/map-resources.md</c>.
 /// </para>
 /// <para>
-/// An instance created by spread is discovered at once by every Player who had discovered the instance it spread from, so these rows are copied when it spreads, and
-/// deleted with the instance when it is gone for good.
+/// Written by <c>IPlayerMapResourceDiscoveryService</c>, and deleted with the instance when it is gone for good. An instance created by spread starts discovered by
+/// nobody. A row is kept while the type is locked for the Player, though nothing shows it.
 /// </para>
 /// <para>
 /// No navigation properties, the same as <see cref="PlayerKnownStructure"/>.
@@ -37,7 +37,7 @@ public class PlayerKnownMapResource
     public int MapResourceInstanceId { get; set; }
 
     /// <summary>
-    /// The Round the Player discovered it, or the Round it spread in for an instance discovered through its parent.
+    /// The Round the Player discovered it.
     /// </summary>
     public int DiscoveredOnRound { get; set; }
 
@@ -45,7 +45,7 @@ public class PlayerKnownMapResource
     /// The deepest layer of a stratified instance the Player has surveyed, or <see langword="null"/> for any other kind.
     /// </summary>
     /// <remarks>
-    /// Layers are surveyed in order, so every layer down to this one is known. A survey can reveal that a layer is empty, and that still counts.
+    /// Every layer down to this one is known: one found through a deeper layer has empty layers above it. A survey can reveal that a layer is empty, and that still counts.
     /// </remarks>
     public int? DeepestLayerSurveyed { get; set; }
 }

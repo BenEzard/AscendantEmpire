@@ -9,8 +9,8 @@ namespace AscendantEmpire.Domain.Enums.MapResources;
 public enum MapResourceSwitchKind
 {
     /// <summary>
-    /// Whether the Player can discover instances of the type at all. While off, their discovery likelihood for it is 0, however their units search, but instances they
-    /// have already discovered stay discovered. Defaults to the type's <c>IsDiscoverableByDefault</c>.
+    /// Whether the type is open to the Player at all. While off they cannot discover, see, harvest, take or feed from its instances, and any they had already
+    /// discovered come back once it is on again. Defaults to off for a type with <c>IsLockedUntilTechnology</c>.
     /// </summary>
     Discovery = 1,
 
@@ -22,8 +22,8 @@ public enum MapResourceSwitchKind
     YieldAsset = 2,
 
     /// <summary>
-    /// Whether the Player can survey one layer of a stratified type. Layer 1 is always surveyable; deeper layers default to off, standing in for the tech requirement until
-    /// Technology is modelled.
+    /// Whether the Player can survey one layer of a stratified type. Layer 1 is locked through its type; a deeper layer defaults to off where
+    /// it has <c>IsLockedUntilTechnology</c>.
     /// </summary>
     SurveyLayer = 3
 }

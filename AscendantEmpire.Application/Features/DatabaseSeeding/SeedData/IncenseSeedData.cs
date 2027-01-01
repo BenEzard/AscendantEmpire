@@ -141,8 +141,9 @@ internal sealed class IncenseSeedData : IMapResourceTypeSeed
             CaptureLikelihood = null,
             RequiresResearchToExtract = false,
 
-            IsDiscoverableByDefault = true,
-            DiscoveryLikelihood = 1.0m,
+            IsLockedUntilTechnology = false,
+            IsFoundOnSight = false,
+            DiscoveryLikelihood = 0.4m,
             EstimationFuzzyFactorMin = 0.10m,
             EstimationFuzzyFactorMax = 0.20m,
 

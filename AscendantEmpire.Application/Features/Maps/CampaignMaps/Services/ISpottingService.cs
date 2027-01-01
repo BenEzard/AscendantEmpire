@@ -1,7 +1,8 @@
-using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.BackendContracts.CampaignMaps;
+
+using static AscendantEmpire.Application.Common.ServiceResultBase;
 
 namespace AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 
@@ -29,7 +30,8 @@ internal interface ISpottingService
     /// <summary>
     /// The start-of-Round pass: clears every Force that has left a coalition's Sight, then rolls for every enemy Force in it not yet spotted.
     /// </summary>
-    Task<ServiceResultBase> ReconcileRoundAsync(AscendantEmpireContext context, int gameId, int roundNumber, CancellationToken cancelToken = default);
+    /// <returns>Every coalition's fields of view, for the passes that share them.</returns>
+    Task<ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>> ReconcileRoundAsync(AscendantEmpireContext context, int gameId, int roundNumber, CancellationToken cancelToken = default);
 
     /// <summary>
     /// The rolls a step makes: every other coalition that can now see the moved Force, and the acting coalition for every enemy Force now in its Sight.
@@ -38,7 +40,8 @@ internal interface ISpottingService
     /// Called before the step is saved, so the moved Units' own Observers are placed at <see cref="SpottingStep.Destination"/> rather than where the
     /// database still has them.
     /// </remarks>
-    Task<ServiceResultBase> RollOnStepAsync(AscendantEmpireContext context, SpottingStep step, CancellationToken cancelToken = default);
+    /// <returns>The acting coalition's fields of view, for the passes that share them, or none where the acting Player is in no coalition.</returns>
+    Task<ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>> RollOnStepAsync(AscendantEmpireContext context, SpottingStep step, CancellationToken cancelToken = default);
 
     /// <summary>
     /// Gives every Force a split left behind the original's spotting, with the same stamp and answer, so splitting never hides a Force.

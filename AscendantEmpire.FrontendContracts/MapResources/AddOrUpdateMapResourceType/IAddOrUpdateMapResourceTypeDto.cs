@@ -89,12 +89,17 @@ public interface IAddOrUpdateMapResourceTypeDto
 
     #region Discovery
     /// <summary>
-    /// Whether Players can discover instances before any mechanic switches discovery on for them.
+    /// Whether the type is closed to a Player until something switches it on for them.
     /// </summary>
-    bool IsDiscoverableByDefault { get; }
+    bool IsLockedUntilTechnology { get; }
 
     /// <summary>
-    /// The chance, as a fraction, that a unit on the tile discovers an instance (for a stratified type, its first layer).
+    /// Whether an instance is discovered with no roll as soon as its tile is in sight or worked (for a stratified type, its first layer).
+    /// </summary>
+    bool IsFoundOnSight { get; }
+
+    /// <summary>
+    /// The chance, as a fraction, that one full roll discovers an instance in a Round (for a stratified type, its first layer).
     /// </summary>
     decimal DiscoveryLikelihood { get; }
 

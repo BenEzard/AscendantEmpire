@@ -12,7 +12,7 @@ namespace AscendantEmpire.Application.Features.Maps.MapResources.Services;
 internal interface IMapResourceRegenerationWriter
 {
     /// <summary>
-    /// Writes the plan in one transaction: the deletes, the updates, the instances spread created, and the discoveries they inherit from their spreaders.
+    /// Writes the plan in one transaction: the deletes, the updates and the instances spread created, which nobody has discovered yet.
     /// </summary>
     /// <remarks>
     /// Writing spread, growth and regrowth together keeps a failure from leaving the Round half regenerated.

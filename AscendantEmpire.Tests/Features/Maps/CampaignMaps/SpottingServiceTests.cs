@@ -16,6 +16,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
 
+using static AscendantEmpire.Application.Common.ServiceResultBase;
+
 namespace AscendantEmpire.Tests.Features.Maps.CampaignMaps;
 
 /// <summary>
@@ -122,6 +124,22 @@ internal class SpottingServiceTests : InMemoryTestBase
         List<PlayerSpottedForce> second = await RowsAsync();
 
         Assert.That(second.Select(row => (row.Id, row.UnitInstanceId, row.SpottedAtRound)), Is.EquivalentTo(first.Select(row => (row.Id, row.UnitInstanceId, row.SpottedAtRound))));
+    }
+
+    [Test, Description("Both passes hand back the views they rolled with, a step's with the moved Unit at its destination, so other passes can share them.")]
+    public async Task ShouldReturnTheViewsItRolledWithAsync([Values] bool isStep)
+    {
+        _reader.Observers.Add(SightTestData.Unit(id: 1, _MOVER_PLAYER_ID, x: 1, y: 1, sightRange: 1));
+        await AddForceAsync(id: 1, _MOVER_PLAYER_ID, x: 1, y: 1, _PLAIN_TEMPLATE_ID);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        var step = new SpottingStep(_GAME_ID, _MOVER_PLAYER_ID, _PLAYER_TURN_ID, _ROUND, _TURN_SEQUENCE, new ForceKey(RecordType.Unit, 1), new Coord(2, 1));
+
+        ServiceResult<IReadOnlyCollection<ObserverFieldOfView>> result = isStep
+            ? await _service.RollOnStepAsync(context, step)
+            : await _service.ReconcileRoundAsync(context, _GAME_ID, _ROUND);
+
+        Assert.That(result.SuccessValue!.Single().Observer.Location, Is.EqualTo(isStep ? new Coord(2, 1) : new Coord(1, 1)));
     }
 
     [Test, Description("A Player never rolls for their own Forces, however conspicuous: hiding is only ever from an enemy.")]

@@ -242,7 +242,7 @@ internal sealed record SpreadCreation
     public decimal? EstimationFuzzyFactor { get; init; }
 
     /// <summary>
-    /// The instance that spread, whose discoverers discover this one too.
+    /// The instance that spread.
     /// </summary>
     public int SourceMapResourceInstanceId { get; init; }
 }

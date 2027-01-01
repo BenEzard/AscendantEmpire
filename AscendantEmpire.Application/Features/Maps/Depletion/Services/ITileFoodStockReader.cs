@@ -13,7 +13,8 @@ namespace AscendantEmpire.Application.Features.Maps.Depletion.Services;
 /// </para>
 /// <para>
 /// Discovery is deliberately not a condition. A patch is physical food, and a Force camped on it eats whether or not anyone has put it on the Player's map;
-/// Forces starving beside berries nobody surveyed would be the stranger rule. Research is a condition: a herd nobody knows how to hunt feeds nobody.
+/// Forces starving beside berries nobody surveyed would be the stranger rule. The support indicator leaves undiscovered patches out itself, so it never gives one away.
+/// Research and locks are conditions: a herd nobody knows how to hunt feeds nobody.
 /// </para>
 /// <para>
 /// Reads through the caller's context.
@@ -24,7 +25,7 @@ internal interface ITileFoodStockReader
     /// <summary>
     /// The stock on each of <paramref name="tileIds"/>, keyed by tile. A tile with nothing the Player can use is absent.
     /// </summary>
-    /// <param name="playerId">The Player whose research decides which patches count, and whose yield switches decide which Assets one gives.</param>
+    /// <param name="playerId">The Player whose research and locks decide which patches count, and whose yield switches decide which Assets one gives.</param>
     Task<IReadOnlyDictionary<int, IReadOnlyCollection<TileMapResourceStock>>> GetStocksAsync(
         AscendantEmpireContext context,
         int gameId,

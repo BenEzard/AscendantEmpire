@@ -124,14 +124,26 @@ export default function MapResourceGeneralSection({ type, categories, onChange }
       />
 
       <CheckboxRow
-        label="Discoverable by default"
-        hint="(Off for e.g. uranium, until a tech switches it on)"
-        checked={type.isDiscoverableByDefault}
-        onChange={(checked) => set("isDiscoverableByDefault", checked)}
+        label="Locked until technology"
+        hint="(Gives Players no sign of itself until a technology unlocks it)"
+        checked={type.isLockedUntilTechnology}
+        onChange={(checked) => set("isLockedUntilTechnology", checked)}
+      />
+
+      <CheckboxRow
+        label="Found on sight"
+        hint={kind === "stratified" ? "(First layer, discovered without a roll)" : "(Discovered without a roll)"}
+        checked={type.isFoundOnSight}
+        onChange={(checked) => set("isFoundOnSight", checked)}
       />
 
       <FieldRow label="Discovery Likelihood" hint={kind === "stratified" ? "(First layer)" : undefined}>
-        <PercentSlider value={type.discoveryLikelihood} ariaLabel="Discovery likelihood" onChange={(value) => set("discoveryLikelihood", value)} />
+        <PercentSlider
+          value={type.discoveryLikelihood}
+          ariaLabel="Discovery likelihood"
+          disabled={type.isFoundOnSight}
+          onChange={(value) => set("discoveryLikelihood", value)}
+        />
       </FieldRow>
 
       <CheckboxRow

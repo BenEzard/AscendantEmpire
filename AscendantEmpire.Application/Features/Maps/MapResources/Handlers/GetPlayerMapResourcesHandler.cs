@@ -102,8 +102,11 @@ internal class GetPlayerMapResourcesHandler(
             .Select(game => game.GenerationSeed)
             .SingleAsync(cancelToken);
 
-        List<KnownInstance> live = await ReadLiveAsync(context, request, observedTileIds, cancelToken);
-        List<PlayerSeenMapResource> remembered = await ReadRememberedAsync(context, request, observedTileIds, cancelToken);
+        MapResourceAvailability availability = await MapResourceAvailability.ReadAsync(context, request.GameId, request.PlayerId, cancelToken);
+        int[] unavailableTypeIds = [.. availability.UnavailableTypeIds];
+
+        List<KnownInstance> live = await ReadLiveAsync(context, request, observedTileIds, unavailableTypeIds, cancelToken);
+        List<PlayerSeenMapResource> remembered = await ReadRememberedAsync(context, request, observedTileIds, unavailableTypeIds, cancelToken);
 
         await RefreshMemoryAsync(context, request, observedTileIds, live, cancelToken);
 
@@ -191,7 +194,7 @@ internal class GetPlayerMapResourcesHandler(
     }
 
     /// <summary>
-    /// Every instance the Player has discovered on the tiles they are watching, less the exhausted ones.
+    /// Every instance the Player has discovered on the tiles they are watching, less the exhausted ones and those of a type closed to them.
     /// </summary>
     /// <remarks>
     /// A Distribution is exhausted once every one of its Assets is at 0. A stratified instance never reads as exhausted, since its layers have to be surveyed.
@@ -204,6 +207,7 @@ internal class GetPlayerMapResourcesHandler(
         AscendantEmpireContext context,
         GetPlayerMapResourcesRequest request,
         IReadOnlyCollection<int> observedTileIds,
+        IReadOnlyCollection<int> unavailableTypeIds,
         CancellationToken cancelToken)
     {
         return await (
@@ -213,6 +217,7 @@ internal class GetPlayerMapResourcesHandler(
             where known.GameId == request.GameId
                 && known.PlayerId == request.PlayerId
                 && observedTileIds.Contains(instance.CampaignMapId)
+                && unavailableTypeIds.Contains(type.Id) == false
                 && (instance.Quantity == null || instance.Quantity > 0)
                 && (type.IsDistribution == false
                     || context.MapResourceInstanceAmounts.Any(amount => amount.MapResourceInstanceId == instance.Id && amount.Amount > 0))
@@ -238,6 +243,7 @@ internal class GetPlayerMapResourcesHandler(
         AscendantEmpireContext context,
         GetPlayerMapResourcesRequest request,
         IReadOnlyCollection<int> observedTileIds,
+        IReadOnlyCollection<int> unavailableTypeIds,
         CancellationToken cancelToken)
     {
         IQueryable<int> exploredTileIds = context.PlayerCampaignMaps
@@ -249,6 +255,7 @@ internal class GetPlayerMapResourcesHandler(
         return await context.PlayerSeenMapResources
             .AsNoTracking()
             .Where(seen => seen.GameId == request.GameId && seen.PlayerId == request.PlayerId)
+            .Where(seen => unavailableTypeIds.Contains(seen.MapResourceTypeId) == false)
             .Where(seen => observedTileIds.Contains(seen.CampaignMapId) == false && exploredTileIds.Contains(seen.CampaignMapId))
             .ToListAsync(cancelToken);
     }

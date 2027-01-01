@@ -109,7 +109,7 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
                 DisplayName = "Test Berry",
                 MapResourceCategoryId = 1,
                 IconPath = "/resources/food/berries_40px.png",
-                IsDiscoverableByDefault = true,
+                IsFoundOnSight = true,
                 DiscoveryLikelihood = 1m
             };
 
@@ -119,7 +119,7 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
                 DisplayName = "Test Coal",
                 MapResourceCategoryId = 1,
                 IsStratified = true,
-                IsDiscoverableByDefault = true,
+                IsFoundOnSight = true,
                 DiscoveryLikelihood = 1m
             };
 
@@ -131,7 +131,7 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
                 MapResourceCategoryId = 1,
                 IsRenewable = true,
                 IsDistribution = true,
-                IsDiscoverableByDefault = true,
+                IsFoundOnSight = true,
                 DiscoveryLikelihood = 1m
             };
 
@@ -378,6 +378,27 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
         ServiceResult<PlayerMapResources> result = await HandleAsync();
 
         Assert.That(result.SuccessValue!.Resources.Select(entry => entry.MapResourceTypeId), Is.EqualTo(new[] { _coalTypeId }));
+    }
+
+    [Test, Description("A type locked after the Player discovered it leaves their map, whether they are watching the tile or only remember it.")]
+    public async Task ShouldHideADiscoveredTypeWhenItIsLockedAsync([Values] bool isInSight)
+    {
+        await PlaceAndDiscoverAsync(_berryTypeId, _UNSEEN_X, _UNSEEN_Y, _PLAYER_ID);
+        await SeeThenLookAwayAsync();
+        await LockTypeAsync(_berryTypeId);
+
+        if (isInSight)
+        {
+            SetSeenTiles(BuildSeenTile(_UNSEEN_X, _UNSEEN_Y));
+        }
+
+        ServiceResult<PlayerMapResources> result = await HandleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.Resources, Is.Empty);
+            Assert.That(result.SuccessValue.Types, Is.Empty);
+        }
     }
 
     [Test, Description("Another Player's discovery is not the caller's, so one Player finding a seam tells the others nothing.")]
@@ -707,6 +728,14 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
         await context.SaveChangesAsync();
     }
 
+    private async Task LockTypeAsync(int typeId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        MapResourceType type = await context.MapResourceTypes.SingleAsync(candidate => candidate.Id == typeId);
+        type.IsLockedUntilTechnology = true;
+        await context.SaveChangesAsync();
+    }
+
     /// <summary>
     /// Removes an instance and every discovery of it, as the end of a Round does once it has died for good.
     /// </summary>
@@ -799,8 +828,8 @@ internal sealed class GetPlayerMapResourcesHandlerTests : InMemoryTestBase
     /// the tile.
     /// </summary>
     /// <remarks>
-    /// Explored by default because that is the ordinary state of a tile a Player has found something on. Pass <see langword="false"/> to reproduce what game
-    /// setup actually leaves behind: discovery is seeded map-wide, so a Player starts out knowing of instances on ground they have never visited.
+    /// Explored by default because that is the ordinary state of a tile a Player has found something on. Pass <see langword="false"/> for ground whose
+    /// explored stamp was cleared, which leaves what the Player had discovered there.
     /// </remarks>
     /// <param name="addPlayerTile">False for a second instance on a tile that already has the Player's map row, whose key would clash.</param>
     /// <returns>The instance's id.</returns>

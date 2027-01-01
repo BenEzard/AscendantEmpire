@@ -3284,10 +3284,13 @@ namespace AscendantEmpire.Application.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
-                    b.Property<bool>("IsDiscoverableByDefault")
+                    b.Property<bool>("IsDistribution")
                         .HasColumnType("bit");
 
-                    b.Property<bool>("IsDistribution")
+                    b.Property<bool>("IsFoundOnSight")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsLockedUntilTechnology")
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsRenewable")
@@ -3358,6 +3361,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<decimal>("EstimationFuzzyFactorMin")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
+
+                    b.Property<bool>("IsLockedUntilTechnology")
+                        .HasColumnType("bit");
 
                     b.Property<long>("QuantityMax")
                         .HasColumnType("bigint");

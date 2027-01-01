@@ -9,8 +9,8 @@ namespace AscendantEmpire.Domain.Entities.Maps.MapResources;
 /// one above it, and may turn out empty.
 /// </para>
 /// <para>
-/// Layers are extracted in order, each exhausted before the next can be reached. Each layer below the first has three gates: its own <see cref="DiscoveryLikelihood"/>, a
-/// survey tech (a <c>PlayerMapResourceSwitch</c> of kind <c>SurveyLayer</c> until Technology is modelled), and <see cref="RequiredMineLevel"/>.
+/// Layers are extracted in order, each exhausted before the next can be reached. Each layer below the first has three gates: its own <see cref="DiscoveryLikelihood"/>, its
+/// own lock (<see cref="IsLockedUntilTechnology"/>), and <see cref="RequiredMineLevel"/>.
 /// </para>
 /// </remarks>
 public class MapResourceTypeLayer
@@ -43,6 +43,12 @@ public class MapResourceTypeLayer
     /// The highest quantity a layer that is not empty is created with, stored scaled by <c>ScaledAmount.Scale</c> (1,000).
     /// </summary>
     public long QuantityMax { get; set; }
+
+    /// <summary>
+    /// Whether the layer is closed to a Player until a <c>PlayerMapResourceSwitch</c> of kind <c>SurveyLayer</c> opens it. Always <see langword="false"/> for layer 1,
+    /// which is locked through its type.
+    /// </summary>
+    public bool IsLockedUntilTechnology { get; set; }
 
     /// <summary>
     /// The chance, as a fraction, of discovering this layer once the one above it is known. <see langword="null"/> for layer 1, which uses the type's

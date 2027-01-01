@@ -49,7 +49,10 @@ public record class AddOrUpdateMapResourceTypeDto : IAddOrUpdateMapResourceTypeD
 
     #region Discovery
     /// <inheritdoc />
-    public required bool IsDiscoverableByDefault { get; init; }
+    public required bool IsLockedUntilTechnology { get; init; }
+
+    /// <inheritdoc />
+    public required bool IsFoundOnSight { get; init; }
 
     /// <inheritdoc />
     public required decimal DiscoveryLikelihood { get; init; }

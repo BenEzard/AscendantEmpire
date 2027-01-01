@@ -9,6 +9,7 @@ using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
@@ -74,7 +75,8 @@ internal class StepForceHandler(
     IForceLifecycleWriter forceLifecycleWriter,
     IBattleEngagementService battleEngagementService,
     ISpottingService spottingService,
-    ISpottedForceReader spottedForceReader
+    ISpottedForceReader spottedForceReader,
+    IPlayerMapResourceDiscoveryService mapResourceDiscoveryService
 ) : IRequestHandler<StepForceRequest, ServiceResult<StepForceResult>>
 {
     /// <summary>
@@ -288,7 +290,7 @@ internal class StepForceHandler(
         // Rolled before either save below, so what the step spots commits with the step itself, stamped at the move's own sequence.
         var spottingStep = new SpottingStep(request.GameId, request.PlayerId, playerTurnId, roundNumber, moveResult.SuccessValue, ForceKey.Of(force.Id, force.CommandId), destination!);
 
-        ServiceResultBase spottingResult = await spottingService.RollOnStepAsync(context, spottingStep, cancelToken);
+        ServiceResult<IReadOnlyCollection<ObserverFieldOfView>> spottingResult = await spottingService.RollOnStepAsync(context, spottingStep, cancelToken);
 
         if (spottingResult.HasSucceeded == false)
         {
@@ -296,6 +298,15 @@ internal class StepForceHandler(
             logger.LogWarning("{Error} Unit Instance Id {UnitInstanceId}. Errors: {Errors}", error, force.Id, string.Join("; ", spottingResult.Errors));
             return ServiceResult<StepForceResult>.Fail(spottingResult.Errors.Prepend(error));
         }
+
+        await mapResourceDiscoveryService.DiscoverOnStepAsync(
+            context,
+            request.GameId,
+            request.PlayerId,
+            roundNumber,
+            [.. units.Select(unit => unit.Id)],
+            spottingResult.SuccessValue!,
+            cancelToken);
 
         // An attack pays for the step and moves onto the tile exactly as an ordinary step does; what differs is how it is saved.
         bool startedBattle = defenders.Count > 0;

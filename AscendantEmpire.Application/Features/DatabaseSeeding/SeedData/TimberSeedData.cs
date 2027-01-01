@@ -154,7 +154,8 @@ internal sealed class TimberSeedData : IMapResourceTypeSeed
 
             // Trees are seen the moment a unit reaches the tile, so discovery is certain and needs no mechanic to switch it on. What a Player cannot see
             // exactly is how much wood is there, which is what the fuzzy factor range is for.
-            IsDiscoverableByDefault = true,
+            IsLockedUntilTechnology = false,
+            IsFoundOnSight = true,
             DiscoveryLikelihood = 1.0m,
             EstimationFuzzyFactorMin = 0.05m,
             EstimationFuzzyFactorMax = 0.15m,

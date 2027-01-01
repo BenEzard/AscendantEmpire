@@ -10,6 +10,7 @@ using AscendantEmpire.Application.Features.Game.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Handlers;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.CampaignMaps;
@@ -26,6 +27,7 @@ using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Technologies;
+using AscendantEmpire.Tests.Features.Maps.CampaignMaps;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -96,6 +98,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
     private IPlayerTurnService _playerTurnService = null!;
     private IBattleEngagementService _battleEngagementService = null!;
     private ISpottingService _spottingService = null!;
+    private IPlayerMapResourceDiscoveryService _mapResourceDiscoveryService = null!;
     private StepForceHandler _handler = null!;
 
     [SetUp]
@@ -116,7 +119,9 @@ internal class StepForceHandlerTests : InMemoryTestBase
         _spottingService = Substitute.For<ISpottingService>();
 
         _spottingService.RollOnStepAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<SpottingStep>(), Arg.Any<CancellationToken>())
-            .Returns(ServiceResultBase.Succeed());
+            .Returns(ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Succeed([]));
+
+        _mapResourceDiscoveryService = Substitute.For<IPlayerMapResourceDiscoveryService>();
 
         // The Turn is open by default and hands out one number, so a step can be recorded unless a test says otherwise.
         _playerTurnService.AllocateSequenceAsync(Arg.Any<AscendantEmpireContext>(), _PLAYER_TURN_ID, 1, Arg.Any<CancellationToken>())
@@ -147,7 +152,8 @@ internal class StepForceHandlerTests : InMemoryTestBase
                     new AssetNetworkConnectivityService(NullLogger<AssetNetworkConnectivityService>.Instance))),
             _battleEngagementService,
             _spottingService,
-            new SpottedForceReader());
+            new SpottedForceReader(),
+            _mapResourceDiscoveryService);
 
         await SeedMapAndTemplateAsync();
     }
@@ -884,6 +890,33 @@ internal class StepForceHandlerTests : InMemoryTestBase
         await _spottingService.Received(1).RollOnStepAsync(Arg.Any<AscendantEmpireContext>(), expected, Arg.Any<CancellationToken>());
     }
 
+    [Test, Description("A step searches for MapResources with the Units that moved and the views spotting worked out, before an attack saves anything.")]
+    public async Task ShouldSearchForMapResourcesBeforeAnAttackIsCommencedAsync()
+    {
+        await GivenALandForceAsync();
+        await AddForceAsync(playerId: _OTHER_PLAYER_ID, x: _START_X + 1, unitInstanceId: _ENEMY_FORCE_ID);
+        await SpotAsync();
+
+        ObserverFieldOfView[] views = [new ObserverFieldOfView(SightTestData.Unit(_FORCE_ID, _PLAYER_ID, _START_X + 1, _START_Y, sightRange: 1), [])];
+        _spottingService.RollOnStepAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<SpottingStep>(), Arg.Any<CancellationToken>())
+            .Returns(ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Succeed(views));
+
+        await StepAsync(MoveDirection.East);
+
+        Received.InOrder(() =>
+        {
+            _mapResourceDiscoveryService.DiscoverOnStepAsync(
+                Arg.Any<AscendantEmpireContext>(),
+                _GAME_ID,
+                _PLAYER_ID,
+                1,
+                Arg.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { _FORCE_ID })),
+                views,
+                Arg.Any<CancellationToken>());
+            _battleEngagementService.CommenceAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<BattleEngagement>(), Arg.Any<CancellationToken>());
+        });
+    }
+
     [Test, Description("What the spotting rolls write is saved with the step, so a Force spotted on arrival is never lost to a separate save.")]
     public async Task ShouldSaveTheSpottingWithTheStepAsync()
     {
@@ -923,7 +956,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
         await GivenALandForceAsync();
 
         _spottingService.RollOnStepAsync(Arg.Any<AscendantEmpireContext>(), Arg.Any<SpottingStep>(), Arg.Any<CancellationToken>())
-            .Returns(ServiceResultBase.Fail("No geometry."));
+            .Returns(ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Fail("No geometry."));
 
         ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
 
@@ -953,7 +986,7 @@ internal class StepForceHandlerTests : InMemoryTestBase
                     SpottedAtTurnSequence = _TURN_SEQUENCE
                 });
 
-                return ServiceResultBase.Succeed();
+                return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Succeed([]);
             });
     }
 

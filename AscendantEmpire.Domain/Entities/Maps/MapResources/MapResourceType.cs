@@ -132,15 +132,23 @@ public class MapResourceType
 
     #region Discovery
     /// <summary>
-    /// Whether Players can discover instances before any mechanic switches discovery on for them.
+    /// Whether the type is closed to a Player until something switches it on for them.
     /// </summary>
     /// <remarks>
-    /// <see langword="false"/> for something like uranium: placed at map generation, but undiscoverable until a late tech. See <c>PlayerMapResourceSwitch</c>.
+    /// A closed type gives no sign of itself: it cannot be discovered, shown, harvested, taken or fed from. See <c>PlayerMapResourceSwitch</c>.
     /// </remarks>
-    public bool IsDiscoverableByDefault { get; set; }
+    public bool IsLockedUntilTechnology { get; set; }
 
     /// <summary>
-    /// The chance, as a fraction, that a unit entering or resting on the tile discovers an instance. 1 for something found at once (special woods); 0.1 for copper.
+    /// Whether an instance is discovered with no roll as soon as its tile is in sight or worked, so <see cref="DiscoveryLikelihood"/> is not used.
+    /// </summary>
+    /// <remarks>
+    /// For a stratified type this covers the first layer only.
+    /// </remarks>
+    public bool IsFoundOnSight { get; set; }
+
+    /// <summary>
+    /// The chance, as a fraction, that one full roll discovers an instance in a Round. See <c>MapResourceDiscoveryRules</c>.
     /// </summary>
     /// <remarks>
     /// For a stratified type this is the chance of finding the first layer; deeper layers have their own on <see cref="MapResourceTypeLayer"/>.

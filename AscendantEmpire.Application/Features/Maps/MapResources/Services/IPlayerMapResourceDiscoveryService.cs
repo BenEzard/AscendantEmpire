@@ -1,29 +1,46 @@
 using AscendantEmpire.Application.Data;
-
-using static AscendantEmpire.Application.Common.ServiceResultBase;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 
 namespace AscendantEmpire.Application.Features.Maps.MapResources.Services;
 
 /// <summary>
-/// Records what a Game's Players know of its MapResources without having to look for it.
+/// Finds MapResources for Players on the tiles their own Observers see and their own Settlements work.
 /// </summary>
 /// <remarks>
-/// Discovery proper — a Player's likelihood, the tech switches that turn a type on, and a unit searching a tile — is the rest of the feature and lives
-/// elsewhere. This covers only what is known before anyone has moved. See "Discovery" in <c>docs/design/campaign-map/map-resources.md</c>.
+/// <para>
+/// Runs on the fields of view the spotting pass has just worked out, so both agree on who sees what. A coalition's shared Sight finds nothing: each Observer
+/// searches for its owner alone. The chances are <c>MapResourceDiscoveryRules</c>.
+/// </para>
+/// <para>
+/// Neither method saves: the caller owns the unit of work. Both are safe to repeat, since every draw is seeded and a find is never made twice.
+/// </para>
 /// </remarks>
 internal interface IPlayerMapResourceDiscoveryService
 {
     /// <summary>
-    /// Gives every Player the Game's instances of types that are discoverable by default.
+    /// The start-of-Round pass, for every Player, over every tile they see or work.
     /// </summary>
-    /// <remarks>
-    /// Reads and writes through the caller's context, so it sees the Players Game setup has just added rather than needing them committed first.
-    /// </remarks>
-    /// <param name="playerIds">The Game's Players. None is a success with nothing to do.</param>
-    /// <returns>How many rows were written.</returns>
-    Task<ServiceResult<int>> SeedDefaultDiscoveriesAsync(
+    /// <param name="views">Every Player's fields of view.</param>
+    Task DiscoverForRoundAsync(
         AscendantEmpireContext context,
         int gameId,
-        IReadOnlyCollection<int> playerIds,
-        CancellationToken cancellationToken);
+        int roundNumber,
+        IReadOnlyCollection<ObserverFieldOfView> views,
+        CancellationToken cancelToken = default);
+
+    /// <summary>
+    /// The pass a step makes, for the moving Player, over the tiles the moved Units now see.
+    /// </summary>
+    /// <remarks>
+    /// Every Observer and Settlement of the Player's still counts towards the search of those tiles, not only the Units that moved.
+    /// </remarks>
+    /// <param name="views">The moving Player's fields of view, with the moved Units at their destination.</param>
+    Task DiscoverOnStepAsync(
+        AscendantEmpireContext context,
+        int gameId,
+        int playerId,
+        int roundNumber,
+        IReadOnlyCollection<int> movedUnitIds,
+        IReadOnlyCollection<ObserverFieldOfView> views,
+        CancellationToken cancelToken = default);
 }

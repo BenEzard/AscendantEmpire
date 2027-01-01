@@ -140,6 +140,14 @@ internal class TileSupportEvaluator(
             tileIds,
             cancelToken);
 
+        // Left out here and not by the reader, because a Force does eat from a patch its Player has not discovered, and only a figure shown to them would give it away.
+        int[] stockedInstanceIds = [.. stocksByTileId.Values.SelectMany(stocks => stocks).Select(stock => stock.MapResourceInstanceId).Distinct()];
+
+        HashSet<int> discoveredInstanceIds = await context.PlayerKnownMapResources
+            .Where(known => known.GameId == gameId && known.PlayerId == playerId && stockedInstanceIds.Contains(known.MapResourceInstanceId))
+            .Select(known => known.MapResourceInstanceId)
+            .ToHashSetAsync(cancelToken);
+
         // Which tiles are the Player's own managed land, full every Round, and which of them are Settlement territory, the only land that puts a bank in reach.
         Dictionary<int, int?> ownSettlementByManagedTileId = await context.CampaignMaps
             .AsNoTracking()
@@ -205,6 +213,8 @@ internal class TileSupportEvaluator(
 
             depletionByTileId.TryGetValue(tile.CampaignMapId, out CampaignMapDepletion? depletion);
 
+            TileMapResourceStock[] stocks = [.. stocksByTileId.GetValueOrDefault(tile.CampaignMapId, []).Where(stock => discoveredInstanceIds.Contains(stock.MapResourceInstanceId))];
+
             TileSupport? support = TileSupportForecaster.Forecast(
                 need,
                 CampaignTileTerrain.IsWater(tile.BiomeIsWater, tile.GeographyIsWater),
@@ -213,8 +223,8 @@ internal class TileSupportEvaluator(
                 depletion,
                 regenerationByBiome.GetValueOrDefault(tile.BiomeType),
                 sustenanceAssetIds,
-                MembershipOfLargestAppetite(appetitesByForceId.Values, membershipsBySetId) ?? StandardRations(sustenanceAssetIds, stocksByTileId.GetValueOrDefault(tile.CampaignMapId, [])),
-                stocksByTileId.GetValueOrDefault(tile.CampaignMapId, []),
+                MembershipOfLargestAppetite(appetitesByForceId.Values, membershipsBySetId) ?? StandardRations(sustenanceAssetIds, stocks),
+                stocks,
                 riversByCoord.GetValueOrDefault(new Coord(tile.X, tile.Y)));
 
             supportByTileId.Add(tile.CampaignMapId, support);

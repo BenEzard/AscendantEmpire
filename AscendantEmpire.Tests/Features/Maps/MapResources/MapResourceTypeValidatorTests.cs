@@ -253,6 +253,15 @@ internal class MapResourceTypeValidatorTests
     {
         AssertRejected(CoalSeam() with { Layers = [CoalLayer(1), CoalLayer(2) with { DiscoveryLikelihood = null }] }, "DiscoveryLikelihood is required below the first layer");
     }
+
+    [Test, Description("The first layer is locked through its type, so a lock of its own is refused, while a deeper layer may have one.")]
+    public void ShouldAllowALayerLockOnlyBelowTheFirst([Values(1, 2)] int layerNumber)
+    {
+        AddOrUpdateMapResourceTypeDto type = CoalSeam();
+        type = type with { Layers = [.. type.Layers.Select(layer => (MapResourceTypeLayerDto)layer with { IsLockedUntilTechnology = layer.LayerNumber == layerNumber })] };
+
+        Assert.That(_validator.Validate(type).IsValid, Is.EqualTo(layerNumber > 1));
+    }
     #endregion
 
     /// <summary>
@@ -334,7 +343,8 @@ internal class MapResourceTypeValidatorTests
             IsWaterResource = false,
             ExtractionMethod = ExtractionMethod.Mine,
             RequiresResearchToExtract = false,
-            IsDiscoverableByDefault = true,
+            IsLockedUntilTechnology = false,
+            IsFoundOnSight = true,
             DiscoveryLikelihood = 0.1m,
             Habitats = [new MapResourceHabitatDto { BiomeType = BiomeType.Tundra, GeographyType = CampaignMapGeographyType.Hilly }],
             Layers = [CoalLayer(1), CoalLayer(2) with { AssetId = _HIGH_COAL }],
@@ -357,7 +367,8 @@ internal class MapResourceTypeValidatorTests
             IsWaterResource = false,
             ExtractionMethod = ExtractionMethod.Mine,
             RequiresResearchToExtract = true,
-            IsDiscoverableByDefault = true,
+            IsLockedUntilTechnology = false,
+            IsFoundOnSight = true,
             DiscoveryLikelihood = 0.1m,
             EstimationFuzzyFactorMin = 0.2m,
             EstimationFuzzyFactorMax = 0.4m,
@@ -383,7 +394,8 @@ internal class MapResourceTypeValidatorTests
             IsWaterResource = false,
             ExtractionMethod = method,
             RequiresResearchToExtract = false,
-            IsDiscoverableByDefault = true,
+            IsLockedUntilTechnology = false,
+            IsFoundOnSight = true,
             DiscoveryLikelihood = 1m,
             EstimationFuzzyFactorMin = 0.1m,
             EstimationFuzzyFactorMax = 0.3m,

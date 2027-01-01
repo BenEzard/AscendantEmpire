@@ -1,17 +1,22 @@
-using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 
 using Microsoft.Extensions.Logging;
+
+using static AscendantEmpire.Application.Common.ServiceResultBase;
 
 namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartRound;
 
 /// <summary>
-/// Rolls every coalition for the enemy Forces in its Sight at the start of the Round, and clears those that have left it.
+/// Rolls every coalition for the enemy Forces in its Sight at the start of the Round, clears those that have left it, and finds the
+/// MapResources each Player now sees or works.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The orchestration only: the pass is <see cref="ISpottingService.ReconcileRoundAsync"/>, and this saves what it wrote. Game-scoped, since the start of a
+/// The orchestration only: the passes are <see cref="ISpottingService.ReconcileRoundAsync"/> and
+/// <see cref="IPlayerMapResourceDiscoveryService.DiscoverForRoundAsync"/>, which share one set of fields of view, and this saves what they wrote. Game-scoped, since the start of a
 /// Round is inside nobody's Turn. See "Spotting" in <c>docs/design/campaign-map/vision.md</c>.
 /// </para>
 /// <para>
@@ -20,6 +25,7 @@ namespace AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campa
 /// </remarks>
 internal class ReconcileSpottedForces(
     ISpottingService spottingService,
+    IPlayerMapResourceDiscoveryService mapResourceDiscoveryService,
     ILogger<ReconcileSpottedForces> logger) : IStartCampaignRoundProcess
 {
     public string ItemName => "Reconcile Spotted Forces";
@@ -32,7 +38,7 @@ internal class ReconcileSpottedForces(
 
         AscendantEmpireContext db = context.SharedDbContext;
 
-        ServiceResultBase result = await spottingService.ReconcileRoundAsync(db, context.GameId, context.CurrentRoundNumber);
+        ServiceResult<IReadOnlyCollection<ObserverFieldOfView>> result = await spottingService.ReconcileRoundAsync(db, context.GameId, context.CurrentRoundNumber);
 
         if (result.HasSucceeded == false)
         {
@@ -41,6 +47,8 @@ internal class ReconcileSpottedForces(
 
             return error;
         }
+
+        await mapResourceDiscoveryService.DiscoverForRoundAsync(db, context.GameId, context.CurrentRoundNumber, result.SuccessValue!);
 
         await db.SaveChangesAsync();
 

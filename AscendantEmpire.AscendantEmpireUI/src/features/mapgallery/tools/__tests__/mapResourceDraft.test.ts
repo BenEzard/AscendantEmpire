@@ -96,7 +96,8 @@ describe("withExtractionMethod", () => {
 
 describe("layers", () => {
   it("gives the first layer no gates and every deeper layer both", () => {
-    expect(createLayer(1, 5)).toMatchObject({ discoveryLikelihood: null, requiredMineLevel: null });
+    expect(createLayer(1, 5)).toMatchObject({ isLockedUntilTechnology: false, discoveryLikelihood: null, requiredMineLevel: null });
+    expect(createLayer(2, 5).isLockedUntilTechnology).toBe(true);
     expect(createLayer(2, 5).discoveryLikelihood).not.toBeNull();
     expect(createLayer(2, 5).requiredMineLevel).not.toBeNull();
   });
@@ -105,7 +106,7 @@ describe("layers", () => {
     const renumbered = renumberLayers([createLayer(2, 5), createLayer(3, 6)]);
 
     expect(renumbered.map((l) => l.layerNumber)).toEqual([1, 2]);
-    expect(renumbered[0]).toMatchObject({ assetId: 5, discoveryLikelihood: null, requiredMineLevel: null });
+    expect(renumbered[0]).toMatchObject({ assetId: 5, isLockedUntilTechnology: false, discoveryLikelihood: null, requiredMineLevel: null });
     expect(renumbered[1].discoveryLikelihood).not.toBeNull();
   });
 });

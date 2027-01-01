@@ -162,6 +162,8 @@ Splitting never hides anybody: every Force a split leaves behind is spotted by e
 
 The start of each round first clears every Force that has left a Player's Sight, then rolls for every enemy Force in it not yet spotted. A step rolls in both directions: every other Player who can see the moved Force at its destination rolls for it, and the moving Player rolls for every enemy Force now in their Sight. Spotting by one ally is copied to the rest, keeping the earliest stamp.
 
+Both passes also search for undiscovered MapResources, on the same fields of view. Unlike spotting, that belongs to one Player and is not shared with allies. See [Discovery](map-resources.md#discovery).
+
 When spotting first goes live in a game already under way, every enemy Force starts hidden until the next round's roll.
 
 ### The chance of being spotted

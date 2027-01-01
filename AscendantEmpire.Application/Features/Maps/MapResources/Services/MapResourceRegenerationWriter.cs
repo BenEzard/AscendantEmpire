@@ -23,9 +23,7 @@ internal sealed class MapResourceRegenerationWriter : IMapResourceRegenerationWr
             return;
         }
 
-        Dictionary<int, List<int>> discoverersBySpreader = await ReadDiscoverersAsync(context, [.. plan.Creations.Select(creation => creation.SourceMapResourceInstanceId).Distinct()], cancelToken);
-
-        // Two saves have to land together: the created instances, to learn their ids, then the discoveries carrying them. A caller's transaction stays theirs to commit.
+        // The deletes run at once and the rest on the save, and they have to land together. A caller's transaction stays theirs to commit.
         await using IDbContextTransaction? ownTransaction = context.Database.CurrentTransaction is null
             ? await context.Database.BeginTransactionAsync(cancelToken)
             : null;
@@ -35,20 +33,7 @@ internal sealed class MapResourceRegenerationWriter : IMapResourceRegenerationWr
         AttachInstanceUpdates(context, plan.InstanceUpdates);
         AttachAmountUpdates(context, plan.AmountUpdates);
 
-        List<(SpreadCreation Creation, MapResourceInstance Row)> created = [.. plan.Creations.Select(creation => (creation, ToInstance(gameId, currentRoundNumber, creation)))];
-        context.MapResourceInstances.AddRange(created.Select(pair => pair.Row));
-
-        await context.SaveChangesAsync(cancelToken);
-
-        context.PlayerKnownMapResources.AddRange(created.SelectMany(pair => discoverersBySpreader
-            .GetValueOrDefault(pair.Creation.SourceMapResourceInstanceId, [])
-            .Select(playerId => new PlayerKnownMapResource
-            {
-                GameId = gameId,
-                PlayerId = playerId,
-                MapResourceInstanceId = pair.Row.Id,
-                DiscoveredOnRound = currentRoundNumber
-            })));
+        context.MapResourceInstances.AddRange(plan.Creations.Select(creation => ToInstance(gameId, currentRoundNumber, creation)));
 
         await context.SaveChangesAsync(cancelToken);
 
@@ -56,27 +41,6 @@ internal sealed class MapResourceRegenerationWriter : IMapResourceRegenerationWr
         {
             await ownTransaction.CommitAsync(cancelToken);
         }
-    }
-
-    /// <summary>
-    /// The Players who have discovered each spreading instance, keyed by the spreader's <c>MapResourceInstanceId</c>.
-    /// </summary>
-    private static async Task<Dictionary<int, List<int>>> ReadDiscoverersAsync(AscendantEmpireContext context, IReadOnlyCollection<int> spreaderIds, CancellationToken cancelToken)
-    {
-        if (spreaderIds.Count == 0)
-        {
-            return [];
-        }
-
-        var discoveries = await context.PlayerKnownMapResources
-            .AsNoTracking()
-            .Where(known => spreaderIds.Contains(known.MapResourceInstanceId))
-            .Select(known => new { known.MapResourceInstanceId, known.PlayerId })
-            .ToListAsync(cancelToken);
-
-        return discoveries
-            .GroupBy(known => known.MapResourceInstanceId)
-            .ToDictionary(group => group.Key, group => group.Select(known => known.PlayerId).ToList());
     }
 
     /// <summary>

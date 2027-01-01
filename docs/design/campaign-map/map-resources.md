@@ -74,7 +74,7 @@ Three things do. A Force **feeds** from a food patch it is standing on at the en
 
 ## Harvested by a Settlement
 
-A Settlement working a territory tile takes from the renewable patches on it as part of its harvest, through the same gates as taking a patch into cargo (discovery, research and yield switches), and Distributions included. A patch gives its **regrowth** — what it would grow this round at its current quantity — plus, while the Settlement is **stripping**, a share of what it held when a Settlement first worked it (`FirstWorkedQuantity`, cleared when the patch is exhausted) set by the owner's strip rate for the type's extraction method, all at the tile's staffed fraction and capped at what the patch holds. A stripped patch runs down over several rounds and then goes dormant under [Exhaustion and survival](#exhaustion-and-survival); a **sustainable** take is the regrowth alone and holds the patch steady. Every Settlement strips until the setting that switches it exists. The rules, the rates and the `PlayerExtractionModifier` that tools raise them through are in [settlements.md](../settlements.md#mapresources-on-the-territory).
+A Settlement working a territory tile takes from the renewable patches on it as part of its harvest, through the same gates as taking a patch into cargo (discovery, locks, research and yield switches), and Distributions included. A patch gives its **regrowth** — what it would grow this round at its current quantity — plus, while the Settlement is **stripping**, a share of what it held when a Settlement first worked it (`FirstWorkedQuantity`, cleared when the patch is exhausted) set by the owner's strip rate for the type's extraction method, all at the tile's staffed fraction and capped at what the patch holds. A stripped patch runs down over several rounds and then goes dormant under [Exhaustion and survival](#exhaustion-and-survival); a **sustainable** take is the regrowth alone and holds the patch steady. Every Settlement strips until the setting that switches it exists. The rules, the rates and the `PlayerExtractionModifier` that tools raise them through are in [settlements.md](../settlements.md#mapresources-on-the-territory).
 
 ## Feeding from a patch
 
@@ -343,30 +343,62 @@ which may be empty:
   anthracite).
 - Layers are extracted **in order**: a layer must be exhausted before the next can be reached.
 - Each layer below the first has three gates:
-  - its own **discovery likelihood**,
-  - a **tech** requirement to survey it (early in the game a Player cannot survey past layer 1), and
-  - a **mine level** requirement to reach it.
+  - its own **lock**, until a technology unlocks it;
+  - its own **discovery likelihood**; and
+  - a **mine level** requirement to reach it, which has no bearing on knowing about it.
 - A survey can reveal that a layer is empty.
 
 ## Discovery
 
-Many MapResources are not automatically visible and must be **discovered**.
+A MapResource is invisible to a Player until they **discover** it. Discovery belongs to one Player: allies share Sight, but not what each of them has found.
 
-- Each MapResourceType has a **discovery likelihood**. Some (e.g. special woods) are found the
-  instant a unit enters the tile (likelihood 100%); others (e.g. copper) may be 10%; some locations
-  make a MapResource even harder to find than normal.
-- Discovery of a MapResourceType can be **switched on and off** per Player by game mechanics. While
-  it is off, that Player's discovery likelihood for it is `0`, however their units search. For
-  example, uranium is placed at map generation, but no Player can discover it until they reach the
-  tech that switches it on, late in the game. Switching it off only stops new discoveries: instances
-  a Player has already discovered stay discovered.
-- A unit moving into or resting on a tile gets that % chance. A unit **fortifying**, or a nearby
-  **settlement**, gives an even higher chance.
-- First-time discovery of some MapResources (e.g. metals) adds a **new technology-tree item** that
-  must be researched before the empire can use the material.
-- When a Player first sees a MapResourceType, a "Research X" item is added to their tech list. Researching it makes the Player far more likely to discover other instances of that **specific** MapResourceType. The research a type needs before extraction is separate, and comes from the technology that grants the type.
-- An instance created by **spread** is automatically discovered by every Player who had discovered
-  the instance it spread from.
+### Who searches a tile
+
+A Player searches every tile that:
+
+- is in the Sight of one of their own Units, or of one of their own Structures that has any; or
+- one of their finished Settlements is working, whether or not it is in Sight. That is a territory tile marked harvested or partially harvested.
+
+The search runs for every such tile at the start of each round, and again after each step for the tiles the moved Units now see. Both run on the fields of view the [spotting](vision.md#spotting) pass has just worked out.
+
+A type **locked** for the Player is never found, and nor is an instance with nothing left in it. A type **found on sight** is found at once. Anything else is rolled for.
+
+### The roll
+
+`chance = 1 − (1 − discovery likelihood) ^ rolls`
+
+`rolls` need not be a whole number. It is the sum of:
+
+| Source | Rolls |
+| --- | --- |
+| The Player's Units | `Detection × √(Σ (healthy troops × distance factor²) ÷ 100)`, pooled over every Unit with the tile in Sight |
+| Each Structure with the tile in Sight | The distance factor |
+| Each Settlement working the tile | 1 |
+
+- **Detection** is the highest among those Units that have healthy troops. An ordinary body has 1.
+- The **distance factor** is 1 on the tile itself and `1 ÷ (2 × distance)` further out, so a half at one tile and a quarter at two.
+- **Units on a Settlement tile add no rolls**, on any tile, because the Settlement already searches through the tiles it works. They still find what is found on sight.
+- Pooling means splitting a Force gains nothing.
+- There is **one draw per Player, instance, layer and round**. A better search later in the round tests the same draw against a better chance, so stepping back and forth gains nothing.
+- A failure tells the Player nothing.
+
+The rules are `MapResourceDiscoveryRules`, and the pass is `IPlayerMapResourceDiscoveryService`.
+
+### Finding a stratified deposit
+
+A deposit is found through its **shallowest layer that is not empty**, using that layer's own likelihood. Finding it reveals that every layer above is empty. Where that layer is locked, the deposit is not found at all. Found on sight applies to layer 1 only: a buried layer always rolls.
+
+Once a deposit is known, Observers find nothing more in it while any surveyed layer still holds something. When every surveyed layer is worked out, they can find the next one that is not empty.
+
+A deliberate search goes down one layer at a time instead, and can report a layer as empty. That is the mine's job, and mines are not built.
+
+### What a find records
+
+- A `game.PlayerKnownMapResource` row, with the layer the deposit was found through.
+- The round the type was first seen, in `game.PlayerMapResourceTypeKnowledge`, if this is the Player's first.
+- A `game.PlayerSeenMapResource` row, so that it stays on the Player's map once the tile is out of Sight.
+
+An instance created by **spread** starts undiscovered for everybody, and is found like any other.
 
 ### What a discovered MapResource shows
 
@@ -380,7 +412,7 @@ What a Player's map shows on a tile depends on whether one of their Observers ca
 | Emptied, whether or not it has gone dormant yet | Disappears at the next read | Stays until the tile is next seen |
 | Comes back, by reseeding or by a neighbour spreading into it | Reappears | Stays hidden until the tile is next seen |
 | Deleted permanently | Already gone | Stays until the tile is next seen |
-| Created by spread | Appears | Stays hidden until the tile is next seen, though it is already discovered |
+| Created by spread | Appears once discovered | Stays hidden until it is discovered |
 
 A Player who finds a berry patch and moves on therefore keeps the patch on their map with no number against it, until something of theirs can see the tile again.
 
@@ -429,18 +461,22 @@ Shown = Quantity × (1 + EstimationFuzzyFactor × Error)
 
 ## Switches
 
-Everything above that is "switched on and off per Player by game mechanics" (discovering a
-MapResourceType, receiving one Asset from its yield, surveying one of its layers) is held as
+Everything above that is "switched on and off per Player by game mechanics" (a
+MapResourceType as a whole, receiving one Asset from its yield, surveying one of its layers) is held as
 switch rows: one per Player, source, and thing switched, each turning it on or off. They resolve in
 this order:
 
 1. Any **off** row wins. A mechanic that forbids something (a taboo, a treaty) overrides the tech
    that allowed it, for as long as the Player holds it.
 2. Otherwise any **on** row turns it on.
-3. Otherwise the default applies: the MapResourceType's default for discovery, the yielded
-   Asset's default, or, for a layer, on for layer 1 and off for every deeper layer. The survey tech
-   that would turn a deeper layer on is not yet granted by any technology, so the switch stands in
-   for it.
+3. Otherwise the default applies: off for a MapResourceType or a layer that is **Locked until
+   technology** and on for any other, or the yielded Asset's own default. Layer 1 has no lock of its
+   own, since it is locked through its type. No technology grants either switch yet.
+
+A type that is off for a Player is **closed** to them. It cannot be discovered, harvested, taken or fed
+from, and it leaves their map even where they had already discovered it, so it gives no sign that it is
+there. What they had discovered comes back if it is switched on again. `MapResourceAvailability` is the
+one place this is worked out.
 
 As with modifiers, losing a source just deletes its rows.
 
@@ -464,7 +500,7 @@ same seed. What that takes depends on whether the roll is taken once or taken ag
 | --- | --- | --- |
 | Survival (reseed) | seed + instance `Id` + **round** + roll name | Taken once in each dormant round. The round is what makes those rolls differ: keyed on the seed and the instance alone, a dormant instance would draw the same number every round, and so would either reseed on its first dormant round or never reseed at all. |
 | Spread, and spread direction | seed + instance `Id` + **round** + roll name | Taken once a round while the instance has spreads left. The direction must vary from round to round as well, so it carries the round too. |
-| Discovery | seed + instance `Id` + Player `Id` + **round** + roll name | Taken per Player, per round one of their units enters or rests on the tile, so a round that fails does not fix the outcome for every later round. A stratified type rolls per layer, which the roll name carries. |
+| Discovery | seed + instance `Id` + Player `Id` + **round** + layer + roll name | One draw per Player per round, however often the tile is searched in it, so a round that fails does not fix the outcome for every later round. The layer is 0 for an instance without layers. |
 | Capture | seed + instance `Id` + Player `Id` + **round** + roll name | Taken per extraction attempt, so a failed capture is not failed identically for good. |
 | `SpreadLimit`, initial quantity, Distribution scenario, `EstimationFuzzyFactor`, a stratified layer's contents | seed + tile `XCoord` + tile `YCoord` + `Slot` + roll name | Rolled once, when the instance is created, and stored — so these carry no round. A layer's roll carries its `LayerNumber` too, so two layers of one instance never roll alike. |
 
@@ -500,7 +536,7 @@ are fractions (`0.25` = 25%).
 | `MapResourceTypeYield` | What one extracted unit gives, per Asset, and whether each Asset is on by default. |
 | `MapResourceHabitat` | The per Type, Biome and Geography values in [Placement on tiles](#placement-on-tiles). |
 | `MapResourceDistributionScenario`, `...Amount`, `...BiomeWeight` | A Distribution's scenarios, their amounts, and their weight in each Biome. |
-| `MapResourceTypeLayer` | A stratified type's layers: Asset, chance of being empty, quantity range, discovery likelihood, mine level, fuzzy factor range. |
+| `MapResourceTypeLayer` | A stratified type's layers: Asset, chance of being empty, quantity range, lock, discovery likelihood, mine level, fuzzy factor range. |
 
 **Map editor (`mapgallery` schema):** `CampaignMapGalleryResource`, a placement on a gallery tile,
 with an optional starting quantity and optional pinned scenario.
@@ -556,8 +592,9 @@ The six Assets it draws on are `assets.Asset` rows the Asset catalogue already h
 | ExtractionMethod | Fell |
 | CaptureLikelihood | `NULL` |
 | RequiresResearchToExtract | 0 |
-| IsDiscoverableByDefault | 1 |
-| DiscoveryLikelihood | 1.000 — wood is seen on sight |
+| IsLockedUntilTechnology | 0 |
+| IsFoundOnSight | 1 — wood is seen on sight |
+| DiscoveryLikelihood | 1.000 — unused, since it is found on sight |
 | EstimationFuzzyFactorMin / Max | 0.050 / 0.150 |
 | SurvivalRounds / ReseedLikelihood | 5 / 0.200 |
 
@@ -697,9 +734,7 @@ provides today, that one tile holds at most one wood MapResource.
 Timber has a single slot left for everything else on it — deer, berries, copper — even though Timber
 draws no icon of its own, the Biome having already said "forest".
 
-**Discovery does nothing for Timber.** Its `DiscoveryLikelihood` is 1, so trees are seen on sight and
-the loop where first sight adds a "Research X" item that improves later discovery of the same type
-has nothing to improve. No research item is generated for a type found on sight.
+**Timber is found on sight.** Its `DiscoveryLikelihood` is not used.
 
 ## Outstanding decisions
 

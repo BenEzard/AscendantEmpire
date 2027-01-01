@@ -853,7 +853,7 @@ internal class FoodSimulationParityTests : GameSqlServerTestBase
             Category = new MapResourceCategory { Code = "TestFood", DisplayName = "Test Food", SortOrder = 1 },
             IsRenewable = true,
             ExtractionMethod = ExtractionMethod.Gather,
-            IsDiscoverableByDefault = true,
+            IsFoundOnSight = true,
             DiscoveryLikelihood = 1m,
             EstimationFuzzyFactorMin = 0.1m,
             EstimationFuzzyFactorMax = 0.2m,

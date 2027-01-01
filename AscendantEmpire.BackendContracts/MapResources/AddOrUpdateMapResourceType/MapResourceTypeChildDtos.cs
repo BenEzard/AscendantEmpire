@@ -108,6 +108,9 @@ public record class MapResourceTypeLayerDto : IMapResourceTypeLayerDto
     public required int QuantityMax { get; init; }
 
     /// <inheritdoc />
+    public bool IsLockedUntilTechnology { get; init; }
+
+    /// <inheritdoc />
     public decimal? DiscoveryLikelihood { get; init; }
 
     /// <inheritdoc />

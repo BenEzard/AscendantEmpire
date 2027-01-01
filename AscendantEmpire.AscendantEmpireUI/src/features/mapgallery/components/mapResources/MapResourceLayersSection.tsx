@@ -14,7 +14,7 @@ interface MapResourceLayersSectionProps {
 /**
  * A stratified type's layers, from the top down, reached in order. Each game rolls its own contents for every layer: empty with the given
  * likelihood, otherwise a quantity in the range. The first layer is found through the type's own discovery likelihood; every deeper layer has its
- * own, and a mine level to reach it.
+ * own, a lock, and a mine level to reach it.
  */
 export default function MapResourceLayersSection({ type, assets, onChange }: MapResourceLayersSectionProps) {
   const setLayers = (layers: MapResourceTypeLayer[]) => onChange({ ...type, layers });
@@ -62,6 +62,20 @@ export default function MapResourceLayersSection({ type, assets, onChange }: Map
             renderCell: (row, index) => (
               <WholeNumberInput compact required ariaLabel="Quantity maximum" value={row.quantityMax} onChange={(value) => update(index, { quantityMax: value })} />
             ),
+          },
+          {
+            header: "Locked",
+            renderCell: (row, index) =>
+              row.layerNumber === 1 ? (
+                <span className="text-xs text-slate-400">type's</span>
+              ) : (
+                <input
+                  type="checkbox"
+                  aria-label="Locked until technology"
+                  checked={row.isLockedUntilTechnology}
+                  onChange={(e) => update(index, { isLockedUntilTechnology: e.target.checked })}
+                />
+              ),
           },
           {
             header: "Discovery",

@@ -71,7 +71,8 @@ internal sealed class IbexSeedData : IMapResourceTypeSeed
             CaptureLikelihood = null,
             RequiresResearchToExtract = true,
 
-            IsDiscoverableByDefault = true,
+            IsLockedUntilTechnology = false,
+            IsFoundOnSight = true,
             DiscoveryLikelihood = 1.0m,
             EstimationFuzzyFactorMin = 0.05m,
             EstimationFuzzyFactorMax = 0.20m,

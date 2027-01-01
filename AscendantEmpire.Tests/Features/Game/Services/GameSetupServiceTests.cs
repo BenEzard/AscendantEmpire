@@ -45,7 +45,6 @@ public partial class GameSetupServiceTests
             Substitute.For<IPlayerOfficerRankUnlockService>(),
             TestGameSettings.Create(),
             Substitute.For<IMapResourceInstantiationService>(),
-            Substitute.For<IPlayerMapResourceDiscoveryService>(),
             Substitute.For<IAssetBankProvisioningService>(),
             Substitute.For<IAssetBankCargoService>(),
             new PlayerCarryingCapacityReader()

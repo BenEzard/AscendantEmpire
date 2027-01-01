@@ -121,8 +121,8 @@ internal sealed class RegenerateMapResourcesTests : SqlServerTestBase
     }
 
     #region The process
-    [Test, Description("A Berry at its ceiling spreads into an empty neighbour, which starts at the spreader's growth share, inherits its reduced limit and its discoverers.")]
-    public async Task ShouldCreateADiscoveredInstanceWhenABerrySpreadsAsync()
+    [Test, Description("A Berry at its ceiling spreads into an empty neighbour, which starts at the spreader's growth share, inherits its reduced limit, and is discovered by nobody, not even those who know the spreader.")]
+    public async Task ShouldCreateAnUndiscoveredInstanceWhenAPatchSpreadsAsync()
     {
         MapResourceInstance spreader = await AddBerryAsync(x: 2, y: 2, quantity: _BERRY_CEILING, spreadLimit: 2, discovered: true);
 
@@ -139,7 +139,7 @@ internal sealed class RegenerateMapResourcesTests : SqlServerTestBase
             Assert.That(created.CreatedOnRound, Is.EqualTo(_ROUND));
             Assert.That(created.EstimationFuzzyFactor, Is.Not.Null);
             Assert.That(spreaderAfter.SpreadLimit, Is.EqualTo(1));
-            Assert.That(await context.PlayerKnownMapResources.AnyAsync(known => known.MapResourceInstanceId == created.Id && known.PlayerId == _playerId && known.DiscoveredOnRound == _ROUND), Is.True);
+            Assert.That(await context.PlayerKnownMapResources.AnyAsync(known => known.MapResourceInstanceId == created.Id), Is.False);
         }
     }
 

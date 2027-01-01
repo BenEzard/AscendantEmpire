@@ -1,15 +1,19 @@
-using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartRound;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Enums.Turns;
+using AscendantEmpire.Tests.Features.Maps.CampaignMaps;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using NSubstitute;
+
+using static AscendantEmpire.Application.Common.ServiceResultBase;
 
 namespace AscendantEmpire.Tests.Features.Turns.Services.TurnPipeline;
 
@@ -27,13 +31,15 @@ internal class ReconcileSpottedForcesTests : InMemoryTestBase
     private const int _ROUND = 4;
 
     private ISpottingService _spottingService = null!;
+    private IPlayerMapResourceDiscoveryService _mapResourceDiscoveryService = null!;
     private ReconcileSpottedForces _process = null!;
 
     [SetUp]
     public void SetUp()
     {
         _spottingService = Substitute.For<ISpottingService>();
-        _process = new ReconcileSpottedForces(_spottingService, NullLogger<ReconcileSpottedForces>.Instance);
+        _mapResourceDiscoveryService = Substitute.For<IPlayerMapResourceDiscoveryService>();
+        _process = new ReconcileSpottedForces(_spottingService, _mapResourceDiscoveryService, NullLogger<ReconcileSpottedForces>.Instance);
     }
 
     [Test, Description("What the pass adds to the context is saved, since the service leaves the unit of work to its caller.")]
@@ -43,7 +49,7 @@ internal class ReconcileSpottedForcesTests : InMemoryTestBase
             .Returns(call =>
             {
                 call.Arg<AscendantEmpireContext>().PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = 2, UnitInstanceId = 1, SpottedAtRound = _ROUND });
-                return ServiceResultBase.Succeed();
+                return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Succeed([]);
             });
 
         string error = await _process.ProcessAsync(Context());
@@ -57,6 +63,25 @@ internal class ReconcileSpottedForcesTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("MapResources are searched for with the views spotting worked out, and what is found is saved with it.")]
+    public async Task ShouldSaveWhatIsDiscoveredWithTheSharedViewsAsync()
+    {
+        ObserverFieldOfView[] views = [new ObserverFieldOfView(SightTestData.Unit(id: 1, playerId: 2, x: 0, y: 0, sightRange: 1), [])];
+
+        _spottingService.ReconcileRoundAsync(Arg.Any<AscendantEmpireContext>(), _GAME_ID, _ROUND, Arg.Any<CancellationToken>())
+            .Returns(ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Succeed(views));
+
+        _mapResourceDiscoveryService
+            .When(service => service.DiscoverForRoundAsync(Arg.Any<AscendantEmpireContext>(), _GAME_ID, _ROUND, views, Arg.Any<CancellationToken>()))
+            .Do(call => call.Arg<AscendantEmpireContext>().PlayerKnownMapResources.Add(new PlayerKnownMapResource { GameId = _GAME_ID, PlayerId = 2, MapResourceInstanceId = 1 }));
+
+        await _process.ProcessAsync(Context());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Assert.That(await context.PlayerKnownMapResources.CountAsync(), Is.EqualTo(1));
+    }
+
     [Test, Description("A failed pass stops the Round from starting and saves nothing, rather than opening a Round on half-reconciled vision.")]
     public async Task ShouldReportAFailedPassAsync()
     {
@@ -64,7 +89,7 @@ internal class ReconcileSpottedForcesTests : InMemoryTestBase
             .Returns(call =>
             {
                 call.Arg<AscendantEmpireContext>().PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _GAME_ID, PlayerId = 2, UnitInstanceId = 1, SpottedAtRound = _ROUND });
-                return ServiceResultBase.Fail("No geometry.");
+                return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Fail("No geometry.");
             });
 
         string error = await _process.ProcessAsync(Context());

@@ -1,7 +1,9 @@
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Game.Handlers;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
+using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Features.MatchMaking.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
@@ -279,11 +281,11 @@ public class StartOfGameTests : GameSqlServerTestBase
 
                 context.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = gameIdArgument, PlayerId = lastPlayerId, UnitInstanceId = 1, SpottedAtRound = 1 });
 
-                return ServiceResultBase.Succeed();
+                return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Succeed([]);
             });
 
         _defineHandler = BuildDefineHandler(new TurnServicePipeline<IStartCampaignRoundProcess>(
-            [new ReconcileSpottedForces(spottingService, NullLogger<ReconcileSpottedForces>.Instance)],
+            [new ReconcileSpottedForces(spottingService, Substitute.For<IPlayerMapResourceDiscoveryService>(), NullLogger<ReconcileSpottedForces>.Instance)],
             NullLogger<TurnServicePipeline<IStartCampaignRoundProcess>>.Instance));
 
         int gameId = await SetupGameAsync();

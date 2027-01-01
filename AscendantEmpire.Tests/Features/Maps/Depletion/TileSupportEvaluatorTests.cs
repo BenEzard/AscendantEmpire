@@ -8,6 +8,7 @@ using AscendantEmpire.Application.Features.Maps.Depletion.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.Assets;
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Entities.Maps.MapResources;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Assets;
@@ -217,6 +218,17 @@ internal class TileSupportEvaluatorTests : InMemoryTestBase
         TileSupportLevel? level = await EvaluateSingleAsync(Grassland(_GRASSLAND_TILE_ID));
 
         Assert.That(level, Is.EqualTo(TileSupportLevel.Exhausted));
+    }
+
+    [Test, Description("A patch counts only once the Player has discovered it, since a bare tile that reads as fed would tell them something is there.")]
+    public async Task ShouldCountAPatchOnlyWhenItIsDiscoveredAsync([Values] bool isDiscovered)
+    {
+        await AddDepletionAsync(_GRASSLAND_TILE_ID, forageTaken: 400, huntTaken: 200);
+        await AddPatchAsync(_GRASSLAND_TILE_ID, isDiscovered);
+
+        TileSupportLevel? level = await EvaluateSingleAsync(Grassland(_GRASSLAND_TILE_ID));
+
+        Assert.That(level == TileSupportLevel.Exhausted, Is.EqualTo(!isDiscovered));
     }
 
     [Test, Description("What has been taken is subtracted before classifying: 300 left against 200 troops is one Turn, where the untouched 600 would be plenty.")]
@@ -445,6 +457,32 @@ internal class TileSupportEvaluatorTests : InMemoryTestBase
         });
 
         await context.SaveChangesAsync();
+    }
+
+    private async Task AddPatchAsync(int tileId, bool isDiscovered)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var type = new MapResourceType
+        {
+            Code = "TestType",
+            DisplayName = "Test Type",
+            MapResourceCategoryId = 1,
+            Yields = [new MapResourceTypeYield { AssetId = _berriesAssetId, AmountPerUnit = ScaledAmount.Scale, IsEnabledByDefault = true }]
+        };
+
+        context.MapResourceTypes.Add(type);
+        await context.SaveChangesAsync();
+
+        var patch = new MapResourceInstance { GameId = _GAME_ID, CampaignMapId = tileId, MapResourceTypeId = type.Id, Slot = 1, Quantity = ScaledAmount.FromWhole(200).RawValue };
+        context.MapResourceInstances.Add(patch);
+        await context.SaveChangesAsync();
+
+        if (isDiscovered)
+        {
+            context.PlayerKnownMapResources.Add(new PlayerKnownMapResource { GameId = _GAME_ID, PlayerId = _PLAYER_ID, MapResourceInstanceId = patch.Id });
+            await context.SaveChangesAsync();
+        }
     }
 
     /// <summary>Records whole amounts as already taken from a tile.</summary>

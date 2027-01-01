@@ -42,7 +42,8 @@ internal static class MapResourceTypeMapper
             ExtractionMethod = type.ExtractionMethod,
             CaptureLikelihood = type.CaptureLikelihood,
             RequiresResearchToExtract = type.RequiresResearchToExtract,
-            IsDiscoverableByDefault = type.IsDiscoverableByDefault,
+            IsLockedUntilTechnology = type.IsLockedUntilTechnology,
+            IsFoundOnSight = type.IsFoundOnSight,
             DiscoveryLikelihood = type.DiscoveryLikelihood,
             EstimationFuzzyFactorMin = type.EstimationFuzzyFactorMin,
             EstimationFuzzyFactorMax = type.EstimationFuzzyFactorMax,
@@ -99,6 +100,7 @@ internal static class MapResourceTypeMapper
                     EmptyLikelihood = l.EmptyLikelihood,
                     QuantityMin = ToWhole(l.QuantityMin),
                     QuantityMax = ToWhole(l.QuantityMax),
+                    IsLockedUntilTechnology = l.IsLockedUntilTechnology,
                     DiscoveryLikelihood = l.DiscoveryLikelihood,
                     RequiredMineLevel = l.RequiredMineLevel,
                     EstimationFuzzyFactorMin = l.EstimationFuzzyFactorMin,
@@ -129,7 +131,8 @@ internal static class MapResourceTypeMapper
         type.ExtractionMethod = dto.ExtractionMethod;
         type.CaptureLikelihood = dto.CaptureLikelihood;
         type.RequiresResearchToExtract = dto.RequiresResearchToExtract;
-        type.IsDiscoverableByDefault = dto.IsDiscoverableByDefault;
+        type.IsLockedUntilTechnology = dto.IsLockedUntilTechnology;
+        type.IsFoundOnSight = dto.IsFoundOnSight;
         type.DiscoveryLikelihood = dto.DiscoveryLikelihood;
         type.EstimationFuzzyFactorMin = dto.EstimationFuzzyFactorMin;
         type.EstimationFuzzyFactorMax = dto.EstimationFuzzyFactorMax;
@@ -204,6 +207,7 @@ internal static class MapResourceTypeMapper
                 entity.EmptyLikelihood = item.EmptyLikelihood;
                 entity.QuantityMin = ToRaw(item.QuantityMin);
                 entity.QuantityMax = ToRaw(item.QuantityMax);
+                entity.IsLockedUntilTechnology = item.IsLockedUntilTechnology;
                 entity.DiscoveryLikelihood = item.DiscoveryLikelihood;
                 entity.RequiredMineLevel = item.RequiredMineLevel;
                 entity.EstimationFuzzyFactorMin = item.EstimationFuzzyFactorMin;

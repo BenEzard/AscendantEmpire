@@ -368,6 +368,11 @@ internal class MapResourceTypeValidator : Validator<IAddOrUpdateMapResourceTypeD
             // Layer 1 is found and reached through the type itself; every deeper layer has its own gates.
             if (layer.LayerNumber == 1)
             {
+                if (layer.IsLockedUntilTechnology)
+                {
+                    context.AddFailure($"{which}: the first layer is locked through its type, so {nameof(layer.IsLockedUntilTechnology)} must not be set.");
+                }
+
                 if (layer.DiscoveryLikelihood != null || layer.RequiredMineLevel != null)
                 {
                     context.AddFailure($"{which}: the first layer uses the type's {nameof(type.DiscoveryLikelihood)} and needs no mine, so {nameof(layer.DiscoveryLikelihood)} and {nameof(layer.RequiredMineLevel)} must be empty.");

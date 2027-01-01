@@ -183,6 +183,8 @@ internal sealed class TileFoodDisclosureReader(
 
         IReadOnlyDictionary<(int TypeId, int AssetId), bool> switchesByYield = await MapResourceYieldSwitches.ReadAsync(context, gameId, playerId, cancelToken);
 
+        MapResourceAvailability availability = await MapResourceAvailability.ReadAsync(context, gameId, playerId, cancelToken);
+
         HashSet<int> researchedTypeIds = rows.Any(row => row.RequiresResearchToExtract)
             ? await MapResourceResearch.ReadResearchedTypeIdsAsync(context, gameId, playerId, cancelToken)
             : [];
@@ -196,6 +198,7 @@ internal sealed class TileFoodDisclosureReader(
         return
         [
             .. rows
+                .Where(row => availability.UnavailableTypeIds.Contains(row.TypeId) == false)
                 .Where(row => row.RequiresResearchToExtract == false || researchedTypeIds.Contains(row.TypeId))
                 .OrderBy(row => row.Slot)
                 .ThenBy(row => row.AssetId)

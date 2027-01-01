@@ -92,7 +92,8 @@ internal sealed class FishSeedData : IMapResourceTypeSeed
 
             // A shoal under open water is not seen from the bank, which is what the wider fuzzy range says: a Player's estimate of it is the roughest of any
             // resource seeded so far.
-            IsDiscoverableByDefault = true,
+            IsLockedUntilTechnology = false,
+            IsFoundOnSight = true,
             DiscoveryLikelihood = 1.0m,
             EstimationFuzzyFactorMin = 0.10m,
             EstimationFuzzyFactorMax = 0.30m,

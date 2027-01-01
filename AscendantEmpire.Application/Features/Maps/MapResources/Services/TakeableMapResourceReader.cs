@@ -85,6 +85,8 @@ internal sealed class TakeableMapResourceReader(ILogger<TakeableMapResourceReade
         IReadOnlyDictionary<(int TypeId, int AssetId), bool> switchesByYield =
             await MapResourceYieldSwitches.ReadAsync(context, gameId, playerId, cancelToken);
 
+        MapResourceAvailability availability = await MapResourceAvailability.ReadAsync(context, gameId, playerId, cancelToken);
+
         // Only needed for the types that actually say they need it, so a catalogue of freely gathered resources costs no second query.
         HashSet<int> researchedTypeIds = rows.Any(row => row.RequiresResearchToExtract)
             ? await MapResourceResearch.ReadResearchedTypeIdsAsync(context, gameId, playerId, cancelToken)
@@ -95,6 +97,11 @@ internal sealed class TakeableMapResourceReader(ILogger<TakeableMapResourceReade
         foreach (var instanceGroup in rows.GroupBy(row => new { row.CampaignMapId, row.InstanceId }))
         {
             var first = instanceGroup.First();
+
+            if (availability.UnavailableTypeIds.Contains(first.MapResourceTypeId))
+            {
+                continue;
+            }
 
             if (first.RequiresResearchToExtract && !researchedTypeIds.Contains(first.MapResourceTypeId))
             {

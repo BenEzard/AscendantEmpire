@@ -61,6 +61,7 @@ export type MapResourceTypeLayer = {
   emptyLikelihood: number;
   quantityMin: number;
   quantityMax: number;
+  isLockedUntilTechnology: boolean; // Always false on layer 1, which is locked through its type.
   discoveryLikelihood: number | null; // null on layer 1, which uses the type's own.
   requiredMineLevel: number | null; // null on layer 1.
   estimationFuzzyFactorMin: number;
@@ -87,7 +88,8 @@ export type MapResourceType = {
   captureLikelihood: number | null;
   requiresResearchToExtract: boolean;
 
-  isDiscoverableByDefault: boolean;
+  isLockedUntilTechnology: boolean;
+  isFoundOnSight: boolean; // Skips the discovery roll, so discoveryLikelihood is unused.
   discoveryLikelihood: number;
   estimationFuzzyFactorMin: number | null;
   estimationFuzzyFactorMax: number | null;

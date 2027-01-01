@@ -31,6 +31,11 @@ public interface IMapResourceTypeLayerDto
     int QuantityMax { get; }
 
     /// <summary>
+    /// Whether the layer is closed to a Player until something switches it on for them. Never set on layer 1.
+    /// </summary>
+    bool IsLockedUntilTechnology { get; }
+
+    /// <summary>
     /// The chance, as a fraction, of discovering this layer once the one above it is known. Empty for layer 1, and required for every deeper layer.
     /// </summary>
     decimal? DiscoveryLikelihood { get; }

@@ -174,7 +174,8 @@ export function createMapResourceType(categoryCode: string, sortOrder: number): 
       extractionMethod: ExtractionMethod.Gather,
       captureLikelihood: null,
       requiresResearchToExtract: false,
-      isDiscoverableByDefault: true,
+      isLockedUntilTechnology: false,
+      isFoundOnSight: true,
       discoveryLikelihood: 1,
       estimationFuzzyFactorMin: null,
       estimationFuzzyFactorMax: null,
@@ -216,6 +217,7 @@ export function createLayer(layerNumber: number, assetId: number): MapResourceTy
       emptyLikelihood: 0,
       quantityMin: 0,
       quantityMax: 0,
+      isLockedUntilTechnology: true,
       discoveryLikelihood: null,
       requiredMineLevel: null,
       estimationFuzzyFactorMin: DEFAULT_FUZZY_MIN,
@@ -236,6 +238,7 @@ function withLayerNumber(layer: MapResourceTypeLayer, layerNumber: number): MapR
   return {
     ...layer,
     layerNumber,
+    isLockedUntilTechnology: isFirst ? false : layer.isLockedUntilTechnology,
     discoveryLikelihood: isFirst ? null : (layer.discoveryLikelihood ?? 0.5),
     requiredMineLevel: isFirst ? null : (layer.requiredMineLevel ?? layerNumber - 1),
   };

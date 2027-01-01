@@ -26,7 +26,7 @@ internal class SpottingService(
     private const long _MOVER_PROBE_KEY = 1;
 
     /// <inheritdoc />
-    public async Task<ServiceResultBase> ReconcileRoundAsync(AscendantEmpireContext context, int gameId, int roundNumber, CancellationToken cancelToken = default)
+    public async Task<ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>> ReconcileRoundAsync(AscendantEmpireContext context, int gameId, int roundNumber, CancellationToken cancelToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -36,7 +36,7 @@ internal class SpottingService(
         {
             string error = $"Game Id {gameId} was not found while reconciling spotted Forces.";
             logger.LogWarning("Game Id {GameId} was not found while reconciling spotted Forces.", gameId);
-            return ServiceResultBase.NotFound(error);
+            return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.NotFound(error);
         }
 
         long gameSeed = await GetGameSeedAsync(context, gameId, cancelToken);
@@ -48,6 +48,8 @@ internal class SpottingService(
         HashSet<int> watchingPlayerIds = [.. coalitions.SelectMany(coalition => coalition.MemberPlayerIds)];
         RemoveRows(context, rowsByForce, (_, row) => watchingPlayerIds.Contains(row.PlayerId) == false);
 
+        List<ObserverFieldOfView> allViews = [];
+
         foreach (VisionCoalition coalition in coalitions)
         {
             ServiceResult<IReadOnlyCollection<ObserverFieldOfView>> viewsResult = await GetCoalitionViewsAsync(context, gameId, geometry, coalition, movedUnitIds: [], destination: null, cancelToken);
@@ -58,6 +60,8 @@ internal class SpottingService(
             }
 
             IReadOnlyCollection<ObserverFieldOfView> views = viewsResult.SuccessValue!;
+            allViews.AddRange(views);
+
             Dictionary<ForceKey, List<CandidateUnit>> forcesInSight = await GetEnemyForcesInSightAsync(context, gameId, coalition, views, cancelToken);
 
             RemoveRows(context, rowsByForce, (force, row) => forcesInSight.ContainsKey(force) == false && coalition.MemberPlayerIds.Contains(row.PlayerId));
@@ -65,11 +69,11 @@ internal class SpottingService(
             await RollForForcesInSightAsync(context, gameId, gameSeed, geometry, coalition, forcesInSight, views, rowsByForce, stamp, cancelToken);
         }
 
-        return ServiceResultBase.Succeed();
+        return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Succeed(allViews);
     }
 
     /// <inheritdoc />
-    public async Task<ServiceResultBase> RollOnStepAsync(AscendantEmpireContext context, SpottingStep step, CancellationToken cancelToken = default)
+    public async Task<ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>> RollOnStepAsync(AscendantEmpireContext context, SpottingStep step, CancellationToken cancelToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(step);
@@ -80,7 +84,7 @@ internal class SpottingService(
         {
             string error = $"Game Id {step.GameId} was not found while rolling to spot a step.";
             logger.LogWarning("Game Id {GameId} was not found while rolling to spot a step.", step.GameId);
-            return ServiceResultBase.NotFound(error);
+            return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.NotFound(error);
         }
 
         long gameSeed = await GetGameSeedAsync(context, step.GameId, cancelToken);
@@ -93,9 +97,14 @@ internal class SpottingService(
 
         ServiceResultBase moverResult = await RollForMoverAsync(context, step, geometry, gameSeed, actingCoalition, moverUnits, rowsByForce, stamp, cancelToken);
 
-        if (moverResult.HasSucceeded == false || actingCoalition is null)
+        if (moverResult.HasSucceeded == false)
         {
-            return moverResult;
+            return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Fail(moverResult.Errors);
+        }
+
+        if (actingCoalition is null)
+        {
+            return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Succeed([]);
         }
 
         int[] movedUnitIds = [.. moverUnits.Select(unit => unit.Id)];
@@ -112,7 +121,7 @@ internal class SpottingService(
 
         await RollForForcesInSightAsync(context, step.GameId, gameSeed, geometry, actingCoalition, forcesInSight, views, rowsByForce, stamp, cancelToken);
 
-        return ServiceResultBase.Succeed();
+        return ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>.Succeed(views);
     }
 
     /// <inheritdoc />

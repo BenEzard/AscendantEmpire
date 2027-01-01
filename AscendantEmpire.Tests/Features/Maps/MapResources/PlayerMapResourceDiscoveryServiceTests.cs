@@ -1,226 +1,320 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.MapResources;
+using AscendantEmpire.Domain.Entities.Settlements;
+using AscendantEmpire.Domain.Enums.Games;
+using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Settlements;
+using AscendantEmpire.Tests.Features.Maps.CampaignMaps;
 
 using Microsoft.EntityFrameworkCore;
-
-using static AscendantEmpire.Application.Common.ServiceResultBase;
 
 namespace AscendantEmpire.Tests.Features.Maps.MapResources;
 
 /// <summary>
-/// Pins which MapResource instances a Game's Players start out knowing about.
+/// Tests for <see cref="PlayerMapResourceDiscoveryService"/>: which tiles are searched, by whom, and what a find writes.
 /// </summary>
 /// <remarks>
-/// In-memory: the seeder is ordinary EF Core — a query over the Game's instances and their types, then an <c>AddRange</c> — and leans on no database
-/// constraint, so a container would buy nothing. See <c>docs/testing.md</c>.
+/// In-memory: LINQ reads and adds only. Every Likelihood is 0 or 1, so no test depends on where a draw falls; the draw itself is pinned by
+/// <see cref="MapResourceDiscoveryRulesTests"/>.
 /// </remarks>
 [TestFixture]
 internal sealed class PlayerMapResourceDiscoveryServiceTests : InMemoryTestBase
 {
     private const int _GAME_ID = 7;
-    private const int _OTHER_GAME_ID = 8;
+    private const int _PLAYER_ID = 101;
+    private const int _OTHER_PLAYER_ID = 102;
+    private const int _ROUND = 3;
+    private const int _UNIT_ID = 1;
 
-    private const int _FIRST_PLAYER_ID = 101;
-    private const int _SECOND_PLAYER_ID = 102;
+    private const int _DEPOSIT_X = 5;
+    private const int _DEPOSIT_Y = 4;
 
-    /// <summary>
-    /// The Round the Game begins on, which anything known before the first Round must be stamped with.
-    /// </summary>
-    private const int _SETUP_ROUND = 0;
+    private SightTerrainGrid _grid = null!;
+    private PlayerMapResourceDiscoveryService _service = null!;
 
-    /// <summary>
-    /// The one layer of a stratified instance a Player can see without surveying, which is the switch default.
-    /// </summary>
-    private const int _SURFACE_LAYER = 1;
-
-    #region Which instances are seeded
-
-    [Test, Description("Every Player gets a row for every instance of a type that is discoverable by default, so a berry patch is visible from the first Round.")]
-    public async Task ShouldSeedOneRowPerPlayerPerDefaultDiscoverableInstance()
+    [SetUp]
+    public async Task SetUpAsync()
     {
+        _grid = new SightTerrainGrid(new CampaignMapGeometry(CampaignMapOffsetId: 100, Width: 10, Height: 8, WrapsHorizontally: false, WrapsVertically: false));
+        _service = new PlayerMapResourceDiscoveryService(new FakeSightDataReader(_grid));
+
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        MapResourceTypeIds types = await SeedTypesAsync(context);
 
-        await SeedInstanceAsync(context, _GAME_ID, types.BerryTypeId, campaignMapId: 500, slot: 1);
-        await SeedInstanceAsync(context, _GAME_ID, types.BerryTypeId, campaignMapId: 501, slot: 1);
-
-        await SeedAsync(context);
-
-        List<PlayerKnownMapResource> known = await context.PlayerKnownMapResources.ToListAsync();
-
-        Assert.That(known, Has.Count.EqualTo(4));
-    }
-
-    [Test, Description("An instance of a type that is not discoverable by default is seeded for nobody, so uranium stays hidden until a Player finds it.")]
-    public async Task ShouldNotSeedAnInstanceOfATypeThatIsNotDiscoverableByDefault()
-    {
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        MapResourceTypeIds types = await SeedTypesAsync(context);
-
-        await SeedInstanceAsync(context, _GAME_ID, types.HiddenTypeId, campaignMapId: 500, slot: 1);
-
-        await SeedAsync(context);
-
-        Assert.That(await context.PlayerKnownMapResources.AnyAsync(), Is.False);
-    }
-
-    [Test, Description("Instances belonging to another Game are left alone, so seeding one Game cannot hand its resources to another's Players.")]
-    public async Task ShouldIgnoreInstancesOfAnotherGame()
-    {
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        MapResourceTypeIds types = await SeedTypesAsync(context);
-
-        await SeedInstanceAsync(context, _OTHER_GAME_ID, types.BerryTypeId, campaignMapId: 900, slot: 1);
-
-        await SeedAsync(context);
-
-        Assert.That(await context.PlayerKnownMapResources.AnyAsync(), Is.False);
-    }
-
-    [Test, Description("The seeder reports how many rows it wrote, so Game setup can log a shortfall rather than finding one later.")]
-    public async Task ShouldReportHowManyRowsItWrote()
-    {
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        MapResourceTypeIds types = await SeedTypesAsync(context);
-
-        await SeedInstanceAsync(context, _GAME_ID, types.BerryTypeId, campaignMapId: 500, slot: 1);
-
-        ServiceResult<int> result = await SeedAsync(context);
-
-        Assert.That(result.SuccessValue, Is.EqualTo(2));
-    }
-    #endregion
-
-    #region What each row carries
-
-    [Test, Description("A seeded row is stamped with Round 0, matching the Round the instances themselves were created on.")]
-    public async Task ShouldStampSeededRowsWithTheSetupRound()
-    {
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        MapResourceTypeIds types = await SeedTypesAsync(context);
-
-        await SeedInstanceAsync(context, _GAME_ID, types.BerryTypeId, campaignMapId: 500, slot: 1);
-
-        await SeedAsync(context);
-
-        PlayerKnownMapResource known = await context.PlayerKnownMapResources.FirstAsync();
-
-        Assert.That(known.DiscoveredOnRound, Is.EqualTo(_SETUP_ROUND));
-    }
-
-    [Test, Description("A non-stratified instance records no surveyed layer, because only a stratified one has layers to survey.")]
-    public async Task ShouldRecordNoSurveyedLayerForANonStratifiedInstance()
-    {
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        MapResourceTypeIds types = await SeedTypesAsync(context);
-
-        await SeedInstanceAsync(context, _GAME_ID, types.BerryTypeId, campaignMapId: 500, slot: 1);
-
-        await SeedAsync(context);
-
-        PlayerKnownMapResource known = await context.PlayerKnownMapResources.FirstAsync();
-
-        Assert.That(known.DeepestLayerSurveyed, Is.Null);
-    }
-
-    [Test, Description("A stratified instance records layer 1 as surveyed, which is the switch default for its surface layer.")]
-    public async Task ShouldRecordTheSurfaceLayerAsSurveyedForAStratifiedInstance()
-    {
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        MapResourceTypeIds types = await SeedTypesAsync(context);
-
-        await SeedInstanceAsync(context, _GAME_ID, types.CoalTypeId, campaignMapId: 500, slot: 1);
-
-        await SeedAsync(context);
-
-        PlayerKnownMapResource known = await context.PlayerKnownMapResources.FirstAsync();
-
-        Assert.That(known.DeepestLayerSurveyed, Is.EqualTo(_SURFACE_LAYER));
-    }
-
-    [Test, Description("A seeded row names the Game, so the Game delete can purge these rows without walking to the instance.")]
-    public async Task ShouldCarryTheGameOnEverySeededRow()
-    {
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        MapResourceTypeIds types = await SeedTypesAsync(context);
-
-        await SeedInstanceAsync(context, _GAME_ID, types.BerryTypeId, campaignMapId: 500, slot: 1);
-
-        await SeedAsync(context);
-
-        Assert.That(await context.PlayerKnownMapResources.AllAsync(known => known.GameId == _GAME_ID), Is.True);
-    }
-    #endregion
-
-    #region Helpers
-
-    /// <summary>
-    /// The types <see cref="SeedTypesAsync"/> writes, one per discovery behaviour the seeder has to tell apart.
-    /// </summary>
-    private sealed record MapResourceTypeIds(int BerryTypeId, int CoalTypeId, int HiddenTypeId);
-
-    private async Task<ServiceResult<int>> SeedAsync(AscendantEmpireContext context)
-    {
-        var service = new PlayerMapResourceDiscoveryService();
-
-        return await service.SeedDefaultDiscoveriesAsync(context, _GAME_ID, [_FIRST_PLAYER_ID, _SECOND_PLAYER_ID], CancellationToken.None);
-    }
-
-    /// <summary>
-    /// Three MapResourceTypes: one discoverable by default, one stratified and also discoverable, and one that must be found.
-    /// </summary>
-    private static async Task<MapResourceTypeIds> SeedTypesAsync(AscendantEmpireContext context)
-    {
-        var berry = new MapResourceType
+        context.GameIndex.Add(new GameIndex
         {
-            Code = "TestBerry",
-            DisplayName = "Test Berry",
-            MapResourceCategoryId = 1,
-            IsDiscoverableByDefault = true,
-            DiscoveryLikelihood = 1m
-        };
-
-        var coal = new MapResourceType
-        {
-            Code = "TestCoal",
-            DisplayName = "Test Coal",
-            MapResourceCategoryId = 1,
-            IsStratified = true,
-            IsDiscoverableByDefault = true,
-            DiscoveryLikelihood = 1m
-        };
-
-        var hidden = new MapResourceType
-        {
-            Code = "TestUranium",
-            DisplayName = "Test Uranium",
-            MapResourceCategoryId = 1,
-            IsDiscoverableByDefault = false,
-            DiscoveryLikelihood = 0.1m
-        };
-
-        context.MapResourceTypes.AddRange(berry, coal, hidden);
-        await context.SaveChangesAsync();
-
-        return new MapResourceTypeIds(berry.Id, coal.Id, hidden.Id);
-    }
-
-    private static async Task SeedInstanceAsync(AscendantEmpireContext context, int gameId, int mapResourceTypeId, int campaignMapId, byte slot)
-    {
-        context.MapResourceInstances.Add(new MapResourceInstance
-        {
-            GameId = gameId,
-            CampaignMapId = campaignMapId,
-            MapResourceTypeId = mapResourceTypeId,
-            Slot = slot,
-            Quantity = 250_000,
-            EstimationFuzzyFactor = 0.100m,
-            CreatedOnRound = 0
+            Id = _GAME_ID,
+            GameName = "Discovery",
+            NumberOfPlayers = 2,
+            CreationStatus = GameCreationStatus.SetupComplete,
+            PlayStatus = GamePlayStatus.InProgress,
+            CreatedAt = DateTimeOffset.UtcNow,
+            GenerationSeed = 99,
+            BattleMapSize = TestGameSettings.MINIMUM_BATTLE_MAP_SIZE
         });
 
         await context.SaveChangesAsync();
     }
+
+    #region What is searched
+    [Test, Description("A tile in sight gives up a Found on sight type at once, and any other only by its roll, but never one that is locked or exhausted.")]
+    public async Task ShouldDiscoverWhatIsInSightAsync([Values] bool isFoundOnSight, [Values(0, 1)] int likelihood, [Values] bool isLocked, [Values] bool isExhausted)
+    {
+        int typeId = await AddTypeAsync(isFoundOnSight, likelihood, isLocked);
+        await AddInstanceAsync(typeId, quantity: isExhausted ? 0 : 1_000);
+
+        await DiscoverForRoundAsync(_ROUND, OwnUnitOnDeposit());
+
+        Assert.That((await ReadKnownAsync()).Count, Is.EqualTo(!isLocked && !isExhausted && (isFoundOnSight || likelihood == 1) ? 1 : 0));
+    }
+
+    [Test, Description("A Settlement finds what is on a tile it works out of sight, and the Player's map remembers it there.")]
+    public async Task ShouldDiscoverOnAWorkedTileOutOfSightAsync([Values] SettlementExpansionStatus status)
+    {
+        int typeId = await AddTypeAsync(isFoundOnSight: false, likelihood: 1);
+        await AddInstanceAsync(typeId);
+        await AddSettlementAsync(x: 0, y: 0, workedStatus: status);
+
+        await DiscoverForRoundAsync(_ROUND);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        int expected = status == SettlementExpansionStatus.Planned ? 0 : 1;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await ReadKnownAsync()).Count, Is.EqualTo(expected));
+            Assert.That(await context.PlayerSeenMapResources.CountAsync(seen => seen.PlayerId == _PLAYER_ID && seen.CampaignMapId == DepositTileId && seen.MapResourceTypeId == typeId), Is.EqualTo(expected));
+        }
+    }
+
+    [Test, Description("Units on a Settlement tile add nothing to a roll, since the Settlement searches for itself, but still see what is obvious.")]
+    public async Task ShouldLeaveUnitsOnASettlementTileOutOfRollsAsync([Values] bool isFoundOnSight)
+    {
+        int typeId = await AddTypeAsync(isFoundOnSight, likelihood: 1);
+        await AddInstanceAsync(typeId);
+        await AddSettlementAsync(x: _DEPOSIT_X - 1, y: _DEPOSIT_Y, workedStatus: SettlementExpansionStatus.Planned);
+
+        await DiscoverForRoundAsync(_ROUND, SightTestData.Unit(_UNIT_ID, _PLAYER_ID, _DEPOSIT_X - 1, _DEPOSIT_Y, sightRange: 1));
+
+        Assert.That((await ReadKnownAsync()).Count, Is.EqualTo(isFoundOnSight ? 1 : 0));
+    }
+
+    [Test, Description("What another Player's Observer sees is not discovered by this one, even in one coalition.")]
+    public async Task ShouldCreditOnlyTheObserversOwnerAsync()
+    {
+        await AddInstanceAsync(await AddTypeAsync(isFoundOnSight: true));
+
+        await DiscoverForRoundAsync(
+            _ROUND,
+            SightTestData.Unit(_UNIT_ID, _PLAYER_ID, x: 0, y: 0, sightRange: 1),
+            SightTestData.Unit(_UNIT_ID + 1, _OTHER_PLAYER_ID, _DEPOSIT_X, _DEPOSIT_Y, sightRange: 1));
+
+        Assert.That((await ReadKnownAsync()).Select(known => known.PlayerId), Is.EqualTo(new[] { _OTHER_PLAYER_ID }));
+    }
+
+    [Test, Description("A step searches only the tiles the moved Units can see.")]
+    public async Task ShouldSearchOnlyWhatTheMovedUnitsSeeOnAStepAsync()
+    {
+        int typeId = await AddTypeAsync(isFoundOnSight: true);
+        int seenByMover = await AddInstanceAsync(typeId);
+        await AddInstanceAsync(typeId, x: 0, y: 0);
+
+        SightObserver bystander = SightTestData.Unit(_UNIT_ID + 1, _PLAYER_ID, x: 0, y: 0, sightRange: 1);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            await _service.DiscoverOnStepAsync(context, _GAME_ID, _PLAYER_ID, _ROUND, [_UNIT_ID], SightTestData.ViewsOf(_grid, OwnUnitOnDeposit(), bystander));
+            await context.SaveChangesAsync();
+        }
+
+        Assert.That((await ReadKnownAsync()).Select(known => known.MapResourceInstanceId), Is.EqualTo(new[] { seenByMover }));
+    }
     #endregion
+
+    #region What a find writes
+    [Test, Description("The first find of a type fills in the Round it was first seen, whether or not the type was already researched, and later finds leave it alone.")]
+    public async Task ShouldRecordWhenATypeWasFirstSeenAsync([Values] bool isAlreadyResearched)
+    {
+        int typeId = await AddTypeAsync(isFoundOnSight: true);
+        await AddInstanceAsync(typeId);
+        await AddInstanceAsync(typeId, x: 0, y: 0);
+
+        if (isAlreadyResearched)
+        {
+            await using AscendantEmpireContext seeding = await DbFactory.CreateDbContextAsync();
+            seeding.PlayerMapResourceTypeKnowledge.Add(new PlayerMapResourceTypeKnowledge { GameId = _GAME_ID, PlayerId = _PLAYER_ID, MapResourceTypeId = typeId, ResearchedOnRound = 1 });
+            await seeding.SaveChangesAsync();
+        }
+
+        await DiscoverForRoundAsync(_ROUND, OwnUnitOnDeposit());
+        await DiscoverForRoundAsync(_ROUND + 1, SightTestData.Unit(_UNIT_ID, _PLAYER_ID, x: 0, y: 0, sightRange: 1));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        PlayerMapResourceTypeKnowledge knowledge = await context.PlayerMapResourceTypeKnowledge.SingleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((await ReadKnownAsync()).Count, Is.EqualTo(2));
+            Assert.That(knowledge.FirstSeenOnRound, Is.EqualTo(_ROUND));
+            Assert.That(knowledge.ResearchedOnRound, Is.EqualTo(isAlreadyResearched ? 1 : null));
+        }
+    }
+
+    [Test, Description("A find in sight goes on the Player's map at once, so it stays there if the Observer moves on or dies before the map is read.")]
+    public async Task ShouldRememberAFindInSightAsync()
+    {
+        int typeId = await AddTypeAsync(isFoundOnSight: true);
+        await AddInstanceAsync(typeId);
+
+        await DiscoverForRoundAsync(_ROUND, OwnUnitOnDeposit());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        PlayerSeenMapResource seen = await context.PlayerSeenMapResources.SingleAsync();
+
+        Assert.That((seen.PlayerId, seen.CampaignMapId, seen.MapResourceTypeId), Is.EqualTo((_PLAYER_ID, DepositTileId, typeId)));
+    }
+
+    [Test, Description("Running a pass again adds nothing.")]
+    public async Task ShouldAddNothingWhenThePassIsRepeatedAsync()
+    {
+        await AddInstanceAsync(await AddTypeAsync(isFoundOnSight: true));
+
+        await DiscoverForRoundAsync(_ROUND, OwnUnitOnDeposit());
+        await DiscoverForRoundAsync(_ROUND, OwnUnitOnDeposit());
+
+        Assert.That((await ReadKnownAsync()).Count, Is.EqualTo(1));
+    }
+
+    [Test, Description("A deposit is recorded down to the layer it was found through, and later down to the next once that one is worked out.")]
+    public async Task ShouldRecordTheLayerADepositWasFoundThroughAsync()
+    {
+        int typeId = await AddTypeAsync(isFoundOnSight: false, likelihood: 0, layers: 3);
+        int instanceId = await AddInstanceAsync(typeId, quantity: null, layerQuantities: [0, 1_000, 1_000]);
+
+        await DiscoverForRoundAsync(_ROUND, OwnUnitOnDeposit());
+        PlayerKnownMapResource first = (await ReadKnownAsync()).Single();
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            (await context.MapResourceInstanceLayers.SingleAsync(layer => layer.MapResourceInstanceId == instanceId && layer.LayerNumber == 2)).Quantity = 0;
+            await context.SaveChangesAsync();
+        }
+
+        await DiscoverForRoundAsync(_ROUND + 1, OwnUnitOnDeposit());
+        PlayerKnownMapResource second = (await ReadKnownAsync()).Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first.DeepestLayerSurveyed, Is.EqualTo(2));
+            Assert.That(second.DeepestLayerSurveyed, Is.EqualTo(3));
+            Assert.That(second.DiscoveredOnRound, Is.EqualTo(_ROUND));
+        }
+    }
+    #endregion
+
+    private int DepositTileId => _grid.IdOf(_DEPOSIT_X, _DEPOSIT_Y);
+
+    private static SightObserver OwnUnitOnDeposit()
+    {
+        return SightTestData.Unit(_UNIT_ID, _PLAYER_ID, _DEPOSIT_X, _DEPOSIT_Y, sightRange: 1);
+    }
+
+    private async Task DiscoverForRoundAsync(int roundNumber, params SightObserver[] observers)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        await _service.DiscoverForRoundAsync(context, _GAME_ID, roundNumber, SightTestData.ViewsOf(_grid, observers));
+        await context.SaveChangesAsync();
+    }
+
+    private async Task<List<PlayerKnownMapResource>> ReadKnownAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        return await context.PlayerKnownMapResources.ToListAsync();
+    }
+
+    /// <param name="layers">How many layers a stratified type has, every deeper one certain to be found, or 0 for a type without layers.</param>
+    private async Task<int> AddTypeAsync(bool isFoundOnSight, int likelihood = 0, bool isLocked = false, int layers = 0)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var type = new MapResourceType
+        {
+            Code = "TestType",
+            DisplayName = "Test Type",
+            MapResourceCategoryId = 1,
+            IsFoundOnSight = isFoundOnSight,
+            IsLockedUntilTechnology = isLocked,
+            DiscoveryLikelihood = likelihood,
+            IsStratified = layers > 0,
+            Layers = [.. Enumerable.Range(1, layers).Select(number => new MapResourceTypeLayer { LayerNumber = number, AssetId = 1, DiscoveryLikelihood = number == 1 ? null : 1 })]
+        };
+
+        context.MapResourceTypes.Add(type);
+        await context.SaveChangesAsync();
+
+        return type.Id;
+    }
+
+    private async Task<int> AddInstanceAsync(int typeId, int x = _DEPOSIT_X, int y = _DEPOSIT_Y, long? quantity = 1_000, long[]? layerQuantities = null)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var instance = new MapResourceInstance { GameId = _GAME_ID, CampaignMapId = _grid.IdOf(x, y), MapResourceTypeId = typeId, Slot = 1, Quantity = quantity };
+        context.MapResourceInstances.Add(instance);
+        await context.SaveChangesAsync();
+
+        context.MapResourceInstanceLayers.AddRange((layerQuantities ?? []).Select((amount, index) => new MapResourceInstanceLayer
+        {
+            GameId = _GAME_ID,
+            MapResourceInstanceId = instance.Id,
+            LayerNumber = index + 1,
+            AssetId = amount == 0 ? null : 1,
+            Quantity = amount
+        }));
+
+        await context.SaveChangesAsync();
+
+        return instance.Id;
+    }
+
+    /// <summary>
+    /// A finished Settlement of the Player's that owns the deposit's tile, with that tile in its expansion order.
+    /// </summary>
+    private async Task AddSettlementAsync(int x, int y, SettlementExpansionStatus workedStatus)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        var settlement = new Settlement
+        {
+            GameId = _GAME_ID,
+            FoundingPlayerId = _PLAYER_ID,
+            StructureInstance = new StructureInstance { GameId = _GAME_ID, CampaignMapTileId = _grid.IdOf(x, y), OwnedByPlayerId = _PLAYER_ID, CompletedOnTurnId = 1 }
+        };
+
+        context.Settlements.Add(settlement);
+        await context.SaveChangesAsync();
+
+        context.CampaignMaps.Add(new CampaignMap
+        {
+            CampaignMapId = DepositTileId,
+            GameId = _GAME_ID,
+            XCoord = _DEPOSIT_X,
+            YCoord = _DEPOSIT_Y,
+            BiomeTypeId = BiomeType.Grassland,
+            CampaignMapGeographyTypeId = CampaignMapGeographyType.Flat,
+            Biome = null!,
+            Geography = null!,
+            Game = null!,
+            FirstVisitor = null,
+            LastVisitor = null,
+            OwnedBy = null,
+            OwnedBySettlementId = settlement.Id
+        });
+
+        context.SettlementExpansionTiles.Add(new SettlementExpansionTile { SettlementId = settlement.Id, CampaignMapId = DepositTileId, ExpansionOrder = 2, Status = workedStatus });
+        await context.SaveChangesAsync();
+    }
 }

@@ -66,6 +66,8 @@ internal sealed class SettlementPatchReader(
         int[] typeIds = [.. instances.Select(instance => instance.MapResourceTypeId).Distinct()];
         int[] distributionIds = [.. instances.Where(instance => instance.IsDistribution).Select(instance => instance.Id)];
 
+        MapResourceAvailability availability = await MapResourceAvailability.ReadAsync(context, gameId, playerId, cancelToken);
+
         HashSet<int> researchedTypeIds = instances.Any(instance => instance.RequiresResearchToExtract)
             ? await MapResourceResearch.ReadResearchedTypeIdsAsync(context, gameId, playerId, cancelToken)
             : [];
@@ -101,6 +103,11 @@ internal sealed class SettlementPatchReader(
 
         foreach (var instance in instances)
         {
+            if (availability.UnavailableTypeIds.Contains(instance.MapResourceTypeId))
+            {
+                continue;
+            }
+
             if (instance.RequiresResearchToExtract && researchedTypeIds.Contains(instance.MapResourceTypeId) == false)
             {
                 continue;

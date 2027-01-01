@@ -2739,7 +2739,7 @@ public class AscendantEmpireContext : DbContext
                 .IsUnique()
                 .HasDatabaseName("UX_PlayerKnownMapResource_Player_Instance");
 
-            // For copying discoveries when an instance spreads, and removing them when it is deleted for good.
+            // For removing discoveries when an instance is deleted for good.
             entity.HasIndex(e => e.MapResourceInstanceId)
                 .HasDatabaseName("IX_PlayerKnownMapResource_Instance");
 
