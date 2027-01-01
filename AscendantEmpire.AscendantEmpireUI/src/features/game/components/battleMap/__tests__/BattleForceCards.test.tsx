@@ -16,7 +16,7 @@ const unitOf = (id: number, overrides: Partial<OwnBattleMapUnit>): OwnBattleMapU
 const TEMPLATE_MIXES = [4, 5, 6].flatMap((a) => [[a], ...[4, 5, 6].flatMap((b) => [[a, b], ...[4, 5, 6].map((c) => [a, b, c])])]);
 
 describe("BattleForceToolbar", () => {
-  it.each(TEMPLATE_MIXES.map((templates) => [templates]))("shows a Command of %j as one card for each template with its troops added up, and its least movement once, outside the cards only when it has several Units", (templates) => {
+  it.each(TEMPLATE_MIXES.map((templates) => [templates]))("shows a Command of %j as one card for each template with its healthy and injured troops added up, and its least movement once, outside the cards only when it has several Units", (templates) => {
     const units = templates.map((unitTemplateId, index) =>
       unitOf(index + 1, { unitTemplateId, healthyTroops: 10 ** index, injuredTroops: 2 * 10 ** index, battleMovementRemaining: 3 - index }),
     );
@@ -24,9 +24,12 @@ describe("BattleForceToolbar", () => {
 
     const expected = [...new Set(templates)].map((template) => {
       const ofType = units.filter((unit) => unit.unitTemplateId === template);
-      const troops = ofType.reduce((sum, unit) => sum + unit.healthyTroops + unit.injuredTroops, 0);
+      const healthy = ofType.reduce((sum, unit) => sum + unit.healthyTroops, 0);
+      const injured = ofType.reduce((sum, unit) => sum + unit.injuredTroops, 0);
 
-      return `${NAMES.get(template)}: ${troops} troops${units.length > 1 ? "" : ", 3 / 6 movement points"}`;
+      expect(screen.getByText(`${healthy}/${injured}`)).toBeInTheDocument();
+
+      return `${NAMES.get(template)}: ${healthy} healthy, ${injured} injured${units.length > 1 ? "" : ", 3 / 6 movement points"}`;
     });
 
     const movement = screen.getByText(/MP$/);
@@ -52,8 +55,8 @@ describe("BattleForcesPanel", () => {
   ];
   const GROUPS = [[1], [2, 3], [4], [5]];
 
-  // Troops equal the id, so a card's label says which Unit it is.
-  const idsIn = (element: HTMLElement) => within(element).getAllByRole("img").map((card) => Number(/: (\d+) troops/.exec(card.getAttribute("aria-label")!)![1])).sort();
+  // Healthy troops equal the id, so a card's label says which Unit it is.
+  const idsIn = (element: HTMLElement) => within(element).getAllByRole("img").map((card) => Number(/: (\d+) healthy/.exec(card.getAttribute("aria-label")!)![1])).sort();
   const groupsIn = (sectionName: string) => {
     const section = screen.queryByRole("region", { name: sectionName });
 

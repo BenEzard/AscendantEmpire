@@ -18,7 +18,7 @@ export interface BattleUnitCardProps {
   onClick?: () => void;
 }
 
-/** A picture with the troops of its Units added together, and the movement of the one with least left. */
+/** A picture with the healthy and injured troops of its Units added together, and the movement of the one with least left. */
 export default function BattleUnitCard({
   units,
   isSpent,
@@ -35,9 +35,8 @@ export default function BattleUnitCard({
   };
 
   const name = unitNameByUnitTemplateId?.get(force.unitTemplateId);
-  const troops = force.healthyTroops + force.injuredTroops;
   const movement = hidesMovement ? null : describeLeastMovement(units);
-  const label = `${name ?? "Unit"}: ${troops} troops${movement == null ? "" : `, ${movement} movement points`}`;
+  const label = `${name ?? "Unit"}: ${force.healthyTroops} healthy, ${force.injuredTroops} injured${movement == null ? "" : `, ${movement} movement points`}`;
   const className = "inline-flex flex-col items-center gap-0.5 rounded-[10px] border border-slate-400/45 bg-slate-50 px-1.5 py-[3px] text-slate-900";
 
   const content = (
@@ -47,7 +46,9 @@ export default function BattleUnitCard({
         className={`force-selection-toolbar__marker${isSpent ? " force-selection-toolbar__marker--spent" : ""}`}>
         <ObservedForce force={force} unitInstanceCount={1} unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId} hasFallbackImage />
       </span>
-      <span className="force-selection-toolbar__troops">{troops}</span>
+      <span className="force-selection-toolbar__troops">
+        {force.healthyTroops}/{force.injuredTroops}
+      </span>
       {movement != null && <span className="force-selection-toolbar__status">{movement} MP</span>}
     </>
   );

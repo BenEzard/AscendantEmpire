@@ -94,6 +94,7 @@ function AreaSection({
                   const largest = groupedUnits.reduce((best, unit) => (troopsOf(unit) > troopsOf(best) ? unit : best));
                   const unitCount = new Set(groupedUnits.map((unit) => unit.unitInstanceId)).size;
                   const healthyTroops = total(groupedUnits, (unit) => unit.healthyTroops);
+                  const injuredTroops = total(groupedUnits, (unit) => unit.injuredTroops);
 
                   return (
                     <li
@@ -114,7 +115,7 @@ function AreaSection({
                           force={{
                             unitTemplateId: largest.unitTemplateId,
                             healthyTroops,
-                            injuredTroops: total(groupedUnits, (unit) => unit.injuredTroops),
+                            injuredTroops,
                             initialStrength: total(groupedUnits, (unit) => unit.initialStrength),
                           }}
                           unitInstanceCount={unitCount}
@@ -123,7 +124,7 @@ function AreaSection({
                         />
                       </div>
                       <span>
-                        {nameOfGroup(groupedUnits, ownPieces, unitNameByUnitTemplateId)} ({healthyTroops})
+                        {nameOfGroup(groupedUnits, ownPieces, unitNameByUnitTemplateId)} ({healthyTroops}/{injuredTroops})
                       </span>
                     </li>
                   );

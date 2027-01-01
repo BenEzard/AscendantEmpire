@@ -245,7 +245,7 @@ describe("BattleMapScreen", () => {
 
     const toolbar = await screen.findByRole("group", { name: "Selected force" });
 
-    expect(within(toolbar).getByRole("button", { name: "Settler: 1 troops, 4.5 / 6 movement points" })).toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Settler: 1 healthy, 0 injured, 4.5 / 6 movement points" })).toBeInTheDocument();
     expect(screen.getAllByTestId(/^blocked-tile-/).map((tile) => tile.dataset.testid)).toEqual(["blocked-tile-0-2"]);
   });
 
@@ -454,8 +454,8 @@ describe("BattleMapScreen", () => {
     );
     renderScreen({ initialUnitId: 1 });
 
-    expect(await screen.findByRole("region", { name: "West deployment" })).toHaveTextContent("West: 1 to deploy.Settler (1)");
-    expect(screen.getByRole("region", { name: "South deployment" })).toHaveTextContent("South: 2 to deploy.Settler (2)Settler (3)");
+    expect(await screen.findByRole("region", { name: "West deployment" })).toHaveTextContent("West: 1 to deploy.Settler (1/0)");
+    expect(screen.getByRole("region", { name: "South deployment" })).toHaveTextContent("South: 2 to deploy.Settler (2/0)Settler (3/0)");
     expect(screen.getAllByRole("region", { name: / deployment$/ })).toHaveLength(2);
     expect(screen.queryByRole("button", { name: /troops$/ })).not.toBeInTheDocument();
   });
@@ -468,9 +468,9 @@ describe("BattleMapScreen", () => {
         observers: [],
         undeployedUnits: [
           undeployedUnit(1, "West"),
-          undeployedUnit(2, "West", vanguard),
+          undeployedUnit(2, "West", { ...vanguard, injuredTroops: 1 }),
           undeployedUnit(3, "West", { ...vanguard, battleGroupNumber: 1 }),
-          undeployedUnit(4, "West", { ...vanguard, unitTemplateId: 5 }),
+          undeployedUnit(4, "West", { ...vanguard, unitTemplateId: 5, injuredTroops: 7 }),
         ],
       }),
     );
@@ -478,7 +478,7 @@ describe("BattleMapScreen", () => {
 
     const command = within(await screen.findByRole("group", { name: "Vanguard" }));
 
-    expect(command.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual(["Vanguard (6)", "Settler (3)"]);
+    expect(command.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual(["Vanguard (6/8)", "Settler (3/0)"]);
 
     fireEvent.click(command.getByRole("button", { name: "Split Vanguard" }));
 
@@ -517,7 +517,7 @@ describe("BattleMapScreen", () => {
 
     const force = within(await screen.findByRole("group", { name: "Settler" }));
 
-    expect(force.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual(["Settler (30)", "Settler (20)"]);
+    expect(force.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual(["Settler (30/0)", "Settler (20/0)"]);
 
     fireEvent.click(force.getByRole("button", { name: "Split Settler" }));
 
@@ -687,7 +687,7 @@ describe("BattleMapScreen", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Settler, 502 troops; Settler, 501 troops" })).toHaveAttribute("aria-pressed", "true"));
     expect(deployForceMock).toHaveBeenCalledExactlyOnceWith({ battleUnitIds: [501, 502], x: 2, y: 3 });
     expect(screen.getByRole("button", { name: UNKNOWN_ENEMY })).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual(["Settler (503)"]);
+    expect(screen.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual(["Settler (503/0)"]);
   });
 
   it("takes no drop on another Force or outside the area", async () => {
@@ -710,7 +710,7 @@ describe("BattleMapScreen", () => {
     dropOn(screen.getByTestId("deployment-tile-2-4"));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("You can only deploy during your own battle turn.");
-    expect(screen.getByRole("listitem")).toHaveTextContent("Settler (501)");
+    expect(screen.getByRole("listitem")).toHaveTextContent("Settler (501/0)");
   });
 
   it("steps the selected Force with the numpad, then shows what it sees from there", async () => {
@@ -817,7 +817,7 @@ describe("BattleMapScreen", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Units 2, 3 at 5, 3" }));
 
     const selected = within(screen.getByRole("group", { name: "Selected force" })).getAllByRole("button");
-    expect(selected.map((unit) => unit.getAttribute("aria-label"))).toEqual(["Settler: 3 troops"]);
+    expect(selected.map((unit) => unit.getAttribute("aria-label"))).toEqual(["Settler: 3 healthy, 0 injured"]);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
