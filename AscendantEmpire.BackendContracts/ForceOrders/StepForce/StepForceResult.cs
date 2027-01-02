@@ -49,7 +49,7 @@ public record StepForceResult
     /// <para>
     /// The difference between what the step cost and what the ground alone would have cost, so it is meaningful whatever the Force's movement domain: a
     /// Land Force crossing a Medium river pays a point more, one following a river pays a quarter or a half less, and a ship sailing up a Large river
-    /// pays a flat rate that ignores the land it is passing.
+    /// pays a flat rate that ignores the land it is passing. Both costs are in the Force's Movement Mode, so a Forced March halves the figure too.
     /// </para>
     /// <para>
     /// A single net figure, because one step can both cross a river and follow another — crossing a tributary beside a main river, say — and attributing

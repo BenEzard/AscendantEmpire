@@ -1,6 +1,7 @@
 using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.ForceOrders.Movement.Strategies;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 
 namespace AscendantEmpire.Tests.Features.ForceOrders.Movement;
@@ -194,6 +195,12 @@ internal class MovementDomainStrategyTests
                 Assert.That(strategy.GetStepCost(Step(LandTile(), crossed: RiverWidth.Medium, along: RiverWidth.Large)), Is.EqualTo(1m), $"{strategy.MovementDomain} should pay only the tile.");
             }
         }
+    }
+
+    [Test, Description("The floor holds after the mode as well as after the rivers, so a step a river has already made as cheap as it can be is never cheaper still.")]
+    public void ShouldNeverLetAModeTakeAStepBelowTheMinimum([Values] MovementMode movementMode)
+    {
+        Assert.That(MovementStepRules.ApplyMovementMode(RiverMovementRules.MINIMUM_STEP_COST, movementMode), Is.GreaterThanOrEqualTo(RiverMovementRules.MINIMUM_STEP_COST));
     }
 
     [Test, Description("Surface and submerged ships both sail up Large rivers, so both follow the sailing rules rather than the plain water rule on a step.")]

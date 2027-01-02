@@ -50,7 +50,7 @@ internal static class RiverMovementRules
     /// <summary>How much cheaper a Land step becomes when it runs along a Large river.</summary>
     public const decimal LARGE_RIVER_ALONG_REDUCTION = 0.5m;
 
-    /// <summary>The least any Land step can cost once a river has made it cheaper, so no river can make movement free.</summary>
+    /// <summary>The least a step can cost once a river or a Forced March has made it cheaper, so neither can make movement free.</summary>
     public const decimal MINIMUM_STEP_COST = 0.25m;
 
     /// <summary>The flat cost of a ship's step onto a bank tile, whatever the land beside the river is like.</summary>

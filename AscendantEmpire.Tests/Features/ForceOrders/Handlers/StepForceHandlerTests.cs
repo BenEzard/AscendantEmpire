@@ -1374,6 +1374,77 @@ internal class StepForceHandlerTests : InMemoryTestBase
         }
     }
 
+    private async Task SetMovementModeAsync(MovementMode movementMode)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        foreach (Command command in context.Commands)
+        {
+            command.MovementMode = movementMode;
+        }
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>What a step should cost in a mode, given its cost in Normal.</summary>
+    private static decimal CostInMode(decimal normalCost, MovementMode movementMode)
+    {
+        return movementMode switch
+        {
+            MovementMode.ForcedMarch => normalCost * 0.5m,
+            MovementMode.Stealth => normalCost + 1m,
+            _ => normalCost
+        };
+    }
+
+    [Test, Description("The mode adjusts the whole step, rivers included, every Unit of the Command pays that figure, and the river's share is zero where there is no river.")]
+    public async Task ShouldChargeEveryUnitTheStepCostInTheCommandsModeAsync(
+        [Values] MovementMode movementMode,
+        [Values(RiverWidth.None, RiverWidth.Medium)] RiverWidth crossed,
+        [Values(RiverWidth.None, RiverWidth.Large)] RiverWidth along)
+    {
+        await GivenACommandAsync();
+        await SetMovementModeAsync(movementMode);
+        await SwimmingTestData.AddTagAsync(DbFactory, _TEMPLATE_ID, CapabilityTagCodes.WATER_BORNE);
+        await SetRiversAsync(_START_X, _START_Y, south: along, east: crossed);
+        await SetRiversAsync(_START_X + 1, _START_Y, south: along);
+
+        ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
+
+        Assert.That(result.HasSucceeded, Is.True, () => string.Join("; ", result.Errors));
+
+        const decimal groundCost = 1m;
+        decimal riverCost = (crossed == RiverWidth.None ? 0m : RiverMovementRules.MEDIUM_RIVER_CROSSING_COST) - (along == RiverWidth.None ? 0m : RiverMovementRules.LARGE_RIVER_ALONG_REDUCTION);
+        decimal expectedCost = CostInMode(groundCost + riverCost, movementMode);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        List<long> remaining = await context.UnitInstances.Select(unit => unit.CampaignMovementRemaining).ToListAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.SuccessValue!.StepCost, Is.EqualTo(expectedCost));
+            Assert.That(result.SuccessValue.RiverMovementCost, Is.EqualTo(expectedCost - CostInMode(groundCost, movementMode)));
+            Assert.That(remaining, Has.Count.EqualTo(2).And.All.EqualTo(_CAMPAIGN_MOVEMENT_POINTS - (long)(expectedCost * 1_000)));
+        }
+    }
+
+    [Test, Description("The stranding guard weighs the cost in the Force's mode, so a mode can both refuse a step Normal allows and allow one Normal refuses.")]
+    public async Task ShouldJudgeStrandingOnTheCostInTheForcesModeAsync([Values] MovementMode movementMode, [Values(1, 2)] int groundCost)
+    {
+        const int allowance = 200;
+        const int remaining = 100;
+        const int maximumTurnsHeld = 6;
+
+        await CompileTemplateAsync(campaignMovementPoints: allowance);
+        await AddForceAsync(campaignMovementRemaining: remaining, x: groundCost == 1 ? _START_X : _START_X + 1);
+        await SetMovementModeAsync(movementMode);
+
+        ServiceResult<StepForceResult> result = await StepAsync(MoveDirection.East);
+
+        int turnsHeld = MovementTargetTile.TurnsHeld(CostInMode(groundCost, movementMode), allowance, remaining);
+        Assert.That(result.HasSucceeded, Is.EqualTo(turnsHeld <= maximumTurnsHeld), () => string.Join("; ", result.Errors));
+    }
+
     [Test, Description("An Air Force flies over a Large river as if it were not there: not refused, not charged.")]
     public async Task ShouldLetAnAirForceCrossALargeRiverAsync()
     {

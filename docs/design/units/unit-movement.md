@@ -94,8 +94,7 @@ A step is refused, in this order, when:
 
 A step that passes is paid for, recorded and answered:
 
-- The step's **whole** cost — the tile's cost adjusted for any river crossed or followed — comes off
-  `CampaignMovementRemaining`, and the balance may go negative.
+- The step's **whole** cost — the tile's cost adjusted for any river crossed or followed, then for the Force's [Movement Mode](#movement-mode) — comes off `CampaignMovementRemaining`, and the balance may go negative.
 - The new position goes through `IForceLifecycleWriter.MoveAsync`, which stages the tile change and a `Moved`
   row in `units.MovementHistory` together; `UnitInstance.CampaignMapTileId` is init-only, so nothing else can
   move a Force. See [intelligence-and-sightings.md](../intelligence-and-sightings.md).
@@ -159,8 +158,7 @@ cost of 1 (`MovementTargetTile.MovementCost`). The seeded values:
 
 So Flat Grassland costs 1, Flat Desert 1.1, Flat Tundra 1.2, Flat Woodland 1.5, Hilly Forest 3, and **Hilly Jungle 4** — the dearest passable tile the seeded terrain can produce.
 
-What a **step** costs is decided by the Force's domain strategy (`GetStepCost`): the tile cost for Air and orbit, the
-tile cost adjusted for rivers for Land, and a flat sailing cost for a ship on a river. See [Rivers](#rivers--built).
+What a **step** costs is decided by the Force's domain strategy (`GetStepCost`): the tile cost for Air and orbit, the tile cost adjusted for rivers for Land, and a flat sailing cost for a ship on a river. See [Rivers](#rivers--built). The Force's [Movement Mode](#movement-mode) then adjusts that whole cost.
 
 ### Rivers — built
 
@@ -223,15 +221,12 @@ How long a tile holds a Force is `MovementTargetTile.TurnsHeld`:
 TurnsHeld = stepCost < remaining ? 0 : floor((stepCost − remaining) ÷ allowance) + 1
 ```
 
-`stepCost` is the step's river-inclusive cost, the same figure the Force is charged. `TurnsHeld` is the number of turn-ends the Force spends standing there before it can leave, and is exactly the turn on
+`stepCost` is the step's cost with rivers and [Movement Mode](#movement-mode) included, the same figure the Force is charged. `TurnsHeld` is the number of turn-ends the Force spends standing there before it can leave, and is exactly the turn on
 which [replenishment](#replenishment--built) brings the balance back above zero. The comparison is not strict
 on `remaining`, because landing on exactly 0 strands a Force for a turn just as debt does. A Force with no
 allowance is held for ever (`int.MaxValue`).
 
-`StepForceHandler` refuses a step whose `TurnsHeld` would exceed **`_MAX_STRANDED_TURNS` (6)**. That refuses
-nothing under the seeded terrain — Hilly Jungle holds even a 1 MP Force for 4 turns — and exists to bound a
-future high-cost biome. It is kept out of `MovementEntryRules` deliberately: a rule that varied with how much
-movement a Force held would make revealed terrain appear and disappear from the map as the Force tired.
+`StepForceHandler` refuses a step whose `TurnsHeld` would exceed **`_MAX_STRANDED_TURNS` (6)**. That refuses nothing under the seeded terrain and exists to bound a future high-cost biome. Hilly Jungle holds a 1 MP Force entering on its full allowance for 4 turns, or 5 in Stealth. Swimming a Medium river to get there in Stealth holds it for 6, the longest possible. It is kept out of `MovementEntryRules` deliberately: a rule that varied with how much movement a Force held would make revealed terrain appear and disappear from the map as the Force tired.
 
 `TurnsHeld` is the single count the step preview and the supply projection are meant to read. Neither exists
 yet.
@@ -332,14 +327,16 @@ A Command moves as one Force: a step takes every Unit in it, and the Command's o
 
 ### Movement Mode
 
-**Built:** each Command has a mode, held in `Command.MovementMode`, and its Player can change it. **Not built:** nothing reads the mode yet, so it changes neither what a step costs (F-82) nor spotting (F-83).
+**Built:** each Command has a mode, held in `Command.MovementMode`. Its Player can change it, and it changes what a step costs. **Not built:** the mode does not affect spotting yet (F-83).
 
-| Mode | Meant for |
-|---|---|
-| `Normal` (the default) | Ordinary travel |
-| `ForcedMarch` | Racing across safe ground: faster, but easier to see and worse at spotting others |
-| `Stealth` | Slipping past or closing in on an enemy: slower, but harder to see |
-| `Unafraid` | Being seen on purpose: always spotted once in Sight |
+| Mode | Step cost | Meant for |
+|---|---|---|
+| `Normal` (the default) | ×1 | Ordinary travel |
+| `ForcedMarch` | ×0.5 | Racing across safe ground: faster, but easier to see and worse at spotting others |
+| `Stealth` | +1 | Slipping past or closing in on an enemy: slower, but harder to see |
+| `Unafraid` | ×1 | Being seen on purpose: always spotted once in Sight |
+
+The mode applies to the whole step cost, rivers included, and a Forced March never takes it below `MINIMUM_STEP_COST` (`MovementStepRules.ApplyMovementMode`). Each step costs what the Force's mode says when it is taken. The charge, the [stranding](#stranding--built) check and the `StepCost` sent to the client are all this figure. `RiverMovementCost` is its difference from what the ground alone would cost in the same mode. Taking resources and founding a Settlement cost the same in every mode.
 
 `PUT /force-orders/movement-mode` (`SetMovementModeHandler`) takes the selected Forces and a mode. Naming any Unit of a Command changes the whole Command, and either every selected Force changes or none does. It costs no movement, can be done any number of times in a Turn, and the mode is kept from Turn to Turn.
 
@@ -356,8 +353,7 @@ This is the campaign map's mode only. The battle map has none yet.
 
 ### Movement modifiers
 
-**Not applied.** No unit bonus, penalty or modifier affects any step today. The tile cost, adjusted for
-[rivers](#rivers--built), is the whole price.
+**Not applied.** No unit bonus, penalty or modifier affects any step today. The tile cost, adjusted for [rivers](#rivers--built) and [Movement Mode](#movement-mode), is the whole price.
 
 Nothing reads modifier data. The `MoveModifier` enum names the intended bonuses (`JungleCrasher`,
 `ForestWalker`, `RiverRunner`, `Amphibious`, `IgnoreHillsPenalty`, `RoadAffinity`, `RailAffinity`,

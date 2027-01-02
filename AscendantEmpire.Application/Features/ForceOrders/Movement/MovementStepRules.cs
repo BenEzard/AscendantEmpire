@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Features.ForceOrders.Movement.Strategies;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 
 namespace AscendantEmpire.Application.Features.ForceOrders.Movement;
@@ -19,6 +20,10 @@ namespace AscendantEmpire.Application.Features.ForceOrders.Movement;
 /// </remarks>
 internal static class MovementStepRules
 {
+    private const decimal _FORCED_MARCH_COST_MULTIPLIER = 0.5m;
+
+    private const decimal _STEALTH_EXTRA_COST = 1m;
+
     /// <summary>
     /// Judges whether a Force of the given domain may take the step.
     /// </summary>
@@ -68,5 +73,18 @@ internal static class MovementStepRules
             ?? throw new InvalidOperationException($"No movement rules are registered for the {movementDomain} domain, so the step cannot be priced.");
 
         return strategy.GetStepCost(step);
+    }
+
+    /// <summary>
+    /// Adjusts a step's whole cost, rivers included, for the mode the Force takes it in.
+    /// </summary>
+    internal static decimal ApplyMovementMode(decimal cost, MovementMode movementMode)
+    {
+        return movementMode switch
+        {
+            MovementMode.ForcedMarch => Math.Max(RiverMovementRules.MINIMUM_STEP_COST, cost * _FORCED_MARCH_COST_MULTIPLIER),
+            MovementMode.Stealth => cost + _STEALTH_EXTRA_COST,
+            _ => cost
+        };
     }
 }

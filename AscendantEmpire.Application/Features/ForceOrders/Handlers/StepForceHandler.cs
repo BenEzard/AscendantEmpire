@@ -91,8 +91,8 @@ internal class StepForceHandler(
     /// actually pays, rather than as a proportion of the tile that a slow Force could never reach whatever it did.
     /// </para>
     /// <para>
-    /// It refuses nothing under the authored terrain — the most expensive tile on the map is Hilly Jungle at 4, which holds even a 1 point Force for
-    /// 4 Turns — and exists to bound a future high-cost biome rather than to shape play today.
+    /// It refuses nothing under the authored terrain — the most expensive step is swimming a Medium river into Hilly Jungle in Stealth at 6, which holds
+    /// even a 1 point Force for 6 Turns — and exists to bound a future high-cost biome rather than to shape play today.
     /// </para>
     /// </remarks>
     private const int _MAX_STRANDED_TURNS = 6;
@@ -381,9 +381,9 @@ internal class StepForceHandler(
             CampaignMovementRemaining = ScaledAmount.FromRaw(slowest.Unit.CampaignMovementRemaining).ToDecimal(),
             CampaignMovementPoints = ScaledAmount.FromRaw(slowest.Profile.CampaignMovementPoints).ToDecimal(),
             StepCost = stepCost,
-            // What the rivers did to the price, as the difference from what the ground alone would have cost. Worked out here rather than asked of the
-            // strategy: the strategy already priced the step, and one subtraction says the same thing for every domain without another rule to keep in step.
-            RiverMovementCost = stepCost - target.MovementCost,
+            // What the rivers did to the price, as the difference from what the ground alone would have cost in the same mode. Worked out here rather than asked
+            // of the strategy: the strategy already priced the step, and one subtraction says the same thing for every domain without another rule to keep in step.
+            RiverMovementCost = stepCost - MovementStepRules.ApplyMovementMode(target.MovementCost, force.Command.MovementMode),
             StartedBattle = startedBattle,
             RiverCrossed = step.Rivers.Crossed,
             RiverAlong = step.Rivers.Along,
@@ -542,15 +542,17 @@ internal class StepForceHandler(
     }
 
     /// <summary>
-    /// What the step costs a Unit: the tile's cost, adjusted for any river crossed or followed as its domain sees it.
+    /// What the step costs a Unit: the tile's cost, adjusted for any river crossed or followed as its domain sees it, then for its Command's Movement Mode.
     /// </summary>
     /// <remarks>The stranding check and the payment both ask here, so the guard can never be weighing a different price from the one charged.</remarks>
     private decimal GetStepCost(SteppingUnit steppingUnit, MovementStep step)
     {
-        return MovementStepRules.GetStepCost(
+        decimal cost = MovementStepRules.GetStepCost(
             movementDomainStrategies,
             steppingUnit.Profile.MovementDomain,
             step with { UnitTagCodes = steppingUnit.Profile.TagCodes });
+
+        return MovementStepRules.ApplyMovementMode(cost, steppingUnit.Unit.Command.MovementMode);
     }
 
     /// <summary>
