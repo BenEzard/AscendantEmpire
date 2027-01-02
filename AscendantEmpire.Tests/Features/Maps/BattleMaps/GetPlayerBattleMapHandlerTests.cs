@@ -19,6 +19,7 @@ using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
 using AscendantEmpire.Domain.Enums.Battle;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Turns;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
@@ -307,6 +308,40 @@ internal class GetPlayerBattleMapHandlerTests : GameSqlServerTestBase
                 InjuredTroops = 10,
                 InitialStrength = 50
             }));
+        }
+    }
+
+    [Test, Description("The Player is told the mode of each of their own Units, and nothing in the response gives away that an enemy in sight has one.")]
+    public async Task ShouldSendTheMovementModeOfOwnUnitsOnlyAsync()
+    {
+        Dictionary<int, MovementMode> modesByUnitId = [];
+
+        foreach (MovementMode mode in Enum.GetValues<MovementMode>())
+        {
+            modesByUnitId.Add(await AddUnitAsync(_playerId, x: 4 + (int)mode, y: 9), mode);
+        }
+
+        int enemyId = await AddUnitAsync(_enemyPlayerId, x: 5, y: 10);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            foreach (BattleUnit piece in await context.BattleUnits.ToListAsync())
+            {
+                piece.MovementMode = modesByUnitId.GetValueOrDefault(piece.UnitInstanceId, MovementMode.Stealth);
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        PlayerBattleMapView view = await ReadAsync();
+        int enemyBattleUnitId = await BattleUnitIdAsync(enemyId);
+        string[] enemiesJson = [.. view.Observers.SelectMany(observer => observer.Enemies).Select(enemy => JsonSerializer.Serialize(enemy, enemy.GetType()))];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(view.Units.ToDictionary(unit => unit.UnitInstanceId, unit => unit.MovementMode), Is.EquivalentTo(modesByUnitId));
+            Assert.That(enemiesJson, Is.Not.Empty.And.All.Contains($"\"Id\":{enemyBattleUnitId},"));
+            Assert.That(enemiesJson, Has.None.Contains(nameof(MovementMode)));
         }
     }
 

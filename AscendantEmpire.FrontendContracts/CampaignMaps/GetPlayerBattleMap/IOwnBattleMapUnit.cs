@@ -1,3 +1,5 @@
+using AscendantEmpire.Domain.Enums.Forces;
+
 namespace AscendantEmpire.FrontendContracts.CampaignMaps.GetPlayerBattleMap;
 
 /// <summary>
@@ -21,4 +23,7 @@ public interface IOwnBattleMapUnit : IBattleMapUnit
 
     /// <summary>The movement it opens each battle round with.</summary>
     decimal BattleMovementPoints { get; }
+
+    /// <summary>How its group travels, which can differ from the other groups of its Command.</summary>
+    MovementMode MovementMode { get; }
 }

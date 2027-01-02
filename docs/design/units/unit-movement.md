@@ -351,7 +351,7 @@ The order is refused when:
 
 A new Force is Normal. Each Force a [split](military-organisation.md#who-leads-each-force) makes keeps the original's mode and the modes it acted in, and so do a camp's builder and the party it left.
 
-This is the campaign map's mode only. The battle map has none yet.
+In a Battle each group has [a mode of its own](#movement-mode-on-the-battle-map).
 
 ### Movement modifiers
 
@@ -535,6 +535,18 @@ Who saw a step is worked out as it is made, from where the other Players' Forces
 
 Each step also updates the `Battle` row, so a step and a deployment, or two steps, sent at the same moment cannot put two Forces on one tile. The step itself explores nothing: the client reads the battle map again after each one, and that read explores what the Force now sees. It sends no second step until the read is back.
 
+### Movement Mode on the battle map
+
+**Built:** each group has its own [mode](#movement-mode), held in `BattleUnit.MovementMode`, so groups of one Command can be in different modes. **Nothing reads it yet:** step costs (F-107) and detection (F-108) are the same in every mode.
+
+Every `BattleUnit` starts the Battle in its Command's campaign mode, or `Unafraid` if it is building. Changing it never changes `Command.MovementMode`, which applies again when the Battle ends. [Dividing, rejoining and splitting](../battle-map/combat.md#dividing-a-command-or-a-unit) all keep the mode.
+
+`PUT /force-orders/battle-movement-mode` (`SetBattleMovementModeHandler`) takes any `BattleUnit` of the group and a mode, and changes the whole group. It costs no battle movement and can be done any number of times in a battle turn. The order is refused when:
+
+- it is not the Player's own battle turn, or the group belongs to another Player;
+- the group is not deployed, or has no troops left;
+- the mode is Stealth and a Unit of the group with troops left has the `conspicuous` tag. The refusal is worded as on the campaign map, and the other groups of its Command are not affected.
+
 ### Tile cost
 
 **Built.** `BattleMovementRules.EvaluateStep` prices a step for one Unit, or refuses it with a reason the Player can read. It holds every number below.
@@ -626,9 +638,9 @@ A half point does not buy half a move: on open ground, 6.5 is six tiles with 0.5
 
 ### What the client is told — built
 
-The battle map read (`GetPlayerBattleMapHandler`) carries battle movement for the Player's own Units only, never an enemy's. The campaign map carries none. Figures are decimal in the response.
+The battle map read (`GetPlayerBattleMapHandler`) carries battle movement and the battle's Movement Mode for the Player's own Units only, never an enemy's. The campaign map carries neither. Figures are decimal in the response.
 
-- Each Unit on the map has `BattleMovementRemaining` and `BattleMovementPoints`, its allowance.
+- Each Unit on the map has `BattleMovementRemaining` and `BattleMovementPoints`, its allowance, and the `MovementMode` of its group. Units waiting to be deployed have none of these.
 - `GroupSteps` has one entry for each group on the map, with the ids of its Units, a step for each explored tile around it, and the actions its toolbar offers. Unexplored tiles are left out.
 
 | Step field | Type | Meaning |

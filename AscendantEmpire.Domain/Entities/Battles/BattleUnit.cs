@@ -1,5 +1,6 @@
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Forces;
 
 namespace AscendantEmpire.Domain.Entities.Battles;
 
@@ -47,6 +48,14 @@ public class BattleUnit
     /// Raw Scale 1,000, matching <see cref="CompiledUnitTemplate.BattlefieldMovementPoints"/>. Filled by <c>ReplenishBattleMovement</c> as each Round opens. Nothing carries over.
     /// </remarks>
     public long BattleMovementRemaining { get; set; }
+
+    /// <summary>
+    /// How it travels on the battle map, the same for its whole group.
+    /// </summary>
+    /// <remarks>
+    /// Starts as its <see cref="Command.MovementMode"/>, which a change here never touches.
+    /// </remarks>
+    public MovementMode MovementMode { get; set; }
 
     public Battle Battle { get; set; } = null!;
 

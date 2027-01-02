@@ -164,7 +164,8 @@ internal class SetBattleGroupsHandler(ILogger<SetBattleGroupsHandler> logger, ID
                 Size = placed.Piece.Size,
                 HealthyCount = share.Healthy,
                 InjuredCount = share.Injured,
-                BattleMovementRemaining = waiting[0].BattleMovementRemaining
+                BattleMovementRemaining = waiting[0].BattleMovementRemaining,
+                MovementMode = waiting[0].MovementMode
             }));
         }
 

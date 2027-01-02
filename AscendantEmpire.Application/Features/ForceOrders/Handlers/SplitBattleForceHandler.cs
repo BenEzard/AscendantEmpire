@@ -302,7 +302,13 @@ internal class SplitBattleForceHandler(
 
             foreach (CutPiece piece in cut)
             {
-                row ??= context.BattleUnits.Add(new BattleUnit { BattleId = source.BattleId, UnitInstance = source.UnitInstance, BattleMapTileId = source.BattleMapTileId }).Entity;
+                row ??= context.BattleUnits.Add(new BattleUnit
+                {
+                    BattleId = source.BattleId,
+                    UnitInstance = source.UnitInstance,
+                    BattleMapTileId = source.BattleMapTileId,
+                    MovementMode = source.MovementMode
+                }).Entity;
                 row.Size = piece.Size;
                 row.HealthyCount = piece.Troops.Healthy;
                 row.InjuredCount = piece.Troops.Injured;

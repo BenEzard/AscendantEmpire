@@ -14,11 +14,13 @@ using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Maps.BattleMaps;
 using AscendantEmpire.Domain.Entities.Maps.CampaignMaps;
+using AscendantEmpire.Domain.Entities.Structures;
 using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Battle;
 using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
+using AscendantEmpire.Domain.Enums.Structures;
 using AscendantEmpire.Domain.Enums.Turns;
 using AscendantEmpire.Tests.Features.Turns.Services;
 
@@ -560,6 +562,80 @@ internal class BattleEngagementServicePersistenceTests : GameSqlServerTestBase
             Assert.That(groupNumbersByUnitId[attackers[1].Id], Is.Not.EqualTo(groupNumbersByUnitId[attackers[0].Id]));
             Assert.That(groupNumbersByUnitId[attackers[2].Id], Is.EqualTo(groupNumbersByUnitId[attackers[0].Id]));
         }
+    }
+
+    [Test, Description("Every Unit starts in its Command's campaign mode, whichever that is, except a builder, which is Unafraid whatever its Command holds.")]
+    public async Task ShouldStartEachUnitInItsCommandsMovementModeAsync()
+    {
+        Dictionary<int, MovementMode> expectedModes;
+        ServiceResult<int> result;
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            BattleEngagement engagement = await EngagementAsync(context, _playerTurnId, MoveDirection.East);
+            int templateId = engagement.Attackers.Single().UnitTemplateId;
+
+            UnitInstance[] attackers = [.. Enum.GetValues<MovementMode>().Select(mode => NewSettlerInMode(_attackingPlayerId, templateId, mode))];
+            UnitInstance builder = NewSettlerInMode(_defendingPlayerId, templateId, MovementMode.Stealth);
+            builder.BuildingStructureInstance = NewBuildingSite();
+
+            context.UnitInstances.AddRange([.. attackers, builder]);
+            await context.SaveChangesAsync();
+
+            expectedModes = attackers.ToDictionary(attacker => attacker.Id, attacker => attacker.Command!.MovementMode);
+            expectedModes.Add(builder.Id, MovementMode.Unafraid);
+
+            result = await BuildService(RealBattleWriter()).CommenceAsync(context, engagement with
+            {
+                Attackers = attackers,
+                Defenders = [builder],
+                StepDirectionsByAttackerId = attackers.ToDictionary(attacker => attacker.Id, _ => MoveDirection.East)
+            });
+        }
+
+        Assert.That(result.HasSucceeded, Is.True, () => FailureOf(result));
+
+        await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();
+
+        Assert.That(await verify.BattleUnits.ToDictionaryAsync(unit => unit.UnitInstanceId, unit => unit.MovementMode), Is.EquivalentTo(expectedModes));
+    }
+
+    private UnitInstance NewSettlerInMode(int playerId, int templateId, MovementMode mode)
+    {
+        UnitInstance unit = NewSettler(playerId, _targetTileId, templateId);
+        unit.Command!.MovementMode = mode;
+
+        return unit;
+    }
+
+    private StructureInstance NewBuildingSite()
+    {
+        return new StructureInstance
+        {
+            GameId = _gameId,
+            CampaignMapTileId = _targetTileId,
+            Structure = new Structure
+            {
+                Code = "building_site",
+                Name = "Building Site",
+                RequiresSlotType = TileSlotType.Primary,
+                AllowedPositions = PositionOnTile.WholeTile,
+                CanBeBuiltOnCampaignMap = true,
+                CanBeBuiltOnBattleMap = false,
+                DualMapBuildTrigger = false,
+                BuildPointsRequired = 100,
+                SightRange = 2,
+                SightDirection = DetectionDirection.FullRadius,
+                Asserts = StructureAssertion.Owned,
+                MapImagePath = "site.png",
+                FullImagePath = "site-full.png"
+            },
+            SlotType = TileSlotType.Primary,
+            Position = PositionOnTile.WholeTile,
+            OwnedByPlayerId = _defendingPlayerId,
+            CreatedOnTurnId = 0,
+            BuildPointsPerTurn = 10
+        };
     }
 
     /// <summary>

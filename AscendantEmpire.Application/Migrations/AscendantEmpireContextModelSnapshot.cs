@@ -936,6 +936,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("InjuredCount")
                         .HasColumnType("int");
 
+                    b.Property<int>("MovementMode")
+                        .HasColumnType("int");
+
                     b.Property<int>("Size")
                         .HasColumnType("int");
 

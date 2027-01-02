@@ -156,6 +156,7 @@ A Player can divide a Command, or a single unit, into groups before deploying it
 - Troops and wounded are shared out by size, as in a campaign split. A piece left with no troops is refused.
 - It is free, needs no turn and can be changed until a group is deployed. A deployed piece keeps its troops, and changes group only by being split on the map. What is still waiting can be divided again, but cannot join a group that is already on the map.
 - No cargo moves, and Carrying Capacity is not checked.
+- Each group has its own [Movement Mode](../units/unit-movement.md#movement-mode-on-the-battle-map), which can be changed only once it is deployed. What is waiting therefore shares its Command's mode, and keeps it however it is divided or rejoined.
 - `PUT /force-orders/battle-groups` (`SetBattleGroupsHandler`) takes the pieces of each group, each a unit id and a size, which together must be everything the Force has undeployed. The first group takes the null number where it is free, and one group for each Unit Type puts the Force back together. The undeployed `BattleUnit` rows are replaced in one save, and no `ForceOrder` is recorded.
 
 A deployed Force can be split again on the battle map, with the Split action in the toolbar of the selected Force. It is offered to a group of several units, and to a lone commissioned unit with formations to cut:
@@ -164,6 +165,7 @@ A deployed Force can be split again on the battle map, with the Split action in 
 - Exactly one part stays where it is. Each other part goes to a neighbouring tile of its own, so nine parts are the most. The tiles are judged as for a [step](../units/unit-movement.md#stepping-a-force-on-the-battle-map--built), but only for the units in that part, so ground closed to horses is still open to a part on foot. A formation is judged as the unit it is cut from.
 - Every unit in the group pays 1 battle movement, including those that stay. Each piece of a unit that is cut starts with the movement the unit had left and pays for itself. A unit or piece that moves also pays what its [step](../units/unit-movement.md#stepping-a-force-on-the-battle-map--built) would normally cost, and cannot go to a tile when it lacks the movement for both. As with a step, a unit with its full allowance can always go one tile, for everything it has.
 - `POST /force-orders/battle-split` (`SplitBattleForceHandler`) takes the pieces of each part, each a `BattleUnit` id and a size, and the direction it goes, which is null for the part that stays. Together the pieces must be the whole group at its full size, so an order sent twice is refused the second time. The piece that stays keeps its `BattleUnit`, or the first piece does when none stays, and every other piece is a new one. A part that moves is recorded as a step and takes the lowest group number that nothing else in the Command has. If anything is refused, nothing changes.
+- Every part keeps the Movement Mode the group had.
 
 The dialogs for both are in [Splitting](battle-map-interface.md#splitting).
 
@@ -179,6 +181,7 @@ Splitting and merging during the battle let the Player react to what happens on 
 - **Who:** only parts of the same unit. Two different units may have different veterancy, and would have to come apart again after the battle with their losses kept separately.
 - **Cost:** the step, plus 1 battle movement for every part involved, the same as a split. If it were free, units could scatter and regroup every turn at no cost.
 - **Movement:** the merged group has the lowest movement left of its parts, so merging never restores any.
+- **Movement Mode:** the merged group takes the most visible mode of its parts: Unafraid, then Forced March, Normal and Stealth. Merging therefore never hides a part that was easier to see.
 - **Cap:** refused when the total would be over the [troop cap](#troop-cap).
 - **Losses:** healthy and wounded troops are added up, so a part of 50 that is down to 40 and another that is still at 50 make a unit of 100 with 90 troops left.
 

@@ -6,11 +6,13 @@ using AscendantEmpire.Application.Features.Maps.BattleMaps;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Services;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Battle;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 
 using Microsoft.EntityFrameworkCore;
@@ -150,6 +152,11 @@ internal sealed class BattleEngagementService(
 
             Dictionary<int, int?> groupNumbersByUnitId = BattleTileRules.GetStartingGroupNumbers(attackers.Concat(defenders));
 
+            int[] commandIds = [.. attackers.Concat(defenders).Select(unit => unit.CommandId).Distinct()];
+            Dictionary<int, MovementMode> modesByCommandId = await context.Commands
+                .Where(command => commandIds.Contains(command.Id))
+                .ToDictionaryAsync(command => command.Id, command => command.MovementMode, cancelToken);
+
             // Nobody is given a battle map tile: each Force waits to be deployed. Staged on the caller's tracked Forces and saved by the lifecycle writer below, with the Battle itself.
             // Their battle movement is left at none, because opening Round 1 below fills it.
             foreach (UnitInstance unit in attackers.Concat(defenders))
@@ -164,7 +171,8 @@ internal sealed class BattleEngagementService(
                     BattleGroupNumber = groupNumbersByUnitId[unit.Id],
                     Size = unit.InitialStrength,
                     HealthyCount = unit.HealthyCount,
-                    InjuredCount = unit.InjuredCount
+                    InjuredCount = unit.InjuredCount,
+                    MovementMode = MovementModeRules.CurrentMode(modesByCommandId[unit.CommandId], isBuilding: unit.BuildingStructureInstanceId is not null)
                 });
             }
 

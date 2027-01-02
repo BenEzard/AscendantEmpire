@@ -13,6 +13,7 @@ using AscendantEmpire.BackendContracts.ForceOrders.GetForceContextActions;
 using AscendantEmpire.BackendContracts.ForceOrders.InitiateBattle;
 using AscendantEmpire.BackendContracts.ForceOrders.MakeContact;
 using AscendantEmpire.BackendContracts.ForceOrders.MoveForces;
+using AscendantEmpire.BackendContracts.ForceOrders.SetBattleMovementMode;
 using AscendantEmpire.BackendContracts.ForceOrders.SetMovementMode;
 using AscendantEmpire.BackendContracts.ForceOrders.SettleForce;
 using AscendantEmpire.BackendContracts.ForceOrders.SplitBattleForce;
@@ -608,6 +609,35 @@ public class ForceOrdersController : ControllerBase
         }
 
         ServiceResultBase response = await mediator.Send(new StepBattleForceRequest(gameId, playerId, request.BattleUnitId, request.Direction), cancelToken);
+
+        return response.ToActionResult();
+    }
+
+    /// <summary>
+    /// Change how a deployed Command, or one of its groups, travels on the battle map.
+    /// </summary>
+    /// <remarks>
+    /// Allowed only during the caller's own battle turn. It costs no movement and can be changed any number of times. The Command's other groups and its campaign mode are not changed.
+    /// </remarks>
+    /// <response code="204">The whole group is in the new mode</response>
+    /// <response code="400">Validation error, it is not the caller's battle turn, the Force is not on the map, or it is too conspicuous for Stealth</response>
+    /// <response code="403">The caller has not entered a game, or does not own the Force</response>
+    /// <response code="404">The Force is not in this game</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpPut("battle-movement-mode")]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> SetBattleMovementModeAsync([FromServices] IMediator mediator, [FromBody] SetBattleMovementModeDto request, CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResultBase response = await mediator.Send(new SetBattleMovementModeRequest(gameId, playerId, request.BattleUnitId, request.MovementMode), cancelToken);
 
         return response.ToActionResult();
     }

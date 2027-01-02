@@ -4,7 +4,6 @@ using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Turns.Services;
 using AscendantEmpire.Application.Features.Units.Classes;
-using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Forces;
 
@@ -146,14 +145,6 @@ internal class SetMovementModeHandler(
         }
 
         // Only Units with troops, as in the spotting roll.
-        int[] templateIds = [.. units.Where(unit => unit.HealthyCount + unit.InjuredCount > 0).Select(unit => unit.UnitTemplateId).Distinct()];
-
-        string? conspicuousUnitName = await context.CompiledUnitTemplates
-            .Where(compiled => templateIds.Contains(compiled.UnitTemplateId))
-            .Where(compiled => compiled.Capabilities.Any(capability => capability.TagCode == CapabilityTagCodes.CONSPICUOUS))
-            .Select(compiled => compiled.DisplayName)
-            .FirstOrDefaultAsync(cancelToken);
-
-        return conspicuousUnitName is null ? null : $"{conspicuousUnitName} is too conspicuous to hide, so its force cannot use Stealth.";
+        return await StealthRefusalQuery.GetRefusalAsync(context, units.Where(unit => unit.HealthyCount + unit.InjuredCount > 0).Select(unit => unit.UnitTemplateId), cancelToken);
     }
 }

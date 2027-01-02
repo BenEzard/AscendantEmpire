@@ -1,7 +1,7 @@
 namespace AscendantEmpire.Domain.Enums.Forces;
 
 /// <summary>
-/// How a Force travels on the campaign map, trading speed, hiding and spotting against each other.
+/// How a Force travels on either map, trading speed, hiding and spotting against each other.
 /// </summary>
 public enum MovementMode
 {

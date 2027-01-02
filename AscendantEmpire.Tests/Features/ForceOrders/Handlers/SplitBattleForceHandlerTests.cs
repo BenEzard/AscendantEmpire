@@ -14,6 +14,7 @@ using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Turns;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
@@ -123,6 +124,20 @@ internal class SplitBattleForceHandlerTests : InMemoryTestBase
             }));
             Assert.That(history, Is.EqualTo(new[] { (502, 9), (503, 10) }));
         }
+    }
+
+    [Test, Description("Every part keeps the mode the group had, whether it is a whole Unit, a new piece or what stays.")]
+    public async Task ShouldKeepTheMovementModeInEveryPartAsync([Values] MovementMode mode)
+    {
+        BattleUnit[] pieces = [BuildPiece(1), BuildPiece(2)];
+        Array.ForEach(pieces, piece => piece.MovementMode = mode);
+        await AddPiecesAsync(pieces);
+
+        await SplitAsync(CutPart(null, (501, 30)), CutPart(MoveDirection.East, (501, 20)), Part(MoveDirection.North, 502));
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        Assert.That(await context.BattleUnits.Select(piece => piece.MovementMode).ToListAsync(), Is.EqualTo(new[] { mode, mode, mode }));
     }
 
     [Test, Description("However a Unit is cut, no troops are made or lost, each piece pays from what the Unit had left, and each step is recorded against the piece that took it.")]

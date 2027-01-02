@@ -305,6 +305,7 @@ internal sealed class GetPlayerBattleMapHandler(
                 unit.InjuredCount,
                 unit.Size,
                 unit.BattleMovementRemaining,
+                unit.MovementMode,
                 unit.UnitInstance.UnitTemplate.Compiled!.BattlefieldMovementPoints,
                 SightRaw = unit.UnitInstance.UnitTemplate.Compiled!.TotalSight
             })
@@ -341,7 +342,8 @@ internal sealed class GetPlayerBattleMapHandler(
                 InjuredTroops = row.InjuredCount,
                 InitialStrength = row.Size,
                 BattleMovementRemaining = ScaledAmount.FromRaw(row.BattleMovementRemaining).ToDecimal(),
-                BattleMovementPoints = ScaledAmount.FromRaw(row.BattlefieldMovementPoints).ToDecimal()
+                BattleMovementPoints = ScaledAmount.FromRaw(row.BattlefieldMovementPoints).ToDecimal(),
+                MovementMode = row.MovementMode
             };
 
             units.Add(new UnitOnMap(details, position, row.SightRaw));
@@ -407,7 +409,7 @@ internal sealed class GetPlayerBattleMapHandler(
     }
 
     /// <summary>
-    /// The same Unit without its Command, its movement or which Unit it is a piece of, which are not for its enemies to know.
+    /// The same Unit without its Command, its movement, its Movement Mode or which Unit it is a piece of, which are not for its enemies to know.
     /// </summary>
     private static BattleMapUnit ToEnemy(OwnBattleMapUnit unit)
     {

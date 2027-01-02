@@ -9,6 +9,7 @@ using AscendantEmpire.BackendContracts.Military.GetOrganisationStructure;
 using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
 using Microsoft.EntityFrameworkCore;
@@ -134,6 +135,29 @@ internal class SetBattleGroupsHandlerTests : InMemoryTestBase
         {
             Assert.That(Describe(pieces), Is.EqualTo("1::50 2::50"));
             Assert.That((pieces[0].HealthyCount, pieces[0].InjuredCount), Is.EqualTo((32, 8)));
+        }
+    }
+
+    [Test, Description("Dividing and rejoining replaces the rows, so each new one has to be given the mode the Force waits in.")]
+    public async Task ShouldKeepTheMovementModeAsync([Values] MovementMode mode, [Values("1:50", "1:20|1:30")] string regrouped)
+    {
+        await AddUnitsAsync(BuildUnit(1));
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            (await context.BattleUnits.SingleAsync()).MovementMode = mode;
+            await context.SaveChangesAsync();
+        }
+
+        await SetGroupsAsync("1:10|1:40");
+        await SetGroupsAsync(regrouped);
+
+        BattleUnit[] pieces = await ReadPiecesAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(pieces, Has.Length.EqualTo(regrouped.Split('|').Length));
+            Assert.That(pieces.Select(piece => piece.MovementMode), Is.All.EqualTo(mode));
         }
     }
 
