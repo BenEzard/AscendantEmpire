@@ -76,7 +76,7 @@ Every animal requires research to extract. A hunting technology grants both the 
 
 | Technology | Meats | Animals on the map |
 | --- | --- | --- |
-| Small Game Hunting | Poultry, Small Game Meat | Game birds |
+| Small Game Hunting | Poultry, Small Game Meat | Game birds, junglefowl |
 | Medium Game Hunting | Mutton, Goat Meat, Pork, Venison, Canine Meat | Wild sheep, ibex, wild boar |
 | Large Game Hunting | Equine Meat, Camelid Meat, Beef, Big Game Meat | Bison, camel, horse, donkey, elephant |
 

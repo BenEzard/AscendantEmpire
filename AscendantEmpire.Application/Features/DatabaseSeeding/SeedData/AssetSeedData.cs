@@ -89,6 +89,7 @@ internal static class AssetSeedData
     public const string BEEF = "Foodstuffs.Meat.Beef";
     public const string ELEPHANT = "Livestock.Livestock.Elephant";
     public const string BIG_GAME_MEAT = "Foodstuffs.Meat.BigGameMeat";
+    public const string CHICKEN = "Livestock.Livestock.Chicken";
     public const string POULTRY = "Foodstuffs.Meat.Poultry";
 
     /// <summary>
@@ -957,6 +958,16 @@ internal static class AssetSeedData
                             IconPath = "/resources/animals/boar_40px.png",
                             StorageClassCode = StorageClassSeedData.PENS,
                             Description = "A stout forager of the woodland that thrives on scraps and mast. Bred for meat, fat and hides, and quick to fill a sty.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
+                            Code = CHICKEN,
+                            DisplayName = "Chicken",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
+                            IconPath = "/resources/animals/chicken_40px.png",
+                            StorageClassCode = StorageClassSeedData.PENS,
+                            Description = "A small, busy fowl of jungle stock that lives on scraps and grain. Bred for eggs, meat and feathers, and quick to fill a yard.",
                             IsNaturallyOccurring = true
                         },
                         new UpsertAssetDto

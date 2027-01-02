@@ -975,7 +975,8 @@ internal static class TechnologySeedData
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.POULTRY },
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.EGGS },
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.FEATHERS },
-                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "game-birds" }
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "game-birds" },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "junglefowl" }
                 ],
                 YieldModifierGrants =
                 [
@@ -1783,7 +1784,8 @@ internal static class TechnologySeedData
                 ],
                 MapResourceYieldGrants =
                 [
-                    new UpsertTechnologyMapResourceYieldGrantDto { MapResourceTypeCode = "game-birds", MaximumBonusPercent = 10 }
+                    new UpsertTechnologyMapResourceYieldGrantDto { MapResourceTypeCode = "game-birds", MaximumBonusPercent = 10 },
+                    new UpsertTechnologyMapResourceYieldGrantDto { MapResourceTypeCode = "junglefowl", MaximumBonusPercent = 10 }
                 ]
             },
             new UpsertTechnologyDto
