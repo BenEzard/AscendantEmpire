@@ -330,6 +330,30 @@ A Command moves as one Force: a step takes every Unit in it, and the Command's o
 
 **Design, not built.** Where a Unit cannot enter a tile, the player can **separate** it from the Command and move the rest.
 
+### Movement Mode
+
+**Built:** each Command has a mode, held in `Command.MovementMode`, and its Player can change it. **Not built:** nothing reads the mode yet, so it changes neither what a step costs (F-82) nor spotting (F-83).
+
+| Mode | Meant for |
+|---|---|
+| `Normal` (the default) | Ordinary travel |
+| `ForcedMarch` | Racing across safe ground: faster, but easier to see and worse at spotting others |
+| `Stealth` | Slipping past or closing in on an enemy: slower, but harder to see |
+| `Unafraid` | Being seen on purpose: always spotted once in Sight |
+
+`PUT /force-orders/movement-mode` (`SetMovementModeHandler`) takes the selected Forces and a mode. Naming any Unit of a Command changes the whole Command, and either every selected Force changes or none does. It costs no movement, can be done any number of times in a Turn, and the mode is kept from Turn to Turn.
+
+The order is refused when:
+
+- it is not the Player's own Turn, or a Force belongs to another Player;
+- a Force is in battle;
+- a Force is building. **A builder is always Unafraid**, whatever mode it was in. It returns to that mode if the building is cancelled;
+- the mode is Stealth and any Unit with troops left in a selected Command has the `conspicuous` tag. The refusal names the design.
+
+A new Force is Normal. Each Force a [split](military-organisation.md#who-leads-each-force) makes keeps the original's mode, and so do a camp's builder and the party it left.
+
+This is the campaign map's mode only. The battle map has none yet.
+
 ### Movement modifiers
 
 **Not applied.** No unit bonus, penalty or modifier affects any step today. The tile cost, adjusted for
@@ -373,6 +397,7 @@ The campaign map read (`PlayerForce` → `ObservedForce` → `IForceStub` / `DTF
 | `HasCampaignMovementRemaining` | `bool?` | `CampaignMovementRemaining > 0` |
 | `CampaignMovementRemaining` | `decimal?` | What is left, in decimal MP. May be negative or above the allowance. |
 | `CampaignMovementPoints` | `decimal?` | The allowance, as the denominator for the figure above. |
+| `MovementMode` | `string?` | The Force's [mode](#movement-mode), by name. `Unafraid` while it is building. The client does not use it yet (F-84). |
 
 **All of them are `null` for a Force the viewer does not own.** How far an enemy can still move is intel the vision rules never granted; seeing that a Force is standing there is one thing, knowing whether it can still act is another. The client normalizer defaults a missing `hasCampaignMovementRemaining` to `true`, so nothing is faded on no evidence, and leaves the numbers `null`, so nothing is shown.
 

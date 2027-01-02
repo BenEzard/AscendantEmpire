@@ -1,5 +1,6 @@
 ﻿using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 
 namespace AscendantEmpire.BackendContracts.Units.GetPlayerForces;
@@ -70,6 +71,12 @@ public class PlayerForce
     /// This Force's full movement allowance for a turn, from its compiled template.
     /// </summary>
     public decimal CampaignMovementPoints { get; set; }
+
+    /// <summary>
+    /// How this Force travels on the campaign map. Always Unafraid while it is building.
+    /// </summary>
+    /// <remarks>Set only by the by-location read. Unmasked here, like the movement figures.</remarks>
+    public MovementMode MovementMode { get; set; }
 
     /// <summary>
     /// The Settlement this Force is building, or <c>null</c> when it is not building one.

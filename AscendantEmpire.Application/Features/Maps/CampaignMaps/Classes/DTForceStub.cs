@@ -1,4 +1,5 @@
 ﻿using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.FrontendContracts.CampaignMaps;
 
 namespace AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
@@ -17,5 +18,6 @@ public class DTForceStub : IForceStub
     public bool? HasCampaignMovementRemaining { get; set; }
     public decimal? CampaignMovementRemaining { get; set; }
     public decimal? CampaignMovementPoints { get; set; }
+    public MovementMode? MovementMode { get; set; }
     public IForceBuildingProgress? Building { get; set; }
 }

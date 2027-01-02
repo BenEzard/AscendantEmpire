@@ -358,7 +358,13 @@ internal class SplitFormationsHandler(
 
         foreach (List<UnitInstance> group in groups)
         {
-            Command command = unusedCommand ?? new Command { GameId = group[0].GameId, OwnerPlayerId = group[0].PlayerId, CampaignMapTileId = group[0].CampaignMapTileId };
+            Command command = unusedCommand ?? new Command
+            {
+                GameId = group[0].GameId,
+                OwnerPlayerId = group[0].PlayerId,
+                CampaignMapTileId = group[0].CampaignMapTileId,
+                MovementMode = originalCommand?.MovementMode ?? MovementMode.Normal
+            };
             unusedCommand = null;
 
             foreach (UnitInstance unit in group)

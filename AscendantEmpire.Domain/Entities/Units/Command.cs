@@ -1,4 +1,5 @@
 using AscendantEmpire.Domain.Entities.Games;
+using AscendantEmpire.Domain.Enums.Forces;
 
 using System.ComponentModel.DataAnnotations;
 
@@ -45,6 +46,14 @@ public class Command
     /// </summary>
     [MaxLength(NAME_MAX_LENGTH)]
     public string? Name { get; set; }
+
+    /// <summary>
+    /// How this Command travels on the campaign map, kept until its Player changes it.
+    /// </summary>
+    /// <remarks>
+    /// A Command that is building counts as <see cref="Enums.Forces.MovementMode.Unafraid"/> whatever this holds, and returns to this if the building is cancelled.
+    /// </remarks>
+    public MovementMode MovementMode { get; set; }
 
     public GameIndex Game { get; set; } = null!;
     public Player Player { get; set; } = null!;

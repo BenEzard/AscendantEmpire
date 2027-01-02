@@ -2,6 +2,7 @@
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.FrontendContracts.CampaignMaps;
@@ -139,6 +140,14 @@ internal class ObserverSightPresentationTests
         IForceStub force = MapOne(tile).Forces!.Single();
 
         Assert.That((force.CommandId, force.ForceName), Is.EqualTo((40, "Vanguard")));
+    }
+
+    [Test, Description("A Force's mode reaches the client, and a masked one stays masked rather than reading as Normal.")]
+    public void ShouldCarryTheMovementModeThroughTheMapping([Values] MovementMode? mode)
+    {
+        ObservedCampaignTile tile = TileWith(ownership: null) with { Forces = [new ObservedForce { Id = 5, ForceName = "Vanguard", MovementMode = mode }] };
+
+        Assert.That(MapOne(tile).Forces!.Single().MovementMode, Is.EqualTo(mode));
     }
 
     [Test, Description("A settlement's tier and id reach the client, rather than being dropped by the hand-written mapping and leaving the Settlement Manager without its title or its territory.")]

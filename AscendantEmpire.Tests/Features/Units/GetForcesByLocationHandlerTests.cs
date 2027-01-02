@@ -9,16 +9,18 @@ using AscendantEmpire.Domain.Entities.Structures;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AscendantEmpire.Tests.Features.Units;
 
 /// <summary>
-/// Tests for <see cref="GetForcesByLocationHandler"/>: what it reports about the Settlement a Force is building.
+/// Tests for <see cref="GetForcesByLocationHandler"/>: what it reports about the Settlement a Force is building, and the mode it is in.
 /// </summary>
 /// <remarks>On the in-memory tier: the read projects only scalars off the compiled template. That a rival's figures are masked is the map read's business.</remarks>
 [TestFixture]
@@ -64,6 +66,30 @@ internal class GetForcesByLocationHandlerTests : InMemoryTestBase
         IReadOnlyCollection<PlayerForce> forces = await HandleAsync();
 
         Assert.That(forces.Single(force => force.UnitInstanceId == _IDLE_FORCE_ID).Building, Is.Null);
+    }
+
+    [Test, Description("Builders are always Unafraid, whatever mode they were in when they started, while any other Force is in the mode it was given.")]
+    public async Task ShouldReportABuilderAsUnafraidAsync([Values] MovementMode given)
+    {
+        await SeedAsync();
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            foreach (Command command in await context.Commands.ToListAsync())
+            {
+                command.MovementMode = given;
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        IReadOnlyCollection<PlayerForce> forces = await HandleAsync();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(forces.Single(force => force.UnitInstanceId == _BUILDER_ID).MovementMode, Is.EqualTo(MovementMode.Unafraid));
+            Assert.That(forces.Single(force => force.UnitInstanceId == _IDLE_FORCE_ID).MovementMode, Is.EqualTo(given));
+        }
     }
 
     private async Task<IReadOnlyCollection<PlayerForce>> HandleAsync()

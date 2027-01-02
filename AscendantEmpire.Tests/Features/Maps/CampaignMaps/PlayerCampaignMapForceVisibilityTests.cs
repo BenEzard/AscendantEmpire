@@ -18,6 +18,7 @@ using AscendantEmpire.Domain.Entities.Settlements;
 using AscendantEmpire.Domain.Entities.Structures;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Settlements;
 using AscendantEmpire.Domain.Enums.Structures;
@@ -258,7 +259,7 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
         }
     }
 
-    [Test, Description("A Force's remaining movement is reported to the player who owns it and masked to null for a rival's Force standing in sight.")]
+    [Test, Description("A Force's remaining movement and mode are reported to the player who owns it and masked to null for a rival's Force standing in sight.")]
     public async Task ReportedForcesCarryOwnMovementAndMaskARivalsAsync()
     {
         int gameId = await SetupSecondGameAsync();
@@ -297,6 +298,13 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
         setup.Entry(rivalForce).Property(f => f.CampaignMapTileId).CurrentValue = movingForce.CampaignMapTileId;
         rivalForce.CampaignMovementRemaining = ScaledAmount.Scale;
 
+        int[] commandIds = [movingForce.CommandId, rivalForce.CommandId];
+
+        foreach (Command command in await setup.Commands.Where(command => commandIds.Contains(command.Id)).ToListAsync())
+        {
+            command.MovementMode = MovementMode.ForcedMarch;
+        }
+
         await setup.SaveChangesAsync();
 
         // Spotted, so the masking is what decides the answer rather than the rival being hidden altogether.
@@ -331,6 +339,9 @@ internal class PlayerCampaignMapForceVisibilityTests : GameSqlServerTestBase
             Assert.That(reportedRivalForce, Is.Not.Null, "The rival Force is standing on the viewer's own tile, so it is in sight.");
             Assert.That(reportedRivalForce!.HasCampaignMovementRemaining, Is.Null,
                 "A rival's remaining movement is masked — seeing a Force is not the same as knowing whether it can still act.");
+
+            Assert.That(reportedMovingForce.MovementMode, Is.EqualTo(MovementMode.ForcedMarch), "The viewer is told their own Force's mode.");
+            Assert.That(reportedRivalForce.MovementMode, Is.Null, "A rival's mode is never told.");
         }
     }
 

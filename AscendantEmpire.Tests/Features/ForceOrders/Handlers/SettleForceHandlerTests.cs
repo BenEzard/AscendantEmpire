@@ -327,6 +327,7 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
         await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
         {
             arrange.PlayerSpottedForces.Add(new PlayerSpottedForce { GameId = _gameId, PlayerId = _otherPlayerId, CommandId = commandId, SpottedAtRound = 1, SpottedAtTurnSequence = 3 });
+            (await arrange.Commands.SingleAsync(command => command.Id == commandId)).MovementMode = MovementMode.ForcedMarch;
             await arrange.SaveChangesAsync();
         }
 
@@ -346,6 +347,10 @@ internal class SettleForceHandlerTests : GameSqlServerTestBase
             Assert.That(
                 (builder.Command?.OwnerPlayerId, builder.Command?.GameId, builder.Command?.CampaignMapTileId),
                 Is.EqualTo(((int?)_playerId, (int?)_gameId, (int?)_tileId)));
+            Assert.That(
+                await context.Commands.Where(command => command.Id == commandId || command.Id == builder.CommandId).Select(command => command.MovementMode).ToListAsync(),
+                Is.All.EqualTo(MovementMode.ForcedMarch),
+                "The party and its builder both keep the mode they had, ready for if the building is cancelled.");
             Assert.That(spotted.Select(row => row.CommandId), Is.EquivalentTo(new int?[] { commandId, builder.CommandId }.Distinct()));
             Assert.That(spotted.Select(row => (row.PlayerId, row.SpottedAtRound, row.SpottedAtTurnSequence)), Is.All.EqualTo((_otherPlayerId, 1, 3)));
         }

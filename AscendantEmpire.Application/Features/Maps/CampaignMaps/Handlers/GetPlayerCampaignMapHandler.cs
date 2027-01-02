@@ -302,6 +302,7 @@ internal class GetPlayerCampaignMapHandler(
                         HasCampaignMovementRemaining = ot.PlayerId == thisPlayer.PlayerId ? ot.HasCampaignMovementRemaining : null,
                         CampaignMovementRemaining = ot.PlayerId == thisPlayer.PlayerId ? ot.CampaignMovementRemaining : null,
                         CampaignMovementPoints = ot.PlayerId == thisPlayer.PlayerId ? ot.CampaignMovementPoints : null,
+                        MovementMode = ot.PlayerId == thisPlayer.PlayerId ? ot.MovementMode : null,
                         Building = ot.PlayerId == thisPlayer.PlayerId ? ot.Building : null,
                     }).ToList() ?? []
                 };

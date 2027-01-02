@@ -327,10 +327,12 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         int cutTroops = groups.SelectMany(group => group).Where(piece => piece.KeepsOriginal == false).Sum(piece => piece.Size);
         groups.Insert(remainderPosition, [Kept(ids[0], PLATOON - cutTroops)]);
 
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        await context.Commands.Where(command => command.Id == commandId).ExecuteUpdateAsync(set => set.SetProperty(command => command.MovementMode, MovementMode.Stealth));
+
         await SplitAsync(ids, [.. groups]);
 
         List<UnitInstance> units = await GetUnitsAsync();
-        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
 
         using (Assert.EnterMultipleScope())
         {
@@ -345,6 +347,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
             Assert.That(
                 units.Select(unit => (unit.Command?.OwnerPlayerId, unit.Command?.GameId, unit.Command?.CampaignMapTileId)),
                 Is.All.EqualTo(((int?)_playerId, (int?)_gameId, (int?)_tileId)));
+            Assert.That(units.Select(unit => unit.Command?.MovementMode), Is.All.EqualTo(MovementMode.Stealth), "Every Force keeps the original's mode.");
             Assert.That(await context.Commands.AnyAsync(command => command.GameId == _gameId && command.Units.Any() == false), Is.False, "No Command is left empty.");
         }
     }

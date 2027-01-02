@@ -4158,6 +4158,8 @@ public class AscendantEmpireContext : DbContext
 
             entity.Property(e => e.Name).HasMaxLength(Command.NAME_MAX_LENGTH);
 
+            entity.Property(e => e.MovementMode).HasConversion<int>().IsRequired();
+
             entity.Property(e => e.BattleMapTileId).IsRequired(false);
 
             entity.HasOne(e => e.Game)

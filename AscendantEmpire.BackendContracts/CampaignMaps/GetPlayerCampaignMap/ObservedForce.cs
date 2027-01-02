@@ -1,4 +1,5 @@
 ﻿using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 
 namespace AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 
@@ -76,6 +77,12 @@ public record ObservedForce
     /// </summary>
     /// <remarks>Taken from the compiled template, and the denominator the client shows <see cref="CampaignMovementRemaining"/> against.</remarks>
     public decimal? CampaignMovementPoints { get; init; }
+
+    /// <summary>
+    /// How this Force travels, or <c>null</c> when the observing player does not own it. Always Unafraid while it is building.
+    /// </summary>
+    /// <remarks>Masked because an enemy is never told a Force's mode.</remarks>
+    public MovementMode? MovementMode { get; init; }
 
     /// <summary>
     /// The Settlement this Force is building, or <c>null</c> when it is not building one or the observing player does not own it.

@@ -116,6 +116,7 @@ internal class SettleForceHandler(
         // Tracked: the Force is reduced or linked as the builder in place. Its tile comes with it, for the coordinates on the response.
         UnitInstance? force = await context.UnitInstances
             .Include(f => f.CampaignMap)
+            .Include(f => f.Command)
             .FirstOrDefaultAsync(f => f.Id == request.UnitInstanceId && f.GameId == request.GameId, cancelToken);
 
         if (force is null)
@@ -457,7 +458,13 @@ internal class SettleForceHandler(
             CampaignMovementAtTurnStart = founder.CampaignMovementAtTurnStart,
             CampaignMovementReplenishedOnRound = founder.CampaignMovementReplenishedOnRound,
             Name = null,
-            Command = new Command { GameId = founder.GameId, OwnerPlayerId = founder.PlayerId, CampaignMapTileId = founder.CampaignMapTileId },
+            Command = new Command
+            {
+                GameId = founder.GameId,
+                OwnerPlayerId = founder.PlayerId,
+                CampaignMapTileId = founder.CampaignMapTileId,
+                MovementMode = founder.Command.MovementMode
+            },
             BuildingStructureInstanceId = structureInstanceId
         };
 

@@ -1,4 +1,5 @@
 ﻿using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 
 namespace AscendantEmpire.FrontendContracts.CampaignMaps;
 
@@ -47,6 +48,11 @@ public interface IForceStub
     /// </summary>
     /// <remarks>The denominator for <see cref="CampaignMovementRemaining"/>, so the client can show what is left as a proportion of a full turn.</remarks>
     public decimal? CampaignMovementPoints { get; }
+
+    /// <summary>
+    /// How this Force travels, or <c>null</c> when the observing player does not own it. Always Unafraid while it is building.
+    /// </summary>
+    public MovementMode? MovementMode { get; }
 
     /// <summary>
     /// The Settlement this Force is building, or <c>null</c> when it is not building one or the observing player does not own it.
