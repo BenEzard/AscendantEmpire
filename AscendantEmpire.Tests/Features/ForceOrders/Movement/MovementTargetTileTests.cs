@@ -156,6 +156,8 @@ internal class MovementTargetTileTests
     [TestCase(2.2, 2.2, 4.0, Description = "Cavalry onto Hilly Jungle from full, where the fractional allowance makes the arithmetic non-obvious.")]
     [TestCase(2.2, 0.2, 4.0, Description = "Cavalry onto Hilly Jungle on a remainder, which is the deepest debt any of these cases reaches.")]
     [TestCase(1.0, 0.5, 0.5, Description = "A road tile entered on the last half point.")]
+    [TestCase(1.0, 1.0, 1.5, Description = "A fractional tile cost entered from full, where the debt is smaller than one Turn's allowance.")]
+    [TestCase(1.0, 0.5, 1.5, Description = "The same cost entered on the half point the first tile left, so the fraction carried between tiles costs the extra Turn.")]
     public void ShouldAgreeWithTheReplenishmentRuleAboutWhenTheForceMovesAgain(decimal allowance, decimal movementPointsBefore, decimal tileCost)
     {
         long allowanceRaw = Raw(allowance);

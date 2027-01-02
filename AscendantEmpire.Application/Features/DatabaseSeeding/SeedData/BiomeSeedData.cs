@@ -225,7 +225,7 @@ internal static class BiomeSeedData
                 BiomeType = BiomeType.Woodland,
                 Name = "Woodland",
                 LabourRequirement = 45,
-                MovementCost = 1m,
+                MovementCost = 1.5m,
                 DoesBlockSight = false,
                 IsWater = false,
                 IsTraversable = true,
