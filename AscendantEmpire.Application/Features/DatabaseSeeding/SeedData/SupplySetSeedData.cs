@@ -50,6 +50,7 @@ internal static class SupplySetSeedData
                     Member(assetCode: AssetSeedData.PORK),
                     Member(assetCode: AssetSeedData.GOAT_MEAT),
                     Member(assetCode: AssetSeedData.BEEF),
+                    Member(assetCode: AssetSeedData.VENISON),
                     Member(assetCode: AssetSeedData.CANINE_MEAT),
                     Member(assetCode: AssetSeedData.BIG_GAME_MEAT),
                     Member(assetCode: AssetSeedData.POULTRY),

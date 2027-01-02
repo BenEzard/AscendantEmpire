@@ -90,6 +90,9 @@ internal static class AssetSeedData
     public const string BEEF = "Foodstuffs.Meat.Beef";
     public const string ELEPHANT = "Livestock.Livestock.Elephant";
     public const string BIG_GAME_MEAT = "Foodstuffs.Meat.BigGameMeat";
+    public const string REINDEER = "Livestock.Livestock.Reindeer";
+    public const string VENISON = "Foodstuffs.Meat.Venison";
+    public const string ANTLER = "RawMaterials.RawMaterials.Antler";
     public const string DOG = "Livestock.Livestock.Dog";
     public const string CANINE_MEAT = "Foodstuffs.Meat.CanineMeat";
     public const string FURS = "RawMaterials.RawMaterials.Furs";
@@ -632,6 +635,15 @@ internal static class AssetSeedData
                         },
                         new UpsertAssetDto
                         {
+                            Code = ANTLER,
+                            DisplayName = "Antler",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
+                            StorageClassCode = StorageClassSeedData.SUNDRIES,
+                            Description = "Branching antlers taken from deer. Tougher and springier than bone, antler is worked into picks, harpoons, combs and tool handles.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
                             Code = FURS,
                             DisplayName = "Furs",
                             CarryingWeight = _LIGHT_CARRYING_WEIGHT,
@@ -786,6 +798,16 @@ internal static class AssetSeedData
                             IconPath = "/resources/food/meat-02_40px.png",
                             StorageClassCode = StorageClassSeedData.LARDER,
                             Description = "Coarse, dark meat butchered from the great beasts, an elephant or its like, brought down by a hunting party, enough to feed a camp for days.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
+                            Code = VENISON,
+                            DisplayName = "Venison",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
+                            IconPath = "/resources/food/meat-02_40px.png",
+                            StorageClassCode = StorageClassSeedData.LARDER,
+                            Description = "Dark, lean meat from deer, antelope and reindeer, run down in the open or stalked among the trees.",
                             IsNaturallyOccurring = true
                         },
                         new UpsertAssetDto
@@ -982,6 +1004,16 @@ internal static class AssetSeedData
                             IconPath = "/resources/animals/boar_40px.png",
                             StorageClassCode = StorageClassSeedData.PENS,
                             Description = "A stout forager of the woodland that thrives on scraps and mast. Bred for meat, fat and hides, and quick to fill a sty.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
+                            Code = REINDEER,
+                            DisplayName = "Reindeer",
+                            CarryingWeight = _HEAVY_CARRYING_WEIGHT,
+                            IconPath = "/resources/animals/reindeer_40px.png",
+                            StorageClassCode = StorageClassSeedData.PENS,
+                            Description = "A hardy deer of the frozen north, herded rather than tamed. Kept for milk, meat and hides, and to draw sleds and carry packs across the snow.",
                             IsNaturallyOccurring = true
                         },
                         new UpsertAssetDto
