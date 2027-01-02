@@ -1589,8 +1589,10 @@ internal static class TechnologySeedData
                 [
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.MUTTON },
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.GOAT_MEAT },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.Asset, TargetCode = AssetSeedData.PORK },
                     new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "sheep" },
-                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "ibex" }
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "ibex" },
+                    new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.MapResourceType, TargetCode = "wild-boar" }
                 ]
             },
             new UpsertTechnologyDto

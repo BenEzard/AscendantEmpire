@@ -40,7 +40,7 @@ Every animal follows one of three paths.
 
 | Path | What happens | Examples |
 | --- | --- | --- |
-| **Hunted, then captured** | Hunted once its hunting technology is discovered. A domestication technology later moves the MapResourceType to Capture, so it yields the live animal, and grants that live Asset under the **Livestock** metacategory, in the **Pens** storage class. | Camel, horse, donkey, sheep, aurochs, junglefowl |
+| **Hunted, then captured** | Hunted once its hunting technology is discovered. A domestication technology later moves the MapResourceType to Capture, so it yields the live animal, and grants that live Asset under the **Livestock** metacategory, in the **Pens** storage class. | Camel, horse, donkey, sheep, wild boar, aurochs, junglefowl |
 | **Hunt-only** | Never domesticated, so there is no live Asset and nothing to capture. | Ibex, deer, antelope, bison, bears, seals |
 | **Exotic** | Captured for a menagerie, kept for prestige, diplomatic gifts or arena games rather than food. | Lion, tiger, giraffe, peafowl, primates |
 
@@ -59,6 +59,7 @@ Meats are kept **separate for food variety**: a diet drawn from several meats wi
 | Equine Meat | Horse, donkey, zebra |
 | Goat Meat | Ibex, wild goat |
 | Mutton | Wild sheep |
+| Pork | Wild boar |
 | Beef | Aurochs, bison, water buffalo, yak |
 | Venison | Deer, antelope, reindeer |
 | Camelid Meat | Camel, guanaco, vicuña |
@@ -76,7 +77,7 @@ Every animal requires research to extract. A hunting technology grants both the 
 | Technology | Meats | Animals on the map |
 | --- | --- | --- |
 | Small Game Hunting | Poultry, Small Game Meat | Game birds |
-| Medium Game Hunting | Mutton, Goat Meat, Venison, Canine Meat | Wild sheep, ibex |
+| Medium Game Hunting | Mutton, Goat Meat, Pork, Venison, Canine Meat | Wild sheep, ibex, wild boar |
 | Large Game Hunting | Equine Meat, Camelid Meat, Beef, Big Game Meat | Bison, camel, horse, donkey, elephant |
 
 Until then the Player sees a herd but cannot harvest it, take it or feed from it (see "Research first" in [map-resources.md](map-resources.md#mapresourcetypes)). A tile's own Hunt needs no technology.

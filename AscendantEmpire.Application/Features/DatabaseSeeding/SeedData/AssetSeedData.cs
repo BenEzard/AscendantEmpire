@@ -83,6 +83,8 @@ internal static class AssetSeedData
     public const string EQUINE_MEAT = "Foodstuffs.Meat.EquineMeat";
     public const string SHEEP = "Livestock.Livestock.Sheep";
     public const string MUTTON = "Foodstuffs.Meat.Mutton";
+    public const string PIG = "Livestock.Livestock.Pig";
+    public const string PORK = "Foodstuffs.Meat.Pork";
     public const string GOAT_MEAT = "Foodstuffs.Meat.GoatMeat";
     public const string BEEF = "Foodstuffs.Meat.Beef";
     public const string ELEPHANT = "Livestock.Livestock.Elephant";
@@ -733,6 +735,16 @@ internal static class AssetSeedData
                         },
                         new UpsertAssetDto
                         {
+                            Code = PORK,
+                            DisplayName = "Pork",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
+                            IconPath = "/resources/food/meat-02_40px.png",
+                            StorageClassCode = StorageClassSeedData.LARDER,
+                            Description = "Rich, fatty meat butchered from a wild boar brought to bay in the woods.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
                             Code = GOAT_MEAT,
                             DisplayName = "Goat Meat",
                             CarryingWeight = _PROVISION_CARRYING_WEIGHT,
@@ -935,6 +947,16 @@ internal static class AssetSeedData
                             IconPath = "/resources/animals/sheep_40px.png",
                             StorageClassCode = StorageClassSeedData.PENS,
                             Description = "A hardy flock animal of the grasslands. Bred for wool, milk and meat, and quick to multiply under a shepherd's care.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
+                            Code = PIG,
+                            DisplayName = "Pig",
+                            CarryingWeight = _HEAVY_CARRYING_WEIGHT,
+                            IconPath = "/resources/animals/boar_40px.png",
+                            StorageClassCode = StorageClassSeedData.PENS,
+                            Description = "A stout forager of the woodland that thrives on scraps and mast. Bred for meat, fat and hides, and quick to fill a sty.",
                             IsNaturallyOccurring = true
                         },
                         new UpsertAssetDto
