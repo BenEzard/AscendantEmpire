@@ -89,15 +89,22 @@ internal class SpottingRulesTests
         Assert.That(chance, Is.EqualTo(0.30000).Within(0.0001));
     }
 
-    [Test, Description("An Observer with no Detection adds nothing, so a coalition watching only with one never spots anything.")]
-    public void ShouldNeverSpotWithZeroDetection()
+    [TestCase(0, _DETECTION, Description = "An Observer with no healthy troops is not keeping watch, so alone it spots nobody.")]
+    [TestCase(100, 0, Description = "An Observer with no Detection adds nothing, so alone it spots nobody.")]
+    public void ShouldNeverSpotWhenNobodyIsKeepingWatch(int healthyTroops, long detection)
     {
-        var blindSettler = new SpottingWatcher(RecordType.Unit, HealthyTroops: 100, Detection: 0, Distance: 1);
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (bool conspicuous in (bool[])[false, true])
+            {
+                SpottingSubject subject = Subject(BiomeType.Grassland, CampaignMapGeographyType.Flat, Unit(1_000, conspicuous: conspicuous));
 
-        Assert.That(SpottingRules.ChanceOfBeingSpotted(Subject(BiomeType.Grassland, CampaignMapGeographyType.Flat, Unit(1_000)), [blindSettler]), Is.Zero);
+                Assert.That(SpottingRules.ChanceOfBeingSpotted(subject, [Watcher(healthyTroops, distance: 1, detection)]), Is.Zero, $"Conspicuous: {conspicuous}");
+            }
+        }
     }
 
-    [Test, Description("A conspicuous Force in Sight is spotted for certain, whatever its size or cover.")]
+    [Test, Description("A conspicuous Force somebody is keeping watch on is spotted for certain, whatever its size or cover.")]
     public void ShouldSpotAConspicuousForceForCertain()
     {
         SpottingSubject settlers = Subject(BiomeType.Jungle, CampaignMapGeographyType.Hilly, Unit(5, tookNoActions: true, conspicuous: true));

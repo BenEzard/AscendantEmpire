@@ -197,7 +197,7 @@ Beyond the same tile the factor is `1 ÷ distance`. Watching enters under a squa
 
 **Structures detect too.** A Structure watches as 50 healthy troops with its own Detection; until Structures carry their own Detection value it is the `STRUCTURE_DETECTION` stand-in of 2.0, so a Structure watches like 200 ordinary troops.
 
-**Settlers are always spotted.** Camping Materials carry a `conspicuous` tag, and a conspicuous Force is spotted as soon as it is in Sight. It is a rule rather than a large Visibility value, so no camouflage can cancel it.
+**Settlers are always spotted.** Camping Materials carry a `conspicuous` tag, and a conspicuous Force is spotted as soon as it is in the Sight of an Observer keeping watch. One with no healthy troops, or with Detection 0, spots nobody. It is a rule rather than a large Visibility value, so no camouflage can cancel it.
 
 Calibrated examples, watched by 100 ordinary troops one tile away unless stated:
 

@@ -119,7 +119,7 @@ internal static class SpottingRules
     /// with Detection 10 watches like 100 ordinary troops.
     /// </para>
     /// <para>
-    /// Certain for a conspicuous Force that anybody has in Sight, which is a rule rather than a large Visibility so no camouflage can cancel it.
+    /// Certain for a conspicuous Force that anybody is keeping watch on, which is a rule rather than a large Visibility so no camouflage can cancel it.
     /// </para>
     /// </remarks>
     internal static double ChanceOfBeingSpotted(SpottingSubject subject, IEnumerable<SpottingWatcher> watchers)
@@ -128,7 +128,10 @@ internal static class SpottingRules
 
         List<SpottingWatcher> watching = [.. watchers];
 
-        if (watching.Count == 0)
+        double pooled = PooledWatching(watching);
+        double detection = BestDetection(watching);
+
+        if (pooled <= 0 || detection <= 0)
         {
             return 0;
         }
@@ -136,14 +139,6 @@ internal static class SpottingRules
         if (subject.Units.Any(unit => unit.IsConspicuous))
         {
             return 1.0;
-        }
-
-        double pooled = PooledWatching(watching);
-        double detection = BestDetection(watching);
-
-        if (pooled <= 0 || detection <= 0)
-        {
-            return 0;
         }
 
         return 1 - Math.Exp(-_K * ExposureOf(subject) * detection * Math.Sqrt(pooled / 100));
