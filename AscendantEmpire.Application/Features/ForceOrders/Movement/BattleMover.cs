@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
@@ -12,4 +13,10 @@ namespace AscendantEmpire.Application.Features.ForceOrders.Movement;
 /// <param name="TagCodes">Its compiled capabilities, <see cref="CapabilityTagCodes.DROWNABLE"/> included.</param>
 /// <param name="Allowance">The movement it opens each battle Round with.</param>
 /// <param name="Remaining">What is left of that this Round.</param>
-internal sealed record BattleMover(DomainType Domain, MovementClass? MovementClass, IReadOnlyCollection<string> TagCodes, ScaledAmount Allowance, ScaledAmount Remaining);
+internal sealed record BattleMover(
+    DomainType Domain,
+    MovementClass? MovementClass,
+    IReadOnlyCollection<string> TagCodes,
+    ScaledAmount Allowance,
+    ScaledAmount Remaining,
+    MovementMode MovementMode);

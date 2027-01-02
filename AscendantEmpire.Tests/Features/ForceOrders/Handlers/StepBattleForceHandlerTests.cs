@@ -11,6 +11,7 @@ using AscendantEmpire.Domain.Entities.Battles;
 using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Technologies;
 using AscendantEmpire.Domain.Enums.Turns;
@@ -124,6 +125,31 @@ internal class StepBattleForceHandlerTests : InMemoryTestBase
         await StepAsync(501, MoveDirection.East);
 
         Assert.That(await ReadMovementAsync(), Is.EqualTo(new[] { 5_000L, 4_500L }));
+    }
+
+    [Test, Description("A step is charged by the group's own mode, never its Command's, which may have changed or differ from the other groups'.")]
+    public async Task ShouldChargeByTheGroupsOwnMovementModeAsync([Values] MovementMode groupMode, [Values] MovementMode commandMode)
+    {
+        BattleUnit piece = BuildPiece(1, TileId(7, 7), _COMMAND_ID);
+        piece.MovementMode = groupMode;
+        await AddPiecesAsync(piece);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            (await context.Commands.SingleAsync(command => command.Id == _COMMAND_ID)).MovementMode = commandMode;
+            await context.SaveChangesAsync();
+        }
+
+        await StepAsync(501, MoveDirection.East);
+
+        long openGroundCost = groupMode switch
+        {
+            MovementMode.ForcedMarch => 750,
+            MovementMode.Stealth => 2_000,
+            _ => 1_000
+        };
+
+        Assert.That(await ReadMovementAsync(), Is.EqualTo(new[] { _FULL_MOVEMENT - openGroundCost }));
     }
 
     [Test, Description("One Unit that cannot enter the ground holds back its whole group, and the reason names it alone.")]

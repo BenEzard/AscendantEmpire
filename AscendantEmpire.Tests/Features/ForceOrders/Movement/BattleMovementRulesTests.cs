@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
@@ -21,9 +22,15 @@ internal class BattleMovementRulesTests
 
     private static readonly BattleMapBiomeType[] _SEA_GROUNDS = [BattleMapBiomeType.Coastal, BattleMapBiomeType.Ocean, BattleMapBiomeType.Shallows, BattleMapBiomeType.Reef];
 
-    private static BattleMover Unit(MovementClass? movementClass = MovementClass.Foot, string[]? tags = null, double allowance = _PLENTY, double? remaining = null, DomainType domain = DomainType.Land)
+    private static BattleMover Unit(
+        MovementClass? movementClass = MovementClass.Foot,
+        string[]? tags = null,
+        double allowance = _PLENTY,
+        double? remaining = null,
+        DomainType domain = DomainType.Land,
+        MovementMode mode = MovementMode.Normal)
     {
-        return new BattleMover(domain, movementClass, tags ?? [], Allowance: Points(allowance), Remaining: Points(remaining ?? allowance));
+        return new BattleMover(domain, movementClass, tags ?? [], Allowance: Points(allowance), Remaining: Points(remaining ?? allowance), mode);
     }
 
     private static BattleMapTerrainTile Tile(BattleMapBiomeType ground = BattleMapBiomeType.Grassland, int altitude = 0, bool hasTree = false)
@@ -31,9 +38,20 @@ internal class BattleMovementRulesTests
         return new BattleMapTerrainTile(Id: 0, X: 0, Y: 0, BiomeType.Grassland, ground, altitude, hasTree);
     }
 
-    private static BattleStepOutcome StepStraight(BattleMover unit, BattleMapTerrainTile origin, BattleMapTerrainTile target)
+    private static BattleStepOutcome StepStraight(BattleMover unit, BattleMapTerrainTile origin, BattleMapTerrainTile target, double surcharge = 0)
     {
-        return BattleMovementRules.EvaluateStep(unit, new BattleStep(origin, target with { X = 1 }));
+        return BattleMovementRules.EvaluateStep(unit, new BattleStep(origin, target with { X = 1 }), Points(surcharge));
+    }
+
+    /// <summary>What the design says a mode makes of a step that costs this much in Normal.</summary>
+    private static double InMode(MovementMode mode, double normalCost)
+    {
+        return mode switch
+        {
+            MovementMode.ForcedMarch => normalCost * 0.75,
+            MovementMode.Stealth => normalCost + 1,
+            _ => normalCost
+        };
     }
 
     private static BattleStepOutcome StepDiagonally(BattleMover unit, BattleMapTerrainTile origin, BattleMapTerrainTile target, BattleMapTerrainTile firstBeside, BattleMapTerrainTile secondBeside)
@@ -375,6 +393,20 @@ internal class BattleMovementRulesTests
     public void ShouldAllowOneStepWhenTheUnitHasItsFullAllowance(double allowance, BattleMapBiomeType ground, double cost)
     {
         AssertCost(StepStraight(Unit(allowance: allowance), Tile(), Tile(ground)), cost);
+    }
+
+    [Test, Description("The mode changes what the ground, tree and climb cost together, and leaves alone the surcharge a split adds.")]
+    public void ShouldApplyTheModeToTheWholeStepButNotTheSurcharge([Values] MovementMode mode, [Values(0, 1, 2)] int levelsClimbed, [Values] bool hasTree, [Values(0, 1)] double surcharge)
+    {
+        double normalCost = (hasTree ? 1.5 : 1) + levelsClimbed;
+
+        AssertCost(StepStraight(Unit(mode: mode), Tile(), Tile(altitude: levelsClimbed, hasTree: hasTree), surcharge), InMode(mode, normalCost) + surcharge);
+    }
+
+    [Test, Description("No mode can strand a Unit that has not moved yet, which pays the step's cost or everything it has, whichever is less.")]
+    public void ShouldAllowOneStepWithAFullAllowanceInEveryMode([Values] MovementMode mode, [Values(0.5, 1, 1.5, 6)] double allowance, [Values(0, 2)] int levelsClimbed)
+    {
+        AssertCost(StepStraight(Unit(allowance: allowance, mode: mode), Tile(), Tile(altitude: levelsClimbed)), Math.Min(allowance, InMode(mode, 1 + levelsClimbed)));
     }
 
     [Test, Description("The full-allowance exception forgives a price, never closed ground.")]

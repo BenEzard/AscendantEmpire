@@ -134,7 +134,8 @@ internal static class BattleGroupStepRules
                 profile.MovementClass,
                 profile.TagCodes,
                 Allowance: ScaledAmount.FromRaw(profile.AllowanceRaw),
-                Remaining: ScaledAmount.FromRaw(member.BattleMovementRemaining));
+                Remaining: ScaledAmount.FromRaw(member.BattleMovementRemaining),
+                member.MovementMode);
 
             BattleStepOutcome outcome = BattleMovementRules.EvaluateStep(mover, step, surcharge);
 

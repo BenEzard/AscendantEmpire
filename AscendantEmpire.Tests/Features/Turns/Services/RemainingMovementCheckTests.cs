@@ -7,6 +7,7 @@ using AscendantEmpire.Domain.Entities.Turns;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Turns;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
@@ -266,6 +267,24 @@ internal class RemainingMovementCheckTests : InMemoryTestBase
         IReadOnlyList<PossibleAction> actions = await new BattleRemainingMovementCheck(DbFactory).EvaluateAsync(Context(), CancellationToken.None);
 
         Assert.That(actions, Has.Count.EqualTo(isListed ? 1 : 0));
+    }
+
+    [Test, Description("A Force that has already moved is listed only while it can pay for open ground in its own mode, so the prompt never names one that is stuck.")]
+    public async Task ShouldJudgeABattleForceByItsMovementMode([Values] MovementMode mode, [Values(500, 750, 1_000, 1_500, 2_000)] long remaining)
+    {
+        BattleUnit battleUnit = BuildBattleUnit(8, remaining);
+        battleUnit.MovementMode = mode;
+        await AddForceAsync(8);
+        await AddBattleAsync(TurnQueueParticipantStatus.TakingTurn, battleUnit);
+
+        long openGroundCost = mode switch
+        {
+            MovementMode.ForcedMarch => 750,
+            MovementMode.Stealth => 2_000,
+            _ => 1_000
+        };
+
+        Assert.That(await GetForOnlyBattleAsync(), Has.Count.EqualTo(remaining >= openGroundCost ? 1 : 0));
     }
 
     [Test, Description("A group with a spent Unit is left off, because it can step only while all of its Units can, but the Command's other groups are not held back.")]

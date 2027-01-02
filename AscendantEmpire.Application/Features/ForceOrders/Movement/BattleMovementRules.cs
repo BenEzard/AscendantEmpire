@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using AscendantEmpire.Application.Features.Maps.BattleMaps.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.UnitDesigns;
 
@@ -27,6 +28,10 @@ internal static partial class BattleMovementRules
     private const decimal _OPEN_GROUND_COST = 1m;
 
     private const decimal _COST_PER_LEVEL_CLIMBED = 1m;
+
+    private const decimal _FORCED_MARCH_COST_MULTIPLIER = 0.75m;
+
+    private const decimal _STEALTH_EXTRA_COST = 1m;
 
     /// <summary>
     /// How one movement class copes with the ground.
@@ -127,7 +132,7 @@ internal static partial class BattleMovementRules
     /// <remarks>
     /// Closed ground is reported ahead of a lack of movement, so a Player is never told to wait for a step that would still be refused.
     /// </remarks>
-    /// <param name="surcharge">What the Unit pays on top of the step itself.</param>
+    /// <param name="surcharge">What the Unit pays on top of the step itself, whatever its Movement Mode.</param>
     /// <returns>What the Unit pays from its own movement, or why the step is refused.</returns>
     /// <exception cref="ArgumentException">The step is diagonal and the tiles beside it are missing.</exception>
     internal static BattleStepOutcome EvaluateStep(BattleMover unit, BattleStep step, ScaledAmount surcharge = default)
@@ -165,7 +170,28 @@ internal static partial class BattleMovementRules
             return BattleStepOutcome.Refuse("Cannot squeeze between two tiles that are both closed.");
         }
 
-        return Charge(unit, entry.Cost.Value + surcharge);
+        return Charge(unit.Allowance, unit.Remaining, ApplyMovementMode(entry.Cost.Value, unit.MovementMode) + surcharge);
+    }
+
+    /// <summary>
+    /// Whether a Unit has the movement for a step onto level, open ground, the cheapest there is.
+    /// </summary>
+    internal static bool CanAffordOpenGround(ScaledAmount allowance, ScaledAmount remaining, MovementMode movementMode)
+    {
+        return Charge(allowance, remaining, ApplyMovementMode(ScaledAmount.FromDecimal(_OPEN_GROUND_COST), movementMode)).IsAllowed;
+    }
+
+    /// <summary>
+    /// Adjusts the cost of the ground and the climb together for the mode the step is taken in.
+    /// </summary>
+    private static ScaledAmount ApplyMovementMode(ScaledAmount cost, MovementMode movementMode)
+    {
+        return movementMode switch
+        {
+            MovementMode.ForcedMarch => ScaledAmount.FromDecimal(cost.ToDecimal() * _FORCED_MARCH_COST_MULTIPLIER),
+            MovementMode.Stealth => cost + ScaledAmount.FromDecimal(_STEALTH_EXTRA_COST),
+            _ => cost
+        };
     }
 
     /// <summary>
@@ -303,21 +329,21 @@ internal static partial class BattleMovementRules
     /// <remarks>
     /// A Unit that has not moved yet this Round can always take one step, for everything it has. Without that, one with an allowance of 1 could never climb.
     /// </remarks>
-    private static BattleStepOutcome Charge(BattleMover unit, ScaledAmount cost)
+    private static BattleStepOutcome Charge(ScaledAmount allowance, ScaledAmount remaining, ScaledAmount cost)
     {
-        if (unit.Allowance <= ScaledAmount.Zero)
+        if (allowance <= ScaledAmount.Zero)
         {
             return BattleStepOutcome.RefuseForMovement("Carrying too much to move.");
         }
 
-        if (unit.Remaining >= cost)
+        if (remaining >= cost)
         {
             return BattleStepOutcome.Allow(cost);
         }
 
-        return unit.Remaining >= unit.Allowance
-            ? BattleStepOutcome.Allow(unit.Remaining)
-            : BattleStepOutcome.RefuseForRemaining(cost, unit.Remaining);
+        return remaining >= allowance
+            ? BattleStepOutcome.Allow(remaining)
+            : BattleStepOutcome.RefuseForRemaining(cost, remaining);
     }
 
     /// <summary>

@@ -538,7 +538,7 @@ Each step also updates the `Battle` row, so a step and a deployment, or two step
 
 ### Movement Mode on the battle map
 
-**Built:** each group has its own [mode](#movement-mode), held in `BattleUnit.MovementMode`, so groups of one Command can be in different modes. **Nothing reads it yet:** step costs (F-107) and detection (F-108) are the same in every mode.
+**Built:** each group has its own [mode](#movement-mode), held in `BattleUnit.MovementMode`, so groups of one Command can be in different modes. It changes what a step costs (see [Tile cost](#tile-cost)), and each step uses the mode the group is in when it steps. **Not built:** detection is the same in every mode (F-108), and the battle map has no picker for the mode (F-109).
 
 Every `BattleUnit` starts the Battle in its Command's campaign mode, or `Unafraid` if it is building. Changing it never changes `Command.MovementMode`, which applies again when the Battle ends. [Dividing, rejoining and splitting](../battle-map/combat.md#dividing-a-command-or-a-unit) all keep the mode.
 
@@ -553,13 +553,23 @@ Every `BattleUnit` starts the Battle in its Command's campaign mode, or `Unafrai
 **Built.** `BattleMovementRules.EvaluateStep` prices a step for one Unit, or refuses it with a reason the Player can read. It holds every number below.
 
 ```
-cost = ground multiplier + levels climbed
+cost = (ground multiplier + levels climbed), adjusted for Movement Mode
 ```
 
 - The ground multiplier comes from the tile being entered. Level, open ground costs 1.
 - Where slow ground also has a tree, only the higher of the two counts. If either is closed to the Unit, so is the tile.
 - Each level climbed costs 1 more. Going down costs nothing extra.
 - A diagonal step costs the same as a straight one.
+
+**[Movement Mode](#movement-mode-on-the-battle-map)** adjusts the ground and the climb together. Forced March saves less here than on the campaign map, because nothing offsets it until detection is built (F-108). There is no minimum step cost, because no step comes near to being free. The 1 movement a split costs is the same in every mode, but the step of a part that moves is not.
+
+| Mode | Step cost | Level, open ground |
+|---|---|---|
+| `Normal`, `Unafraid` | ×1 | 1 |
+| `ForcedMarch` | ×0.75 | 0.75 |
+| `Stealth` | +1 | 2 |
+
+The tables below are the costs before the mode is applied.
 
 **Ground** depends on the body's movement class. ✕ means the ground is closed.
 
@@ -586,11 +596,11 @@ cost = ground multiplier + levels climbed
 | Medium river, lake | ✕ | 2 | 1 |
 | Major river | ✕ | ✕ | 1 |
 
-**Affording a step.** A Unit needs the whole cost, with one exception: while it still has its full allowance it can always take one step onto ground it can enter, paying everything it has. A Unit with an allowance of 0 cannot move.
+**Affording a step.** A Unit needs the whole cost, with one exception: while it still has its full allowance it can always take one step onto ground it can enter, paying everything it has. This holds in every mode, however dear Stealth makes the step. A Unit with an allowance of 0 cannot move.
 
-`BattleForceMovementQuery` lists the Forces a player could still move, for the prompts on ending a campaign turn and on ending a battle turn. It covers only Battles where it is currently their battle turn. A Unit can still move when it has at least 1 movement, or its full allowance if that is less, but never when its allowance is 0. A group is left out when any of its Units cannot move, because the whole group is then stuck. The query does not look at the ground, so a listed Force may still have nowhere it can go.
+`BattleForceMovementQuery` lists the Forces a player could still move, for the prompts on ending a campaign turn and on ending a battle turn. It covers only Battles where it is currently their battle turn. A Unit can still move when it can afford level, open ground in its group's current mode, or has its full allowance if that is less, but never when its allowance is 0 (`BattleMovementRules.CanAffordOpenGround`). A group is left out when any of its Units cannot move, because the whole group is then stuck. The query does not look at the ground, so a listed Force may still have nowhere it can go.
 
-A half point does not buy half a move: on open ground, 6.5 is six tiles with 0.5 left over. It counts on ground with a fractional cost, such as woods at 1.5.
+A half point does not buy half a move: on open ground in Normal, 6.5 is six tiles with 0.5 left over. It counts on ground with a fractional cost, such as woods at 1.5.
 
 ### Rounds
 

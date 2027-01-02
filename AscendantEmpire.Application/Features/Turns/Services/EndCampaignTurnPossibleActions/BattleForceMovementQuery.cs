@@ -1,4 +1,5 @@
 using AscendantEmpire.Application.Data;
+using AscendantEmpire.Application.Features.ForceOrders.Movement;
 using AscendantEmpire.Application.Features.Turns.Services.EndCampaignTurnPossibleActions.Checks;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps;
@@ -84,16 +85,17 @@ internal static class BattleForceMovementQuery
                 t.BattleId,
                 t.UnitInstance.CommandId,
                 t.BattleGroupNumber,
-                // The cheapest step costs 1, but a Unit with its full allowance can always take one step for whatever it has.
-                CanStep = t.UnitInstance.UnitTemplate.Compiled!.BattlefieldMovementPoints > 0
-                    && (t.BattleMovementRemaining >= ScaledAmount.Scale || t.BattleMovementRemaining >= t.UnitInstance.UnitTemplate.Compiled!.BattlefieldMovementPoints)
+                t.MovementMode
             })
             .ToListAsync(cancelToken);
 
         // A group steps only while every one of its Units can.
         var movableUnits = battleUnits
             .GroupBy(t => (t.BattleId, t.CommandId, t.BattleGroupNumber))
-            .Where(group => group.All(t => t.CanStep))
+            .Where(group => group.All(t => BattleMovementRules.CanAffordOpenGround(
+                allowance: ScaledAmount.FromRaw(t.BattlefieldMovementPoints),
+                remaining: ScaledAmount.FromRaw(t.BattleMovementRemaining),
+                t.MovementMode)))
             .SelectMany(group => group);
 
         return [.. movableUnits.GroupBy(t => t.Id).OrderBy(pieces => pieces.Key).Select(pieces => pieces.MaxBy(t => t.BattleMovementRemaining)!).Select(t =>
