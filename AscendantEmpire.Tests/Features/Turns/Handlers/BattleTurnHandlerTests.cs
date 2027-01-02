@@ -132,20 +132,20 @@ internal class BattleTurnHandlerTests : InMemoryTestBase
         using (Assert.EnterMultipleScope())
         {
             Assert.That(result.SuccessValue?.TurnEnded, Is.False);
-            Assert.That(result.SuccessValue?.PossibleActions.Select(action => action.Id), Is.EqualTo(new[] { _FORCE_ID }));
+            Assert.That(result.SuccessValue?.PossibleActions.Select(action => action.Id), Is.EqualTo(new[] { TestUnits.OwnCommandIdOf(_FORCE_ID) }));
         }
 
         await AssertTurnNotEndedAsync();
     }
 
-    [Test, Description("The prompt is about the Unit, and its notification id must be unique, so two pieces raise one.")]
+    [Test, Description("The Player is told how many Units can still move, so a Unit in two pieces counts once.")]
     public async Task ShouldPromptOnceForADividedUnitAsync()
     {
         await AddForceAsync(_FORCE_ID, _BATTLE_ID, pieceCount: 2);
 
         ServiceResult<EndBattleTurnOutcome> result = await EndTurnAsync(_ATTACKER_ID, force: false);
 
-        Assert.That(result.SuccessValue?.PossibleActions.Select(action => action.Id), Is.EqualTo(new[] { _FORCE_ID }));
+        Assert.That(result.SuccessValue?.PossibleActions.Select(action => action.Id), Is.EqualTo(new[] { TestUnits.OwnCommandIdOf(_FORCE_ID) }));
     }
 
     [TestCase(_BATTLE_ID, true, Description = "Forcing ends the Turn even though a Force here could still move.")]
