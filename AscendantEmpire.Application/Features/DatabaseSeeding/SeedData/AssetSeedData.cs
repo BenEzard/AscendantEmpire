@@ -86,6 +86,7 @@ internal static class AssetSeedData
     public const string PIG = "Livestock.Livestock.Pig";
     public const string PORK = "Foodstuffs.Meat.Pork";
     public const string GOAT_MEAT = "Foodstuffs.Meat.GoatMeat";
+    public const string WATER_BUFFALO = "Livestock.Livestock.WaterBuffalo";
     public const string BEEF = "Foodstuffs.Meat.Beef";
     public const string ELEPHANT = "Livestock.Livestock.Elephant";
     public const string BIG_GAME_MEAT = "Foodstuffs.Meat.BigGameMeat";
@@ -968,6 +969,16 @@ internal static class AssetSeedData
                             IconPath = "/resources/animals/chicken_40px.png",
                             StorageClassCode = StorageClassSeedData.PENS,
                             Description = "A small, busy fowl of jungle stock that lives on scraps and grain. Bred for eggs, meat and feathers, and quick to fill a yard.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
+                            Code = WATER_BUFFALO,
+                            DisplayName = "Water Buffalo",
+                            CarryingWeight = _BULK_CARRYING_WEIGHT,
+                            IconPath = "/resources/animals/water-buffalo_40px.png",
+                            StorageClassCode = StorageClassSeedData.PENS,
+                            Description = "A powerful beast of the wet lowlands, at home in mud and water. Bred for milk, meat and hides, and to draw the plough through the rice paddies.",
                             IsNaturallyOccurring = true
                         },
                         new UpsertAssetDto
