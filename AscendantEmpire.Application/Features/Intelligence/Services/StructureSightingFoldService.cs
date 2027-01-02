@@ -35,7 +35,6 @@ internal class StructureSightingFoldService(
             if (rows.Count == 0)
             {
                 // Nothing was founded, built, taken or razed, so nobody saw anything. There can be no reports from an earlier run to replace either, since those would have needed rows.
-                logger.LogDebug("No structure history for Player Turn Id {PlayerTurnId} in Game Id {GameId}, so there are no structure sightings to raise.", playerTurnId, gameId);
                 return ServiceResultBase.Succeed();
             }
 

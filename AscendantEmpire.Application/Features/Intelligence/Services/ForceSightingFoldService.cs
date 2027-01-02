@@ -36,7 +36,6 @@ internal class ForceSightingFoldService(
             if (rows.Count == 0)
             {
                 // Nothing moved, appeared or died, so nobody saw anything. There can be no reports from an earlier run to replace either, since those would have needed rows.
-                logger.LogDebug("No movement history for Player Turn Id {PlayerTurnId} in Game Id {GameId}, so there are no sightings to raise.", playerTurnId, gameId);
                 return ServiceResultBase.Succeed();
             }
 

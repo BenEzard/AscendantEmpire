@@ -336,7 +336,12 @@ namespace AscendantEmpire.Api
         /// Chooses the level a completed request is logged at.
         /// </summary>
         /// <remarks>
+        /// <para>
         /// Successful health probes drop to Verbose, below every configured minimum, so polling does not fill the log. A failing probe is still an error.
+        /// </para>
+        /// <para>
+        /// Allowed CORS preflights drop with them. A refused one is also answered 204, so the allow-origin header is what tells them apart, and it stays at Information.
+        /// </para>
         /// </remarks>
         private static LogEventLevel GetRequestLogLevel(HttpContext httpContext, double elapsedMilliseconds, Exception? exception)
         {
@@ -346,6 +351,15 @@ namespace AscendantEmpire.Api
             }
 
             if (httpContext.Request.Path.StartsWithSegments("/health"))
+            {
+                return LogEventLevel.Verbose;
+            }
+
+            bool isAllowedPreflight = HttpMethods.IsOptions(httpContext.Request.Method)
+                && httpContext.Response.StatusCode == StatusCodes.Status204NoContent
+                && httpContext.Response.Headers.AccessControlAllowOrigin.Count > 0;
+
+            if (isAllowedPreflight)
             {
                 return LogEventLevel.Verbose;
             }
