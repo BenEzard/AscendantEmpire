@@ -40,7 +40,7 @@ Every animal follows one of three paths.
 
 | Path | What happens | Examples |
 | --- | --- | --- |
-| **Hunted, then captured** | Hunted once its hunting technology is discovered. A domestication technology later moves the MapResourceType to Capture, so it yields the live animal, and grants that live Asset under the **Livestock** metacategory, in the **Pens** storage class. | Camel, horse, donkey, sheep, wild boar, aurochs, water buffalo, junglefowl |
+| **Hunted, then captured** | Hunted once its hunting technology is discovered. A domestication technology later moves the MapResourceType to Capture, so it yields the live animal, and grants that live Asset under the **Livestock** metacategory, in the **Pens** storage class. | Camel, horse, donkey, sheep, wild boar, aurochs, water buffalo, wolf, junglefowl |
 | **Hunt-only** | Never domesticated, so there is no live Asset and nothing to capture. | Ibex, deer, antelope, bison, bears, seals |
 | **Exotic** | Captured for a menagerie, kept for prestige, diplomatic gifts or arena games rather than food. | Lion, tiger, giraffe, peafowl, primates |
 
@@ -77,7 +77,7 @@ Every animal requires research to extract. A hunting technology grants both the 
 | Technology | Meats | Animals on the map |
 | --- | --- | --- |
 | Small Game Hunting | Poultry, Small Game Meat | Game birds, junglefowl |
-| Medium Game Hunting | Mutton, Goat Meat, Pork, Venison, Canine Meat | Wild sheep, ibex, wild boar |
+| Medium Game Hunting | Mutton, Goat Meat, Pork, Venison, Canine Meat | Wild sheep, ibex, wild boar, wolf |
 | Large Game Hunting | Equine Meat, Camelid Meat, Beef, Big Game Meat | Bison, camel, horse, donkey, elephant, wild water buffalo |
 
 Until then the Player sees a herd but cannot harvest it, take it or feed from it (see "Research first" in [map-resources.md](map-resources.md#mapresourcetypes)). A tile's own Hunt needs no technology.
@@ -96,7 +96,8 @@ Small Game Hunting also grants **Eggs** and **Feathers**, and raises the tile's 
 | Bone | On | |
 | Hides | Off | Switched on by Hide Scrapers once technologies can write yield switches (see [Switches](map-resources.md#switches)). |
 | Feathers | Off | As Hides, for birds, though no technology is chosen yet to switch them on. |
-| By-products | Varies | Ivory, Furs, Antler, Horn, Fat, Blubber, Oil, Shell, Honey, Wax, Silk. Each is added by the first animal that needs it. |
+| Furs | Off | As Hides, switched on by the Furs technology, which also grants the Asset. |
+| By-products | Varies | Ivory, Antler, Horn, Fat, Blubber, Oil, Shell, Honey, Wax, Silk. Each is added by the first animal that needs it. |
 
 An animal kept for something other than food still yields meat when hunted, if people ate it: wolves and dogs were eaten. Only an animal with no real food value (raptors, parrots) yields no meat.
 

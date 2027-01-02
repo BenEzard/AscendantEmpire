@@ -90,6 +90,9 @@ internal static class AssetSeedData
     public const string BEEF = "Foodstuffs.Meat.Beef";
     public const string ELEPHANT = "Livestock.Livestock.Elephant";
     public const string BIG_GAME_MEAT = "Foodstuffs.Meat.BigGameMeat";
+    public const string DOG = "Livestock.Livestock.Dog";
+    public const string CANINE_MEAT = "Foodstuffs.Meat.CanineMeat";
+    public const string FURS = "RawMaterials.RawMaterials.Furs";
     public const string CHICKEN = "Livestock.Livestock.Chicken";
     public const string POULTRY = "Foodstuffs.Meat.Poultry";
 
@@ -629,6 +632,16 @@ internal static class AssetSeedData
                         },
                         new UpsertAssetDto
                         {
+                            Code = FURS,
+                            DisplayName = "Furs",
+                            CarryingWeight = _LIGHT_CARRYING_WEIGHT,
+                            IconPath = "/resources/consumer-goods/hide_40px.png",
+                            StorageClassCode = StorageClassSeedData.SUNDRIES,
+                            Description = "Thick winter pelts taken with the hair on. Furs line cloaks and bedding against the cold, and are prized by traders far from where they were caught.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
                             Code = FEATHERS,
                             DisplayName = "Feathers",
                             CarryingWeight = _LIGHT_CARRYING_WEIGHT,
@@ -773,6 +786,16 @@ internal static class AssetSeedData
                             IconPath = "/resources/food/meat-02_40px.png",
                             StorageClassCode = StorageClassSeedData.LARDER,
                             Description = "Coarse, dark meat butchered from the great beasts, an elephant or its like, brought down by a hunting party, enough to feed a camp for days.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
+                            Code = CANINE_MEAT,
+                            DisplayName = "Canine Meat",
+                            CarryingWeight = _PROVISION_CARRYING_WEIGHT,
+                            IconPath = "/resources/food/meat-02_40px.png",
+                            StorageClassCode = StorageClassSeedData.LARDER,
+                            Description = "Lean, strong-tasting meat from wolves and dogs, eaten in hard winters and, among some peoples, by choice.",
                             IsNaturallyOccurring = true
                         },
                         new UpsertAssetDto
@@ -959,6 +982,16 @@ internal static class AssetSeedData
                             IconPath = "/resources/animals/boar_40px.png",
                             StorageClassCode = StorageClassSeedData.PENS,
                             Description = "A stout forager of the woodland that thrives on scraps and mast. Bred for meat, fat and hides, and quick to fill a sty.",
+                            IsNaturallyOccurring = true
+                        },
+                        new UpsertAssetDto
+                        {
+                            Code = DOG,
+                            DisplayName = "Dog",
+                            CarryingWeight = _TOOL_CARRYING_WEIGHT,
+                            IconPath = "/resources/animals/wolf_40px.png",
+                            StorageClassCode = StorageClassSeedData.PENS,
+                            Description = "A loyal companion raised from wolf stock. Bred to hunt, to guard the flock and the settlement, and to fight at its master's side.",
                             IsNaturallyOccurring = true
                         },
                         new UpsertAssetDto

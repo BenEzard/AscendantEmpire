@@ -43,7 +43,8 @@ internal static class MapResourceTypeSeedData
         new GameBirdsSeedData(),
         new WildBoarSeedData(),
         new JunglefowlSeedData(),
-        new WildWaterBuffaloSeedData()
+        new WildWaterBuffaloSeedData(),
+        new WolvesSeedData()
     ];
 
     /// <summary>
