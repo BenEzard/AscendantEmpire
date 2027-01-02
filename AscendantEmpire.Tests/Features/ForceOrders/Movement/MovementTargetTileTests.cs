@@ -176,6 +176,29 @@ internal class MovementTargetTileTests
         Assert.That(predictedTurnsHeld, Is.EqualTo(actualTurnsHeld));
     }
 
+    [Test, Description("A cost only slightly over the allowance has to add up along a run of tiles, so the small debts cost whole Turns rather than being forgiven.")]
+    public void ShouldAccumulateFractionalCostsAlongARunOfTiles([Values(1.0, 1.1, 1.2, 1.5, 2.0)] decimal tileCost, [Values(1, 5, 10)] int tileCount)
+    {
+        long allowanceRaw = Raw(1m);
+        long balanceRaw = allowanceRaw;
+        int totalTurnsHeld = 0;
+
+        for (int tile = 0; tile < tileCount; tile++)
+        {
+            int turnsHeld = MovementTargetTile.TurnsHeld(tileCost, allowanceRaw, balanceRaw);
+            balanceRaw -= Raw(tileCost);
+
+            for (int turn = 0; turn < turnsHeld; turn++)
+            {
+                balanceRaw = MovementReplenishment.ReplenishCampaignMovement(allowanceRaw, balanceRaw);
+            }
+
+            totalTurnsHeld += turnsHeld;
+        }
+
+        Assert.That(totalTurnsHeld, Is.EqualTo((int)Math.Floor(tileCost * tileCount)));
+    }
+
     [Test, Description("A Force compiled to no campaign movement never recovers, so the tile holds it for ever rather than the count dividing by zero.")]
     public void ShouldHoldAForceWithNoAllowanceForEver()
     {

@@ -149,14 +149,15 @@ cost of 1 (`MovementTargetTile.MovementCost`). The seeded values:
 
 | Geography | Cost | | Biome | Cost |
 |---|---|---|---|---|
-| Flat | 1 | | Grassland, Arid, Ice, Tundra, Coastal, Ocean | 1 |
+| Flat | 1 | | Grassland, Arid, Coastal, Ocean | 1 |
 | Hilly | 2 | | Desert | 1.1 |
-| Deep Water, Shallow Water | 1 | | Woodland | 1.5 |
-| Mountainous | 999 (not traversable) | | Forest | 2 |
+| Deep Water, Shallow Water | 1 | | Ice, Tundra | 1.2 |
+| Mountainous | 999 (not traversable) | | Woodland | 1.5 |
+| | | | Forest | 2 |
 | | | | Jungle | 3 |
 | | | | Void | 99 (not traversable) |
 
-So Flat Grassland costs 1, Flat Desert 1.1, Flat Woodland 1.5, Hilly Forest 3, and **Hilly Jungle 4** — the dearest passable tile the seeded terrain can produce.
+So Flat Grassland costs 1, Flat Desert 1.1, Flat Tundra 1.2, Flat Woodland 1.5, Hilly Forest 3, and **Hilly Jungle 4** — the dearest passable tile the seeded terrain can produce.
 
 What a **step** costs is decided by the Force's domain strategy (`GetStepCost`): the tile cost for Air and orbit, the
 tile cost adjusted for rivers for Land, and a flat sailing cost for a ship on a river. See [Rivers](#rivers--built).
