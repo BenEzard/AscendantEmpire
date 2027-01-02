@@ -1,3 +1,6 @@
+using System.Diagnostics;
+
+using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.MapGeneration.Landscape;
 using AscendantEmpire.Domain.Enums.Maps;
 
@@ -35,6 +38,8 @@ internal static class BattleMapGenerator
     {
         ArgumentNullException.ThrowIfNull(neighbourhood);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(battleSize, BORDER_WIDTH * 2);
+
+        using Activity? activity = ApplicationTelemetry.Source.StartActivity("Generate battle map");
 
         int inner = battleSize - (BORDER_WIDTH * 2);
         int firstCellX = (neighbourhood.Centre.X * inner) - BORDER_WIDTH;

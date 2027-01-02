@@ -5,9 +5,13 @@ using AscendantEmpire.Api.Middleware.ExceptionHandling;
 using AscendantEmpire.Api.Options;
 using AscendantEmpire.Api.Utilities;
 using AscendantEmpire.Application;
+using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Domain.Enums.Authentication;
+
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 using Serilog;
 using Serilog.Events;
@@ -102,6 +106,15 @@ namespace AscendantEmpire.Api
                         }
                     });
                 });
+
+                // Exports to the Aspire Dashboard on the default OTLP endpoint, localhost:4317. Nothing fails when it isn't running.
+                builder.Services.AddOpenTelemetry()
+                    .ConfigureResource(resource => resource.AddService("AscendantEmpire.Api"))
+                    .WithTracing(tracing => tracing
+                        .AddSource(ApplicationTelemetry.SOURCE_NAME)
+                        .AddAspNetCoreInstrumentation()
+                        .AddSqlClientInstrumentation()
+                        .AddOtlpExporter());
             }
 
             // Add CORS policy to allow requests from the React app (note line further down to set it up). The origins come from the "Cors" section rather

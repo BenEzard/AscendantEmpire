@@ -1,4 +1,6 @@
-﻿using AscendantEmpire.Application.Common;
+﻿using System.Diagnostics;
+
+using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
@@ -79,6 +81,8 @@ internal class GetPlayerCampaignMapHandler(
 
     public async Task<ServiceResult<IReadOnlyCollection<ObserverSight>>> Handle(GetPlayerCampaignMapRequest request, CancellationToken cancelToken)
     {
+        using Activity? loadActivity = ApplicationTelemetry.Source.StartActivity("Load campaign map");
+
         List<ObserverSight> observers = [];
 
         // Validate the request object
@@ -150,6 +154,8 @@ internal class GetPlayerCampaignMapHandler(
 
         if (campaignMapTileIds.Count > 0)
         {
+            using Activity? occupantsActivity = ApplicationTelemetry.Source.StartActivity("Load structures and forces");
+
             // Get *ALL* Structures and Forces on the observed map (for any Player)
             Task<ServiceResult<IReadOnlyCollection<PlayerStructure>>> fetchAllStructuresTask = mediator.Send(new GetStructuresByLocationRequest(request.GameId, campaignMapTileIds, IncludeBattleMapStructures: false), cancelToken);
 
@@ -158,6 +164,7 @@ internal class GetPlayerCampaignMapHandler(
             Task<ServiceResult<IReadOnlyCollection<PlayerForce>>> fetchAllForcesTask = mediator.Send(new GetForcesByLocationRequest(request.GameId, campaignMapTileIds, IncludeBattleMapForces: true), cancelToken);
 
             await Task.WhenAll(fetchAllStructuresTask, fetchAllForcesTask);
+            occupantsActivity?.Stop();
 
             ServiceResult<IReadOnlyCollection<PlayerStructure>> structureResult = await fetchAllStructuresTask;
             ServiceResult<IReadOnlyCollection<PlayerForce>> forceResult = await fetchAllForcesTask;
@@ -184,6 +191,8 @@ internal class GetPlayerCampaignMapHandler(
             // Translate the world-map tile ids into the player's own map ids, which is what the exploration stamp is written against. Both maps are laid
             // out in the same row-major order, so a tile sits at the same position in each block and the two offsets are all that separate them.
             List<int> playerCampaignMapTileIds = [.. campaignMapTileIds.Select(id => id - gameInfo.CampaignMapOffsetId + thisPlayer.CampaignMapOffsetId)];
+
+            using Activity? explorationActivity = ApplicationTelemetry.Source.StartActivity("Record explored tiles");
 
             // Note that these operations must occur in SEQUENCE.
             await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
@@ -230,6 +239,8 @@ internal class GetPlayerCampaignMapHandler(
             await context.SaveChangesAsync(cancelToken);
             await transaction.CommitAsync(cancelToken);
         }
+
+        using Activity? buildActivity = ApplicationTelemetry.Source.StartActivity("Build tiles in sight");
 
         observers.AddRange([.. fieldsOfView.Select(view => new ObserverSight
         {
@@ -297,8 +308,12 @@ internal class GetPlayerCampaignMapHandler(
             })]
         })]);
 
+        buildActivity?.Stop();
+
         if (request.LoadWholeMap)
         {
+            using Activity? wholeMapActivity = ApplicationTelemetry.Source.StartActivity("Load rest of map");
+
             // Get a HashSet of all the coordinates we're already observing, so we don't get them again
             HashSet<(int X, int Y)> alreadyObservedTiles = [.. observers.SelectMany(o => o.SeenTiles).Select(t => (t.XCoord, t.YCoord))];
 
@@ -377,6 +392,8 @@ internal class GetPlayerCampaignMapHandler(
             return new Dictionary<Coord, TileRivers>();
         }
 
+        using Activity? activity = ApplicationTelemetry.Source.StartActivity("Load rivers");
+
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
         return await campaignRiverReader.GetTileRiversAsync(context, gameId, coords, geometry, cancelToken);
@@ -390,6 +407,8 @@ internal class GetPlayerCampaignMapHandler(
     /// </remarks>
     private async Task<List<PlayerForce>> KeepSpottedForcesAsync(int gameId, int playerId, IReadOnlyCollection<PlayerForce> forces, CancellationToken cancelToken)
     {
+        using Activity? activity = ApplicationTelemetry.Source.StartActivity("Filter spotted forces");
+
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
         IReadOnlyCollection<VisionCoalition> coalitions = await coalitionResolver.ResolveAsync(context, gameId, cancelToken);
@@ -439,6 +458,8 @@ internal class GetPlayerCampaignMapHandler(
         {
             return new Dictionary<int, TileOwnership>();
         }
+
+        using Activity? activity = ApplicationTelemetry.Source.StartActivity("Load tile ownership");
 
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 

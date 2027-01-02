@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Domain.Entities.BackgroundProcessing;
@@ -58,6 +60,8 @@ public sealed class BackgroundProcessingService(IBackgroundProcessingChannel cha
             logger.LogError("No IProcessExecutor registered for ProcessType {ProcessType} (ProcessingId {ProcessingId}); skipping.", processing.ProcessType, processingId);
             return;
         }
+
+        using Activity? activity = ApplicationTelemetry.Source.StartActivity($"Background job: {processing.ProcessType}");
 
         try
         {

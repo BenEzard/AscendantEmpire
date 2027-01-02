@@ -84,6 +84,7 @@ channel and tracked as a row in `system.Processing` that the client polls for st
 - **Entity Framework Core 10** on **SQL Server**, with a schema-per-area layout
 - **JWT bearer authentication** (`Microsoft.AspNetCore.Authentication.JwtBearer`)
 - **Serilog** for structured logging, with a file sink
+- **OpenTelemetry** tracing in Development, viewed in the standalone Aspire Dashboard
 - **SkiaSharp** for rendering campaign map previews to PNG
 - **ASP.NET Core health checks** — liveness, plus a tag-selected readiness check over the database
 
@@ -195,7 +196,7 @@ the measured limits of the in-memory provider — are in [`docs/testing.md`](doc
 - .NET 10 SDK
 - Node.js, with npm
 - SQL Server — LocalDB, Express, or a container
-- Docker, only if you want to run the containerised test tier
+- Docker, only if you want to run the containerised test tier or the Aspire Dashboard
 
 ### Configure
 
@@ -232,6 +233,32 @@ npm run dev --prefix AscendantEmpire.AscendantEmpireUI
 ```
 
 The API exposes Swagger UI at `/swagger`; the frontend's landing page links to the five applications.
+
+### See how long operations take
+
+In Development the API sends traces to a local Aspire Dashboard, showing each request with its SQL queries and the operations timed inside it. The dashboard is optional: the API runs normally without it.
+
+Create it once (needs Docker):
+
+```powershell
+docker run -d --name aspire-dashboard -p 127.0.0.1:18888:18888 -p 127.0.0.1:4317:18889 -e ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true mcr.microsoft.com/dotnet/aspire-dashboard:latest
+```
+
+Start it again later:
+
+```powershell
+docker start aspire-dashboard
+```
+
+Then run the API, use it, and open **Traces** at `http://localhost:18888`. Background jobs appear as traces of their own, named `Background job: …`, because they run after the request that queued them has finished.
+
+To time another operation, open a span at the top of it. The span ends when the variable goes out of scope:
+
+```csharp
+using Activity? activity = ApplicationTelemetry.Source.StartActivity("Generate battle map");
+```
+
+Traces are held in memory, so they are lost when the container restarts. Debug builds and an attached debugger run slow; use `dotnet run -c Release` when the actual numbers matter.
 
 ### Test
 

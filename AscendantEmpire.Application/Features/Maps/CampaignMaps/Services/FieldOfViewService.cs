@@ -1,3 +1,6 @@
+using System.Diagnostics;
+
+using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.ForceOrders.Movement.Strategies;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
@@ -27,6 +30,8 @@ internal class FieldOfViewService(
     public async Task<ServiceResult<IReadOnlyCollection<ObserverFieldOfView>>> GetPlayerFieldOfViewAsync(int gameId, int playerId, CampaignMapGeometry geometry, CancellationToken cancelToken = default)
     {
         ArgumentNullException.ThrowIfNull(geometry);
+
+        using Activity? activity = ApplicationTelemetry.Source.StartActivity("Work out field of view");
 
         await using AscendantEmpireContext context = await dbFactory.CreateDbContextAsync(cancelToken);
 
