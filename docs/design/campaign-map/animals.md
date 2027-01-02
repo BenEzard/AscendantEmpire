@@ -6,9 +6,13 @@ How animals are modelled as [MapResources](map-resources.md): which animal goes 
 
 ## Accuracy first
 
-An animal lives where the real animal lives, expressed as the game's Biomes and Geographies. Herd sizes, growth and recovery follow the real animal too: elephants come in small, slow-breeding herds, rabbits multiply fast.
+An animal lives where the real animal lives, expressed as the game's Biomes and Geographies. Herd sizes, growth and recovery follow the real animal too: elephants come in small, slow-breeding herds, small game multiplies fast.
 
-Mountain animals (ibex, wild goats, yak) live on **Hilly** ground, never Mountainous. A Mountainous tile cannot be entered (`CampaignGeography.IsTraversable`), so a herd placed there could never be hunted.
+Mountain animals (ibex, wild goats) live on **Hilly** ground, never Mountainous. A Mountainous tile cannot be entered (`CampaignGeography.IsTraversable`), so a herd placed there could never be hunted.
+
+## Every animal earns its place
+
+An animal goes on the map only if it brings something no other animal does: a new Asset, a domestication already in the technology tree, life in a biome that has none, or a distinct animal for the menagerie. Otherwise an existing animal stands for it, as Game Birds stand for partridge, grouse, pheasant and wildfowl, and Small Game stands for rabbit, hare, beaver and fox.
 
 ## The wild animal, not the breed
 
@@ -23,13 +27,8 @@ A MapResource is the **wild animal**. A domestic animal comes from its real wild
 | Horse | Wild horse |
 | Donkey | African wild ass |
 | Camel | Wild camel |
-| Llama, alpaca | Guanaco, vicuña |
-| Water buffalo, yak, reindeer | Their wild forms |
+| Water buffalo, reindeer | Their wild forms |
 | Chicken | Red junglefowl |
-| Duck, goose | Mallard, greylag |
-| Turkey | Wild turkey |
-| Pigeon | Rock dove |
-| Rabbit | Wild rabbit |
 | Dog | Wolf |
 
 A **breed** is the product of selective breeding, not a different wild animal, so it is never a MapResource. The Mongol-type steppe pony is a unit body variant of the horse. Once penned Livestock can breed, breeds may also become grades of the live Asset, so a Player can improve their stock.
@@ -41,8 +40,8 @@ Every animal follows one of three paths.
 | Path | What happens | Examples |
 | --- | --- | --- |
 | **Hunted, then captured** | Hunted once its hunting technology is discovered. A domestication technology later moves the MapResourceType to Capture, so it yields the live animal, and grants that live Asset under the **Livestock** metacategory, in the **Pens** storage class. | Camel, horse, donkey, sheep, wild boar, aurochs, water buffalo, reindeer, wolf, junglefowl |
-| **Hunt-only** | Never domesticated, so there is no live Asset and nothing to capture. | Ibex, deer, antelope, bison, bears, seals |
-| **Exotic** | Captured for a menagerie, kept for prestige, diplomatic gifts or arena games rather than food. | Lion, tiger, giraffe, peafowl, primates |
+| **Hunt-only** | Never domesticated, so there is no live Asset and nothing to capture. | Ibex, deer, bison, bears, rhinos, seals, whales, turtles, small game |
+| **Exotic** | Hunted like any other animal, then captured for a menagerie once one can be built, and kept for prestige, diplomatic gifts or arena games rather than food. | Lion, tiger, giraffe, zebra, crocodile, primates |
 
 A unit of a herd's quantity is **one animal**, not one meal, so that a capture can take whole animals.
 
@@ -60,13 +59,13 @@ Meats are kept **separate for food variety**: a diet drawn from several meats wi
 | Goat Meat | Ibex, wild goat |
 | Mutton | Wild sheep |
 | Pork | Wild boar |
-| Beef | Aurochs, bison, water buffalo, yak |
-| Venison | Deer, antelope, reindeer |
-| Camelid Meat | Camel, guanaco, vicuña |
-| Poultry | Every bird: game birds, junglefowl, ducks, geese, turkey, pigeon, ostrich, peafowl |
-| Small Game Meat | Rabbit, fur-bearers, turtle, crocodile, primates |
+| Beef | Aurochs, bison, water buffalo |
+| Venison | Deer, reindeer |
+| Camel Meat | Camel |
+| Poultry | Every bird: game birds, junglefowl |
+| Small Game Meat | Small game, turtle, crocodile, primates |
 | Canine Meat | Wolf, dog |
-| Big Game Meat | Elephant, mammoth, hippo, rhino, bear, giraffe, big cats |
+| Big Game Meat | Elephant, rhino, bear, giraffe, lion, tiger |
 
 Big Game Meat stands for megafauna and the big cats as a whole: meat from either is rarely eaten and not a distinct dish worth its own variety bonus. Every meat is a member of the human-food supply set.
 
@@ -78,7 +77,7 @@ Every animal requires research to extract. A hunting technology grants both the 
 | --- | --- | --- |
 | Small Game Hunting | Poultry, Small Game Meat | Game birds, junglefowl |
 | Medium Game Hunting | Mutton, Goat Meat, Pork, Venison, Canine Meat | Wild sheep, ibex, wild boar, wolf, wild reindeer |
-| Large Game Hunting | Equine Meat, Camelid Meat, Beef, Big Game Meat | Bison, camel, horse, donkey, elephant, wild water buffalo |
+| Large Game Hunting | Equine Meat, Camel Meat, Beef, Big Game Meat | Bison, camel, horse, donkey, elephant, wild water buffalo |
 
 Until then the Player sees a herd but cannot harvest it, take it or feed from it (see "Research first" in [map-resources.md](map-resources.md#mapresourcetypes)). A tile's own Hunt needs no technology.
 
@@ -100,7 +99,7 @@ Small Game Hunting also grants **Eggs** and **Feathers**, and raises the tile's 
 | Antler | On | From deer and reindeer. Medium Game Hunting grants the Asset. |
 | By-products | Varies | Ivory, Horn, Fat, Blubber, Oil, Shell, Honey, Wax, Silk. Each is added by the first animal that needs it. |
 
-An animal kept for something other than food still yields meat when hunted, if people ate it: wolves and dogs were eaten. Only an animal with no real food value (raptors, parrots) yields no meat.
+An animal kept for something other than food still yields meat when hunted, if people ate it: wolves and dogs were eaten. Only an animal with no real food value (honeybees, silk moths) yields no meat.
 
 ## Not part of seeding
 
