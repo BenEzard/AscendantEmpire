@@ -56,7 +56,8 @@ describe("BattleForcesPanel", () => {
   const GROUPS = [[1], [2, 3], [4], [5]];
 
   // Healthy troops equal the id, so a card's label says which Unit it is.
-  const idsIn = (element: HTMLElement) => within(element).getAllByRole("img").map((card) => Number(/: (\d+) healthy/.exec(card.getAttribute("aria-label")!)![1])).sort();
+  const idOf = (card: HTMLElement) => Number(/: (\d+) healthy/.exec(card.getAttribute("aria-label")!)![1]);
+  const idsIn = (element: HTMLElement) => within(element).getAllByRole("button").map(idOf).sort();
   const groupsIn = (sectionName: string) => {
     const section = screen.queryByRole("region", { name: sectionName });
 
@@ -64,24 +65,32 @@ describe("BattleForcesPanel", () => {
   };
 
   it.each([[[]], ...GROUPS.map((group) => [group])])("keeps every group together and apart from the selected one, with %j selected", (selected: number[]) => {
-    render(<BattleForcesPanel units={UNITS} ownPieces={UNITS} selectedUnitIds={new Set(selected)} unitNameByUnitTemplateId={NAMES} />);
+    render(<BattleForcesPanel units={UNITS} ownPieces={UNITS} selectedUnitIds={new Set(selected)} unitNameByUnitTemplateId={NAMES} onShowUnit={vi.fn()} />);
 
     expect(groupsIn("Selected Force")).toEqual(GROUPS.filter((group) => group === selected));
     expect(groupsIn(selected.length > 0 ? "Other deployed Forces" : "Deployed Forces")).toEqual(GROUPS.filter((group) => group !== selected));
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it.each(UNITS.map((unit) => [unit.id]))("fades only the group that moves with Unit %i when it has no movement left, and not the rest of its Command", (spentId) => {
+    const units = UNITS.map((unit) => (unit.id === spentId ? { ...unit, battleMovementRemaining: 0 } : unit));
+    render(<BattleForcesPanel units={units} ownPieces={units} selectedUnitIds={new Set()} unitNameByUnitTemplateId={NAMES} onShowUnit={vi.fn()} />);
+
+    const faded = screen.getAllByRole("button").filter((card) => card.querySelector(".force-selection-toolbar__marker--spent"));
+
+    expect(faded.map(idOf).sort()).toEqual(GROUPS.find((group) => group.includes(spentId)));
   });
 
   it.each(GROUPS.map((group) => [group]))("shows the least movement of the group %j once, outside the cards only for a Force of several Units", (ids) => {
     const group = UNITS.filter((unit) => ids.includes(unit.id)).map((unit) => ({ ...unit, battleMovementRemaining: unit.id }));
-    render(<BattleForcesPanel units={group} ownPieces={UNITS} selectedUnitIds={new Set()} unitNameByUnitTemplateId={NAMES} />);
+    render(<BattleForcesPanel units={group} ownPieces={UNITS} selectedUnitIds={new Set()} unitNameByUnitTemplateId={NAMES} onShowUnit={vi.fn()} />);
 
     const movement = screen.getByText(/MP$/);
     expect(movement).toHaveTextContent(`${Math.min(...ids)} / 6 MP`);
-    expect(movement.closest('[role="img"]') == null).toBe(group[0].commandId !== commandOf(1));
+    expect(movement.closest("button") == null).toBe(group[0].commandId !== commandOf(1));
   });
 
   it("says when no Force is deployed", () => {
-    render(<BattleForcesPanel units={[]} ownPieces={[]} selectedUnitIds={new Set()} />);
+    render(<BattleForcesPanel units={[]} ownPieces={[]} selectedUnitIds={new Set()} onShowUnit={vi.fn()} />);
 
     expect(screen.getByText("No Forces deployed.")).toBeInTheDocument();
   });
@@ -96,7 +105,7 @@ describe("the border round a Force", () => {
     const unit = unitOf(1, {});
     const ownPieces = [unit, ...others];
     render(<BattleForceToolbar units={[unit]} ownPieces={ownPieces} onShowUnit={vi.fn()} />);
-    render(<BattleForcesPanel units={[unit]} ownPieces={ownPieces} selectedUnitIds={new Set()} />);
+    render(<BattleForcesPanel units={[unit]} ownPieces={ownPieces} selectedUnitIds={new Set()} onShowUnit={vi.fn()} />);
 
     const groups = [screen.getByRole("group", { name: "Selected force" }).firstElementChild, screen.getByRole("group", { name: "Command" })];
 

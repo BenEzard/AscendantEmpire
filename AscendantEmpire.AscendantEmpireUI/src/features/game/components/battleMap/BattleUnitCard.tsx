@@ -14,11 +14,10 @@ export interface BattleUnitCardProps {
   hidesMovement?: boolean;
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   unitNameByUnitTemplateId?: ReadonlyMap<number, string>;
-  /** Makes the card a button. */
-  onClick?: () => void;
+  onClick: () => void;
 }
 
-/** A picture with the healthy and injured troops of its Units added together, and the movement of the one with least left. */
+/** A button with a picture with the healthy and injured troops of its Units added together, and the movement of the one with least left. */
 export default function BattleUnitCard({
   units,
   isSpent,
@@ -37,33 +36,24 @@ export default function BattleUnitCard({
   const name = unitNameByUnitTemplateId?.get(force.unitTemplateId);
   const movement = hidesMovement ? null : describeLeastMovement(units);
   const label = `${name ?? "Unit"}: ${force.healthyTroops} healthy, ${force.injuredTroops} injured${movement == null ? "" : `, ${movement} movement points`}`;
-  const className = "inline-flex flex-col items-center gap-0.5 rounded-[10px] border border-slate-400/45 bg-slate-50 px-1.5 py-[3px] text-slate-900";
-
-  const content = (
-    <>
-      <span
-        style={{ width: MARKER_SIZE_PX, height: MARKER_SIZE_PX }}
-        className={`force-selection-toolbar__marker${isSpent ? " force-selection-toolbar__marker--spent" : ""}`}>
-        <ObservedForce force={force} unitInstanceCount={1} unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId} hasFallbackImage />
-      </span>
-      <span className="force-selection-toolbar__troops">
-        {force.healthyTroops}/{force.injuredTroops}
-      </span>
-      {movement != null && <span className="force-selection-toolbar__status">{movement} MP</span>}
-    </>
-  );
 
   return (
     <Tooltip content={name}>
-      {onClick ? (
-        <button type="button" aria-label={label} className={`${className} cursor-pointer hover:bg-sky-100`} onClick={onClick}>
-          {content}
-        </button>
-      ) : (
-        <div role="img" aria-label={label} className={className}>
-          {content}
-        </div>
-      )}
+      <button
+        type="button"
+        aria-label={label}
+        className="inline-flex cursor-pointer flex-col items-center gap-0.5 rounded-[10px] border border-slate-400/45 bg-slate-50 px-1.5 py-[3px] text-slate-900 hover:bg-sky-100"
+        onClick={onClick}>
+        <span
+          style={{ width: MARKER_SIZE_PX, height: MARKER_SIZE_PX }}
+          className={`force-selection-toolbar__marker${isSpent ? " force-selection-toolbar__marker--spent" : ""}`}>
+          <ObservedForce force={force} unitInstanceCount={1} unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId} hasFallbackImage />
+        </span>
+        <span className="force-selection-toolbar__troops">
+          {force.healthyTroops}/{force.injuredTroops}
+        </span>
+        {movement != null && <span className="force-selection-toolbar__status">{movement} MP</span>}
+      </button>
     </Tooltip>
   );
 }

@@ -390,6 +390,7 @@ export default function BattleMapScreen({
         selectedUnitIds={selection.selectedUnitIds}
         unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
         unitNameByUnitTemplateId={unitNameByUnitTemplateId}
+        onShowUnit={scrollToUnit}
       />
     ),
   };

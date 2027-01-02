@@ -273,8 +273,22 @@ describe("BattleMapScreen", () => {
     expect(screen.queryByRole("region", { name: "Selected Force" })).not.toBeInTheDocument();
     fireEvent.click(lone);
 
-    expect(within(screen.getByRole("region", { name: "Selected Force" })).getAllByRole("img")).toHaveLength(1);
-    expect(within(screen.getByRole("region", { name: "Other deployed Forces" })).getAllByRole("img")).toHaveLength(2);
+    expect(within(screen.getByRole("region", { name: "Selected Force" })).getAllByRole("button")).toHaveLength(1);
+    expect(within(screen.getByRole("region", { name: "Other deployed Forces" })).getAllByRole("button")).toHaveLength(2);
+  });
+
+  it.each([1, 2, 3])("brings Unit %i into view from its card in the Forces tab, and leaves the selection alone", async (unitId) => {
+    renderScreen({ initialUnitId: 1 });
+    const unit = await screen.findByRole("button", { name: `Settler, ${unitId} troops` });
+    fireEvent.click(screen.getByRole("button", { name: "Forces" }));
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+
+    const cards = screen.getAllByRole("region", { name: /Force/ }).flatMap((section) => within(section).getAllByRole("button"));
+    fireEvent.click(cards.find((card) => card.getAttribute("aria-label")?.startsWith(`Settler: ${unitId} healthy`))!);
+
+    expect(scrollIntoView.mock.contexts).toEqual([unit]);
+    expect(screen.getByRole("button", { name: COMMAND_OF_ONE })).toHaveAttribute("aria-pressed", "true");
   });
 
   it.each([

@@ -12,10 +12,12 @@ export interface BattleForcesPanelProps {
   selectedUnitIds: ReadonlySet<number>;
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   unitNameByUnitTemplateId?: ReadonlyMap<number, string>;
+  /** Asks to bring a Unit into view on the map. */
+  onShowUnit: (unitId: number) => void;
 }
 
 /** The player's Forces on a battle map, with the selected one apart from the rest. */
-export default function BattleForcesPanel({ units, ownPieces, selectedUnitIds, ...cardProps }: BattleForcesPanelProps) {
+export default function BattleForcesPanel({ units, ownPieces, selectedUnitIds, onShowUnit, ...cardProps }: BattleForcesPanelProps) {
   const sections = [
     { title: "Selected Force", units: units.filter((unit) => selectedUnitIds.has(unit.id)) },
     { title: selectedUnitIds.size > 0 ? "Other deployed Forces" : "Deployed Forces", units: units.filter((unit) => !selectedUnitIds.has(unit.id)) },
@@ -39,7 +41,14 @@ export default function BattleForcesPanel({ units, ownPieces, selectedUnitIds, .
                   className={`force-selection-toolbar__group max-w-full flex-col items-center${hasBorder ?" force-selection-toolbar__group--command" : ""}`}>
                   <div className="flex max-w-full flex-wrap gap-1">
                     {group.map((unit) => (
-                      <BattleUnitCard key={unit.id} units={[unit]} isSpent={isGroupSpent(group)} hidesMovement={hasBorder} {...cardProps} />
+                      <BattleUnitCard
+                        key={unit.id}
+                        units={[unit]}
+                        isSpent={isGroupSpent(group)}
+                        hidesMovement={hasBorder}
+                        onClick={() => onShowUnit(unit.id)}
+                        {...cardProps}
+                      />
                     ))}
                   </div>
                   {hasBorder &&<span className="force-selection-toolbar__status">{describeLeastMovement(group)} MP</span>}
