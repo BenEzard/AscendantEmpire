@@ -275,6 +275,12 @@ internal class UpdateCampaignMapRiversHandler(
             edgesUpdated++;
         }
 
+        if (edgesUpdated > 0)
+        {
+            CampaignMapGalleryIndex map = await context.CampaignMapGalleryIndex.SingleAsync(index => index.Id == request.CampaignMapGalleryIndexId, cancellationToken);
+            map.PreviewVersion++;
+        }
+
         await context.SaveChangesAsync(cancellationToken);
 
         return edgesUpdated;

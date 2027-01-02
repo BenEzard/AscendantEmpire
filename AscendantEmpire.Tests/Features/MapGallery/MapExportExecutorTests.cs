@@ -54,6 +54,7 @@ internal sealed class MapExportExecutorTests : InMemoryTestBase
             Processing processing = await runContext.Processing.SingleAsync(x => x.ProcessingId == processingId);
             MapExportExecutor executor = new(
                 runContext,
+                MapPreviewTestMediator.Create(DbFactory),
                 Options.Create(new ExportSettings { TempDirectory = _tempDirectory }),
                 new NullLogger<MapExportExecutor>());
 
@@ -87,27 +88,10 @@ internal sealed class MapExportExecutorTests : InMemoryTestBase
             ]));
     }
 
-    [Test, Description("Preview images are bundled under stable names, with bytes compared so a geography/biome mix-up would fail.")]
-    public async Task ExecuteAsync_ShouldBundlePreviewImagesWhenPresentAsync()
+    [Test, Description("A map nobody has viewed still exports its images, with bytes compared so a geography/biome mix-up would fail.")]
+    public async Task ExecuteAsync_ShouldBundlePreviewImagesForAMapNeverViewedAsync()
     {
         int indexId = await SeedMapAsync();
-
-        // Write two fake preview PNGs to disk and point the index at them, mimicking a completed preview render.
-        string geographyPath = Path.Combine(_tempDirectory, $"{indexId}_geography.png");
-        string biomePath = Path.Combine(_tempDirectory, $"{indexId}_biomes.png");
-        byte[] geographyBytes = [1, 2, 3, 4];
-        byte[] biomeBytes = [5, 6, 7, 8];
-        await File.WriteAllBytesAsync(geographyPath, geographyBytes);
-        await File.WriteAllBytesAsync(biomePath, biomeBytes);
-
-        await using (AscendantEmpireContext seedContext = await DbFactory.CreateDbContextAsync())
-        {
-            CampaignMapGalleryIndex index = await seedContext.CampaignMapGalleryIndex.SingleAsync(x => x.Id == indexId);
-            index.GeographyMapPath = geographyPath;
-            index.BiomeMapPath = biomePath;
-            await seedContext.SaveChangesAsync();
-        }
-
         int processingId = await SeedProcessingAsync(indexId);
 
         await using (AscendantEmpireContext runContext = await DbFactory.CreateDbContextAsync())
@@ -115,6 +99,7 @@ internal sealed class MapExportExecutorTests : InMemoryTestBase
             Processing processing = await runContext.Processing.SingleAsync(x => x.ProcessingId == processingId);
             MapExportExecutor executor = new(
                 runContext,
+                MapPreviewTestMediator.Create(DbFactory),
                 Options.Create(new ExportSettings { TempDirectory = _tempDirectory }),
                 new NullLogger<MapExportExecutor>());
 
@@ -128,6 +113,7 @@ internal sealed class MapExportExecutorTests : InMemoryTestBase
 
         using ZipArchive archive = ZipFile.OpenRead(persisted.ResultReference!);
 
+        CampaignMapPreview preview = await verifyContext.CampaignMapPreview.SingleAsync(x => x.CampaignMapGalleryIndexId == indexId);
         ZipArchiveEntry? geographyEntry = archive.GetEntry("geography.png");
         ZipArchiveEntry? biomeEntry = archive.GetEntry("biomes.png");
 
@@ -136,22 +122,26 @@ internal sealed class MapExportExecutorTests : InMemoryTestBase
             Assert.That(geographyEntry, Is.Not.Null);
             Assert.That(biomeEntry, Is.Not.Null);
 
-            Assert.That(await ReadEntryBytesAsync(geographyEntry!), Is.EqualTo(geographyBytes));
-            Assert.That(await ReadEntryBytesAsync(biomeEntry!), Is.EqualTo(biomeBytes));
+            Assert.That(await ReadEntryBytesAsync(geographyEntry!), Is.EqualTo(preview.GeographyPng));
+            Assert.That(await ReadEntryBytesAsync(biomeEntry!), Is.EqualTo(preview.BiomePng));
         }
     }
 
-    [Test, Description("Previews are optional, so a map exported before any render produces a smaller archive, not a failure.")]
-    public async Task ExecuteAsync_ShouldSucceedWithoutPreviewEntriesWhenNoneRenderedAsync()
+    [Test, Description("Previews are optional, so a map that cannot be previewed produces a smaller archive, not a failure.")]
+    public async Task ExecuteAsync_ShouldSucceedWithoutPreviewEntriesWhenNoneCanBeRenderedAsync()
     {
         int indexId = await SeedMapAsync();
         int processingId = await SeedProcessingAsync(indexId);
 
         await using (AscendantEmpireContext runContext = await DbFactory.CreateDbContextAsync())
         {
+            (await runContext.CampaignMapGalleryIndex.SingleAsync(x => x.Id == indexId)).CreationStatus = MapCreationStatus.InError;
+            await runContext.SaveChangesAsync();
+
             Processing processing = await runContext.Processing.SingleAsync(x => x.ProcessingId == processingId);
             MapExportExecutor executor = new(
                 runContext,
+                MapPreviewTestMediator.Create(DbFactory),
                 Options.Create(new ExportSettings { TempDirectory = _tempDirectory }),
                 new NullLogger<MapExportExecutor>());
 
@@ -167,7 +157,6 @@ internal sealed class MapExportExecutorTests : InMemoryTestBase
 
         using (Assert.EnterMultipleScope())
         {
-            // No preview paths on the index → the zip carries just the JSON, no preview entries.
             Assert.That(archive.GetEntry("export.json"), Is.Not.Null);
             Assert.That(archive.GetEntry("geography.png"), Is.Null);
             Assert.That(archive.GetEntry("biomes.png"), Is.Null);

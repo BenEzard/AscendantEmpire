@@ -15,25 +15,7 @@ namespace AscendantEmpire.Tests.Features.MapGallery;
 /// </remarks>
 internal sealed class MapPreviewRendererTests
 {
-    private string _outputDirectory = null!;
-
-    [SetUp]
-    public void RendererSetUp()
-    {
-        // Render into an isolated temp directory so the test can assert files exist and clean up afterwards.
-        _outputDirectory = Path.Combine(Path.GetTempPath(), "AscendantEmpire.Tests", Guid.NewGuid().ToString("N"));
-    }
-
-    [TearDown]
-    public void RendererTearDown()
-    {
-        if (Directory.Exists(_outputDirectory))
-        {
-            Directory.Delete(_outputDirectory, recursive: true);
-        }
-    }
-
-    [Test, Description("Render produces both PNGs on disk, sized to tile-blocks, with palette colours at known tiles.")]
+    [Test, Description("Render produces both PNGs, sized to tile-blocks, with palette colours at known tiles.")]
     public void Render_ProducesBothPngs_WithCorrectDimensionsAndColours()
     {
         const int width = 3;
@@ -54,23 +36,10 @@ internal sealed class MapPreviewRendererTests
         biomes[0] = BiomeType.Ocean;
 
         // Act.
-        (string? geographyPath, string? biomePath) = MapPreviewRenderer.Render(
-            geography, biomes, width, height, _outputDirectory, indexId: 42);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(geographyPath, Is.Not.Null.And.Not.Empty, "Geography path should be returned.");
-            Assert.That(biomePath, Is.Not.Null.And.Not.Empty, "Biome path should be returned.");
-
-            Assert.That(File.Exists(geographyPath!), Is.True, "Geography PNG should exist on disk.");
-            Assert.That(File.Exists(biomePath!), Is.True, "Biome PNG should exist on disk.");
-
-            Assert.That(new FileInfo(geographyPath!).Length, Is.GreaterThan(0), "Geography PNG should be non-empty.");
-            Assert.That(new FileInfo(biomePath!).Length, Is.GreaterThan(0), "Biome PNG should be non-empty.");
-        }
+        (byte[] geographyPng, byte[] biomePng) = MapPreviewRenderer.Render(geography, biomes, width, height);
 
         // Decode the geography PNG and verify dimensions + palette colours at known tile centres.
-        using SKBitmap geoBitmap = SKBitmap.Decode(geographyPath!);
+        using SKBitmap geoBitmap = SKBitmap.Decode(geographyPng);
 
         using (Assert.EnterMultipleScope())
         {
@@ -89,7 +58,7 @@ internal sealed class MapPreviewRendererTests
         }
 
         // Decode the biome PNG and verify a known tile colour.
-        using SKBitmap biomeBitmap = SKBitmap.Decode(biomePath!);
+        using SKBitmap biomeBitmap = SKBitmap.Decode(biomePng);
 
         // Sample the centre pixel of tile (0,0) — expected Ocean (20, 80, 150).
         SKColor oceanPixel = biomeBitmap.GetPixel(1, 1);
@@ -113,15 +82,12 @@ internal sealed class MapPreviewRendererTests
         Array.Fill(biomes, BiomeType.Grassland);
 
         // Render the base previews first; the overlay is drawn on top of the biome PNG.
-        (string? _, string? biomePath) = MapPreviewRenderer.Render(
-            geography, biomes, width, height, _outputDirectory, indexId: 7);
-
-        Assert.That(biomePath, Is.Not.Null.And.Not.Empty, "Biome base path should be returned.");
+        (_, byte[] biomePng) = MapPreviewRenderer.Render(geography, biomes, width, height);
 
         // Place a single start position at tile (2, 2).
         const int startX = 2;
         const int startY = 2;
-        byte[]? overlay = MapPreviewRenderer.RenderStartPositionOverlay(biomePath!, [(startX, startY)]);
+        byte[]? overlay = MapPreviewRenderer.RenderStartPositionOverlay(biomePng, [(startX, startY)]);
 
         Assert.That(overlay, Is.Not.Null.And.Not.Empty, "Overlay PNG bytes should be returned.");
 
@@ -185,10 +151,9 @@ internal sealed class MapPreviewRendererTests
         eastRivers[0] = RiverWidth.Large;
         southRivers[1] = RiverWidth.Medium;
 
-        (string? _, string? biomePath) = MapPreviewRenderer.Render(
-            geography, biomes, width, height, _outputDirectory, indexId: 11, southRivers, eastRivers);
+        (_, byte[] biomePng) = MapPreviewRenderer.Render(geography, biomes, width, height, southRivers, eastRivers);
 
-        using SKBitmap bitmap = SKBitmap.Decode(biomePath!);
+        using SKBitmap bitmap = SKBitmap.Decode(biomePng);
 
         bool IsRiver(int x, int y)
         {
@@ -223,9 +188,9 @@ internal sealed class MapPreviewRendererTests
         var biomes = new BiomeType[width * height];
         Array.Fill(biomes, BiomeType.Grassland);
 
-        (string? _, string? biomePath) = MapPreviewRenderer.Render(geography, biomes, width, height, _outputDirectory, indexId: 12);
+        (_, byte[] biomePng) = MapPreviewRenderer.Render(geography, biomes, width, height);
 
-        using SKBitmap bitmap = SKBitmap.Decode(biomePath!);
+        using SKBitmap bitmap = SKBitmap.Decode(biomePng);
 
         // Grassland (105, 185, 80) everywhere, boundaries included.
         bool allGrassland = true;

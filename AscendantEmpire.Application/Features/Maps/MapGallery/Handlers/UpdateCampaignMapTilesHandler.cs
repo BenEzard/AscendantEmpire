@@ -324,6 +324,10 @@ internal class UpdateCampaignMapTilesHandler(
                     s => s.SetProperty(t => t.CampaignMapGeographyTypeId, mutatedGeographyType.Value),
                     cancellationToken);
             }
+
+            await context.CampaignMapGalleryIndex
+                .Where(index => index.Id == request.CampaignMapGalleryIndexId)
+                .ExecuteUpdateAsync(s => s.SetProperty(index => index.PreviewVersion, index => index.PreviewVersion + 1), cancellationToken);
         }
 
         await impliedMapResources.ApplyPaintPlanAsync(impliedPlan, cancellationToken);

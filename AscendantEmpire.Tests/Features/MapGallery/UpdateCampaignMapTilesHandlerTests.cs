@@ -156,6 +156,27 @@ internal sealed class UpdateCampaignMapTilesHandlerTests : SqlServerTestBase
             "The other map's tiles should be untouched by a paint on this one.");
     }
 
+    [TestCase(BiomeType.Desert, null, true, Description = "A Biome paint puts the stored preview out of date.")]
+    [TestCase(null, CampaignMapGeographyType.Hilly, true, Description = "A Geography paint puts the stored preview out of date.")]
+    [TestCase(BiomeType.Desert, CampaignMapGeographyType.Hilly, true, Description = "A paint of both puts the stored preview out of date.")]
+    [TestCase(BiomeType.Ice, null, false, Description = "A paint refused on every tile leaves the stored preview current.")]
+    public async Task ShouldMoveThePreviewVersionOnlyWhenTilesAreWrittenAsync(BiomeType? biome, CampaignMapGeographyType? geography, bool isWritten)
+    {
+        // Ice cannot be elevated, so a mountainous tile is what makes that paint a refusal.
+        await SetGeographyAsync(CampaignMapGeographyType.Mountainous, new Coord(0, 0));
+        int versionBefore = await ReadPreviewVersionAsync();
+
+        await PaintAsync(biome: biome, geography: geography, coordinates: [new Coord(0, 0)]);
+
+        Assert.That(await ReadPreviewVersionAsync(), isWritten ? Is.GreaterThan(versionBefore) : Is.EqualTo(versionBefore));
+    }
+
+    private async Task<int> ReadPreviewVersionAsync()
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        return await context.CampaignMapGalleryIndex.Where(index => index.Id == _mapId).Select(index => index.PreviewVersion).SingleAsync();
+    }
+
     // --- The MapResources a Biome implies --------------------------------
 
     [Test, Description("Painting a tile into a wooded Biome gives it the Timber that Biome implies, so a hand-drawn forest holds wood like a generated one.")]

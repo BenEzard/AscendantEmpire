@@ -15,7 +15,7 @@ namespace AscendantEmpire.Application.Features.Maps.MapGallery.Classes;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A <c>Processing</c> row has no foreign key, so the map a job works on travels in <c>MetadataJson</c>. The generate, render and delete jobs carry it as
+/// A <c>Processing</c> row has no foreign key, so the map a job works on travels in <c>MetadataJson</c>. The generate and delete jobs carry it as
 /// <c>campaignMapGalleryIndexId</c>; the export job, written earlier, as <c>mapGalleryIndexId</c>. Both are read here so the check covers every job that touches a map.
 /// </para>
 /// <para>
@@ -27,7 +27,7 @@ internal static class GalleryMapJobQueue
     private const string _MAP_ID_PROPERTY = "campaignMapGalleryIndexId";
     private const string _EXPORT_MAP_ID_PROPERTY = "mapGalleryIndexId";
 
-    private static readonly ProcessType[] _JOBS_ON_A_MAP = [ProcessType.GenerateCampaignMap, ProcessType.RenderCampaignMapPreview, ProcessType.ExportGalleryMap, ProcessType.DeleteGalleryMap];
+    private static readonly ProcessType[] _JOBS_ON_A_MAP = [ProcessType.GenerateCampaignMap, ProcessType.ExportGalleryMap, ProcessType.DeleteGalleryMap];
 
     /// <summary>
     /// The unfinished jobs that work on <paramref name="campaignMapGalleryIndexId"/>, by type.

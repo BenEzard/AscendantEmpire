@@ -5,16 +5,19 @@ using SkiaSharp;
 namespace AscendantEmpire.Application.MapGeneration;
 
 /// <summary>
-/// Renders campaign-map geography and biome arrays to PNG preview files.
-///
-/// Each tile maps to a <see cref="TilePixelSize"/>×<see cref="TilePixelSize"/> block of
-/// pixels, so small maps are still comfortably viewable without a nearest-neighbour zoom.
-///
-/// Call <see cref="Render"/> immediately after generation; it returns the two file paths
-/// which should be stored on the <c>CampaignMapGalleryIndex</c> record.
+/// Renders campaign-map geography and biome arrays to PNG preview images.
 /// </summary>
+/// <remarks>
+/// Each tile maps to a square block of pixels, so small maps are still comfortably viewable without a nearest-neighbour zoom.
+/// </remarks>
 public static class MapPreviewRenderer
 {
+    /// <summary>
+    /// Identifies what the rendering code currently draws. Increment it whenever the output changes: a palette, the tile size, the river strokes.
+    /// </summary>
+    /// <remarks>A stored preview carrying a different value is redrawn the next time it is viewed, and no edit to the map is needed to trigger it.</remarks>
+    public const int RENDERER_VERSION = 1;
+
     /// <summary>Side length (in pixels) of each campaign tile in the output PNG.</summary>
     private const int TilePixelSize = 4;
 
@@ -70,61 +73,40 @@ public static class MapPreviewRenderer
     // ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Renders both preview PNGs and returns their absolute paths.
-    /// Returns <c>(null, null)</c> if rendering fails — callers should treat
-    /// this as non-fatal and continue without paths.
+    /// Renders both previews and returns them as PNG bytes.
     /// </summary>
     /// <param name="geography">Geography array [y * width + x].</param>
     /// <param name="biomes">Biome array [y * width + x].</param>
     /// <param name="width">Map width in tiles.</param>
     /// <param name="height">Map height in tiles.</param>
-    /// <param name="outputDirectory">Directory to write PNGs into (created if missing).</param>
-    /// <param name="indexId">Used to build unique, stable filenames.</param>
     /// <param name="southRivers">
     /// The South river edge of each tile [y * width + x], or null to draw no rivers. Rivers run between tiles, and a tile owns only
     /// its South and East edges, so these two arrays are every edge on the map exactly once.
     /// </param>
     /// <param name="eastRivers">The East river edge of each tile [y * width + x], or null to draw no rivers.</param>
-    public static (string? GeographyPath, string? BiomePath) Render(
+    public static (byte[] GeographyPng, byte[] BiomePng) Render(
         CampaignMapGeographyType[] geography,
         BiomeType[] biomes,
         int width,
         int height,
-        string outputDirectory,
-        int indexId,
         RiverWidth[]? southRivers = null,
         RiverWidth[]? eastRivers = null)
     {
-        try
-        {
-            Directory.CreateDirectory(outputDirectory);
+        byte[] geographyPng = RenderImage(
+            width,
+            height,
+            (x, y) => _geoColours.GetValueOrDefault(geography[y * width + x], _geoColours[CampaignMapGeographyType.Unknown]),
+            southRivers,
+            eastRivers);
 
-            string geoPath  = Path.Combine(outputDirectory, $"{indexId}_geography.png");
-            string biomePath = Path.Combine(outputDirectory, $"{indexId}_biomes.png");
+        byte[] biomePng = RenderImage(
+            width,
+            height,
+            (x, y) => _biomeColours.GetValueOrDefault(biomes[y * width + x], _biomeColours[BiomeType.Unknown]),
+            southRivers,
+            eastRivers);
 
-            RenderImage(
-                width,
-                height,
-                geoPath,
-                (x, y) => _geoColours.GetValueOrDefault(geography[y * width + x], _geoColours[CampaignMapGeographyType.Unknown]),
-                southRivers,
-                eastRivers);
-
-            RenderImage(
-                width,
-                height,
-                biomePath,
-                (x, y) => _biomeColours.GetValueOrDefault(biomes[y * width + x], _biomeColours[BiomeType.Unknown]),
-                southRivers,
-                eastRivers);
-
-            return (geoPath, biomePath);
-        }
-        catch
-        {
-            // Rendering is best-effort — never fail the map generation because of a PNG.
-            return (null, null);
-        }
+        return (geographyPng, biomePng);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -135,23 +117,21 @@ public static class MapPreviewRenderer
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This is rendered on demand (typically over the biome preview) rather than baked into the stored preview
-    /// files, because start positions are authored and edited independently of the one-time map render — so the
-    /// overlay must always reflect the current positions.
+    /// This is rendered on demand (typically over the biome preview) rather than baked into the stored preview, because start positions are edited
+    /// independently of the tiles — so the overlay must always reflect the current positions.
     /// </para>
     /// <para>
     /// Returns <c>null</c> if the base image cannot be decoded or rendering otherwise fails; callers should treat
     /// this as non-fatal (e.g. a 404). An empty <paramref name="startPositions"/> simply returns the base image.
     /// </para>
     /// </remarks>
-    /// <param name="baseImagePath">Absolute path to the base preview PNG to draw the circles on top of.</param>
+    /// <param name="basePng">The base preview PNG to draw the circles on top of.</param>
     /// <param name="startPositions">Tile coordinates (x, y) at which to draw a red circle.</param>
-    public static byte[]? RenderStartPositionOverlay(string baseImagePath, IReadOnlyCollection<(int X, int Y)> startPositions)
+    public static byte[]? RenderStartPositionOverlay(byte[] basePng, IReadOnlyCollection<(int X, int Y)> startPositions)
     {
         try
         {
-            // Decode the base preview straight from disk. A failure here (missing/corrupt file) returns null.
-            using SKBitmap bitmap = SKBitmap.Decode(baseImagePath);
+            using SKBitmap bitmap = SKBitmap.Decode(basePng);
 
             if (bitmap is null)
             {
@@ -182,7 +162,6 @@ public static class MapPreviewRenderer
 
             canvas.Flush();
 
-            // Encode the composited bitmap to PNG bytes — nothing is written to disk for the overlay.
             using SKImage image = SKImage.FromBitmap(bitmap);
             using SKData data = image.Encode(SKEncodedImageFormat.Png, 100);
             return data.ToArray();
@@ -197,12 +176,11 @@ public static class MapPreviewRenderer
     // ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Writes a single PNG where each tile is a <see cref="TilePixelSize"/>-pixel square, with any rivers stroked over it.
+    /// Draws a single PNG where each tile is a <see cref="TilePixelSize"/>-pixel square, with any rivers stroked over it.
     /// </summary>
-    private static void RenderImage(
+    private static byte[] RenderImage(
         int width,
         int height,
-        string path,
         Func<int, int, SKColor> colourSelector,
         RiverWidth[]? southRivers,
         RiverWidth[]? eastRivers)
@@ -234,11 +212,9 @@ public static class MapPreviewRenderer
 
         canvas.Flush();
 
-        // Snapshot the surface and encode to PNG, writing straight to disk.
         using SKImage image = surface.Snapshot();
         using SKData data = image.Encode(SKEncodedImageFormat.Png, 100);
-        using FileStream stream = File.OpenWrite(path);
-        data.SaveTo(stream);
+        return data.ToArray();
     }
 
     /// <summary>

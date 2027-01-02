@@ -247,7 +247,6 @@ public static class ApplicationStartup
         services.AddScoped<IProcessExecutor, MapExportExecutor>();
         services.AddScoped<IProcessExecutor, MapImportExecutor>();
         services.AddScoped<IProcessExecutor, GenerateCampaignMapExecutor>();
-        services.AddScoped<IProcessExecutor, RenderCampaignMapPreviewExecutor>();
         services.AddScoped<IProcessExecutor, CatalogueExportExecutor>();
         services.AddScoped<IProcessExecutor, CatalogueImportExecutor>();
         services.AddScoped<IProcessExecutor, DatabaseSeedExecutor>();

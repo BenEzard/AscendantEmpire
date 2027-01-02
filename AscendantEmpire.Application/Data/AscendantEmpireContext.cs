@@ -97,6 +97,11 @@ public class AscendantEmpireContext : DbContext
     public DbSet<CampaignMapGalleryIndex> CampaignMapGalleryIndex { get; set; }
 
     /// <summary>
+    /// Cached preview images of the Campaign Maps in the Gallery.
+    /// </summary>
+    public DbSet<CampaignMapPreview> CampaignMapPreview { get; set; }
+
+    /// <summary>
     /// Authored player start positions for maps in the gallery.
     /// </summary>
     public DbSet<CampaignMapStartPosition> CampaignMapStartPositions { get; set; }
@@ -3436,9 +3441,23 @@ public class AscendantEmpireContext : DbContext
         modelBuilder.Entity<CampaignMapGalleryIndex>(entity =>
         {
             entity.ToTable("CampaignMapGalleryIndex", schema);
+
+            entity.Property(x => x.PreviewVersion).HasDefaultValue(1, "DF_CampaignMapGalleryIndex_PreviewVersion");
         });
 
         #endregion
+
+        modelBuilder.Entity<CampaignMapPreview>(entity =>
+        {
+            entity.ToTable("CampaignMapPreview", schema);
+
+            entity.HasKey(x => x.CampaignMapGalleryIndexId);
+
+            entity.HasOne(x => x.Index)
+                .WithOne()
+                .HasForeignKey<CampaignMapPreview>(x => x.CampaignMapGalleryIndexId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
 
         #region CampaignMapStartPosition
         modelBuilder.Entity<CampaignMapStartPosition>(entity =>

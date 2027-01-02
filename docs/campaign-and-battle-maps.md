@@ -42,7 +42,11 @@ One row per map in the gallery. Key fields:
 | `PropertiesJson` | JSON bag of generation parameters. For Perlin maps this includes `seed`, `waterRatio`, `hillAndMountainRatio`, `poles`, `equator`, `HorizontalWrap`, `VerticalWrap`. |
 | `CampaignMapOffsetId` | First tile PK for contiguous storage (see below) |
 | `HorizontalWrap`, `VerticalWrap` | Recommended wrapping behaviour (overridable per game) |
-| `GeographyMapPath`, `BiomeMapPath` | Paths to preview images (Perlin engine only) |
+| `PreviewVersion` | Goes up with every tile or river edit, which marks the stored preview out of date |
+
+### `mapgallery.CampaignMapPreview`
+
+The geography and biome preview PNGs of a gallery map, one row per map. It is a cache: viewing or exporting a map renders its preview when there is none, or when the stored one was drawn from an older `PreviewVersion` or an older `MapPreviewRenderer.RENDERER_VERSION`. Increment that constant whenever the rendering code draws something differently. Editing a map never renders anything itself.
 
 ### `mapgallery.CampaignMapGallery`
 

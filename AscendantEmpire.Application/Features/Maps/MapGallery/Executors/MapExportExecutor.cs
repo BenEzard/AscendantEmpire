@@ -3,8 +3,10 @@ using System.Text.Json;
 
 using AscendantEmpire.Application.BackgroundServices;
 using AscendantEmpire.Application.Common;
+using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Classes.Export;
+using AscendantEmpire.Application.Features.Maps.MapGallery.Handlers;
 using AscendantEmpire.Application.Features.Maps.MapResources.Services;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.Application.Options;
@@ -19,6 +21,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using static AscendantEmpire.Application.Common.ServiceResultBase;
+
 namespace AscendantEmpire.Application.Features.Maps.MapGallery.Executors;
 
 /// <summary>
@@ -30,6 +34,7 @@ namespace AscendantEmpire.Application.Features.Maps.MapGallery.Executors;
 /// </remarks>
 internal sealed class MapExportExecutor(
     AscendantEmpireContext context,
+    IMediator mediator,
     IOptions<ExportSettings> exportOptions,
     ILogger<MapExportExecutor> logger
 ) : IProcessExecutor
@@ -101,9 +106,16 @@ internal sealed class MapExportExecutor(
 
             await UpdateProgressAsync(processing, 80, cancellationToken);
 
-            // Serialise and zip. Any rendered preview PNGs stored on the index are bundled alongside the JSON.
+            // The images are a convenience and an import ignores them, so a map without them still exports.
+            ServiceResult<CampaignMapPreviewImages> previewResult = await mediator.Send(new EnsureCampaignMapPreviewRequest(mapGalleryIndexId), cancellationToken);
+
+            if (previewResult.HasSucceeded == false)
+            {
+                logger.LogWarning("Gallery map {CampaignMapGalleryIndexId} is exported without preview images: {Errors}", mapGalleryIndexId, string.Join("; ", previewResult.Errors));
+            }
+
             string zipPath = BuildZipPath(index.MapName, processingId);
-            await WriteZipAsync(document, index, zipPath, cancellationToken);
+            await WriteZipAsync(document, previewResult.SuccessValue, zipPath, cancellationToken);
 
             await UpdateProgressAsync(processing, 95, cancellationToken);
 
@@ -257,7 +269,7 @@ internal sealed class MapExportExecutor(
 
     private async Task WriteZipAsync(
         MapExportDocument document,
-        CampaignMapGalleryIndex index,
+        CampaignMapPreviewImages? previewImages,
         string zipPath,
         CancellationToken cancellationToken)
     {
@@ -281,37 +293,18 @@ internal sealed class MapExportExecutor(
             await writer.WriteAsync(json.AsMemory(), cancellationToken);
         }
 
-        // Bundle any rendered preview images that exist on disk. These are best-effort: a map that
-        // predates preview rendering (or whose render failed) simply has no path / no file, and we skip it.
-        await AddPreviewImageAsync(archive, index.GeographyMapPath, "geography.png", cancellationToken);
-        await AddPreviewImageAsync(archive, index.BiomeMapPath, "biomes.png", cancellationToken);
+        if (previewImages is not null)
+        {
+            await AddPreviewImageAsync(archive, previewImages.GeographyPng, "geography.png", cancellationToken);
+            await AddPreviewImageAsync(archive, previewImages.BiomePng, "biomes.png", cancellationToken);
+        }
     }
 
-    /// <summary>
-    /// Adds a single preview PNG to the archive under <paramref name="entryName"/> if its source path is set and the file exists on disk.
-    /// </summary>
-    /// <remarks>Missing previews are logged and skipped rather than failing the export.</remarks>
-    private async Task AddPreviewImageAsync(
-        ZipArchive archive,
-        string? sourcePath,
-        string entryName,
-        CancellationToken cancellationToken)
+    private static async Task AddPreviewImageAsync(ZipArchive archive, byte[] png, string entryName, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(sourcePath))
-        {
-            return;
-        }
-
-        if (!File.Exists(sourcePath))
-        {
-            logger.LogWarning("Preview image {SourcePath} referenced by the map index was not found on disk; skipping.", sourcePath);
-            return;
-        }
-
         ZipArchiveEntry entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
         await using Stream entryStream = entry.Open();
-        await using FileStream sourceStream = new(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        await sourceStream.CopyToAsync(entryStream, cancellationToken);
+        await entryStream.WriteAsync(png, cancellationToken);
     }
 
     private string BuildZipPath(string mapName, int processingId)

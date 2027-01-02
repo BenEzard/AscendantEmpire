@@ -32,13 +32,11 @@ namespace AscendantEmpire.Application.Features.Maps.MapGallery.Executors;
 /// <remarks>
 /// Reads the zipped <c>export.json</c> staged on disk by the import endpoint, ensures the referenced
 /// biomes/geographies exist (inserting only the missing ones, and only once they satisfy the catalogue's
-/// own validators), then inserts a brand-new map (index, tiles and start positions). Finally it enqueues
-/// a <see cref="ProcessType.RenderCampaignMapPreview"/> job so
-/// the preview PNGs are regenerated locally (the bundled previews are not portable across machines).
+/// own validators), then inserts a brand-new map (index, tiles and start positions). The bundled preview
+/// images are ignored, because the new map's are rendered from its own tiles when it is first viewed.
 /// </remarks>
 internal sealed class MapImportExecutor(
     AscendantEmpireContext context,
-    IBackgroundProcessingChannel processingChannel,
     ILogger<MapImportExecutor> logger
 ) : IProcessExecutor
 {
@@ -103,9 +101,6 @@ internal sealed class MapImportExecutor(
             // --- Start positions ----------------------------------------------------------
             await ImportStartPositionsAsync(document, newIndex.Id, cancellationToken);
             await UpdateProgressAsync(processing, 95, cancellationToken);
-
-            // --- Regenerate previews on this machine --------------------------------------
-            await EnqueuePreviewRenderAsync(newIndex.Id, cancellationToken);
 
             // Mark complete. ResultReference carries the new gallery index id so the caller can navigate to it.
             processing.Status = ProcessingStatus.Complete;
@@ -706,32 +701,6 @@ internal sealed class MapImportExecutor(
         }
 
         await context.SaveChangesAsync(cancellationToken);
-    }
-
-    /// <summary>
-    /// Enqueues a preview-render job for the newly imported map so the preview PNGs are regenerated locally.
-    /// </summary>
-    private async Task EnqueuePreviewRenderAsync(int newIndexId, CancellationToken cancellationToken)
-    {
-        // Metadata key matches the convention read by RenderCampaignMapPreviewExecutor.
-        string metadataJson = JsonSerializer.Serialize(new { campaignMapGalleryIndexId = newIndexId });
-
-        var renderProcessing = new Processing
-        {
-            ProcessType = ProcessType.RenderCampaignMapPreview,
-            Status = ProcessingStatus.Pending,
-            StartedAt = DateTime.UtcNow,
-            MetadataJson = metadataJson
-        };
-
-        context.Processing.Add(renderProcessing);
-        await context.SaveChangesAsync(cancellationToken);
-
-        await processingChannel.Writer.WriteAsync(renderProcessing.ProcessingId, cancellationToken);
-
-        logger.LogInformation(
-            "Preview render job enqueued after import. ProcessingId: {ProcessingId}, CampaignMapGalleryIndexId: {IndexId}",
-            renderProcessing.ProcessingId, newIndexId);
     }
 
     /// <summary>

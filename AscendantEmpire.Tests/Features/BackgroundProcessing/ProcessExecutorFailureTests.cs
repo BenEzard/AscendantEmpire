@@ -90,14 +90,8 @@ internal class ProcessExecutorFailureTests : InMemoryTestBase
     [Test, Description("A map export that fails unexpectedly records a reference found in the log, not the exception's message.")]
     public async Task ShouldRecordOnlyAReferenceWhenAMapExportFailsAsync()
     {
-        await AssertRecordsOnlyALoggedReferenceAsync<MapExportExecutor>((context, logger) => new MapExportExecutor(context, Options.Create(new ExportSettings()), logger));
-    }
-
-    [Test, Description("A map preview render that fails unexpectedly records a reference found in the log, not the exception's message.")]
-    public async Task ShouldRecordOnlyAReferenceWhenAMapPreviewFailsAsync()
-    {
-        await AssertRecordsOnlyALoggedReferenceAsync<RenderCampaignMapPreviewExecutor>(
-            (context, logger) => new RenderCampaignMapPreviewExecutor(context, Options.Create(new MapGenerationSettings()), logger));
+        await AssertRecordsOnlyALoggedReferenceAsync<MapExportExecutor>(
+            (context, logger) => new MapExportExecutor(context, Substitute.For<IMediator>(), Options.Create(new ExportSettings()), logger));
     }
 
     [Test, Description("A catalogue export that fails unexpectedly records a reference found in the log, not the exception's message.")]
@@ -116,9 +110,7 @@ internal class ProcessExecutorFailureTests : InMemoryTestBase
     [Test, Description("A map import whose staged file has gone records a reference, where the exception's message would name a path on the server.")]
     public async Task ShouldRecordOnlyAReferenceWhenTheStagedMapIsMissingAsync()
     {
-        await AssertRecordsOnlyALoggedReferenceAsync<MapImportExecutor>(
-            (context, logger) => new MapImportExecutor(context, Substitute.For<IBackgroundProcessingChannel>(), logger),
-            StagedFileMetadata);
+        await AssertRecordsOnlyALoggedReferenceAsync<MapImportExecutor>((context, logger) => new MapImportExecutor(context, logger), StagedFileMetadata);
     }
 
     [Test, Description("A catalogue import whose staged file has gone records a reference, where the exception's message would name a path on the server.")]
@@ -156,7 +148,7 @@ internal class ProcessExecutorFailureTests : InMemoryTestBase
         await File.WriteAllTextAsync(_stagedFilePath, "not a zip");
 
         string? errorMessage = await RunToFailureAsync(
-            (context, logger) => new MapImportExecutor(context, Substitute.For<IBackgroundProcessingChannel>(), logger),
+            (context, logger) => new MapImportExecutor(context, logger),
             new CapturingLogger<MapImportExecutor>(),
             StagedFileMetadata);
 

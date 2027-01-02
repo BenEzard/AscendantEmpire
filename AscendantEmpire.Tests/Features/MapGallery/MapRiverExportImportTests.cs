@@ -2,7 +2,6 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using AscendantEmpire.Application.BackgroundServices;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Classes.Export;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Executors;
@@ -230,6 +229,7 @@ internal sealed class MapRiverExportImportTests : SqlServerTestBase
 
         MapExportExecutor exporter = new(
             context,
+            MapPreviewTestMediator.Create(DbFactory),
             Options.Create(new ExportSettings { TempDirectory = _tempDirectory }),
             new NullLogger<MapExportExecutor>());
 
@@ -261,8 +261,7 @@ internal sealed class MapRiverExportImportTests : SqlServerTestBase
 
         Processing processing = await runContext.Processing.SingleAsync(p => p.ProcessingId == processingId);
 
-        var channel = new BackgroundProcessingChannel(Options.Create(new BackgroundProcessingSettings()));
-        MapImportExecutor executor = new(runContext, channel, new NullLogger<MapImportExecutor>());
+        MapImportExecutor executor = new(runContext, new NullLogger<MapImportExecutor>());
 
         await executor.ExecuteAsync(processing, CancellationToken.None);
     }

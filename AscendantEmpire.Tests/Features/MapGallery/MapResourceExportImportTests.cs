@@ -2,7 +2,6 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using AscendantEmpire.Application.BackgroundServices;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Classes.Export;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Executors;
@@ -206,7 +205,11 @@ internal sealed class MapResourceExportImportTests : SqlServerTestBase
 
         Processing processing = await AddProcessingAsync(context, ProcessType.ExportGalleryMap, new { mapGalleryIndexId = _sourceIndexId });
 
-        MapExportExecutor exporter = new(context, Options.Create(new ExportSettings { TempDirectory = _tempDirectory }), new NullLogger<MapExportExecutor>());
+        MapExportExecutor exporter = new(
+            context,
+            MapPreviewTestMediator.Create(DbFactory),
+            Options.Create(new ExportSettings { TempDirectory = _tempDirectory }),
+            new NullLogger<MapExportExecutor>());
         await exporter.ExecuteAsync(processing, CancellationToken.None);
 
         Assert.That(processing.Status, Is.EqualTo(ProcessingStatus.Complete), () => processing.ErrorMessage ?? "export failed");
@@ -234,8 +237,7 @@ internal sealed class MapResourceExportImportTests : SqlServerTestBase
 
         Processing processing = await AddProcessingAsync(context, ProcessType.ImportGalleryMap, new { importZipPath = zipPath });
 
-        BackgroundProcessingChannel channel = new(Options.Create(new BackgroundProcessingSettings()));
-        MapImportExecutor importer = new(context, channel, new NullLogger<MapImportExecutor>());
+        MapImportExecutor importer = new(context, new NullLogger<MapImportExecutor>());
         await importer.ExecuteAsync(processing, CancellationToken.None);
 
         await using AscendantEmpireContext verify = await DbFactory.CreateDbContextAsync();

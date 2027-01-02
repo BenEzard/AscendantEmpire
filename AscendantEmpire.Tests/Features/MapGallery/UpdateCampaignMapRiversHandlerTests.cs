@@ -146,6 +146,35 @@ internal class UpdateCampaignMapRiversHandlerTests : InMemoryTestBase
         });
     }
 
+    [Test, Description("The preview version moves exactly when an edge changes, so drawing and erasing put the preview out of date and a no-op or a refusal does not.")]
+    public async Task MovesThePreviewVersionOnlyWhenAnEdgeChangesAsync()
+    {
+        int mapId = await RiverMapSeed.SeedAsync(DbFactory);
+
+        (RiverEdgeChange Change, bool IsWritten)[] batches =
+        [
+            (Change(0, 1, RiverEdgeSide.East, RiverWidth.Medium), true),
+            (Change(0, 1, RiverEdgeSide.East, RiverWidth.Medium), false),
+            (Change(2, 2, RiverEdgeSide.East, RiverWidth.Medium), false),
+            (Change(0, 1, RiverEdgeSide.East, RiverWidth.None), true)
+        ];
+
+        foreach ((RiverEdgeChange change, bool isWritten) in batches)
+        {
+            int versionBefore = await ReadPreviewVersionAsync(mapId);
+
+            await SendAsync(mapId, change);
+
+            Assert.That(await ReadPreviewVersionAsync(mapId), isWritten ? Is.GreaterThan(versionBefore) : Is.EqualTo(versionBefore));
+        }
+    }
+
+    private async Task<int> ReadPreviewVersionAsync(int mapId)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        return await context.CampaignMapGalleryIndex.Where(index => index.Id == mapId).Select(index => index.PreviewVersion).SingleAsync();
+    }
+
     // ── Refusals ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
     [Test, Description("An edge with no river running from it to the coast is refused, so a river cannot be started inland.")]

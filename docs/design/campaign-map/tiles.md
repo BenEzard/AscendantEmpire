@@ -114,10 +114,7 @@ that was clicked.
 along with biome and geography. A player's own rivers are derived from that table when the map is read,
 so nothing per-player needs updating.
 
-**The preview PNG** draws the river network over both the biome and the geography image. A tile is four
-pixels across there, so Medium is a one-pixel line and Large a two-pixel one — coarse, but the shape of
-the network reads at a glance. A map edited after it was generated gets its previews re-rendered on
-demand.
+**The preview PNG** draws the river network over both the biome and the geography image. A tile is four pixels across there, so Medium is a one-pixel line and Large a two-pixel one — coarse, but the shape of the network reads at a glance. Editing tiles or rivers marks the stored preview out of date, and it is rendered again the next time it is viewed.
 
 ### Export and import
 

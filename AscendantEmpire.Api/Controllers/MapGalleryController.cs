@@ -579,11 +579,12 @@ public class MapGalleryController : ControllerBase
     /// Stream a rendered preview PNG (geography or biome) for the specified Campaign Map Gallery entry.
     /// The image is served inline so the UI can display it directly.
     /// </summary>
+    /// <remarks>Renders and stores the preview first when the map has none, or has been edited since its last one.</remarks>
     /// <param name="id">Campaign Map Gallery index id.</param>
-    /// <param name="mode">Which preview to stream: <c>biome</c> or <c>geography</c>.</param>
+    /// <param name="mode">Which preview to stream: <c>biome</c>, <c>geography</c> or <c>startpositions</c>.</param>
     /// <response code="200">Returns the preview PNG.</response>
-    /// <response code="400">The <c>mode</c> query value was missing or not one of biome|geography.</response>
-    /// <response code="404">Map Gallery entry not found, the preview has not been rendered, or the file is missing on disk.</response>
+    /// <response code="400">The <c>mode</c> query value was missing or not one of biome|geography|startpositions.</response>
+    /// <response code="404">Map Gallery entry not found, or the map has not finished being created.</response>
     /// <response code="500">Server error.</response>
     [HttpGet("{id:int}/preview")]
     [ProducesResponseType(200)]
@@ -591,6 +592,7 @@ public class MapGalleryController : ControllerBase
     [ProducesResponseType(typeof(IApiErrorResult), 404)]
     [ProducesResponseType(typeof(IApiErrorResult), 500)]
     public async Task<IActionResult> GetCampaignMapPreviewAsync(
+        [FromServices] IMediator mediator,
         [FromServices] IDbContextFactory<AscendantEmpireContext> contextFactory,
         int id,
         [FromQuery] string? mode,
@@ -599,7 +601,7 @@ public class MapGalleryController : ControllerBase
         try
         {
             // Resolve the requested preview mode up front so an invalid value fails fast with a 400.
-            // "startpositions" overlays red circles on the biome preview, so it also resolves to the biome path.
+            // "startpositions" overlays red circles on the biome preview, so it also resolves to the biome image.
             bool isGeography;
             bool isStartPositions;
             if (string.Equals(mode, "geography", StringComparison.OrdinalIgnoreCase))
@@ -625,47 +627,25 @@ public class MapGalleryController : ControllerBase
                 };
             }
 
-            await using AscendantEmpireContext context = await contextFactory.CreateDbContextAsync(cancellationToken);
+            ServiceResult<CampaignMapPreviewImages> response = await mediator.Send(new EnsureCampaignMapPreviewRequest(id), cancellationToken);
 
-            // Only the two preview paths are needed — project them to avoid loading the whole index.
-            var paths = await context.CampaignMapGalleryIndex
-                .AsNoTracking()
-                .Where(x => x.Id == id)
-                .Select(x => new { x.GeographyMapPath, x.BiomeMapPath })
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (paths is null)
+            if (response.HasSucceeded == false)
             {
-                return new ObjectResult(new DTApiErrorResult(["Map Gallery entry not found."]))
-                {
-                    StatusCode = StatusCodes.Status404NotFound
-                };
+                return response.ToActionResult();
             }
 
-            // The start-positions overlay is drawn on top of the biome preview.
-            string? previewPath = isGeography ? paths.GeographyMapPath : paths.BiomeMapPath;
+            CampaignMapPreviewImages images = response.SuccessValue!;
+            byte[] png = isGeography ? images.GeographyPng : images.BiomePng;
 
-            // A null/empty path means the preview was never rendered (e.g. non-Perlin map or a failed render).
-            if (string.IsNullOrEmpty(previewPath))
-            {
-                return new ObjectResult(new DTApiErrorResult(["The requested preview has not been rendered for this map."]))
-                {
-                    StatusCode = StatusCodes.Status404NotFound
-                };
-            }
+            // No fixed max-age, which could serve a stale image: the browser revalidates against these and gets a 304 when nothing has changed.
+            string versionTag = $"{images.PreviewVersion:x}-{images.RenderedAtUtc.Ticks:x}";
+            DateTimeOffset lastModified = DateTime.SpecifyKind(images.RenderedAtUtc, DateTimeKind.Utc);
 
-            if (!System.IO.File.Exists(previewPath))
-            {
-                return new ObjectResult(new DTApiErrorResult(["Preview image is no longer available on the server."]))
-                {
-                    StatusCode = StatusCodes.Status404NotFound
-                };
-            }
-
-            // Start-positions mode is composited on demand from the current authored positions, so it always
-            // reflects edits made after the one-time map render. The other two modes stream the stored file.
+            // Start-positions mode is composited on demand, because the positions are edited independently of the tiles.
             if (isStartPositions)
             {
+                await using AscendantEmpireContext context = await contextFactory.CreateDbContextAsync(cancellationToken);
+
                 // Load the current start positions for this map (just the coordinates needed to place circles).
                 List<(int X, int Y)> startPositions = await context.CampaignMapStartPositions
                     .AsNoTracking()
@@ -673,7 +653,7 @@ public class MapGalleryController : ControllerBase
                     .Select(x => new ValueTuple<int, int>(x.XCoord, x.YCoord))
                     .ToListAsync(cancellationToken);
 
-                byte[]? overlay = MapPreviewRenderer.RenderStartPositionOverlay(previewPath, startPositions);
+                byte[]? overlay = MapPreviewRenderer.RenderStartPositionOverlay(png, startPositions);
 
                 if (overlay is null)
                 {
@@ -683,9 +663,8 @@ public class MapGalleryController : ControllerBase
                     };
                 }
 
-                // The composited image depends on both the base file and the current positions, so fold a hash of
+                // The composited image depends on both the base image and the current positions, so fold a hash of
                 // the coordinates into the ETag — editing positions then invalidates any cached overlay.
-                var overlayFileInfo = new FileInfo(previewPath);
                 int positionsHash = 17;
                 foreach ((int x, int y) in startPositions)
                 {
@@ -693,38 +672,18 @@ public class MapGalleryController : ControllerBase
                     positionsHash = positionsHash * 31 + y;
                 }
 
-                var overlayEntityTag = new EntityTagHeaderValue(
-                    $"\"{overlayFileInfo.Length:x}-{overlayFileInfo.LastWriteTimeUtc.Ticks:x}-{positionsHash:x}\"");
-
                 return new FileContentResult(overlay, "image/png")
                 {
-                    LastModified = overlayFileInfo.LastWriteTimeUtc,
-                    EntityTag = overlayEntityTag
+                    LastModified = lastModified,
+                    EntityTag = new EntityTagHeaderValue($"\"{versionTag}-{positionsHash:x}\"")
                 };
             }
 
-            // Derive caching validators from the file itself. A re-render reuses the same URL,
-            // so we deliberately avoid a fixed max-age (which could serve a stale image) and instead
-            // let the browser revalidate: it sends If-None-Match / If-Modified-Since and receives a
-            // 304 Not Modified when the preview is unchanged, but always picks up a fresh render.
-            var fileInfo = new FileInfo(previewPath);
-            DateTimeOffset lastModified = fileInfo.LastWriteTimeUtc;
-            var entityTag = new EntityTagHeaderValue($"\"{fileInfo.Length:x}-{fileInfo.LastWriteTimeUtc.Ticks:x}\"");
-
-            Stream stream = new FileStream(
-                previewPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
-                bufferSize: 65536,
-                useAsync: true);
-
             // Served inline (no FileDownloadName) so the browser renders it as an image.
-            // LastModified/EntityTag let the framework honour conditional requests with a 304.
-            return new FileStreamResult(stream, "image/png")
+            return new FileContentResult(png, "image/png")
             {
                 LastModified = lastModified,
-                EntityTag = entityTag
+                EntityTag = new EntityTagHeaderValue($"\"{versionTag}\"")
             };
         }
         catch (Exception)

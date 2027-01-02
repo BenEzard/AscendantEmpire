@@ -2,7 +2,6 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using AscendantEmpire.Application.BackgroundServices;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Classes.Export;
 using AscendantEmpire.Application.Features.Maps.MapGallery.Executors;
@@ -21,8 +20,8 @@ namespace AscendantEmpire.Tests.Features.MapGallery;
 
 /// <summary>
 /// Verifies <see cref="MapImportExecutor"/> reconstructs a map from an exported zip: it inserts missing
-/// biomes/geographies (with base values re-scaled), creates a new index with a unique name, rebuilds tiles
-/// and start positions, and enqueues a preview-render job.
+/// biomes/geographies (with base values re-scaled), creates a new index with a unique name, and rebuilds tiles
+/// and start positions.
 /// </summary>
 internal sealed class MapImportExecutorTests : SqlServerTestBase
 {
@@ -46,7 +45,7 @@ internal sealed class MapImportExecutorTests : SqlServerTestBase
 
     #region Tests
 
-    [Test, Description("A full round trip through a real zip: the copy is renamed, tile ids reallocated, and a preview render queued.")]
+    [Test, Description("A full round trip through a real zip: the copy is renamed and its tile ids reallocated.")]
     public async Task ExecuteAsync_RoundTrip_RecreatesMapUnderAUniqueNameAsync()
     {
         // Arrange: seed a source map and export it to a real zip via the exporter.
@@ -109,13 +108,6 @@ internal sealed class MapImportExecutorTests : SqlServerTestBase
                 (0, 0, "North", 30 as int?),
                 (1, 1, "South", 10 as int?)
             ]));
-
-        // A preview-render job should have been enqueued for the new map.
-        bool renderQueued = await verify.Processing.AsNoTracking()
-            .AnyAsync(p => p.ProcessType == ProcessType.RenderCampaignMapPreview
-                && p.MetadataJson != null
-                && p.MetadataJson.Contains(newIndexId.ToString()));
-        Assert.That(renderQueued, Is.True, "Import should enqueue a preview-render job for the new map.");
     }
 
     [Test, Description("An import brings its missing biomes with it, scaling the whole-number forage value the export carries.")]
@@ -248,6 +240,7 @@ internal sealed class MapImportExecutorTests : SqlServerTestBase
         {
             await clear.CampaignMapGallery.Where(t => t.CampaignMapGalleryIndexId == sourceIndexId).ExecuteDeleteAsync();
             await clear.CampaignMapStartPositions.Where(s => s.CampaignMapGalleryIndexId == sourceIndexId).ExecuteDeleteAsync();
+            await clear.CampaignMapPreview.Where(p => p.CampaignMapGalleryIndexId == sourceIndexId).ExecuteDeleteAsync();
             await clear.CampaignMapGalleryIndex.Where(i => i.Id == sourceIndexId).ExecuteDeleteAsync();
             await clear.CampaignGeographies.ExecuteDeleteAsync();
         }
@@ -348,8 +341,7 @@ internal sealed class MapImportExecutorTests : SqlServerTestBase
 
         Processing processing = await runContext.Processing.SingleAsync(p => p.ProcessingId == processingId);
 
-        var channel = new BackgroundProcessingChannel(Options.Create(new BackgroundProcessingSettings()));
-        MapImportExecutor executor = new(runContext, channel, new NullLogger<MapImportExecutor>());
+        MapImportExecutor executor = new(runContext, new NullLogger<MapImportExecutor>());
 
         await executor.ExecuteAsync(processing, CancellationToken.None);
     }
@@ -371,6 +363,7 @@ internal sealed class MapImportExecutorTests : SqlServerTestBase
 
         MapExportExecutor exporter = new(
             context,
+            MapPreviewTestMediator.Create(DbFactory),
             Options.Create(new ExportSettings { TempDirectory = _tempDirectory }),
             new NullLogger<MapExportExecutor>());
 

@@ -156,7 +156,6 @@ namespace AscendantEmpire.Api
             // Strongly-typed options for the Application layer.
             builder.Services.Configure<Application.Options.ExportSettings>(builder.Configuration.GetSection("ExportSettings"));
             builder.Services.Configure<Application.Options.ImportSettings>(builder.Configuration.GetSection("ImportSettings"));
-            builder.Services.Configure<Application.Options.MapGenerationSettings>(builder.Configuration.GetSection("MapGenerationSettings"));
             builder.Services.Configure<Application.Options.BackgroundProcessingSettings>(builder.Configuration.GetSection("BackgroundProcessingSettings"));
             builder.Services.Configure<Application.Options.GameSettings>(builder.Configuration.GetSection("GameSettings"));
 

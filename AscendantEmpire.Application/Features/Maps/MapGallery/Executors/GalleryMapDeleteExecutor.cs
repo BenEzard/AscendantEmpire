@@ -21,10 +21,6 @@ namespace AscendantEmpire.Application.Features.Maps.MapGallery.Executors;
 /// in one transaction, so a failure part way leaves the map whole.
 /// </para>
 /// <para>
-/// The preview PNGs are deleted only after the transaction commits, so a rolled-back purge never leaves a map without its previews. A file that will not
-/// delete does not fail the job, since the rows are already gone; it is reported as a warning instead.
-/// </para>
-/// <para>
 /// <b>What survives.</b> Games made from the map, which carry their own copy of everything they need, and the Biome, Geography and MapResource catalogues the
 /// tiles and placements name.
 /// </para>
@@ -59,15 +55,12 @@ internal sealed class GalleryMapDeleteExecutor(
 
             logger.LogInformation("Starting delete of gallery map {CampaignMapGalleryIndexId} for ProcessingId {ProcessingId}.", mapId, processingId);
 
-            (int rowsDeleted, string?[] previewPaths) = await PurgeMapAsync(mapId, processing, cancellationToken);
-
-            List<string> warnings = DeletePreviewFiles(mapId, previewPaths);
+            int rowsDeleted = await PurgeMapAsync(mapId, processing, cancellationToken);
 
             processing.Status = ProcessingStatus.Complete;
             processing.ProgressPercent = 100;
             processing.CompletedAt = DateTime.UtcNow;
             processing.ResultReference = $"Deleted gallery map {mapId} and {rowsDeleted} row(s).";
-            processing.Warnings = warnings.Count > 0 ? warnings : null;
             await context.SaveChangesAsync(cancellationToken);
 
             logger.LogInformation("Gallery map delete job {ProcessingId} complete. {Summary}", processingId, processing.ResultReference);
@@ -89,20 +82,15 @@ internal sealed class GalleryMapDeleteExecutor(
     /// <summary>
     /// Deletes the map and everything hanging off it, in one transaction.
     /// </summary>
-    /// <returns>How many rows the purge removed, and the preview image paths the index row held.</returns>
+    /// <returns>How many rows the purge removed.</returns>
     /// <remarks>
     /// Runs on its own context, separate from the one tracking the <see cref="Processing"/> record, so progress updates are committed as they happen rather
     /// than being trapped inside this transaction.
     /// </remarks>
-    private async Task<(int RowsDeleted, string?[] PreviewPaths)> PurgeMapAsync(int mapId, Processing processing, CancellationToken cancellationToken)
+    private async Task<int> PurgeMapAsync(int mapId, Processing processing, CancellationToken cancellationToken)
     {
         await using AscendantEmpireContext purge = await dbFactory.CreateDbContextAsync(cancellationToken);
         await using IDbContextTransaction transaction = await purge.Database.BeginTransactionAsync(cancellationToken);
-
-        string?[] previewPaths = await purge.CampaignMapGalleryIndex
-            .Where(m => m.Id == mapId)
-            .Select(m => new[] { m.GeographyMapPath, m.BiomeMapPath })
-            .SingleOrDefaultAsync(cancellationToken) ?? [];
 
         List<(string Label, Func<Task<int>> Delete)> steps =
         [
@@ -117,6 +105,10 @@ internal sealed class GalleryMapDeleteExecutor(
 
             ("tiles", () => purge.CampaignMapGallery
                 .Where(t => t.CampaignMapGalleryIndexId == mapId)
+                .ExecuteDeleteAsync(cancellationToken)),
+
+            ("preview", () => purge.CampaignMapPreview
+                .Where(p => p.CampaignMapGalleryIndexId == mapId)
                 .ExecuteDeleteAsync(cancellationToken)),
 
             ("map", () => purge.CampaignMapGalleryIndex
@@ -140,33 +132,7 @@ internal sealed class GalleryMapDeleteExecutor(
 
         await transaction.CommitAsync(cancellationToken);
 
-        return (rowsDeleted, previewPaths);
-    }
-
-    /// <summary>
-    /// Deletes the map's preview images, returning a warning for each one that would not go.
-    /// </summary>
-    private List<string> DeletePreviewFiles(int mapId, string?[] previewPaths)
-    {
-        List<string> warnings = [];
-
-        foreach (string path in previewPaths.OfType<string>().Where(path => string.IsNullOrWhiteSpace(path) == false))
-        {
-            try
-            {
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                logger.LogWarning(ex, "Preview image {PreviewPath} of deleted gallery map {CampaignMapGalleryIndexId} could not be deleted.", path, mapId);
-                warnings.Add($"The preview image {Path.GetFileName(path)} could not be deleted.");
-            }
-        }
-
-        return warnings;
+        return rowsDeleted;
     }
 
     /// <summary>

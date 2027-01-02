@@ -2,7 +2,6 @@ using System.Data;
 using System.Text.Json;
 
 using AscendantEmpire.Application.Common;
-using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.MapGeneration;
 using AscendantEmpire.Application.MapGeneration.Noise;
@@ -28,7 +27,6 @@ namespace AscendantEmpire.Application.Features.Maps.MapGallery.Handlers;
 /// <item>Assign a biome to each tile using temperature + moisture noise (Whittaker model).</item>
 /// <item>Lay rivers along the tile edges, rising in the hills and running down to the sea (<see cref="RiverGenerator"/>).</item>
 /// <item>Bulk-insert all tiles into mapgallery.CampaignMapGallery via SqlBulkCopy.</item>
-/// <item>Enqueue a background job to render the geography/biome preview PNGs.</item>
 /// <item>Write the resolved seed back to PropertiesJson so the map can be reproduced.</item>
 /// </list>
 /// </remarks>
@@ -187,13 +185,6 @@ internal sealed class GeneratePerlinNoiseCampaignMap(IServiceScopeFactory scopeF
         int startId = await GetNextStartIdAsync(context);
 
         await BulkInsertTilesAsync(context, index.Id, startId, width, height, geography, biomes, rivers);
-
-        // ── Enqueue preview render ──────────────────────────────────────────
-        // Rendering is now a separate background job so the same path can be reused when a map is
-        // edited. The job reloads the tiles we just inserted and writes GeographyMapPath/BiomeMapPath
-        // back onto the index once it completes; until then those paths stay null.
-        IMediator mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
-        await mediator.Send(new InitiateMapPreviewRenderRequest(index.Id));
 
         // ── Write resolved seed back to PropertiesJson ──────────────────────
         var props = JsonSerializer.Deserialize<Dictionary<string, string>>(index.PropertiesJson) ?? new Dictionary<string, string>();

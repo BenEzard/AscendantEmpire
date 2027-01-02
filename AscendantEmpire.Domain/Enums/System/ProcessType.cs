@@ -13,7 +13,7 @@ public enum ProcessType
     GenerateCampaignMap = 2,
 
     /// <summary>
-    /// Render the Campaign Map into a png file for Biome and Geography previews.
+    /// No longer queued, because previews are rendered when viewed. Kept so that existing Processing rows still read back.
     /// </summary>
     RenderCampaignMapPreview = 3,
 

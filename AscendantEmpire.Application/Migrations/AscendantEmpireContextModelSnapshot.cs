@@ -2942,10 +2942,6 @@ namespace AscendantEmpire.Application.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("BiomeMapPath")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
                     b.Property<int>("CampaignMapOffsetId")
                         .HasColumnType("int");
 
@@ -2963,10 +2959,6 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<string>("ErrorMessage")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<string>("GeographyMapPath")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
                     b.Property<int>("Height")
                         .HasColumnType("int");
 
@@ -2977,6 +2969,11 @@ namespace AscendantEmpire.Application.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("PreviewVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1, "DF_CampaignMapGalleryIndex_PreviewVersion");
 
                     b.Property<byte>("ProgressPercent")
                         .HasColumnType("tinyint");
@@ -3043,6 +3040,33 @@ namespace AscendantEmpire.Application.Migrations
 
                             t.HasCheckConstraint("CK_CampaignMapGalleryResource_Slot", "[Slot] BETWEEN 1 AND 2");
                         });
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignMapPreview", b =>
+                {
+                    b.Property<int>("CampaignMapGalleryIndexId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("BiomePng")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<byte[]>("GeographyPng")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<DateTime>("RenderedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("RendererVersion")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SourcePreviewVersion")
+                        .HasColumnType("int");
+
+                    b.HasKey("CampaignMapGalleryIndexId");
+
+                    b.ToTable("CampaignMapPreview", "mapgallery");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignMapStartPosition", b =>
@@ -7566,6 +7590,17 @@ namespace AscendantEmpire.Application.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("FK_CampaignMapGalleryResource_MapResourceType_MapResourceTypeId");
+                });
+
+            modelBuilder.Entity("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignMapPreview", b =>
+                {
+                    b.HasOne("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignMapGalleryIndex", "Index")
+                        .WithOne()
+                        .HasForeignKey("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignMapPreview", "CampaignMapGalleryIndexId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Index");
                 });
 
             modelBuilder.Entity("AscendantEmpire.Domain.Entities.Maps.CampaignMaps.CampaignMapStartPosition", b =>

@@ -74,7 +74,6 @@ internal class InitiateGalleryMapDeleteHandlerTests : InMemoryTestBase
 
     [TestCase(ProcessType.DeleteGalleryMap, "campaignMapGalleryIndexId", Description = "A delete of the same map already underway blocks a second, since two purges would race over its rows.")]
     [TestCase(ProcessType.GenerateCampaignMap, "campaignMapGalleryIndexId", Description = "A map still being generated cannot be deleted out from under the generator.")]
-    [TestCase(ProcessType.RenderCampaignMapPreview, "campaignMapGalleryIndexId", Description = "A map whose previews are still rendering cannot be deleted out from under the renderer.")]
     [TestCase(ProcessType.ExportGalleryMap, "mapGalleryIndexId", Description = "A map still exporting cannot be deleted; the export job names the map under its own older key.")]
     public async Task ShouldReturnConflictWhileAnotherJobIsWorkingOnTheMapAsync(ProcessType processType, string metadataKey)
     {
