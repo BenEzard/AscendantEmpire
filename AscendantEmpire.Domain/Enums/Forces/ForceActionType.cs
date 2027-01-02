@@ -44,6 +44,12 @@ public enum ForceActionType
     SplitForce = 1000,
 
     /// <summary>
+    /// Change how the selected Forces travel, trading speed, hiding and spotting against each other.
+    /// </summary>
+    /// <remarks>Free, and can be taken any number of times in a Turn. See <see cref="Forces.MovementMode"/>.</remarks>
+    MovementMode = 1050,
+
+    /// <summary>
     /// Found a village on the tile the selected Force stands on.
     /// </summary>
     /// <remarks>

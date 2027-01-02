@@ -3,6 +3,7 @@ import { RIVER_EDGES, type RiverWidth, type TileRivers } from "@/types/map/River
 import type { TileOwnership, TileOwnershipStatus } from "@/types/map/Ownership";
 import type { BiomeType } from "@/types/map/Biome";
 import type { ForceBuildingProgress } from "@/types/map/ForceBuildingProgress";
+import type { MovementMode } from "@/types/map/MovementMode";
 import type { CampaignMapGeographyType } from "@/types/map/Geography";
 import type { SettlementTier } from "@/types/map/SettlementTier";
 
@@ -82,6 +83,8 @@ export type ObservedForceDto = {
   // exceed the allowance, because movement left unspent is carried into the next turn on top of it.
   campaignMovementRemaining: number | null;
   campaignMovementPoints: number | null;
+  // Null for a force we don't own. Always Unafraid while building.
+  movementMode: MovementMode | null;
   // Null for a force that is building nothing, and for a builder we don't own.
   building: ForceBuildingProgress | null;
 };
@@ -116,6 +119,7 @@ type ObservedForceWireDto = Partial<{
   hasCampaignMovementRemaining: boolean | null;
   campaignMovementRemaining: number | null;
   campaignMovementPoints: number | null;
+  movementMode: MovementMode | null;
   building: ForceBuildingProgress | null;
 }>;
 
@@ -197,6 +201,7 @@ function normalizeObservedForce(force: ObservedForceWireDto): ObservedForceDto {
     // spent force, and any other number would be a fabrication. The UI shows nothing at all when these are null.
     campaignMovementRemaining: force.campaignMovementRemaining ?? null,
     campaignMovementPoints: force.campaignMovementPoints ?? null,
+    movementMode: force.movementMode ?? null,
     building: force.building ?? null,
   };
 }

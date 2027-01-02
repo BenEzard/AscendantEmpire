@@ -2,6 +2,7 @@ using AscendantEmpire.Application.Common;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.ForceOrders.Handlers;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.BackendContracts.ForceOrders.SetMovementMode;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Forces;
@@ -16,7 +17,8 @@ using static AscendantEmpire.Application.Common.ServiceResultBase;
 namespace AscendantEmpire.Tests.Features.ForceOrders.Handlers;
 
 /// <summary>
-/// Tests for <see cref="SetMovementModeHandler"/>: which Forces an order changes, and what refuses it.
+/// Tests for <see cref="SetMovementModeHandler"/>: which Forces an order changes, and what refuses it. Also for
+/// <see cref="GetMovementModeOptionsHandler"/>, which has to agree with it.
 /// </summary>
 /// <remarks>
 /// On the in-memory tier: one save and no transaction. Every order names the lone Unit of one Command and the first of two Units in another.
@@ -152,6 +154,53 @@ internal class SetMovementModeHandlerTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("The picker gives the reason the order would, even when the conspicuous Unit is one the selection does not name.")]
+    public async Task ShouldReportTheRefusalTheOrderWouldGiveAsync([Values] bool isConspicuous)
+    {
+        if (isConspicuous)
+        {
+            await PutInTheWayAsync(Obstacle.Conspicuous);
+        }
+
+        ServiceResult<MovementModeOptions> options = await GetOptionsAsync(_PLAYER_ID);
+        ServiceResultBase order = await HandleAsync(MovementMode.Stealth);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(options.HasSucceeded, Is.True);
+            Assert.That(options.SuccessValue?.StealthRefusal, isConspicuous ? Is.Not.Null : Is.Null);
+            Assert.That(options.SuccessValue?.StealthRefusal, Is.EqualTo(order.Errors?.SingleOrDefault()));
+        }
+    }
+
+    [Test, Description("Acting in any mode but Stealth delays it, whether that mode is still the current one or has since been left.")]
+    public async Task ShouldReportStealthAsDelayedOnceActedInAnotherModeAsync([Values] MovementMode actedIn, [Values] bool hasActed, [Values] bool hasLeftIt)
+    {
+        await StartInAsync(actedIn);
+
+        if (hasActed)
+        {
+            await ChangeUnnamedUnitAsync(unit => unit.CampaignMovementRemaining = unit.CampaignMovementAtModeEntry - 500);
+        }
+
+        if (hasLeftIt)
+        {
+            await HandleAsync(MovementMode.Stealth);
+        }
+
+        ServiceResult<MovementModeOptions> options = await GetOptionsAsync(_PLAYER_ID);
+
+        Assert.That(options.SuccessValue?.IsStealthDelayed, Is.EqualTo(hasActed && actedIn != MovementMode.Stealth));
+    }
+
+    [Test, Description("Another Player's Force reads as not found, so nothing about how it has travelled is given away.")]
+    public async Task ShouldNotReportOnAnotherPlayersForceAsync()
+    {
+        ServiceResult<MovementModeOptions> options = await GetOptionsAsync(_OTHER_PLAYER_ID);
+
+        Assert.That(options.StatusCode, Is.EqualTo(ServiceResultStatus.NotFound));
+    }
+
     private static MovementMode AnyModeExcept(MovementMode mode)
     {
         return Enum.GetValues<MovementMode>().First(candidate => candidate != mode);
@@ -191,6 +240,13 @@ internal class SetMovementModeHandlerTests : InMemoryTestBase
         var handler = new SetMovementModeHandler(NullLogger<SetMovementModeHandler>.Instance, DbFactory, _ownCampaignTurnService);
 
         return handler.Handle(new SetMovementModeRequest(_GAME_ID, _PLAYER_ID, unitIds.Length == 0 ? [_LONE_UNIT_ID, _NAMED_UNIT_ID] : unitIds, mode), CancellationToken.None);
+    }
+
+    private Task<ServiceResult<MovementModeOptions>> GetOptionsAsync(int playerId)
+    {
+        var handler = new GetMovementModeOptionsHandler(NullLogger<GetMovementModeOptionsHandler>.Instance, DbFactory);
+
+        return handler.Handle(new GetMovementModeOptionsRequest(_GAME_ID, playerId, [_LONE_UNIT_ID, _NAMED_UNIT_ID]), CancellationToken.None);
     }
 
     private async Task StartInAsync(MovementMode mode)

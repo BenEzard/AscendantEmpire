@@ -14,6 +14,7 @@ function force(id: number): ObservedForceDto {
     hasCampaignMovementRemaining: true,
     campaignMovementRemaining: 2,
     campaignMovementPoints: 2,
+    movementMode: "Normal",
     building: null,
   };
 }

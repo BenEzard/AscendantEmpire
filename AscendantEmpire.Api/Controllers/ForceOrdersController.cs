@@ -27,6 +27,7 @@ using AscendantEmpire.FrontendContracts.ForceOrders.Encounters;
 using AscendantEmpire.FrontendContracts.ForceOrders.GetForceContextActions;
 using AscendantEmpire.FrontendContracts.ForceOrders.InitiateBattle;
 using AscendantEmpire.FrontendContracts.ForceOrders.MakeContact;
+using AscendantEmpire.FrontendContracts.ForceOrders.SetMovementMode;
 using AscendantEmpire.FrontendContracts.ForceOrders.SettleForce;
 using AscendantEmpire.FrontendContracts.ForceOrders.SplitForce;
 using AscendantEmpire.FrontendContracts.ForceOrders.StepForce;
@@ -163,6 +164,35 @@ public class ForceOrdersController : ControllerBase
         ServiceResultBase response = await mediator.Send(new SetMovementModeRequest(gameId, playerId, request.UnitInstanceIds, request.MovementMode), cancelToken);
 
         return response.ToActionResult();
+    }
+
+    /// <summary>
+    /// Get whether the caller's own selected Forces can use Stealth, and whether it would hide them yet.
+    /// </summary>
+    /// <param name="mediator">The mediator that dispatches the request.</param>
+    /// <param name="id">One or more Force ids, repeated — <c>?id=1&amp;id=2</c>. Naming any Unit of a Command asks about the whole Command.</param>
+    /// <param name="cancelToken">Cancels the request.</param>
+    /// <response code="200">What the picker should say about Stealth</response>
+    /// <response code="400">No Force was named</response>
+    /// <response code="403">The caller has not entered a game</response>
+    /// <response code="404">One or more of the Forces is not in this game, or does not belong to the caller</response>
+    /// <response code="500">Returns an error response with an array of errors in the event of an exception or other server error</response>
+    [HttpGet("actions/movement-mode/options")]
+    [ProducesResponseType(typeof(IMovementModeOptions), 200)]
+    [ProducesResponseType(typeof(IApiErrorResult), 400)]
+    [ProducesResponseType(typeof(IApiErrorResult), 403)]
+    [ProducesResponseType(typeof(IApiErrorResult), 404)]
+    [ProducesResponseType(typeof(IApiErrorResult), 500)]
+    public async Task<IActionResult> GetMovementModeOptionsAsync([FromServices] IMediator mediator, [FromQuery(Name = "id")] int[] id, CancellationToken cancelToken)
+    {
+        if (!this.TryGetGameContext(out int gameId, out int playerId, out IActionResult? contextError))
+        {
+            return contextError!;
+        }
+
+        ServiceResultBase.ServiceResult<MovementModeOptions> response = await mediator.Send(new GetMovementModeOptionsRequest(gameId, playerId, id ?? []), cancelToken);
+
+        return response.ToActionResult(IMovementModeOptions (options) => options);
     }
 
     /// <summary>

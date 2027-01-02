@@ -814,6 +814,71 @@ body {
   line-height: 1;
 }
 
+/* Stacked on top of the toolbar by .command-dock. */
+.movement-mode-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(90vw, 420px);
+  padding: 4px;
+  border: 1px solid rgba(15, 23, 42, 0.15);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.18);
+  font-size: 0.8rem;
+  color: #0f172a;
+}
+
+.movement-mode-picker__mode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.movement-mode-picker__mode:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-selection-tint) 12%, transparent);
+}
+
+.movement-mode-picker__mode[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--color-selection) 55%, transparent);
+  background: color-mix(in srgb, var(--color-selection-tint) 18%, transparent);
+}
+
+/* The text keeps its strength, because it may hold the reason the mode is disabled. */
+.movement-mode-picker__mode:disabled {
+  cursor: not-allowed;
+  color: #64748b;
+}
+
+.movement-mode-picker__mode:disabled .movement-mode-picker__icon {
+  opacity: 0.45;
+}
+
+.movement-mode-picker__icon {
+  font-size: 1.25rem;
+}
+
+.movement-mode-picker__effects,
+.movement-mode-picker__note {
+  display: block;
+  color: #475569;
+}
+
+.movement-mode-picker__note {
+  color: #92400e;
+}
+
+.movement-mode-picker__error {
+  margin: 0;
+  padding: 4px 8px;
+  color: #b91c1c;
+}
+
 /* The bar of the player's forces on the selected tile, docked under the context action toolbar.
    Shares the toolbar's chrome so the two read as one stacked unit. */
 .force-selection-toolbar {
@@ -840,6 +905,7 @@ body {
 }
 
 .force-selection-toolbar__group {
+  position: relative;
   display: flex;
   flex: 0 0 auto;
 }
@@ -892,6 +958,21 @@ body {
     color-mix(in srgb, var(--color-selection-wash) 98%, transparent),
     color-mix(in srgb, var(--color-selection-tint) 18%, transparent)
   );
+}
+
+/* The Force's Movement Mode, in the corner of its entry. Clicks pass through to the button beneath. */
+.force-selection-toolbar__mode {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 3; /* Above the unit art. */
+  padding: 1px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
+  font-size: 0.8rem;
+  line-height: 1;
+  pointer-events: none;
 }
 
 /* ObservedForce is position: absolute; inset: 8%, so it needs a sized, relative box to sit in. The box is sized

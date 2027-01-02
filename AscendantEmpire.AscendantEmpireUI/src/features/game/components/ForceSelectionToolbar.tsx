@@ -6,6 +6,8 @@ import type { ObservedForceTile } from "@/features/map/components/TileTypes";
 import { groupUnitsIntoForces, isSameForce } from "@/features/map/util/commandForces";
 import type { ForceBuildingProgress } from "@/types/map/ForceBuildingProgress";
 import { formatCompactAmount } from "@/util/number";
+import type { MovementMode } from "@/types/map/MovementMode";
+import { MOVEMENT_MODE_PRESENTATION } from "./movementMode/movementModes";
 import { formatMovementPoints } from "../util/formatMovementPoints";
 
 export interface ForceSelectionToolbarTile {
@@ -34,6 +36,9 @@ export interface ForceSelectionToolbarProps {
    * `UnitInstance.Name` exists for that but nothing sets one yet.
    */
   unitNameByUnitTemplateId?: ReadonlyMap<number, string>;
+
+  /** The Movement Mode of each unit, drawn once for each Force. One that is missing draws nothing. */
+  movementModeByForceId?: ReadonlyMap<number, MovementMode>;
 
   /**
    * Reports a click on a unit, which stands for its whole Command, and whether it was modified.
@@ -89,12 +94,12 @@ function describeStatus(force: ObservedForceTile): string | null {
 }
 
 /** The accessible name for a unit's button, or for the group around a Force of several. */
-function buildForceLabel(force: ObservedForceTile, name: string): string {
+function buildForceLabel(force: ObservedForceTile, name: string, modeLabel: string | undefined): string {
   const movement = describeMovement(force);
   const movementSuffix = movement == null ? "" : `, ${movement} movement points`;
   const statusSuffix = force.building == null ? movementSuffix : `, ${describeBuilding(force.building, false)}`;
 
-  return `${name} — ${force.healthyTroops} healthy, ${force.injuredTroops} injured${statusSuffix}`;
+  return `${name} — ${force.healthyTroops} healthy, ${force.injuredTroops} injured${statusSuffix}${modeLabel == null ? "" : `, ${modeLabel}`}`;
 }
 
 /**
@@ -108,6 +113,7 @@ export default function ForceSelectionToolbar({
   selectedForceIds,
   unitImageSrcByUnitTemplateId,
   unitNameByUnitTemplateId,
+  movementModeByForceId,
   onSelect,
 }: ForceSelectionToolbarProps) {
   const selectedEntryRef = useRef<HTMLDivElement | null>(null);
@@ -148,29 +154,36 @@ export default function ForceSelectionToolbar({
           .filter((unit) => isSameForce(unit, force))
           .sort((a, b) => b.healthyTroops - a.healthyTroops || a.id - b.id);
         const hasBorder = units.length > 1;
+        const mode = movementModeByForceId?.get(force.id);
+        const modePresentation = mode == null ? undefined : MOVEMENT_MODE_PRESENTATION[mode];
 
         return (
           <div
             key={force.commandId}
             className={`force-selection-toolbar__group${hasBorder ? " force-selection-toolbar__group--command" : ""}`}
             role={hasBorder ? "group" : undefined}
-            aria-label={hasBorder ? buildForceLabel(force, force.forceName) : undefined}
+            aria-label={hasBorder ? buildForceLabel(force, force.forceName, modePresentation?.label) : undefined}
             ref={isScrollTarget ? selectedEntryRef : undefined}>
+            {modePresentation != null && (
+              <span className="force-selection-toolbar__mode" aria-hidden="true">
+                {modePresentation.icon}
+              </span>
+            )}
             {units.map((unit) => {
               const status = describeStatus(unit);
 
               return (
                 <div key={unit.id} className="force-selection-toolbar__force">
-                  {/* Tooltip renders its children bare when content is undefined, so a template whose name hasn't
+                  {/* Tooltip renders its children bare when content is empty, so a template whose name hasn't
                       arrived (or resolved) simply gets no tooltip rather than an empty bubble. */}
-                  <Tooltip content={unitNameByUnitTemplateId?.get(unit.unitTemplateId)}>
+                  <Tooltip content={[unitNameByUnitTemplateId?.get(unit.unitTemplateId), modePresentation?.label].filter(Boolean).join("\n")}>
                     <button
                       type="button"
                       className="force-selection-toolbar__button"
                       aria-pressed={isSelected}
                       // ObservedForce is aria-hidden and the troop count alone says nothing, so without this the button
                       // has no accessible name at all.
-                      aria-label={buildForceLabel(unit, hasBorder ? `Unit #${unit.id}` : force.forceName)}
+                      aria-label={buildForceLabel(unit, hasBorder ? `Unit #${unit.id}` : force.forceName, modePresentation?.label)}
                       // metaKey as well as ctrlKey: on macOS ctrl+click is the system context-menu gesture, so ⌘ is what
                       // a Mac player will reach for. Both are read here rather than in the hook so the DOM event stays
                       // inside the presenter.

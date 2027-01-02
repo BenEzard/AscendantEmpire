@@ -49,6 +49,7 @@ interface ForceSelectionToolbarProps {
   selectedForceIds?: ReadonlySet<number>;      // a set: several entries can be pressed at once
   unitImageSrcByUnitTemplateId?: ReadonlyMap<number, string>;
   unitNameByUnitTemplateId?: ReadonlyMap<number, string>;
+  movementModeByForceId?: ReadonlyMap<number, MovementMode>;
   onSelect: (force: ObservedForceTile, append: boolean) => void;
 }
 ```
@@ -110,6 +111,10 @@ The server names every Force, in `ForceNaming`, and sends it as `forceName`:
 | Another Player's | "Roman Force", or "Unknown Force" before the two have met |
 
 A Command is still one Force. Clicking any of its Units selects all of them, and ctrl+clicking any adds or removes them all, because a Command moves together. It is ordered as one Force too, and every Unit in it fades when any one has no movement left, since that Unit holds the rest in place.
+
+### The Movement Mode icon
+
+A small icon in the corner of each Force shows its [Movement Mode](unit-movement.md#movement-mode), once for the whole Force. The mode's name is in the hover tooltip and the accessible name. A builder shows as Unafraid. It is read from the live map rather than from the bar's own copy of the Forces, so it changes as soon as the mode does.
 
 ### Only the player's own Forces
 

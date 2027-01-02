@@ -27,21 +27,36 @@ internal static class MovementModeRules
     /// <summary>
     /// Records the Command's mode as acted in if any of its Units has acted since entering it. Call before the mode changes or building starts.
     /// </summary>
-    /// <remarks>
-    /// Judged on movement spent, as <see cref="ForceActivity"/> is, so no action has to record anything itself. A wiped-out Unit is ignored, because its
-    /// movement is no longer replenished and would read as having acted for good.
-    /// </remarks>
     internal static void LeaveMode(Command command, ICollection<UnitInstance> units)
     {
-        if (units.Any(unit => unit.HealthyCount + unit.InjuredCount > 0 && unit.CampaignMovementRemaining != unit.CampaignMovementAtModeEntry))
-        {
-            command.ActedMovementModes |= ToFlag(command.MovementMode);
-        }
+        command.ActedMovementModes = ModesActedIn(command, units);
 
         foreach (UnitInstance unit in units)
         {
             unit.CampaignMovementAtModeEntry = unit.CampaignMovementRemaining;
         }
+    }
+
+    /// <summary>
+    /// Whether the Command has acted this Turn in any mode but Stealth, so that Stealth cannot hide it until its next Turn.
+    /// </summary>
+    internal static bool HasActedOutsideStealth(Command command, ICollection<UnitInstance> units)
+    {
+        return (ModesActedIn(command, units) & ~MovementModes.Stealth) != MovementModes.None;
+    }
+
+    /// <summary>
+    /// Every mode the Command has acted in since its Turn opened, including its current one if any of its Units has acted since entering it.
+    /// </summary>
+    /// <remarks>
+    /// Judged on movement spent, as <see cref="ForceActivity"/> is, so no action has to record anything itself. A wiped-out Unit is ignored, because its
+    /// movement is no longer replenished and would read as having acted for good.
+    /// </remarks>
+    private static MovementModes ModesActedIn(Command command, ICollection<UnitInstance> units)
+    {
+        bool hasActedInCurrentMode = units.Any(unit => unit.HealthyCount + unit.InjuredCount > 0 && unit.CampaignMovementRemaining != unit.CampaignMovementAtModeEntry);
+
+        return hasActedInCurrentMode ? command.ActedMovementModes | ToFlag(command.MovementMode) : command.ActedMovementModes;
     }
 
     private static MovementModes ToFlag(MovementMode movementMode)

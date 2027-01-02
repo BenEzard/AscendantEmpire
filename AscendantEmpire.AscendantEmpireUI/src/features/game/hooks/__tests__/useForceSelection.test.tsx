@@ -113,7 +113,7 @@ function stepResult({
               campaignMapGeographyTypeId: "Flat",
               isExplored: true,
               structures: [],
-              forces: forcesOnDestination,
+              forces: forcesOnDestination as CampaignMapTilesResponse["tiles"][number]["forces"],
             },
           ],
     observers: [],
@@ -906,6 +906,26 @@ describe("useForceSelection", () => {
 
       expect(result.current.manageResourcesDialogOpen).toBe(true);
       expect(openToast).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the movement mode action", () => {
+    it("toggles the picker for a selection of several forces", async () => {
+      vi.mocked(getForceContextActions).mockResolvedValue([
+        { actionType: "MovementMode", label: "Movement Mode", displayOrder: 1050, isEnabled: true, disabledReasons: [] },
+      ]);
+      const { result } = renderForceSelection();
+      const other = force({ id: 8 });
+
+      act(() => result.current.selectForceFromTile(tile([force({ id: 7 }), other])));
+      act(() => result.current.chooseForce(other, true));
+      await waitFor(() => expect(result.current.contextActionToolbarActions).toHaveLength(1));
+
+      act(() => result.current.contextActionToolbarActions[0].onClick());
+      expect(result.current.movementModePickerOpen).toBe(true);
+
+      act(() => result.current.contextActionToolbarActions[0].onClick());
+      expect(result.current.movementModePickerOpen).toBe(false);
     });
   });
 

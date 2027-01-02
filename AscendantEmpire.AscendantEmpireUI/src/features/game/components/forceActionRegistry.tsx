@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { FaCircleQuestion } from "react-icons/fa6";
-import { GiCampingTent, GiCrossedSwords, GiShakingHands, GiSplitArrows, GiVillage } from "react-icons/gi";
+import { GiCampingTent, GiCrossedSwords, GiShakingHands, GiSplitArrows, GiVillage, GiWalkingBoot } from "react-icons/gi";
 import { MdCancel } from "react-icons/md";
 import { RiInboxUnarchiveFill } from "react-icons/ri";
 import type { ForceActionType } from "../api/forceContextActionsApi";
@@ -26,6 +26,9 @@ interface ForceActionPresentation {
  */
 const FORCE_ACTION_PRESENTATION: Partial<Record<ForceActionType, ForceActionPresentation>> = {
   SplitForce: { icon: <GiSplitArrows />, label: "Split Force" },
+
+  // Opens the picker. The mode itself is shown on the force selection bar.
+  MovementMode: { icon: <GiWalkingBoot />, label: "Movement Mode" },
 
   // Both are offered only to a force whose compiled template grants the matching capability (create-settlement /
   // create-early-camp, carried by the camping-materials component), so they simply won't be in the list for anything

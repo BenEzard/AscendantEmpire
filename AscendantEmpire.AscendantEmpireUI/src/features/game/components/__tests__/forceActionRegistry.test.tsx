@@ -8,7 +8,7 @@ import type { ForceActionType } from "../../api/forceContextActionsApi";
  * newer backend still renders rather than crashing or vanishing.
  */
 describe("forceActionRegistry", () => {
-  const knownTypes: ForceActionType[] = ["SplitForce", "CreateVillage", "EstablishCamp", "Battle", "InitiateBattle", "MakeContact", "TakeResources", "CancelActivity"];
+  const knownTypes: ForceActionType[] = ["SplitForce", "MovementMode", "CreateVillage", "EstablishCamp", "Battle", "InitiateBattle", "MakeContact", "TakeResources", "CancelActivity"];
 
   it.each(knownTypes)("gives %s an icon", (actionType) => {
     expect(isValidElement(getForceActionIcon(actionType))).toBe(true);
@@ -16,6 +16,7 @@ describe("forceActionRegistry", () => {
 
   it.each([
     ["SplitForce", "Split Force"],
+    ["MovementMode", "Movement Mode"],
     ["CreateVillage", "Create Village"],
     ["EstablishCamp", "Establish Camp"],
     ["InitiateBattle", "Initiate Battle"],

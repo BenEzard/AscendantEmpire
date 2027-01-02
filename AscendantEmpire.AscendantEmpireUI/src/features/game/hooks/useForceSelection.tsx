@@ -126,6 +126,8 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
   // A flag rather than an id, because the dialog covers the whole selection, which the hook already has.
   const [manageResourcesDialogOpen, setManageResourcesDialogOpen] = useState(false);
 
+  const [isMovementModePickerToggledOn, setIsMovementModePickerToggledOn] = useState(false);
+
   // The unnamed tiers found from here rather than through the dialog, so this hook runs the order for them.
   const settleMutation = useSettleForceMutation(gameId, playerId, {
     onSuccess: (result) => openToast(describeFounding(result), "success"),
@@ -203,6 +205,7 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
       setReplaceStructurePrompt(null);
       setSplitDialogUnits(null);
       setManageResourcesDialogOpen(false);
+      setIsMovementModePickerToggledOn(false);
       setCancelActivityPrompt(null);
     }
   }
@@ -423,6 +426,12 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
   // several forces selected it judges every one of them: an action is enabled only when all of them can take it.
   const { data: forceContextActions } = useForceContextActionsQuery(selectedForceIdList);
 
+  const closeMovementModePicker = useCallback(() => setIsMovementModePickerToggledOn(false), []);
+
+  // A step can start a battle while the picker is open, and the forces can't change mode in one.
+  const movementModePickerOpen =
+    isMovementModePickerToggledOn && (forceContextActions ?? []).some((action) => action.actionType === "MovementMode" && action.isEnabled);
+
   /** Always opens the dialog: the one action covers taking, dropping and exchanging, so there is no case with nothing to decide. */
   const startTakeResources = useCallback((forceIds: readonly number[]) => {
     if (forceIds.length > 0) {
@@ -476,6 +485,8 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
   const runForceAction = useCallback(
     ({ actionType, label, confirmationMessage }: ForceContextAction) => {
       if (selectedForces.length === 0) return;
+
+      setIsMovementModePickerToggledOn((isOn) => actionType === "MovementMode" && !isOn);
 
       switch (actionType) {
         // Opens a dialog, which works in memory until the player confirms. It divides one force, so a selection of several is
@@ -656,6 +667,8 @@ export function useForceSelection({ gameId, playerId, openToast, onIntroduced, o
     onForceSplit,
     manageResourcesDialogOpen,
     closeManageResourcesDialog,
+    movementModePickerOpen,
+    closeMovementModePicker,
     cancelActivityPrompt,
     cancelActivityError,
     isCancellingActivity,

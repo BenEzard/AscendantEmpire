@@ -339,6 +339,19 @@ describe("ForceSelectionToolbar", () => {
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(spentForce, false);
   });
 
+  it("shows each force's Movement Mode once, however many units it has, and none when it is not known", () => {
+    const { container } = renderToolbar({
+      tile: tile([force({ id: 1, commandId: 40 }), force({ id: 2, commandId: 40 }), force({ id: 3 })]),
+      movementModeByForceId: new Map([
+        [1, "Stealth"],
+        [2, "Stealth"],
+      ]),
+    });
+
+    expect(container.querySelectorAll(".force-selection-toolbar__mode")).toHaveLength(1);
+    expect(screen.getByRole("group")).toHaveAccessibleName(expect.stringContaining("Stealth"));
+  });
+
   it("names the unit in a tooltip on hover", async () => {
     const user = userEvent.setup();
 

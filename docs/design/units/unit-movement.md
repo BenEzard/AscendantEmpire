@@ -395,18 +395,19 @@ The campaign map read (`PlayerForce` → `ObservedForce` → `IForceStub` / `DTF
 | `HasCampaignMovementRemaining` | `bool?` | `CampaignMovementRemaining > 0` |
 | `CampaignMovementRemaining` | `decimal?` | What is left, in decimal MP. May be negative or above the allowance. |
 | `CampaignMovementPoints` | `decimal?` | The allowance, as the denominator for the figure above. |
-| `MovementMode` | `string?` | The Force's [mode](#movement-mode), by name. `Unafraid` while it is building. The client does not use it yet (F-84). |
+| `MovementMode` | `string?` | The Force's [mode](#movement-mode), by name. `Unafraid` while it is building. |
 
 **All of them are `null` for a Force the viewer does not own.** How far an enemy can still move is intel the vision rules never granted; seeing that a Force is standing there is one thing, knowing whether it can still act is another. The client normalizer defaults a missing `hasCampaignMovementRemaining` to `true`, so nothing is faded on no evidence, and leaves the numbers `null`, so nothing is shown.
 
 The boolean is a display hint, never authorisation: whether a Force may act is decided server-side against a
 freshly built context.
 
-The client uses these in three places:
+The client uses these in four places:
 
 - The [force selection bar](force-selection-toolbar.md) fades a Force with no movement left (it stays clickable),
   sorts it after those that still have some, and shows an `X / Y` figure. The numerator can legitimately exceed
   the denominator (`3.2 / 2.2`) because of carry.
+- The same bar shows each Force's mode as an icon, and the [Movement Mode picker](force-context-action-toolbar.md#the-movement-mode-strategy-f-84) marks the current one.
 - The tile tooltip lists `Force #id: X / Y MP` for the player's own Forces.
 - A step's response updates the moved Force's remaining movement in place.
 

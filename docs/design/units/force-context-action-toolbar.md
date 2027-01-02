@@ -4,7 +4,7 @@ When a Force is selected on the campaign map, the toolbar shows the actions appr
 **in its current context**. The backend decides what is possible and why; the frontend decides how it
 looks and what interaction follows.
 
-This is the design for the toolbar as a whole. It offers **Split Force**, **Create Village**, **Establish Camp**, **Battle**, **Initiate Battle**, **Make Contact**, **Manage Cargo** and **Cancel Activity**, and is built to take more.
+This is the design for the toolbar as a whole. It offers **Split Force**, **Movement Mode**, **Create Village**, **Establish Camp**, **Battle**, **Initiate Battle**, **Make Contact**, **Manage Cargo** and **Cancel Activity**, and is built to take more.
 
 The battle map has a toolbar of its own, with its own `BattleActionType`. Its actions arrive with the battle map, on each group of `GroupSteps`, and `BattleSplitRules` decides when a split is offered. Only the `ContextActionToolbar` strip and the split dialog are shared with this one. See [Dividing a Command or a unit](../battle-map/combat.md#dividing-a-command-or-a-unit).
 
@@ -17,6 +17,7 @@ The battle map has a toolbar of its own, with its own `BattleActionType`. Its ac
 | Frontend — api module, query hook, action registry, disabled rendering, `useForceSelection` wiring | Built |
 | Multi-Force selection — a toolbar that judges the whole selection | Built — see [Aggregating over a selection](#aggregating-over-a-selection) |
 | Split Force — availability | Built — see [The Split Force strategy](#the-split-force-strategy) |
+| Movement Mode — availability, options endpoint and picker | Built — **F-84**, see [The Movement Mode strategy](#the-movement-mode-strategy-f-84) |
 | Create Village and Establish Camp — availability, gated on capability tags | Built — see [The settlement strategies](#the-settlement-strategies--create-village-and-establish-camp-ud-56) |
 | Battle — availability, and opening the battle map | Built — see [The Battle strategy](#the-battle-strategy-comm-1) |
 | Initiate Battle — availability and the attack endpoint | Built — **CM-82**, see [The Initiate Battle strategy](#the-initiate-battle-strategy-cm-82) |
@@ -269,6 +270,29 @@ The dialog posts to `POST /force-orders/split-formations`: every Unit of the For
 Each Unit survives as the piece that keeps the original. The other pieces are created through `IForceLifecycleWriter`, which records each in `MovementHistory` as a `Created` event, or a player watching the ground would never learn of them.
 
 The first resulting Force keeps the original Command and every other gets a new one, even a Unit by itself, so a split never leaves a Command empty. A Command whose last Unit is destroyed or absorbed is deleted, along with its orders. Everyone who could see the original Force can see each resulting one, and every Unit's movement is spent. One completed `ForceOrder` is written against the original Command, as every order is given to a Command and never to a Unit, with the first resulting Force's Units as `Primary` participants and the others as `Result`.
+
+## The Movement Mode strategy (F-84)
+
+Lets the Player change how the selected Forces travel. `MovementMode = 1050`, so it sits after Split Force. What each mode does is in [unit-movement.md](unit-movement.md#movement-mode).
+
+| Rule | Read from | Outcome when it fails |
+|---|---|---|
+| The Force is not in battle | `ForceActionForce.IsInBattle` | Disabled: *"…is in battle."* |
+| The Force is not building | `ForceContextActionService`, as for every order | Disabled: *"This force is building a …"* |
+
+It is never hidden, because every Force has a mode. Movement is not a rule, since changing mode is free.
+
+The button toggles a popover above the toolbar listing the four modes, each with its step cost and what it does to being seen and to spotting others. Choosing one applies it to every selected Force and closes the popover. A refusal keeps it open and shows the server's reason. It also closes on Escape or a press outside it.
+
+- **Current mode:** marked when every selected Force is in it. If they are in different modes, none is marked.
+- **Stealth refused:** disabled, with the reason, when any selected Force is conspicuous.
+- **Stealth delayed:** when a selected Force has already acted this Turn in a more visible mode, Stealth says it will not hide it until its next Turn, although its steps cost the extra point straight away. It can still be chosen.
+
+`GET /force-orders/actions/movement-mode/options?id=1&id=2` answers the last two, as `stealthRefusal` and `isStealthDelayed`. The refusal comes from `StealthRefusalQuery`, as the order's does, so both use the same words. The delay comes from `MovementModeRules.HasActedOutsideStealth`, which counts the current mode as well as those already left. Another Player's Force is a 404, so nothing about how it travels is given away.
+
+The current mode comes from the campaign map read, which masks it for a Force the Player does not own. Each Force's mode is also [an icon on the force selection bar](force-selection-toolbar.md#the-movement-mode-icon), which is where a builder shows as Unafraid. A change is written into the cached map, so both update without reading the map again.
+
+`MovementModePicker` knows nothing of the campaign map, so that the battle map's picker (F-109) can reuse it. `SelectedForceMovementModePicker` connects it to the selection.
 
 ## The settlement strategies — Create Village and Establish Camp (UD-56)
 
@@ -533,6 +557,9 @@ A Force can be divided in many ways, so the button opens a dialog and only the d
 | Component | Tier | Count |
 |---|---|---|
 | `SplitForceStrategy` | 1 — no database | 11 — per-Force only; selections are the aggregator's concern |
+| `MovementModeStrategy` | 1 — no database | 6 — never hidden, blocked only by a battle, whatever its movement |
+| `GetMovementModeOptionsHandler` | 2 — in-memory | 19, in `SetMovementModeHandlerTests` — the same refusal as the order, a delay from a current or a left mode, and another Player's Force not found |
+| `MovementModePicker`, `SelectedForceMovementModePicker` | Vitest | 10 — the current, mixed, refused and delayed states, closing, and a choice sent, shown or refused |
 | `SettlementFoundingRules` | 1 — no database | 11 — the shared boundaries: exactly at the troop minimum, movement at zero and in debt, hills allowed |
 | `CreateVillageStrategy` | 1 — no database | 8 — hidden without the capability, the 60-troop threshold, each rule's reason |
 | `EstablishCampStrategy` | 1 — no database | 10 — the same, at 25 troops, plus that camp and village unlock separately |

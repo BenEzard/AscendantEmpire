@@ -176,6 +176,7 @@ public static class ApplicationStartup
         services.AddScoped<IForceContextActionService, ForceContextActionService>();
         services.AddScoped<IForceActionContextBuilder, ForceActionContextBuilder>();
         services.AddScoped<IForceActionStrategy, SplitForceStrategy>();
+        services.AddScoped<IForceActionStrategy, MovementModeStrategy>();
         services.AddScoped<IForceActionStrategy, CreateVillageStrategy>();
         services.AddScoped<IForceActionStrategy, EstablishCampStrategy>();
         services.AddScoped<IForceActionStrategy, BattleStrategy>();

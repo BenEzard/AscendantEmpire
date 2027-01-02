@@ -27,6 +27,8 @@ import { ownedSettlementOnTile } from "./ownedSettlementOnTile";
 import { tileDoubleClickTarget } from "./tileDoubleClickTarget";
 import SplitSelectedForceDialog from "./splitForce/SplitSelectedForceDialog";
 import ManageResourcesDialog from "./ManageResourcesDialog";
+import SelectedForceMovementModePicker from "./movementMode/SelectedForceMovementModePicker";
+import { readMovementModes } from "../hooks/useMovementMode";
 import { describeFounding } from "@/features/game/hooks/useSettleForce";
 import { useManageResourcesDialogData } from "@/features/game/hooks/useManageResourcesDialogData";
 import { describeTake, useTakeResourcesMutation } from "@/features/game/hooks/useTakeResources";
@@ -198,6 +200,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     onForceSplit,
     manageResourcesDialogOpen,
     closeManageResourcesDialog,
+    movementModePickerOpen,
+    closeMovementModePicker,
     cancelActivityPrompt,
     cancelActivityError,
     isCancellingActivity,
@@ -318,6 +322,8 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
     isLoading: tilesLoading,
     isFetching: tilesFetching,
   } = usePlayerCampaignMapTilesQuery(gameId, playerId, tilesEnabled);
+  // Read from the live map, because the selection holds its forces as they were when picked.
+  const movementModeByForceId = useMemo(() => readMovementModes(tilesResponse?.tiles), [tilesResponse?.tiles]);
   const { data: unitDisplayLookup } = useUnitDisplayInfoQuery(gameId, gameId != null);
   const unitImageSrcByUnitTemplateId = unitDisplayLookup?.imageSrcByUnitTemplateId;
   const unitNameByUnitTemplateId = unitDisplayLookup?.nameByUnitTemplateId;
@@ -866,6 +872,15 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
               Left out over a battle map, whose selection is its own. */}
           {battleMap == null && (selectedForces.length > 0 || forceSelectionTile != null || tileToolbarTile != null) && (
             <div className="command-dock">
+              {movementModePickerOpen && (
+                <SelectedForceMovementModePicker
+                  gameId={gameId ?? undefined}
+                  playerId={playerId ?? undefined}
+                  selectedForceIds={selectedForceIdList}
+                  movementModeByForceId={movementModeByForceId}
+                  onClose={closeMovementModePicker}
+                />
+              )}
               <ContextActionToolbar visible={contextActionToolbarActions.length > 0} actions={contextActionToolbarActions} />
               <div className="command-dock__row">
                 <TileToolbar
@@ -883,6 +898,7 @@ function GameUI({ topOffset = 0 }: { topOffset?: number }) {
                   selectedForceIds={selectedForceIds}
                   unitImageSrcByUnitTemplateId={unitImageSrcByUnitTemplateId}
                   unitNameByUnitTemplateId={unitNameByUnitTemplateId}
+                  movementModeByForceId={movementModeByForceId}
                   onSelect={chooseForce}
                 />
               </div>
