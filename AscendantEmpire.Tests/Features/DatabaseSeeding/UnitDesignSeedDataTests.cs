@@ -61,7 +61,7 @@ internal class UnitDesignSeedDataTests
     {
         HashSet<string> seededAssetCodes = [.. AssetSeedData.Build()
             .SelectMany(metaCategory => metaCategory.Categories)
-            .SelectMany(category => category.Assets)
+            .SelectMany(category => category.Assets.Concat(category.Groups.SelectMany(group => group.Assets)))
             .Select(asset => asset.Code!)];
 
         string[] unknownCodes = [.. _components.Components

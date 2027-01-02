@@ -76,6 +76,14 @@ internal static class StarterTemplateSeedData
                     BaseCode = "human",
                     SlotComponentCodes = new Dictionary<string, string> { ["slot-1"] = "blow-pipe" },
                 },
+                new CatalogueTemplateDto
+                {
+                    Code = "stone-thrower",
+                    DisplayName = "Stone Thrower",
+                    MapImagePath = "stone-thrower_40px.png",
+                    BaseCode = "human",
+                    SlotComponentCodes = new Dictionary<string, string> { ["slot-1"] = "throwing-stones" },
+                },
             ],
         };
     }

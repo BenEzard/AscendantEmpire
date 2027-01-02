@@ -1009,7 +1009,8 @@ internal static class TechnologySeedData
                 Prerequisites =
                 [
                     new UpsertTechnologyPrerequisiteDto { PrerequisiteTechnologyCode = "PrimitiveCrafting1" }
-                ]
+                ],
+                Grants = [new UpsertTechnologyGrantDto { TargetType = TechnologyGrantTargetType.UnitComponent, TargetCode = "throwing-stones" }]
             },
             new UpsertTechnologyDto
             {

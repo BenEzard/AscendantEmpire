@@ -154,9 +154,9 @@ and **fail compilation** — so don't put both `settler` and `scout` on one desi
 
 ### The weapons
 
-`primitive-spear` (weight 1000, 1000 Pierce), `club` (weight 0, 1000 Crush, tagged `infantry`), `sling` (weight 0, 1000 Crush, range 1–3, firing `sling-shot`) and `blow-pipe` (weight 1000, 1000 Poison, tagged `ranged`) are seeded for the body's weapon slots. No starter unit fits one.
+`primitive-spear` (weight 1000, 1000 Pierce), `club` (weight 0, 1000 Crush, tagged `infantry`), `sling` (weight 0, 1000 Crush, range 1–3, firing `sling-shot`), `throwing-stones` (weight 0, 500 Crush, range 1–2, firing Generic Rock, tagged `ranged`) and `blow-pipe` (weight 1000, 1000 Poison, tagged `ranged`) are seeded for the body's weapon slots. No starter unit fits one.
 
-`club` and `blow-pipe` carry organisation tags, so an armed design takes its organisation from its weapon: `infantry` is the same commissioned group the body already wears, while `ranged` is commissioned on a much smaller shape. Neither is unled, which is why a template built on one cannot be a starter.
+`club`, `throwing-stones` and `blow-pipe` carry organisation tags, so an armed design takes its organisation from its weapon: `infantry` is the same commissioned group the body already wears, while `ranged` is commissioned on a much smaller shape. Neither is unled, which is why a template built on one cannot be a starter.
 
 ---
 
@@ -177,12 +177,12 @@ is the body plus one fitted component:
 
 The seed also writes the armed templates the catalogue starts with, all on the `human` base with the weapon in `slot-1` (Primary Weapon):
 
-| | Warrior | Spearman | Blowgunner |
-| --- | --- | --- | --- |
-| Code | `warrior` | `spearman` | `blowgunner` |
-| `slot-1` (Primary Weapon) | `club` | `primitive-spear` | `blow-pipe` |
-| Map Image | `man-with-club_40px.png` | `ancient-spearman_40px.png` | `blowdart_40px.png` |
-| Resolves to | Infantry tag → Commissioned | Infantry tag, from the body → Commissioned | Ranged tag → Commissioned |
+| | Warrior | Spearman | Blowgunner | Stone Thrower |
+| --- | --- | --- | --- | --- |
+| Code | `warrior` | `spearman` | `blowgunner` | `stone-thrower` |
+| `slot-1` (Primary Weapon) | `club` | `primitive-spear` | `blow-pipe` | `throwing-stones` |
+| Map Image | `man-with-club_40px.png` | `ancient-spearman_40px.png` | `blowdart_40px.png` | `stone-thrower_40px.png` |
+| Resolves to | Infantry tag → Commissioned | Infantry tag, from the body → Commissioned | Ranged tag → Commissioned | Ranged tag → Commissioned |
 
 None is a starter: game setup spawns only the codes it demands, and none resolves to an unled organisation it could size a spawn from.
 

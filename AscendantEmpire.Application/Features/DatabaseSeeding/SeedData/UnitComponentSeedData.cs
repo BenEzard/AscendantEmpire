@@ -72,6 +72,7 @@ internal static class UnitComponentSeedData
                 BuildAbseiling(),
                 BuildPrimitiveSpear(),
                 BuildClub(),
+                BuildThrowingStones(),
                 BuildSling(),
                 BuildBlowPipe(),
             ],
@@ -322,7 +323,34 @@ internal static class UnitComponentSeedData
     }
 
     /// <summary>
-    /// A primitive ranged weapon, and the one seeded weapon that needs ammunition.
+    /// Stones thrown by hand: a weapon that is nothing but its ammunition.
+    /// </summary>
+    /// <remarks>
+    /// Half the Club's damage, because it can strike from a tile further away.
+    /// </remarks>
+    private static UnitComponentDto BuildThrowingStones()
+    {
+        return new UnitComponentDto
+        {
+            Code = "throwing-stones",
+            DisplayName = "Throwing Stones",
+            ComponentType = ComponentType.Weapon,
+            Weight = 0,
+            TagCodes = ["ranged"],
+            Weapon = new UnitComponentWeaponDto
+            {
+                Attack = new DamageProfileDto { Crush = 500 },
+                MinimumRange = 1,
+                MaximumRange = 2,
+                Trajectory = WeaponTrajectory.Arcing,
+                DomainModifiers = [new UnitComponentWeaponDomainModifierDto { Domain = DomainType.Land, DamageMultiplier = 1_000 }],
+                Ammunition = [new UnitComponentWeaponAmmunitionDto { AssetCode = AssetSeedData.GENERIC_ROCK }]
+            },
+        };
+    }
+
+    /// <summary>
+    /// A primitive ranged weapon that fires sling shot.
     /// </summary>
     private static UnitComponentDto BuildSling()
     {
@@ -368,7 +396,7 @@ internal static class UnitComponentSeedData
     }
 
     /// <summary>
-    /// A primitive poison weapon, and the one whose own organisation tag decides what the design fitting it becomes.
+    /// A primitive poison weapon, whose own organisation tag decides what the design fitting it becomes.
     /// </summary>
     /// <remarks>
     /// <c>ranged</c> overrides the body's <c>infantry</c>: also Commissioned, so a template built on this one is sized by the player's own structure rather than by

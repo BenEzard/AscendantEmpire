@@ -59,6 +59,11 @@ internal static class AssetSeedData
     public const string ARTILLERY_ROUNDS = "Weapons.Ammunition.ArtilleryRounds";
 
     /// <summary>
+    /// Generic Rock, spelled out because <c>UnitComponentSeedData</c> names it by code as what Throwing Stones fires.
+    /// </summary>
+    public const string GENERIC_ROCK = "ConstructionMaterials.Stone.RawRock.GenericRock";
+
+    /// <summary>
     /// The Basket, spelled out because <c>TechnologySeedData</c> grants it by code.
     /// </summary>
     public const string BASKET = "ConsumerGoods.ConsumerGoods.Basket";
@@ -350,6 +355,7 @@ internal static class AssetSeedData
                                 },
                                 new UpsertAssetDto
                                 {
+                                    Code = GENERIC_ROCK,
                                     DisplayName = "Generic Rock",
                                     CarryingWeight = _BULK_CARRYING_WEIGHT,
                                     IconPath = "/resources/stone/generic-rock-pile_40px.png",

@@ -87,9 +87,7 @@ else. The rows live in the
 in the component dialog rather than anywhere in the Asset Manager. Why they are not a set is in
 [units/unit-support-and-supply.md](units/unit-support-and-supply.md#ammunition).
 
-The Assets themselves sit in the `Weapons.Ammunition` category — sling shot, arrows, bullets and artillery rounds —
-stored in the armoury like the weapons beside them. They are **ungraded**, unlike every other `Weapons` Asset, because a
-weapon names the Asset it fires outright and has no quality model to pick a grade with.
+Assets made as ammunition sit in the `Weapons.Ammunition` category — sling shot, arrows, bullets and artillery rounds — stored in the armoury like the weapons beside them. They are **ungraded**, unlike every other `Weapons` Asset, because a weapon names the Asset it fires outright and has no quality model to pick a grade with. A weapon can also name an Asset from another category: Throwing Stones fires Generic Rock, which stays in the storage yard as a construction material.
 
 ### Player-scoped tables
 

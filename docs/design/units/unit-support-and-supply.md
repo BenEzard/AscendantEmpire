@@ -73,10 +73,8 @@ friendly territory.
   round.
 - Declaring several is not carrying several: a weapon accepts up to three kinds and **fires one of
   them**, so what it needs to attack and defend is 0 or 1 ammunition type.
-- The options are authored on the weapon itself, in the Entity Setup Tool's component dialog: on the
-  Properties page for a Weapon component, and on Attack (Body) for a body's inherent attack. The picker
-  offers the Assets under `Weapons.Ammunition` and nothing else, so a weapon cannot be loaded with
-  timber or ore.
+- The options are authored on the weapon itself, in the Entity Setup Tool's component dialog: on the Properties page for a Weapon component, and on Attack (Body) for a body's inherent attack. The picker offers the Assets under `Weapons.Ammunition` and nothing else. The seed and the catalogue import can name any Asset, and the dialog shows and keeps one from elsewhere but cannot add it back once removed.
+- Throwing Stones fires Generic Rock, a construction material from outside `Weapons.Ammunition`, so a thrower uses the same stone a Settlement gathers.
 - Ammunition is not a supply set, because an option is meant to carry a **damage profile** of its own —
   an anti-personnel and an anti-tank shell change what the weapon does, rather than being drawn from
   interchangeably. That profile is not built yet, so for now the options differ only in what they cost.
