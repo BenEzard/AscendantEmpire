@@ -3,6 +3,7 @@ using AscendantEmpire.Application.Common.Messaging;
 using AscendantEmpire.Application.Common.Validation;
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums.Forces;
@@ -115,6 +116,7 @@ internal class SetMovementModeHandler(
 
         foreach (Command command in commands)
         {
+            MovementModeRules.LeaveMode(command, command.Units);
             command.MovementMode = request.MovementMode;
         }
 

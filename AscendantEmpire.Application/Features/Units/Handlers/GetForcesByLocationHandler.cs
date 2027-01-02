@@ -7,7 +7,6 @@ using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps.GetPlayerCampaignMap;
 using AscendantEmpire.BackendContracts.Units.GetPlayerForces;
 using AscendantEmpire.Domain.Enums;
-using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Settlements;
 
 using Microsoft.EntityFrameworkCore;
@@ -84,7 +83,7 @@ internal class GetForcesByLocationHandler(
                     HasCampaignMovementRemaining = pu.CampaignMovementRemaining > 0,
                     CampaignMovementRemaining = pu.CampaignMovementRemaining / (decimal)ScaledAmount.Scale,
                     CampaignMovementPoints = pu.UnitTemplate.Compiled!.CampaignMovementPoints / (decimal)ScaledAmount.Scale,
-                    MovementMode = pu.BuildingStructureInstanceId == null ? pu.Command.MovementMode : MovementMode.Unafraid
+                    MovementMode = MovementModeRules.CurrentMode(pu.Command.MovementMode, pu.BuildingStructureInstanceId != null)
                 },
                 CommandName = pu.Command!.Name,
                 TemplateName = pu.UnitTemplate.Compiled!.DisplayName,

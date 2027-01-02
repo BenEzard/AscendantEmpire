@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 
 namespace AscendantEmpire.Tests.Features.Maps.CampaignMaps;
@@ -54,7 +55,7 @@ internal class SpottingRulesTests
     [Test, Description("A Structure has no troops of its own and watches as 50, whatever its Detection, which scales the chance separately.")]
     public void ShouldWatchFromAStructureAsFiftyTroops()
     {
-        var watchtower = new SpottingWatcher(RecordType.Structure, HealthyTroops: null, Detection: 2_000, Distance: 1);
+        var watchtower = new SpottingWatcher(RecordType.Structure, HealthyTroops: null, Detection: 2_000, Distance: 1, MovementModes.None);
 
         Assert.That(SpottingRules.PooledWatching([watchtower]), Is.EqualTo(50).Within(0.0001));
     }
@@ -192,6 +193,44 @@ internal class SpottingRulesTests
         Assert.That(successes, Is.InRange(40, 80), "A 30% chance over 200 Rounds.");
     }
 
+    [Test, Description("Of any two modes a Force counts as being in, the more visible sets its exposure and the lower sets its Detection, and Unafraid is spotted for certain.")]
+    public void ShouldUseTheMostVisibleModeAndTheLowestDetection([Values] MovementMode first, [Values] MovementMode second)
+    {
+        Dictionary<MovementMode, (double Exposure, double Detection)> factors = new()
+        {
+            [MovementMode.Normal] = (1, 1),
+            [MovementMode.ForcedMarch] = (2, 0.5),
+            [MovementMode.Stealth] = (0.4, 1),
+            [MovementMode.Unafraid] = (1, 1)
+        };
+
+        MovementModes modes = Enum.Parse<MovementModes>(first.ToString()) | Enum.Parse<MovementModes>(second.ToString());
+        SpottingSubject normal = Subject(BiomeType.Forest, CampaignMapGeographyType.Hilly, Unit(100, tookNoActions: true));
+        SpottingSubject subject = normal with { Modes = modes };
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(SpottingRules.BestDetection([Watcher(100, 1) with { Modes = modes }]), Is.EqualTo(Math.Min(factors[first].Detection, factors[second].Detection)).Within(0.0001));
+
+            if (modes.HasFlag(MovementModes.Unafraid))
+            {
+                Assert.That(SpottingRules.ChanceOfBeingSpotted(subject, [Watcher(1, 4)]), Is.EqualTo(1.0));
+            }
+            else
+            {
+                Assert.That(SpottingRules.ExposureOf(subject), Is.EqualTo(SpottingRules.ExposureOf(normal) * Math.Max(factors[first].Exposure, factors[second].Exposure)).Within(0.0001));
+            }
+        }
+    }
+
+    [Test, Description("The conspicuous tag beats every mode, so no mode hides a Force carrying it.")]
+    public void ShouldSpotAConspicuousForceWhateverItsMode([Values] MovementModes mode)
+    {
+        SpottingSubject settlers = Subject(BiomeType.Jungle, CampaignMapGeographyType.Hilly, Unit(5, conspicuous: true)) with { Modes = mode };
+
+        Assert.That(SpottingRules.ChanceOfBeingSpotted(settlers, [Watcher(10, 4)]), Is.EqualTo(1.0));
+    }
+
     private static SpottingUnit Unit(int healthy, int injured = 0, long totalVisibility = 0, bool conspicuous = false, bool tookNoActions = false)
     {
         return new SpottingUnit(healthy, injured, totalVisibility, conspicuous, tookNoActions);
@@ -199,11 +238,11 @@ internal class SpottingRulesTests
 
     private static SpottingSubject Subject(BiomeType biome, CampaignMapGeographyType geography, params SpottingUnit[] units)
     {
-        return new SpottingSubject(CommandId: 1, biome, geography, units);
+        return new SpottingSubject(CommandId: 1, biome, geography, units, MovementModes.Normal);
     }
 
     private static SpottingWatcher Watcher(int healthyTroops, int distance, long detection = _DETECTION)
     {
-        return new SpottingWatcher(RecordType.Unit, healthyTroops, detection, distance);
+        return new SpottingWatcher(RecordType.Unit, healthyTroops, detection, distance, MovementModes.Normal);
     }
 }

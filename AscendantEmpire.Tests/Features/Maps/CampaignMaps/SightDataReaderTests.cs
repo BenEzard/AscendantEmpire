@@ -13,6 +13,8 @@ using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Maps;
 using AscendantEmpire.Domain.Enums.Structures;
 
+using Microsoft.EntityFrameworkCore;
+
 namespace AscendantEmpire.Tests.Features.Maps.CampaignMaps;
 
 /// <summary>
@@ -289,6 +291,30 @@ internal class SightDataReaderTests : InMemoryTestBase
             Assert.That(unit.Location, Is.EqualTo(new Coord(1, 1)));
             Assert.That(unit.DestroyedAtSequence, Is.Null);
         }
+    }
+
+    [Test, Description("Both ways of finding a Unit as an Observer carry the modes its Force counts as being in, and leave its Detection as designed for everything but spotting.")]
+    public async Task ShouldDescribeAUnitsMovementModesAsync([Values] bool isBuilding)
+    {
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+
+        UnitInstance force = await context.UnitInstances.Include(unit => unit.Command).SingleAsync(unit => unit.Id == _UNIT_IN_JUNGLE_ID);
+        force.Command.MovementMode = MovementMode.Stealth;
+        force.Command.ActedMovementModes = MovementModes.ForcedMarch;
+        force.BuildingStructureInstanceId = isBuilding ? _STANDING_STRUCTURE_ID : null;
+        await context.SaveChangesAsync();
+
+        SightObserver[] found =
+        [
+            .. await _reader.GetPlayerObserversAsync(context, _GAME_ID, _PLAYER_ID),
+            .. await _reader.GetObserversOnTilesAsync(context, _GAME_ID, [_PLAYER_ID], _PLAYER_TURN_ID, TilesAround(1, 1))
+        ];
+
+        MovementModes expected = MovementModes.ForcedMarch | (isBuilding ? MovementModes.Unafraid : MovementModes.Stealth);
+
+        Assert.That(
+            found.Where(observer => observer.Id == _UNIT_IN_JUNGLE_ID).Select(observer => (observer.MovementModes, observer.Detection)),
+            Is.EqualTo(new[] { (expected, 1500L), (expected, 1500L) }));
     }
 
     [Test, Description("The search finds the observing Players' Observers on the searched tiles, including Units destroyed there this Turn and when.")]

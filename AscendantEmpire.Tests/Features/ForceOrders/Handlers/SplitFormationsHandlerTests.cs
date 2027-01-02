@@ -328,7 +328,9 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
         groups.Insert(remainderPosition, [Kept(ids[0], PLATOON - cutTroops)]);
 
         await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
-        await context.Commands.Where(command => command.Id == commandId).ExecuteUpdateAsync(set => set.SetProperty(command => command.MovementMode, MovementMode.Stealth));
+        await context.Commands.Where(command => command.Id == commandId).ExecuteUpdateAsync(set => set
+            .SetProperty(command => command.MovementMode, MovementMode.Stealth)
+            .SetProperty(command => command.ActedMovementModes, MovementModes.ForcedMarch));
 
         await SplitAsync(ids, [.. groups]);
 
@@ -348,6 +350,7 @@ internal class SplitFormationsHandlerTests : GameSqlServerTestBase
                 units.Select(unit => (unit.Command?.OwnerPlayerId, unit.Command?.GameId, unit.Command?.CampaignMapTileId)),
                 Is.All.EqualTo(((int?)_playerId, (int?)_gameId, (int?)_tileId)));
             Assert.That(units.Select(unit => unit.Command?.MovementMode), Is.All.EqualTo(MovementMode.Stealth), "Every Force keeps the original's mode.");
+            Assert.That(units.Select(unit => unit.Command?.ActedMovementModes), Is.All.EqualTo(MovementModes.ForcedMarch), "Splitting does not hide what the original did.");
             Assert.That(await context.Commands.AnyAsync(command => command.GameId == _gameId && command.Units.Any() == false), Is.False, "No Command is left empty.");
         }
     }

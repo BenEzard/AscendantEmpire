@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
+using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Helpers.ScaledNumerics;
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.Domain.Entities.Games;
@@ -56,6 +57,7 @@ internal class SightDataReader : ISightDataReader
         BaseSightRange = (int)(force.UnitTemplate.Compiled!.TotalSight / ScaledAmount.Scale),
         MovementDomain = force.UnitTemplate.Compiled!.MovementDomain,
         Detection = force.UnitTemplate.Compiled!.TotalDetection,
+        MovementModes = MovementModeRules.ModesInEffect(force.Command.ActedMovementModes, force.Command.MovementMode, force.BuildingStructureInstanceId != null),
         HealthyTroops = force.HealthyCount,
         UnitTemplateId = force.UnitTemplateId
     };

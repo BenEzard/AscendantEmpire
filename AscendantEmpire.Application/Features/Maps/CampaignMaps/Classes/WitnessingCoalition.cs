@@ -1,5 +1,6 @@
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 
 namespace AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
@@ -50,6 +51,11 @@ internal sealed record Witness
     /// The Observer's Detection, fixed-point at Scale 1,000.
     /// </summary>
     public long Detection { get; init; }
+
+    /// <summary>
+    /// Every Movement Mode the Observer's Force counts as being in.
+    /// </summary>
+    public MovementModes MovementModes { get; init; }
 
     /// <summary>
     /// The Observer's unwounded soldiers, or null for a Structure or a Unit known only from its history.

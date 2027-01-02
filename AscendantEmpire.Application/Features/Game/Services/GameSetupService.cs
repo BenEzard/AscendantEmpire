@@ -871,6 +871,7 @@ internal class GameSetupService(
                 InjuredCount = 0,
                 CampaignMovementRemaining = starter.CampaignMovementPoints,
                 CampaignMovementAtTurnStart = starter.CampaignMovementPoints,
+                CampaignMovementAtModeEntry = starter.CampaignMovementPoints,
 
                 // Setup opens the Queue on the first Round and StartGameAsync runs that Round's start-of-Turn pipeline straight afterwards.
                 // Stamping the starters as already granted for it is what stops them being handed a second allowance before anybody has played.

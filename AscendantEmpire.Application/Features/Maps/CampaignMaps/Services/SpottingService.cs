@@ -7,6 +7,7 @@ using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -214,7 +215,7 @@ internal class SpottingService(
         {
             var coalition = new VisionCoalition(witnessing.CoalitionId, witnessing.MemberPlayerIds);
 
-            SpottingWatcher[] watchers = [.. witnessing.Witnesses.Select(witness => new SpottingWatcher(witness.RecordType, witness.HealthyTroops, witness.Detection, witness.Distance))];
+            SpottingWatcher[] watchers = [.. witnessing.Witnesses.Select(witness => new SpottingWatcher(witness.RecordType, witness.HealthyTroops, witness.Detection, witness.Distance, witness.MovementModes))];
 
             ShareOrRollSpotting(context, step.GameId, gameSeed, coalition, subject, watchers, rowsByCommandId, stamp);
         }
@@ -272,7 +273,8 @@ internal class SpottingService(
                     entry.View.Observer.RecordType,
                     entry.View.Observer.HealthyTroops,
                     entry.View.Observer.Detection,
-                    geometry.GetDistance(entry.View.Observer.Location, location)))
+                    geometry.GetDistance(entry.View.Observer.Location, location),
+                    entry.View.Observer.MovementModes))
             ];
 
             SpottingSubject subject = BuildSubject(commandId, units, watchersOfTile[0].Tile, traits);
@@ -432,7 +434,8 @@ internal class SpottingService(
                 unit.InjuredCount,
                 unit.UnitTemplateId,
                 unit.CampaignMovementRemaining,
-                unit.CampaignMovementAtTurnStart))
+                unit.CampaignMovementAtTurnStart,
+                MovementModeRules.ModesInEffect(unit.Command.ActedMovementModes, unit.Command.MovementMode, unit.BuildingStructureInstanceId != null)))
             .ToListAsync(cancelToken);
 
         return units
@@ -458,7 +461,8 @@ internal class SpottingService(
                 unit.InjuredCount,
                 unit.UnitTemplateId,
                 unit.CampaignMovementRemaining,
-                unit.CampaignMovementAtTurnStart))
+                unit.CampaignMovementAtTurnStart,
+                MovementModeRules.ModesInEffect(unit.Command.ActedMovementModes, unit.Command.MovementMode, unit.BuildingStructureInstanceId != null)))
             .ToListAsync(cancelToken);
 
         return
@@ -503,7 +507,9 @@ internal class SpottingService(
                 ForceActivity.TookNoActions(unit.CampaignMovementRemaining, unit.CampaignMovementAtTurnStart)))
         ];
 
-        return new SpottingSubject(commandId, terrain.BiomeType, terrain.GeographyType, spottingUnits);
+        MovementModes modes = units.Aggregate(MovementModes.None, (combined, unit) => combined | unit.MovementModes);
+
+        return new SpottingSubject(commandId, terrain.BiomeType, terrain.GeographyType, spottingUnits, modes);
     }
 
     private static async Task<long> GetGameSeedAsync(AscendantEmpireContext context, int gameId, CancellationToken cancelToken)
@@ -527,5 +533,6 @@ internal class SpottingService(
         int InjuredTroops,
         int UnitTemplateId,
         long CampaignMovementRemaining,
-        long CampaignMovementAtTurnStart);
+        long CampaignMovementAtTurnStart,
+        MovementModes MovementModes);
 }

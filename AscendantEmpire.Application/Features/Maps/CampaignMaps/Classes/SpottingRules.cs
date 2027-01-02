@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Helpers.Randomness;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 
 namespace AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
@@ -13,7 +14,8 @@ internal sealed record SpottingUnit(int HealthyTroops, int InjuredTroops, long T
 /// <summary>
 /// A Force being rolled for, and the tile it stands on.
 /// </summary>
-internal sealed record SpottingSubject(int CommandId, BiomeType BiomeType, CampaignMapGeographyType GeographyType, IReadOnlyCollection<SpottingUnit> Units);
+/// <param name="Modes">Every Movement Mode it counts as being in.</param>
+internal sealed record SpottingSubject(int CommandId, BiomeType BiomeType, CampaignMapGeographyType GeographyType, IReadOnlyCollection<SpottingUnit> Units, MovementModes Modes);
 
 /// <summary>
 /// One Observer of the rolling coalition that has the Force in Sight.
@@ -21,7 +23,8 @@ internal sealed record SpottingSubject(int CommandId, BiomeType BiomeType, Campa
 /// <param name="HealthyTroops">Null for a Structure, which watches as a fixed number of troops instead.</param>
 /// <param name="Detection">Fixed-point at Scale 1,000.</param>
 /// <param name="Distance">Tiles between the Observer and the Force, Chebyshev and wrap-aware.</param>
-internal sealed record SpottingWatcher(RecordType RecordType, int? HealthyTroops, long Detection, int Distance);
+/// <param name="Modes">Every Movement Mode its Force counts as being in, or none for a Structure.</param>
+internal sealed record SpottingWatcher(RecordType RecordType, int? HealthyTroops, long Detection, int Distance, MovementModes Modes);
 
 /// <summary>
 /// Whether a coalition spots an enemy Force in its Sight: the chance per Round, and the seeded roll against it.
@@ -50,6 +53,9 @@ internal static class SpottingRules
 
     private const double _MIN_DESIGN_MULTIPLIER = 0.1;
     private const double _TOOK_NO_ACTIONS_FACTOR = 0.5;
+    private const double _FORCED_MARCH_EXPOSURE_FACTOR = 2.0;
+    private const double _STEALTH_EXPOSURE_FACTOR = 0.4;
+    private const double _FORCED_MARCH_DETECTION_FACTOR = 0.5;
     private const double _SAME_TILE_FACTOR = 2.0;
     private const int _STRUCTURE_WATCHING_TROOPS = 50;
     private const double _SCALE = 1_000;
@@ -66,6 +72,7 @@ internal static class SpottingRules
     /// </item>
     /// <item>Thick biomes and rough geography hide a Force: their concealment factors multiply, so a Force in hilly forest is harder to see than in either alone.</item>
     /// <item>A Force whose every Unit took no actions this Turn is half as conspicuous. One Unit that acted gives the whole Force away.</item>
+    /// <item>The most visible of its Movement Modes counts: a Forced March makes it more conspicuous, and Stealth hides it only when it has acted in no other.</item>
     /// </list>
     /// </remarks>
     internal static double ExposureOf(SpottingSubject subject)
@@ -75,7 +82,7 @@ internal static class SpottingRules
         double troops = subject.Units.Sum(unit => (unit.HealthyTroops + unit.InjuredTroops) * Math.Max(1 + (unit.TotalVisibility / _SCALE), _MIN_DESIGN_MULTIPLIER));
         double actions = subject.Units.Count > 0 && subject.Units.All(unit => unit.TookNoActions) ? _TOOK_NO_ACTIONS_FACTOR : 1.0;
 
-        return troops * BiomeConcealment(subject.BiomeType) * GeographyConcealment(subject.GeographyType) * actions;
+        return troops * BiomeConcealment(subject.BiomeType) * GeographyConcealment(subject.GeographyType) * actions * ModeExposure(subject.Modes);
     }
 
     /// <summary>
@@ -100,13 +107,13 @@ internal static class SpottingRules
     /// </summary>
     /// <remarks>
     /// An Observer with no healthy troops is not keeping watch, so its Detection counts for nothing. This is what lets one scout attached to an army raise the
-    /// whole army's watch.
+    /// whole army's watch. An Observer that has Forced Marched looks with half its Detection.
     /// </remarks>
     internal static double BestDetection(IEnumerable<SpottingWatcher> watchers)
     {
         ArgumentNullException.ThrowIfNull(watchers);
 
-        return watchers.Where(watcher => WatchingTroops(watcher) > 0).Select(watcher => watcher.Detection / _SCALE).DefaultIfEmpty(0).Max();
+        return watchers.Where(watcher => WatchingTroops(watcher) > 0).Select(watcher => watcher.Detection / _SCALE * ModeDetection(watcher.Modes)).DefaultIfEmpty(0).Max();
     }
 
     /// <summary>
@@ -119,7 +126,7 @@ internal static class SpottingRules
     /// with Detection 10 watches like 100 ordinary troops.
     /// </para>
     /// <para>
-    /// Certain for a conspicuous Force that anybody is keeping watch on, which is a rule rather than a large Visibility so no camouflage can cancel it.
+    /// Certain for a conspicuous or Unafraid Force that anybody is keeping watch on, which is a rule rather than a large Visibility so no camouflage can cancel it.
     /// </para>
     /// </remarks>
     internal static double ChanceOfBeingSpotted(SpottingSubject subject, IEnumerable<SpottingWatcher> watchers)
@@ -136,12 +143,33 @@ internal static class SpottingRules
             return 0;
         }
 
-        if (subject.Units.Any(unit => unit.IsConspicuous))
+        if (subject.Modes.HasFlag(MovementModes.Unafraid) || subject.Units.Any(unit => unit.IsConspicuous))
         {
             return 1.0;
         }
 
         return 1 - Math.Exp(-_K * ExposureOf(subject) * detection * Math.Sqrt(pooled / 100));
+    }
+
+    /// <summary>
+    /// How much the most visible of a Force's modes scales its exposure. Unafraid is certain rather than a factor, so it is settled elsewhere.
+    /// </summary>
+    private static double ModeExposure(MovementModes modes)
+    {
+        if (modes.HasFlag(MovementModes.ForcedMarch))
+        {
+            return _FORCED_MARCH_EXPOSURE_FACTOR;
+        }
+
+        return modes == MovementModes.Stealth ? _STEALTH_EXPOSURE_FACTOR : 1.0;
+    }
+
+    /// <summary>
+    /// The lowest share of its Detection that any of an Observer's modes leaves it.
+    /// </summary>
+    private static double ModeDetection(MovementModes modes)
+    {
+        return modes.HasFlag(MovementModes.ForcedMarch) ? _FORCED_MARCH_DETECTION_FACTOR : 1.0;
     }
 
     private static int WatchingTroops(SpottingWatcher watcher)

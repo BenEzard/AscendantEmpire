@@ -4160,6 +4160,8 @@ public class AscendantEmpireContext : DbContext
 
             entity.Property(e => e.MovementMode).HasConversion<int>().IsRequired();
 
+            entity.Property(e => e.ActedMovementModes).HasConversion<int>().IsRequired();
+
             entity.Property(e => e.BattleMapTileId).IsRequired(false);
 
             entity.HasOne(e => e.Game)

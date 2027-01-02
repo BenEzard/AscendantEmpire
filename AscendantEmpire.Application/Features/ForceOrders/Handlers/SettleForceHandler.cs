@@ -8,6 +8,7 @@ using AscendantEmpire.Application.Features.Maps.CampaignMaps.Services;
 using AscendantEmpire.Application.Features.Settlements.Classes;
 using AscendantEmpire.Application.Features.Structures.Services;
 using AscendantEmpire.Application.Features.Turns.Services;
+using AscendantEmpire.Application.Features.Units.Classes;
 using AscendantEmpire.Application.Features.Units.Services;
 using AscendantEmpire.BackendContracts.ForceOrders.SettleForce;
 using AscendantEmpire.Domain.Entities.Games;
@@ -434,6 +435,9 @@ internal class SettleForceHandler(
         int playerTurnId,
         CancellationToken cancelToken)
     {
+        // A builder counts as Unafraid from here, so a mode it acted in first would otherwise be forgotten.
+        MovementModeRules.LeaveMode(founder.Command, [founder]);
+
         if (!founderSurvives)
         {
             founder.BuildingStructureInstanceId = structureInstanceId;
@@ -456,6 +460,7 @@ internal class SettleForceHandler(
             InjuredCount = settlerCount - settlerHealthy,
             CampaignMovementRemaining = founder.CampaignMovementRemaining,
             CampaignMovementAtTurnStart = founder.CampaignMovementAtTurnStart,
+            CampaignMovementAtModeEntry = founder.CampaignMovementAtModeEntry,
             CampaignMovementReplenishedOnRound = founder.CampaignMovementReplenishedOnRound,
             Name = null,
             Command = new Command
@@ -463,7 +468,8 @@ internal class SettleForceHandler(
                 GameId = founder.GameId,
                 OwnerPlayerId = founder.PlayerId,
                 CampaignMapTileId = founder.CampaignMapTileId,
-                MovementMode = founder.Command.MovementMode
+                MovementMode = founder.Command.MovementMode,
+                ActedMovementModes = founder.Command.ActedMovementModes
             },
             BuildingStructureInstanceId = structureInstanceId
         };

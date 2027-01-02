@@ -55,6 +55,12 @@ public class Command
     /// </remarks>
     public MovementMode MovementMode { get; set; }
 
+    /// <summary>
+    /// The modes this Command has acted in and then left since its Turn opened. Its current mode is added only when it is left.
+    /// </summary>
+    /// <remarks>Kept through the other Players' Turns and the start-of-Round roll, and cleared when its next Turn opens. See <c>MovementModeRules</c>.</remarks>
+    public MovementModes ActedMovementModes { get; set; }
+
     public GameIndex Game { get; set; } = null!;
     public Player Player { get; set; } = null!;
     public CampaignMap CampaignMap { get; set; } = null!;

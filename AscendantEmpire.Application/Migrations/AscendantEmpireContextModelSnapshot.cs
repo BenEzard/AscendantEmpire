@@ -5604,6 +5604,9 @@ namespace AscendantEmpire.Application.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("ActedMovementModes")
+                        .HasColumnType("int");
+
                     b.Property<int?>("BattleMapTileId")
                         .HasColumnType("int");
 
@@ -5932,6 +5935,9 @@ namespace AscendantEmpire.Application.Migrations
 
                     b.Property<int>("CampaignMapTileId")
                         .HasColumnType("int");
+
+                    b.Property<long>("CampaignMovementAtModeEntry")
+                        .HasColumnType("bigint");
 
                     b.Property<long>("CampaignMovementAtTurnStart")
                         .HasColumnType("bigint");

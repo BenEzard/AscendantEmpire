@@ -180,6 +180,7 @@ When spotting first goes live in a game already under way, every enemy Force sta
 | Design | `1 + TotalVisibility`, never below 0.1. Early components carry no Visibility; later ones (engines, polished armour) raise it, camouflage lowers it. |
 | Terrain | Open ground 1.0 · Woodland 0.6 · Forest 0.4 · Jungle and Mangrove 0.3. Hilly geography multiplies a further 0.7, Mountainous 0.5 (which only a flier can be on). |
 | Took no actions | 0.5 for a Force that took no actions in its last Turn: it spent no campaign movement points. Building a Settlement or taking resources spends points without leaving the tile, so it is an action. |
+| [Movement Mode](../units/unit-movement.md#movement-mode) | Forced March 2 · Normal 1 · Stealth 0.4. The most visible mode the Force counts as being in. Unafraid is not a factor: the Force is spotted for certain, as settlers are. |
 
 **Watching** is how many eyes the Player has on the Force. It is pooled across every Observer of that Player and their allies with the Force in Sight, so three Forces of 100 troops watch exactly as well as one of 300:
 
@@ -187,7 +188,7 @@ When spotting first goes live in a game already under way, every enemy Force sta
 
 Only healthy troops watch; the wounded are not on lookout.
 
-**Detection** is how sharp those eyes are: the highest Detection among the Observers keeping watch (any with healthy troops). It multiplies the chance directly rather than going under the square root, so a scout with Detection 10 watches like 100 ordinary troops, and one scout attached to an army raises the whole army's watch. An ordinary body has Detection 1; Basic Recon training brings a scout to 10.
+**Detection** is how sharp those eyes are: the highest Detection among the Observers keeping watch (any with healthy troops). It multiplies the chance directly rather than going under the square root, so a scout with Detection 10 watches like 100 ordinary troops, and one scout attached to an army raises the whole army's watch. An ordinary body has Detection 1; Basic Recon training brings a scout to 10. An Observer whose Force has Forced Marched this Turn watches with half its Detection. That applies to spotting only: searching for MapResources and the detail of a sighting report use its full Detection.
 
 | Distance | Same tile | 1 | 2 | 3 | 4 |
 | --- | --- | --- | --- | --- | --- |
@@ -197,7 +198,7 @@ Beyond the same tile the factor is `1 ÷ distance`. Watching enters under a squa
 
 **Structures detect too.** A Structure watches as 50 healthy troops with its own Detection; until Structures carry their own Detection value it is the `STRUCTURE_DETECTION` stand-in of 2.0, so a Structure watches like 200 ordinary troops.
 
-**Settlers are always spotted.** Camping Materials carry a `conspicuous` tag, and a conspicuous Force is spotted as soon as it is in the Sight of an Observer keeping watch. One with no healthy troops, or with Detection 0, spots nobody. It is a rule rather than a large Visibility value, so no camouflage can cancel it.
+**Settlers are always spotted.** Camping Materials carry a `conspicuous` tag, and a conspicuous Force is spotted as soon as it is in the Sight of an Observer keeping watch. One with no healthy troops, or with Detection 0, spots nobody. It is a rule rather than a large Visibility value, so no camouflage can cancel it. An Unafraid Force is spotted by the same rule, and the tag beats every mode.
 
 Calibrated examples, watched by 100 ordinary troops one tile away unless stated:
 
@@ -207,6 +208,10 @@ Calibrated examples, watched by 100 ordinary troops one tile away unless stated:
 | 100 troops, open | 30% | 66% |
 | 300 troops, open | 66% | 96% |
 | 1,000 troops, open | 97% | ~100% |
+| 100 troops, Forced March | 51% | 88% |
+| 100 troops, Stealth | 13% | 35% |
+| 100 troops, Unafraid | 100% | 100% |
+| 100 troops, watched by 100 troops that Forced Marched | 16% | 41% |
 | 100 troops, taking no actions | 16% | 41% |
 | 100 troops, forest, taking no actions | 7% | 19% |
 | 100 troops, watched by 300 troops | 46% | 84% |

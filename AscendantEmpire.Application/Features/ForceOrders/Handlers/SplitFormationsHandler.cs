@@ -363,7 +363,8 @@ internal class SplitFormationsHandler(
                 GameId = group[0].GameId,
                 OwnerPlayerId = group[0].PlayerId,
                 CampaignMapTileId = group[0].CampaignMapTileId,
-                MovementMode = originalCommand?.MovementMode ?? MovementMode.Normal
+                MovementMode = originalCommand?.MovementMode ?? MovementMode.Normal,
+                ActedMovementModes = originalCommand?.ActedMovementModes ?? MovementModes.None
             };
             unusedCommand = null;
 

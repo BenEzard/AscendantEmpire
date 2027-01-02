@@ -156,6 +156,12 @@ public class UnitInstance
     public long CampaignMovementAtTurnStart { get; set; }
 
     /// <summary>
+    /// What <see cref="CampaignMovementRemaining"/> held when this Unit's Turn opened or its Command last changed Movement Mode, whichever is later. Raw at Scale 1,000.
+    /// </summary>
+    /// <remarks>Tells whether the Unit has acted in its Command's current mode. See <c>MovementModeRules</c>.</remarks>
+    public long CampaignMovementAtModeEntry { get; set; }
+
+    /// <summary>
     /// The <see cref="Units.Command"/> this Unit is in, which may hold no other Unit.
     /// </summary>
     /// <remarks>

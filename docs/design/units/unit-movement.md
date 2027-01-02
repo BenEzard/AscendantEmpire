@@ -327,16 +327,18 @@ A Command moves as one Force: a step takes every Unit in it, and the Command's o
 
 ### Movement Mode
 
-**Built:** each Command has a mode, held in `Command.MovementMode`. Its Player can change it, and it changes what a step costs. **Not built:** the mode does not affect spotting yet (F-83).
+**Built:** each Command has a mode, held in `Command.MovementMode`. Its Player can change it, and it changes what a step costs, how easily the Force is spotted and how well it spots others.
 
-| Mode | Step cost | Meant for |
-|---|---|---|
-| `Normal` (the default) | ×1 | Ordinary travel |
-| `ForcedMarch` | ×0.5 | Racing across safe ground: faster, but easier to see and worse at spotting others |
-| `Stealth` | +1 | Slipping past or closing in on an enemy: slower, but harder to see |
-| `Unafraid` | ×1 | Being seen on purpose: always spotted once in Sight |
+| Mode | Step cost | Exposure | Detection | Meant for |
+|---|---|---|---|---|
+| `Normal` (the default) | ×1 | ×1 | ×1 | Ordinary travel |
+| `ForcedMarch` | ×0.5 | ×2 | ×0.5 | Racing across safe ground |
+| `Stealth` | +1 | ×0.4 | ×1 | Slipping past or closing in on an enemy |
+| `Unafraid` | ×1 | Always spotted once in Sight | ×1 | Being seen on purpose |
 
 The mode applies to the whole step cost, rivers included, and a Forced March never takes it below `MINIMUM_STEP_COST` (`MovementStepRules.ApplyMovementMode`). Each step costs what the Force's mode says when it is taken. The charge, the [stranding](#stranding--built) check and the `StepCost` sent to the client are all this figure. `RiverMovementCost` is its difference from what the ground alone would cost in the same mode. Taking resources and founding a Settlement cost the same in every mode.
+
+**Spotting counts every mode the Force has acted in this Turn, as well as its current one** (`MovementModeRules`). The most visible of them sets its [exposure](../campaign-map/vision.md#the-chance-of-being-spotted) and the lowest sets its Detection, so a Force that Forced Marches and then switches to Stealth is still rolled for as a Forced March. Acting means spending movement, and one Unit acting counts for the whole Command. A mode chosen and left without acting in it has no effect. When the mode changes or building starts, the one left behind is added to `Command.ActedMovementModes` if any Unit's movement differs from its `CampaignMovementAtModeEntry`. The set lasts through the other Players' Turns and the start-of-Round roll, and is cleared when the Force's own next Turn opens.
 
 `PUT /force-orders/movement-mode` (`SetMovementModeHandler`) takes the selected Forces and a mode. Naming any Unit of a Command changes the whole Command, and either every selected Force changes or none does. It costs no movement, can be done any number of times in a Turn, and the mode is kept from Turn to Turn.
 
@@ -347,7 +349,7 @@ The order is refused when:
 - a Force is building. **A builder is always Unafraid**, whatever mode it was in. It returns to that mode if the building is cancelled;
 - the mode is Stealth and any Unit with troops left in a selected Command has the `conspicuous` tag. The refusal names the design.
 
-A new Force is Normal. Each Force a [split](military-organisation.md#who-leads-each-force) makes keeps the original's mode, and so do a camp's builder and the party it left.
+A new Force is Normal. Each Force a [split](military-organisation.md#who-leads-each-force) makes keeps the original's mode and the modes it acted in, and so do a camp's builder and the party it left.
 
 This is the campaign map's mode only. The battle map has none yet.
 

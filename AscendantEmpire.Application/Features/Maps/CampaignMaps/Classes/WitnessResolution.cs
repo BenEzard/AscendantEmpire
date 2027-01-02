@@ -110,6 +110,7 @@ internal static class WitnessResolution
                         Location = observer.Location,
                         Distance = distance,
                         Detection = observer.Detection,
+                        MovementModes = observer.MovementModes,
                         HealthyTroops = observer.HealthyTroops,
                         Fidelity = ResolveFidelity(playerTurnId, probe, observer, tile, distance, visibilityByTemplateId)
                     }));

@@ -188,6 +188,7 @@ internal class SettlementRecruitmentService(
                 // Stamped as already granted this Round, so its first allowance is next Turn's.
                 CampaignMovementRemaining = 0,
                 CampaignMovementAtTurnStart = 0,
+                CampaignMovementAtModeEntry = 0,
                 CampaignMovementReplenishedOnRound = roundNumber,
                 Command = command
             })

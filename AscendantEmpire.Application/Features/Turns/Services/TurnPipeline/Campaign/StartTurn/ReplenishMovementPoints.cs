@@ -1,5 +1,6 @@
 using AscendantEmpire.Application.Data;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Forces;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -64,6 +65,7 @@ internal class ReplenishMovementPoints(ILogger<ReplenishMovementPoints> logger) 
         //
         // The Round stamp comparison is strictly less-than, so the grant happens exactly once per Round however many times this runs.
         List<UnitInstance> forces = await db.UnitInstances
+            .Include(u => u.Command)
             .Where(u => u.GameId == context.GameId)
             .Where(u => u.PlayerId == playerId)
             .Where(u => u.HealthyCount + u.InjuredCount > 0)
@@ -100,13 +102,13 @@ internal class ReplenishMovementPoints(ILogger<ReplenishMovementPoints> logger) 
                     force.UnitTemplateId,
                     context.CurrentRoundNumber);
 
-                force.CampaignMovementAtTurnStart = force.CampaignMovementRemaining;
+                ResetTurnRecord(force);
 
                 continue;
             }
 
             force.CampaignMovementRemaining = MovementReplenishment.ReplenishCampaignMovement(allowanceRaw, force.CampaignMovementRemaining);
-            force.CampaignMovementAtTurnStart = force.CampaignMovementRemaining;
+            ResetTurnRecord(force);
             force.CampaignMovementReplenishedOnRound = context.CurrentRoundNumber;
 
             replenishedCount++;
@@ -123,5 +125,15 @@ internal class ReplenishMovementPoints(ILogger<ReplenishMovementPoints> logger) 
             context.CurrentRoundNumber);
 
         return string.Empty;
+    }
+
+    /// <summary>
+    /// Forgets what the Force did last Turn, so this one is judged from the movement it opens on.
+    /// </summary>
+    private static void ResetTurnRecord(UnitInstance force)
+    {
+        force.CampaignMovementAtTurnStart = force.CampaignMovementRemaining;
+        force.CampaignMovementAtModeEntry = force.CampaignMovementRemaining;
+        force.Command.ActedMovementModes = MovementModes.None;
     }
 }

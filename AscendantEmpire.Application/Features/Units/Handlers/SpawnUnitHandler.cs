@@ -171,6 +171,7 @@ internal class SpawnUnitHandler(
             // A Unit is fielded with a full turn's movement, taken from its template's compiled snapshot.
             CampaignMovementRemaining = compiledTemplate.CampaignMovementPoints,
             CampaignMovementAtTurnStart = compiledTemplate.CampaignMovementPoints,
+            CampaignMovementAtModeEntry = compiledTemplate.CampaignMovementPoints,
 
             CampaignMovementReplenishedOnRound = currentRoundNumber,
             Command = new Command { GameId = gameInfo.GameId, OwnerPlayerId = thisPlayer.PlayerId, CampaignMapTileId = targetTile.CampaignMapId },

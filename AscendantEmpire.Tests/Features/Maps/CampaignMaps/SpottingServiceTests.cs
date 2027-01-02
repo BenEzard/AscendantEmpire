@@ -8,6 +8,7 @@ using AscendantEmpire.Domain.Entities.Games;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Games;
 using AscendantEmpire.Domain.Enums.Maps;
 
@@ -260,7 +261,7 @@ internal class SpottingServiceTests : InMemoryTestBase
     public async Task ShouldRollAStepAsAnActionWatchedByATowerAsync()
     {
         const long startingPoints = 2_000;
-        var tower = new SpottingWatcher(RecordType.Structure, HealthyTroops: null, SightingFidelityRules.STRUCTURE_DETECTION, Distance: 1);
+        var tower = new SpottingWatcher(RecordType.Structure, HealthyTroops: null, SightingFidelityRules.STRUCTURE_DETECTION, Distance: 1, MovementModes.None);
         double draw = GameRandom.Create(99, RandomPurpose.Spotting, _ROUND, _WATCHER_PLAYER_ID, (long)RecordType.Command, TestUnits.OwnCommandIdOf(1)).NextDouble();
 
         int troops = Enumerable.Range(1, 2_000).FirstOrDefault(count => ChanceFor(count, tookNoActions: false) > draw && ChanceFor(count, tookNoActions: true) <= draw);
@@ -288,9 +289,55 @@ internal class SpottingServiceTests : InMemoryTestBase
 
         double ChanceFor(int count, bool tookNoActions)
         {
-            var subject = new SpottingSubject(TestUnits.OwnCommandIdOf(1), BiomeType.Grassland, CampaignMapGeographyType.Flat, [new SpottingUnit(count, 0, TotalVisibility: 0, IsConspicuous: false, tookNoActions)]);
+            var subject = new SpottingSubject(TestUnits.OwnCommandIdOf(1), BiomeType.Grassland, CampaignMapGeographyType.Flat, [new SpottingUnit(count, 0, TotalVisibility: 0, IsConspicuous: false, tookNoActions)], MovementModes.Normal);
 
             return SpottingRules.ChanceOfBeingSpotted(subject, [tower]);
+        }
+    }
+
+    [Test, Description("Both rolls see a Force as Unafraid when that is its mode, when it acted in it earlier in the Turn, and when it is building, and a hidden Force gives no such certainty.")]
+    public async Task ShouldRollWithEveryModeTheForceCountsAsBeingInAsync([Values] bool onStep, [Values] bool isCurrentMode, [Values] bool hasActedInIt, [Values] bool isBuilding)
+    {
+        _reader.Observers.Add(SightTestData.Unit(id: 500, _WATCHER_PLAYER_ID, x: 5, y: 5, sightRange: 2) with { HealthyTroops = 1, Detection = 1 });
+        await AddForceAsync(id: 1, _MOVER_PLAYER_ID, x: 5, y: 4, _PLAIN_TEMPLATE_ID, troops: 1);
+
+        await using (AscendantEmpireContext context = await DbFactory.CreateDbContextAsync())
+        {
+            UnitInstance unit = await context.UnitInstances.Include(unit => unit.Command).SingleAsync(unit => unit.Id == 1);
+            unit.BuildingStructureInstanceId = isBuilding ? 1 : null;
+            unit.Command.MovementMode = isCurrentMode ? MovementMode.Unafraid : MovementMode.Stealth;
+            unit.Command.ActedMovementModes = hasActedInIt ? MovementModes.Unafraid : MovementModes.None;
+            await context.SaveChangesAsync();
+        }
+
+        await (onStep ? RollOnStepAsync(TestUnits.OwnCommandIdOf(1), x: 5, y: 4) : ReconcileAsync());
+
+        Assert.That(await RowsAsync(), Has.Count.EqualTo(isCurrentMode || hasActedInIt || isBuilding ? 1 : 0));
+    }
+
+    /// <remarks>Picks a troop count the watcher spots at full Detection and misses at half, so it fails if either roll ignores the watcher's modes.</remarks>
+    [Test, Description("An Observer that has Forced Marched watches with half its Detection in both rolls.")]
+    public async Task ShouldWatchWithTheDetectionOfTheObserversModesAsync([Values] bool onStep, [Values] bool hasForcedMarched)
+    {
+        SightObserver observer = SightTestData.Unit(id: 500, _WATCHER_PLAYER_ID, x: 5, y: 5, sightRange: 2) with { MovementModes = MovementModes.Normal };
+        double draw = GameRandom.Create(99, RandomPurpose.Spotting, _ROUND, _WATCHER_PLAYER_ID, (long)RecordType.Command, TestUnits.OwnCommandIdOf(1)).NextDouble();
+
+        int troops = Enumerable.Range(1, 2_000).FirstOrDefault(count => ChanceFor(count, MovementModes.Normal) > draw && ChanceFor(count, MovementModes.ForcedMarch) <= draw);
+
+        Assume.That(troops, Is.GreaterThan(0), "Some troop count must separate full Detection from half at this draw.");
+
+        _reader.Observers.Add(hasForcedMarched ? observer with { MovementModes = MovementModes.Normal | MovementModes.ForcedMarch } : observer);
+        await AddForceAsync(id: 1, _MOVER_PLAYER_ID, x: 5, y: 4, _PLAIN_TEMPLATE_ID, troops: troops);
+
+        await (onStep ? RollOnStepAsync(TestUnits.OwnCommandIdOf(1), x: 5, y: 4) : ReconcileAsync());
+
+        Assert.That(await RowsAsync(), Has.Count.EqualTo(hasForcedMarched ? 0 : 1));
+
+        double ChanceFor(int count, MovementModes watcherModes)
+        {
+            var subject = new SpottingSubject(TestUnits.OwnCommandIdOf(1), BiomeType.Grassland, CampaignMapGeographyType.Flat, [new SpottingUnit(count, 0, TotalVisibility: 0, IsConspicuous: false, TookNoActions: false)], MovementModes.Normal);
+
+            return SpottingRules.ChanceOfBeingSpotted(subject, [new SpottingWatcher(RecordType.Unit, observer.HealthyTroops, observer.Detection, Distance: 1, watcherModes)]);
         }
     }
 

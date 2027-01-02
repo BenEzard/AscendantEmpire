@@ -75,6 +75,20 @@ internal class SetMovementModeHandlerTests : InMemoryTestBase
         }
     }
 
+    [Test, Description("Changing mode keeps the one left behind on record when any Unit of the Force, named or not, has acted in it.")]
+    public async Task ShouldRecordTheModeLeftBehindWhenActedInAsync([Values] bool hasActed)
+    {
+        await StartInAsync(MovementMode.ForcedMarch);
+        await ChangeUnnamedUnitAsync(unit => unit.CampaignMovementRemaining = unit.CampaignMovementAtModeEntry - (hasActed ? 500 : 0));
+
+        await HandleAsync(MovementMode.Stealth);
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        Command command = await context.Commands.SingleAsync(command => command.Id == _PAIRED_COMMAND_ID);
+
+        Assert.That(command.ActedMovementModes, Is.EqualTo(hasActed ? MovementModes.ForcedMarch : MovementModes.None));
+    }
+
     [Test, Description("An obstacle on any Unit of any selected Force leaves them all as they were, and being conspicuous is an obstacle to Stealth alone.")]
     public async Task ShouldChangeNoForceWhenOneCannotAsync([Values] Obstacle obstacle, [Values] MovementMode to)
     {

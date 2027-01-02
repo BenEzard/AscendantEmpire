@@ -1,5 +1,6 @@
 using AscendantEmpire.BackendContracts.CampaignMaps;
 using AscendantEmpire.Domain.Enums;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Maps;
 
 namespace AscendantEmpire.Application.Features.Maps.CampaignMaps.Classes;
@@ -59,6 +60,12 @@ internal sealed record SightObserver
     /// <see cref="SightingFidelityRules.STRUCTURE_DETECTION"/>.
     /// </remarks>
     public required long Detection { get; init; }
+
+    /// <summary>
+    /// Every Movement Mode a Unit's Force counts as being in, or none for a Structure or a destroyed Unit.
+    /// </summary>
+    /// <remarks>Kept apart from <see cref="Detection"/>, because they affect spotting and nothing else that reads it.</remarks>
+    public MovementModes MovementModes { get; init; }
 
     /// <summary>
     /// The unwounded soldiers in the Observer, or null where that is not known — a Structure, or a Unit reconstructed after it was destroyed.

@@ -4,6 +4,7 @@ using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline;
 using AscendantEmpire.Application.Features.Turns.Services.TurnPipeline.Campaign.StartTurn;
 using AscendantEmpire.Domain.Entities.UnitDesigns;
 using AscendantEmpire.Domain.Entities.Units;
+using AscendantEmpire.Domain.Enums.Forces;
 using AscendantEmpire.Domain.Enums.Turns;
 
 using Microsoft.EntityFrameworkCore;
@@ -120,6 +121,30 @@ internal class ReplenishMovementPointsTests : InMemoryTestBase
         UnitInstance force = await ReloadForceAsync(1);
 
         Assert.That(force.CampaignMovementAtTurnStart, Is.EqualTo(700));
+    }
+
+    [Test, Description("A Force's record of the modes it acted in starts afresh when its own Turn opens, granted movement or not, and lasts through another Player's Turn.")]
+    public async Task ShouldForgetTheModesActedInOnlyWhenItsOwnTurnOpensAsync([Values(_PLAYER_ID, _OTHER_PLAYER_ID)] int ownerId, [Values(_TEMPLATE_ID, _UNCOMPILED_TEMPLATE_ID)] int templateId)
+    {
+        await AddForceAsync(unitInstanceId: 1, campaignMovementRemaining: 700, playerId: ownerId, unitTemplateId: templateId);
+
+        await using (AscendantEmpireContext arrange = await DbFactory.CreateDbContextAsync())
+        {
+            (await arrange.Commands.SingleAsync()).ActedMovementModes = MovementModes.ForcedMarch;
+            await arrange.SaveChangesAsync();
+        }
+
+        await _process.ProcessAsync(StartTurnContext());
+
+        await using AscendantEmpireContext context = await DbFactory.CreateDbContextAsync();
+        UnitInstance force = await context.UnitInstances.Include(unit => unit.Command).SingleAsync();
+        bool isOwnTurn = ownerId == _PLAYER_ID;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(force.Command.ActedMovementModes, Is.EqualTo(isOwnTurn ? MovementModes.None : MovementModes.ForcedMarch));
+            Assert.That(force.CampaignMovementAtModeEntry, Is.EqualTo(isOwnTurn ? force.CampaignMovementRemaining : 0));
+        }
     }
 
     [Test, Description("The Round stamp is advanced to the Round the allowance was granted in, so the grant can be told apart from one made in an earlier Round.")]
