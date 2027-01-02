@@ -295,6 +295,7 @@ internal class GetFullCatalogueHandlerTests : SqlServerTestBase
                 },
                 MinimumRange = SeededWeapon.MINIMUM_RANGE,
                 MaximumRange = SeededWeapon.MAXIMUM_RANGE,
+                Trajectory = WeaponTrajectory.DirectFire,
                 DualWield = true,
                 DomainModifiers =
                 [
@@ -533,6 +534,7 @@ internal class GetFullCatalogueHandlerTests : SqlServerTestBase
 
             Assert.That(weapon.MinimumRange, Is.EqualTo(SeededWeapon.MINIMUM_RANGE));
             Assert.That(weapon.MaximumRange, Is.EqualTo(SeededWeapon.MAXIMUM_RANGE));
+            Assert.That(weapon.Trajectory, Is.EqualTo(WeaponTrajectory.DirectFire));
             Assert.That(weapon.DualWield, Is.True);
 
             Assert.That(weapon.DomainModifiers.Select(modifier => modifier.Domain), Is.EquivalentTo([DomainType.Land, DomainType.Air]));

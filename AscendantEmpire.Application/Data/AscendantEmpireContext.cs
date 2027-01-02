@@ -4559,6 +4559,9 @@ public class AscendantEmpireContext : DbContext
                 attack.Property(p => p.Poison).HasColumnName("Poison");
             });
 
+            entity.Property(e => e.Trajectory)
+                .HasConversion<int>();
+
             entity.HasOne(e => e.UnitComponent)
                 .WithOne(e => e.Weapon)
                 .HasForeignKey<UnitComponentWeapon>(e => e.UnitComponentId)

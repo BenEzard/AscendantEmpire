@@ -1,3 +1,5 @@
+using AscendantEmpire.Domain.Enums.UnitDesigns;
+
 namespace AscendantEmpire.Domain.Entities.UnitDesigns;
 
 /// <summary>
@@ -12,6 +14,11 @@ namespace AscendantEmpire.Domain.Entities.UnitDesigns;
 /// </remarks>
 public class UnitComponentWeapon
 {
+    /// <summary>
+    /// The furthest <see cref="MaximumRange"/> a melee weapon can have; anything greater is ranged.
+    /// </summary>
+    public const int MELEE_MAXIMUM_RANGE = 1;
+
     /// <summary>
     /// One-to-one with <see cref="UnitComponent"/>; also the primary key.
     /// </summary>
@@ -31,10 +38,14 @@ public class UnitComponentWeapon
     public int MinimumRange { get; set; }
 
     /// <summary>
-    /// The furthest distance (in tiles) the weapon can engage. A value of 1 (with a minimum of 0 or 1)
-    /// is a melee weapon; greater values are ranged.
+    /// The furthest distance (in tiles) the weapon can engage. Up to <see cref="MELEE_MAXIMUM_RANGE"/> is a melee weapon; greater values are ranged.
     /// </summary>
     public int MaximumRange { get; set; }
+
+    /// <summary>
+    /// Whether a ranged weapon's shots arc or fly straight. Null for a melee weapon, and required for a ranged one.
+    /// </summary>
+    public WeaponTrajectory? Trajectory { get; set; }
 
     /// <summary>
     /// Whether this weapon is wielded two at a time (e.g. dual pistols). Purely descriptive for now —

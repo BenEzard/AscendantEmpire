@@ -89,6 +89,7 @@ internal class GetComponentHandler(
                             },
                             MinimumRange = c.Weapon.MinimumRange,
                             MaximumRange = c.Weapon.MaximumRange,
+                            Trajectory = c.Weapon.Trajectory,
                             DualWield = c.Weapon.DualWield,
                             DomainModifiers = c.Weapon.DomainModifiers
                                 .Select(m => new UnitComponentWeaponDomainModifierDto

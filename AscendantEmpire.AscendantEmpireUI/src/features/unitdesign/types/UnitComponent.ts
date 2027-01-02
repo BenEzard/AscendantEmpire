@@ -125,12 +125,29 @@ export interface WeaponAmmunitionOption {
   assetCode: string;
 }
 
+/** How a ranged weapon's shots travel. Names match the C# `WeaponTrajectory` enum. */
+export type WeaponTrajectory = "Arcing" | "DirectFire";
+
+export const WEAPON_TRAJECTORY_LABELS: Record<WeaponTrajectory, string> = {
+  Arcing: "Arcing",
+  DirectFire: "Direct fire",
+};
+
+/** The furthest maximum range a melee weapon can have. Mirrors the backend's UnitComponentWeapon.MELEE_MAXIMUM_RANGE. */
+const MELEE_MAXIMUM_RANGE = 1;
+
+export function isRangedWeapon(maximumRange: number): boolean {
+  return maximumRange > MELEE_MAXIMUM_RANGE;
+}
+
 /** Weapon-only properties; present only when ComponentType is "Weapon". */
 export interface UnitComponentWeapon {
   /** Damage dealt, per type (raw Scale-1,000). */
   attack: DamageProfile;
   minimumRange: number;
   maximumRange: number;
+  /** Required for a ranged weapon; null for a melee one. */
+  trajectory: WeaponTrajectory | null;
   /** Whether this weapon is wielded two at a time (e.g. dual pistols). */
   dualWield: boolean;
   /** Target Domains this weapon can engage, each with a raw Scale-1,000 damage multiplier (1,000 = 100%). */
@@ -280,6 +297,7 @@ export function createEmptyWeapon(): UnitComponentWeapon {
     attack: createEmptyDamageProfile(),
     minimumRange: 0,
     maximumRange: 0,
+    trajectory: null,
     dualWield: false,
     domainModifiers: {},
     ammunition: [],

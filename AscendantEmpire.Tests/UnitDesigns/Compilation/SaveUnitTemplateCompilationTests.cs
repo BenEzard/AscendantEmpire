@@ -254,6 +254,7 @@ internal class SaveUnitTemplateCompilationTests : SqlServerTestBase
                     Attack = new DamageProfileDto { Slash = 5000 },
                     MinimumRange = 1,
                     MaximumRange = 2,
+                    Trajectory = WeaponTrajectory.DirectFire,
                 },
             },
         };

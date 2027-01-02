@@ -44,7 +44,7 @@ The interesting decisions live in how the parts play off each other:
 
 * **Sight vs. detection vs. visibility.** Sight is how far the unit sees terrain, buildings and assets — summed across its components, it is what sets the unit's reveal radius on the campaign map. Detection is how well it spots *other units*; visibility is how easily it is spotted. A scout wants high sight and detection, and low visibility. All three are optional per component: leaving one empty means that component contributes nothing to it.
 
-* **Weapons.** Damage is split across five types — crush, pierce, burn, slash and poison — and a weapon has a range band, may be dual-wielded, and can only engage the Domains it is built to hit.
+* **Weapons.** Damage is split across five types — crush, pierce, burn, slash and poison — and a weapon has a range band, may be dual-wielded, and can only engage the Domains it is built to hit. A ranged weapon's shots either arc or fly straight, which is its [trajectory](#weapon-trajectory).
 
 * **Armour.** Reduces incoming damage per damage type, so armour choices are a direct answer to the weapons you expect to face.
 
@@ -78,9 +78,17 @@ Template Slots (`UnitComponentSlot`) hang off `UnitComponentBody` — only bodie
 
 * `UnitComponentBody` holds the movement Domain (`DomainType`), the movement class (see [Movement class](#movement-class)), campaign and battlefield movement points, power, hitpoints, and the body's `Slots`. (The unit-size bounds — min/max/increment — were removed in UD-29; sizing is a military-organisation concern.) Its `BattlefieldMovementPoints` column is ignored, because the value is derived at compile time (see [Battle-map movement points](#battle-map-movement-points)). `CampaignMovementPoints` is authored and copied through unchanged.
 
-* `UnitComponentWeapon` holds an attack `DamageProfile` (a five-value complex type: Slash, Pierce, Crush, Burn, Poison), a min/max range, a dual-wield flag, and a set of `UnitComponentWeaponDomainModifier` rows. Each modifier both declares a Domain the weapon can attack and scales its damage there.
+* `UnitComponentWeapon` holds an attack `DamageProfile` (a five-value complex type: Slash, Pierce, Crush, Burn, Poison), a min/max range, a trajectory (see [Weapon trajectory](#weapon-trajectory)), a dual-wield flag, and a set of `UnitComponentWeaponDomainModifier` rows. Each modifier both declares a Domain the weapon can attack and scales its damage there.
 
 * `UnitComponentArmour` holds a resistance `DamageProfile`.
+
+### Weapon trajectory
+
+`WeaponTrajectory` says how a ranged weapon's shots travel. An `Arcing` weapon can hit an enemy seen by any Unit of the same Command, while a `DirectFire` weapon needs the shooting Unit to see the enemy itself. Combat does not read it yet.
+
+A weapon is ranged when its maximum range is above 1. A ranged weapon must have a trajectory and a melee weapon must not. `UnitComponentReconciler.ValidateComponent` enforces this for every path that saves a weapon, including a body's inherent one: the Entity Setup Tool, the bulk upsert, the catalogue import and the database seed. There is no database constraint behind it.
+
+It is authored beside the range in the Entity Setup Tool, where a weapon that becomes ranged starts as direct fire. The catalogue export and import and the component reads carry it, and the Unit Designer shows it with the weapon's range. The seeded sling is `Arcing`.
 
 ### Movement class
 

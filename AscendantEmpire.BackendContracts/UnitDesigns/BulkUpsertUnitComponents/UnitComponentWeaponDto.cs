@@ -1,3 +1,5 @@
+using AscendantEmpire.Domain.Enums.UnitDesigns;
+
 namespace AscendantEmpire.BackendContracts.UnitDesigns.BulkUpsertUnitComponents;
 
 /// <summary>
@@ -19,6 +21,11 @@ public record UnitComponentWeaponDto
     /// The furthest distance (in tiles) the weapon can engage. 1 (with a low minimum) is melee.
     /// </summary>
     public int MaximumRange { get; init; }
+
+    /// <summary>
+    /// Whether a ranged weapon's shots arc or fly straight. Required for a ranged weapon, and refused on a melee one.
+    /// </summary>
+    public WeaponTrajectory? Trajectory { get; init; }
 
     /// <summary>
     /// Whether this weapon is wielded two at a time (e.g. dual pistols).

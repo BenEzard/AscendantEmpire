@@ -17,6 +17,7 @@ import type {
   UnitComponentWeapon,
   WeaponAmmunitionOption,
   WeaponDomainModifiers,
+  WeaponTrajectory,
 } from "../types/UnitComponent";
 
 /** Shape returned by POST /unit-design-catalogue/bulk (mirrors IBulkUpsertUnitComponentsResult). */
@@ -64,6 +65,7 @@ function mapWeapon(weapon: UnitComponentWeapon) {
     attack: mapDamageProfile(weapon.attack),
     minimumRange: weapon.minimumRange,
     maximumRange: weapon.maximumRange,
+    trajectory: weapon.trajectory,
     dualWield: weapon.dualWield,
     // WeaponDomainModifiers is a sparse record keyed by DomainType — flatten to the DTO list shape.
     domainModifiers: (Object.entries(weapon.domainModifiers) as [DomainType, number][]).map(
@@ -224,6 +226,7 @@ interface WeaponWire {
   attack: DamageProfileWire;
   minimumRange: number;
   maximumRange: number;
+  trajectory: WeaponTrajectory | null;
   dualWield: boolean;
   domainModifiers: { domain: DomainType; damageMultiplier: number }[];
   // Optional: a read that predates the field sends none, and a weapon that needs no ammunition sends an empty list.
@@ -305,6 +308,7 @@ function mapWeaponFromWire(weapon: WeaponWire): UnitComponentWeapon {
     attack: mapDamageProfileFromWire(weapon.attack),
     minimumRange: weapon.minimumRange,
     maximumRange: weapon.maximumRange,
+    trajectory: weapon.trajectory,
     dualWield: weapon.dualWield,
     domainModifiers,
     ammunition: weapon.ammunition ?? [],

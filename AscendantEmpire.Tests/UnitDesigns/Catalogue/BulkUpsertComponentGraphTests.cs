@@ -101,6 +101,7 @@ internal class BulkUpsertComponentGraphTests : SqlServerTestBase
             Assert.That(weapon.Weapon.Attack.Slash, Is.EqualTo(1000), "Attack damage profile should round-trip.");
             Assert.That(weapon.Weapon.MinimumRange, Is.EqualTo(1));
             Assert.That(weapon.Weapon.MaximumRange, Is.EqualTo(4));
+            Assert.That(weapon.Weapon.Trajectory, Is.EqualTo(WeaponTrajectory.Arcing));
             Assert.That(weapon.Weapon.DomainModifiers, Has.Count.EqualTo(1));
             Assert.That(weapon.Weapon.DomainModifiers.Single().Domain, Is.EqualTo(DomainType.Land));
 
@@ -142,6 +143,7 @@ internal class BulkUpsertComponentGraphTests : SqlServerTestBase
                 Attack = new DamageProfileDto { Slash = 7777 },
                 MinimumRange = 2,
                 MaximumRange = 9,
+                Trajectory = WeaponTrajectory.DirectFire,
                 DomainModifiers = [new UnitComponentWeaponDomainModifierDto { Domain = DomainType.Water, DamageMultiplier = 2000 }],
             },
         };
@@ -185,6 +187,7 @@ internal class BulkUpsertComponentGraphTests : SqlServerTestBase
             Assert.That(weapon.CarryingCapacity, Is.EqualTo(8000), "Carrying Capacity should be overwritten on update.");
             Assert.That(weapon.Weapon!.Attack.Slash, Is.EqualTo(7777), "Complex attack profile should be overwritten.");
             Assert.That(weapon.Weapon.MaximumRange, Is.EqualTo(9));
+            Assert.That(weapon.Weapon.Trajectory, Is.EqualTo(WeaponTrajectory.DirectFire));
             Assert.That(weapon.Weapon.DomainModifiers, Has.Count.EqualTo(1), "Old modifier replaced, not appended.");
             Assert.That(weapon.Weapon.DomainModifiers.Single().Domain, Is.EqualTo(DomainType.Water), "Child collection should be replaced from the payload.");
         }

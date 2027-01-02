@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import type { DamageType } from "./types/DamageType";
 import type { IconType } from "react-icons";
-import type { DamageProfile, DomainType } from "./types/UnitComponent";
+import type { DamageProfile, DomainType, WeaponTrajectory } from "./types/UnitComponent";
 import Tooltip from "@/components/ui/Tooltip";
 import { formatToOneDecimal } from "@/util/number";
 
-import { ALL_DAMAGE_TYPES, rawToScaled } from "./types/UnitComponent";
+import { ALL_DAMAGE_TYPES, isRangedWeapon, rawToScaled, WEAPON_TRAJECTORY_LABELS } from "./types/UnitComponent";
 import { DAMAGE_TYPE_BADGES } from "./types/damageTypeBadges";
 import { PiSword } from "react-icons/pi";
 import { BsShield } from "react-icons/bs";
@@ -26,6 +26,7 @@ export interface BattleStatsData {
   resistance?: DamageProfile;
   minimumRange?: number;
   maximumRange?: number;
+  trajectory?: WeaponTrajectory | null;
   domainModifiers?: Partial<Record<DomainType, number>>;
 }
 
@@ -124,8 +125,9 @@ export function BattleStats({ stats, existingStats, className }: { stats: Battle
           <div className="flex items-center justify-between gap-3 text-xs text-white/80">
             <div>Range</div>
             <div className="tabular-nums text-white">
-              {/* Melee shows a single word; ranged shows the engageable band (min–max). */}
-              {stats.maximumRange <= 1 ? "Melee" : `${stats.minimumRange ?? 0}–${stats.maximumRange}`}
+              {/* Melee shows a single word; ranged shows the engageable band (min–max) and how its shots travel. */}
+              {isRangedWeapon(stats.maximumRange) ? `${stats.minimumRange ?? 0}–${stats.maximumRange}` : "Melee"}
+              {stats.trajectory && ` · ${WEAPON_TRAJECTORY_LABELS[stats.trajectory]}`}
             </div>
           </div>
         )}

@@ -5393,6 +5393,9 @@ namespace AscendantEmpire.Application.Migrations
                     b.Property<int>("MinimumRange")
                         .HasColumnType("int");
 
+                    b.Property<int?>("Trajectory")
+                        .HasColumnType("int");
+
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Attack", "AscendantEmpire.Domain.Entities.UnitDesigns.UnitComponentWeapon.Attack#DamageProfile", b1 =>
                         {
                             b1.IsRequired();

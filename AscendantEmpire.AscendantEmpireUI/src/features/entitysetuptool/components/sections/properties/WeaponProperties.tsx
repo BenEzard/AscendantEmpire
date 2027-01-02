@@ -19,13 +19,17 @@ import {
   DOMAIN_TYPES,
   damageProfileToRows,
   domainModifiersToRows,
+  isRangedWeapon,
   rowsToDamageProfile,
   rowsToDomainModifiers,
+  WEAPON_TRAJECTORY_LABELS,
   type DomainType,
   type KeyValueRow,
   type UnitComponentWeapon,
+  type WeaponTrajectory,
 } from "@/features/unitdesign/types/UnitComponent";
 import { RangeSlider } from "@/components/ui";
+import { FieldRow, inputClass } from "@/components/ui/FieldRow";
 
 import PillKeyValueEditor from "../../PillKeyValueEditor";
 import { DAMAGE_TYPE_LABELS, DOMAIN_TYPE_LABELS } from "../../componentSetupLabels";
@@ -70,9 +74,14 @@ export default function WeaponProperties({ weapon, onChange, assets, assetsLoadi
   };
 
   // The Range slider edits both ends of the weapon's range at once; emit through the same helper so
-  // attack/domains stay hydrated.
+  // attack/domains stay hydrated. The backend requires a trajectory on a ranged weapon and refuses one on a melee weapon.
   const handleRangeChange = (next: { min: number; max: number }) => {
-    emit({ base: { ...weapon, minimumRange: next.min, maximumRange: next.max } });
+    const trajectory = isRangedWeapon(next.max) ? (weapon.trajectory ?? "DirectFire") : null;
+    emit({ base: { ...weapon, minimumRange: next.min, maximumRange: next.max, trajectory } });
+  };
+
+  const handleTrajectoryChange = (next: WeaponTrajectory) => {
+    emit({ base: { ...weapon, trajectory: next } });
   };
 
   const handleDualWieldChange = (next: boolean) => {
@@ -108,6 +117,22 @@ export default function WeaponProperties({ weapon, onChange, assets, assetsLoadi
           onChange={handleRangeChange}
         />
       </div>
+
+      {isRangedWeapon(weapon.maximumRange) && (
+        <FieldRow label="Trajectory">
+          <select
+            aria-label="Trajectory"
+            className={inputClass}
+            value={weapon.trajectory ?? ""}
+            onChange={(e) => handleTrajectoryChange(e.target.value as WeaponTrajectory)}>
+            {Object.entries(WEAPON_TRAJECTORY_LABELS).map(([trajectory, label]) => (
+              <option key={trajectory} value={trajectory}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </FieldRow>
+      )}
 
       {/* Domain modifiers: each row is a Domain the weapon can engage, with its damage multiplier. */}
       <PillKeyValueEditor

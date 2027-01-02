@@ -133,6 +133,7 @@ internal static class UnitDesignPayloads
                 Attack = new DamageProfileDto { Slash = 1000, Pierce = 500 },
                 MinimumRange = 1,
                 MaximumRange = 4,
+                Trajectory = WeaponTrajectory.Arcing,
                 DomainModifiers =
                 [
                     new UnitComponentWeaponDomainModifierDto { Domain = DomainType.Land, DamageMultiplier = 1000 },

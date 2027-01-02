@@ -92,6 +92,7 @@ internal static class CatalogueExportProjections
             Attack = ToDamageProfileDto(weapon.Attack),
             MinimumRange = weapon.MinimumRange,
             MaximumRange = weapon.MaximumRange,
+            Trajectory = weapon.Trajectory,
             DualWield = weapon.DualWield,
             DomainModifiers = [.. weapon.DomainModifiers
                 .OrderBy(m => m.Domain)

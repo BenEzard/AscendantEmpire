@@ -207,6 +207,8 @@ internal static class UnitComponentReconciler
             errors.Add($"Component '{component.Code}' weapon MinimumRange ({weapon.MinimumRange}) exceeds MaximumRange ({weapon.MaximumRange}).");
         }
 
+        ValidateWeaponTrajectory(component, errors);
+
         // Only bodies expose slots, and a body's slots live on its Body extension. A non-body component
         // therefore cannot carry any (its Body is null), which is how "Body-only slots" is enforced.
         foreach (UnitComponentSlotDto slot in component.Body?.Slots ?? [])
@@ -255,6 +257,34 @@ internal static class UnitComponentReconciler
         if (body.MovementClass is { } movementClass && !Enum.IsDefined(movementClass))
         {
             errors.Add($"Component '{componentCode}' has an undefined MovementClass value.");
+        }
+    }
+
+    /// <summary>
+    /// Validates that a ranged weapon states how its shots travel, and that a melee weapon does not.
+    /// </summary>
+    private static void ValidateWeaponTrajectory(UnitComponentDto component, List<string> errors)
+    {
+        if (component.Weapon is not { } weapon)
+        {
+            return;
+        }
+
+        bool isRanged = weapon.MaximumRange > UnitComponentWeapon.MELEE_MAXIMUM_RANGE;
+
+        if (isRanged && weapon.Trajectory is null)
+        {
+            errors.Add($"Component '{component.Code}' has a ranged weapon and must state a Trajectory.");
+        }
+
+        if (!isRanged && weapon.Trajectory is not null)
+        {
+            errors.Add($"Component '{component.Code}' has a melee weapon but carries a Trajectory, which only a ranged weapon may have.");
+        }
+
+        if (weapon.Trajectory is { } trajectory && !Enum.IsDefined(trajectory))
+        {
+            errors.Add($"Component '{component.Code}' has an undefined Trajectory value.");
         }
     }
 
@@ -541,6 +571,7 @@ internal static class UnitComponentReconciler
             Attack = ToDamageProfile(dto.Attack),
             MinimumRange = dto.MinimumRange,
             MaximumRange = dto.MaximumRange,
+            Trajectory = dto.Trajectory,
             DualWield = dto.DualWield,
             DomainModifiers = [.. dto.DomainModifiers.Select(BuildDomainModifier)],
             Ammunition = BuildAmmunition(dto.Ammunition, assetsByCode),
@@ -938,6 +969,7 @@ internal static class UnitComponentReconciler
         weapon.Attack = ToDamageProfile(dto.Attack);
         weapon.MinimumRange = dto.MinimumRange;
         weapon.MaximumRange = dto.MaximumRange;
+        weapon.Trajectory = dto.Trajectory;
         weapon.DualWield = dto.DualWield;
 
         MergeDomainModifiers(context, weapon, dto.DomainModifiers);

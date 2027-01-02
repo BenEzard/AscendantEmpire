@@ -337,6 +337,7 @@ internal static class UnitComponentSeedData
                 Attack = new DamageProfileDto { Crush = 1_000 },
                 MinimumRange = 1,
                 MaximumRange = 3,
+                Trajectory = WeaponTrajectory.Arcing,
                 Ammunition = [new UnitComponentWeaponAmmunitionDto { AssetCode = AssetSeedData.SLING_SHOT }]
             },
         };

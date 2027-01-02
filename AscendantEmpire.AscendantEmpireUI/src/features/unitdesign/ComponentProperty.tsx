@@ -24,6 +24,7 @@ function toBattleStats(component?: UnitComponent | null): BattleStatsData | unde
     stats.attack = component.weapon.attack;
     stats.minimumRange = component.weapon.minimumRange;
     stats.maximumRange = component.weapon.maximumRange;
+    stats.trajectory = component.weapon.trajectory;
     stats.domainModifiers = component.weapon.domainModifiers;
   }
   if (component.armour) {
