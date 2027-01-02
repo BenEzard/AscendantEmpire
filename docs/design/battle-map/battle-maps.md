@@ -74,7 +74,7 @@ How they are placed is in [Rivers](../../campaign-and-battle-maps.md#rivers), [S
 
 ### Biomes
 
-Every battle tile has a battle map biome, which describes what covers the ground. Most have the plain biome of their campaign tile. The rest have a sub-biome, scattered in small patches that together cover no more than about a quarter of the ground. Height is separate, as are [trees](#trees): a tile can be Thicket, on a hillside, with a tree.
+Every battle tile has a battle map biome, which describes what covers the ground. Most have the plain biome of their campaign tile. The rest have a sub-biome, scattered in small patches that together cover no more than about a quarter of the ground, or a little over a third in Jungle. Jungle has two and a half times as much Thicket as Forest or Woodland, so it is slower to cross and has more ground closed to Wheeled Units. Height is separate, as are [trees](#trees): a tile can be Thicket, on a hillside, with a tree.
 
 #### Movement
 

@@ -40,7 +40,7 @@ internal static class LandscapeSubBiomes
 
     /// <summary>
     /// Every sub-biome and where it may lie. A rule's share is the fraction of the ground it may appear on that it roughly covers; the shares under any one campaign biome
-    /// add up to no more than a quarter, so most of a Battle Map keeps its plain biome.
+    /// add up to no more than a quarter, or 0.37 under Jungle for its denser Thicket, so most of a Battle Map keeps its plain biome.
     /// </summary>
     internal static readonly IReadOnlyList<SubBiomeRule> RULES =
     [
@@ -68,7 +68,8 @@ internal static class LandscapeSubBiomes
         new(BattleMapBiomeType.Marsh, [BiomeType.Grassland], 0.03, 2, 3, 0, 0),
         new(BattleMapBiomeType.Marsh, [BiomeType.Woodland, BiomeType.Forest, BiomeType.Jungle], 0.03, 2, 3, 0, 0, Setting.RiverBank),
 
-        new(BattleMapBiomeType.Thicket, [BiomeType.Woodland, BiomeType.Forest, BiomeType.Jungle], 0.08, 2, 4, 0, 3),
+        new(BattleMapBiomeType.Thicket, [BiomeType.Woodland, BiomeType.Forest], 0.08, 2, 4, 0, 3),
+        new(BattleMapBiomeType.Thicket, [BiomeType.Jungle], 0.20, 2, 4, 0, 3),
         new(BattleMapBiomeType.Clearing, [BiomeType.Woodland, BiomeType.Forest, BiomeType.Jungle], 0.04, 1, 3, 0, 3),
 
         new(BattleMapBiomeType.WaterBody, [BiomeType.Arid, BiomeType.Tundra, BiomeType.Grassland, BiomeType.Woodland, BiomeType.Forest, BiomeType.Jungle], 0.02, 1, 2, 0, 1),

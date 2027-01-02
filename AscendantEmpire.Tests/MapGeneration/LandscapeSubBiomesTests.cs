@@ -20,13 +20,21 @@ internal class LandscapeSubBiomesTests
         return RULES.SelectMany(rule => rule.Under, (rule, biome) => (Biome: biome, Rule: rule)).GroupBy(entry => entry.Biome, entry => entry.Rule);
     }
 
-    [Test, Description("The shares under any one campaign biome add up to no more than a quarter, the rough ceiling on how much ground sub-biomes take.")]
-    public void SharesUnderEachBiomeStayWithinAQuarter()
+    [Test, Description("The shares under any one campaign biome stay within its ceiling, so most ground keeps its plain biome. Jungle's is higher for its denser Thicket.")]
+    public void SharesUnderEachBiomeStayWithinTheirCeiling()
     {
         foreach (IGrouping<BiomeType, SubBiomeRule> group in RulesByCampaignBiome())
         {
-            Assert.That(group.Sum(rule => rule.Share), Is.AtMost(0.25 + 1e-9), group.Key.ToString());
+            double ceiling = group.Key == BiomeType.Jungle ? 0.37 : 0.25;
+
+            Assert.That(group.Sum(rule => rule.Share), Is.AtMost(ceiling + 1e-9), group.Key.ToString());
         }
+    }
+
+    [Test, Description("Jungle is denser to fight in than the other woods, so more Thicket has to reach the ground there and not just the rules.")]
+    public void JungleGrowsMoreThicketThanOtherWoods([Values(BiomeType.Forest, BiomeType.Woodland)] BiomeType otherWoods)
+    {
+        Assert.That(CountThicket(BiomeType.Jungle), Is.GreaterThan(CountThicket(otherWoods)));
     }
 
     [Test, Description("A square picks at most one rule, so the chances under any one campaign biome must fit within a single draw.")]
@@ -96,6 +104,13 @@ internal class LandscapeSubBiomesTests
             Assert.That(SuppressesTrees(BattleMapBiomeType.Thicket), Is.False);
             Assert.That(SuppressesTrees(BattleMapBiomeType.Forest), Is.False);
         }
+    }
+
+    private static int CountThicket(BiomeType biome)
+    {
+        SubBiomeSite inland = new(biome, Altitude: 0, NearSea: false, NearRiver: false);
+
+        return Cells().Count(cell => Choose(_SEED, cell.X, cell.Y, 47, _GEOMETRY, inland) == BattleMapBiomeType.Thicket);
     }
 
     private static IEnumerable<(int X, int Y)> Cells()
